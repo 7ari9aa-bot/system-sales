@@ -1,0 +1,98 @@
+import React, { useState } from "react";
+import { Shirt, ShoppingBag, Footprints, UtensilsCrossed, Pill, Store, CheckCircle2 } from "lucide-react";
+import { isVerticalAvailable } from "@/lib/apps";
+
+const ICONS = {
+  shirt: Shirt,
+  "shopping-bag": ShoppingBag,
+  footprints: Footprints,
+  utensils: UtensilsCrossed,
+  pill: Pill,
+  store: Store,
+};
+
+function verticalIcon(icon) {
+  return ICONS[icon] || Store;
+}
+
+/** The vertical's icon as a component (shared by the cards, the picker and the switcher). */
+export function VerticalIcon({ icon, className }) {
+  const Icon = verticalIcon(icon);
+  return <Icon className={className} aria-hidden="true" />;
+}
+
+const c = (ar, en) => ({ ar, en });
+const tx = (copy, locale) => copy[locale];
+
+/**
+ * The visual app cards (design §2 step 2, §6.2): one card per vertical —
+ * big icon + name in shop language + one line what it does. NO default:
+ * nothing is selected until the customer clicks it themselves, because
+ * the wrong choice here is the most dangerous decision in the system.
+ *
+ * A "coming soon" card is a card, not a dead-end link: it cannot be
+ * picked, and clicking it says so in place instead of sending the visitor
+ * to a sales page that refuses them (the old waitlist loop).
+ */
+export default function VerticalCardGrid({ verticals, selectedId, onSelect, locale = "ar" }) {
+  const [soonId, setSoonId] = useState(null);
+  const soon = verticals.find((v) => v.id === soonId);
+
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-3" role="group" aria-label={tx(c("اختر تطبيقك", "Choose your app"), locale)}>
+        {verticals.map((vertical) => {
+          const available = isVerticalAvailable(vertical);
+          const selected = selectedId === vertical.id;
+          return (
+            <button
+              key={vertical.id}
+              type="button"
+              onClick={() => {
+                if (!available) {
+                  setSoonId(vertical.id);
+                  return;
+                }
+                setSoonId(null);
+                onSelect(vertical.id);
+              }}
+              aria-pressed={selected}
+              className={
+                "relative flex flex-col items-center gap-1.5 rounded-2xl border-2 p-4 text-center transition-colors " +
+                (selected
+                  ? "border-primary bg-primary/5"
+                  : "border-border bg-background hover:border-muted-foreground/50")
+              }
+            >
+              {selected && (
+                <CheckCircle2 className="absolute top-2 end-2 h-4 w-4 text-primary" aria-hidden="true" />
+              )}
+              <span
+                className="grid h-12 w-12 place-items-center rounded-full text-white"
+                style={{ backgroundColor: vertical.colour_primary || "#64748b" }}
+                aria-hidden="true"
+              >
+                <VerticalIcon icon={vertical.icon} className="h-6 w-6" />
+              </span>
+              <span className="text-sm font-bold leading-tight" dir="auto">{vertical.name_ar}</span>
+              <span className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">{vertical.tagline_ar}</span>
+              {!available && (
+                <span className="mt-0.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                  {tx(c("قريباً", "Coming soon"), locale)}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {soon && (
+        <p className="mt-3 rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
+          {tx(
+            c(`تطبيق ${soon.name_ar} قريباً — سنرسل لك بريداً عند الإطلاق.`, `The ${soon.name_ar} app is coming soon — we'll email you at launch.`),
+            locale,
+          )}
+        </p>
+      )}
+    </div>
+  );
+}

@@ -8,6 +8,10 @@ they want after. The names match the onboarding wizard choices:
 * ``ecommerce``: an online store receiving orders from channels.
 * ``omnichannel``: POS + online in the same inventory.
 * ``enterprise``: multiple branches, centralised purchasing, approvals.
+* ``apparel_ground_shop`` / ``restaurant_ground_shop`` / ``pharmacy_ground_shop``: the
+  vertical presets — one per vertical pack (``app/modules/settings/packs/*.json``). Each
+  mirrors its pack file's ``preset_keys`` exactly (the pack tests pin them equal); the
+  pack is the product-facing definition, this dict is the applicable one.
 
 Composition (§170): a preset may ``extends`` another. The parent's values are
 merged first; the child's values override. Resolution is recursive and
@@ -160,6 +164,66 @@ _PRESET_DEFS: dict[str, PresetDef] = {
             # the size×colour matrix is what makes this an apparel shop
             "capability.variant_matrix": True,
             # walk-in sales never raise an order-received notification
+            "notifications.order_received": False,
+        },
+    ),
+    # ---- Preset 6: مطعم -------------------------------------------------------
+    # The restaurant vertical's starting preset, mirroring packs/restaurant.json (the pack is
+    # the product-facing definition; this dict is the applicable one — the pack tests pin
+    # them equal). Same shape as the apparel preset: the vertical, the till, the hidden
+    # screens, the vertical's capabilities. Two differences are the trade's own rules, not
+    # preferences: ``pos.return_max_days`` is 0 because sold food is never returned
+    # (replacement or compensation only), and order-received notifications stay on because a
+    # restaurant takes orders. Standalone, like the apparel preset: only the keys that differ
+    # from the registry defaults.
+    "restaurant_ground_shop": PresetDef(
+        name="restaurant_ground_shop",
+        label_ar="مطعم",
+        label_en="Restaurant",
+        description_ar="صالة وطاولات ومطبخ — قائمة وإضافات ووصفات مكونات",
+        description_en="Dining room, tables and kitchen — menu, modifiers and ingredient recipes",
+        values={
+            "business.vertical": "restaurant",
+            "pos.take_payments": True,
+            "pos.settle_payment_methods": True,
+            "inventory.auto_reserve": False,
+            "inventory.show_warehouse_transfers": False,
+            "inventory.show_channel_allocation": False,
+            # the menu is what makes this a restaurant: items with modifiers, ingredients
+            # deducted on sale
+            "capability.modifiers": True,
+            "capability.recipe_bom": True,
+            # sold food is never returned — replacement or compensation only
+            "pos.return_max_days": 0,
+            # a restaurant takes orders, so order-received notifications stay on
+            "notifications.order_received": True,
+        },
+    ),
+    # ---- Preset 7: صيدلية ------------------------------------------------------
+    # The pharmacy vertical's starting preset, mirroring packs/pharmacy.json (same pinning as
+    # above). Batches with expiry, soonest-expiring first, prescriptions required — the
+    # trade's rules, not preferences. ``pos.return_max_days`` is 0 because sold medicine is
+    # never returned (health rule; damaged or expired stock is replaced, not returned).
+    "pharmacy_ground_shop": PresetDef(
+        name="pharmacy_ground_shop",
+        label_ar="صيدلية",
+        label_en="Pharmacy",
+        description_ar="أدوية ودفعات وروشتات — صرف الأقرب انتهاءً أولاً",
+        description_en="Drugs, batches and prescriptions — soonest-expiring first",
+        values={
+            "business.vertical": "pharmacy",
+            "pos.take_payments": True,
+            "pos.settle_payment_methods": True,
+            "inventory.auto_reserve": False,
+            "inventory.show_warehouse_transfers": False,
+            "inventory.show_channel_allocation": False,
+            # the batch is what makes this a pharmacy: every delivery a batch with an
+            # expiry date, sold soonest-expiring first, prescriptions required
+            "capability.lot_expiry": True,
+            "capability.fefo_picking": True,
+            "capability.prescription_required": True,
+            # sold medicine is never returned (health rule)
+            "pos.return_max_days": 0,
             "notifications.order_received": False,
         },
     ),

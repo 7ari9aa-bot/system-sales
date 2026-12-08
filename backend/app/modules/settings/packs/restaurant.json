@@ -1,0 +1,372 @@
+{
+  "capabilities_allowed": [
+    "modifiers",
+    "recipe_bom",
+    "serial_tracking",
+    "weight_scale"
+  ],
+  "capabilities_on": [
+    "modifiers",
+    "recipe_bom"
+  ],
+  "colour_primary": "#D97706",
+  "colour_secondary": "#B45309",
+  "dashboard": {
+    "first_metrics": [
+      "occupied_tables",
+      "average_order_value",
+      "dishes_of_the_day",
+      "prep_time"
+    ],
+    "widgets": [
+      {
+        "id": "occupied_tables",
+        "title_ar": "الطاولات المشغولة",
+        "title_en": "Occupied tables"
+      },
+      {
+        "id": "average_order_value",
+        "title_ar": "متوسط قيمة الطلب",
+        "title_en": "Average order value"
+      },
+      {
+        "id": "dishes_of_the_day",
+        "title_ar": "أطباق اليوم",
+        "title_en": "Dishes of the day"
+      },
+      {
+        "id": "prep_time",
+        "title_ar": "متوسط وقت التحضير",
+        "title_en": "Average prep time"
+      }
+    ]
+  },
+  "icon": "utensils",
+  "id": "restaurant",
+  "launch_checklist": {
+    "arabic_wording": {
+      "note": "كل النصوص بلغة صاحب المطعم، بلا مصطلحات تقنية",
+      "status": "pass"
+    },
+    "compliance_rule": {
+      "note": "لا مرتجعات على الطعام المباع — استبدال أو تعويض فقط؛ مكتوبة في الحزمة (policies.returns_ar) وفي الإعدادات (pos.return_max_days = 0 في preset)",
+      "status": "pass"
+    },
+    "demo_data_and_test_sale": {
+      "note": "بانتظار أن يصبح المطعم قابلًا للاختيار (مسار التسجيل /shop-type يقبل restaurant اليوم يرفضه) ثم بيع تجريبي كامل على حساب اختبار",
+      "status": "pending"
+    },
+    "pack_complete": {
+      "note": "ملف الحزمة كامل: هوية ولوحة تحكم وصفحات إعدادات ونموذج قائمة وقواعد مخزون مكونات وأسئلة إعداد وبيانات تجريبية وقوالب",
+      "status": "pass"
+    },
+    "setup_questions": {
+      "note": "أسئلة خطوتي 2-3 وقائمة ما بعد الدخول في الحزمة",
+      "status": "pass"
+    },
+    "switcher_test": {
+      "note": "بانتظار جولة الـbackend (POST /api/v1/apps + تسجيل الدخول لآخر تطبيق)",
+      "status": "pending"
+    }
+  },
+  "live": false,
+  "name_ar": "مطعم",
+  "name_en": "Restaurant",
+  "policies": {
+    "returns_ar": "لا يُرجع الطعام المباع. عند وجود مشكلة في الطلب يُستبدل الصنف أو يُعوَّض العميل، حسب تقدير إدارة المطعم.",
+    "returns_en": "Sold food is not returned. If there is a problem with an order, the dish is replaced or the customer is compensated, at the restaurant's discretion."
+  },
+  "preset_description_ar": "صالة وطاولات ومطبخ — قائمة وإضافات ووصفات مكونات",
+  "preset_description_en": "Dining room, tables and kitchen — menu, modifiers and ingredient recipes",
+  "preset_keys": {
+    "business.vertical": "restaurant",
+    "capability.modifiers": true,
+    "capability.recipe_bom": true,
+    "inventory.auto_reserve": false,
+    "inventory.show_channel_allocation": false,
+    "inventory.show_warehouse_transfers": false,
+    "notifications.order_received": true,
+    "pos.return_max_days": 0,
+    "pos.settle_payment_methods": true,
+    "pos.take_payments": true
+  },
+  "preset_label_ar": "مطعم",
+  "preset_label_en": "Restaurant",
+  "preset_name": "restaurant_ground_shop",
+  "product_model": {
+    "axes": [],
+    "fields": [
+      "modifiers"
+    ],
+    "kind": "menu_item_modifiers",
+    "modifier_kinds": [
+      {
+        "key": "size",
+        "label_ar": "الحجم",
+        "label_en": "Size",
+        "options": [
+          "صغير",
+          "وسط",
+          "كبير"
+        ]
+      },
+      {
+        "key": "extras",
+        "label_ar": "إضافات",
+        "label_en": "Extras",
+        "options": [
+          "جبن إضافي",
+          "صوص إضافي",
+          "خبز إضافي"
+        ]
+      },
+      {
+        "key": "doneness",
+        "label_ar": "درجة النضج",
+        "label_en": "Doneness",
+        "options": [
+          "ناضج تمامًا",
+          "وسط",
+          "نصف ناضج"
+        ]
+      }
+    ],
+    "structure": "category → item → modifiers",
+    "structure_ar": "قسم ← صنف ← إضافات وخيارات",
+    "unit_label_ar": "طبق",
+    "units": [
+      "dish",
+      "meal"
+    ]
+  },
+  "seed": {
+    "categories": {
+      "أطباق رئيسية": [
+        "كشري",
+        "مكرونة",
+        "فتة"
+      ],
+      "حلويات": [
+        "كنافة",
+        "بسبوسة",
+        "أم علي"
+      ],
+      "مشروبات": [
+        "عصائر طبيعية",
+        "مشروبات غازية",
+        "شاي وقهوة"
+      ],
+      "مشويات": [
+        "فراخ",
+        "كفتة",
+        "ريش"
+      ],
+      "مقبلات": [
+        "سلطات",
+        "شوربة",
+        "مخللات"
+      ]
+    },
+    "modifiers": [
+      {
+        "name": "الحجم",
+        "options": [
+          "صغير",
+          "وسط",
+          "كبير"
+        ]
+      },
+      {
+        "name": "إضافات",
+        "options": [
+          "جبن إضافي",
+          "صوص إضافي"
+        ]
+      }
+    ],
+    "products": [
+      {
+        "category": "كشري",
+        "slug": "koshari",
+        "title": "كشري",
+        "variants": [
+          {
+            "price": "45.00",
+            "unit": "dish"
+          }
+        ]
+      },
+      {
+        "category": "فراخ",
+        "slug": "grilled-chicken",
+        "title": "فراخ مشوية",
+        "variants": [
+          {
+            "price": "180.00",
+            "unit": "dish"
+          }
+        ]
+      },
+      {
+        "category": "كفتة",
+        "slug": "kofta",
+        "title": "كفتة مشوية",
+        "variants": [
+          {
+            "price": "160.00",
+            "unit": "dish"
+          }
+        ]
+      },
+      {
+        "category": "سلطات",
+        "slug": "fattoush",
+        "title": "فتوش",
+        "variants": [
+          {
+            "price": "60.00",
+            "unit": "dish"
+          }
+        ]
+      },
+      {
+        "category": "كنافة",
+        "slug": "konafa",
+        "title": "كنافة بالقشطة",
+        "variants": [
+          {
+            "price": "75.00",
+            "unit": "dish"
+          }
+        ]
+      }
+    ],
+    "tables": [
+      {
+        "area": "الصالة",
+        "id": "T1",
+        "name": "طاولة 1",
+        "seats": 4
+      },
+      {
+        "area": "الصالة",
+        "id": "T2",
+        "name": "طاولة 2",
+        "seats": 4
+      },
+      {
+        "area": "الصالة",
+        "id": "T3",
+        "name": "طاولة 3",
+        "seats": 6
+      },
+      {
+        "area": "الصالة",
+        "id": "T4",
+        "name": "طاولة 4",
+        "seats": 2
+      },
+      {
+        "area": "التراس",
+        "id": "T5",
+        "name": "طاولة 5",
+        "seats": 4
+      },
+      {
+        "area": "التراس",
+        "id": "T6",
+        "name": "طاولة 6",
+        "seats": 4
+      }
+    ]
+  },
+  "settings_tree": {
+    "vertical_pages": [
+      {
+        "description_ar": "أقسام القائمة والأصناف وخريطة الطاولات في الصالة",
+        "id": "menus_tables",
+        "section": "products_stock",
+        "section_ar": "المنتجات والمخزون",
+        "title_ar": "القوائم والطاولات",
+        "title_en": "Menus and tables"
+      },
+      {
+        "description_ar": "شاشة المطبخ وتتبع تحضير الطلبات",
+        "id": "kitchen",
+        "section": "selling",
+        "section_ar": "البيع",
+        "title_ar": "المطبخ",
+        "title_en": "Kitchen"
+      }
+    ]
+  },
+  "setup_questions": [
+    {
+      "estimate_minutes": 10,
+      "id": "draw_tables",
+      "kind": "action",
+      "question_ar": "ارسم طاولاتك",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 15,
+      "id": "enter_menu",
+      "kind": "action",
+      "question_ar": "أدخل قائمتك",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "whatsapp_channel",
+      "kind": "action",
+      "question_ar": "اربط واتساب ليستقبل مطعمك الطلبات",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "cashier_pin",
+      "kind": "action",
+      "question_ar": "أنشئ رقمًا سريًا (PIN) للكاشير",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "test_receipt",
+      "kind": "action",
+      "question_ar": "جرّب طلبًا واطبع إيصالًا تجريبيًا",
+      "step": "checklist"
+    }
+  ],
+  "stock_rules": {
+    "allow_negative": false,
+    "deduction": "ingredients_on_sale",
+    "deduction_ar": "يُخصم من مخزون مكونات الصنف عند بيعه، لا من رصيد الصنف نفسه",
+    "low_stock_alert_scope": "ingredient",
+    "reserve_on_sale": false
+  },
+  "tagline_ar": "إدارة مطعم: قائمة وطاولات ومطبخ",
+  "tagline_en": "Run a restaurant: menu, tables and kitchen",
+  "templates": {
+    "notifications": {
+      "low_stock": {
+        "body_ar": "المكوّن {ingredient} أوشك على النفاد — المتبقي {remaining}",
+        "title_ar": "مخزون مكونات منخفض"
+      },
+      "order_ready": {
+        "body_ar": "طلب الطاولة {table} جاهز للتقديم",
+        "title_ar": "الطلب جاهز"
+      },
+      "order_received": {
+        "body_ar": "وصل طلب جديد على الطاولة {table} بقيمة {total} ج.م",
+        "title_ar": "طلب جديد"
+      }
+    },
+    "receipt": {
+      "footer_ar": "نتمنى لكم وجبة سعيدة — لا مرتجعات على الطعام المباع",
+      "header_ar": "شكرًا لزيارتكم",
+      "show_batch_expiry": false,
+      "show_size_colour": false,
+      "show_table": true
+    }
+  }
+}

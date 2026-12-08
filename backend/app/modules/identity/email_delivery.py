@@ -61,6 +61,7 @@ def _auth_email_html(
     note: str,
     url: str = "",
     button_label: str = "",
+    code: str = "",
     brand: str = _DEFAULT_BRAND,
 ) -> str:
     """The one Arabic RTL shell every account-security email is rendered in.
@@ -70,7 +71,8 @@ def _auth_email_html(
     applies, and the footer states that the message is automatic so nobody
     replies into a mailbox that is never read. ``url`` is optional because an
     alert (a new device, a changed password) asks for no click; when it is given
-    the button block is the only element carrying it.
+    the button block is the only element carrying it. ``code`` renders the big
+    verification code instead — a code email carries no link and no button.
     """
     button_block = ""
     if url and button_label:
@@ -81,6 +83,14 @@ def _auth_email_html(
             'text-decoration:none;padding:14px 28px;border-radius:10px;font-size:16px;">'
             + button_label
             + "</a></p>"
+        )
+    if code:
+        button_block = (
+            '<p style="margin:0 0 24px;text-align:center;">'
+            '<span style="display:inline-block;direction:ltr;unicode-bidi:isolate;'
+            "background:#f6f6f4;border:1px solid #e6e6e2;border-radius:12px;"
+            "padding:16px 28px;font-size:32px;font-weight:700;letter-spacing:8px;"
+            'color:#1c1c1a;">' + _escape(code) + "</span></p>"
         )
     return _ARABIC_EMAIL_SHELL.format(
         brand=brand,
@@ -168,38 +178,34 @@ class ResendEmailSender:
         await self._send(delivery_id=delivery_id, payload=payload)
 
     async def send_email_verification(
-        self, *, delivery_id: uuid.UUID, recipient: str, token: str
+        self, *, delivery_id: uuid.UUID, recipient: str, code: str
     ) -> None:
         """The verification half of the account pre-hijack guard (audit finding 3).
 
         Same transport, same idempotency discipline as the reset message; only
-        the copy and the link differ. The link is what proves inbox control —
-        the fact accept_invitation requires of an existing account before it
-        will bind a membership to it.
+        the copy differs. The email carries a 6-digit CODE the owner types
+        into the app — there is no link and no button. The code is what
+        proves inbox control — the fact accept_invitation requires of an
+        existing account before it will bind a membership to it.
         """
         settings = get_settings()
         if not settings.auth_email_delivery_configured:
             raise EmailDeliveryError("email delivery is not configured", retryable=True)
 
-        verify_url = (
-            f"{settings.frontend_public_url.rstrip('/')}/verify-email#token={quote(token, safe='')}"
-        )
         title = "تأكيد البريد الإلكتروني"
         intro = (
-            "استخدم الرابط أدناه لتأكيد البريد الإلكتروني لحسابك، وبعد التأكيد "
-            "يمكنك تسجيل الدخول واستقبال دعوات مساحة العمل."
+            "أدخل الكود أدناه في صفحة تأكيد البريد الإلكتروني لتأكيد البريد "
+            "الإلكتروني لحسابك، وبعد التأكيد يمكنك تسجيل الدخول واستقبال "
+            "دعوات مساحة العمل."
         )
-        button = "تأكيد بريدي الإلكتروني"
-        note = "الرابط صالح لمدة ٢٤ ساعة. إن لم تكن أنت من أنشأ الحساب فتجاهل هذه الرسالة."
+        note = "الكود صالح لمدة ١٠ دقائق فقط، ويُستخدم مرة واحدة. إن لم تكن أنت من أنشأ الحساب فتجاهل هذه الرسالة."
         payload = {
             "from": settings.email_from,
             "to": [recipient],
             "subject": title,
-            "html": _auth_email_html(
-                title=title, intro=intro, button_label=button, url=verify_url, note=note
-            ),
+            "html": _auth_email_html(title=title, intro=intro, note=note, code=code),
             "text": (
-                f"{title}\n\n{intro}\n\n{verify_url}\n\n{note}\n\n"
+                f"{title}\n\n{intro}\n\nالكود: {code}\n\n{note}\n\n"
                 "هذه رسالة آلية من فهرست ولا تُستقبل عليها ردود."
             ),
         }
@@ -408,41 +414,35 @@ class ResendEmailSender:
             raise EmailDeliveryError(str(exc), retryable=exc.retryable) from exc
 
     async def send_email_change_confirm(
-        self, *, delivery_id: uuid.UUID, recipient: str, token: str, side: str
+        self, *, delivery_id: uuid.UUID, recipient: str, code: str, side: str
     ) -> None:
         """One half of an address change: the old inbox is told it is leaving,
-        the new inbox is told it is arriving. Both carry the same link shape."""
+        the new inbox is told it is arriving. Both carry the same code shape:
+        a 6-digit code the owner types in, valid 10 minutes, no link."""
         settings = get_settings()
         if not settings.auth_email_delivery_configured:
             raise EmailDeliveryError("email delivery is not configured", retryable=True)
 
-        url = (
-            f"{settings.frontend_public_url.rstrip('/')}/confirm-email-change"
-            f"#token={quote(token, safe='')}"
-        )
         if side == "new":
             title = "تأكيد عنوان البريد الجديد"
             intro = (
                 "طُلب تغيير عنوان البريد الإلكتروني لحسابك إلى هذا العنوان. "
-                "اضغط الزر لتأكيد أن هذا الصندوق لك."
+                "أدخل الكود أدناه لتأكيد أن هذا الصندوق لك."
             )
-            button = "أؤكد هذا العنوان"
         else:
             title = "تأكيد نقل الحساب من هذا العنوان"
             intro = (
-                "طُلب نقل حسابك إلى عنوان بريد آخر. اضغط الزر لتأكيد أنك أنت من طلب النقل. "
-                "إن لم تكن أنت، فتجاهل الرسالة وغيّر كلمة مرورك."
+                "طُلب نقل حسابك إلى عنوان بريد آخر. أدخل الكود أدناه لتأكيد أنك أنت من طلب "
+                "النقل. إن لم تكن أنت، فتجاهل الرسالة وغيّر كلمة مرورك."
             )
-            button = "أؤكد طلب النقل"
-        note = "الرابط صالح ٢٤ ساعة، ويُطبَّق التغيير بعد تأكيد العنوانين معًا."
+        note = "الكود صالح ١٠ دقائق، ويُطبَّق التغيير بعد تأكيد العنوانين معًا."
         payload = {
             "from": settings.email_from,
             "to": [recipient],
             "subject": title,
-            "html": _auth_email_html(
-                title=title, intro=intro, note=note, url=url, button_label=button
-            ),
-            "text": _plain_body(title=title, intro=intro, note=note, url=url),
+            "html": _auth_email_html(title=title, intro=intro, note=note, code=code),
+            "text": f"{title}\n\n{intro}\n\nالكود: {code}\n\n{note}\n\n"
+            "هذه رسالة آلية من فهرست ولا تُستقبل عليها ردود.",
         }
         await self._send(delivery_id=delivery_id, payload=payload)
 
@@ -598,7 +598,7 @@ class EmailVerificationEmailDelivery:
         delivery: _Delivery | None = None
         async with SessionLocal() as session:
             async with session.begin():
-                # Expired verification links are terminal: retain only a hash
+                # Expired verification codes are terminal: retain only a hash
                 # and metadata after cleanup, exactly like the reset queue.
                 await session.execute(
                     update(EmailVerificationToken)
@@ -648,11 +648,11 @@ class EmailVerificationEmailDelivery:
 
         assert delivery is not None
         try:
-            token = get_envelope_store().decrypt(delivery.encrypted_token).value
+            code = get_envelope_store().decrypt(delivery.encrypted_token).value
             await (sender or ResendEmailSender()).send_email_verification(
                 delivery_id=delivery.id,
                 recipient=delivery.email,
-                token=token,
+                code=code,
             )
         except EmailDeliveryError as exc:
             await _record_token_delivery_failure(EmailVerificationToken, delivery, exc)
@@ -773,7 +773,7 @@ async def _record_token_delivery_failure(
 
 
 class EmailChangeEmailDelivery:
-    """Leased consumer for the two links of an address change.
+    """Leased consumer for the two codes of an address change.
 
     One row per inbox, so the worker sends each side independently: a bounce on
     the new address must not stop the old address from being told.
@@ -842,9 +842,9 @@ class EmailChangeEmailDelivery:
             return 1
 
         try:
-            token = get_envelope_store().decrypt(encrypted).value
+            code = get_envelope_store().decrypt(encrypted).value
             await (sender or ResendEmailSender()).send_email_change_confirm(
-                delivery_id=delivery_id, recipient=recipient, token=token, side=side
+                delivery_id=delivery_id, recipient=recipient, code=code, side=side
             )
         except EmailDeliveryError as exc:
             async with SessionLocal() as session:

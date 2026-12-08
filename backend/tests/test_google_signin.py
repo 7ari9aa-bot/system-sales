@@ -557,13 +557,18 @@ def test_the_known_refusals_do_not_roll_back_or_change(monkeypatch):
     assert session.rolled_back == 0
 
 
-async def test_a_signup_that_fails_midway_leaves_no_half_made_workspace(db, monkeypatch):
-    """The real danger of swallowing an error: `get_db` commits whatever was written so far.
-
-    `register` has already flushed the user and tenant when the tenant-created hooks run. If a
-    hook raises and the route answers normally, that half-made workspace would be committed
-    with no defaults seeded. The rollback has to take it back.
+async def test_a_failing_tenant_created_hook_does_not_fail_google_signup(db, monkeypatch, caplog):
+    """Sign-in/apps-layer §6: a tenant-created hook is OPTIONAL — an AI
+    provisioning failure must not fail signup. The hook is logged and the
+    signup continues (the owning module's backfill covers the missed work);
+    only a failure inside the signup itself rolls anything back. This
+    replaces the old pin (a failing hook failed the whole signup and the
+    workspace was rolled back), which is exactly the behaviour the round
+    was ordered to remove: a flaky AI provisioner must never lock an
+    owner out of the store they just created.
     """
+    import logging
+
     from httpx import ASGITransport
     from httpx import AsyncClient as RealClient  # captured BEFORE _fake_google replaces it
 
@@ -590,18 +595,29 @@ async def test_a_signup_that_fails_midway_leaves_no_half_made_workspace(db, monk
 
     app.dependency_overrides[get_db] = _session
 
-    async with RealClient(
-        transport=ASGITransport(app=app), base_url="http://test", follow_redirects=False
-    ) as client:
-        # The state carries the store name (typed on the sign-up page before
-        # the Google round trip), so the signup reaches the failing hook
-        # instead of being refused up front for a missing store name.
-        res = await client.get(
-            "/api/v1/auth/google/callback",
-            params={"code": "c", "state": _valid_state(shop_name="Hook Failure Store")},
-        )
-    assert res.headers["location"] == "/login?error=google_failed"
-    assert (await db.execute(select(User).where(User.email == email))).scalar_one_or_none() is None
+    with caplog.at_level(logging.ERROR, logger="app.core.tenancy"):
+        async with RealClient(
+            transport=ASGITransport(app=app), base_url="http://test", follow_redirects=False
+        ) as client:
+            # The state carries the store name (typed on the sign-up page before
+            # the Google round trip), so the signup reaches the failing hook
+            # instead of being refused up front for a missing store name.
+            res = await client.get(
+                "/api/v1/auth/google/callback",
+                params={"code": "c", "state": _valid_state(shop_name="Hook Failure Store")},
+            )
+    # The signup SUCCEEDED despite the dead hook: the owner lands in the
+    # app (the state's return_to, /inbox, plus the one-time Google proof),
+    # and the user + store exist.
+    assert res.headers["location"] == "/inbox?google_signed_in=1"
+    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    assert user is not None
+    assert (
+        await db.execute(select(Tenant).where(Tenant.name == "Hook Failure Store"))
+    ).scalar_one_or_none() is not None
+    # And the failure was not swallowed silently: it is in the log with
+    # the tenant and the hook named.
+    assert any("tenant_created_hook_failed" in record.message for record in caplog.records)
 
 
 # ----------------------- a RETURNING user, in a request that starts with no tenant bound

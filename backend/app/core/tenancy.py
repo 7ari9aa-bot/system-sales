@@ -15,12 +15,15 @@ requests this worker process is running.
 """
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
 
 _current_tenant: ContextVar[UUID | None] = ContextVar("current_tenant", default=None)
 
@@ -216,6 +219,15 @@ async def tenant_scope(session, tenant_id: UUID | str) -> AsyncIterator[UUID]:
 
 
 # Tenant creation lifecycle hooks: decoupled registration without cross-module cycles.
+#
+# A hook is an OPTIONAL side effect of registration (the canonical AI agents
+# are the only one today). A hook failure must never fail a signup: the
+# account is already built by the time hooks run, and rolling it back because
+# an optional seeding step threw would punish the owner for a failure they
+# cannot see or fix. Each hook is therefore guarded here — a failure is
+# logged with its tenant and the dispatch continues. The retry for a missed
+# hook is the owning module's backfill (provision.py backfills canonical
+# agents), not another signup attempt.
 _tenant_created_hooks: list = []
 
 
@@ -236,7 +248,14 @@ def tenant_created_hooks() -> list:
 
 async def dispatch_tenant_created_hooks(session: AsyncSession, tenant_id: UUID) -> None:
     for hook in list(_tenant_created_hooks):
-        await hook(session, tenant_id)
+        try:
+            await hook(session, tenant_id)
+        except Exception:  # noqa: BLE001 - a hook is optional; log and continue
+            logger.exception(
+                "tenancy.tenant_created_hook_failed tenant=%s hook=%s",
+                tenant_id,
+                getattr(hook, "__name__", repr(hook)),
+            )
 
 
 # What the signup FORM told us (terms accepted, whether to offer the first-run setup). Same
@@ -261,7 +280,14 @@ async def dispatch_signup_choices_hooks(
     session: AsyncSession, tenant_id: UUID, user_id: UUID, choices: dict
 ) -> None:
     for hook in list(_signup_choice_hooks):
-        await hook(session, tenant_id, user_id, choices)
+        try:
+            await hook(session, tenant_id, user_id, choices)
+        except Exception:  # noqa: BLE001 - a hook is optional; log and continue
+            logger.exception(
+                "tenancy.signup_choices_hook_failed tenant=%s hook=%s",
+                tenant_id,
+                getattr(hook, "__name__", repr(hook)),
+            )
 
 
 # Tenant REACTIVATION lifecycle hooks — dispatched when a tenant transitions
@@ -283,4 +309,11 @@ def tenant_reactivated_hooks() -> list:
 
 async def dispatch_tenant_reactivated_hooks(session: AsyncSession, tenant_id: UUID) -> None:
     for hook in list(_tenant_reactivated_hooks):
-        await hook(session, tenant_id)
+        try:
+            await hook(session, tenant_id)
+        except Exception:  # noqa: BLE001 - a hook is optional; log and continue
+            logger.exception(
+                "tenancy.tenant_reactivated_hook_failed tenant=%s hook=%s",
+                tenant_id,
+                getattr(hook, "__name__", repr(hook)),
+            )

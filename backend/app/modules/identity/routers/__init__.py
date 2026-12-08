@@ -4,6 +4,14 @@ Re-exports all identity sub-routers and shared models.
 """
 
 from app.modules.identity.routers._deps import _CLIENT_TTL, _client_meta, bind_tenant_user
+from app.modules.identity.routers.apps import (
+    create_app,
+    plan_preview,
+    switch_app,
+)
+from app.modules.identity.routers.apps import (
+    router as apps_router,
+)
 from app.modules.identity.routers.auth import (
     MfaCodeRequest,
     MfaDisableRequest,
@@ -86,8 +94,10 @@ __all__ = [
     "_CLIENT_TTL",
     "_client_meta",
     "accept_invitation",
+    "apps_router",
     "bind_tenant_user",
     "confirm_password_reset",
+    "create_app",
     "create_invitation",
     "create_location",
     "create_standalone_workspace",
@@ -111,6 +121,7 @@ __all__ = [
     "mfa_verify",
     "my_profile",
     "offboarding_status",
+    "plan_preview",
     "refresh",
     "register",
     "request_password_reset",
@@ -120,6 +131,7 @@ __all__ = [
     "router",
     "set_tenant_currency",
     "set_tenant_timezone",
+    "switch_app",
     "switch_tenant",
     "tenants_router",
     "transition_tenant_lifecycle",

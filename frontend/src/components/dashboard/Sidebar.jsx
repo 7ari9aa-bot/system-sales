@@ -24,6 +24,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
 import { useNavigate } from "react-router-dom";
 import Logo from "@/components/dashboard/Logo";
+import AppSwitcher from "@/components/dashboard/AppSwitcher";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
 import useSalesStats from "@/hooks/useSalesStats";
 import useAvatarUpload from "@/hooks/useAvatarUpload";
@@ -154,6 +155,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
             <PanelLeft className={cn("h-[18px] w-[18px] transition-transform", collapsed && "rotate-180")} />
           </button>
         </div>
+
+        {/* The app switcher — always visible, above the nav: the app you
+            are in, one click to another, never a logout (design §3). */}
+        <AppSwitcher collapsed={collapsed} />
 
         {/* Nav */}
         <nav className={cn("flex-1 overflow-y-auto scrollbar-thin py-4 space-y-6", collapsed ? "px-2" : "px-3")}>

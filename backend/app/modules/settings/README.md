@@ -9,6 +9,10 @@ FIHRIST Configuration Control Plane (Retail Operations Configuration v2).
 - `registry.py`: Settings Registry and definitions (`SettingDef`, types, scopes, validation, `ApplyMode`, `Sensitivity`)
 - `service.py`: Hierarchical resolver, CRUD, change management, rollback (`SettingsService`)
 - `presets.py`: Out-of-the-box configuration presets (see [Presets](#presets) below)
+- `packs/`: Vertical preset packs — one JSON file per vertical (see `packs/README.md`).
+  A pack is the whole definition of a vertical: preset keys, dashboard, product model, stock
+  rules, setup questions, seed data, templates, launch checklist. The choice cards read them
+  (`GET /api/v1/apps/verticals`). Applying a pack is `app/core/vertical_packs.py`.
 - `schemas.py`: Pydantic input/output schemas
 - `router.py`: REST endpoints mounted under `/settings`
 - `events.py`: `settings.changed` event type for the transactional outbox (§36–§38)

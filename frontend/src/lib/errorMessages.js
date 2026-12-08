@@ -17,13 +17,22 @@ export const AUTH_ERROR_TEXT = {
   account_locked:
     "أوقفنا المحاولة مؤقتًا بعد عدة محاولات خاطئة. انتظر قليلًا ثم حاول مرة أخرى.",
   email_not_verified:
-    "لم يتم تأكيد بريدك الإلكتروني بعد. افتح رابط التأكيد الذي أرسلناه إلى بريدك ثم حاول مرة أخرى.",
+    "لم يتم تأكيد بريدك الإلكتروني بعد. أدخل كود التأكيد الذي أرسلناه إلى بريدك ثم حاول مرة أخرى.",
   account_unavailable:
     "هذا الحساب غير متاح حاليًا. تواصل مع مسؤول مساحة العمل.",
   reset_token_invalid:
     "رابط إعادة تعيين كلمة المرور غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.",
+  // The email-verification LINK is cancelled (design §11): verification is
+  // a code now. The old code stays mapped (the backend still pins it at
+  // this HEAD) but its sentence is code wording, never link wording.
   verification_token_invalid:
-    "رابط تأكيد البريد غير صالح أو انتهت صلاحيته. اطلب رابطًا جديدًا.",
+    "كود تأكيد البريد غير صالح أو انتهت صلاحيته. اطلب كودًا جديدًا.",
+  verification_code_invalid:
+    "كود التأكيد غير صحيح. تأكد من الأرقام وحاول مرة أخرى.",
+  verification_code_expired:
+    "انتهت صلاحية كود التأكيد. اطلب كودًا جديدًا.",
+  verification_code_locked:
+    "محاولات كثيرة بكود خاطئ. اطلب كودًا جديدًا بعد قليل.",
   password_too_weak:
     "كلمة المرور غير مقبولة. استخدم اثني عشر حرفًا على الأقل، وتجنّب الكلمات الشائعة أو اسم بريدك.",
   current_password_incorrect: "كلمة المرور الحالية غير صحيحة.",

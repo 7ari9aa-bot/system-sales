@@ -92,7 +92,7 @@ class LockoutStatus:
     retry_after_seconds: float
 
 
-def lockout_key(ip: str, email: str) -> str:
+def lockout_key(ip: str, email: str, *, prefix: str = _PREFIX) -> str:
     """The Redis key for one account, derived from the email alone.
 
     It used to include the caller's address, which made the lock trivially
@@ -107,10 +107,16 @@ def lockout_key(ip: str, email: str) -> str:
     user identifiers, and a hostile email string must not be able to shape
     the key namespace. ``ip`` stays in the signature because callers and logs
     still carry it; it no longer changes the key.
+
+    ``prefix`` namespaces the budget: the login lockout and the email-code
+    lockout are different budgets for the same address, so a run of bad
+    passwords must not lock the owner out of verifying their inbox, and a
+    run of bad codes must not lock them out of signing in. The default is
+    the login namespace, so existing callers are unchanged.
     """
     normalized = email.strip().lower()
     digest = hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:16]
-    return f"{_PREFIX}:{digest}"
+    return f"{prefix}:{digest}"
 
 
 def _ms(clock: Callable[[], float]) -> int:
@@ -123,10 +129,13 @@ async def check(
     ip: str,
     email: str,
     clock: Callable[[], float] | None = None,
+    prefix: str = _PREFIX,
 ) -> LockoutStatus:
     """Whether this (ip, email) pair is currently locked out."""
     now_ms = _ms(clock or time.time)
-    failures, lock_until = await client.hmget(lockout_key(ip, email), "failures", "lock_until")
+    failures, lock_until = await client.hmget(
+        lockout_key(ip, email, prefix=prefix), "failures", "lock_until"
+    )
     lock_until_ms = int(lock_until) if lock_until else 0
     remaining_ms = max(0, lock_until_ms - now_ms)
     return LockoutStatus(
@@ -146,6 +155,7 @@ async def record_failure(
     max_lock_seconds: float = DEFAULT_MAX_LOCK_SECONDS,
     counter_ttl_seconds: float = DEFAULT_COUNTER_TTL_SECONDS,
     clock: Callable[[], float] | None = None,
+    prefix: str = _PREFIX,
 ) -> LockoutStatus:
     """Record one failed attempt and lock the pair once the threshold is hit.
 
@@ -162,7 +172,7 @@ async def record_failure(
     failures, _lock_until, retry_ms = await client.eval(
         _RECORD_LUA,
         1,
-        lockout_key(ip, email),
+        lockout_key(ip, email, prefix=prefix),
         now_ms,
         threshold,
         int(base_lock_seconds * 1000),
@@ -176,6 +186,6 @@ async def record_failure(
     )
 
 
-async def reset(client: aioredis.Redis, *, ip: str, email: str) -> None:
+async def reset(client: aioredis.Redis, *, ip: str, email: str, prefix: str = _PREFIX) -> None:
     """Clear the pair's state — call after a SUCCESSFUL authentication."""
-    await client.delete(lockout_key(ip, email))
+    await client.delete(lockout_key(ip, email, prefix=prefix))

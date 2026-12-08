@@ -19,6 +19,7 @@ from uuid import UUID
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.catalog.apparel.gate import require_variant_matrix
 from app.modules.catalog.apparel.matrix import _clean, normalise_size
 from app.modules.catalog.models import ShopColour, ShopSizeSet
 from app.modules.errors import ValidationError
@@ -167,6 +168,7 @@ class ShopOptionsService:
         session: AsyncSession, tenant_id: UUID, size_sets: dict[str, object]
     ) -> None:
         """Replace the shop's size sets. All of it is checked before anything is touched."""
+        await require_variant_matrix(session, tenant_id)
         if not isinstance(size_sets, dict) or not size_sets:
             raise ValidationError("at least one size set is required")
         if len(size_sets) > MAX_SIZE_SETS:
@@ -190,6 +192,7 @@ class ShopOptionsService:
     @staticmethod
     async def save_colours(session: AsyncSession, tenant_id: UUID, colours: list[object]) -> None:
         """Replace the shop's colours. All of it is checked before anything is touched."""
+        await require_variant_matrix(session, tenant_id)
         if not isinstance(colours, list) or not colours:
             raise ValidationError("at least one colour is required")
         if len(colours) > MAX_COLOURS:

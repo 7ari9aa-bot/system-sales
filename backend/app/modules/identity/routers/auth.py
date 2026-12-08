@@ -22,6 +22,16 @@ from app.modules.identity.routers._deps import _client_meta, bind_tenant_user
 router = APIRouter(tags=["auth"])
 
 
+async def _attach_apps(session: DbSession, pair: schemas.TokenPair, user_id: uuid.UUID) -> None:
+    """Carry the sign-in context on the token pair: the person's apps and
+    the last-used one, so the frontend goes straight to the last app and
+    renders the switcher without a second round trip. Only sign-in
+    responses carry them (refresh/switch leave them null)."""
+    apps = await service.AuthService.apps_for_user(session, user_id=user_id)
+    pair.apps = [schemas.UserAppOut(**app) for app in apps]
+    pair.last_used_app_id = await service.AuthService.last_used_app_id(session, user_id=user_id)
+
+
 # ---------- §146 MFA (TOTP) Models ----------
 
 
@@ -102,6 +112,7 @@ async def register(
             full_name=body.full_name,
             phone=body.phone,
             sector=body.sector,
+            vertical=body.vertical,
             branches=body.branches,
             visitor_id=body.visitor_id,
             country_code=body.country_code,
@@ -125,13 +136,14 @@ async def register(
 
 @router.post("/auth/verify-email", status_code=204)
 async def verify_email(body: schemas.VerifyEmailRequest, session: DbSession, response: Response):
-    """Consume a verification link and mark the account's email proven.
+    """Consume a verification code and mark the account's email proven.
 
     Verification is what accept_invitation requires of an existing account
     before it will bind a membership to it — the fact that closes the
-    account pre-hijack attack.
+    account pre-hijack attack. The code is 6 digits, single-use, valid
+    10 minutes; 5 wrong tries lock the account's guess budget for 15.
     """
-    await service.AuthService.verify_email(session, token=body.token)
+    await service.AuthService.verify_email(session, email=str(body.email), code=body.code)
     response.headers["Cache-Control"] = "no-store"
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
@@ -148,14 +160,14 @@ async def resend_verification(
     The same 202 is returned for known, unknown, inactive, verified and
     recently-throttled addresses, so the endpoint discloses nothing about
     account existence or verification state. Throttling (60s) lives in the
-    service; the delivery worker picks the row up like any other token email.
+    service; the delivery worker picks the row up like any other code email.
     """
     await turnstile.verify(body.captcha_token, ip=_client_meta(request)[1])
     await check_email_quota(email=str(body.email), purpose="resend_verification")
     await service.AuthService.request_email_verification(session, email=str(body.email))
     response.headers["Cache-Control"] = "no-store"
     return {
-        "message": "If the account needs verification, a confirmation email will be sent shortly."
+        "message": "If the account needs verification, a verification code will be sent shortly."
     }
 
 
@@ -174,6 +186,7 @@ async def login(
     pair, _user, _tenant_id = await service.AuthService.login(
         session, email=body.email, password=body.password, user_agent=user_agent, ip=ip
     )
+    await _attach_apps(session, pair, _user.id)
     # The pair still rides the body (desktop/Bearer flow unchanged); the
     # cookies are the XSS-hardened delivery the dashboard adopts.
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
@@ -268,6 +281,7 @@ async def me(user: CurrentUserDep, session: DbSession):
             await bind_tenant(session, user.tenant_id)
         except Exception:
             pass
+    apps = await service.AuthService.apps_for_user(session, user_id=user.id)
     return schemas.CurrentUser(
         id=full.id,
         email=full.email,
@@ -282,6 +296,8 @@ async def me(user: CurrentUserDep, session: DbSession):
         email_verified=bool(full.email_verified),
         phone=full.phone,
         job_title=full.job_title,
+        apps=[schemas.UserAppOut(**app) for app in apps],
+        last_used_app_id=await service.AuthService.last_used_app_id(session, user_id=user.id),
         tenants=[
             schemas.CurrentTenant(
                 id=t.id,
@@ -330,6 +346,7 @@ async def mfa_verify(
         user_agent=user_agent,
         ip=ip,
     )
+    await _attach_apps(session, pair, _user.id)
     cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
     return pair
 
@@ -517,7 +534,7 @@ async def request_email_change(
     user: CurrentUserDep,
     response: Response,
 ):
-    """Send one link to the current address and one to the new address.
+    """Send one code to the current address and one to the new address.
 
     The change applies only when both are confirmed. The current password is
     required because a change moves the account's identity, and the swap signs
@@ -530,14 +547,39 @@ async def request_email_change(
         new_email=str(body.email),
     )
     response.headers["Cache-Control"] = "no-store"
-    return {"message": "Confirmation links were sent to both addresses."}
+    return {"message": "Confirmation codes were sent to both addresses."}
 
 
 @router.post("/auth/email-change/confirm")
 async def confirm_email_change(
     body: schemas.EmailChangeConfirm, session: DbSession, response: Response
 ):
-    """Confirm one side; the swap runs when the other side is already confirmed."""
-    status = await service.EmailChangeService.confirm(session, token=body.token)
+    """Confirm one side with the code that inbox received; the swap runs when
+    the other side is already confirmed. ``email`` is optional — the code
+    alone suffices, because each side's code is its own row."""
+    status = await service.EmailChangeService.confirm(
+        session, code=body.code, email=str(body.email) if body.email else None
+    )
     response.headers["Cache-Control"] = "no-store"
     return {"status": status}
+
+
+@router.post("/auth/email-change/resend", status_code=202)
+async def resend_email_change(
+    body: schemas.EmailChangeResendRequest,
+    session: DbSession,
+    user: CurrentUserDep,
+    response: Response,
+):
+    """Re-issue fresh codes for the pending address change.
+
+    Frontend ``emailVerification.js`` ``resendEmailChangeCode``: the code
+    never arrived (or expired) while the owner is on the change-confirm
+    screen. Authenticated and neutral — no pending change, a wrong
+    address, or the 60-second cooldown all answer the same 202 as a real
+    resend. The delivery worker picks the fresh rows up like any other
+    code email.
+    """
+    await service.EmailChangeService.resend(session, user_id=user.id, email=str(body.email))
+    response.headers["Cache-Control"] = "no-store"
+    return {"message": "If an address change is pending, a confirmation code will be sent."}

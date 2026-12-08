@@ -13,6 +13,7 @@ const api = read("cashier/api/catalogApi.js");
 const layout = read("components/dashboard/DashboardLayout.jsx");
 const profile = read("cashier/components/settings/ShopProfileForm.jsx");
 const register = read("pages/Register.jsx");
+const shopDataForm = read("components/auth/ShopDataForm.jsx");
 
 describe("the gate", () => {
   it("is mounted in the dashboard layout, so it covers the dashboard and the till", () => {
@@ -99,14 +100,22 @@ describe("reopening from settings", () => {
 
 describe("signup", () => {
   it("builds its body through registerPayload, so the old two-field signup is unchanged", () => {
-    expect(register).toMatch(/register\(registerPayload\(\{ email, password, captchaToken, shopName, country, terms/);
+    // The wizard keeps the shop data in one state object, so the fields
+    // travel as shopData.* — the same core fields, still through
+    // registerPayload, plus the per-app extras the chosen app needs.
+    expect(register).toMatch(/register\(registerPayload\(\{\s*email, password, captchaToken,\s*shopName: shopData\.shopName, country: shopData\.country, terms/);
   });
   it("the three new fields are optional: the submit is not held by them", () => {
     expect(register).not.toMatch(/disabled=\{[^}]*(shopName|terms)/);
-    expect(register).toMatch(/useState\("EG"\)/);
+    // The country still defaults to EG (a ?country= link may override it);
+    // it now lives in the shop-data state instead of its own useState.
+    expect(register).toMatch(/country: COUNTRIES\.some\(\(k\) => k\.code === countryFromUrl\) \? countryFromUrl : "EG"/);
     expect(register).toMatch(/useState\(false\)/);
   });
   it("offers only the served markets", () => {
-    expect(register).toMatch(/COUNTRIES\.map/);
+    // The country picker moved into the wizard's shop-data step; the list
+    // it offers is still exactly COUNTRIES.
+    expect(register).toMatch(/<ShopDataForm/);
+    expect(shopDataForm).toMatch(/COUNTRIES\.map/);
   });
 });

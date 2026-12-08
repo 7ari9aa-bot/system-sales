@@ -106,6 +106,22 @@ describe("auth error copy", () => {
   });
 });
 
+describe("verification by code — no link copy anywhere", () => {
+  it("has Arabic copy for every code-verification failure the server can send", () => {
+    for (const code of ["verification_code_invalid", "verification_code_expired", "verification_code_locked"]) {
+      const text = AUTH_ERROR_TEXT[code];
+      expect(text, `missing Arabic copy for ${code}`).toBeTruthy();
+      expect(ARABIC.test(text), `${code} is not Arabic`).toBe(true);
+      expect(LATIN_LETTER.test(text), `${code} leaks Latin text`).toBe(false);
+    }
+  });
+  it("never tells the customer to open a link to verify their email", () => {
+    expect(AUTH_ERROR_TEXT.email_not_verified).not.toContain("رابط");
+    expect(AUTH_ERROR_TEXT.verification_token_invalid).not.toContain("رابط");
+    expect(AUTH_ERROR_TEXT.verification_code_expired).not.toContain("رابط");
+  });
+});
+
 describe("auth screens never print the server's own sentence", () => {
   const pages = [
     "Login.jsx",

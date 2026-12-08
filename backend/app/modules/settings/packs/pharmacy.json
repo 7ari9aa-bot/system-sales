@@ -1,0 +1,428 @@
+{
+  "capabilities_allowed": [
+    "lot_expiry",
+    "fefo_picking",
+    "prescription_required",
+    "variant_matrix",
+    "serial_tracking",
+    "weight_scale"
+  ],
+  "capabilities_on": [
+    "lot_expiry",
+    "fefo_picking",
+    "prescription_required"
+  ],
+  "colour_primary": "#059669",
+  "colour_secondary": "#047857",
+  "dashboard": {
+    "first_metrics": [
+      "near_expiry_by_value",
+      "todays_prescriptions",
+      "critical_shortages"
+    ],
+    "widgets": [
+      {
+        "id": "near_expiry_by_value",
+        "title_ar": "أدوية قريبة الانتهاء (بالقيمة)",
+        "title_en": "Near-expiry drugs (by value)"
+      },
+      {
+        "id": "todays_prescriptions",
+        "title_ar": "روشتات اليوم",
+        "title_en": "Today's prescriptions"
+      },
+      {
+        "id": "critical_shortages",
+        "title_ar": "نواقص حرجة",
+        "title_en": "Critical shortages"
+      }
+    ]
+  },
+  "icon": "pill",
+  "id": "pharmacy",
+  "launch_checklist": {
+    "arabic_wording": {
+      "note": "كل النصوص بلغة الصيدلي، بلا مصطلحات تقنية",
+      "status": "pass"
+    },
+    "compliance_rule": {
+      "note": "لا مرتجعات على الدواء المباع (قاعدة صحية) — مكتوبة في الحزمة (policies.returns_ar) وفي الإعدادات (pos.return_max_days = 0 في preset)؛ قاعدة الروشتة هي capability.prescription_required",
+      "status": "pass"
+    },
+    "demo_data_and_test_sale": {
+      "note": "بانتظار أن تصبح الصيدلية قابلة للاختيار (مسار التسجيل /shop-type يقبل pharmacy اليوم يرفضه) ثم بيع تجريبي كامل على حساب اختبار",
+      "status": "pending"
+    },
+    "pack_complete": {
+      "note": "ملف الحزمة كامل: هوية ولوحة تحكم وصفحات إعدادات ونموذج دواء وقواعد دفعات وانتهاء وأسئلة إعداد وبيانات تجريبية وقوالب",
+      "status": "pass"
+    },
+    "setup_questions": {
+      "note": "أسئلة خطوتي 2-3 وقائمة ما بعد الدخول في الحزمة",
+      "status": "pass"
+    },
+    "switcher_test": {
+      "note": "بانتظار جولة الـbackend (POST /api/v1/apps + تسجيل الدخول لآخر تطبيق)",
+      "status": "pending"
+    }
+  },
+  "live": false,
+  "name_ar": "صيدلية",
+  "name_en": "Pharmacy",
+  "policies": {
+    "returns_ar": "لا يُرجع الدواء المباع (قاعدة صحية). يُستبدل فقط الدواء التالف أو منتهي الصلاحية، بإيصال الشراء.",
+    "returns_en": "Sold medicine is not returned (health rule). Only damaged or expired medicine is replaced, with the purchase receipt."
+  },
+  "preset_description_ar": "أدوية ودفعات وروشتات — صرف الأقرب انتهاءً أولاً",
+  "preset_description_en": "Drugs, batches and prescriptions — soonest-expiring first",
+  "preset_keys": {
+    "business.vertical": "pharmacy",
+    "capability.fefo_picking": true,
+    "capability.lot_expiry": true,
+    "capability.prescription_required": true,
+    "inventory.auto_reserve": false,
+    "inventory.show_channel_allocation": false,
+    "inventory.show_warehouse_transfers": false,
+    "notifications.order_received": false,
+    "pos.return_max_days": 0,
+    "pos.settle_payment_methods": true,
+    "pos.take_payments": true
+  },
+  "preset_label_ar": "صيدلية",
+  "preset_label_en": "Pharmacy",
+  "preset_name": "pharmacy_ground_shop",
+  "product_model": {
+    "axes": [],
+    "fields": [
+      {
+        "key": "trade_name",
+        "label_ar": "الاسم التجاري",
+        "label_en": "Trade name"
+      },
+      {
+        "key": "scientific_name",
+        "label_ar": "الاسم العلمي",
+        "label_en": "Scientific name"
+      },
+      {
+        "key": "form",
+        "label_ar": "الشكل الصيدلي",
+        "label_en": "Form",
+        "options": [
+          "أقراص",
+          "شراب",
+          "حقن",
+          "كريم",
+          "قطرات",
+          "كبسولات"
+        ]
+      }
+    ],
+    "kind": "drug",
+    "unit_label_ar": "علبة",
+    "units": [
+      {
+        "key": "box",
+        "label_ar": "علبة",
+        "label_en": "Box"
+      },
+      {
+        "key": "strip",
+        "label_ar": "شريط",
+        "label_en": "Strip"
+      },
+      {
+        "key": "tablet",
+        "label_ar": "قرص",
+        "label_en": "Tablet"
+      }
+    ]
+  },
+  "seed": {
+    "categories": {
+      "أدوية": [
+        "مسكنات",
+        "مضادات حيوية",
+        "أدوية ضغط",
+        "أدوية سكر"
+      ],
+      "عناية شخصية": [
+        "عناية بالبشرة",
+        "عناية بالشعر"
+      ],
+      "مستلزمات طبية": [
+        "قياس ضغط",
+        "قياس سكر",
+        "إسعافات"
+      ]
+    },
+    "lots": [
+      {
+        "expires_at": "2027-06-30",
+        "lot_code": "BATCH-001",
+        "product_slug": "paracetamol-500",
+        "variant_unit": "box"
+      },
+      {
+        "expires_at": "2027-03-31",
+        "lot_code": "BATCH-002",
+        "product_slug": "amoxicillin-500",
+        "variant_unit": "box"
+      },
+      {
+        "expires_at": "2027-12-31",
+        "lot_code": "BATCH-003",
+        "product_slug": "omeprazole-20",
+        "variant_unit": "box"
+      }
+    ],
+    "products": [
+      {
+        "attributes": {
+          "form": "أقراص",
+          "scientific_name": "Paracetamol",
+          "units": {
+            "box": {
+              "price": "45.00",
+              "units_per_box": 24
+            },
+            "strip": {
+              "price": "15.00",
+              "units_per_box": 8
+            },
+            "tablet": {
+              "price": "1.50",
+              "units_per_box": 1
+            }
+          }
+        },
+        "category": "مسكنات",
+        "slug": "paracetamol-500",
+        "title": "باراسيتامول 500",
+        "variants": [
+          {
+            "price": "45.00",
+            "stock": 40,
+            "unit": "box"
+          },
+          {
+            "price": "15.00",
+            "stock": 60,
+            "unit": "strip"
+          },
+          {
+            "price": "1.50",
+            "stock": 200,
+            "unit": "tablet"
+          }
+        ]
+      },
+      {
+        "attributes": {
+          "form": "كبسولات",
+          "scientific_name": "Amoxicillin",
+          "units": {
+            "box": {
+              "price": "120.00",
+              "units_per_box": 16
+            },
+            "strip": {
+              "price": "40.00",
+              "units_per_box": 8
+            }
+          }
+        },
+        "category": "مضادات حيوية",
+        "slug": "amoxicillin-500",
+        "title": "أموكسيسيلين 500",
+        "variants": [
+          {
+            "price": "120.00",
+            "stock": 25,
+            "unit": "box"
+          },
+          {
+            "price": "40.00",
+            "stock": 30,
+            "unit": "strip"
+          }
+        ]
+      },
+      {
+        "attributes": {
+          "form": "كبسولات",
+          "scientific_name": "Omeprazole",
+          "units": {
+            "box": {
+              "price": "95.00",
+              "units_per_box": 14
+            },
+            "strip": {
+              "price": "35.00",
+              "units_per_box": 7
+            }
+          }
+        },
+        "category": "أدوية ضغط",
+        "slug": "omeprazole-20",
+        "title": "أوميبرازول 20",
+        "variants": [
+          {
+            "price": "95.00",
+            "stock": 30,
+            "unit": "box"
+          },
+          {
+            "price": "35.00",
+            "stock": 20,
+            "unit": "strip"
+          }
+        ]
+      },
+      {
+        "attributes": {
+          "form": "أقراص",
+          "scientific_name": "Ascorbic Acid",
+          "units": {
+            "box": {
+              "price": "30.00",
+              "units_per_box": 20
+            },
+            "strip": {
+              "price": "10.00",
+              "units_per_box": 10
+            }
+          }
+        },
+        "category": "مسكنات",
+        "slug": "vitamin-c-1000",
+        "title": "فيتامين سي 1000",
+        "variants": [
+          {
+            "price": "30.00",
+            "stock": 50,
+            "unit": "box"
+          },
+          {
+            "price": "10.00",
+            "stock": 40,
+            "unit": "strip"
+          }
+        ]
+      },
+      {
+        "attributes": {
+          "form": "شراب",
+          "scientific_name": "Dextromethorphan",
+          "units": {
+            "box": {
+              "price": "55.00",
+              "units_per_box": 1
+            }
+          }
+        },
+        "category": "مسكنات",
+        "slug": "cough-syrup",
+        "title": "شراب كحة",
+        "variants": [
+          {
+            "price": "55.00",
+            "stock": 18,
+            "unit": "box"
+          }
+        ]
+      }
+    ]
+  },
+  "settings_tree": {
+    "vertical_pages": [
+      {
+        "description_ar": "الدفعات وتواريخ الانتهاء والصرف بالأقرب انتهاءً أولاً",
+        "id": "batches_expiry",
+        "section": "products_stock",
+        "section_ar": "المنتجات والمخزون",
+        "title_ar": "الدفعات والانتهاء",
+        "title_en": "Batches and expiry"
+      },
+      {
+        "description_ar": "الروشتات المصروفة وأرشيفها",
+        "id": "prescriptions",
+        "section": "selling",
+        "section_ar": "البيع",
+        "title_ar": "الوصفات",
+        "title_en": "Prescriptions"
+      }
+    ]
+  },
+  "setup_questions": [
+    {
+      "estimate_minutes": 5,
+      "id": "dispense_prescriptions",
+      "kind": "boolean",
+      "question_ar": "هل تصرف وصفات؟",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 10,
+      "id": "first_drugs",
+      "kind": "action",
+      "question_ar": "أدخل أول أدويتك بدفعاتها وتواريخ انتهائها",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "whatsapp_channel",
+      "kind": "action",
+      "question_ar": "اربط واتساب ليستقبل صيدليتك الرسائل",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "cashier_pin",
+      "kind": "action",
+      "question_ar": "أنشئ رقمًا سريًا (PIN) للكاشير",
+      "step": "checklist"
+    },
+    {
+      "estimate_minutes": 5,
+      "id": "test_receipt",
+      "kind": "action",
+      "question_ar": "جرّب عملية بيع واطبع إيصالًا تجريبيًا",
+      "step": "checklist"
+    }
+  ],
+  "stock_rules": {
+    "allow_negative": false,
+    "block_expired_sale": true,
+    "block_expired_sale_ar": "يُمنع بيع الدواء المنتهي تلقائيًا",
+    "deduction": "fefo",
+    "deduction_ar": "يُصرف من الدفعة الأقرب انتهاءً أولاً",
+    "expiry_alert_days": 30,
+    "low_stock_alert_scope": "per_unit"
+  },
+  "tagline_ar": "إدارة صيدلية: أدوية ودفعات وروشتات",
+  "tagline_en": "Run a pharmacy: drugs, batches and prescriptions",
+  "templates": {
+    "notifications": {
+      "low_stock": {
+        "body_ar": "الدواء {drug} ({unit}) أوشك على النفاد — المتبقي {remaining}",
+        "title_ar": "نقص دواء"
+      },
+      "order_received": {
+        "body_ar": "وصل طلب جديد من {customer_name} بقيمة {total} ج.م",
+        "title_ar": "طلب جديد"
+      },
+      "refill_reminder": {
+        "body_ar": "حان وقت تجديد دواء {drug} — آخر صرف كان {last_date}",
+        "title_ar": "تذكير بتجديد الدواء"
+      }
+    },
+    "receipt": {
+      "footer_ar": "لا يُرجع الدواء المباع — يُستبدل التالف أو منتهي الصلاحية فقط",
+      "header_ar": "صحتك تهمنا",
+      "show_batch_expiry": true,
+      "show_size_colour": false,
+      "show_table": false
+    }
+  }
+}

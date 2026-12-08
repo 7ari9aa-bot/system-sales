@@ -15,16 +15,20 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tenancy import current_scope
+from app.core.verticals import live_verticals
 from app.modules.catalog.models import Category
 from app.modules.catalog.service import CatalogService
 from app.modules.errors import ValidationError
 from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permission
 from app.modules.settings.service import SettingsService
 
-# Only the verticals that behave differently from a plain shop are offered. Pharmacy and
-# restaurant exist in the capability table, but choosing them today would change nothing, so the
-# owner is not offered a choice that does nothing.
-CHOOSABLE_VERTICALS: tuple[str, ...] = ("general", "apparel")
+# Only the verticals that behave differently from a plain shop are offered.
+# The set comes from the one live-vertical list (app.core.verticals): a
+# vertical becomes choosable here the moment its pack launches, and no code
+# change is needed. Pharmacy and restaurant exist in the capability table,
+# but choosing them today would change nothing, so the owner is not offered
+# a choice that does nothing.
+CHOOSABLE_VERTICALS: tuple[str, ...] = live_verticals()
 
 # vertical -> {branch: [sub-branches]}. The owner edits all of it afterwards.
 STARTER_TREES: dict[str, dict[str, tuple[str, ...]]] = {

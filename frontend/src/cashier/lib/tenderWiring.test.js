@@ -92,7 +92,10 @@ describe("the shop's currency reaches every amount", () => {
   const format = read("lib/format.js");
 
   it("the signed-in shop's currency is set whenever the user changes", () => {
-    expect(auth).toMatch(/setShopCurrency\(user\?\.tenants\?\.length === 1 \? user\.tenants\[0\]\.currency : undefined\)/);
+    // The active app's tenant decides first; a single-tenant account keeps
+    // the old rule as the fallback, so a multi-app account is no longer
+    // currency-less because it has two shops.
+    expect(auth).toMatch(/setShopCurrency\(tenant\?\.currency \?\? \(user\?\.tenants\?\.length === 1 \? user\.tenants\[0\]\.currency : undefined\)\)/);
     expect(auth).toMatch(/\[user\]\);/);
   });
 

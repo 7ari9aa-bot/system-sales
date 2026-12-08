@@ -15,6 +15,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.catalog.apparel.gate import require_variant_matrix
 from app.modules.catalog.apparel.matrix import (
     Cell,
     build_matrix,
@@ -59,6 +60,7 @@ class ApparelMatrixService:
         nothing at all is written. A third axis (length, fit, pack) is
         opt-in: without it the garment builds exactly as before.
         """
+        await require_variant_matrix(session, tenant_id)
         from app.modules.catalog.services import CatalogService
 
         await CatalogService.get_product(session, tenant_id, product_id)

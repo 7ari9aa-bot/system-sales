@@ -97,6 +97,7 @@ from app.modules.identity.router import teams_router as identity_teams_router
 from app.modules.identity.router import tenants_router as identity_tenants_router
 from app.modules.identity.router import users_router as identity_users_router
 from app.modules.identity.router import workspaces_router as identity_workspaces_router
+from app.modules.identity.routers.apps import router as apps_router
 from app.modules.identity.routers.google import router as google_auth_router
 from app.modules.imports.router import router as imports_router
 from app.modules.inventory.router import router as inventory_router
@@ -133,6 +134,7 @@ from app.modules.privacy.router import router as privacy_router
 from app.modules.purchasing.router import router as purchasing_router
 from app.modules.realtime.router import router as realtime_router
 from app.modules.segments.router import router as segments_router
+from app.modules.settings.packs.router import router as apps_verticals_router
 from app.modules.settings.router import router as settings_router
 from app.modules.taxation.router import router as taxation_router
 from app.modules.voice.routers.sessions import router as voice_sessions_router
@@ -547,6 +549,7 @@ def create_app() -> FastAPI:
     api_v1 = APIRouter(prefix="/api/v1", route_class=CommitBeforeResponseRoute)
     for router in (
         identity_router,
+        apps_router,
         google_auth_router,
         identity_users_router,
         identity_tenants_router,
@@ -614,6 +617,7 @@ def create_app() -> FastAPI:
         season_markdown_router,
         voice_sessions_router,
         applications_router,
+        apps_verticals_router,
     ):
         api_v1.include_router(router)
     app.include_router(api_v1)

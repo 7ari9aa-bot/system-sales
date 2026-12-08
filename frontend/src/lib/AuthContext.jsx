@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, clearStoredScope, getTokens, setTokens, prefetchDashboard, ApiError } from "@/lib/api";
+import { api, clearStoredScope, getTokens, setTokens, setWorkspaceScope, prefetchDashboard, ApiError } from "@/lib/api";
+import { activeApp, rememberLastApp, forgetLastApp, userApps } from "@/lib/apps";
 import { consumeGoogleSignInMarker } from "@/lib/googleAuth";
 import { queryClientInstance } from "@/lib/query-client";
 import { currentVisitorId } from "@/lib/visitorId";
@@ -11,6 +12,16 @@ import { setShopCurrency } from "@/cashier/lib/format";
  *  الجلسة. مفيش Base44 ولا Google — المصادقة من الـbackend فقط. */
 
 export const AuthContext = createContext(null);
+
+/** Remember which app this browser is in, so the next sign-in goes straight
+ *  to it. The stored id only counts when it still matches one of the
+ *  account's own apps (lib/apps.js), so a stale id from another account
+ *  on a shared machine can never pick a shop. Module-level on purpose:
+ *  the session callbacks below keep their empty dep arrays. */
+function noteActiveApp(me) {
+  const app = activeApp(me);
+  if (app) rememberLastApp(app.id);
+}
 
 export function useOptionalAuth() {
   return useContext(AuthContext);
@@ -32,11 +43,31 @@ export function AuthProvider({ children }) {
   const googleSignInRef = useRef(false);
 
   // Every amount on every screen is written in the shop's own currency. Whenever the signed-in
-  // user changes (login, switch of shop, logout) the sign follows; a user in several shops uses the
-  // single shop's currency, and none is set otherwise so the default stands.
+  // user changes (login, switch of shop, logout) the sign follows; the active app's tenant
+  // decides it — a multi-app account is no longer currency-less because it has two shops.
   useEffect(() => {
-    setShopCurrency(user?.tenants?.length === 1 ? user.tenants[0].currency : undefined);
+    const app = activeApp(user);
+    const tenant = app ? user?.tenants?.find((t) => t.id === app.tenant_id) : null;
+    setShopCurrency(tenant?.currency ?? (user?.tenants?.length === 1 ? user.tenants[0].currency : undefined));
   }, [user]);
+
+  /** Switch apps in one click — never a logout (design §3). The scope moves
+   *  to the new app's workspace, the caches are cleared by setWorkspaceScope,
+   *  and the dashboard reloads under the new app. */
+  const switchApp = useCallback(async (app, destination = "/dashboard") => {
+    if (!app?.id) return null;
+    rememberLastApp(app.id);
+    setWorkspaceScope({ workspaceId: app.workspace_id || app.tenant_id || null, locationId: null });
+    try {
+      if (app.vertical) window.localStorage.setItem("fihrist_active_sector", app.vertical);
+    } catch {
+      /* private mode: the session context resolves the sector instead */
+    }
+    const tenant = user?.tenants?.find((t) => t.id === app.tenant_id);
+    if (tenant?.currency) setShopCurrency(tenant.currency);
+    navigate(destination);
+    return app;
+  }, [navigate, user]);
 
   const checkUserAuth = useCallback(async () => {
     // Round 5, UX-M5: capture the Google flag synchronously at check
@@ -57,6 +88,7 @@ export function AuthProvider({ children }) {
       const me = await api("/auth/me");
       setUser(me);
       setAuthError(null);
+      noteActiveApp(me);
       if (wasGoogle) {
         // The Google sign-in is proven by the session just confirmed.
         clearStoredScope();
@@ -122,6 +154,7 @@ export function AuthProvider({ children }) {
     const me = await api("/auth/me");
     setUser(me);
     setAuthError(null);
+    noteActiveApp(me);
     prefetchDashboard(); // بعد الدخول: البيانات بتتحمل قبل ما الداشبورد يفتح
     return me;
   }, []);
@@ -141,6 +174,7 @@ export function AuthProvider({ children }) {
     const me = await api("/auth/me");
     setUser(me);
     setAuthError(null);
+    noteActiveApp(me);
     prefetchDashboard();
     return me;
   }, []);
@@ -163,6 +197,7 @@ export function AuthProvider({ children }) {
       const me = await api("/auth/me");
       setUser(me);
       setAuthError(null);
+      noteActiveApp(me);
       return me;
     }
     return null;
@@ -188,6 +223,7 @@ export function AuthProvider({ children }) {
     // The next person to sign in on this machine must not inherit this
     // account's workspace/branch choice (see login above).
     clearStoredScope();
+    forgetLastApp();
     setUser(null);
     // Tenant-data cache teardown happens inside setTokens(null) (api.js) —
     // kept explicit here so the logout path reads self-contained.
@@ -203,6 +239,10 @@ export function AuthProvider({ children }) {
     isLoadingPublicSettings: false,
     authChecked: !isLoadingAuth,
     authError,
+    // The account's apps (one per workspace) and the one it is in now.
+    apps: userApps(user),
+    activeApp: activeApp(user),
+    switchApp,
     checkUserAuth,
     login,
     verifyMfa,

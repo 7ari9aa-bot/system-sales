@@ -66,7 +66,33 @@ class ResetTokenInvalidError(ValidationError):
 
 class VerificationTokenInvalidError(ValidationError):
     code = "verification_token_invalid"
-    default_message = "email verification link is invalid or expired"
+    default_message = "email verification code is invalid or expired"
+
+
+class VerificationCodeInvalidError(ValidationError):
+    """A code was entered that matches no live code — a wrong guess.
+
+    Deliberately distinct from ``VerificationTokenInvalidError``: the
+    frontend (``emailVerification.js`` ``classifyVerificationError``)
+    reads a wrong code as "wrong — try again" and an expired/consumed
+    code as "expired — ask for a fresh code". One error for both would
+    tell the owner to ask for a fresh code after a typo.
+    """
+
+    code = "verification_code_invalid"
+    default_message = "email verification code is incorrect"
+
+
+class VerificationCodeLockedError(PermissionDeniedError):
+    """Too many wrong verification codes: the account's guess budget is spent.
+
+    Carries ``retry_after_seconds`` like the login lockout, so the screen can
+    show a countdown instead of inviting an immediate retry that is refused
+    again. 403, not 429: the address is (briefly) not allowed to verify.
+    """
+
+    code = "verification_code_locked"
+    default_message = "too many wrong verification codes — try again later"
 
 
 class WeakPasswordError(ValidationError):

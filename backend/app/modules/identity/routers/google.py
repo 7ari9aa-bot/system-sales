@@ -49,6 +49,8 @@ _GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
 _PROVIDER = "google"
 _DEFAULT_LANDING = "/dashboard"
 _VISITOR_ID = re.compile(r"[A-Za-z0-9_-]{8,64}")
+# Same shape as RegisterRequest.plan_code: a malformed code is dropped.
+_PLAN_CODE_RE = re.compile(r"[a-z0-9-]{1,31}")
 
 
 def _google_config() -> tuple[str, str]:
@@ -135,7 +137,19 @@ def _with_google_marker(url: str) -> str:
 
 @router.get("/auth/google/authorize")
 async def google_authorize(
-    request: Request, returnTo: str = "", visitor_id: str = "", shop_name: str = ""
+    request: Request,
+    returnTo: str = "",
+    visitor_id: str = "",
+    shop_name: str = "",
+    # The app the person chose before the round trip, carried through the
+    # signed state so it still applies when the callback creates the
+    # account: the vertical (app card), the plan card, and the country.
+    # Each is validated like every other claim — a value that is not live
+    # is dropped, never invented — so a stale card link cannot create an
+    # app the product does not ship.
+    vertical: str = "",
+    plan_code: str = "",
+    country_code: str = "",
 ) -> RedirectResponse:
     """Redirect the browser to Google's consent screen."""
     client_id, _ = _google_config()
@@ -147,12 +161,27 @@ async def google_authorize(
     # claim: a malformed value is dropped, never invented — and a missing one
     # is refused at the callback, not replaced by the email address.
     cleaned_shop = " ".join((shop_name or "").split())[:255] or None
+    from app.core.country import SUPPORTED_COUNTRIES
+    from app.core.verticals import is_live_vertical
+
+    cleaned_vertical = (vertical or "").strip().lower()
     claims = {
         "provider": _PROVIDER,
         "return_to": safe_return_to(returnTo),
         # Same rule as /auth/register: a malformed id is dropped, never invented.
         "visitor_id": visitor_id if _VISITOR_ID.fullmatch(visitor_id or "") else None,
         "shop_name": cleaned_shop,
+        "vertical": cleaned_vertical if is_live_vertical(cleaned_vertical) else None,
+        "plan_code": (
+            plan_code.strip().lower()
+            if _PLAN_CODE_RE.fullmatch(plan_code.strip().lower() or "")
+            else None
+        ),
+        "country_code": (
+            country_code.strip().upper()
+            if country_code.strip().upper() in SUPPORTED_COUNTRIES
+            else None
+        ),
     }
     state = create_oauth_state_token(_PROVIDER, claims, ttl_seconds=600)
     query = urlencode(
@@ -237,6 +266,9 @@ async def google_callback(
             tenant_name=claims.get("shop_name"),
             full_name=(profile.get("name") or None),
             visitor_id=claims.get("visitor_id"),
+            vertical=claims.get("vertical"),
+            plan_code=claims.get("plan_code"),
+            country_code=claims.get("country_code"),
             user_agent=user_agent,
             ip=ip,
         )

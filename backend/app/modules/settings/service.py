@@ -289,6 +289,25 @@ class SettingsService:
     # WRITE: set, reset, bulk_set
     # ------------------------------------------------------------------
 
+    async def _enforce_capability_gate(
+        self, key: str, scope_enum: Scope, scope_id: uuid.UUID | None
+    ) -> None:
+        """Refuse switching on a capability the shop's vertical may not use.
+
+        Only the ``True`` write is gated (the caller in ``set`` checks that); switching a
+        capability off, or clearing it, is always allowed. An unknown capability name is
+        not gated — ``capability_allowed`` fails open for it, so a switch added before its
+        pack restricts it keeps working.
+        """
+        from app.modules.settings.capabilities import capability_allowed
+
+        name = key.split(".", 1)[1]
+        vertical = (
+            await self.resolve("business.vertical", scope=scope_enum, scope_id=scope_id)
+        ).value
+        if not capability_allowed(name, vertical):
+            raise ValidationError(f"{key}: the {vertical} vertical cannot use this capability")
+
     async def set(
         self,
         key: str,
@@ -358,6 +377,17 @@ class SettingsService:
 
         validated = _validate(defn, value)
         new_value = {"v": validated}
+
+        # The capability gate (settings/capabilities.py): a capability the shop's vertical may
+        # not use cannot be switched on. Turning one off is always allowed, and writing the
+        # vertical itself is never gated. The read gate in ``capability_enabled`` is the
+        # backstop — a stored True never takes effect for a disallowed vertical — but a switch
+        # the owner flips on and nothing happens is a lie, so the write is refused here
+        # instead of stored dead. The vertical is read at the same scope as the write; a
+        # preset that changes the vertical in the same bulk write is honoured because
+        # ``bulk_set`` writes ``business.vertical`` first and this read sees the row.
+        if validated is True and key.startswith("capability."):
+            await self._enforce_capability_gate(key, scope_enum, scope_id)
 
         # Business identity mirror: the profile is written first, in this
         # same transaction; the override row below then carries the same
