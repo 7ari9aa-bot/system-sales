@@ -7,6 +7,7 @@ from typing import Literal
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
+from app.core.client_ip import client_ip
 from app.modules.identity.deps import DbSession
 from app.modules.platform.services.telemetry import is_valid_event, record_visitor_event
 
@@ -56,6 +57,6 @@ async def ingest_telemetry(
     """Best-effort, anonymous, no auth — a telemetry write must never break a page."""
     if not is_valid_event(body):
         return {"ok": False}
-    ip = request.client.host if request.client else None
+    ip = client_ip(request)
     await record_visitor_event(session, body, ip=ip, user_agent=request.headers.get("user-agent"))
     return {"ok": True}

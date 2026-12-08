@@ -21,6 +21,7 @@ from app.core.db import bind_tenant
 from app.core.errors import (
     AccountInactiveError,
     PermissionDeniedError,
+    RateLimitExceededError,
     SessionRevokedError,
     UnauthenticatedError,
     ValidationError,
@@ -96,6 +97,13 @@ def account_locked_error(status: auth_lockout.LockoutStatus) -> AccountLockedErr
 
 
 logger = logging.getLogger(__name__)
+
+#: Abuse ceiling on "+ new app" provisioning per account per day
+#: (review team 3, S3-SEC-6). This is NOT a pricing cap — how many apps
+#: an account may own, and whether later apps get trials, is HAMED's
+#: product decision. Five creations a day is far above any real owner
+#: adding shops, and far below trial-farming / provisioning churn.
+APP_CREATE_DAILY_LIMIT = 5
 
 
 def _get_state_policies():
@@ -706,6 +714,31 @@ class AuthService:
         return tenant, workspace
 
     @staticmethod
+    async def _assert_app_create_budget(user_id: uuid.UUID) -> None:
+        """Per-account daily ceiling on app provisioning (S3-SEC-6).
+
+        Redis counter, fail-open on outage like the other account budgets
+        — the strict auth bucket in front of POST /apps is the backstop
+        that fails closed. The counter is charged before provisioning so
+        a creation that dies halfway still counts against churn.
+        """
+        from app.modules.identity.services.verification_codes import _get_redis
+
+        redis = _get_redis()
+        if redis is None:
+            return
+        try:
+            key = f"app_create:{user_id}"
+            count = await redis.incr(key)
+            if count == 1:
+                await redis.expire(key, 24 * 60 * 60)
+        except Exception:  # noqa: BLE001 — a cache outage must not block owners
+            logger.warning("auth.app_create_budget_unreachable", exc_info=True)
+            return
+        if count > APP_CREATE_DAILY_LIMIT:
+            raise RateLimitExceededError("too many apps created today — please try again tomorrow")
+
+    @staticmethod
     async def create_app(
         session,
         *,
@@ -756,6 +789,7 @@ class AuthService:
         normalized = normalize_vertical(vertical)
         if normalized is None:
             raise ValidationError(f"vertical is not live yet: {vertical}")
+        await AuthService._assert_app_create_budget(user.id)
         tenant, workspace = await AuthService._create_tenant_for_user(
             session,
             user=user,

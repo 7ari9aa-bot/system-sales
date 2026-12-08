@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from fastapi import Request
 
+from app.core.client_ip import client_ip
+
 _CLIENT_TTL = 60 * 60 * 24 * 30  # refresh cookie life if cookie mode used
 
 
 def _client_meta(request: Request) -> tuple[str | None, str | None]:
-    return request.headers.get("user-agent"), request.client.host if request.client else None
+    return request.headers.get("user-agent"), client_ip(request)
 
 
 async def bind_tenant_user(session, user_id) -> None:

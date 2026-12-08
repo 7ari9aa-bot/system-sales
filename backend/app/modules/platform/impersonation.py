@@ -31,6 +31,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
+from app.core.client_ip import client_ip
 from app.core.config import get_settings
 from app.core.errors import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.redis import get_redis_or_none
@@ -283,7 +284,7 @@ async def confirm_impersonation_ticket(
         user,
         tenant_id,
         user_agent=f"owner-console impersonation (jti {jti[:8]})",
-        ip=request.client.host if request.client else None,
+        ip=client_ip(request),
     )
     _audit(
         session,
