@@ -44,7 +44,12 @@ def test_an_unknown_field_never_leaks_its_raw_name() -> None:
 
 def test_nested_hours_errors_name_the_day_in_arabic() -> None:
     message = _field_error_message(
-        [{"loc": ("body", "hours", "sat"), "msg": "Value error, اليوم المفتوح يحتاج وقت فتح ووقت إغلاق معًا"}]
+        [
+            {
+                "loc": ("body", "hours", "sat"),
+                "msg": "Value error, اليوم المفتوح يحتاج وقت فتح ووقت إغلاق معًا",
+            }
+        ]
     )
     assert "ساعات العمل" in message and "يوم السبت" in message
     assert "sat" not in message and "hours" not in message

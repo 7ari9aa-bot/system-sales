@@ -58,7 +58,10 @@ def _normalise_hours(hours: dict) -> dict | None:
             continue
         open_at, close_at = spec.get("open"), spec.get("close")
         if not open_at or not close_at:
-            raise ValidationError(f"يوم {_DAY_AR[day]} مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه مغلقًا.")
+            raise ValidationError(
+                f"يوم {_DAY_AR[day]} مفتوح من غير مواعيد — "
+                "اكتب وقت الفتح ووقت الإغلاق أو علّمه مغلقًا."
+            )
         if close_at <= open_at:
             raise ValidationError(f"يوم {_DAY_AR[day]}: وقت الإغلاق لازم يكون بعد وقت الفتح.")
         out[day] = {"open": open_at, "close": close_at}

@@ -66,7 +66,7 @@ export function BranchSettings() {
       const updated = await api(`/hierarchy/locations/${branch.id}`, { method: "PATCH", body });
       if (updated && typeof updated === "object" && updated.name) {
         setBranch((b) => ({ ...b, ...updated }));
-        setForm((f) => ({
+        setForm(() => ({
           name: updated.name,
           code: updated.code || "",
           is_active: updated.is_active,

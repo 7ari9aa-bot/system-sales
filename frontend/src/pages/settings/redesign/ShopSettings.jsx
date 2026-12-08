@@ -138,7 +138,7 @@ export function ShopSettings() {
       seededName.current = true;
       void s.saveKey("business.trade_name", tenantName);
     }
-  }, [s.loading, s.values, tenantName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [s.loading, s.values, tenantName]);
 
   const missingProfile = [
     ["اسم المحل", s.values["business.trade_name"] || tenantName],
