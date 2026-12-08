@@ -15,7 +15,7 @@
  */
 import React from "react";
 import { Link } from "react-router-dom";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
@@ -86,6 +86,7 @@ export async function saveVatStatus(apiFn, status) {
 
 export function AdvancedEinvoiceSettings() {
   const t = useT();
+  const { lang } = useI18n();
   const store = useRegistryAutosave(EINVOICE_KEYS);
   const [vatStatus, setVatStatus] = React.useState(null);
   const [vatBusy, setVatBusy] = React.useState(false);
@@ -152,7 +153,7 @@ export function AdvancedEinvoiceSettings() {
 
   return (
     <SettingsShell title={t("rd.einvoice.title")} subtitle={t("rd.einvoice.desc")}>
-      <SectionRail title={t("rd.einvoice.connection.title")} desc="ربط محلك بمصلحة الضرائب وحالة التسجيل.">
+      <SectionRail title={t("rd.einvoice.connection.title")} desc={t("rd.adv.einvoiceConnectionDesc")}>
       <div data-testid="rd-einvoice-status" className="px-4 pt-2">
         <EtaConnectionPanel plain />
       </div>
@@ -188,11 +189,11 @@ export function AdvancedEinvoiceSettings() {
       </p>
       </SectionRail>
 
-      <FoldedSection title="بيانات المنشأة عند المصلحة" desc="الاسم القانوني والرقم الضريبي والسجل التجاري وكود الفرع والنشاط والعنوان المسجل.">
+      <FoldedSection title={t("rd.adv.einvoiceIdentityTitle")} desc={t("rd.adv.einvoiceIdentityDesc")}>
         <EtaIdentityPanel plain />
       </FoldedSection>
 
-      <SectionRail title={t("rd.einvoice.defaults.title")} desc="القيم الافتراضية اللي بيطلع بيها كل إيصال.">
+      <SectionRail title={t("rd.einvoice.defaults.title")} desc={t("rd.adv.einvoiceDefaultsDesc")}>
       <div>
         <SettingRow label={t("rd.einvoice.pricesIncludeVat")} desc={t("rd.einvoice.pricesIncludeVat.desc")}>
           <Switch
@@ -213,7 +214,7 @@ export function AdvancedEinvoiceSettings() {
             className={selectClass}
           >
             {VAT_CATEGORY_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
+              <option key={opt.value} value={opt.value}>{lang === "ar" ? opt.labelAr : opt.labelEn}</option>
             ))}
           </select>
         </SettingRow>
@@ -227,7 +228,7 @@ export function AdvancedEinvoiceSettings() {
             className={selectClass}
           >
             {PAYMENT_METHOD_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
+              <option key={opt.value} value={opt.value}>{lang === "ar" ? opt.labelAr : opt.labelEn}</option>
             ))}
           </select>
         </SettingRow>
@@ -241,7 +242,7 @@ export function AdvancedEinvoiceSettings() {
             className={selectClass}
           >
             {SPLIT_PAYMENT_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
+              <option key={opt.value} value={opt.value}>{lang === "ar" ? opt.labelAr : opt.labelEn}</option>
             ))}
           </select>
         </SettingRow>
@@ -272,13 +273,13 @@ export function AdvancedEinvoiceSettings() {
             className={selectClass}
           >
             {DELIVERY_MODE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
+              <option key={opt.value} value={opt.value}>{lang === "ar" ? opt.labelAr : opt.labelEn}</option>
             ))}
           </select>
         </SettingRow>
-        <SettingRow label="راجعت إعدادات الأسعار والضريبة والدفع وأكّدتها" desc="لن يصدر أي إيصال قبل تأكيدك إن القيم دي صح لمحلك.">
+        <SettingRow label={t("rd.adv.einvoiceConfirmLabel")} desc={t("rd.adv.einvoiceConfirmDesc")}>
           <Switch
-            aria-label="راجعت إعدادات الأسعار والضريبة والدفع وأكّدتها"
+            aria-label={t("rd.adv.einvoiceConfirmLabel")}
             data-testid="rd-einvoice-settings_confirmed"
             checked={Boolean(store.values["einvoice.settings_confirmed"] ?? false)}
             disabled={store.loading}
@@ -306,7 +307,7 @@ export function AdvancedEinvoiceSettings() {
       </div>
       </SectionRail>
 
-      <FoldedSection title="قائمة الإيصالات" desc="المرفوض واللي بيتحاول تاني والمنتظر ومهلة الإرسال.">
+      <FoldedSection title={t("rd.adv.einvoiceReceiptsTitle")} desc={t("rd.adv.einvoiceReceiptsDesc")}>
         <div className="px-4 py-2" data-testid="rd-einvoice-receipts">
           <EtaReceiptsPanel plain />
           <p className="mt-2 text-[12.5px] text-muted-foreground">

@@ -12,7 +12,7 @@
  * only).
  */
 import React from "react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
@@ -29,7 +29,10 @@ import { SectionRail, FoldedSection } from "@/components/settings/redesign/Setti
 import ApprovalPolicySection from "@/components/settings/redesign/ApprovalPolicySection";
 import { useRegistryAutosave } from "./useRegistryAutosave";
 
-const MONTHS_AR = ["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
+const monthName = (monthIndex, lang) =>
+  new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { month: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2026, monthIndex, 1)),
+  );
 
 /** The plan-context rows from a GET /billing/subscription response, in
  * display order — the same shape SubscriptionPanel reads (body.plan.name /
@@ -76,6 +79,7 @@ export function planContextRows(subscription, t, lang) {
 
 export function AdvancedBillingSettings() {
   const t = useT();
+  const { lang } = useI18n();
   const { access } = useSettingsAccess();
   const { user } = useAuth();
   const [subscription, setSubscription] = React.useState(null);
@@ -97,7 +101,7 @@ export function AdvancedBillingSettings() {
     };
   }, []);
 
-  const rows = subscription ? planContextRows(subscription, t, "ar") : null;
+  const rows = subscription ? planContextRows(subscription, t, lang) : null;
   const fiscal = useRegistryAutosave(["organization.fiscal_year_start_month"]);
   const fiscalMonth = Number(fiscal.values["organization.fiscal_year_start_month"] ?? 1);
 
@@ -105,7 +109,7 @@ export function AdvancedBillingSettings() {
     <SettingsShell title={t("rd.billing.title")} subtitle={t("rd.billing.desc")}>
       {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
-      <SectionRail title={t("rd.billing.plan.title")} desc="خطتك الحالية وحالة التجديد.">
+      <SectionRail title={t("rd.billing.plan.title")} desc={t("rd.adv.billingPlanDesc")}>
         <div data-testid="rd-billing-plan" className="px-4 py-3">
           {rows === null ? (
             <p className="py-2 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>
@@ -137,19 +141,19 @@ export function AdvancedBillingSettings() {
         </div>
       </SectionRail>
 
-      <FoldedSection title="سياسات التجديد" desc="التجديد التلقائي وتنبيه ما قبل التجديد — تغييرها بيحتاج اعتماد.">
+      <FoldedSection title={t("rd.adv.billingRenewalTitle")} desc={t("rd.adv.billingRenewalDesc")}>
         <ApprovalPolicySection
           testId="rd-billing-policies"
           fields={[
-            { key: "billing.auto_renew", type: "bool", default: false, label: "التجديد التلقائي للاشتراك", desc: "أثناء التجربة يعني بقاء الحساب مفتوحًا عند انتهائها بدل قفله. مفيش خصم تلقائي أبدًا — لا توجد وسيلة دفع مضبوطة." },
-            { key: "billing.notify_before_renewal_days", type: "number", default: 7, min: 0, max: 30, unit: "يوم", label: "تنبيه قبل التجديد", desc: "كم يوم قبل التجديد يوصلك تنبيه. صفر يعني بلا تنبيه." },
+            { key: "billing.auto_renew", type: "bool", default: false, label: t("rd.adv.billingAutoRenew"), desc: t("rd.adv.billingAutoRenewDesc") },
+            { key: "billing.notify_before_renewal_days", type: "number", default: 7, min: 0, max: 30, unit: t("rd.adv.unitDays"), label: t("rd.adv.billingNotify"), desc: t("rd.adv.billingNotifyDesc") },
           ]}
         />
       </FoldedSection>
 
-      <SectionRail title="السنة المالية" desc="الشهر اللي بتبدأ فيه سنتك المالية في التقارير السنوية.">
+      <SectionRail title={t("rd.adv.fiscalTitle")} desc={t("rd.adv.fiscalDesc")}>
         <div className="grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
-          <label htmlFor="rd-fiscal-month" className="text-[14px] font-medium">بداية السنة المالية</label>
+          <label htmlFor="rd-fiscal-month" className="text-[14px] font-medium">{t("rd.adv.fiscalStart")}</label>
           <select
             id="rd-fiscal-month"
             data-testid="rd-fiscal-month"
@@ -158,21 +162,21 @@ export function AdvancedBillingSettings() {
             onChange={(e) => void fiscal.saveKey("organization.fiscal_year_start_month", Number(e.target.value)).catch(() => {})}
             className="h-9 rounded-lg border border-border bg-background px-3 text-[14px]"
           >
-            {MONTHS_AR.map((name, i) => (
-              <option key={name} value={String(i + 1)}>{name}</option>
+            {Array.from({ length: 12 }, (_, i) => (
+              <option key={i + 1} value={String(i + 1)}>{monthName(i, lang)}</option>
             ))}
           </select>
         </div>
         {fiscal.error && <SettingsNotice tone="error" className="mx-4 mb-3">{fiscal.error}</SettingsNotice>}
       </SectionRail>
 
-      <SectionRail title={t("rd.billing.invoices.title")} desc="فواتير اشتراكك السابقة.">
+      <SectionRail title={t("rd.billing.invoices.title")} desc={t("rd.adv.billingInvoicesDesc")}>
         <div data-testid="rd-billing-invoices" className="px-4 py-2">
           <InvoicesPanel plain />
         </div>
       </SectionRail>
 
-      <FoldedSection title={t("rd.billing.planChange.title")} desc="طلب تغيير الخطة بيوصّل لفريق المبيعات.">
+      <FoldedSection title={t("rd.billing.planChange.title")} desc={t("rd.adv.billingPlanChangeDesc")}>
         <div className="px-4 py-3">
           <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
             {t("rd.billing.planChange.honesty")}

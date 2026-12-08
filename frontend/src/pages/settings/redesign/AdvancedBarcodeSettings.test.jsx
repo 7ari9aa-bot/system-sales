@@ -43,7 +43,7 @@ vi.mock("@/lib/api", () => ({
 const render = () =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <I18nProvider>
+      <I18nProvider forceLang="ar">
         <AdvancedBarcodeSettings />
       </I18nProvider>
     </MemoryRouter>
