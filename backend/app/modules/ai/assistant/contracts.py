@@ -37,6 +37,11 @@ class AssistantTurnInput:
     #: turn only — never stored as a message, never numeric authority beyond
     #: the facts it carries.
     visual_context: str | None = None
+    #: The focused card's picture(s), already resolved and signed
+    #: server-side (never a client URL). They ride to the brain as
+    #: ``image_url`` content parts beside ``visual_context`` — numbers
+    #: are easy by voice, a model's photo is shown, not described.
+    visual_image_urls: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

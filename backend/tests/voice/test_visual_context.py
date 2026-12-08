@@ -134,7 +134,10 @@ class _FakeResult:
         self._row = row
 
     def first(self):
-        return self._row
+        return self._row[0] if isinstance(self._row, list) and self._row else self._row
+
+    def all(self):
+        return self._row if isinstance(self._row, list) else [self._row]
 
 
 class _FakeSession:
@@ -168,13 +171,14 @@ async def test_product_context_carries_measured_facts() -> None:
             sold_30d=25,
         )
     )
-    text = await resolve_visual_context(
+    resolved = await resolve_visual_context(
         session,
         tenant_id=tenant_id,
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
         permission_codes={"analytics:read"},
     )
-    assert text is not None
+    assert resolved is not None
+    text = resolved.text
     assert "قميص كتان أبيض" in text
     assert "450.00" in text
     assert "18 قطعة" in text
@@ -184,13 +188,14 @@ async def test_product_context_carries_measured_facts() -> None:
 
 
 async def test_another_shops_card_is_unavailable_not_invented() -> None:
-    text = await resolve_visual_context(
+    resolved = await resolve_visual_context(
         _FakeSession(None),
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
         permission_codes=set(),
     )
-    assert text is not None
+    assert resolved is not None
+    text = resolved.text
     assert "كروت المنتجات مفتوحة" in text
     assert "مش متاح" in text
     assert "متخترعش" in text
@@ -199,13 +204,13 @@ async def test_another_shops_card_is_unavailable_not_invented() -> None:
 async def test_money_decks_respect_the_tool_gates() -> None:
     session = _FakeSession(SimpleNamespace())
     for deck in ("expenses", "suppliers"):
-        text = await resolve_visual_context(
+        resolved = await resolve_visual_context(
             session,
             tenant_id=uuid.uuid4(),
             ref=VisualContextRef(deck=deck, item_id=PRODUCT_ID),
             permission_codes={"analytics:read"},
         )
-        assert text is None, deck
+        assert resolved is None, deck
         assert session.params is None  # refused before any read
 
 
@@ -220,13 +225,14 @@ async def test_supplier_context_says_who_owes_whom() -> None:
             orders_count=3,
         )
     )
-    text = await resolve_visual_context(
+    resolved = await resolve_visual_context(
         session,
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(deck="suppliers", item_id=PRODUCT_ID),
         permission_codes={"purchasing:read"},
     )
-    assert text is not None
+    assert resolved is not None
+    text = resolved.text
     assert "هو المدين للمحل بـ500.00" in text
 
 
@@ -252,7 +258,7 @@ async def test_the_assistant_sees_the_open_deck_neighbours_and_search() -> None:
             _product_row("بنطلون جينز", 0, 40),
         ]
     )
-    text = await resolve_visual_context(
+    resolved = await resolve_visual_context(
         session,
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(
@@ -266,7 +272,8 @@ async def test_the_assistant_sees_the_open_deck_neighbours_and_search() -> None:
         ),
         permission_codes={"analytics:read"},
     )
-    assert text is not None
+    assert resolved is not None
+    text = resolved.text
     # «ايه اللي قدامي؟» — the deck, the search, and where the owner sits.
     assert "كروت المنتجات مفتوحة" in text
     assert "البحث الحالي في الكروت: «كتان»" in text
@@ -285,44 +292,51 @@ async def test_the_assistant_sees_the_open_deck_neighbours_and_search() -> None:
 
 async def test_a_neighbour_from_another_shop_is_not_claimed() -> None:
     session = _FakeSession([_product_row("قميص كتان أبيض", 4, 25), None])
-    text = await resolve_visual_context(
+    resolved = await resolve_visual_context(
         session,
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID, left_id=str(uuid.uuid4())),
         permission_codes=set(),
     )
-    assert text is not None
+    assert resolved is not None
+    text = resolved.text
     assert "قميص كتان أبيض" in text
     assert "شمالها:" not in text
 
 
 async def test_open_but_empty_deck_and_closed_screen_are_both_spoken() -> None:
-    empty = await resolve_visual_context(
-        _FakeSession(None),
-        tenant_id=uuid.uuid4(),
-        ref=VisualContextRef(deck="products", query="قميص", count=0, state="empty"),
-        permission_codes=set(),
-    )
+    empty = (
+        await resolve_visual_context(
+            _FakeSession(None),
+            tenant_id=uuid.uuid4(),
+            ref=VisualContextRef(deck="products", query="قميص", count=0, state="empty"),
+            permission_codes=set(),
+        )
+    ).text
     assert empty is not None
     assert "كروت المنتجات مفتوحة" in empty
     assert "مفيش له نتائج" in empty
 
-    loading = await resolve_visual_context(
-        _FakeSession(None),
-        tenant_id=uuid.uuid4(),
-        ref=VisualContextRef(deck="suppliers", state="loading"),
-        permission_codes={"purchasing:read"},
-    )
+    loading = (
+        await resolve_visual_context(
+            _FakeSession(None),
+            tenant_id=uuid.uuid4(),
+            ref=VisualContextRef(deck="suppliers", state="loading"),
+            permission_codes={"purchasing:read"},
+        )
+    ).text
     assert loading is not None
     assert "كروت الموردين مفتوحة" in loading
     assert "لسه بتحمّل" in loading
 
-    closed = await resolve_visual_context(
-        _FakeSession(None),
-        tenant_id=uuid.uuid4(),
-        ref=VisualContextRef(deck=None, closed=True),
-        permission_codes=set(),
-    )
+    closed = (
+        await resolve_visual_context(
+            _FakeSession(None),
+            tenant_id=uuid.uuid4(),
+            ref=VisualContextRef(deck=None, closed=True),
+            permission_codes=set(),
+        )
+    ).text
     assert closed is not None
     assert "مفيش كروت معروضة" in closed
     assert "متقولش إن في كارت معروض" in closed
@@ -334,3 +348,309 @@ async def test_open_but_empty_deck_and_closed_screen_are_both_spoken() -> None:
         )
         is None
     )
+
+
+# ---------------------------------------------------------------------------
+# Visual-first: the focused card's picture reaches the brain.
+# ---------------------------------------------------------------------------
+
+from app.core.errors import ValidationError  # noqa: E402
+from app.modules.ai.chat.turns import visual_history_entry  # noqa: E402
+from app.modules.voice.application import visual_context as vc  # noqa: E402
+
+
+class _FakeStorage:
+    configured = True
+
+    def __init__(self):
+        self.stored = []
+
+    def resolve_product_image_url(self, value, *, tenant_id):
+        if value.startswith("s3://"):
+            return f"https://signed.example/{value[5:]}?tenant={tenant_id}"
+        return value
+
+    def signed_url(self, key, *, expires_in=None):
+        return f"https://signed.example/{key}"
+
+    async def store(self, media, *, prefix, original_url=None, object_name=None):
+        self.stored.append((prefix, object_name, media.content_type))
+        key = f"{prefix}/{object_name}"
+        return SimpleNamespace(durable=True, storage_key=key)
+
+
+@pytest.fixture
+def fake_storage(monkeypatch):
+    storage = _FakeStorage()
+    monkeypatch.setattr(vc, "get_storage", lambda: storage)
+    return storage
+
+
+def test_customer_photo_and_photo_frames_parse() -> None:
+    message_id, upload_id = str(uuid.uuid4()), str(uuid.uuid4())
+    assert parse_visual_context_frame(
+        f'{{"type": "visual_context", "deck": "customer_photos", "item_id": "{message_id}"}}'
+    ) == VisualContextRef(deck="customer_photos", item_id=message_id)
+    assert parse_visual_context_frame(
+        f'{{"type": "visual_context", "deck": "photo", "item_id": "{upload_id}"}}'
+    ) == VisualContextRef(deck="photo", item_id=upload_id)
+    # A client URL is never a card reference.
+    assert (
+        parse_visual_context_frame(
+            '{"type": "visual_context", "deck": "photo", "item_id": "https://evil.example/x.jpg"}'
+        )
+        == "invalid"
+    )
+
+
+async def test_focused_product_attaches_its_primary_image(fake_storage) -> None:
+    tenant_id = uuid.uuid4()
+    row = _product_row("فستان سهرة", 3, 10)
+    row.image_url = f"s3://product-images/{tenant_id}/dress.jpg"
+    resolved = await resolve_visual_context(
+        _FakeSession(row),
+        tenant_id=tenant_id,
+        ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
+        permission_codes={"analytics:read"},
+    )
+    assert resolved is not None
+    assert resolved.image_urls == (
+        f"https://signed.example/product-images/{tenant_id}/dress.jpg?tenant={tenant_id}",
+    )
+    assert "الصورة المرفقة" in resolved.text
+    assert "متخترعش خامة أو عيوب" in resolved.text
+
+
+async def test_neighbours_stay_text_only(fake_storage) -> None:
+    tenant_id = uuid.uuid4()
+    focused = _product_row("فستان سهرة", 3, 10)
+    focused.image_url = "https://cdn.example/dress.jpg"
+    neighbour = _product_row("بلوزة", 5, 2)
+    neighbour.image_url = "https://cdn.example/blouse.jpg"
+    resolved = await resolve_visual_context(
+        _FakeSession([focused, neighbour]),
+        tenant_id=tenant_id,
+        ref=VisualContextRef(deck="products", item_id=PRODUCT_ID, left_id=str(uuid.uuid4())),
+        permission_codes=set(),
+    )
+    assert resolved is not None
+    assert resolved.image_urls == ("https://cdn.example/dress.jpg",)
+
+
+async def test_product_without_image_says_so(fake_storage) -> None:
+    resolved = await resolve_visual_context(
+        _FakeSession(_product_row("قميص", 3, 10)),
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
+        permission_codes=set(),
+    )
+    assert resolved is not None
+    assert resolved.image_urls == ()
+    assert "مفيش صورة مرفقة" in resolved.text
+
+
+def _customer_photo_row(**over):
+    base = dict(
+        body="عندكم ده؟",
+        channel="whatsapp",
+        created_at="2026-12-08 10:00",
+        conversation_id=uuid.uuid4(),
+        customer_name="سارة",
+        storage_key="media/abc.jpg",
+        scan_status="scanned",
+    )
+    base.update(over)
+    return SimpleNamespace(**base)
+
+
+async def test_customer_photo_attaches_when_scanner_cleared(fake_storage) -> None:
+    message_id = str(uuid.uuid4())
+    resolved = await resolve_visual_context(
+        _FakeSession([[_customer_photo_row()]]),
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="customer_photos", item_id=message_id),
+        permission_codes={"conversations:read"},
+    )
+    assert resolved is not None
+    assert resolved.image_urls == ("https://signed.example/media/abc.jpg",)
+    assert "سارة" in resolved.text and "whatsapp" in resolved.text
+    assert "عندكم ده؟" in resolved.text
+
+
+async def test_unscanned_customer_photo_never_reaches_the_brain(fake_storage) -> None:
+    # ADR-062: pending/quarantined attachments get no provider URL.
+    resolved = await resolve_visual_context(
+        _FakeSession([[_customer_photo_row(scan_status="pending")]]),
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="customer_photos", item_id=str(uuid.uuid4())),
+        permission_codes={"conversations:read"},
+    )
+    assert resolved is not None
+    assert resolved.image_urls == ()
+    assert "فحص الأمان" in resolved.text
+
+
+async def test_customer_photos_deck_needs_inbox_permission(fake_storage) -> None:
+    session = _FakeSession([[_customer_photo_row()]])
+    resolved = await resolve_visual_context(
+        session,
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="customer_photos", item_id=str(uuid.uuid4())),
+        permission_codes={"analytics:read"},
+    )
+    assert resolved is None
+    assert session.calls == []  # refused before any read
+
+
+async def test_another_shops_customer_photo_is_unavailable(fake_storage) -> None:
+    # Tenant scoping is in the query; another shop's message reads as no row.
+    resolved = await resolve_visual_context(
+        _FakeSession([[]]),
+        tenant_id=uuid.uuid4(),
+        ref=VisualContextRef(deck="customer_photos", item_id=str(uuid.uuid4())),
+        permission_codes={"conversations:read"},
+    )
+    assert resolved is not None
+    assert resolved.image_urls == ()
+    assert "مش متاح" in resolved.text
+
+
+async def test_uploaded_photo_resolves_under_this_tenants_prefix(fake_storage) -> None:
+    tenant_id, upload_id = uuid.uuid4(), uuid.uuid4()
+    resolved = await resolve_visual_context(
+        _FakeSession(None),
+        tenant_id=tenant_id,
+        ref=VisualContextRef(deck="photo", item_id=str(upload_id)),
+        permission_codes=set(),
+    )
+    assert resolved is not None
+    # The key is rebuilt from the uuid under THIS tenant — an id minted by
+    # another shop can only ever name an object in this shop's prefix.
+    assert resolved.image_urls == (
+        f"https://signed.example/visual-uploads/{tenant_id}/{upload_id.hex}",
+    )
+
+
+async def test_store_visual_photo_screens_and_names_by_id(fake_storage) -> None:
+    tenant_id = uuid.uuid4()
+    upload_id, url = await vc.store_visual_photo(
+        tenant_id=tenant_id, data=b"\xff\xd8\xff\xe0jpeg-bytes", content_type="image/jpeg"
+    )
+    assert fake_storage.stored == [(f"visual-uploads/{tenant_id}", upload_id.hex, "image/jpeg")]
+    assert url == f"https://signed.example/visual-uploads/{tenant_id}/{upload_id.hex}"
+    # The resolver rebuilds exactly the key the upload stored.
+    assert vc.visual_upload_key(tenant_id, upload_id) == (
+        f"visual-uploads/{tenant_id}/{upload_id.hex}"
+    )
+
+
+@pytest.mark.parametrize(
+    ("data", "content_type"),
+    [
+        (b"not-an-image", "image/jpeg"),  # signature mismatch
+        (b"\xff\xd8\xff", "text/html"),  # unsupported type
+        (b"", "image/png"),  # empty
+        (b"\x89PNG\r\n\x1a\n" + b"x" * (vc.MAX_VISUAL_PHOTO_BYTES + 1), "image/png"),  # too big
+    ],
+)
+async def test_store_visual_photo_refuses_bad_uploads(fake_storage, data, content_type) -> None:
+    with pytest.raises(ValidationError):
+        await vc.store_visual_photo(tenant_id=uuid.uuid4(), data=data, content_type=content_type)
+    assert fake_storage.stored == []
+
+
+async def test_list_customer_photos_signs_cards(fake_storage) -> None:
+    import datetime as dt
+
+    message_id, conversation_id = uuid.uuid4(), uuid.uuid4()
+    row = SimpleNamespace(
+        id=message_id,
+        body="ده متوفر؟",
+        channel="instagram",
+        created_at=dt.datetime(2026, 12, 8, 10, 0, tzinfo=dt.UTC),
+        conversation_id=conversation_id,
+        customer_name="منى",
+        storage_key="media/xyz.jpg",
+    )
+    cards = await vc.list_customer_photos(_FakeSession([[row]]), tenant_id=uuid.uuid4(), limit=30)
+    assert cards == [
+        {
+            "id": str(message_id),
+            "image_url": "https://signed.example/media/xyz.jpg",
+            "customer_name": "منى",
+            "channel": "instagram",
+            "body": "ده متوفر؟",
+            "created_at": "2026-12-08T10:00:00+00:00",
+            "conversation_id": str(conversation_id),
+        }
+    ]
+
+
+def test_visual_history_entry_parts() -> None:
+    # Text-only keeps the plain-string shape every existing turn has.
+    assert visual_history_entry("كارت منتج") == {
+        "role": "user",
+        "content": "[سياق بصري من الشاشة] كارت منتج",
+    }
+    assert visual_history_entry(None) is None
+    entry = visual_history_entry(
+        "كارت منتج",
+        (
+            "https://a.example/1.jpg",
+            "https://a.example/1.jpg",
+            "javascript:evil",
+            "https://a.example/2.jpg",
+            "https://a.example/3.jpg",
+            "https://a.example/4.jpg",
+        ),
+    )
+    assert entry == {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "[سياق بصري من الشاشة] كارت منتج"},
+            {"type": "image_url", "image_url": {"url": "https://a.example/1.jpg"}},
+            {"type": "image_url", "image_url": {"url": "https://a.example/2.jpg"}},
+            {"type": "image_url", "image_url": {"url": "https://a.example/3.jpg"}},
+        ],
+    }
+
+
+async def test_visual_endpoints_serve_cards_and_upload(fake_storage) -> None:
+    import datetime as dt
+
+    from app.modules.voice.routers import visual as visual_router
+
+    tenant_id = uuid.uuid4()
+    row = SimpleNamespace(
+        id=uuid.uuid4(),
+        body=None,
+        channel="whatsapp",
+        created_at=dt.datetime(2026, 12, 8, tzinfo=dt.UTC),
+        conversation_id=uuid.uuid4(),
+        customer_name="سارة",
+        storage_key="media/a.jpg",
+    )
+    ctx = SimpleNamespace(session=_FakeSession([[row]]), tenant_id=tenant_id)
+    cards = await visual_router.customer_photos(ctx, limit=30)
+    assert cards[0]["image_url"] == "https://signed.example/media/a.jpg"
+
+    class _Request:
+        headers = {"content-type": "image/png"}
+
+        async def stream(self):
+            yield b"\x89PNG\r\n\x1a\n"
+            yield b"png-bytes"
+
+    uploaded = await visual_router.upload_visual_photo(_Request(), ctx)
+    assert uploaded["image_url"] == (
+        f"https://signed.example/visual-uploads/{tenant_id}/{uploaded['id'].hex}"
+    )
+
+    class _BadRequest(_Request):
+        headers = {"content-type": "image/png"}
+
+        async def stream(self):
+            yield b"definitely not a png"
+
+    with pytest.raises(ValidationError):
+        await visual_router.upload_visual_photo(_BadRequest(), ctx)

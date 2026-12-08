@@ -28,6 +28,10 @@ VOICE_DIR = BACKEND_ROOT / "app" / "modules" / "voice"
 #: What runs each module that IS on the live path. One line, naming the caller.
 LIVE: dict[str, str] = {
     "app.modules.voice.routers.sessions": "the HTTP surface: create, interrupt, close, stream",
+    "app.modules.voice.routers.visual": (
+        "visual-first picture decks: customer-photo cards + owner photo upload, "
+        "registered in main beside the sessions router"
+    ),
     "app.modules.voice.application.session_manager": "session state machine, moved by the router",
     "app.modules.voice.application.session_thread": "thread/turn bookkeeping for a call",
     "app.modules.voice.application.transcript_sync": (

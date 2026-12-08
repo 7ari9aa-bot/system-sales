@@ -305,13 +305,24 @@ class ObjectStorage:
         *,
         prefix: str = "media",
         original_url: str | None = None,
+        object_name: str | None = None,
     ) -> StoredMedia:
         """Persist already-fetched bytes durably.
 
         Split from `fetch` so a caller can screen the bytes (content type,
         size) BEFORE anything is written to the bucket — policy must not run
         after the object is already stored.
+
+        ``object_name`` lets a caller that must recover the key later from
+        an id it minted (the visual-assistant photo upload: the frame carries
+        only the upload uuid, never a key or URL) name the object itself.
+        It is one path segment of a safe alphabet — no slash, no dotfile —
+        so it can never escape ``prefix``.
         """
+        if object_name is not None and not re.fullmatch(
+            r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", object_name
+        ):
+            raise ValidationError("invalid storage object name")
         if not self.configured:
             logger.warning("storage.not_configured — keeping expiring URL only")
             return StoredMedia(
@@ -323,7 +334,11 @@ class ObjectStorage:
                 checksum=media.checksum,
             )
 
-        key = f"{prefix}/{uuid.uuid4().hex}.{self._extension(media.content_type)}"
+        key = (
+            f"{prefix}/{object_name}"
+            if object_name is not None
+            else f"{prefix}/{uuid.uuid4().hex}.{self._extension(media.content_type)}"
+        )
         import asyncio
 
         if self._s3_configured:

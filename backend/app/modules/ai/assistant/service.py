@@ -60,7 +60,12 @@ class AssistantTurnService:
         from app.modules.ai.chat.turns import run_chat_turn
 
         message = await run_chat_turn(
-            session, ctx, thread, on_delta=on_delta, visual_context=turn.visual_context
+            session,
+            ctx,
+            thread,
+            on_delta=on_delta,
+            visual_context=turn.visual_context,
+            visual_image_urls=turn.visual_image_urls,
         )
         logger.info(
             "assistant.turn modality=%s thread=%s message=%s voice_session=%s",

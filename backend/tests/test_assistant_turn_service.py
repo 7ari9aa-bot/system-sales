@@ -39,8 +39,10 @@ def runtime(monkeypatch):
     """The real execution, stubbed: records every call, answers on its thread."""
     calls: list = []
 
-    async def fake_run_chat_turn(session, ctx, thread, *, on_delta=None, visual_context=None):
-        calls.append((thread.id, visual_context))
+    async def fake_run_chat_turn(
+        session, ctx, thread, *, on_delta=None, visual_context=None, visual_image_urls=()
+    ):
+        calls.append((thread.id, visual_context, visual_image_urls))
         return SimpleNamespace(
             id=uuid.uuid4(),
             thread_id=thread.id,
@@ -62,7 +64,7 @@ async def test_a_text_turn_answers_with_the_conversation_it_belongs_to(runtime):
     assert result.modality == TEXT
     assert result.content == "المبيعات زادت 12%"
     assert result.message.id == result.assistant_message_id
-    assert runtime == [(THREAD, None)]
+    assert runtime == [(THREAD, None, ())]
 
 
 async def test_a_voice_turn_lands_on_the_same_thread_and_agent_as_a_text_turn(runtime):
@@ -85,6 +87,7 @@ async def test_a_voice_turn_lands_on_the_same_thread_and_agent_as_a_text_turn(ru
             modality=LIVE_VOICE,
             voice_session_id=voice_session,
             visual_context="المنتج المعروض: قميص كتان",
+            visual_image_urls=("https://signed.example/dress.jpg",),
         ),
     )
 
@@ -95,7 +98,10 @@ async def test_a_voice_turn_lands_on_the_same_thread_and_agent_as_a_text_turn(ru
     assert voice.agent_id == text.agent_id == AGENT
     assert voice.modality == LIVE_VOICE
     assert voice.assistant_message_id != text.assistant_message_id
-    assert runtime == [(THREAD, None), (THREAD, "المنتج المعروض: قميص كتان")]
+    assert runtime == [
+        (THREAD, None, ()),
+        (THREAD, "المنتج المعروض: قميص كتان", ("https://signed.example/dress.jpg",)),
+    ]
 
 
 async def test_an_unknown_modality_is_refused_before_the_runtime_runs(runtime):

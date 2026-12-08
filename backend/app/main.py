@@ -139,6 +139,7 @@ from app.modules.settings.packs.router import router as apps_verticals_router
 from app.modules.settings.router import router as settings_router
 from app.modules.taxation.router import router as taxation_router
 from app.modules.voice.routers.sessions import router as voice_sessions_router
+from app.modules.voice.routers.visual import router as voice_visual_router
 
 
 @asynccontextmanager
@@ -699,6 +700,7 @@ def create_app() -> FastAPI:
         dead_stock_router,
         season_markdown_router,
         voice_sessions_router,
+        voice_visual_router,
         applications_router,
         apps_verticals_router,
     ):
