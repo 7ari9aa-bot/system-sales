@@ -5,7 +5,7 @@ import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import VisualDecks from "./VisualDecks";
+import VisualDecks, { DECK_ACCENTS } from "./VisualDecks";
 
 afterEach(cleanup);
 
@@ -104,6 +104,50 @@ describe("VisualDecks", () => {
     );
     fireEvent.click(screen.getByTestId("voice-visual-suppliers"));
     await screen.findByTestId("voice-visual-error");
+  });
+
+  it("empty deck is a small card with a per-deck hint, not a blank slab", async () => {
+    render(<VisualDecks apiFn={apiFor([])} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    const empty = await screen.findByTestId("voice-visual-empty");
+    expect(empty.textContent).toContain("لسه مفيش منتجات");
+    expect(empty.textContent).toContain("ضيف أول منتج");
+    // Proportionate: capped width, no fixed tall slab height.
+    expect(empty.className).toContain("w-[min(280px,72vw)]");
+    expect(empty.className).not.toContain("h-44");
+    expect(empty.className).not.toContain("h-52");
+  });
+
+  it("scene cue tints the ambient layer per deck and pulses per focus", async () => {
+    const onSceneCue = vi.fn();
+    render(<VisualDecks apiFn={apiFor()} onSceneCue={onSceneCue} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+    await waitFor(() =>
+      expect(onSceneCue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ accent: DECK_ACCENTS.products }),
+      ),
+    );
+    const firstNonce = onSceneCue.mock.calls.at(-1)[0].focusNonce;
+    fireEvent.click(screen.getByTestId("voice-visual-left"));
+    await waitFor(() =>
+      expect(onSceneCue.mock.calls.at(-1)[0].focusNonce).toBeGreaterThan(firstNonce),
+    );
+    // Focused card carries the deck-colour glow.
+    expect(focusedCard().style.boxShadow).toContain("rgba(79, 185, 170");
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await waitFor(() =>
+      expect(onSceneCue).toHaveBeenLastCalledWith(
+        expect.objectContaining({ accent: null }),
+      ),
+    );
+  });
+
+  it("deck shows the ask-the-assistant hint microcopy", async () => {
+    render(<VisualDecks apiFn={apiFor()} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByText("فستان أحمر");
+    expect(screen.getByTestId("voice-visual-hint").textContent).toContain("اسأل المساعد");
   });
 
   it("focus changes dispatch upstream and closing clears them", async () => {

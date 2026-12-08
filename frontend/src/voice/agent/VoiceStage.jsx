@@ -67,11 +67,20 @@ export const ORB_BOX = {
 
 /** الكرة وهي صغيرة فوق الكروت (المساعد البصري): نفس المرساة، مقاس ومكان
  *  تانيين، والانتقال بينهم CSS على المرساة نفسها — المشهد بيقرأ المرساة
- *  كل فريم، فالكرة بتتحرك بسلاسة من غير ما نلمس agentScene. */
+ *  كل فريم، فالكرة بتتحرك بسلاسة. المرساة دي بتحرّك وحدة الكرة بس؛
+ *  المحيط (نجوم/توهج/قرص) طبقة مستقلة بحجم الشاشة في agentScene، فمش
+ *  بيصغر معاها — ده كان طلب حامد بالحرف. */
 export const ORB_BOX_COMPACT = {
   width: "min(34vw, 36vh, 320px)",
   centerY: "24%",
 };
+
+/** لون تظليل المحيط من الـdeck المركّز: ثلاثي RGB سليم أو لا شيء. */
+export function stageAccent(accent) {
+  if (!Array.isArray(accent) || accent.length !== 3) return null;
+  const rgb = accent.map((v) => Math.max(0, Math.min(255, Number(v) || 0)));
+  return rgb;
+}
 
 export default function VoiceStage({
   state = "idle",
@@ -79,12 +88,26 @@ export default function VoiceStage({
   onTap = null,
   className = "",
   compact = false,
+  accent = null,
+  focusNonce = 0,
 }) {
   const hostRef = React.useRef(null);
   const canvasRef = React.useRef(null);
   const anchorRef = React.useRef(null);
   const pulseRef = React.useRef(0);
+  const accentRef = React.useRef(null);
+  accentRef.current = stageAccent(accent);
   const [failed, setFailed] = React.useState(false);
+
+  // الكارت المركّز اتغيّر (أو المساعد ركّز على كارت): الكرة تنبض مرة
+  // واحدة كأنها بصّت عليه، من غير ما ده يلمس المكالمة.
+  const focusSeenRef = React.useRef(focusNonce);
+  React.useEffect(() => {
+    if (focusNonce !== focusSeenRef.current) {
+      focusSeenRef.current = focusNonce;
+      if (focusNonce) pulseRef.current = Math.max(pulseRef.current, 0.85);
+    }
+  }, [focusNonce]);
 
   const tap = React.useCallback(() => {
     pulseRef.current = 1;
@@ -167,6 +190,7 @@ export default function VoiceStage({
         anchorY: cy - box.top,
         anchorSize: rect.width,
         calm: Boolean(reduce?.matches),
+        accent: accentRef.current,
       };
     };
 

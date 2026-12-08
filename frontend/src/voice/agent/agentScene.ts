@@ -4,6 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 
+import { ambientLayout, orbScale, rippleReach, WORLD_HEIGHT } from './sceneLayout'
+
 export type RGB = [number, number, number]
 
 export type ScenePalette = { primary: RGB; c2: RGB; c3: RGB; bg: RGB }
@@ -30,6 +32,8 @@ export type SceneInput = {
   anchorY: number
   anchorSize: number
   calm: boolean
+  /** Focused-deck tint for the ambient layer, or null for the plain scene. */
+  accent: RGB | null
 }
 
 export type VoiceScene = {
@@ -200,30 +204,95 @@ const BACKDROP_FRAGMENT = /* glsl */ `
 uniform vec2 uRes;
 uniform vec2 uCenter;
 uniform float uRadius;
+uniform vec2 uOrbCenter;
+uniform float uOrbRadius;
 uniform float uLevel;
 uniform float uTime;
 uniform vec3 uA;
 uniform vec3 uB;
 uniform vec3 uC;
 uniform vec3 uBg;
+uniform vec3 uAccent;
+uniform float uAccentMix;
 ${NOISE}
 void main(){
   vec2 p=gl_FragCoord.xy;
   vec2 uv=p/uRes;
+  // Ambient glow: centre and radius come from the viewport, never from
+  // the orb anchor, so opening a deck cannot shrink the environment.
   float d=distance(p,uCenter)/uRadius;
-  float glow=exp(-d*d*0.4)*(0.22+uLevel*0.7);
-  float halo=exp(-d*0.55)*0.2;
+  float glow=exp(-d*d*0.55)*(0.13+uLevel*0.55);
+  float halo=exp(-d*0.7)*0.12;
+  // The orb keeps its own small halo that travels and shrinks with it.
+  float od=distance(p,uOrbCenter)/max(uOrbRadius,1.0);
+  float orbHalo=exp(-od*od*0.55)*(0.16+uLevel*0.55);
   float n=snoise(vec3(uv*vec2(uRes.x/uRes.y,1.0)*1.4,uTime*0.06));
   float m=snoise(vec3(uv*3.0,uTime*0.09+4.0));
   float band=smoothstep(0.15,0.95,n)*(0.07+uLevel*0.18);
   vec3 col=uBg;
-  col=mix(col,uA,glow*0.5);
+  col=mix(col,uA,glow*0.42);
   col+=uC*halo*0.18;
+  col+=mix(uB,uAccent,uAccentMix)*orbHalo*0.35;
   col+=mix(uA,uB,uv.x)*band;
   col+=uB*smoothstep(0.6,1.0,m)*0.025;
+  // Focused-deck tint washes the whole environment, gently.
+  col+=uAccent*uAccentMix*(glow*0.3+band*0.5);
+  // Edge rim light (the Apple Intelligence grammar, in our palette):
+  // brightest at the screen edges, breathing with the voice.
+  float edge=min(min(uv.x,1.0-uv.x)*uRes.x,min(uv.y,1.0-uv.y)*uRes.y);
+  float rim=exp(-edge/(0.055*min(uRes.x,uRes.y)));
+  float breathe=0.55+0.45*sin(uTime*1.4+uv.x*3.0+uv.y*2.0);
+  col+=mix(uB,uAccent,uAccentMix)*rim*(0.05+uLevel*0.16)*breathe;
   float vig=smoothstep(1.25,0.25,length(uv-0.5)*1.35);
   col*=mix(0.45,1.0,vig);
   gl_FragColor=vec4(col,1.0);
+}
+`
+
+const STAR_VERTEX = /* glsl */ `
+uniform float uTime;
+uniform float uLevel;
+uniform float uPixel;
+uniform vec2 uHalf;
+attribute float aSeed;
+attribute float aSize;
+varying float vTone;
+varying float vAlpha;
+void main(){
+  // Stars live in normalised viewport space (x,y in -1..1 across the
+  // whole screen) and drift slowly, wrapping at the edges. Nothing here
+  // knows where the orb is: the field covers the screen in both states.
+  vec3 p=position;
+  float drift=fract(aSeed*3.7+uTime*0.004*(0.4+fract(aSeed*9.1)));
+  p.x=mod(p.x+drift*2.0+1.0,2.0)-1.0;
+  p.y+=sin(uTime*0.25+aSeed*40.0)*0.012;
+  // Voice energy pushes stars a little outward from screen centre.
+  p.xy*=1.0+uLevel*0.05;
+  vec3 world=vec3(p.x*uHalf.x,p.y*uHalf.y,p.z);
+  vec4 mv=modelViewMatrix*vec4(world,1.0);
+  gl_PointSize=aSize*uPixel*(1.0+uLevel*1.1)*(10.0/-mv.z);
+  gl_Position=projectionMatrix*mv;
+  vTone=fract(aSeed*7.31);
+  float twinkle=0.55+0.45*sin(uTime*(1.2+fract(aSeed*5.3)*2.4)+aSeed*80.0);
+  vAlpha=(0.3+0.7*fract(aSeed*13.7))*twinkle*(0.75+uLevel*0.6);
+}
+`
+
+const STAR_FRAGMENT = /* glsl */ `
+uniform vec3 uA;
+uniform vec3 uB;
+uniform vec3 uC;
+uniform vec3 uAccent;
+uniform float uAccentMix;
+varying float vTone;
+varying float vAlpha;
+void main(){
+  float d=length(gl_PointCoord-0.5);
+  if(d>0.5) discard;
+  float a=pow(1.0-d*2.0,1.6)*vAlpha;
+  vec3 col=vTone<0.6?uB:(vTone<0.85?uA*1.6:uC);
+  col=mix(col,uAccent,uAccentMix*0.45);
+  gl_FragColor=vec4(col,a);
 }
 `
 
@@ -246,7 +315,10 @@ function rand(seed: number): () => number {
 
 /**
  * The 3D voice orb: a glossy sphere that deforms with the voice, a wireframe shell,
- * orbits with moons, a particle cloud and a glowing backdrop, all lit with bloom.
+ * orbits with moons and a close particle shell (the orb unit, anchored to the page's
+ * orb box), over an ambient layer — backdrop glow/nebula, edge rim, full-viewport
+ * star field and swirling disc — that is sized from the viewport alone and never
+ * shrinks with the orb. All lit with bloom.
  * Throws when the browser has no WebGL.
  */
 export function createVoiceScene(
@@ -280,12 +352,16 @@ export function createVoiceScene(
       uRes: { value: new THREE.Vector2(1, 1) },
       uCenter: { value: new THREE.Vector2(0, 0) },
       uRadius: { value: 100 },
+      uOrbCenter: { value: new THREE.Vector2(0, 0) },
+      uOrbRadius: { value: 100 },
       uLevel: { value: 0 },
       uTime: { value: 0 },
       uA: { value: A },
       uB: { value: B },
       uC: { value: C },
       uBg: { value: BG },
+      uAccent: { value: B.clone() },
+      uAccentMix: { value: 0 },
     },
     vertexShader: 'void main(){gl_Position=vec4(position.xy,0.0,1.0);}',
     fragmentShader: BACKDROP_FRAGMENT,
@@ -296,6 +372,12 @@ export function createVoiceScene(
   backdrop.frustumCulled = false
   backdrop.renderOrder = -10
   scene.add(backdrop)
+
+  // AMBIENT layer: viewport-sized, anchor-free. Stars and the swirling
+  // disc live here so the environment stays full-screen and alive when
+  // the orb shrinks for the visual decks.
+  const ambient = new THREE.Group()
+  scene.add(ambient)
 
   // Everything that belongs to the orb sits in the anchor, placed over the page's orb button
   const anchor = new THREE.Group()
@@ -451,7 +533,46 @@ export function createVoiceScene(
   })
   disc.add(discCloud)
   tilt.add(shellCloud)
-  tilt.add(disc)
+  ambient.add(disc)
+
+  // Full-viewport star field: normalised positions, drift + twinkle in
+  // the shader, voice-reactive size/alpha. Independent of the anchor.
+  const starMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uLevel: { value: 0 },
+      uPixel: { value: renderer.getPixelRatio() },
+      uHalf: { value: new THREE.Vector2(5, 3) },
+      uA: { value: A },
+      uB: { value: B },
+      uC: { value: C },
+      uAccent: { value: B.clone() },
+      uAccentMix: { value: 0 },
+    },
+    vertexShader: STAR_VERTEX,
+    fragmentShader: STAR_FRAGMENT,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  })
+  const starCount = small ? 700 : 1200
+  const starPos = new Float32Array(starCount * 3)
+  const starSeed = new Float32Array(starCount)
+  const starSize = new Float32Array(starCount)
+  for (let i = 0; i < starCount; i++) {
+    starPos[i * 3] = random() * 2 - 1
+    starPos[i * 3 + 1] = random() * 2 - 1
+    starPos[i * 3 + 2] = -3.5 + random() * 4
+    starSeed[i] = random()
+    starSize[i] = 0.8 + random() * 2.0
+  }
+  const starGeo = new THREE.BufferGeometry()
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3))
+  starGeo.setAttribute('aSeed', new THREE.BufferAttribute(starSeed, 1))
+  starGeo.setAttribute('aSize', new THREE.BufferAttribute(starSize, 1))
+  const stars = new THREE.Points(starGeo, starMat)
+  stars.frustumCulled = false
+  ambient.add(stars)
 
   // Ripples that leave the orb on voice peaks and taps
   const rippleGeo = new THREE.RingGeometry(1, 1.02, 128)
@@ -493,13 +614,14 @@ export function createVoiceScene(
     camera.updateProjectionMatrix()
   }
 
-  const worldHeight =
-    2 * camera.position.z * Math.tan(THREE.MathUtils.degToRad(17.5))
+  const worldHeight = WORLD_HEIGHT
   let t = 0
   let last = performance.now()
   let raf = 0
   let rotX = 0
   let rotY = 0
+  const accentColor = B.clone()
+  let accentMix = 0
 
   const frame = (now: number) => {
     const dt = Math.min(0.05, (now - last) / 1000)
@@ -517,7 +639,7 @@ export function createVoiceScene(
       -(s.anchorY - h / 2) * perPx,
       0,
     )
-    const base = s.anchorSize * 0.3 * perPx
+    const base = orbScale(s.anchorSize, h)
     anchor.scale.setScalar(
       base * (1 + Math.sin(t * 1.3) * 0.015 + s.level * 0.06 + s.pulse * 0.05),
     )
@@ -526,6 +648,18 @@ export function createVoiceScene(
     rotX += (s.tiltY * 0.22 - rotX) * 0.05
     rotY += (s.tiltX * 0.32 - rotY) * 0.05
     tilt.rotation.set(-rotX, rotY, 0)
+
+    // Ambient layer: placed from the viewport alone (sceneLayout), with
+    // a whisper of pointer parallax so the whole screen feels alive.
+    const amb = ambientLayout(w, h)
+    disc.position.set(0, amb.discY, 0)
+    disc.scale.setScalar(amb.discScale)
+    ambient.rotation.set(-rotX * 0.25, rotY * 0.25, 0)
+
+    // Focused-deck tint eases in/out; never snaps.
+    const accentTarget = s.accent ? 1 : 0
+    accentMix += (accentTarget - accentMix) * Math.min(1, dt * 3)
+    if (s.accent) accentColor.lerp(toColor(s.accent), Math.min(1, dt * 4))
 
     const ou = orbMat.uniforms
     if (ou.uTime) ou.uTime.value = t
@@ -563,6 +697,16 @@ export function createVoiceScene(
     shellCloud.rotation.y -= dt * speed * (0.06 + s.level * 0.5)
     discCloud.rotation.y += dt * speed * (0.08 + s.level * 0.7)
 
+    const su = starMat.uniforms
+    if (su.uTime) su.uTime.value = t
+    if (su.uLevel) su.uLevel.value = s.level
+    if (su.uPixel) su.uPixel.value = dpr
+    if (su.uAccentMix) su.uAccentMix.value = accentMix
+    const starAccent = su.uAccent?.value
+    if (starAccent instanceof THREE.Color) starAccent.copy(accentColor)
+    const half = su.uHalf?.value
+    if (half instanceof THREE.Vector2) half.set(amb.halfW, amb.halfH)
+
     if (!s.calm && t - lastRipple > 0.35 && (s.level > 0.3 || s.pulse > 0.9)) {
       const free = ripples.find((r) => r.life <= 0)
       if (free) {
@@ -578,19 +722,30 @@ export function createVoiceScene(
         r.mesh.visible = false
         continue
       }
-      r.mesh.scale.setScalar(1.1 + (1 - r.life) * 2.4)
-      r.mat.opacity = r.life * 0.6
+      r.mesh.scale.setScalar(
+        (1.1 + (1 - r.life) * 2.4) * rippleReach(s.anchorSize, h),
+      )
+      r.mat.opacity = r.life * 0.38
     }
 
     const bu = backdropMat.uniforms
     if (bu.uTime) bu.uTime.value = t
     if (bu.uLevel) bu.uLevel.value = s.level
-    if (bu.uRadius) bu.uRadius.value = Math.max(1, s.anchorSize * 0.6 * dpr)
+    if (bu.uRadius) bu.uRadius.value = amb.glowRadiusPx * dpr
+    if (bu.uOrbRadius)
+      bu.uOrbRadius.value = Math.max(1, s.anchorSize * 0.55 * dpr)
+    if (bu.uAccentMix) bu.uAccentMix.value = accentMix
+    const backdropAccent = bu.uAccent?.value
+    if (backdropAccent instanceof THREE.Color)
+      backdropAccent.copy(accentColor)
     const res = bu.uRes?.value
     if (res instanceof THREE.Vector2) res.set(w * dpr, h * dpr)
     const center = bu.uCenter?.value
     if (center instanceof THREE.Vector2)
-      center.set(s.anchorX * dpr, (h - s.anchorY) * dpr)
+      center.set(amb.centerX * dpr, (h - amb.centerY) * dpr)
+    const orbCenter = bu.uOrbCenter?.value
+    if (orbCenter instanceof THREE.Vector2)
+      orbCenter.set(s.anchorX * dpr, (h - s.anchorY) * dpr)
 
     bloom.strength = 0.45 + s.level * 0.8 + s.pulse * 0.3
 
@@ -599,8 +754,22 @@ export function createVoiceScene(
   }
   raf = requestAnimationFrame(frame)
 
+  // Hidden tab: stop rendering entirely (the call audio is unaffected);
+  // resume with a fresh clock so nothing jumps.
+  const onVisibility = () => {
+    if (document.hidden) {
+      cancelAnimationFrame(raf)
+      raf = 0
+    } else if (!raf) {
+      last = performance.now()
+      raf = requestAnimationFrame(frame)
+    }
+  }
+  document.addEventListener('visibilitychange', onVisibility)
+
   return {
     dispose: () => {
+      document.removeEventListener('visibilitychange', onVisibility)
       cancelAnimationFrame(raf)
       scene.traverse((obj) => {
         if (

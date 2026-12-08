@@ -18,9 +18,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Image as ImageIcon,
+  Loader2,
   Package,
   ReceiptText,
   Search,
+  TriangleAlert,
   Truck,
 } from "lucide-react";
 
@@ -34,6 +36,14 @@ const DECK_ICONS = {
   suppliers: Truck,
 };
 
+/** لون كل deck في المحيط: المحيط بيتلوّن بلون الكارت المركّز بهدوء. */
+export const DECK_ACCENTS = {
+  products: [79, 185, 170],
+  reports: [101, 210, 210],
+  expenses: [235, 144, 112],
+  suppliers: [158, 148, 235],
+};
+
 const GLASS = "border border-white/15 bg-white/10 backdrop-blur";
 const GLASS_HOVER = "transition hover:bg-white/20 motion-reduce:transition-none";
 
@@ -42,6 +52,7 @@ export default function VisualDecks({
   onVisualFocus = null,
   visualFocusRequest = null,
   onOpenChange = null,
+  onSceneCue = null,
   apiFn = undefined,
 }) {
   const t = useOptionalT();
@@ -149,6 +160,21 @@ export default function VisualDecks({
   const focused =
     cards.length > 0 ? cards[Math.min(focusIndex, cards.length - 1)] : null;
 
+  // Scene cue: the ambient layer tints toward the open deck's colour and
+  // the orb pulses once per focus change, so the room reacts to the card.
+  const cueNonceRef = React.useRef(0);
+  const lastCueRef = React.useRef(undefined);
+  React.useEffect(() => {
+    const key = visible && openDeck ? `${openDeck}:${focused?.id ?? ""}` : null;
+    if (key === lastCueRef.current) return;
+    lastCueRef.current = key;
+    cueNonceRef.current += 1;
+    onSceneCue?.({
+      accent: key ? DECK_ACCENTS[openDeck] : null,
+      focusNonce: cueNonceRef.current,
+    });
+  }, [visible, openDeck, focused, onSceneCue]);
+
   // Tell the assistant what the owner is looking at — once per change,
   // and null when the deck closes or the rail goes away. Focusing via a
   // server request sends the same item once; the dedupe stops any loop.
@@ -213,6 +239,21 @@ export default function VisualDecks({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [openDeck, query, close, goLeft, goRight]);
 
+  // Focused card leans a few degrees toward the pointer (direct style
+  // writes, no re-render); reduced-motion users get a still card.
+  const focusCardRef = React.useRef(null);
+  const tiltCard = React.useCallback((event) => {
+    const el = focusCardRef.current;
+    if (!el || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const rect = el.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+    const y = (event.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+    el.style.transform = `perspective(700px) rotateY(${x * 7}deg) rotateX(${-y * 7}deg)`;
+  }, []);
+  const untiltCard = React.useCallback(() => {
+    if (focusCardRef.current) focusCardRef.current.style.transform = "";
+  }, []);
+
   if (!visible) return null;
 
   const deckLabel = (deck) =>
@@ -243,13 +284,40 @@ export default function VisualDecks({
           ? [{ card: at(0), role: "focus", offset: 0 }]
           : [];
 
-  const stateCard = (testid, text) => (
+  // Empty/loading/error: a small elegant glass card, not a blank slab —
+  // icon, one honest line, and a hint that says what happens next.
+  const emptyCopy = {
+    products: [
+      t("voice.visual.emptyProducts", "لسه مفيش منتجات"),
+      t("voice.visual.emptyProductsHint", "ضيف أول منتج وهتلاقيه هنا على طول."),
+    ],
+    reports: [
+      t("voice.visual.emptyReports", "لسه مفيش مبيعات"),
+      t("voice.visual.emptyReportsHint", "أول ما تبيع، أرقامك هتظهر هنا."),
+    ],
+    expenses: [
+      t("voice.visual.emptyExpenses", "لسه مفيش مصروفات"),
+      t("voice.visual.emptyExpensesHint", "سجّل أول مصروف وهتلاقيه هنا."),
+    ],
+    suppliers: [
+      t("voice.visual.emptySuppliers", "لسه مفيش موردين"),
+      t("voice.visual.emptySuppliersHint", "ضيف أول مورد وهتلاقيه هنا."),
+    ],
+  };
+  const stateCard = (testid, icon, title, hint) => (
     <div
       data-testid={testid}
       role="status"
-      className={`mx-auto grid h-44 w-[min(320px,62vw)] place-items-center rounded-3xl px-5 text-center text-sm text-white/85 sm:h-52 ${GLASS}`}
+      className={`voice-card-in mx-auto flex w-[min(280px,72vw)] flex-col items-center gap-1.5 rounded-3xl px-5 py-6 text-center ${GLASS}`}
     >
-      {text}
+      <span
+        aria-hidden
+        className="mb-1 grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white/80"
+      >
+        {icon}
+      </span>
+      <span className="text-sm font-semibold text-white">{title}</span>
+      {hint ? <span className="text-xs leading-relaxed text-white/60">{hint}</span> : null}
     </div>
   );
 
@@ -311,19 +379,38 @@ export default function VisualDecks({
 
             <div className="relative">
               {entry?.status === "loading" || !entry
-                ? stateCard("voice-visual-loading", t("voice.visual.loading", "بنجيب البيانات…"))
+                ? stateCard(
+                    "voice-visual-loading",
+                    <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" aria-hidden />,
+                    t("voice.visual.loading", "بنجيب البيانات…"),
+                    null,
+                  )
                 : entry.status === "error"
                   ? stateCard(
                       "voice-visual-error",
-                      t("voice.visual.error", "معرفناش نجيب البيانات. جرّب تاني."),
+                      <TriangleAlert className="h-5 w-5" aria-hidden />,
+                      t("voice.visual.error", "معرفناش نجيب البيانات."),
+                      t("voice.visual.errorHint", "اقفل الكروت وافتحها تاني، أو اسأل المساعد بصوتك."),
                     )
                   : cards.length === 0
-                    ? stateCard(
-                        "voice-visual-empty",
-                        query
-                          ? t("voice.visual.noMatch", "مفيش حاجة مطابقة لبحثك.")
-                          : t("voice.visual.empty", "مفيش حاجة هنا لسه."),
-                      )
+                    ? (() => {
+                        const Icon = DECK_ICONS[openDeck];
+                        const [title, hint] = query
+                          ? [
+                              t("voice.visual.noMatch", "مفيش حاجة مطابقة لبحثك."),
+                              t("voice.visual.noMatchHint", "جرّب كلمة تانية أو امسح البحث."),
+                            ]
+                          : (emptyCopy[openDeck] ?? [
+                              t("voice.visual.empty", "مفيش حاجة هنا لسه."),
+                              null,
+                            ]);
+                        return stateCard(
+                          "voice-visual-empty",
+                          <Icon className="h-5 w-5" aria-hidden />,
+                          title,
+                          hint,
+                        );
+                      })()
                     : (
                         <div className="flex items-stretch justify-center gap-2 sm:gap-3">
                           {windowCards.map(({ card, role, offset }) => {
@@ -386,11 +473,20 @@ export default function VisualDecks({
                                 ) : null}
                               </>
                             );
-                            const classes = `flex min-w-0 flex-col justify-center gap-1 overflow-hidden rounded-3xl px-3 py-3 text-center sm:px-4 ${GLASS} ${
+                            const accent = DECK_ACCENTS[openDeck];
+                            const classes = `voice-card-in flex min-w-0 flex-col justify-center gap-1 overflow-hidden rounded-3xl px-3 py-3 text-center sm:px-4 ${GLASS} ${
                               isFocus
                                 ? "h-44 w-[min(320px,52vw)] shrink-0 sm:h-52 sm:w-80"
                                 : "h-44 flex-1 scale-[0.94] opacity-70 sm:h-52"
                             } transition motion-reduce:transition-none`;
+                            const cardStyle = {
+                              animationDelay: `${Math.abs(offset) * 70}ms`,
+                              ...(isFocus
+                                ? {
+                                    boxShadow: `0 18px 50px -12px rgba(${accent.join(",")},0.45), inset 0 0 0 1px rgba(${accent.join(",")},0.35)`,
+                                  }
+                                : null),
+                            };
                             return isFocus ? (
                               <article
                                 key={`${card.id}-focus`}
@@ -399,6 +495,10 @@ export default function VisualDecks({
                                 data-focused="true"
                                 aria-current="true"
                                 className={classes}
+                                style={cardStyle}
+                                ref={focusCardRef}
+                                onPointerMove={tiltCard}
+                                onPointerLeave={untiltCard}
                               >
                                 {body}
                               </article>
@@ -411,6 +511,7 @@ export default function VisualDecks({
                                 aria-label={card.title}
                                 onClick={() => step(offset)}
                                 className={`${classes} ${GLASS_HOVER}`}
+                                style={cardStyle}
                               >
                                 {body}
                               </button>
@@ -442,6 +543,16 @@ export default function VisualDecks({
                 </>
               ) : null}
             </div>
+
+            <p
+              data-testid="voice-visual-hint"
+              className="mt-3 hidden text-center text-[11px] text-white/45 sm:block"
+            >
+              {t(
+                "voice.visual.hint",
+                "اسأل المساعد عن الكارت اللي قدامك، أو بدّل بالأسهم",
+              )}
+            </p>
           </div>
         </div>
       ) : null}

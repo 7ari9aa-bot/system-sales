@@ -148,6 +148,8 @@ export default function VoiceScreen({
   };
   const view = screenView({ state, message, labels: text });
   const [deckOpen, setDeckOpen] = React.useState(false);
+  // Ambient tint + orb pulse cue from the decks (deck colour / focus change).
+  const [sceneCue, setSceneCue] = React.useState({ accent: null, focusNonce: 0 });
   // Cards float over the scene; the transcript gives them room instead of
   // sliding underneath the glass.
   const lines = transcriptView(transcript, deckOpen ? 2 : TRANSCRIPT_LINES);
@@ -248,8 +250,13 @@ export default function VoiceScreen({
           0%, 100% { transform: scale(1); opacity: .85; }
           50% { transform: scale(1.06); opacity: 1; }
         }
+        @keyframes voice-card-in {
+          from { opacity: 0; translate: 0 16px; }
+          to { opacity: 1; translate: 0 0; }
+        }
+        .voice-card-in { animation: voice-card-in .45s cubic-bezier(.22,1,.36,1) backwards; }
         @media (prefers-reduced-motion: reduce) {
-          .voice-ring, .voice-blob, .voice-core { animation: none !important; }
+          .voice-ring, .voice-blob, .voice-core, .voice-card-in { animation: none !important; }
         }
       `}</style>
 
@@ -261,6 +268,8 @@ export default function VoiceScreen({
         state={state}
         meter={meter}
         compact={deckOpen}
+        accent={sceneCue.accent}
+        focusNonce={sceneCue.focusNonce}
         className="absolute inset-0"
         onTap={onGesture ?? undefined}
       />
@@ -278,6 +287,7 @@ export default function VoiceScreen({
         onVisualFocus={onVisualFocus}
         visualFocusRequest={visualFocusRequest}
         onOpenChange={setDeckOpen}
+        onSceneCue={setSceneCue}
       />
 
       <div
