@@ -102,7 +102,7 @@ export function createVercelConfig({
         headers: [
           {
             key: "Content-Security-Policy",
-            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-nPs4Lvylc2EBYC/mP9roxKBeA06VvWbayIZPgl0vF/c=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
+            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-D+esof+IOYd2aDlkQGJfdoeqvb/AZztdTwZ5mihHd6A=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
           },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
@@ -128,9 +128,11 @@ export function createVercelConfig({
       // max-age=0 + must-revalidate, so every repeat hard refresh
       // white-waited on the revalidation round trip before first paint
       // (live-review round 3: white flash 3/3, TTFB 0.4-1.1s measured).
-      // stale-while-revalidate paints the cached shell instantly and
-      // revalidates in the background, so the NEXT navigation has the
-      // fresh shell. The stale-shell risk (pointing at purged hashed
+      // stale-while-revalidate lets shared caches / subresources use
+      // the shell while revalidating. It does NOT paint navigations
+      // instantly in Chromium (measured round 3: FCP still waited the
+      // full HTML delay) — the boot-shell service worker
+      // (public/sw.js) is what paints repeat navigations instantly. The stale-shell risk (pointing at purged hashed
       // assets after a deploy) is covered in index.html: the boot
       // script watches for /assets/* load failures, vite:preloadError
       // and a shell still up after 20s, and forces one
@@ -142,6 +144,16 @@ export function createVercelConfig({
         source: "/index.html",
         headers: [
           { key: "Cache-Control", value: "public, max-age=0, stale-while-revalidate=86400" },
+        ],
+      },
+      // The boot-shell service worker must never be served stale: a
+      // cached worker would keep serving an old shell strategy past a
+      // deploy that changes it. Browsers cap SW script cache at 24h,
+      // but explicit revalidation makes updates land on next visit.
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
         ],
       },
       // Plain-text and Markdown files for AI assistants: explicit UTF-8 so Arabic

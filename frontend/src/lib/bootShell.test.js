@@ -100,8 +100,16 @@ describe("boot shell", () => {
     expect(vercel).toContain("public, max-age=0, stale-while-revalidate=86400");
     expect(html).toContain("vite:preloadError");
     expect(html).toContain("fihrist:boot-retry");
-    expect(html).toContain("cache:'reload'");
+    expect(html).toContain("cache:'no-store'");
     expect(html).toContain("boot-done");
+    // The service worker is the instant-paint mechanism for repeat
+    // navigations (SWR alone does not apply to them in Chromium):
+    // narrow scope, background refresh, no-store bypass for recovery.
+    const sw = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
+    expect(sw).toContain('request.mode !== "navigate"');
+    expect(sw).toContain('request.cache === "no-store"');
+    expect(main).toContain("serviceWorker.register('/sw.js')");
+    expect(vercel).toContain('source: "/sw.js"');
   });
 
   it("shell is the first body element, ahead of preloads and JSON-LD", () => {
