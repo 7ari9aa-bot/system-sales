@@ -334,7 +334,8 @@ async def test_add_payment_confirms_pending_order(db: AsyncSession, tenant_ctx):
     assert payment.paid_at is not None
     assert order.status == "confirmed"
 
-    with pytest.raises(ValueError):
+    # A domain ValidationError (400), not a bare ValueError (500).
+    with pytest.raises(ValidationError):
         await OrderService.add_payment(db, tenant_id, order.id, method="cash", amount=0)
 
 

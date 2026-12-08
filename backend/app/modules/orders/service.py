@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -162,13 +162,20 @@ def _new_order_number() -> str:
 
 
 def _positive_int(value: object, field: str = "quantity") -> int:
+    # A ValidationError (422), never a bare ValueError (500): quantity arrives
+    # from request bodies and agent tools. ``1.9`` is refused, never cut to
+    # ``1`` (the POS till's rule), and ``True`` is not a quantity of one.
+    if isinstance(value, bool) or value is None:
+        raise ValidationError(f"{field} must be a positive integer")
     try:
-        number = int(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{field} must be an integer") from exc
+        number = Decimal(str(value).strip())
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValidationError(f"{field} must be an integer") from exc
+    if not number.is_finite() or number != number.to_integral_value():
+        raise ValidationError(f"{field} must be a whole number")
     if number <= 0:
-        raise ValueError(f"{field} must be greater than zero")
-    return number
+        raise ValidationError(f"{field} must be greater than zero")
+    return int(number)
 
 
 def to_utc_bound(value: datetime) -> datetime:
@@ -511,7 +518,14 @@ class OrderService:
             product = products.get(variant.product_id)
             chosen = classes.get(getattr(product, "tax_class_id", None)) or default_class
             rates.append(Decimal(str(chosen.rate)))
-        shares = allocate_discount(nets, to_money(order_discount or 0, "discount"))
+        # ``order_discount`` is the ORDER-level (typed) discount only: the line
+        # percentages are already out of ``nets``, so allocating the combined
+        # discount_total here subtracted them twice (and crashed outright when
+        # a line discount passed 50%). A typed discount can also exceed the
+        # merchandise net when shipping covers the rest — the tax base floors
+        # at zero, it never goes negative.
+        allocable = min(to_money(order_discount or 0, "discount"), sum(nets, zero))
+        shares = allocate_discount(nets, allocable)
         taxes = [
             split_line(net - share, rate, prices_include_tax=True).tax
             for net, share, rate in zip(nets, shares, rates, strict=True)
@@ -614,7 +628,7 @@ class OrderService:
         prepared: list[tuple[Any, int, Decimal]] = []
         for item, variant_id, parse_error in zip(items, line_ids, parse_errors, strict=True):
             if parse_error is not None:
-                raise ValueError("each item needs a valid variant_id") from parse_error
+                raise ValidationError("each item needs a valid variant_id") from parse_error
             # A line whose id parsed (parse_error is None) always has it here.
             variant = variants.get(variant_id) if variant_id is not None else None
             # get_variant's refusal, replayed: an absent row and an inactive
@@ -632,7 +646,10 @@ class OrderService:
             if raw_pct is None:
                 discount_pct = Decimal("0.00")
             else:
-                discount_pct = to_money(raw_pct, "discount_pct")
+                try:
+                    discount_pct = to_money(raw_pct, "discount_pct")
+                except ValueError as exc:
+                    raise ValidationError(str(exc)) from exc
                 if discount_pct < 0 or discount_pct > 100:
                     raise ValidationError("discount_pct must be between 0 and 100")
             prepared.append((variant, quantity, to_money(unit_price, "unit_price"), discount_pct))
@@ -701,15 +718,16 @@ class OrderService:
         # Judged only after adding, a negative figure could hide behind a line percentage (-40
         # beside a 50% line nets to +10 and passed), and the receipt would show a 50% line
         # discount and a negative one that cancelled it.
-        if discount_total is not None and to_money(discount_total, "discount") < 0:
+        try:
+            typed_discount = to_money(discount_total or 0, "discount")
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if typed_discount < 0:
             raise ValidationError("discount_total must not be negative")
         discount_total = (
             None
             if discount_total is None and line_discounts == 0
-            else to_money(
-                (to_money(discount_total or 0, "discount") + line_discounts),
-                "discount_total",
-            )
+            else to_money(typed_discount + line_discounts, "discount_total")
         )
         # §47/the money gap: checkout used to write `grand_total = subtotal` and
         # leave the three components at zero, so a discount or a shipping charge
@@ -728,7 +746,7 @@ class OrderService:
         # Tax INSIDE the shelf prices, extracted per line for the tax return and the e-receipt.
         # It never changes grand_total: a shop that turns VAT on charges its customers the same.
         tax_plan = await OrderService._plan_included_tax(
-            session, tenant_id, prepared, products, order_discount=discount_total
+            session, tenant_id, prepared, products, order_discount=typed_discount
         )
 
         order = await OrderService._insert_order(
@@ -1306,7 +1324,10 @@ class OrderService:
             )
         if order.status in ("cancelled", "refunded"):
             raise ConflictError(f"cannot pay a {order.status} order")
-        captured = positive_money(amount)
+        try:
+            captured = positive_money(amount)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
 
         # Over-payment guard: the order's NET position (settled money minus
         # refunds) plus this capture must not exceed the order total. Summing
@@ -1611,7 +1632,10 @@ class OrderService:
 
         # Quantized BEFORE the cap is checked, so the arithmetic matches the
         # NUMERIC(14,2) rows that will actually be stored.
-        refund_amount = positive_money(amount)
+        try:
+            refund_amount = positive_money(amount)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
         refunded_total = Decimal(
             str(
                 (

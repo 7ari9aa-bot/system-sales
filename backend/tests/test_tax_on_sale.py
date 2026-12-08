@@ -121,3 +121,38 @@ async def test_the_line_taxes_always_add_up_to_the_order_tax(db, tenant_ctx) -> 
             db, tenant_ctx, shift, variant, customer, qty=qty, discount="3.33"
         )
         assert sum(D(str(i.tax_included)) for i in items) == D(str(order.tax_included)), qty
+
+
+async def test_a_line_discount_is_not_subtracted_twice_from_the_tax_base(db, tenant_ctx) -> None:
+    await _register_vat(db, tenant_ctx)
+    shift, variant, customer = await _ready(db, tenant_ctx)
+    # 60% off one 100.00 line: customer pays 40.00; tax inside 40.00 at 14%.
+    # Before the fix the line discount was allocated again over the already-net
+    # line (60 > 40) and allocate_discount raised a bare ValueError (a 500).
+    await sell(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        items=[{"variant_id": str(variant.id), "quantity": 1, "discount_pct": "60"}],
+        customer_id=customer.id,
+    )
+    order = (await db.execute(select(Order).order_by(Order.created_at.desc()))).scalars().first()
+    assert D(str(order.grand_total)) == D("40.00")
+    assert D(str(order.tax_included)) == D("4.91")  # 40 - 40/1.14
+
+
+async def test_line_and_order_discounts_each_lower_the_tax_once(db, tenant_ctx) -> None:
+    await _register_vat(db, tenant_ctx)
+    shift, variant, customer = await _ready(db, tenant_ctx)
+    # 2 x 100, 10% line discount (-> 180), then 30 order discount -> pays 150.
+    await sell(
+        db,
+        tenant_ctx.tenant_id,
+        shift.id,
+        items=[{"variant_id": str(variant.id), "quantity": 2, "discount_pct": "10"}],
+        customer_id=customer.id,
+        discount_total="30.00",
+    )
+    order = (await db.execute(select(Order).order_by(Order.created_at.desc()))).scalars().first()
+    assert D(str(order.grand_total)) == D("150.00")
+    assert D(str(order.tax_included)) == D("18.42")  # 150 - 150/1.14, on what was paid

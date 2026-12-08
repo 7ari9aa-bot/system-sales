@@ -578,89 +578,25 @@ class NotificationService:
 
         Best-effort: any failure here is logged and swallowed. A settings
         read must never roll back the sale, return or handover that produced
-        the notification.
+        the notification. The work runs in a SAVEPOINT: swallowing a database
+        error without one leaves the caller's session in a failed state, so
+        the sale died on its next flush anyway — the swallow only hid why.
         """
-        from app.core.settings_read import resolve_settings
-        from app.modules.notifications.digest import NotificationAggregator
-
         try:
-            channels = await resolve_settings(
-                session,
-                tenant_id,
-                [
-                    "notifications.email_enabled",
-                    "notifications.push_enabled",
-                    "notifications.digest_mode",
-                    "notifications.quiet_hours_start",
-                    "notifications.quiet_hours_end",
-                ],
-            )
-            pref = await NotificationPreferencesService.read(session, tenant_id, user_id)
-            person_email = True if pref is None else pref.email_enabled
-            person_push = False if pref is None else pref.push_enabled
-            want_email = bool(channels["notifications.email_enabled"]) and person_email
-            want_push = bool(channels["notifications.push_enabled"]) and person_push
-            if not want_email and not want_push:
-                return
-
-            quiet = False
-            if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
-                local_now = await person_local_time(session, tenant_id, user_id)
-                quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
-            if not quiet:
-                quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
-            digest_mode = channels["notifications.digest_mode"] or "realtime"
-            if priority != "critical" and (quiet or digest_mode != "realtime"):
-                await NotificationAggregator.add_to_digest(
+            async with session.begin_nested():
+                await NotificationService._route_external_inner(
                     session,
                     tenant_id,
                     user_id,
-                    dedupe_key=f"digest:{kind}",
-                    payload={
-                        "kind": kind,
-                        "title": title,
-                        "title_ar": title_ar,
-                        "body": body,
-                        "body_ar": body_ar,
-                    },
-                    channels={"email": want_email, "push": want_push, "in_app": True},
-                )
-                from app.core.metrics import increment as _increment
-
-                await _increment(
-                    "notification_delivery_total",
-                    value=1,
-                    strict=False,
-                    outcome="held",
-                )
-                return
-
-            display_title = title_ar or title or kind
-            display_body = body_ar or body
-            outcome = "delivered"
-            if want_email:
-                await NotificationService._send_email(
-                    session, tenant_id, user_id, title=display_title, body=display_body
-                )
-                outcome = "delivered"
-            if want_push:
-                await NotificationService._send_push(
-                    session,
-                    tenant_id,
-                    user_id,
-                    title=display_title,
-                    body=display_body,
+                    kind=kind,
+                    title=title,
+                    title_ar=title_ar,
+                    body=body,
+                    body_ar=body_ar,
+                    dedup_key=dedup_key,
+                    priority=priority,
                     sound=sound,
                 )
-                outcome = "delivered"
-            from app.core.metrics import increment
-
-            await increment(
-                "notification_delivery_total",
-                value=1,
-                strict=False,
-                outcome=outcome,
-            )
         except Exception:  # noqa: BLE001 — the bell is best-effort by contract
             logger.warning(
                 "notification.route_external_failed kind=%s user=%s",
@@ -668,6 +604,102 @@ class NotificationService:
                 user_id,
                 exc_info=True,
             )
+
+    @staticmethod
+    async def _route_external_inner(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        user_id: uuid.UUID,
+        *,
+        kind: str,
+        title: str | None,
+        title_ar: str | None,
+        body: str,
+        body_ar: str | None,
+        dedup_key: str | None,
+        priority: str,
+        sound: str | None,
+    ) -> None:
+        from app.core.settings_read import resolve_settings
+        from app.modules.notifications.digest import NotificationAggregator
+
+        channels = await resolve_settings(
+            session,
+            tenant_id,
+            [
+                "notifications.email_enabled",
+                "notifications.push_enabled",
+                "notifications.digest_mode",
+                "notifications.quiet_hours_start",
+                "notifications.quiet_hours_end",
+            ],
+        )
+        pref = await NotificationPreferencesService.read(session, tenant_id, user_id)
+        person_email = True if pref is None else pref.email_enabled
+        person_push = False if pref is None else pref.push_enabled
+        want_email = bool(channels["notifications.email_enabled"]) and person_email
+        want_push = bool(channels["notifications.push_enabled"]) and person_push
+        if not want_email and not want_push:
+            return
+
+        quiet = False
+        if pref is not None and pref.quiet_start is not None and pref.quiet_end is not None:
+            local_now = await person_local_time(session, tenant_id, user_id)
+            quiet = NotificationAggregator._in_quiet_hours(pref, now_time=local_now)
+        if not quiet:
+            quiet = await NotificationAggregator._tenant_quiet_hours_active(session, tenant_id)
+        digest_mode = channels["notifications.digest_mode"] or "realtime"
+        if priority != "critical" and (quiet or digest_mode != "realtime"):
+            await NotificationAggregator.add_to_digest(
+                session,
+                tenant_id,
+                user_id,
+                dedupe_key=f"digest:{kind}",
+                payload={
+                    "kind": kind,
+                    "title": title,
+                    "title_ar": title_ar,
+                    "body": body,
+                    "body_ar": body_ar,
+                },
+                channels={"email": want_email, "push": want_push, "in_app": True},
+            )
+            from app.core.metrics import increment as _increment
+
+            await _increment(
+                "notification_delivery_total",
+                value=1,
+                strict=False,
+                outcome="held",
+            )
+            return
+
+        display_title = title_ar or title or kind
+        display_body = body_ar or body
+        outcome = "delivered"
+        if want_email:
+            await NotificationService._send_email(
+                session, tenant_id, user_id, title=display_title, body=display_body
+            )
+            outcome = "delivered"
+        if want_push:
+            await NotificationService._send_push(
+                session,
+                tenant_id,
+                user_id,
+                title=display_title,
+                body=display_body,
+                sound=sound,
+            )
+            outcome = "delivered"
+        from app.core.metrics import increment
+
+        await increment(
+            "notification_delivery_total",
+            value=1,
+            strict=False,
+            outcome=outcome,
+        )
 
     @staticmethod
     async def send_due_digests(

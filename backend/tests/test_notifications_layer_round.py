@@ -802,3 +802,25 @@ async def test_platform_queue_is_no_longer_called_notification_service(db) -> No
     import app.modules.platform.service as platform_service
 
     assert not hasattr(platform_service, "NotificationService")
+
+
+async def test_a_routing_db_failure_does_not_poison_the_callers_transaction(
+    db: AsyncSession, tenant_ctx, monkeypatch
+) -> None:
+    """Best-effort routing must be savepoint-isolated: a DB error while staging
+    the email used to be swallowed with the session left in a failed state, so
+    the sale/return that produced the bell died on its next flush anyway."""
+    tenant_id, user_id = tenant_ctx.tenant_id, tenant_ctx.user.id
+    await _enable_channels(db, tenant_id, user_id)
+
+    async def _broken_email(session, *_args, **_kwargs):
+        await session.execute(text("SELECT * FROM table_that_does_not_exist_xyz"))
+
+    monkeypatch.setattr(NotificationService, "_send_email", staticmethod(_broken_email))
+    notif = await NotificationService.create(
+        db, tenant_id, user_id, kind="order_received", body="x", dedup_key="poison-check"
+    )
+    assert notif.id is not None
+    # The caller's transaction is still usable and the bell row is really there.
+    await db.flush()
+    assert len(await _rows(db, tenant_id, user_id, "order_received")) == 1

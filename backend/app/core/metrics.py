@@ -250,7 +250,11 @@ CATALOGUE: tuple[MetricDefinition, ...] = (
         help_text="NotificationService.dispatch outcomes (in-app + outbox staging).",
         type="counter",
         label_names=("outcome",),
-        allowed_values={"outcome": frozenset({"delivered", "failed"})},
+        # "held" = quiet-hours/digest hold (notifications._route_external).
+        # It was emitted without being catalogued, so every hold raised
+        # MetricValueError — swallowed by the routing best-effort handler,
+        # which also hid that the digest row only survived by accident.
+        allowed_values={"outcome": frozenset({"delivered", "failed", "held"})},
     ),
 )
 
