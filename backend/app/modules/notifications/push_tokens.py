@@ -278,3 +278,28 @@ async def resolve_push_sound(
         return None, False
     tone = values[keys[0]] or "whatsapp-bubble"
     return str(tone), bool(values[SOUND_REPEAT_URGENT_KEY])
+
+
+async def prune_push_token(session: AsyncSession, tenant_id: uuid.UUID, token: str) -> int:
+    """Delete a device token FCM declared dead (F8). Returns rows removed.
+
+    No-op (0) while the table does not exist — pruning must never break the
+    delivery path, and there is nothing to prune until storage lands.
+    """
+    exists = (
+        await session.execute(
+            text(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema = 'public' "
+                "AND table_name = 'push_device_tokens'"
+            )
+        )
+    ).scalar_one_or_none()
+    if not exists:
+        return 0
+    result = await session.execute(
+        text("DELETE FROM push_device_tokens WHERE tenant_id = :tid AND token = :token"),
+        {"tid": str(tenant_id), "token": token},
+    )
+    await session.flush()
+    return result.rowcount or 0

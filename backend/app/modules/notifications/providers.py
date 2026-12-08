@@ -30,10 +30,34 @@ logger = logging.getLogger(__name__)
 _RESEND_EMAILS_URL = "https://api.resend.com/emails"
 
 
+class PermanentDeliveryError(RuntimeError):
+    """The provider rejected this delivery in a way retrying cannot fix.
+
+    4xx (except 429) means the request itself is wrong — bad address, bad
+    payload, dead token. Retrying burns the attempt budget and delays the
+    DLQ; the delivery worker maps this to the runtime's PermanentError.
+    """
+
+
+class InvalidPushTokenError(PermanentDeliveryError):
+    """FCM says this device token is dead (UNREGISTERED / invalid).
+
+    The token must be pruned, or every future notification repeats the
+    failure. Subclass of PermanentDeliveryError: never retry this token.
+    """
+
+
+def is_permanent_http_status(status_code: int) -> bool:
+    """4xx except 429 (rate limit) is permanent; 5xx/network is transient."""
+    return 400 <= status_code < 500 and status_code != 429
+
+
 class EmailProvider(Protocol):
     """Boundary for sending a notification email."""
 
-    async def send(self, *, to: str, subject: str, body: str) -> None: ...
+    async def send(
+        self, *, to: str, subject: str, body: str, idempotency_key: str | None = None
+    ) -> None: ...
 
 
 class PushProvider(Protocol):
@@ -61,12 +85,15 @@ class ResendEmailProvider:
     def __init__(self, client_factory: type[httpx.AsyncClient] | None = None) -> None:
         self._client_factory = client_factory or httpx.AsyncClient
 
-    async def send(self, *, to: str, subject: str, body: str) -> None:
+    async def send(
+        self, *, to: str, subject: str, body: str, idempotency_key: str | None = None
+    ) -> None:
         from app.core.config import get_settings
 
         settings = get_settings()
         if not settings.auth_email_delivery_configured:
-            logger.debug("resend.not_configured — skipping notification email to %s", to)
+            # F8: loud, and never log the recipient address.
+            logger.warning("resend.not_configured — notification email NOT sent")
             return
         payload: dict[str, Any] = {
             "from": settings.email_from,
@@ -76,14 +103,23 @@ class ResendEmailProvider:
         }
         try:
             async with self._client_factory(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
+                headers = {"Authorization": f"Bearer {settings.resend_api_key}"}
+                if idempotency_key:
+                    # F8: a timeout-then-retry must not double-email; Resend
+                    # dedupes on this key (Stripe-style idempotency).
+                    headers["Idempotency-Key"] = idempotency_key
                 response = await client.post(
                     _RESEND_EMAILS_URL,
-                    headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+                    headers=headers,
                     json=payload,
                 )
         except httpx.HTTPError as exc:
             raise RuntimeError("resend network error") from exc
         if not response.is_success:
+            if is_permanent_http_status(response.status_code):
+                raise PermanentDeliveryError(
+                    f"resend rejected delivery permanently (http {response.status_code})"
+                )
             raise RuntimeError(f"resend rejected delivery (http {response.status_code})")
 
 
@@ -98,8 +134,12 @@ class FakeEmailProvider:
 
     sent: list[dict[str, str]] = field(default_factory=list)
 
-    async def send(self, *, to: str, subject: str, body: str) -> None:
-        self.sent.append({"to": to, "subject": subject, "body": body})
+    async def send(
+        self, *, to: str, subject: str, body: str, idempotency_key: str | None = None
+    ) -> None:
+        self.sent.append(
+            {"to": to, "subject": subject, "body": body, "idempotency_key": idempotency_key or ""}
+        )
 
 
 @dataclass
@@ -139,6 +179,24 @@ _FCM_TOKEN_URL = "https://oauth2.googleapis.com/token"
 _FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 
 
+def _fcm_token_is_dead(response: Any) -> bool:
+    """True when FCM v1 says the registration token itself is gone.
+
+    UNREGISTERED (404) = app uninstalled / token rotated; INVALID_ARGUMENT
+    with a token complaint = malformed token. Both mean prune, not retry.
+    """
+    if response.status_code == 404:
+        return True
+    try:
+        error = (response.json() or {}).get("error") or {}
+    except Exception:  # noqa: BLE001 — a non-JSON error body is not proof
+        return False
+    status = str(error.get("status") or "")
+    if status == "UNREGISTERED":
+        return True
+    return status == "INVALID_ARGUMENT" and "token" in str(error.get("message") or "").lower()
+
+
 class FCMPushProvider:
     """Firebase Cloud Messaging adapter over the HTTP v1 API.
 
@@ -165,7 +223,9 @@ class FCMPushProvider:
 
         settings = get_settings()
         if not settings.fcm_configured:
-            logger.debug("fcm.not_configured — skipping push to %s", token)
+            # F8: loud, and NEVER log the device token (it is a credential
+            # for reaching that device).
+            logger.warning("fcm.not_configured — push notification NOT sent")
             return
         access_token = await self._access_token(settings)
         message: dict[str, Any] = {
@@ -190,6 +250,14 @@ class FCMPushProvider:
         except httpx.HTTPError as exc:
             raise RuntimeError("fcm network error") from exc
         if not response.is_success:
+            if _fcm_token_is_dead(response):
+                raise InvalidPushTokenError(
+                    f"fcm token unregistered/invalid (http {response.status_code})"
+                )
+            if is_permanent_http_status(response.status_code):
+                raise PermanentDeliveryError(
+                    f"fcm rejected delivery permanently (http {response.status_code})"
+                )
             raise RuntimeError(f"fcm rejected delivery (http {response.status_code})")
 
     async def _access_token(self, settings: Any) -> str:

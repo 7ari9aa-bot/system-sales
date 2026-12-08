@@ -33,10 +33,12 @@ from app.core.settings_read import setting_bool
 from app.modules.notifications.providers import (
     EmailProvider,
     FCMPushProvider,
+    InvalidPushTokenError,
+    PermanentDeliveryError,
     PushProvider,
     ResendEmailProvider,
 )
-from app.workers.base import StreamWorker
+from app.workers.base import PermanentError, StreamWorker
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +55,24 @@ SettingsChecker = Callable[[uuid.UUID, str], Awaitable[bool]]
 #: ``token = None``, but now with a real lookup behind it.
 TokenResolver = Callable[[uuid.UUID, uuid.UUID], Awaitable[list[str]]]
 
+#: (tenant_id, token) -> prune a token FCM declared dead.
+TokenPruner = Callable[[uuid.UUID, str], Awaitable[None]]
+
 
 async def _default_email_enabled(tenant_id: uuid.UUID, key: str) -> bool:
     async with SessionLocal() as session:
         async with session.begin():
             await bind_tenant(session, tenant_id)
             return await setting_bool(session, tenant_id, key)
+
+
+async def _default_token_pruner(tenant_id: uuid.UUID, token: str) -> None:
+    from app.modules.notifications.push_tokens import prune_push_token
+
+    async with SessionLocal() as session:
+        async with session.begin():
+            await bind_tenant(session, tenant_id)
+            await prune_push_token(session, tenant_id, token)
 
 
 async def _default_token_resolver(tenant_id: uuid.UUID, user_id: uuid.UUID) -> list[str]:
@@ -85,12 +99,14 @@ class NotificationDeliveryWorker(StreamWorker):
         push_provider: PushProvider | None = None,
         settings_checker: SettingsChecker | None = None,
         token_resolver: TokenResolver | None = None,
+        token_pruner: TokenPruner | None = None,
     ) -> None:
         super().__init__(bus)
         self._email_provider = email_provider or ResendEmailProvider()
         self._push_provider = push_provider or FCMPushProvider()
         self._settings_checker = settings_checker or _default_email_enabled
         self._token_resolver = token_resolver or _default_token_resolver
+        self._token_pruner = token_pruner or _default_token_pruner
 
     async def handle(self, event: Event) -> None:
         try:
@@ -124,7 +140,18 @@ class NotificationDeliveryWorker(StreamWorker):
             )
             return
 
-        await self._email_provider.send(to=to, subject=subject, body=body)
+        # F8: idempotency key = the stable outbox id, so a retry after a
+        # provider timeout cannot double-email. Permanent provider
+        # rejections dead-letter immediately instead of burning attempts.
+        idempotency_key = (
+            str((getattr(envelope, "meta", None) or {}).get("outbox_id") or "") or None
+        )
+        try:
+            await self._email_provider.send(
+                to=to, subject=subject, body=body, idempotency_key=idempotency_key
+            )
+        except PermanentDeliveryError as exc:
+            raise PermanentError(str(exc)) from exc
 
     async def _handle_push(self, envelope) -> None:
         payload = envelope.payload
@@ -168,5 +195,29 @@ class NotificationDeliveryWorker(StreamWorker):
             )
             return
 
+        # F8: try EVERY token, collect outcomes. The old sequential loop
+        # aborted at the first failure, so later devices never got the push
+        # and the retry re-sent to earlier ones. Dead tokens are pruned;
+        # permanent-only failure dead-letters; any transient failure retries
+        # the event (already-delivered devices may see a duplicate — FCM has
+        # no idempotency key, so at-least-once is the honest contract).
+        transient: list[Exception] = []
+        permanent = 0
         for token in tokens:
-            await self._push_provider.send(token=token, title=title, body=body, sound=sound)
+            try:
+                await self._push_provider.send(token=token, title=title, body=body, sound=sound)
+            except InvalidPushTokenError:
+                permanent += 1
+                logger.warning("notification.push token dead — pruning")
+                try:
+                    await self._token_pruner(envelope.tenant_id, token)
+                except Exception:  # noqa: BLE001 — prune failure must not fail delivery
+                    logger.exception("notification.push token prune failed")
+            except PermanentDeliveryError:
+                permanent += 1
+            except Exception as exc:  # noqa: BLE001 — collected, re-raised below
+                transient.append(exc)
+        if transient:
+            raise transient[0]
+        if permanent and permanent == len(tokens):
+            raise PermanentError("push permanently rejected for every device token")

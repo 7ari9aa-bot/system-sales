@@ -134,15 +134,19 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
     _, worker_warnings = multimodal_readiness(get_settings())
     for _warning in worker_warnings:
         logging.getLogger("ai.readiness").warning("multimodal_readiness %s", _warning)
-    bus = RedisStreamsBus(get_redis())
+    # F9: wire the configured stream cap (it existed but nothing read it).
+    bus = RedisStreamsBus(get_redis(), maxlen=get_settings().stream_maxlen)
+    # F13: validate pool names BEFORE starting the relay — an unknown pool
+    # used to raise after the relay task was already running.
+    unknown = [pool for pool in pools if pool not in POOLS]
+    if unknown:
+        raise SystemExit(f"unknown pool: {unknown[0]} (available: {', '.join(POOLS)})")
     relay = OutboxRelay(bus)
     tasks = [asyncio.create_task(relay.run(), name="outbox-relay")]
     workers: list = []
     try:
         for pool in pools:
-            worker_cls = POOLS.get(pool)
-            if worker_cls is None:
-                raise SystemExit(f"unknown pool: {pool} (available: {', '.join(POOLS)})")
+            worker_cls = POOLS[pool]
             worker = worker_cls(bus)
             workers.append(worker)
             tasks.append(asyncio.create_task(worker.run(), name=pool))
