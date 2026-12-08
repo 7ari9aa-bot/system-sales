@@ -6,7 +6,7 @@ import ActivitySetupGate from "@/cashier/components/setup/ActivitySetupGate";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import { cn } from "@/lib/utils";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
 
 export default function DashboardLayout() {
@@ -81,8 +81,9 @@ export default function DashboardLayout() {
 
 /** Content-area skeleton shown while a lazy route chunk downloads. */
 function RouteSkeleton() {
+  const t = useOptionalT();
   return (
-    <div role="status" aria-label="جارٍ التحميل" className="space-y-4 p-1">
+    <div role="status" aria-label={t("common.loading", "جارٍ التحميل…")} className="space-y-4 p-1">
       <div className="h-7 w-48 animate-pulse rounded-lg bg-muted" />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (

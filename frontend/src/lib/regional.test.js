@@ -53,6 +53,21 @@ describe("formatCurrency speaks Arabic under an Arabic UI (finding 13)", () => {
   it("keeps the code form in English", () => {
     stubUiLang("en");
     expect(formatCurrency(0)).toBe("EGP 0");
+    expect(formatCurrency(0, false, "USD")).not.toContain("دولار");
+  });
+  it("stored English wins over index.html's hardcoded lang=ar before data-lang lands (live-review round 2)", () => {
+    // First dashboard render: no data-lang yet, <html lang="ar"> from the
+    // static shell, but the owner chose English — money must not read ج.م.
+    globalThis.document = {
+      documentElement: { getAttribute: () => null, lang: "ar" },
+    };
+    globalThis.localStorage = { getItem: (k) => (k === "salesos.lang" ? "en" : null) };
+    try {
+      expect(formatCurrency(0)).toBe("EGP 0");
+      expect(formatCurrency(0, false, "USD")).not.toContain("دولار");
+    } finally {
+      delete globalThis.localStorage;
+    }
   });
 });
 

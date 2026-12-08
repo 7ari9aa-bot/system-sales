@@ -24,5 +24,6 @@ describe("planPrices — the price before the commitment", () => {
     expect(await fetchPlanPrices("", async () => ({}))).toBeNull();
     expect(formatMonthlyPrice(null, "SAR", "ar")).toBeNull();
     expect(formatMonthlyPrice(199, "SAR", "ar")).toBe("199 ر.س / شهرياً");
+    expect(formatMonthlyPrice(499, "EGP", "en")).toBe("499 EGP / month");
   });
 });

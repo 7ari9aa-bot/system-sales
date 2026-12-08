@@ -89,6 +89,18 @@ export function I18nProvider({ children, forceLang }) {
     }
   }, [forceLang]);
 
+  // Sync the document language DURING render, before children format
+  // anything: free-function formatters (regional.formatCurrency) read
+  // data-lang, and an effect-only write meant the first English dashboard
+  // render — and the first render after a language switch — still saw the
+  // previous language and wrote Arabic currency labels (ج.م / دولار) that
+  // no later render corrected (live-review round 2).
+  if (!forceLang && typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-lang", lang);
+    document.documentElement.setAttribute("lang", lang);
+    document.documentElement.setAttribute("dir", "ltr");
+  }
+
   useEffect(() => {
     if (forceLang) return;
     localStorage.setItem(STORAGE_KEY, lang);
