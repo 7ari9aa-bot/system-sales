@@ -166,7 +166,7 @@ export default function SettingsRedesignSidebar({
                 <span className="flex-1 min-w-0 text-right">
                   {t(
                     "settings.redesign.nav.advanced",
-                    "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود",
+                    "إعدادات متقدمة: الخطة والفوترة، الفاتورة الإلكترونية، الباركود",
                   )}
                 </span>
                 <ChevronDown className="rs-nav-chevron" aria-hidden="true" />

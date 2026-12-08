@@ -26,12 +26,25 @@ import AgentSection, { Field, Segmented, ToggleRow } from "./AgentSection";
 
 const ON_EXCEED_MODES = ["block", "warn", "fallback"];
 
-// The server sends money as fixed-point decimal strings (ADR-053) — they
-// are printed verbatim, never through a float.
+// The server sends money as fixed-point decimal strings (ADR-053). Editable
+// cap fields keep the raw string; DISPLAYED spend is rounded for the owner
+// (a per-agent cost of $0.00017200 is precision nobody can act on).
 function money(value) {
   if (value === null || value === undefined || value === "") return "0";
   return String(value);
 }
+
+export function formatAgentCost(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n === 0) return "0";
+  if (Math.abs(n) < 0.01) return "<0.01";
+  return n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+const DEFAULT_COST_NAMES = {
+  "Sales Intelligence Agent": "settings.agents.storeAssistant",
+  "Customer Service Agent": "settings.agents.replyAgent",
+};
 
 function toNumber(value, fallback) {
   const n = Number(value);
@@ -187,7 +200,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
           <div>
             <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
               <span className="font-medium">
-                ${money(policy.month_spend)} <span className="text-muted-foreground">/ ${money(policy.hard_cap)}</span>
+                ${formatAgentCost(policy.month_spend)} <span className="text-muted-foreground">/ ${formatAgentCost(policy.hard_cap)}</span>
               </span>
               <span className="text-[12px] text-muted-foreground">
                 {t("agentSettings.costs.thisMonth")} · {Math.round(ratio)}%
@@ -201,7 +214,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
               />
             </div>
             <p className="mt-1.5 text-[12px] text-muted-foreground">
-              {t("agentSettings.costs.todaySpend").replace("{amount}", money(policy.day_spend))}
+              {t("agentSettings.costs.todaySpend").replace("{amount}", formatAgentCost(policy.day_spend))}
               {" · "}
               <Link to="/settings/usage" className="font-medium text-primary hover:underline">
                 {t("agentSettings.costs.usageDetails")}
@@ -275,8 +288,8 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
               <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
                 {policy.agents.map((row) => (
                   <li key={row.agent_id ?? "platform"} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px]">
-                    <span>{row.agent_id === null ? t("agentSettings.costs.platform") : row.name}</span>
-                    <span className="font-medium">${money(row.cost)}</span>
+                    <span>{row.agent_id === null ? t("agentSettings.costs.platform") : (DEFAULT_COST_NAMES[row.name] ? t(DEFAULT_COST_NAMES[row.name]) : row.name)}</span>
+                    <span className="font-medium">${formatAgentCost(row.cost)}</span>
                   </li>
                 ))}
               </ul>

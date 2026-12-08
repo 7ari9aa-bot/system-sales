@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
-import CostCapsSection from "./CostCapsSection";
+import CostCapsSection, { formatAgentCost } from "./CostCapsSection";
 
 const agent = { id: "a1", kind: "sales_intelligence", name: "مساعد المتجر", version: 3 };
 
@@ -89,5 +89,14 @@ describe("cost caps section", () => {
     expect(out).toContain('id="agent-cost-soft-cap"');
     expect(out).toContain('value="40"');
     expect(out).toContain("حفظ");
+  });
+});
+
+describe("formatAgentCost", () => {
+  it("rounds owner-facing spend, never $0.00017200", () => {
+    expect(formatAgentCost("0.00017200")).toBe("<0.01");
+    expect(formatAgentCost("12.5")).toBe("12.50");
+    expect(formatAgentCost("0")).toBe("0");
+    expect(formatAgentCost(null)).toBe("0");
   });
 });

@@ -4,7 +4,7 @@
  * The prototype's sidebar, exactly: profile button on top (owner name + "مالك المحل —
  * حسابي"), 6 nav items (المحل والفروع / الكاشير والموظفون / الفاتورة والضريبة /
  * المرتجعات والخصومات والولاء / القنوات والرسائل / التنبيهات), collapsed Advanced labelled
- * "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود".
+ * "إعدادات متقدمة: الخطة والفوترة، الفاتورة الإلكترونية، الباركود".
  * Sidebar physically LEFT in RTL (prototype + old layout both do this). Advanced is
  * owner-only: hidden entirely for non-owners, never a disabled item.
  */
@@ -128,19 +128,19 @@ describe("SettingsRedesignSidebar", () => {
 
   test("Advanced toggle is present for the owner, collapsed by default", () => {
     const html = renderSidebar();
-    expect(html).toContain("إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود");
+    expect(html).toContain("إعدادات متقدمة: الخطة والفوترة، الفاتورة الإلكترونية، الباركود");
     expect(html).toContain('aria-expanded="false"');
     // Collapsed: the Advanced items are not in the markup at all.
     expect(html).not.toContain("الربط البرمجي (للمطوّر)");
-    expect(html).not.toContain("الباركود والطابعة");
+    expect(html).not.toContain("الباركود وأجهزة الكاشير");
   });
 
   test("Advanced items render when opened", () => {
     const html = renderSidebar({ initialAdvancedOpen: true });
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain("الخطة والفوترة");
-    expect(html).toContain("الفوترة الإلكترونية");
-    expect(html).toContain("الباركود والطابعة");
+    expect(html).toContain("الفاتورة الإلكترونية");
+    expect(html).toContain("الباركود وأجهزة الكاشير");
     expect(html).toContain("النشاط");
     // No API item: there is no key-issuance backend, so the page was removed
     // from the product surface entirely (never a placeholder dead end).
@@ -151,7 +151,7 @@ describe("SettingsRedesignSidebar", () => {
     const html = renderSidebar({ access: MANAGER });
     expect(html).not.toContain("إعدادات متقدمة");
     expect(html).not.toContain("الخطة والفوترة");
-    expect(html).not.toContain("الفوترة الإلكترونية");
+    expect(html).not.toContain("الفاتورة الإلكترونية");
     expect(html).not.toContain("الربط البرمجي");
     expect(html).not.toContain("disabled");
   });

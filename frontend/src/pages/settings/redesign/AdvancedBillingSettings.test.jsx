@@ -72,7 +72,10 @@ describe("AdvancedBillingSettings (redesign)", () => {
   test("planContextRows renders the plan name, trial end and renewal rule", () => {
     const t = (key, fallback) => fallback ?? key;
     const rows = planContextRows(SUBSCRIPTION, t, "ar");
-    expect(rows.map((row) => row.value).join(" ")).toContain("Starter");
+    // Arabic plan name + free, never «Starter» / «0.00 EGP» on an Arabic page.
+    expect(rows.map((row) => row.value).join(" ")).toContain("البداية");
+    expect(rows.map((row) => row.value).join(" ")).not.toContain("Starter");
+    expect(rows[1].value).toBe("rd.billing.free");
     // Trial, no auto-renew: the renewal row says the trial ends with no charge.
     const renewal = rows[rows.length - 1];
     expect(renewal.label).toBe("settings.billing.plan.renewal");

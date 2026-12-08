@@ -2,9 +2,11 @@
  * Advanced — activity (سجل النشاط).
  *
  * The ONE allowed standalone read-only page (owner-only): a plain-language
- * log of settings changes — «غيّرتِ الضريبة إلى 14% — الثلاثاء» — from the
- * endpoint that survived the PR #169 deletion, GET
- * /settings/workspace/history. Labels come from /settings/definitions so a
+ * log of settings changes — «غيّرتِ الضريبة إلى 14% — الثلاثاء» — from GET
+ * /settings/history, which merges the tenant trail the redesign pages
+ * actually write (POST /settings/bulk) with the workspace trail. It used
+ * to read /settings/workspace/history alone and so showed nothing after
+ * real changes. Labels come from /settings/definitions so a
  * key reads as its Arabic label, never as a bare code; an unknown key falls
  * back to the key itself rather than rendering blank.
  */
@@ -18,7 +20,7 @@ import { humanizeValue } from "@/components/settings/ui/humanize";
 
 /** Read the workspace's settings-change history, newest first. */
 export async function loadActivity(apiFn) {
-  return apiFn("/settings/workspace/history?limit=50");
+  return apiFn("/settings/history?limit=50");
 }
 
 /** A stored value in plain words: booleans as on/off, null as "—". */
@@ -36,19 +38,23 @@ export function activitySentence(entry, labelAr) {
   const label = labelAr || entry?.key || "—";
   const oldValue = humanizeHistoryValue(entry?.old_value);
   const newValue = humanizeHistoryValue(entry?.new_value);
+  const actor = entry?.changed_by_name ? `${entry.changed_by_name}: ` : "";
   if (entry?.action === "reset") {
-    return `رجّعتِ «${label}» للقيمة الافتراضية (كانت ${oldValue})`;
+    return `${actor}رجّع «${label}» للقيمة الافتراضية (كانت ${oldValue})`;
   }
-  return `غيّرتِ «${label}» من ${oldValue} إلى ${newValue}`;
+  return `${actor}غيّر «${label}» من ${oldValue} إلى ${newValue}`;
 }
 
 function dayName(iso, lang) {
   try {
-    return new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en", {
+    const formatted = new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en", {
       weekday: "long",
       day: "numeric",
       month: "long",
+      hour: "numeric",
+      minute: "2-digit",
     }).format(new Date(iso));
+    return lang === "ar" ? `\u2066${formatted}\u2069` : formatted;
   } catch {
     return String(iso || "");
   }

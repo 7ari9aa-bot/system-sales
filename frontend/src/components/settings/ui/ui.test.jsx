@@ -62,6 +62,14 @@ describe("formatMoney", () => {
     expect(formatMoney("450", "EGP")).toBe("450 EGP");
   });
 
+  test("Arabic money uses the Arabic currency name, bidi-isolated (never 0.00 EGP)", () => {
+    const ar = formatMoney("590.00", "EGP", "ar");
+    expect(ar).toContain("ج.م.");
+    expect(ar).not.toContain("EGP");
+    expect(ar.startsWith("\u2066")).toBe(true);
+    expect(ar.endsWith("\u2069")).toBe(true);
+  });
+
   test("without a currency it only groups", () => {
     expect(formatMoney(124820)).toBe("124,820");
   });
@@ -73,6 +81,10 @@ describe("formatDay", () => {
     const ar = formatDay("2026-12-06T10:00:00Z", "ar");
     expect(ar).toContain("2026");
     expect(ar).not.toContain("Dec");
+    // Bidi isolate + logical order day-month-year: never «2026 ديسمبر 19».
+    expect(ar.startsWith("\u2066")).toBe(true);
+    expect(ar.indexOf("6")).toBeLessThan(ar.indexOf("ديسمبر"));
+    expect(ar.indexOf("ديسمبر")).toBeLessThan(ar.indexOf("2026"));
   });
 
   test("an empty date is a dash, never a throw", () => {
