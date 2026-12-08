@@ -85,6 +85,20 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).toContain("/settings/account");
   });
 
+  test("profile name is the brand (accountPrimaryName), not a transliterated full_name (#17)", () => {
+    const html = renderSidebar({
+      user: {
+        full_name: "يبس بيس",
+        email: "ybsbys43@gmail.com",
+        tenant_id: "t1",
+        tenants: [{ id: "t1", name: "Ybsbys43", slug: "ybsbys43", role_code: "owner" }],
+      },
+    });
+    expect(html).toContain("Ybsbys43");
+    expect(html).not.toContain("يبس بيس");
+    expect(html).not.toContain("ybsbys43@gmail.com");
+  });
+
   test("renders all 6 nav items with their Arabic labels", () => {
     const html = renderSidebar();
     for (const label of [

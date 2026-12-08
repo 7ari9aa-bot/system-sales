@@ -23,6 +23,7 @@ export default {
   "nav.home": "Home",
   "nav.inbox": "Inbox",
   "nav.customers": "Customers",
+  "nav.channels": "Channels",
   "nav.pos": "Cashier",
 
   // Cashier (POS) — /api/v1/pos

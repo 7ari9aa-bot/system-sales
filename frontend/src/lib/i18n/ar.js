@@ -23,6 +23,7 @@ export default {
   "nav.home": "الرئيسية",
   "nav.inbox": "الرسائل",
   "nav.customers": "العملاء",
+  "nav.channels": "القنوات",
   "nav.pos": "الكاشير",
 
   // الكاشير (POS) — /api/v1/pos

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { Plus, Loader2, CheckCircle2, ArrowRight } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { Plus, Loader2, CheckCircle2, ArrowRight, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import AuthLayout from "@/components/AuthLayout";
@@ -23,6 +23,7 @@ const tx = (copy, locale) => copy[locale];
  */
 export default function NewApp() {
   const { switchApp } = useAuth();
+  const navigate = useNavigate();
   const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
   const [step, setStep] = useState(2);
   const [verticals, setVerticals] = useState([]);
@@ -110,12 +111,23 @@ export default function NewApp() {
       icon={Plus}
       title={tx(c("تطبيق جديد", "New app"), locale)}
       subtitle={tx(c("تطبيق آخر لنفس حسابك — نشاط جديد وبيانات جديدة.", "Another app for the same account — a new activity with fresh data."), locale)}
-      footer={
-        <>
-          <Link to="/dashboard" className="auth-link">{tx(c("رجوع للوحة التحكم", "Back to the dashboard"), locale)}</Link>
-        </>
-      }
     >
+      {/* Clear way out on BOTH steps, up front — the only exit used to be a
+          footer link below the (long) card grid, so owners read the flow as
+          having no back/cancel at all. Disabled while creation is in flight
+          so a half-created app is never abandoned mid-request. */}
+      <div className="mb-4 flex justify-start">
+        <Button
+          type="button"
+          variant="outline"
+          className="h-10"
+          disabled={loading}
+          onClick={() => navigate("/dashboard")}
+        >
+          <X className="w-4 h-4 ml-1" aria-hidden="true" />
+          {tx(c("إلغاء والرجوع للوحة التحكم", "Cancel and back to the dashboard"), locale)}
+        </Button>
+      </div>
       {error && <div className="auth-error mb-4" dir="auto">{error}</div>}
 
       {step === 2 && (

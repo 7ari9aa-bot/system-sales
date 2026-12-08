@@ -34,6 +34,7 @@ import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { api } from "@/lib/api";
 import { activeTenant } from "@/lib/activeTenant";
+import { accountPrimaryName } from "@/lib/accountDisplay";
 import useAvatarUpload from "@/hooks/useAvatarUpload";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import AccountClosureCard from "@/components/settings/AccountClosureCard";
@@ -381,8 +382,13 @@ export function AccountSettings() {
         <div className="flex flex-col gap-4 pb-5 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[17px] font-semibold leading-6">{user?.full_name || "—"}</div>
-            <div className="truncate text-[13px] text-muted-foreground">{tenant?.name || "—"}</div>
+            {/* Identity leads with the brand (accountPrimaryName, PR #174) —
+                the same name as the sidebar pill. The person's own name is
+                the secondary line (and stays editable in the field below);
+                a legacy transliterated full_name must not headline the page
+                while the sidebar shows the brand. */}
+            <div className="truncate text-[17px] font-semibold leading-6">{accountPrimaryName(user) || "—"}</div>
+            <div className="truncate text-[13px] text-muted-foreground">{(user?.full_name && user.full_name.trim() !== accountPrimaryName(user) ? user.full_name : tenant?.name) || "—"}</div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <SettingsButton type="button" variant="secondary" size="sm" disabled={avatar.busy} onClick={avatar.pick}>

@@ -13,6 +13,7 @@ import {
   Settings,
   ShieldCheck,
   Camera,
+  MessageSquare,
   ChevronDown,
   Loader2,
 } from "lucide-react";
@@ -93,6 +94,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       items: [
         { to: "/inbox", also: ["/instagram", "/facebook"], label: t("nav.inbox"), icon: Inbox, badge: unread },
         { to: "/customers", label: t("nav.customers"), icon: Users },
+        // Channels (WhatsApp/Messenger/Instagram connection) is where owners
+        // look first when messages stop — a standalone entry, not buried
+        // three levels into Settings. Lands on the real channels page.
+        { to: "/settings/channels", label: t("nav.channels"), icon: MessageSquare },
       ],
     },
     ...toCashierNav().map((group) => ({
