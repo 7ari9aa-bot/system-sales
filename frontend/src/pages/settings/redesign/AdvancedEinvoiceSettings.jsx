@@ -1,5 +1,5 @@
 /**
- * Advanced — e-invoicing (الفوترة الإلكترونية).
+ * Advanced — e-invoicing (الفاتورة الإلكترونية).
  *
  * ONE home for e-invoicing: connection status + one-step connect
  * (einvoice.eta_enabled) + VAT-registered toggle (business_profiles
@@ -58,6 +58,14 @@ export const VAT_CATEGORY_OPTIONS = Object.freeze([
   { value: "non_taxable", labelAr: "غير خاضعة", labelEn: "Non-taxable" },
 ]);
 
+/** Owner words for the authority unit codes; the code itself never shows. */
+export const UNIT_CODE_OPTIONS = Object.freeze([
+  { value: "EA", labelKey: "rd.einvoice.unitCode.each" },
+  { value: "KGM", labelKey: "rd.einvoice.unitCode.kg" },
+  { value: "LTR", labelKey: "rd.einvoice.unitCode.litre" },
+  { value: "BX", labelKey: "rd.einvoice.unitCode.box" },
+]);
+
 export const SPLIT_PAYMENT_OPTIONS = Object.freeze([
   { value: "largest", labelAr: "الأكبر", labelEn: "Largest" },
   { value: "cash_first", labelAr: "الكاش أولاً", labelEn: "Cash first" },
@@ -80,7 +88,6 @@ export function AdvancedEinvoiceSettings() {
   const [error, setError] = React.useState("");
   const [notice, setNotice] = React.useState("");
   const [warnDraft, setWarnDraft] = React.useState("");
-  const [unitDraft, setUnitDraft] = React.useState("");
 
   React.useEffect(() => {
     let alive = true;
@@ -102,9 +109,6 @@ export function AdvancedEinvoiceSettings() {
   }, [warnValue]);
 
   const unitValue = String(store.values["einvoice.unit_code"] || "EA");
-  React.useEffect(() => {
-    setUnitDraft(unitValue);
-  }, [unitValue]);
 
   async function saveKey(key, value) {
     setError("");
@@ -129,15 +133,6 @@ export function AdvancedEinvoiceSettings() {
     } finally {
       setVatBusy(false);
     }
-  }
-
-  function saveUnitCode() {
-    const current = unitDraft.trim();
-    if (!current) {
-      setUnitDraft(unitValue);
-      return;
-    }
-    if (current !== unitValue) void saveKey("einvoice.unit_code", current);
   }
 
   function saveWarnHours() {
@@ -223,7 +218,7 @@ export function AdvancedEinvoiceSettings() {
             className={selectClass}
           >
             {PAYMENT_METHOD_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.labelAr} ({opt.value})</option>
+              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
             ))}
           </select>
         </SettingRow>
@@ -242,16 +237,21 @@ export function AdvancedEinvoiceSettings() {
           </select>
         </SettingRow>
         <SettingRow label={t("rd.einvoice.unitCode")} desc={t("rd.einvoice.unitCode.desc")}>
-          <SettingsTextInput
+          <select
             aria-label={t("rd.einvoice.unitCode")}
             data-testid="rd-einvoice-unit_code"
-            value={unitDraft}
+            value={unitValue}
             disabled={store.loading}
-            onChange={(event) => setUnitDraft(event.target.value)}
-            onBlur={saveUnitCode}
-            dir="ltr"
-            width="sm"
-          />
+            onChange={(event) => void saveKey("einvoice.unit_code", event.target.value)}
+            className={selectClass}
+          >
+            {UNIT_CODE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
+            ))}
+            {!UNIT_CODE_OPTIONS.some((opt) => opt.value === unitValue) && (
+              <option value={unitValue}>{unitValue}</option>
+            )}
+          </select>
         </SettingRow>
         <SettingRow label={t("rd.einvoice.deliveryMode")} desc={t("rd.einvoice.deliveryMode.desc")}>
           <select
@@ -263,7 +263,7 @@ export function AdvancedEinvoiceSettings() {
             className={selectClass}
           >
             {DELIVERY_MODE_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>{opt.labelAr} ({opt.value})</option>
+              <option key={opt.value} value={opt.value}>{opt.labelAr}</option>
             ))}
           </select>
         </SettingRow>

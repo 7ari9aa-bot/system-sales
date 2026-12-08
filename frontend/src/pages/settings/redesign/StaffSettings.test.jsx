@@ -94,7 +94,7 @@ describe("StaffSettings", () => {
     expect(await screen.findByText("أحمد سامي")).toBeTruthy();
     expect(screen.getByText("سارة محمود")).toBeTruthy();
     expect(screen.queryByText("حامد")).toBeNull();
-    fireEvent.change(screen.getByPlaceholderText("بريد الكاشير الجديد"), {
+    fireEvent.change(screen.getByPlaceholderText("بريد الموظف الجديد (كاشير)"), {
       target: { value: "new@example.com" },
     });
     fireEvent.click(screen.getByText("إضافة كاشير"));
@@ -136,15 +136,24 @@ describe("StaffSettings", () => {
     setupApi();
     renderPage();
     await screen.findByText("أحمد سامي");
-    fireEvent.click(screen.getByText("تغيير الرقم السري للمالك"));
+    // No PIN yet: the button must say تعيين, not تغيير.
+    expect(screen.queryByText("تغيير الرقم السري للمالك")).toBeNull();
+    fireEvent.click(screen.getByText("تعيين الرقم السري للمالك"));
+    // Pad reads 1 2 3 left-to-right and dots match the 4-digit minimum.
+    const padButtons = screen.getAllByRole("button").map((b) => b.textContent);
+    expect(padButtons.indexOf("1")).toBeLessThan(padButtons.indexOf("2"));
+    expect(padButtons.indexOf("2")).toBeLessThan(padButtons.indexOf("3"));
+    expect(document.querySelectorAll("[data-pin-dot]")).toHaveLength(4);
+    expect(screen.getByText("مسح الكل")).toBeTruthy();
+    expect(screen.getByText("حذف رقم")).toBeTruthy();
     for (const d of ["7", "3", "9", "1"]) {
       fireEvent.click(screen.getByRole("button", { name: d }));
     }
-    fireEvent.click(screen.getByText("حفظ الرقم الجديد"));
+    fireEvent.click(screen.getByText("حفظ الرقم السري"));
     await waitFor(() =>
       expect(pinsMock.setPin).toHaveBeenCalledWith({ pin: "7391", currentPin: undefined }),
     );
-    expect(await screen.findByText("اتغيّر الرقم السري للمالك.")).toBeTruthy();
+    expect(await screen.findByText("اتعيّن الرقم السري للمالك.")).toBeTruthy();
   });
 
   it("changing an existing PIN requires the current one first", async () => {

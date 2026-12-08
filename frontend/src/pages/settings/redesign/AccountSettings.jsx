@@ -120,6 +120,7 @@ export function AccountSettings() {
   const [emailPassword, setEmailPassword] = React.useState("");
   const [emailLoading, setEmailLoading] = React.useState(false);
   const [emailSentTo, setEmailSentTo] = React.useState("");
+  const [emailFormOpen, setEmailFormOpen] = React.useState(false);
   const [emailError, setEmailError] = React.useState("");
 
   // Account closure.
@@ -429,7 +430,7 @@ export function AccountSettings() {
                 className="min-w-0 flex-1 sm:flex-none"
                 data-testid="rd-account-name"
               />
-              <SettingsButton type="submit" size="sm" disabled={!nameChanged || savingName} data-testid="rd-account-name-save">
+              <SettingsButton type="submit" size="sm" disabled={!nameChanged || savingName} title={!nameChanged ? t("rd.account.saveUnchanged") : undefined} data-testid="rd-account-name-save">
                 {savingName ? <Loader2 className="h-4 w-4 animate-spin" /> : <SaveIcon />}
                 {savingName ? "" : t("businessProfile.save")}
               </SettingsButton>
@@ -474,7 +475,7 @@ export function AccountSettings() {
               inputMode="tel"
               dir="ltr"
               aria-label={t("profile.phone")}
-              placeholder="+20 100 123 4567"
+              placeholder="مثال: 0100 123 4567"
               width="sm"
               className="min-w-0 flex-1 sm:flex-none"
               data-testid="rd-account-phone"
@@ -485,11 +486,11 @@ export function AccountSettings() {
               size="sm"
               disabled={savingField === "phone" || phone === (user?.phone || "")}
               onClick={() => void saveContact("phone")}
-              aria-label={t("profile.phone.save")}
-              title={t("profile.phone.save")}
+              title={phone === (user?.phone || "") ? t("rd.account.saveUnchanged") : t("profile.phone.save")}
               data-testid="rd-account-phone-save"
             >
               {savingField === "phone" ? <Loader2 className="h-4 w-4 animate-spin" /> : <SaveIcon />}
+              {t("businessProfile.save")}
             </SettingsButton>
           </div>
         </SettingRow>
@@ -638,7 +639,7 @@ export function AccountSettings() {
               aria-label={t("rd.account.screenLock")}
               data-testid="rd-screen-lock"
               value={String(lockValue)}
-              disabled={lock.loading}
+              disabled={lock.loading || Boolean(lock.savingKey)}
               onChange={(event) => void lock.saveKey("team.session_timeout_minutes", Number(event.target.value)).catch(() => {})}
               className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
             >
@@ -649,6 +650,10 @@ export function AccountSettings() {
               ))}
             </select>
           </SettingRow>
+          {lock.error && <SettingsNotice tone="error" className="my-2">{lock.error}</SettingsNotice>}
+          {!lock.error && lock.savedKey === "team.session_timeout_minutes" && (
+            <SettingsNotice tone="success" className="my-2">{t("notif.saved")}</SettingsNotice>
+          )}
         </div>
 
         <div className="mt-4 border-t border-border pt-3" data-testid="rd-devices">
@@ -667,12 +672,23 @@ export function AccountSettings() {
           <div className="mb-2 text-[13px] font-semibold">{t("rd.account.emailChange.title")}</div>
           {emailSentTo ? (
             <div className="rounded-lg border border-[var(--st-border)] bg-[var(--st-surface-muted)] p-4 text-[13px] leading-7">
-              {t("rd.account.emailChange.sent", { email: emailSentTo })}
+              {t("rd.account.emailChange.sent", { email: emailSentTo })}{" "}
+              <Link to={`/confirm-email-change?email=${encodeURIComponent(emailSentTo)}`} className="font-medium text-primary hover:underline">
+                {t("rd.account.emailChange.confirm")}
+              </Link>
             </div>
+          ) : !emailFormOpen ? (
+            // Collapsed until asked: an always-visible email+password form
+            // gets browser-autofilled with the current credentials and
+            // reads as alarming. One clear story, opened on intent.
+            <SettingsButton type="button" variant="secondary" size="sm" data-testid="rd-email-change-open" onClick={() => setEmailFormOpen(true)}>
+              <Mail className="h-4 w-4" />
+              {t("rd.account.emailChange.open")}
+            </SettingsButton>
           ) : (
             <form onSubmit={submitEmailChange} className="w-full max-w-xl space-y-3">
               <Field label={t("rd.account.emailChange.new")}>
-                <SettingsTextInput type="email" autoComplete="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" width="full" />
+                <SettingsTextInput type="email" name="new-email" autoComplete="off" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" width="full" />
               </Field>
               <Field label={t("rd.account.emailChange.password")} hint={t("rd.account.emailChange.password.hint")}>
                 <SettingsTextInput type="password" autoComplete="current-password" required value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} width="full" />

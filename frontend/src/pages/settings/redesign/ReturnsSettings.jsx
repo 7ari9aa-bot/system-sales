@@ -16,13 +16,17 @@
  *   not delete. pricing.max_order_discount_pct / stacked_discounts /
  *   auto_apply_offers are the offer-engine rules behind the list.
  *
- * NOT here on purpose (no backend): loyalty points (no loyalty module, keys
- * or endpoints anywhere) and a return-approval amount (no such key — the
- * manager PIN on the staff page is the approval mechanism).
+ * Loyalty points have no backend yet (open owner decision), so the page
+ * carries an honest coming-soon section with no controls — never a dead
+ * section pretending to be settings. A return-approval amount is not here
+ * either: no such key — the manager PIN on the staff page is the approval
+ * mechanism.
  */
 import React from "react";
 import { api } from "@/lib/api";
-import { useBulkSettings } from "./redesignSettings";
+import { returnReasonLabel } from "@/lib/returnReasons";
+import { formatPercent } from "@/lib/regional";
+import { formatArabicDate, useBulkSettings } from "./redesignSettings";
 import {
   DenseGroup,
   RedesignPage,
@@ -163,6 +167,12 @@ export function ReturnsSettings() {
   async function addReason() {
     const reason = newReason.trim();
     if (!reason) return;
+    // «المقاس» typed by hand is the built-in "size" already in the list —
+    // adding it again would show the cashier the same reason twice.
+    if (reasons.some((r) => r === reason || returnReasonLabel(r) === reason)) {
+      setNewReason("");
+      return;
+    }
     const next = [...reasons, reason];
     setNewReason("");
     await s.saveKey("pos.return_reasons", next);
@@ -192,11 +202,12 @@ export function ReturnsSettings() {
           ...(ruleEnds ? { ends_on: ruleEnds } : {}),
         },
       });
+      const addedName = ruleName.trim();
       setRuleName("");
       setRulePct("");
       setRuleEnds("");
       await loadRules();
-      setRuleNotice("الخصم بقى شغال عند الكاشير فوراً.");
+      setRuleNotice(`«${addedName}» بقى شغال عند الكاشير فوراً.`);
     } catch (e) {
       setRulesError(e?.message || "تعذّرت إضافة الخصم.");
     } finally {
@@ -205,9 +216,19 @@ export function ReturnsSettings() {
   }
 
   async function setRuleStatus(rule, status) {
+    // The status message must describe the state AFTER this action: the old
+    // «بقى شغال» line used to survive disabling the discount and contradict
+    // the list right above it.
+    setRuleNotice("");
+    setRulesError("");
     try {
       await api(`/pricing/discount-rules/${rule.id}/status`, { method: "POST", body: { status } });
       await loadRules();
+      setRuleNotice(
+        status === "active"
+          ? `«${rule.name}» بقى شغال عند الكاشير فوراً.`
+          : `«${rule.name}» اتوقف — مش بيظهر عند الكاشير.`,
+      );
     } catch (e) {
       setRulesError(e?.message || "تعذّر تغيير حالة الخصم.");
     }
@@ -282,10 +303,10 @@ export function ReturnsSettings() {
                   key={r}
                   className="inline-flex items-center gap-1 rounded-md bg-muted/60 px-2 py-1 text-[12px]"
                 >
-                  {r}
+                  {returnReasonLabel(r)}
                   <button
                     type="button"
-                    aria-label={`حذف سبب ${r}`}
+                    aria-label={`حذف سبب ${returnReasonLabel(r)}`}
                     onClick={() => void removeReason(r)}
                     className="text-destructive"
                   >
@@ -340,9 +361,9 @@ export function ReturnsSettings() {
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-medium leading-5">{r.name}</p>
                 <p className="mt-0.5 text-[12.5px] text-muted-foreground">
-                  {r.kind === "percent" ? `خصم ${Number(r.value)}% — ` : ""}
+                  {r.kind === "percent" ? `خصم ${formatPercent(Number(r.value))} — ` : ""}
                   {r.status === "active" ? "شغال عند الكاشير دلوقتي" : "موقوف — مش بيظهر عند الكاشير"}
-                  {r.ends_on ? ` · حتى ${r.ends_on}` : ""}
+                  {r.ends_on ? ` · حتى ${formatArabicDate(r.ends_on)}` : ""}
                 </p>
               </div>
               {r.status === "active" ? (
@@ -374,30 +395,34 @@ export function ReturnsSettings() {
             placeholder="اسم الخصم — مثلاً: خصم العيد"
             className="h-10 min-w-[140px] flex-1 rounded-lg border border-border bg-background px-3 text-[14px]"
           />
-          <label className="flex items-center gap-1 text-[13px]">
+          <label className="flex h-10 items-center overflow-hidden rounded-lg border border-border bg-background text-[13px]" dir="ltr">
             <input
               aria-label="نسبة الخصم %"
               type="number"
               min={1}
               max={90}
               inputMode="numeric"
-              dir="ltr"
               value={rulePct}
               onChange={(e) => setRulePct(e.target.value.replace(/\D/g, "").slice(0, 3))}
-              className="h-10 w-[70px] rounded-lg border border-border bg-background px-2 text-center text-[14px]"
+              className="h-full w-[56px] bg-transparent px-2 text-center text-[14px] outline-none"
             />
-            %
+            <span aria-hidden="true" className="pe-2 text-muted-foreground">%</span>
           </label>
-          <label className="flex items-center gap-1 text-[13px]">
+          <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px]">
             حتى
             <input
               aria-label="تاريخ انتهاء الخصم"
-              type="date" lang="ar-EG"
+              type="date" lang="ar-EG" dir="ltr"
               value={ruleEnds}
               onChange={(e) => setRuleEnds(e.target.value)}
               className="h-10 rounded-lg border border-border bg-background px-2 text-[13px]"
             />
           </label>
+          {ruleEnds ? (
+            <span className="text-[12.5px] text-muted-foreground">
+              ينتهي {formatArabicDate(ruleEnds)}
+            </span>
+          ) : null}
           <button
             type="button"
             id="discount-add"
@@ -447,9 +472,21 @@ export function ReturnsSettings() {
         />
       </DenseGroup>
 
-      <p className="rs-page-message text-[12.5px] leading-relaxed text-muted-foreground">
-        نقاط الولاء لسه مش موجودة في النظام — الخصومات اللي فوق هي أداة العروض الحالية.
-      </p>
+      <DenseGroup title="نقاط الولاء" id="loyalty">
+        <div className="flex items-start gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-[14px] font-medium leading-5">
+              العميل يجمع نقاط مع كل عملية شراء ويبدّلها بخصم
+            </p>
+            <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
+              بنجهّزها دلوقتي. لحد ما تطلع، الخصومات اللي فوق هي طريقة العروض في محلك.
+            </p>
+          </div>
+          <span className="shrink-0 rounded-full bg-muted px-2.5 py-1 text-[12px] font-semibold text-muted-foreground">
+            قريباً
+          </span>
+        </div>
+      </DenseGroup>
     </RedesignPage>
   );
 }

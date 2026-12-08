@@ -91,7 +91,7 @@ describe("ShopSettings", () => {
     expect(await screen.findByText("✓ تم الحفظ")).toBeTruthy();
   });
 
-  it("shows the brand name as a placeholder when the shop-name setting is unset", async () => {
+  it("seeds the shop name from the brand when the setting is unset (legacy shops)", async () => {
     setupApi();
     apiMock.mockImplementation(async (path, opts) => {
       if (path.startsWith("/settings/effective")) {
@@ -107,8 +107,16 @@ describe("ShopSettings", () => {
     });
     renderPage();
     const name = await screen.findByLabelText("اسم المحل");
-    await waitFor(() => expect(name.placeholder).toBe("بوتيك النور"));
-    expect(name.value).toBe("");
+    // Hydration fills the field from the tenant (brand) name and persists
+    // it once — the owner never sees an empty name for a named shop.
+    await waitFor(() => expect(name.value).toBe("بوتيك النور"));
+    expect(apiMock).toHaveBeenCalledWith(
+      "/settings/bulk",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.objectContaining({ settings: { "business.trade_name": "بوتيك النور" } }),
+      }),
+    );
   });
 
   it("saves the phone the same way", async () => {
@@ -173,18 +181,55 @@ describe("ShopSettings", () => {
     expect(screen.queryByPlaceholderText(/تليفون الفرع/)).toBeNull();
   });
 
-  it("saves the working-hours policy text to the policies endpoint", async () => {
+  it("legacy free-text hours migrate into the structured editor and save as text", async () => {
     setupApi();
     renderPage();
-    const hours = await screen.findByLabelText("ساعات العمل");
-    expect(hours.value).toBe("من 9 الصبح لحد 10 بالليل");
-    fireEvent.change(hours, { target: { value: "من 10 الصبح لحد 11 بالليل" } });
+    const open = await screen.findByLabelText("السبت — وقت الفتح");
+    expect(open.value).toBe("09:00");
+    expect(screen.getByLabelText("السبت — وقت الإغلاق").value).toBe("22:00");
+    fireEvent.change(open, { target: { value: "10:00" } });
     fireEvent.click(screen.getByText("حفظ ساعات العمل"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/ai/store-policies/hours", {
         method: "PUT",
-        body: { content: "من 10 الصبح لحد 11 بالليل" },
+        body: { content: expect.stringContaining("السبت: من 10 صباحاً إلى 10 مساءً") },
       }),
+    );
+  });
+
+  it("an open day without times is refused by name, never silently dropped", async () => {
+    setupApi();
+    renderPage();
+    const open = await screen.findByLabelText("السبت — وقت الفتح");
+    fireEvent.change(open, { target: { value: "" } });
+    fireEvent.click(screen.getByText("حفظ ساعات العمل"));
+    expect(await screen.findByText(/يوم السبت مفتوح من غير مواعيد/)).toBeTruthy();
+    expect(apiMock).not.toHaveBeenCalledWith(
+      "/ai/store-policies/hours",
+      expect.objectContaining({ method: "PUT" }),
+    );
+  });
+
+  it("empty profile hydrates the shop name from the tenant and warns what is missing", async () => {
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path.startsWith("/settings/effective")) return { "organization.multi_branch": { value: false } };
+      if (path === "/hierarchy/workspaces") return { items: [] };
+      if (path === "/tenants/tenant-1/currency") return { currency: "EGP" };
+      if (path === "/tenants/tenant-1/timezone") return { timezone: "Africa/Cairo" };
+      if (path === "/ai/store-policies") return { max_chars: 1500, items: [] };
+      if (opts?.method) return {};
+      return {};
+    });
+    renderPage();
+    expect(await screen.findByText(/بيانات محلك لسه ناقصة/)).toBeTruthy();
+    expect(screen.getAllByText(/رقم تليفون المحل/).length).toBeGreaterThan(1);
+    await waitFor(() =>
+      expect(apiMock).toHaveBeenCalledWith(
+        "/settings/bulk",
+        expect.objectContaining({
+          body: expect.objectContaining({ settings: { "business.trade_name": "بوتيك النور" } }),
+        }),
+      ),
     );
   });
 

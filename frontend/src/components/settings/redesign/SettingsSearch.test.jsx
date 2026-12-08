@@ -38,12 +38,12 @@ const ENTRIES = [
   },
   {
     id: "staff-pin",
-    label: "الكاشير والموظفون",
+    label: "الموظفون",
     helper: "الرقم السري للكاشير",
     synonyms: ["كاشير", "PIN"],
     route: "/settings/staff",
     controlId: "cashier-pin",
-    breadcrumb: "الإعدادات / الكاشير والموظفون",
+    breadcrumb: "الإعدادات / الموظفون",
   },
 ];
 
@@ -68,7 +68,7 @@ describe("SettingsSearch rendering", () => {
     expect(html).toContain("الفاتورة والضريبة");
     expect(html).toContain("ماذا يظهر في الفاتورة، ونسبة الضريبة");
     expect(html).toContain("الإعدادات / الفاتورة والضريبة");
-    expect(html).not.toContain("الكاشير والموظفون");
+    expect(html).not.toContain("الموظفون");
   });
 
   test("an unknown query shows no-results: 3 closest settings + a support link", () => {
@@ -105,7 +105,7 @@ describe("selectSearchEntry", () => {
     expect(store.get(SEARCH_HIGHLIGHT_KEY)).toBe("tax-rate");
   });
 
-  test("already on the route: no navigation, still queues the highlight", () => {
+  test("already on the route: no navigation, highlights immediately (queueing alone never fired)", () => {
     const navigate = vi.fn();
     const store = new Map();
     const sessionStorageStub = {
@@ -119,7 +119,9 @@ describe("selectSearchEntry", () => {
       sessionStorage: sessionStorageStub,
     });
     expect(navigate).not.toHaveBeenCalled();
-    expect(store.get(SEARCH_HIGHLIGHT_KEY)).toBe("tax-rate");
+    // No queue: the layout consumes on pathname change, which never
+    // happens here — the highlight starts in place instead.
+    expect(store.has(SEARCH_HIGHLIGHT_KEY)).toBe(false);
   });
 
   test("an entry with no controlId navigates without queuing a highlight", () => {
@@ -140,7 +142,7 @@ describe("selectSearchEntry", () => {
 });
 
 describe("search highlight plumbing", () => {
-  test("queue + consume round-trips the control id and clears the key", () => {
+  test("queue + consume round-trips the control id and clears the key", async () => {
     const store = new Map();
     const sessionStorageStub = {
       setItem: (k, v) => store.set(k, v),
@@ -149,8 +151,10 @@ describe("search highlight plumbing", () => {
     };
     queueSearchHighlight("tax-rate", sessionStorageStub);
     expect(store.get(SEARCH_HIGHLIGHT_KEY)).toBe("tax-rate");
-    // consume applies the highlight (no document in node — returns false) and clears.
-    expect(consumePendingSearchHighlight(sessionStorageStub)).toBe(false);
+    // consume applies the highlight (no document in node — resolves
+    // false) and clears. With a document it waits for the control to
+    // render before clearing (settingsShellQuality.test.jsx).
+    await expect(consumePendingSearchHighlight(sessionStorageStub)).resolves.toBe(false);
     expect(store.has(SEARCH_HIGHLIGHT_KEY)).toBe(false);
   });
 

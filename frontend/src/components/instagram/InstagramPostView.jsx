@@ -125,7 +125,7 @@ export default function InstagramPostView({ post, lang = "ar", actions = {}, thr
               {actions.sharePost
                 ? <button type="button" data-testid="ig-share" onClick={() => setShareOpen(true)} aria-label={isArabic ? "مشاركة" : "Share"} className="hover:opacity-60"><IgShare /></button>
                 : post.permalink
-                  ? <a href={post.permalink} target="_blank" rel="noreferrer" aria-label={isArabic ? "فتح على إنستغرام" : "Open on Instagram"} className="hover:opacity-60"><IgShare /></a>
+                  ? <a href={post.permalink} target="_blank" rel="noreferrer" aria-label={isArabic ? "فتح على إنستجرام" : "Open on Instagram"} className="hover:opacity-60"><IgShare /></a>
                   : null}
             </div>
             <p className="text-[14px] font-semibold">{Number(post.likes || 0).toLocaleString(isArabic ? "ar-EG" : "en-US")} {isArabic ? "إعجاب" : post.likes === 1 ? "like" : "likes"}</p>

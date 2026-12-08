@@ -150,7 +150,7 @@ export const POSTS_2 = {
       ) },
       { ul: [
         c('بطاقة العميل: اسم واحد معتمد، ورقم هاتف.', 'Customer card: one canonical name, and one phone number.'),
-        c('كيف وصل إليك: واتساب، إنستغرام، توصية، زيارة للمتجر.', 'How they reached you: WhatsApp, Instagram, a referral, a store visit.'),
+        c('كيف وصل إليك: واتساب، إنستجرام، توصية، زيارة للمتجر.', 'How they reached you: WhatsApp, Instagram, a referral, a store visit.'),
         c('آخر تواصل، وملاحظة قصيرة عن نتيجته لا عن مضمونه.', 'Last contact, and a short note about its outcome rather than its content.'),
         c('الخطوة التالية وتاريخها، والمسؤول عنها.', 'The next step, its date, and who owns it.'),
         c('بطاقة الطلب: رقم الطلب وتاريخه، ورقم هاتف العميل.', 'Order card: order number and date, and the customer phone number.'),
@@ -174,7 +174,7 @@ export const POSTS_2 = {
 
       { h: c('أين يقع FIHRIST من هذا كله', 'Where FIHRIST fits into this') },
       { p: c(
-        'كل ما سبق يمكن تنفيذه بجدول ودفتر وانضباط. الحاجة إلى أداة تظهر عندما يصبح الربط اليدوي أبطأ من البيع نفسه. هنا يدخل FIHRIST كأداة لا كبديل عن التنظيم: يجمع محادثات واتساب وماسنجر وإنستغرام وتيليجرام وشات الموقع في صندوق واحد، ويربط كل محادثة بسجل العميل والمنتج والطلب، ويتيح تعيين مسؤول وحالة لكل محادثة، ويضبط تذكيرات وقواعد متابعة يمكن إيقافها، مع صلاحيات لكل عضو في الفريق. يعمل بالعربية والإنجليزية، والقنوات المتاحة تعتمد على ما تربطه أنت.',
+        'كل ما سبق يمكن تنفيذه بجدول ودفتر وانضباط. الحاجة إلى أداة تظهر عندما يصبح الربط اليدوي أبطأ من البيع نفسه. هنا يدخل FIHRIST كأداة لا كبديل عن التنظيم: يجمع محادثات واتساب وماسنجر وإنستجرام وتيليجرام وشات الموقع في صندوق واحد، ويربط كل محادثة بسجل العميل والمنتج والطلب، ويتيح تعيين مسؤول وحالة لكل محادثة، ويضبط تذكيرات وقواعد متابعة يمكن إيقافها، مع صلاحيات لكل عضو في الفريق. يعمل بالعربية والإنجليزية، والقنوات المتاحة تعتمد على ما تربطه أنت.',
         'All of the above can be done with a sheet, a notebook, and discipline. The need for a tool appears when linking by hand becomes slower than selling. That is where FIHRIST comes in, as a tool and not a substitute for organization: it brings WhatsApp, Messenger, Instagram, Telegram, and web chat conversations into one inbox, links each conversation to the customer, product, and order record, lets you assign an owner and a status to each conversation, and sets reminders and follow-up rules that can be turned off, with permissions per team member. It works in Arabic and English, and the channels available depend on what you connect.',
       ) },
       { p: c(
@@ -228,7 +228,7 @@ export const POSTS_2 = {
     minutes: 9,
     title: c('كيف ترد على العملاء أسرع بصندوق موحد | FIHRIST', 'Reply to Customers Faster with a Unified Inbox | FIHRIST'),
     description: c(
-      'كيف يقلل الصندوق الموحد زمن الرد على العملاء عبر واتساب وماسنجر وإنستغرام وتيليجرام، وما الذي تنظمه قبل أن تبدأ.',
+      'كيف يقلل الصندوق الموحد زمن الرد على العملاء عبر واتساب وماسنجر وإنستجرام وتيليجرام، وما الذي تنظمه قبل أن تبدأ.',
       'How a unified inbox cuts reply time across WhatsApp, Messenger, Instagram, and Telegram, and what to organize before you start.',
     ),
     h1: c('كيف ترد على العملاء أسرع', 'How to reply to customers faster'),
@@ -387,7 +387,7 @@ export const POSTS_2 = {
 
       { h: c('كيف يساعد FIHRIST هنا', 'How FIHRIST helps here') },
       { p: c(
-        'ما سبق يمكن تنفيذه يدويًا، لكن التنسيق اليدوي بين قناة وسجل ومحادثة يصبح أبطأ من الرد نفسه عندما تكثر الرسائل. هنا يأتي دور FIHRIST كأداة: يجمع واتساب وماسنجر وإنستغرام وتيليجرام وشات الموقع في صندوق واحد، ويربط كل محادثة بسجل العميل والمنتج والطلب، ويتيح تعيين مسؤول وحالة لكل محادثة، ويضبط تذكيرات وقواعد متابعة يمكن إيقافها، مع صلاحيات لكل عضو في الفريق. يعمل بالعربية والإنجليزية، والقنوات المتاحة تعتمد على ما تربطه أنت.',
+        'ما سبق يمكن تنفيذه يدويًا، لكن التنسيق اليدوي بين قناة وسجل ومحادثة يصبح أبطأ من الرد نفسه عندما تكثر الرسائل. هنا يأتي دور FIHRIST كأداة: يجمع واتساب وماسنجر وإنستجرام وتيليجرام وشات الموقع في صندوق واحد، ويربط كل محادثة بسجل العميل والمنتج والطلب، ويتيح تعيين مسؤول وحالة لكل محادثة، ويضبط تذكيرات وقواعد متابعة يمكن إيقافها، مع صلاحيات لكل عضو في الفريق. يعمل بالعربية والإنجليزية، والقنوات المتاحة تعتمد على ما تربطه أنت.',
         'The above can be done by hand, but coordinating manually between a channel, a record, and a conversation becomes slower than the reply itself when messages pile up. That is where FIHRIST comes in as a tool: it brings WhatsApp, Messenger, Instagram, Telegram, and web chat into one inbox, links each conversation to the customer, product, and order record, lets you assign an owner and a status to each conversation, and sets reminders and follow-up rules that can be turned off, with permissions per team member. It works in Arabic and English, and the channels available depend on what you connect.',
       ) },
       { p: c(

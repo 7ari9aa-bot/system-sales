@@ -171,7 +171,7 @@ async def exchange_and_connect(
     # personal account that will fail on the first send.
     if account["account_type"].upper() not in ("BUSINESS", "MEDIA_CREATOR", "CREATOR"):
         raise ValidationError(
-            "هذا الحساب ليس حسابًا احترافيًا على إنستغرام. حوّله إلى حساب "
+            "هذا الحساب ليس حسابًا احترافيًا على إنستجرام. حوّله إلى حساب "
             "Business أو Creator من إعدادات إنستجرام، وبعدها اربطه من هنا."
         )
 

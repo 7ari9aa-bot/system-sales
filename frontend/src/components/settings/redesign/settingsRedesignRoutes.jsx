@@ -42,16 +42,85 @@ export const REDESIGN_PAGE_MODULES = {
 };
 
 /**
+ * One explicit loader per page. The old variable-specifier import made Vite
+ * glob the whole directory: every `*.test.jsx` sibling shipped as a lazy
+ * chunk in production dist (14 test chunks, 84K, measured 2026-12-08), and
+ * a wrong file name rejected at runtime instead of failing the build.
+ * Explicit specifiers fail the build on a typo, ship only real pages, and
+ * double as the preload table below. The tests still pin every mapped name
+ * to a real file that loads to a non-placeholder component.
+ */
+const REDESIGN_PAGE_LOADERS = {
+  ShopSettings: () => import("@/pages/settings/redesign/ShopSettings.jsx"),
+  BranchSettings: () => import("@/pages/settings/redesign/BranchSettings.jsx"),
+  StaffSettings: () => import("@/pages/settings/redesign/StaffSettings.jsx"),
+  ReceiptSettings: () => import("@/pages/settings/redesign/ReceiptSettings.jsx"),
+  ReturnsSettings: () => import("@/pages/settings/redesign/ReturnsSettings.jsx"),
+  ChannelsSettings: () => import("@/pages/settings/redesign/ChannelsSettings.jsx"),
+  NotificationsSettings: () => import("@/pages/settings/redesign/NotificationsSettings.jsx"),
+  AccountSettings: () => import("@/pages/settings/redesign/AccountSettings.jsx"),
+  AdvancedEinvoiceSettings: () =>
+    import("@/pages/settings/redesign/AdvancedEinvoiceSettings.jsx"),
+  AdvancedBarcodeSettings: () =>
+    import("@/pages/settings/redesign/AdvancedBarcodeSettings.jsx"),
+  AdvancedBillingSettings: () =>
+    import("@/pages/settings/redesign/AdvancedBillingSettings.jsx"),
+  ActivitySettings: () => import("@/pages/settings/redesign/ActivitySettings.jsx"),
+};
+
+const pageModuleCache = new Map();
+
+/**
  * Load one redesign page module, falling back to the placeholder only if the
- * chunk genuinely fails to load. The variable specifier is deliberate: Vite
- * turns it into a glob import. Because a wrong file name would reject here
- * instead of failing the build, the tests pin every mapped name to a real
- * file that loads to a non-placeholder component.
+ * chunk genuinely fails to load. Cached: a preload and the later navigation
+ * share one promise, so hovering a sidebar item warms the exact chunk the
+ * click will render.
  */
 export function loadRedesignPageModule(fileName) {
-  return import(`@/pages/settings/redesign/${fileName}.jsx`).catch(() => ({
-    default: SettingsRedesignPlaceholder,
-  }));
+  if (!pageModuleCache.has(fileName)) {
+    const loader = REDESIGN_PAGE_LOADERS[fileName];
+    pageModuleCache.set(
+      fileName,
+      loader
+        ? loader().catch(() => ({ default: SettingsRedesignPlaceholder }))
+        : Promise.resolve({ default: SettingsRedesignPlaceholder }),
+    );
+  }
+  return pageModuleCache.get(fileName);
+}
+
+/** Route → page-module key, for preloading by the address the owner taps. */
+const ROUTE_TO_MODULE_KEY = {
+  "/settings/shop": "shop",
+  "/settings/staff": "staff",
+  "/settings/receipt": "receipt",
+  "/settings/returns": "returns",
+  "/settings/channels": "channels",
+  "/settings/notifications": "notifications",
+  "/settings/account": "account",
+  "/settings/advanced/einvoice": "advanced/einvoice",
+  "/settings/advanced/barcode": "advanced/barcode",
+  "/settings/advanced/billing": "advanced/billing",
+  "/settings/advanced/activity": "advanced/activity",
+};
+
+/**
+ * Warm a settings page chunk before navigation (sidebar hover/focus, idle
+ * preload in the layout). Returns the shared load promise, or null for a
+ * route this table does not own. Page chunks are 2–27K; the 3–6s white
+ * page was the serial chunk → access → data waterfall, not chunk size —
+ * preloading removes the first step, the nested Suspense in the layout
+ * removes the second.
+ */
+export function preloadRedesignRoute(route) {
+  const key = ROUTE_TO_MODULE_KEY[route];
+  if (!key) return null;
+  return loadRedesignPageModule(REDESIGN_PAGE_MODULES[key]);
+}
+
+/** Warm every redesign page chunk (idle time in the settings shell). */
+export function preloadAllRedesignRoutes() {
+  return Object.keys(ROUTE_TO_MODULE_KEY).map((route) => preloadRedesignRoute(route));
 }
 
 function redesignLazyPage(fileName) {

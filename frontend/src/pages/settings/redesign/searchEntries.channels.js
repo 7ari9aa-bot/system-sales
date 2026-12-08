@@ -28,9 +28,9 @@ export const channelsSearchEntries = [
   },
   {
     id: "rd-channels-instagram",
-    label: "إنستغرام",
-    helper: "ربط إنستغرام بالمحل وفصله",
-    synonyms: ["إنستغرام", "انستجرام", "instagram", "انستا", "ربط انستجرام", "connect instagram"],
+    label: "إنستجرام",
+    helper: "ربط إنستجرام بالمحل وفصله",
+    synonyms: ["إنستجرام", "إنستغرام", "انستجرام", "instagram", "انستا", "ربط انستجرام", "connect instagram"],
     route: "/settings/channels",
     controlId: "rd-channel-instagram",
   },
@@ -57,6 +57,14 @@ export const channelsSearchEntries = [
     synonyms: ["رسالة الترحيب", "ترحيب", "greeting", "رسالة ترحيبية", "welcome message", "أهلا"],
     route: "/settings/channels",
     controlId: "rd-greeting-text",
+  },
+  {
+    id: "rd-channels-quick-replies",
+    label: "الردود السريعة",
+    helper: "لسه مفيش ردود جاهزة محفوظة — أزرار الرد السريع بتتبعت من المحادثة نفسها",
+    synonyms: ["ردود سريعة", "رد سريع", "quick replies", "quick reply", "ردود جاهزة", "canned replies", "saved replies"],
+    route: "/settings/channels",
+    controlId: "rd-quick-replies-note",
   },
   // ——— Notifications (/settings/notifications) ———
   {
@@ -242,7 +250,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-billing-invoices",
     label: "فواتير الاشتراك",
-    helper: "فواتير اشتراك فيهرست",
+    helper: "فواتير اشتراك فهرست",
     synonyms: ["فواتير", "invoices", "فواتير الاشتراك", "billing invoices", "فاتورة الاشتراك"],
     route: "/settings/advanced/billing",
     controlId: "rd-billing-invoices",

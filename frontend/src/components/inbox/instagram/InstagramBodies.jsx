@@ -4,7 +4,7 @@ import { safeHttps } from "./messageKind";
 
 const COPY = {
   en: { photoFailed: "Photo unavailable", videoFailed: "Video unavailable", post: "Shared a post", reel: "Shared a reel", storyReply: "Replied to your story", storyMention: "Mentioned you in their story", storyGone: "Story no longer available", open: "Open on Instagram", unsent: "Message unsent", unsupported: "This message type isn't supported yet", file: "File", voice: "Voice message" },
-  ar: { photoFailed: "الصورة غير متاحة", videoFailed: "الفيديو غير متاح", post: "شارك منشورًا", reel: "شارك ريل", storyReply: "رد على قصتك", storyMention: "أشار إليك في قصته", storyGone: "القصة لم تعد متاحة", open: "فتح على إنستغرام", unsent: "تم إلغاء إرسال الرسالة", unsupported: "نوع الرسالة هذا غير مدعوم بعد", file: "ملف", voice: "رسالة صوتية" },
+  ar: { photoFailed: "الصورة غير متاحة", videoFailed: "الفيديو غير متاح", post: "شارك منشورًا", reel: "شارك ريل", storyReply: "رد على قصتك", storyMention: "أشار إليك في قصته", storyGone: "القصة لم تعد متاحة", open: "فتح على إنستجرام", unsent: "تم إلغاء إرسال الرسالة", unsupported: "نوع الرسالة هذا غير مدعوم بعد", file: "ملف", voice: "رسالة صوتية" },
 };
 export const igCopy = (lang) => COPY[lang === "ar" ? "ar" : "en"];
 

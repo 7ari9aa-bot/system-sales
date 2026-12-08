@@ -23,7 +23,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { I18nProvider } from "@/lib/i18n";
-import NotificationsSettings, { saveNotificationPref } from "./NotificationsSettings";
+import NotificationsSettings, { formatQuietTime, pieceCountLabel, saveNotificationPref } from "./NotificationsSettings";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: apiMock }));
@@ -237,6 +237,48 @@ describe("the sound picker on the page (server-backed)", () => {
       )
     );
     expect(window.localStorage.getItem("fihrist:notif-sounds")).toBeNull();
+  });
+});
+
+// Settings-quality D25/D26: one channels section (store master + personal in
+// the same row, labelled), Arabic piece counts, one truthful timezone line.
+describe("merged channels section + Arabic counts", () => {
+  test("no duplicated masters section; both scopes labelled in one section", () => {
+    const html = renderToStaticMarkup(
+      <I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>
+    );
+    expect(html).not.toContain("التنبيهات العامة");
+    expect(html).toContain("تنبيهات المتصفح");
+    expect(html).not.toContain("إشعارات فورية");
+    expect(html).toContain('data-testid="rd-notif-master-email"');
+    expect(html).toContain('data-testid="rd-notif-email"');
+    expect(html).toContain("للمحل كله");
+    expect(html).toContain("ليّا أنا");
+  });
+
+  test("piece counts agree in Arabic with a space (never 2قطعة)", () => {
+    expect(pieceCountLabel(1, true)).toBe("قطعة واحدة");
+    expect(pieceCountLabel(2, true)).toBe("قطعتان");
+    expect(pieceCountLabel(5, true)).toBe("5 قطع");
+    expect(pieceCountLabel(20, true)).toBe("20 قطعة");
+    expect(pieceCountLabel(2, false)).toBe("2 pcs");
+  });
+
+  test("quiet times read in Arabic, never PM/AM", () => {
+    expect(formatQuietTime("22:00", true)).toBe("10:00 مساءً");
+    expect(formatQuietTime("07:00", true)).toBe("7:00 صباحًا");
+    expect(formatQuietTime("12:30", true)).toBe("12:30 ظهرًا");
+    expect(formatQuietTime("22:00", false)).toBe("10:00 PM");
+  });
+
+  test("quiet hours name one timezone, never local + UTC together", async () => {
+    prefState = { ...prefState, timezone: "Africa/Cairo" };
+    render(<I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>);
+    await waitFor(() => expect(screen.getByTestId("rd-quiet-start")).toBeTruthy());
+    const text = document.body.textContent;
+    expect(text).toContain("توقيت القاهرة");
+    expect(text).not.toContain("UTC");
+    expect(text).not.toContain("بالتوقيت المحلي");
   });
 });
 

@@ -42,7 +42,7 @@ export default function IgComment({ comment, isArabic, onReply, actions, pageAva
             <div role="menu" className="mt-2 flex flex-wrap gap-2 text-[12px] font-semibold">
               {actions?.privateReply && !comment.isPage && <button type="button" role="menuitem" data-testid="ig-private-reply" disabled={!canPrivate} title={privateTitle} onClick={() => { setMenuOpen(false); actions.privateReply(comment); }} className="rounded-lg bg-[#f3f5f7] px-3 py-1.5 hover:bg-[#dbdfe4] disabled:cursor-not-allowed disabled:opacity-40">{isArabic ? "رد خاص" : "Private reply"}</button>}
               {actions?.hide && !comment.isPage && <button type="button" role="menuitem" data-testid="ig-hide" onClick={() => { setMenuOpen(false); actions.hide(comment); }} className="rounded-lg bg-[#f3f5f7] px-3 py-1.5 hover:bg-[#dbdfe4]">{comment.hidden ? (isArabic ? "إظهار" : "Unhide") : (isArabic ? "إخفاء" : "Hide")}</button>}
-              {actions?.remove && <button type="button" role="menuitem" data-testid="ig-delete" onClick={() => { setMenuOpen(false); if (window.confirm(isArabic ? "حذف التعليق نهائيًا من إنستغرام؟" : "Delete this comment from Instagram for good?")) actions.remove(comment); }} className="rounded-lg bg-[#f3f5f7] px-3 py-1.5 text-[#ed4956] hover:bg-[#dbdfe4]">{isArabic ? "حذف" : "Delete"}</button>}
+              {actions?.remove && <button type="button" role="menuitem" data-testid="ig-delete" onClick={() => { setMenuOpen(false); if (window.confirm(isArabic ? "حذف التعليق نهائيًا من إنستجرام؟" : "Delete this comment from Instagram for good?")) actions.remove(comment); }} className="rounded-lg bg-[#f3f5f7] px-3 py-1.5 text-[#ed4956] hover:bg-[#dbdfe4]">{isArabic ? "حذف" : "Delete"}</button>}
             </div>
           )}
         </div>

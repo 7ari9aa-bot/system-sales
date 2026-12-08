@@ -33,6 +33,7 @@ import {
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { accountPrimaryName } from "@/lib/accountDisplay";
+import { preloadRedesignRoute } from "./settingsRedesignRoutes";
 
 /** The 6 prototype items, in order, on the new routes. */
 export const REDESIGN_NAV_ITEMS = [
@@ -87,6 +88,12 @@ export default function SettingsRedesignSidebar({
   const initial = (displayName || "؟").trim().charAt(0) || "؟";
   const showAdvanced = isRedesignOwner(access);
   const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);
+  // Warm the page chunk on hover/focus so the click renders instead of
+  // waiting on the network (the layout also preloads everything at idle).
+  const preloadProps = (to) => ({
+    onMouseEnter: () => preloadRedesignRoute(to),
+    onFocus: () => preloadRedesignRoute(to),
+  });
 
   return (
     <aside
@@ -112,6 +119,7 @@ export default function SettingsRedesignSidebar({
         )}
         <Link
           to="/settings/account"
+          {...preloadProps("/settings/account")}
           onClick={() => {
             onNavigate?.();
             onCloseDrawer?.();
@@ -138,6 +146,7 @@ export default function SettingsRedesignSidebar({
               <Link
                 key={item.to}
                 to={item.to}
+                {...preloadProps(item.to)}
                 aria-current={active ? "page" : undefined}
                 onClick={() => {
                   onNavigate?.();
@@ -163,11 +172,11 @@ export default function SettingsRedesignSidebar({
                 onClick={() => setAdvancedOpen((open) => !open)}
               >
                 <Settings2 aria-hidden="true" />
-                <span className="flex-1 min-w-0 text-right">
-                  {t(
-                    "settings.redesign.nav.advanced",
-                    "إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود",
-                  )}
+                {/* One short line: the long sentence wrapped to two lines
+                    and clipped. The items it listed are right below it
+                    when expanded. */}
+                <span className="flex-1 min-w-0 truncate text-right">
+                  {t("settings.redesign.nav.advanced", "إعدادات متقدمة")}
                 </span>
                 <ChevronDown className="rs-nav-chevron" aria-hidden="true" />
               </button>

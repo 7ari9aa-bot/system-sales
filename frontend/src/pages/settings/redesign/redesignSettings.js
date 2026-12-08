@@ -33,9 +33,49 @@ export function round1(n) {
   return Math.round(n * 10) / 10;
 }
 
-/** A money amount the way the receipt prints it: one decimal, Latin digits. */
-export function formatTaxAmount(n) {
-  return Number(n || 0).toFixed(1);
+/**
+ * A money amount the way the printed receipt writes it: grouped, two
+ * decimals, a plain space, then the currency sign — "700.00 ج.م", the same
+ * shape the till's fmtMoney prints. (The preview used to show "700.0" and
+ * "450ج.م" glued, neither of which the customer ever sees.)
+ */
+export function formatReceiptMoney(n, currency) {
+  const amount = (Number(n) || 0).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  const sign = currencyLabel(currency);
+  return sign ? `${amount} ${sign}` : amount;
+}
+
+/**
+ * The payment methods the till actually takes. An empty
+ * `pos.payment_methods` is not "nothing": the till falls back to the
+ * profile's methods, and a shop with neither takes cash only
+ * (backend PosService._enabled_methods). The settings page mirrors that
+ * floor — cash on — instead of showing every method off.
+ */
+export function effectivePaymentMethods(methods) {
+  return Array.isArray(methods) && methods.length > 0 ? methods : ["cash"];
+}
+
+/**
+ * An ISO date (a discount's ends_on) read the Arabic way: "31 ديسمبر 2026".
+ * Latin digits, Arabic month, parsed at UTC noon so no timezone can shift
+ * the day — unambiguous whatever locale the browser renders date inputs in.
+ */
+export function formatArabicDate(iso) {
+  if (!iso || typeof iso !== "string") return "";
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return "";
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(d);
 }
 
 /**

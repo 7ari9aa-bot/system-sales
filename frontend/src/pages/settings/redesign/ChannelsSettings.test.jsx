@@ -136,6 +136,35 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).not.toContain('data-testid="rd-quick-add"');
     expect(html).not.toContain('data-testid="rd-greeting-auto"');
   });
+
+  // Settings-quality D22/D24: status said once (badge), every channel gets a
+  // plain-Arabic one-liner, one Instagram spelling, honest quick-replies note.
+  test("connection status appears once per channel, with an explanation line", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
+    );
+    // 3 disconnected channels in the fixture -> exactly 3 badges saying it
+    // (their status is "disconnected", which reads as needs-attention).
+    expect(html.split("محتاج تدخّل منك").length - 1).toBe(3);
+    expect(html).toContain("رسائل عملاءك على ماسنجر توصل هنا");
+    expect(html).toContain("رسائل عملاءك على إنستجرام توصل هنا");
+    expect(html).not.toContain("إنستغرام");
+  });
+
+  test("quick replies are explained honestly, not faked as a control", () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter><I18nProvider forceLang="ar"><ChannelsSettings /></I18nProvider></MemoryRouter>
+    );
+    expect(html).toContain('data-testid="rd-quick-replies-note"');
+    expect(html).toContain("الردود السريعة");
+    expect(html).not.toContain('data-testid="rd-quick-add"');
+  });
+
+  test("greeting placeholder is visually distinct from real content", () => {
+    const html = render();
+    expect(html).toContain("placeholder:italic");
+    expect(html).toContain("0/160");
+  });
 });
 
 describe("messenger greeting helpers", () => {

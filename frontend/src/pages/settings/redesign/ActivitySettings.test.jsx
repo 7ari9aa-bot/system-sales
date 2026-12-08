@@ -2,10 +2,10 @@
  * Failing-first: Advanced — activity (سجل النشاط).
  *
  * The ONE allowed standalone read-only page (owner-only): a plain-language
- * log of settings changes from GET /settings/workspace/history — «غيّرتِ
- * الضريبة إلى 14% — الثلاثاء». If the endpoint did not exist the page would
- * be omitted, not faked; the endpoint exists at this HEAD, so the page is
- * built on it.
+ * log of settings changes from GET /settings/history (tenant + workspace
+ * trails merged — the tenant trail is what POST /settings/bulk writes;
+ * reading the workspace trail alone showed an empty log after real
+ * changes, the 2026-12-08 browse finding).
  */
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -21,7 +21,7 @@ import ActivitySettings, {
 let roleCode = "owner";
 vi.mock("@/lib/api", () => ({
   api: vi.fn((path) => {
-    if (String(path).startsWith("/settings/workspace/history")) {
+    if (String(path).startsWith("/settings/history")) {
       return Promise.resolve([
         {
           id: "h1",
@@ -97,10 +97,19 @@ describe("humanizeHistoryValue", () => {
 });
 
 describe("loadActivity", () => {
-  test("reads GET /settings/workspace/history (limit 50)", async () => {
+  test("names the actor when the server provides one", () => {
+    const text = activitySentence(
+      { key: "print.barcode_format", old_value: "code128", new_value: "ean13", action: "set", changed_by_name: "حامد" },
+      "صيغة الباركود"
+    );
+    expect(text).toContain("حامد");
+    expect(text).toContain("ean13");
+  });
+
+  test("reads GET /settings/history (limit 50), not the workspace-only trail", async () => {
     const api = vi.fn(() => Promise.resolve([]));
     await loadActivity(api);
-    expect(api).toHaveBeenCalledWith("/settings/workspace/history?limit=50");
+    expect(api).toHaveBeenCalledWith("/settings/history?limit=50");
   });
 });
 

@@ -64,8 +64,23 @@ export function humanizeValue(value, isAr = false) {
  * without formatting. Latin digits, en-GB grouping — the regional module's own
  * rule ("Latin digits for stable layout in both languages").
  */
-export function formatMoney(value, currency) {
+export function formatMoney(value, currency, lang = "en") {
   const n = Number(value);
+  if (lang === "ar" && currency && Number.isFinite(n)) {
+    // Arabic currency name (ج.م. / ر.س.), Latin digits for stable layout,
+    // bidi-isolated so the amount never renders reversed inside RTL text.
+    try {
+      const formatted = new Intl.NumberFormat("ar-EG-u-nu-latn", {
+        style: "currency",
+        currency,
+        minimumFractionDigits: n % 1 === 0 ? 0 : 2,
+        maximumFractionDigits: 2,
+      }).format(n);
+      return `\u2066${formatted}\u2069`;
+    } catch {
+      /* unknown currency code: fall through to the plain form */
+    }
+  }
   const decimals = String(value ?? "").includes(".") ? 2 : 0;
   const grouped = Number.isFinite(n)
     ? n.toLocaleString("en-GB", {
@@ -86,11 +101,14 @@ export function formatDay(iso, lang = "en") {
   if (!iso) return "—";
   const locale = lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   try {
-    return new Intl.DateTimeFormat(locale, {
+    const formatted = new Intl.DateTimeFormat(locale, {
       day: "numeric",
-      month: "short",
+      month: lang === "ar" ? "long" : "short",
       year: "numeric",
     }).format(new Date(iso));
+    // Bidi-isolate: an Arabic date inside RTL text rendered visually
+    // reversed («2026 ديسمبر 19») without it.
+    return lang === "ar" ? `\u2066${formatted}\u2069` : formatted;
   } catch {
     return String(iso);
   }

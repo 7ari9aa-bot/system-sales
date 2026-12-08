@@ -8,8 +8,10 @@
  *
  * Highlight plumbing: selecting a result navigates to its route and queues its
  * controlId in sessionStorage; the layout consumes the queued id on the next route
- * change and flashes the control (applySearchHighlight). Entries come in as a prop so
- * the component is testable without the sibling fragments.
+ * change and WAITS for the control to render (lazy chunk + page data) before
+ * flashing it — a one-shot consume lost the highlight every time. Selecting a
+ * result for the page already open highlights immediately. Entries come in as a
+ * prop so the component is testable without the sibling fragments.
  */
 import React from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -24,7 +26,15 @@ import {
 
 export const SEARCH_HIGHLIGHT_KEY = "fihrist:settings-search-highlight";
 
-/** Queue a control to flash once the target page has rendered. */
+/** How long a queued highlight waits for its control to render. The lazy
+ * page chunk plus the page's own data fetch can take seconds on a slow
+ * connection; the old one-shot consume deleted the queue on navigation,
+ * before either finished, so results landed at the page top with no
+ * scroll and no highlight (settings browse 2026-12-08). */
+export const SEARCH_HIGHLIGHT_TIMEOUT_MS = 8000;
+const SEARCH_HIGHLIGHT_INTERVAL_MS = 150;
+
+/** Queue a control to flash once the target page has rendered it. */
 export function queueSearchHighlight(controlId, storage) {
   if (!controlId) return false;
   const store =
@@ -38,48 +48,129 @@ export function queueSearchHighlight(controlId, storage) {
   }
 }
 
-/** Flash a control in place: scroll it into view, amber flash, then clear. */
-export function applySearchHighlight(controlId) {
-  if (!controlId || typeof document === "undefined") return false;
-  // W3's pages mark controls with data-testid="rd-..." (SettingsShell's
-  // SettingRow takes no id), so fall back to a testid match when no DOM id
-  // exists. Entries use the testid value verbatim as controlId.
-  const el =
-    document.getElementById(controlId) ||
-    document.querySelector(`[data-testid="${controlId}"]`);
+function findControl(controlId, doc) {
+  if (!controlId || !doc) return null;
+  // Pages mark controls with data-testid="rd-..." as well as DOM ids, so
+  // fall back to a testid match when no DOM id exists. Entries use the
+  // testid value verbatim as controlId.
+  return (
+    doc.getElementById?.(controlId) ||
+    doc.querySelector?.(`[data-testid="${controlId}"]`) ||
+    null
+  );
+}
+
+/** Flash a control in place: scroll it into view, amber flash, focus it. */
+export function applySearchHighlight(controlId, doc) {
+  const documentRef = doc || (typeof document !== "undefined" ? document : null);
+  const el = findControl(controlId, documentRef);
   if (!el) return false;
-  if (typeof el.scrollIntoView === "function") {
+  // Flash the whole row when the control sits in one: a lone input outline
+  // is easy to miss, the row is what the owner is looking for.
+  const target =
+    el.closest?.("[data-search-highlight-target]") || el.closest?.(".rs-row") || el;
+  if (typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+  } else if (typeof el.scrollIntoView === "function") {
     el.scrollIntoView({ block: "center", behavior: "smooth" });
   }
-  el.classList.add("settings-search-flash");
-  window.setTimeout(() => el.classList.remove("settings-search-flash"), 1800);
+  target.classList.add("settings-search-flash");
+  const view = documentRef?.defaultView || (typeof window !== "undefined" ? window : null);
+  view?.setTimeout?.(() => target.classList.remove("settings-search-flash"), 2400);
+  // Land keyboard/screen-reader focus on the control itself, without a
+  // second scroll jump. Non-focusable targets (a stepper value) skip.
+  try {
+    el.focus?.({ preventScroll: true });
+  } catch {
+    /* focus is a courtesy, never a failure */
+  }
   return true;
 }
 
-/** Read a queued highlight (set by a search selection), apply it, clear the key. */
-export function consumePendingSearchHighlight(storage) {
-  const store =
-    storage || (typeof sessionStorage !== "undefined" ? sessionStorage : null);
-  if (!store) return false;
-  let controlId = null;
-  try {
-    controlId = store.getItem(SEARCH_HIGHLIGHT_KEY);
-    store.removeItem(SEARCH_HIGHLIGHT_KEY);
-  } catch {
-    return false;
-  }
-  if (!controlId) return false;
-  return applySearchHighlight(controlId);
+/**
+ * Wait for a control to exist, then flash it. Resolves true when applied,
+ * false on timeout. Polling (not only MutationObserver) because the
+ * control can appear through a data fetch that mutates a subtree the
+ * observer was not watching; 150ms for at most 8s is negligible.
+ */
+export function waitForSearchHighlight(
+  controlId,
+  { document: doc, timeoutMs = SEARCH_HIGHLIGHT_TIMEOUT_MS, intervalMs = SEARCH_HIGHLIGHT_INTERVAL_MS } = {},
+) {
+  const documentRef = doc || (typeof document !== "undefined" ? document : null);
+  if (!controlId || !documentRef) return Promise.resolve(false);
+  if (applySearchHighlight(controlId, documentRef)) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (applySearchHighlight(controlId, documentRef)) {
+        clearInterval(timer);
+        resolve(true);
+      } else if (Date.now() - started >= timeoutMs) {
+        clearInterval(timer);
+        resolve(false);
+      }
+    }, intervalMs);
+  });
 }
 
 /**
- * What a search selection does: go to the entry's route (unless already there) and
- * queue its control to flash. Pure enough to test without a browser.
+ * Read a queued highlight (set by a search selection) and apply it when
+ * the control renders. The key is cleared only after the highlight lands
+ * or the wait times out — never up front. Returns a promise for whether
+ * it landed; with no document (tests/SSR) it clears and resolves false.
  */
-export function selectSearchEntry(entry, { navigate, pathname, sessionStorage: storage } = {}) {
+export function consumePendingSearchHighlight(storage, options = {}) {
+  const store =
+    storage || (typeof sessionStorage !== "undefined" ? sessionStorage : null);
+  if (!store) return Promise.resolve(false);
+  let controlId = null;
+  try {
+    controlId = store.getItem(SEARCH_HIGHLIGHT_KEY);
+  } catch {
+    return Promise.resolve(false);
+  }
+  if (!controlId) return Promise.resolve(false);
+  const clear = () => {
+    try {
+      store.removeItem(SEARCH_HIGHLIGHT_KEY);
+    } catch {
+      /* a stuck key only re-flashes once; never crash the shell */
+    }
+  };
+  const documentRef =
+    options.document || (typeof document !== "undefined" ? document : null);
+  if (!documentRef) {
+    clear();
+    return Promise.resolve(false);
+  }
+  return waitForSearchHighlight(controlId, { ...options, document: documentRef }).then(
+    (applied) => {
+      clear();
+      return applied;
+    },
+  );
+}
+
+/**
+ * What a search selection does: go to the entry's route (unless already
+ * there) and land on its control. Already on the route, the highlight
+ * starts immediately — queueing alone never fired, because the layout
+ * consumes on pathname change and the pathname does not change.
+ */
+export function selectSearchEntry(
+  entry,
+  { navigate, pathname, sessionStorage: storage, document: doc } = {},
+) {
   if (!entry) return;
-  if (navigate && pathname !== entry.route) navigate(entry.route);
-  queueSearchHighlight(entry.controlId, storage);
+  if (navigate && pathname !== entry.route) {
+    queueSearchHighlight(entry.controlId, storage);
+    navigate(entry.route);
+    return;
+  }
+  if (entry.controlId) {
+    void waitForSearchHighlight(entry.controlId, { document: doc });
+  }
 }
 
 export default function SettingsSearch({

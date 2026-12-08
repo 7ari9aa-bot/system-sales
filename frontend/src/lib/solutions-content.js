@@ -44,7 +44,7 @@ export const SOLUTIONS = {
       { title: c('أسئلة المنتج والسعر', 'Product and price questions'), body: c('اعرض السعر والتوفر والاختيارات المسجلة للمنتج أثناء الرد على العميل.', 'Show the recorded price, availability, and options while you answer the customer.') },
     ],
     faq: [
-      { q: c('هل يعمل FIHRIST مع واتساب؟', 'Does FIHRIST work with WhatsApp?'), a: c('نعم. واتساب من القنوات المدعومة، مع ماسنجر وإنستغرام وتيليجرام وشات الموقع.', 'Yes. WhatsApp is a supported channel, alongside Messenger, Instagram, Telegram, and web chat.') },
+      { q: c('هل يعمل FIHRIST مع واتساب؟', 'Does FIHRIST work with WhatsApp?'), a: c('نعم. واتساب من القنوات المدعومة، مع ماسنجر وإنستجرام وتيليجرام وشات الموقع.', 'Yes. WhatsApp is a supported channel, alongside Messenger, Instagram, Telegram, and web chat.') },
       { q: c('هل أحتاج إلى حساب واتساب للأعمال؟', 'Do I need a WhatsApp Business account?'), a: c('الربط يتم عبر واجهة واتساب الرسمية للأعمال، ويتطلب إعدادًا من جهة واتساب. تواصل معنا لمعرفة الخطوات المناسبة لمتجرك.', 'The connection uses the official WhatsApp Business interface, which requires setup on the WhatsApp side. Contact us for the steps that fit your store.') },
       { q: c('هل يرد الذكاء الاصطناعي على العملاء؟', 'Does AI reply to customers?'), a: c('عند تفعيل مساعد العملاء، يجيب عن الأسئلة اعتمادًا على بيانات المتجر، ويستطيع فريقك التدخل في أي وقت.', 'When the customer assistant is enabled, it answers questions using store data, and your team can step in at any time.') },
       { q: c('هل يمكن لأكثر من موظف متابعة المحادثات؟', 'Can several team members handle chats?'), a: c('نعم. يمكن إسناد كل محادثة إلى عضو في الفريق ومتابعة حالتها.', 'Yes. Each conversation can be assigned to a team member and tracked.') },
@@ -106,7 +106,7 @@ export const SOLUTIONS = {
   'unified-inbox': {
     title: c('صندوق محادثات موحد للعملاء | FIHRIST', 'Unified Customer Inbox for Stores | FIHRIST'),
     description: c(
-      'اجمع واتساب وماسنجر وإنستغرام وتيليجرام وشات الموقع في صندوق واحد مع سجل العميل، ومسؤول واضح لكل محادثة.',
+      'اجمع واتساب وماسنجر وإنستجرام وتيليجرام وشات الموقع في صندوق واحد مع سجل العميل، ومسؤول واضح لكل محادثة.',
       'Bring WhatsApp, Messenger, Instagram, Telegram, and web chat into one inbox with the customer record and a clear owner for each conversation.',
     ),
     kicker: c('صندوق موحد', 'Unified inbox'),
@@ -116,13 +116,13 @@ export const SOLUTIONS = {
       'Switching between apps slows replies and loses context. FIHRIST brings the five channels into one place and shows who the customer is and what they asked with every message.',
     ),
     points: [
-      { title: c('خمس قنوات', 'Five channels'), body: c('واتساب وماسنجر وإنستغرام وتيليجرام وشات الموقع في قائمة واحدة.', 'WhatsApp, Messenger, Instagram, Telegram, and web chat in a single list.') },
+      { title: c('خمس قنوات', 'Five channels'), body: c('واتساب وماسنجر وإنستجرام وتيليجرام وشات الموقع في قائمة واحدة.', 'WhatsApp, Messenger, Instagram, Telegram, and web chat in a single list.') },
       { title: c('سياق بجانب الرسالة', 'Context beside the message'), body: c('سجل العميل والمنتجات والطلبات ذات الصلة أمام الموظف قبل أن يرد.', 'The customer record and related products and orders are in front of the agent before replying.') },
       { title: c('ملكية وحالة', 'Ownership and status'), body: c('لكل محادثة مسؤول وحالة، فلا تُترك محادثة بلا متابعة.', 'Each conversation has an owner and a status, so none is left without follow-up.') },
       { title: c('تذكيرات المتابعة', 'Follow-up reminders'), body: c('ضع تذكيرًا أو قاعدة متابعة حتى لا تفوتك فرصة بيع.', 'Set a reminder or follow-up rule so you do not miss a sale.') },
     ],
     faq: [
-      { q: c('ما القنوات المدعومة؟', 'Which channels are supported?'), a: c('واتساب وماسنجر وإنستغرام وتيليجرام وشات الموقع.', 'WhatsApp, Messenger, Instagram, Telegram, and web chat.') },
+      { q: c('ما القنوات المدعومة؟', 'Which channels are supported?'), a: c('واتساب وماسنجر وإنستجرام وتيليجرام وشات الموقع.', 'WhatsApp, Messenger, Instagram, Telegram, and web chat.') },
       { q: c('هل يرى الفريق كله كل المحادثات؟', 'Does the whole team see every chat?'), a: c('يمكن ضبط الصلاحيات لتحديد ما يراه كل عضو.', 'Permissions can be set to control what each member sees.') },
       { q: c('هل يحفظ سجل العميل؟', 'Does it keep the customer record?'), a: c('نعم. تُربط المحادثات بسجل العميل ومنتجاته وطلباته.', 'Yes. Conversations are linked to the customer record, products, and orders.') },
       { q: c('كم يستغرق الإعداد؟', 'How long does setup take?'), a: c('يعتمد على القنوات التي تربطها. تواصل معنا لخطة إعداد مناسبة لمتجرك.', 'It depends on the channels you connect. Contact us for a setup plan that fits your store.') },

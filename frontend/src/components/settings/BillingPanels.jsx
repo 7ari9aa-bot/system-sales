@@ -32,6 +32,7 @@ import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import { Badge } from "@/components/dashboard/ui";
 import { formatDay, formatMoney, humanizeValue } from "@/components/settings/ui/humanize";
+import { planDisplayName, planNameFor } from "@/lib/planCatalogue";
 import { Field, SettingsButton, SettingsNotice, SettingsTextInput, SettingsTextarea } from "@/components/settings/ui";
 
 function useJson(path) {
@@ -199,13 +200,13 @@ export function SubscriptionPanel() {
         <>
           <Row
             label={t("settings.billing.plan.name")}
-            value={plan ? plan.name : t("settings.billing.plan.unknown")}
+            value={plan ? planNameFor(plan, lang) : t("settings.billing.plan.unknown")}
           />
           <Row
             label={t("settings.billing.plan.price")}
             value={
               plan
-                ? `${formatMoney(plan.price, plan.currency)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`
+                ? `${formatMoney(plan.price, plan.currency, lang)} / ${plan.interval === "year" ? t("settings.billing.plan.year") : t("settings.billing.plan.month")}`
                 : "—"
             }
           />
@@ -274,6 +275,11 @@ export function PlanChangeRequest({ planName, user }) {
   const [requestType, setRequestType] = React.useState("change_plan");
   const [requestedPlan, setRequestedPlan] = React.useState("");
   const [email, setEmail] = React.useState(user?.email || "");
+  // Prefill from the account once it loads (the field used to sit empty
+  // next to a known account email); never overwrite what the owner typed.
+  React.useEffect(() => {
+    if (user?.email) setEmail((cur) => cur || user.email);
+  }, [user?.email]);
   const [message, setMessage] = React.useState("");
   const [sending, setSending] = React.useState(false);
   const [sent, setSent] = React.useState(false);
@@ -368,7 +374,7 @@ export function PlanChangeRequest({ planName, user }) {
                 <option value="">{t("settings.billing.planChange.choosePlan")}</option>
                 {PLAN_CHANGE_PLANS.map((name) => (
                   <option key={name} value={name}>
-                    {name}
+                    {planDisplayName(name.toLowerCase(), lang)}
                   </option>
                 ))}
               </select>
@@ -496,12 +502,12 @@ export function PlanUsagePanel() {
  * pins en-GB for EG/SA) made an Arabic screen say "6 Dec 2026". The caller
  * passes its own day formatter; the default is English, for the tests.
  */
-export function invoiceRow(row, formatDayFn = (iso) => formatDay(iso, "en")) {
+export function invoiceRow(row, formatDayFn = (iso) => formatDay(iso, "en"), lang = "en") {
   if (!row || typeof row !== "object") return [];
   const pairs = [
     ["number", row.number],
     ["status", row.status == null ? null : humanizeValue(row.status)],
-    ["total", row.total == null ? null : formatMoney(row.total, row.currency)],
+    ["total", row.total == null ? null : formatMoney(row.total, row.currency, lang)],
     ["issued", row.issued_at ? formatDayFn(row.issued_at) : null],
     ["period", row.period_start && row.period_end ? `${formatDayFn(row.period_start)} → ${formatDayFn(row.period_end)}` : null],
   ];
@@ -527,7 +533,7 @@ export function InvoicesPanel() {
         <ul className="divide-y divide-border">
           {rows.map((row) => (
             <li key={row.id} className="flex flex-wrap gap-x-4 gap-y-1 py-2 text-[12px]">
-              {invoiceRow(row, (iso) => formatDay(iso, lang)).map(([label, value]) => (
+              {invoiceRow(row, (iso) => formatDay(iso, lang), lang).map(([label, value]) => (
                 <span key={label} className="text-muted-foreground">
                   {t(`settings.billing.invoices.fields.${label}`, label)}:{" "}
                   <span className="text-foreground">{value}</span>

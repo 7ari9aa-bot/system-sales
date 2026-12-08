@@ -121,6 +121,9 @@ class SettingHistoryOut(BaseModel):
     new_value: Any = None
     action: str
     changed_by: uuid.UUID | None = None
+    # Display name of the actor (full_name, else email local part) so the
+    # activity page can say WHO changed a setting, not just a UUID.
+    changed_by_name: str | None = None
     change_reason: str | None = None
     # Where the change came from: api | preset | restore | migration | rollback | change_request
     source: str = "api"

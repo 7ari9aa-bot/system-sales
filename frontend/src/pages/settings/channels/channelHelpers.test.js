@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { friendlySendError, tokenExpiryRelative } from "./channelHelpers";
+import { friendlyChannelError, friendlySendError, tokenExpiryRelative } from "./channelHelpers";
 
 // UX S3: a bare date does not say how urgent the reconnect is.
 describe("tokenExpiryRelative", () => {
@@ -82,5 +82,28 @@ describe("friendlySendError", () => {
   test("no reason at all falls back to the plain failure label", () => {
     expect(friendlySendError("", null, true)).toBe("فشل الإرسال");
     expect(friendlySendError(null, null, false)).toBe("Failed to send");
+  });
+});
+
+// Settings-quality D23: channel errors the owner sees are Arabic, never raw
+// English from the backend ("Messenger is not connected").
+describe("friendlyChannelError (Arabic owner wording)", () => {
+  test("not-connected maps to an Arabic connect-first sentence", () => {
+    const shown = friendlyChannelError("Messenger is not connected", true);
+    expect(shown).toContain("مش مربوط");
+    expect(shown).not.toContain("Messenger is not connected");
+  });
+  test("token expiry / 24h window stay actionable Arabic", () => {
+    expect(friendlyChannelError("OAuthException code 190 token expired", true)).toContain("أعد الربط");
+    expect(friendlyChannelError("outside the 24 hour window", true)).toContain("٢٤ ساعة");
+  });
+  test("unknown English never reaches an Arabic screen verbatim", () => {
+    const shown = friendlyChannelError("Something exploded upstream", true);
+    expect(shown).not.toContain("exploded");
+    expect(shown).toMatch(/[\u0600-\u06FF]/);
+  });
+  test("Arabic backend wording passes through; English UI keeps English", () => {
+    expect(friendlyChannelError("القناة مقفولة من المسؤول", true)).toBe("القناة مقفولة من المسؤول");
+    expect(friendlyChannelError("Messenger is not connected", false)).toContain("not connected");
   });
 });

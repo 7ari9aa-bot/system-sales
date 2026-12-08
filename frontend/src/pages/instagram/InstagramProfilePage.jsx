@@ -68,7 +68,7 @@ export default function InstagramProfilePage({ tab = "posts" }) {
               {account?.biography && <p dir="auto" className="whitespace-pre-line">{account.biography}</p>}
               {account?.website && <a href={account.website} target="_blank" rel="noreferrer" dir="ltr" className="font-semibold" style={{ color: IG.link }}>{account.website.replace(/^https?:\/\//, "")}</a>}
             </div>
-            {accountError && <p role="alert" className="mt-3 text-[12px]" style={{ color: IG.error }}>{isArabic ? "تعذر تحميل بيانات الحساب من إنستغرام." : "Couldn't load the account from Instagram."}</p>}
+            {accountError && <p role="alert" className="mt-3 text-[12px]" style={{ color: IG.error }}>{isArabic ? "تعذر تحميل بيانات الحساب من إنستجرام." : "Couldn't load the account from Instagram."}</p>}
           </section>
         </header>
         <ul className="flex justify-around border-t py-3 text-center md:hidden" style={{ borderColor: IG.border }}>
@@ -91,7 +91,7 @@ export default function InstagramProfilePage({ tab = "posts" }) {
           <div className="py-16 text-center">
             <span className="mx-auto grid h-16 w-16 place-items-center rounded-full border-2 border-[#0c1014]">{tab === "reels" ? <IgReels size={32} /> : <IgGrid size={32} />}</span>
             <h2 className="mt-4 text-[30px] font-extrabold">{tab === "reels" ? (isArabic ? "لا توجد ريلز" : "No reels yet") : (isArabic ? "لا توجد منشورات بعد" : "No posts yet")}</h2>
-            {!demoAccount && <p data-testid="ig-empty" className="mx-auto mt-3 max-w-md text-[14px] leading-[1.7]" style={{ color: IG.secondary }}>{isArabic ? "لا توجد منشورات بعد. لو ربطت الحساب قبل إضافة التعليقات، أعد ربط إنستغرام مرة واحدة لمنح الصلاحيات الجديدة." : "No posts yet. If you connected the account before comments were added, reconnect Instagram once to grant the new permissions."}</p>}
+            {!demoAccount && <p data-testid="ig-empty" className="mx-auto mt-3 max-w-md text-[14px] leading-[1.7]" style={{ color: IG.secondary }}>{isArabic ? "لا توجد منشورات بعد. لو ربطت الحساب قبل إضافة التعليقات، أعد ربط إنستجرام مرة واحدة لمنح الصلاحيات الجديدة." : "No posts yet. If you connected the account before comments were added, reconnect Instagram once to grant the new permissions."}</p>}
           </div>
         )}
         <div className="grid grid-cols-3 gap-px pb-10">{shown.map((post) => <Tile key={post.id} post={post} lang={lang} />)}</div>
