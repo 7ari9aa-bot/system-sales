@@ -277,5 +277,5 @@ def test_the_default_comes_from_settings(monkeypatch) -> None:
     class _TwoProxies(_Settings):
         trusted_proxy_count = 2
 
-    monkeypatch.setattr("app.core.middleware.get_settings", lambda: _TwoProxies())
+    monkeypatch.setattr("app.core.client_ip.get_settings", lambda: _TwoProxies())
     assert mw._client_ip(_request_with_xff("203.0.113.7, 198.51.100.1")) == "203.0.113.7"
