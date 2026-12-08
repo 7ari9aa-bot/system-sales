@@ -25,20 +25,20 @@ export const navGroups = [
     title: "البيع",
     titleKey: "nav.salesAndPos",
     items: [
-      { to: "/pos", label: "الكاشير", icon: ScanBarcode },
-      { to: "/returns", label: "المرتجع", icon: RotateCcw },
-      { to: "/exchanges", label: "الاستبدال", icon: RefreshCw },
-      { to: "/sales", label: "سجل المبيعات", icon: Receipt },
-      { to: "/shifts", label: "الورديات والخزنة", icon: Wallet },
+      { to: "/pos", label: "الكاشير", labelKey: "nav.pos", icon: ScanBarcode },
+      { to: "/returns", label: "المرتجع", labelKey: "nav.returns", icon: RotateCcw },
+      { to: "/exchanges", label: "الاستبدال", labelKey: "nav.exchanges", icon: RefreshCw },
+      { to: "/sales", label: "سجل المبيعات", labelKey: "nav.salesLog", icon: Receipt },
+      { to: "/shifts", label: "الورديات والخزنة", labelKey: "nav.shiftsSafe", icon: Wallet },
     ],
   },
   {
     title: "المنتجات",
     titleKey: "nav.products",
     items: [
-      { to: "/products", label: "المنتجات", icon: Shirt },
-      { to: "/products/new", label: "إضافة منتج", icon: Plus },
-      { to: "/labels", label: "طباعة باركود", icon: Printer },
+      { to: "/products", label: "المنتجات", labelKey: "nav.products", icon: Shirt },
+      { to: "/products/new", label: "إضافة منتج", labelKey: "nav.addProduct", icon: Plus },
+      { to: "/labels", label: "طباعة باركود", labelKey: "nav.printBarcode", icon: Printer },
     ],
   },
   {
@@ -48,12 +48,13 @@ export const navGroups = [
       {
         to: "/inventory",
         label: "المخزون",
+        labelKey: "nav.stock",
         icon: Boxes,
         // كل واحدة صفحة مستقلة بمسارها بدل تبويبات في صفحة واحدة.
         children: [
-          { to: "/inventory/movements", label: "حركة الأصناف", icon: ClipboardList },
-          { to: "/inventory/stocktake", label: "الجرد الفعلي", icon: List },
-          { to: "/inventory/import", label: "استيراد الأصناف", icon: RefreshCw },
+          { to: "/inventory/movements", label: "حركة الأصناف", labelKey: "nav.stockMovements", icon: ClipboardList },
+          { to: "/inventory/stocktake", label: "الجرد الفعلي", labelKey: "nav.stocktake", icon: List },
+          { to: "/inventory/import", label: "استيراد الأصناف", labelKey: "nav.importItems", icon: RefreshCw },
         ],
       },
     ],
@@ -62,18 +63,18 @@ export const navGroups = [
     title: "الموردون والمشتريات",
     titleKey: "nav.suppliersAndPurchases",
     items: [
-      { to: "/suppliers", label: "الموردون", icon: Truck },
-      { to: "/purchases", label: "المشتريات", icon: ShoppingBag },
-      { to: "/supplier-returns", label: "مرتجعات الموردين", icon: Undo2 },
-      { to: "/expenses", label: "المصروفات", icon: ReceiptText },
+      { to: "/suppliers", label: "الموردون", labelKey: "nav.suppliers", icon: Truck },
+      { to: "/purchases", label: "المشتريات", labelKey: "nav.purchases", icon: ShoppingBag },
+      { to: "/supplier-returns", label: "مرتجعات الموردين", labelKey: "nav.supplierReturns", icon: Undo2 },
+      { to: "/expenses", label: "المصروفات", labelKey: "nav.expenses", icon: ReceiptText },
     ],
   },
   {
     title: "التقارير وسجل العمليات",
     titleKey: "nav.reportsAndLogs",
     items: [
-      { to: "/reports", label: "التقارير", icon: BarChart3 },
-      { to: "/activity-log", label: "سجل العمليات", icon: ClipboardList },
+      { to: "/reports", label: "التقارير", labelKey: "nav.reports", icon: BarChart3 },
+      { to: "/activity-log", label: "سجل العمليات", labelKey: "nav.activityLog", icon: ClipboardList },
     ],
   },
 ];
@@ -93,11 +94,13 @@ export function toCashierNav(groups = navGroups, { badge } = {}) {
     items: group.items.map((item) => ({
       to: `/cashier${item.to}`,
       label: item.label,
+      labelKey: item.labelKey,
       icon: item.icon,
       badge: badge ? badge(item) : undefined,
       children: (item.children || []).map((child) => ({
         to: `/cashier${child.to}`,
         label: child.label,
+        labelKey: child.labelKey,
         icon: child.icon,
       })),
     })),

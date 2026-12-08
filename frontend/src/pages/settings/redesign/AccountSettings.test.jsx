@@ -160,7 +160,7 @@ describe("account quality guards (2026-12-08 browse)", () => {
   test("phone placeholder reads as an example and save buttons are labelled", () => {
     user = { ...ownerUser, phone: "" };
     const html = render();
-    expect(html).toContain("مثال:");
+    expect(html).toContain("e.g. 0100");
     expect(html).not.toContain('placeholder="+20');
     const phoneSave = html.match(/data-testid="rd-account-phone-save"[\s\S]*?<\/button>/);
     expect(phoneSave[0]).toMatch(/حفظ|Save/);

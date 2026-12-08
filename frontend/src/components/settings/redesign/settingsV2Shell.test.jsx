@@ -43,10 +43,13 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
       "/settings/all",
     ]);
   });
-  test("sidebar physically left, content RTL", () => {
+  test("sidebar physically left, content direction follows language", () => {
     const sidebar = read("components/settings/redesign/SettingsRedesignSidebar.jsx");
     expect(sidebar).toContain("left-0");
-    expect(sidebar).toContain('dir="rtl"');
+    // Arabic reads RTL, English LTR — a hardcoded dir="rtl" left the whole
+    // English settings sidebar right-to-left (speed round 2, Worker B).
+    expect(sidebar).toContain('dir={lang === "ar" ? "rtl" : "ltr"}');
+    expect(sidebar).not.toContain('<div dir="rtl"');
   });
 });
 

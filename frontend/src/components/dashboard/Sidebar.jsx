@@ -105,6 +105,13 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       section: t(group.titleKey, group.title),
       items: group.items.map((item) => ({
         ...item,
+        // Cashier items carry an Arabic label + a dictionary key; the key
+        // wins so English mode does not leave the whole nav in Arabic.
+        label: item.labelKey ? t(item.labelKey, item.label) : item.label,
+        children: (item.children || []).map((child) => ({
+          ...child,
+          label: child.labelKey ? t(child.labelKey, child.label) : child.label,
+        })),
         badge: item.to === "/cashier/inventory" ? stockIssues : item.badge,
       })),
     })),
