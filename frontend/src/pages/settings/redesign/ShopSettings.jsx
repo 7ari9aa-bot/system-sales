@@ -21,7 +21,7 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
-import { activeTenantId } from "@/lib/activeTenant";
+import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { loadShopBranches, useBulkSettings } from "./redesignSettings";
 import {
   DenseGroup,
@@ -59,6 +59,7 @@ const CURRENCY_TIMEZONES = { EGP: "Africa/Cairo", SAR: "Asia/Riyadh" };
 export function ShopSettings() {
   const { user } = useAuth();
   const tenantId = activeTenantId(user);
+  const tenant = activeTenant(user);
   const s = useBulkSettings(SHOP_KEYS, SHOP_DEFAULTS);
 
   const [currency, setCurrency] = React.useState("EGP");
@@ -213,6 +214,7 @@ export function ShopSettings() {
           label="اسم المحل"
           controlId="shop-name"
           value={s.values["business.trade_name"]}
+          placeholder={s.values["business.trade_name"] ? undefined : tenant?.name || undefined}
           onChange={(v) => s.setValue("business.trade_name", v)}
           onBlur={() => saveIfChanged("business.trade_name")}
         />
@@ -292,7 +294,7 @@ export function ShopSettings() {
       </DenseGroup>
 
       <DenseGroup title="ساعات العمل">
-        <div className="px-4 py-3">
+        <div className="px-4 py-2">
           <label htmlFor="shop-hours" className="block text-[14px] font-medium leading-5">
             ساعات العمل
           </label>
@@ -332,15 +334,15 @@ export function ShopSettings() {
 
       <DenseGroup title="الفروع" id="shop-branches">
         {branchesLoading ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الفروع…</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الفروع…</p>
         ) : branches.length === 0 ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">لسه مفيش فروع — أضف أول فرع من تحت.</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">لسه مفيش فروع — أضف أول فرع من تحت.</p>
         ) : (
           branches.map((b) => (
             <Link
               key={b.id}
               to={`/settings/shop/branches/${b.id}`}
-              className="flex items-center gap-x-4 border-b border-border px-4 py-3 last:border-b-0 min-h-[56px] hover:bg-muted/40"
+              className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px] hover:bg-muted/40"
             >
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px] font-medium leading-5">{b.name}</span>
@@ -355,7 +357,7 @@ export function ShopSettings() {
             </Link>
           ))
         )}
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2">
           <input
             value={newBranchName}
             onChange={(e) => setNewBranchName(e.target.value)}

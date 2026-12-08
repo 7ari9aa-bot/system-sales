@@ -308,7 +308,7 @@ export function ChannelsSettings({ openChannel } = {}) {
             const isConnecting = metaConnecting === channel.id;
             const localizedChannelName = t(`channel.${channel.id}`);
             return (
-              <div key={channel.id} data-testid={`rd-channel-${channel.id}`} className="py-3.5 first:pt-1 last:pb-1">
+              <div key={channel.id} data-testid={`rd-channel-${channel.id}`} className="py-2.5 first:pt-1 last:pb-1">
                 <div className="flex flex-wrap items-center gap-3" style={{ direction: isAr ? "rtl" : "ltr" }}>
                   <ChannelIcon channel={channel.id} />
                   <div className="min-w-0 flex-1">
@@ -516,14 +516,15 @@ export function ChannelsSettings({ openChannel } = {}) {
 
       <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.footer")}</p>
 
-      <div className="mt-6 border-t border-border pt-5">
-        <div className="mb-2 text-[13px] font-semibold">{t("rd.channels.greeting.title")}</div>
+      <div className="mt-4 border-t border-border pt-3">
+        <div className="mb-1 text-[13px] font-semibold">{t("rd.channels.greeting.title")}</div>
         <SettingRow
           label={t("rd.channels.greeting.label")}
           desc={t("rd.channels.greeting.desc")}
           last
+          stretch
         >
-          <div className="flex w-full flex-col gap-2 sm:w-auto">
+          <div className="flex w-full flex-col gap-2">
             <textarea
               aria-label={t("rd.channels.greeting.label")}
               data-testid="rd-greeting-text"
@@ -537,7 +538,7 @@ export function ChannelsSettings({ openChannel } = {}) {
               }}
               onBlur={() => void saveGreeting()}
               placeholder={t("rd.channels.greeting.placeholder")}
-              className="min-h-16 w-full min-w-64 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] sm:w-80"
+              className="min-h-16 w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-[13px]"
             />
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] text-muted-foreground">

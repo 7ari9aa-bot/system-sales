@@ -254,14 +254,14 @@ export function StaffSettings() {
 
       <DenseGroup title="الكاشيرون" id="staff-list">
         {membersLoading ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الكاشيرون…</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الكاشيرون…</p>
         ) : cashiers.length === 0 ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">لسه مفيش كاشير — ابعت أول دعوة من تحت.</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">لسه مفيش كاشير — ابعت أول دعوة من تحت.</p>
         ) : (
           cashiers.map((m) => (
             <div
               key={m.id}
-              className="flex items-center gap-x-4 border-b border-border px-4 py-3 last:border-b-0 min-h-[56px]"
+              className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px]"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-medium leading-5">{m.full_name || m.email}</p>
@@ -279,7 +279,7 @@ export function StaffSettings() {
             </div>
           ))
         )}
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2">
           <input
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}

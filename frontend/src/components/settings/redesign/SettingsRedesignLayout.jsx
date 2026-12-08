@@ -136,7 +136,7 @@ export function SettingsRedesignLayoutBody() {
 
       <div className="lg:pl-[272px] min-w-0" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
         <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border px-4 sm:px-6 pt-3 pb-2">
-          <div className="flex items-center gap-3 max-w-[1060px] mx-auto w-full">
+          <div className="rs-settings-content flex items-center gap-3">
             <button
               className="lg:hidden h-9 w-9 grid place-items-center rounded-lg border border-border hover:bg-surface text-muted-foreground shrink-0"
               onClick={() => setOpen(true)}
@@ -149,12 +149,12 @@ export function SettingsRedesignLayoutBody() {
             </h1>
             <ScopeBadge scope={scopeForPath(pathname)} />
           </div>
-          <div className="max-w-[1060px] mx-auto w-full">
+          <div className="rs-settings-content">
             <SettingsSearch />
           </div>
         </header>
-        <main className="w-full px-4 sm:px-6 lg:px-8 py-4">
-          <div className="max-w-[1060px] mx-auto w-full">
+        <main className="w-full px-4 pb-24 pt-3 sm:px-6 lg:px-6">
+          <div className="rs-settings-content">
             {accessLoading && section ? (
               <p className="px-1 py-8 text-[13px] text-muted-foreground" aria-busy="true">
                 {t("settings.access.checking")}

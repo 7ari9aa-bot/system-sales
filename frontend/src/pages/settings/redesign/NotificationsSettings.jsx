@@ -202,8 +202,8 @@ export function NotificationsSettings() {
         </div>
       )}
 
-      <div className="mb-2 text-[13px] font-semibold">{t("rd.notif.events.title")}</div>
-      <div className="border-b border-border">
+      <div className="mb-1 text-[13px] font-semibold">{t("rd.notif.events.title")}</div>
+      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
         <SettingRow label={t("rd.notif.events.order")} desc={t("rd.notif.events.order.desc")}>
           <Switch
             aria-label={t("rd.notif.events.order")}
@@ -274,8 +274,8 @@ export function NotificationsSettings() {
         </SettingRow>
       </div>
 
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.channels.title")}</div>
-      <div className="border-b border-border">
+      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.notif.channels.title")}</div>
+      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
         {channels.map((channel, index) => {
           const Icon = CHANNEL_ICON[channel.channel] || BellOff;
           const silent = channel.channel !== "in_app" && workspace[channel.channel] === false;
@@ -314,8 +314,8 @@ export function NotificationsSettings() {
         })}
       </div>
 
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.masters.title")}</div>
-      <div className="border-b border-border">
+      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.notif.masters.title")}</div>
+      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
         <SettingRow label={t("rd.notif.masters.email")} desc={t("rd.notif.masters.email.desc")}>
           <Switch
             aria-label={t("rd.notif.masters.email")}
@@ -339,7 +339,7 @@ export function NotificationsSettings() {
         <p className="mt-2 text-[12.5px] text-muted-foreground">{t("settings.access.readOnly")}</p>
       )}
 
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.sounds.title")}</div>
+      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.notif.sounds.title")}</div>
       <div data-testid="rd-sound-picker">
         <NotificationSoundPicker
           choices={sounds.prefs}
@@ -347,8 +347,8 @@ export function NotificationsSettings() {
         />
       </div>
 
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.notif.quiet.title")}</div>
-      <div className="border-b border-border">
+      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.notif.quiet.title")}</div>
+      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
         <SettingRow label={t("notif.quiet.enable")} desc={t("notif.quiet.enable.desc")}>
           <Switch
             aria-label={t("notif.quiet.enable")}
@@ -393,7 +393,7 @@ export function NotificationsSettings() {
         </SettingRow>
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <button
           type="button"
           data-testid="rd-test-notif-wa"
@@ -412,7 +412,7 @@ export function NotificationsSettings() {
         </button>
       </div>
 
-      <div className="mt-6 space-y-2">
+      <div className="mt-4 space-y-2">
         {busy && (
           <p className="inline-flex items-center gap-2 text-[12.5px] text-muted-foreground">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />

@@ -147,13 +147,13 @@ export function BranchSettings() {
 
   return (
     <RedesignPage title={`بيانات الفرع — ${branch.name}`} sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً وبيأثر على الفرع ده بس.">
-      <Link to="/settings/shop" className="text-[13px] font-semibold text-primary">
+      <Link to="/settings/shop" className="rs-page-message block text-[13px] font-semibold text-primary">
         ‹ رجوع للمحل والفروع
       </Link>
       <SavedLine saved={saved} error={error} />
 
       <DenseGroup title="بيانات الفرع">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-4 py-3 min-h-[56px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 min-h-[48px]">
           <div className="min-w-0 flex-1">
             <label htmlFor="branch-name" className="block text-[14px] font-medium leading-5">
               اسم الفرع
@@ -164,10 +164,10 @@ export function BranchSettings() {
             value={form?.name ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             onBlur={saveData}
-            className="h-10 w-[210px] max-w-full rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="rs-dense-control-wide h-10 rounded-lg border border-border bg-background px-3 text-[14px]"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-border px-4 py-3 min-h-[56px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 min-h-[48px]">
           <div className="min-w-0 flex-1">
             <label htmlFor="branch-code" className="block text-[14px] font-medium leading-5">
               كود الفرع
@@ -180,7 +180,7 @@ export function BranchSettings() {
             value={form?.code ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
             onBlur={saveData}
-            className="h-10 w-[130px] rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="h-10 w-[160px] max-w-full rounded-lg border border-border bg-background px-3 text-[14px]"
           />
         </div>
         <RowToggle
@@ -198,7 +198,7 @@ export function BranchSettings() {
         </p>
       </DenseGroup>
 
-      <DenseGroup title="ساعات عمل الفرع" id="branch-hours">
+      <DenseGroup title="ساعات عمل الفرع" id="branch-hours" className="xl:col-span-2">
         <div className="px-4 py-2 text-[12.5px] text-muted-foreground">
           {branch.hours ? "ساعات خاصة بالفرع." : "يتبع ساعات المحل — حدّد ساعات خاصة لو الفرع بيفتح في مواعيد مختلفة."}
         </div>
@@ -206,7 +206,7 @@ export function BranchSettings() {
           DAYS.map((d) => (
             <div
               key={d.key}
-              className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5 text-[13px] last:border-b-0"
+              className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-1.5 text-[13px] last:border-b-0"
             >
               <span className="w-16 shrink-0 font-medium">{d.ar}</span>
               <label className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
@@ -238,7 +238,7 @@ export function BranchSettings() {
               )}
             </div>
           ))}
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-2">
           <button
             type="button"
             onClick={saveHours}
@@ -261,7 +261,7 @@ export function BranchSettings() {
       </DenseGroup>
 
       <DenseGroup title="منطقة الخطر">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 min-h-[56px]">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 min-h-[48px]">
           <div className="min-w-0 flex-1">
             <p className="text-[14px] font-medium leading-5 text-destructive">إيقاف الفرع</p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">

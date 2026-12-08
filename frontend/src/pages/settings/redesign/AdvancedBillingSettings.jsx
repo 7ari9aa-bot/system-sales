@@ -93,7 +93,9 @@ export function AdvancedBillingSettings() {
     <SettingsShell title={t("rd.billing.title")} subtitle={t("rd.billing.desc")}>
       {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
-      <div className="mb-2 text-[13px] font-semibold">{t("rd.billing.plan.title")}</div>
+      <div className="rs-settings-columns">
+      <section>
+      <div className="mb-1 text-[13px] font-semibold">{t("rd.billing.plan.title")}</div>
       <div data-testid="rd-billing-plan" className="border-b border-border">
         {rows === null ? (
           <p className="py-4 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>
@@ -102,7 +104,7 @@ export function AdvancedBillingSettings() {
             <div
               key={row.label}
               data-testid={index === rows.length - 1 ? "rd-billing-renewal" : undefined}
-              className={`flex items-baseline justify-between gap-3 py-2.5 ${index < rows.length - 1 ? "border-b border-border" : ""}`}
+              className={`flex items-baseline justify-between gap-3 py-2 ${index < rows.length - 1 ? "border-b border-border" : ""}`}
             >
               <span className="text-[13.5px]">{row.label}</span>
               <span className="text-right text-[13px] text-muted-foreground">{row.value}</span>
@@ -117,13 +119,17 @@ export function AdvancedBillingSettings() {
           {t("rd.billing.payment.desc")}
         </p>
       </div>
+      </section>
 
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.billing.invoices.title")}</div>
+      <section>
+      <div className="mb-1 text-[13px] font-semibold">{t("rd.billing.invoices.title")}</div>
       <div data-testid="rd-billing-invoices">
         <InvoicesPanel />
       </div>
+      </section>
 
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.billing.planChange.title")}</div>
+      <section>
+      <div className="mb-1 text-[13px] font-semibold">{t("rd.billing.planChange.title")}</div>
       <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
         {t("rd.billing.planChange.honesty")}
       </p>
@@ -137,6 +143,8 @@ export function AdvancedBillingSettings() {
       ) : (
         <p className="py-2 text-[13px] text-muted-foreground">{t("rd.billing.planChange.ownerOnly")}</p>
       )}
+      </section>
+      </div>
     </SettingsShell>
   );
 }

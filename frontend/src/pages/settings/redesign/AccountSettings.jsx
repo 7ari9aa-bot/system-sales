@@ -379,7 +379,7 @@ export function AccountSettings() {
   return (
     <SettingsShell title={t("rd.account.title")} subtitle={t("rd.account.desc")}>
       <div className="w-full">
-        <div className="flex flex-col gap-4 pb-5 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center">
           <AccountAvatar user={user} size="lg" />
           <div className="min-w-0 flex-1">
             {/* Identity leads with the brand (accountPrimaryName, PR #174) —
@@ -514,11 +514,11 @@ export function AccountSettings() {
           <span className="text-[13px] font-medium">{roleLabel}</span>
         </SettingRow>
 
-        <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.account.security.title")}</div>
+        <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.account.security.title")}</div>
         <div className="border-t border-border">
           <form onSubmit={submitPassword} data-testid="rd-password-form">
             <SettingRow label={t("login.password.title")} desc={t("login.password.desc")}>
-              <div className="flex w-full flex-col gap-2 sm:w-80">
+              <div className="flex w-full flex-col gap-2 sm:w-[min(420px,46vw)]">
                 <SettingsTextInput type="password" autoComplete="current-password" required value={current} onChange={(event) => setCurrent(event.target.value)} data-testid="rd-password-current" width="full" placeholder={t("login.password.current")} />
                 <SettingsTextInput type="password" autoComplete="new-password" required minLength={8} value={next} onChange={(event) => setNext(event.target.value)} data-testid="rd-password-new" width="full" placeholder={t("login.password.new")} />
                 <SettingsTextInput type="password" autoComplete="new-password" required value={confirm} onChange={(event) => setConfirm(event.target.value)} data-testid="rd-password-confirm" width="full" placeholder={t("login.password.confirm")} />
@@ -552,7 +552,7 @@ export function AccountSettings() {
           {mfaError && <SettingsNotice tone="error" className="my-2">{mfaError}</SettingsNotice>}
           {mfaNotice && <SettingsNotice tone="success" className="my-2">{mfaNotice}</SettingsNotice>}
           {!mfaOn && mode === "" && (
-            <form onSubmit={startEnrollment} className="space-y-3 border-b border-border py-3" data-testid="rd-mfa-enroll">
+            <form onSubmit={startEnrollment} className="space-y-3 border-b border-border py-2" data-testid="rd-mfa-enroll">
               <div className="flex items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--st-accent-soft)] text-[var(--st-accent)]"><ShieldCheck className="h-5 w-5" /></span>
                 <p className="text-[12px] leading-relaxed text-muted-foreground">{t("security.twoStep.how")}</p>
@@ -564,7 +564,7 @@ export function AccountSettings() {
             </form>
           )}
           {mode === "confirm" && secret && (
-            <div className="space-y-3 border-b border-border py-3">
+            <div className="space-y-3 border-b border-border py-2">
               <div className="text-[12px]">
                 <div className="font-medium">{t("security.twoStep.addKey")}</div>
                 <div className="mt-2 break-all font-mono text-[12px]" dir="ltr">{secret.secret}</div>
@@ -582,7 +582,7 @@ export function AccountSettings() {
             </div>
           )}
           {mode === "enabled" && (
-            <div className="border-b border-border py-3">
+            <div className="border-b border-border py-2">
               {backupCodes.length > 0 ? (
                 <>
                   <div className="mb-2 text-[12px] font-medium">{t("security.twoStep.recoveryCodes")}</div>
@@ -597,7 +597,7 @@ export function AccountSettings() {
             </div>
           )}
           {mfaOn && mode === "" && (
-            <div className="flex items-start gap-3 border-b border-border py-3">
+            <div className="flex items-start gap-3 border-b border-border py-2">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--st-success-soft)] text-[var(--st-success)]"><CheckCircle2 className="h-5 w-5" /></span>
               <div className="min-w-0 flex-1">
                 <p className="text-[12px] leading-relaxed text-muted-foreground">{t("security.twoStep.on.desc")}</p>
@@ -608,7 +608,7 @@ export function AccountSettings() {
             </div>
           )}
           {mode === "disable" && (
-            <form onSubmit={disableMfa} className="space-y-3 border-b border-border py-3">
+            <form onSubmit={disableMfa} className="space-y-3 border-b border-border py-2">
               <Field label={useBackupCode ? t("security.twoStep.recoveryCode") : t("security.twoStep.currentCode")}>
                 <SettingsTextInput
                   inputMode={useBackupCode ? "text" : "numeric"}
@@ -651,7 +651,7 @@ export function AccountSettings() {
           </SettingRow>
         </div>
 
-        <div className="mt-6 border-t border-border pt-5" data-testid="rd-devices">
+        <div className="mt-4 border-t border-border pt-3" data-testid="rd-devices">
           <SignedInDevicesCard
             devices={devices}
             busy={devicesBusy}
@@ -663,14 +663,14 @@ export function AccountSettings() {
           />
         </div>
 
-        <div className="mt-6 border-t border-border pt-5" data-testid="rd-email-change">
+        <div className="mt-4 border-t border-border pt-3" data-testid="rd-email-change">
           <div className="mb-2 text-[13px] font-semibold">{t("rd.account.emailChange.title")}</div>
           {emailSentTo ? (
             <div className="rounded-lg border border-[var(--st-border)] bg-[var(--st-surface-muted)] p-4 text-[13px] leading-7">
               {t("rd.account.emailChange.sent", { email: emailSentTo })}
             </div>
           ) : (
-            <form onSubmit={submitEmailChange} className="max-w-md space-y-3">
+            <form onSubmit={submitEmailChange} className="w-full max-w-xl space-y-3">
               <Field label={t("rd.account.emailChange.new")}>
                 <SettingsTextInput type="email" autoComplete="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" width="full" />
               </Field>
@@ -686,7 +686,7 @@ export function AccountSettings() {
           )}
         </div>
 
-        <div className="mt-8 border-t border-border pt-5" data-testid="rd-account-closure">
+        <div className="mt-4 border-t border-border pt-3" data-testid="rd-account-closure">
           <AccountClosureCard
             state={closure}
             busy={closureBusy}

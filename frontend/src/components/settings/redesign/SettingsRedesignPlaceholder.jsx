@@ -15,7 +15,7 @@ import { useT } from "@/lib/i18n";
 export default function SettingsRedesignPlaceholder({ title }) {
   const t = useT();
   return (
-    <div className="max-w-[720px]">
+    <div className="w-full">
       <h1 className="font-display text-[21px] font-bold">
         {title || t("settings.redesign.placeholder.title", "هذه الصفحة قيد التجهيز")}
       </h1>

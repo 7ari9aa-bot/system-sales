@@ -91,6 +91,26 @@ describe("ShopSettings", () => {
     expect(await screen.findByText("✓ تم الحفظ")).toBeTruthy();
   });
 
+  it("shows the brand name as a placeholder when the shop-name setting is unset", async () => {
+    setupApi();
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path.startsWith("/settings/effective")) {
+        return { ...EFFECTIVE, "business.trade_name": { value: "" } };
+      }
+      if (path === "/hierarchy/workspaces") return { items: [{ id: "w1", name: "بوتيك النور" }] };
+      if (path === "/hierarchy/workspaces/w1/locations") return { items: [] };
+      if (path === "/tenants/tenant-1/currency") return { currency: "EGP" };
+      if (path === "/tenants/tenant-1/timezone") return { timezone: "Africa/Cairo" };
+      if (path === "/ai/store-policies") return { max_chars: 1500, items: [] };
+      if (opts?.method === "POST" || opts?.method === "PUT" || opts?.method === "PATCH") return {};
+      return {};
+    });
+    renderPage();
+    const name = await screen.findByLabelText("اسم المحل");
+    await waitFor(() => expect(name.placeholder).toBe("بوتيك النور"));
+    expect(name.value).toBe("");
+  });
+
   it("saves the phone the same way", async () => {
     setupApi();
     renderPage();

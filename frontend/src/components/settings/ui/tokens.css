@@ -57,11 +57,11 @@
   --st-radius-control: 8px;
   --st-radius-pill: 999px;
 
-  /* Layout. HAMED 2026-12-06 (round 2): no empty space — the column is wide
-     enough to compose two cards side by side, so a settings page fills the
-     screen instead of leaving a void on the right. Polaris's 880px was the
-     old cap; density is the requirement now. */
-  --st-content-max: 1200px;
+  /* Layout. HAMED: no empty space. The shell uses the available width (the
+     1680px ceiling only stops absurd ultrawide stretching; pages compose
+     two-column groups well before that), so a settings page fills the screen
+     instead of leaving a void beside a narrow form column. */
+  --st-content-max: 1680px;
   --st-shadow-card: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px -12px rgb(0 0 0 / 0.1);
 
   /* Spacing scale — 4px base, 8px steps (Polaris). */

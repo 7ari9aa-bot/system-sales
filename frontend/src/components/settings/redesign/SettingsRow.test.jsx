@@ -3,7 +3,7 @@
  *
  * Research §2 row grammar: label left, current value in grey on the right + chevron for a
  * drill-in, toggle inline for a boolean, one helper line only where ambiguous; rows
- * 44–56pt, hairlines between rows, form column max-width ~640–720px. NO cards, NO
+ * compact 48px rows, hairlines between rows, full content width. NO cards, NO
  * one-card-per-setting. Save rules (§3.5): autosave toggles show a quiet "✓ تم الحفظ";
  * explicit save bar only for receipt/tax + cashier PIN changes.
  */
@@ -64,9 +64,9 @@ describe("SettingsRow", () => {
     expect(html).not.toContain("<svg");
   });
 
-  test("rows are tall enough for a finger at the till (min-height 56px class)", () => {
+  test("rows are compact but tall enough for a finger at the till (min-height 48px class)", () => {
     const html = render(<SettingsRow label="اسم المحل" value="بوتيك النور" />);
-    expect(html).toMatch(/min-h-\[56px\]|rs-row/);
+    expect(html).toMatch(/min-h-\[48px\]|rs-row/);
   });
 });
 

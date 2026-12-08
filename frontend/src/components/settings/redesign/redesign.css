@@ -6,14 +6,48 @@
  * here invents a palette. Values resolve through the --st-* tokens scoped by
  * [data-settings-ui], with the prototype's exact numbers as fallback.
  *
- * Row grammar (research §2): label left, grey value right + chevron, toggle inline,
- * 44–56pt rows, hairlines, form column max-width ~640–720px. Sidebar physically LEFT
+ * Row grammar: label at inline-start, grey value + chevron at inline-end, toggle
+ * inline, hairlines, compact 48px single-line rows. Density (HAMED 2026-12-08):
+ * the shell uses the available width and groups flow into two columns on wide
+ * screens — the old ~640–720px form column left half the monitor empty.
+ * Sidebar physically LEFT
  * in RTL: the layout wraps the shell in direction:ltr and the sidebar/content restore
  * rtl inside (same trick as the prototype and the old SettingsLayout).
  */
 
+/* ===== Wide-screen density: use the monitor, never strand a form ===== */
+.rs-settings-content { width: 100%; max-width: var(--st-content-max, 1680px); margin-inline: auto; }
+.rs-page, .rs-shell-page { width: 100%; }
+/* Setting groups sit side by side on wide screens. A grid (not CSS multicol)
+   keeps DOM/tab order identical to the visual row order and never splits a
+   group; items-start means a short group does not stretch to its neighbour. */
+.rs-page-groups, .rs-settings-columns {
+  display: grid; align-items: start; gap: 16px 20px;
+}
+.rs-page-groups > .rs-page-message, .rs-settings-columns > .rs-page-message { grid-column: 1 / -1; }
+@media (min-width: 1280px) {
+  .rs-page-groups, .rs-settings-columns { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 2200px) {
+  .rs-page-groups, .rs-settings-columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+/* Receipt form groups sit beside a live preview, so they pair up later. */
+.rs-receipt-groups { display: grid; align-items: start; gap: 16px 20px; }
+@media (min-width: 1440px) {
+  .rs-receipt-groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Text/select controls fill a sensible share of their row instead of floating
+   as a small box opposite the label; full width when the row wraps (mobile). */
+.rs-dense-control-wide, .rs-setting-control-wide { width: 100%; }
+@media (min-width: 480px) {
+  .rs-dense-control-wide { width: min(340px, 52%); flex: none; }
+}
+@media (min-width: 640px) {
+  .rs-setting-control-wide { width: min(420px, 46%); flex: none; }
+}
+
 /* ===== Dense rows ===== */
-.rs-group-wrap { margin-bottom: 20px; }
+.rs-group-wrap { margin-bottom: 16px; }
 .rs-group-title {
   font-size: 13px; font-weight: 700;
   color: var(--st-text-muted, #5b6a64);
@@ -27,9 +61,9 @@
 }
 .rs-row {
   display: flex; align-items: center; gap: 14px;
-  padding: 13px 16px;
+  padding: 9px 16px;
   border-bottom: 1px solid var(--st-border, #dde4e0);
-  min-height: 56px;
+  min-height: 48px;
 }
 .rs-row:last-child { border-bottom: 0; }
 .rs-row-drill {
@@ -90,7 +124,7 @@
 .rs-savebar .rs-btn-primary { background: var(--st-accent, #0b7a68); border-color: var(--st-accent, #0b7a68); color: #fff; }
 
 /* ===== Search (top of settings, every screen) ===== */
-.rs-search-wrap { position: relative; width: 100%; max-width: 1060px; margin: 10px auto 4px; }
+.rs-search-wrap { position: relative; width: 100%; margin: 8px 0 2px; }
 .rs-search-icon {
   position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
   color: var(--st-text-muted, #5b6a64); width: 19px; height: 19px; pointer-events: none;

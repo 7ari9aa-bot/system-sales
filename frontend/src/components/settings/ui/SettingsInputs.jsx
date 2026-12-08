@@ -2,7 +2,7 @@
  * SettingsInputs — text, select and textarea with pinned widths, for
  * hand-built settings forms. The registry renderer (SettingField) keeps its
  * own widths; these are the same widths for pages that build their own forms:
- * sm 160px (short codes/numbers), md 260px (names, strings), full (long text).
+ * sm 180px (short codes/numbers), md 340px (names, strings), full (long text).
  * Disabled states come from the shadcn controls underneath.
  */
 import React from "react";
@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils";
 import { humanizeValue } from "./humanize";
 
 const WIDTHS = {
-  sm: "w-[160px]",
-  md: "w-[260px]",
+  sm: "w-[180px]",
+  md: "w-[340px]",
   full: "w-full",
 };
 
