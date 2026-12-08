@@ -83,6 +83,7 @@ export default function ChannelEmojiStickerPicker({
         <button
           type="button"
           onClick={onClose}
+              aria-label={isAr ? "إغلاق" : "Close"}
           className="h-7 w-7 rounded-full grid place-items-center text-muted-foreground hover:bg-surface hover:text-foreground"
         >
           <X className="h-4 w-4" />

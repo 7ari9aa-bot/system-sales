@@ -2540,4 +2540,16 @@ export default {
   "rd.activity.ownerOnly": "The activity log is for the shop owner only.",
   "rd.activity.empty": "No changes recorded yet.",
   "rd.activity.note": "This log only shows settings changes — not sign-ins or sales.",
+  // Review Team 3: keys screens already read but neither dictionary carried.
+  "common.retry": "Retry",
+  "common.clear": "Clear search",
+  "common.loadMore": "Load more",
+  "analytics.noData": "No sales in this period.",
+  "agentSettings.noAgent": "No agent is saved yet — create the agent first, then save.",
+  "auth.sessionCheckFailed": "Could not verify your session. Check your connection and try again.",
+  "inbox.noMessages": "No messages are available for this conversation yet.",
+  "ls.close": "Close",
+  "nav.toggleLang": "Switch language",
+  "notifications.loadError": "Could not load notifications.",
+  "search.loadError": "Could not search right now.",
 };
