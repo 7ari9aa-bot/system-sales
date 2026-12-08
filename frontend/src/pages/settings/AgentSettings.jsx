@@ -258,7 +258,7 @@ export default function AgentSettings() {
           {/* Two plain toggle buttons, not a tab pattern: the page has no
               tabpanel and no arrow-key navigation, so role="tab" promised an
               interaction that was not there. aria-pressed says what they do. */}
-          <div role="group" aria-label={t("settings.nav.aiAgents")} className="flex w-[min(560px,100%)] gap-1 rounded-xl border border-border bg-surface/60 p-1">
+          <div role="group" aria-label={t("settings.nav.aiAgents")} className="flex w-full gap-1 rounded-xl border border-border bg-surface/60 p-1">
             {[
               ["assistant", "settings.agents.storeAssistant"],
               ["reply", "settings.agents.replyAgent"],

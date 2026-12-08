@@ -12,7 +12,7 @@ import { SettingsButton, SettingsNotice, SettingsTextInput, SettingsTextarea, Fi
  * nothing is in the way (offer the form). The card never guesses: an unknown
  * state renders the loading line instead of a form that would fail.
  */
-export default function AccountClosureCard({ state, busy, error, notice, onOpen, onCancel }) {
+export default function AccountClosureCard({ state, busy, error, notice, onOpen, onCancel, embedded = false }) {
   const t = useT();
   const [mode, setMode] = React.useState("close");
   const [reason, setReason] = React.useState("");
@@ -28,9 +28,11 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
     onOpen?.(mode, reason.trim() || null, password);
   }
 
-  return (
-    <SettingCard title={t("account.closure.title")} desc={t("account.closure.desc")}>
-      <div className="space-y-3 pt-1">
+  // Embedded (settings redesign): the section rail already provides the
+  // title + card, so render only the content — a second title card inside
+  // read as two split-apart blocks.
+  const body = (
+      <div className={embedded ? "space-y-3 px-4 py-3" : "space-y-3 pt-1"}>
         <p className="text-[12.5px] text-muted-foreground">
           {t("account.closure.memberships", { count: state?.memberships ?? 0 })}
         </p>
@@ -180,6 +182,11 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
           </p>
         )}
       </div>
+  );
+  if (embedded) return body;
+  return (
+    <SettingCard title={t("account.closure.title")} desc={t("account.closure.desc")}>
+      {body}
     </SettingCard>
   );
 }

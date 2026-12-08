@@ -39,7 +39,13 @@ export default function AdvancedSection() {
           </div>
         </div>
       ) : (
-        <div className="rs-section-card rs-fold-closed" aria-hidden="true" />
+        <div className="rs-section-card">
+          <button type="button" aria-expanded={false} onClick={() => setOpen(true)} className="rs-fold-closed-row">
+            <span>{t("agentSettings.sections.advanced")}</span>
+            <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span>
+            <ChevronDown aria-hidden="true" className="rs-fold-chevron" />
+          </button>
+        </div>
       )}
     </section>
   );

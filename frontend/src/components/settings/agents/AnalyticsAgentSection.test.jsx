@@ -138,6 +138,8 @@ describe("analytics helpers", () => {
     expect(confidenceOptions(0.7).find((o) => o.value === 0.7).label).toBe("70%");
     expect(confidenceOptions(0.6).map((o) => o.value)).toEqual([0.5, 0.6, 0.7, 0.8, 0.9]);
     expect(confidenceOptions(null).map((o) => o.value)).toEqual([0.5, 0.7, 0.8, 0.9]);
+    // float32 artefact of 0.7 must not become its own raw-float option
+    expect(confidenceOptions(0.699999988079071).map((o) => o.value)).toEqual([0.5, 0.7, 0.8, 0.9]);
   });
 
   it("toggles one branch id in the list", () => {

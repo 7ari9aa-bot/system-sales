@@ -25,7 +25,7 @@ export function SectionRail({ title, desc, id, children, bare = false, className
       {bare ? (
         <div className="min-w-0">{children}</div>
       ) : (
-        <div className="rs-section-card">{children}</div>
+        <div className="rs-section-card"><div className="rs-card-inner">{children}</div></div>
       )}
     </section>
   );
@@ -54,10 +54,16 @@ export function FoldedSection({ title, desc, id, defaultOpen = false, children, 
         bare ? (
           <div className="min-w-0">{children}</div>
         ) : (
-          <div className="rs-section-card">{children}</div>
+          <div className="rs-section-card"><div className="rs-card-inner">{children}</div></div>
         )
       ) : (
-        <div className="rs-section-card rs-fold-closed" aria-hidden="true" />
+        <div className="rs-section-card">
+          <button type="button" aria-expanded={false} onClick={() => setOpen(true)} className="rs-fold-closed-row">
+            <span>{title}</span>
+            <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span>
+            <ChevronDown aria-hidden="true" className="rs-fold-chevron" />
+          </button>
+        </div>
       )}
     </section>
   );

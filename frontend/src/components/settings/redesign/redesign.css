@@ -124,7 +124,7 @@
 .rs-savebar .rs-btn-primary { background: var(--st-accent, #0b7a68); border-color: var(--st-accent, #0b7a68); color: #fff; }
 
 /* ===== Search (top of settings, every screen) ===== */
-.rs-search-shell { width: min(420px, 100%); flex: 0 1 420px; }
+.rs-search-shell { width: min(340px, 100%); flex: 0 1 340px; }
 .rs-search-wrap { position: relative; width: 100%; margin: 8px 0 2px; }
 .rs-search-icon {
   position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
@@ -299,7 +299,6 @@
 }
 .rs-fold-chevron { width: 16px; height: 16px; color: var(--st-text-muted, #5b6a64); transition: transform .18s; }
 .rs-fold-chevron-open { transform: rotate(180deg); }
-.rs-fold-closed { min-height: 46px; border-style: dashed; background: transparent; }
 .rs-paired-fields {
   display: grid; gap: 12px 16px; padding: 14px 16px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -328,3 +327,87 @@
   border: 0; box-shadow: none; border-radius: 0; background: transparent;
 }
 .rs-section-card .settings-card > div { padding-inline: 0; }
+
+/* ===== Fidelity round 2 (Luna live review vs prototype) =====
+   Round 1 bounded the control column but left the card's left third empty:
+   label+control occupied ~750px of a 1010px card. The prototype fills the
+   card: dense rows flow in TWO columns inside wide cards (container query,
+   so the receipt options card beside its preview stays one column), folded
+   sections are proper collapsed rows inside the card, search/sidebar are
+   compact, and the voice circle gets a real gutter on the title side. */
+.rs-section-rail { grid-template-columns: 170px minmax(0, 1fr); gap: 8px 20px; }
+.rs-section-rail-desc { font-size: 12.5px; line-height: 1.6; }
+.rs-section-card { container-type: inline-size; }
+.rs-card-inner { min-width: 0; }
+@container (min-width: 840px) {
+  .rs-card-inner {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0; align-items: stretch;
+  }
+  .rs-card-inner > :not(.rs-dense-row):not(.rs-row) { grid-column: 1 / -1; }
+  .rs-card-inner > .rs-dense-row {
+    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px);
+    gap: 2px 12px; padding-inline: 14px;
+  }
+  .rs-card-inner > .rs-dense-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); }
+  .rs-card-inner > .rs-row { padding-inline: 14px; }
+  .rs-card-inner > .rs-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); }
+}
+.rs-row { padding: 7px 16px; gap: 12px; }
+.rs-row-helper { line-height: 1.45; }
+.rs-fold-closed-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 50px; padding: 8px 16px; background: var(--st-surface, #fff);
+  border: 0; cursor: pointer; font-family: inherit; text-align: right;
+  font-size: 14px; font-weight: 600; color: var(--st-text, #182420);
+}
+.rs-fold-closed-row:hover { background: var(--st-surface-muted, #f4f6f5); }
+.rs-fold-closed-hint { margin-inline-start: auto; font-size: 12.5px; font-weight: 400; color: var(--st-text-muted, #5b6a64); }
+.rs-fold-closed { border-style: solid; background: var(--st-surface, #fff); }
+.rs-nav-item { min-height: 38px; padding: 7px 10px; font-size: 14px; }
+.rs-adv-item { min-height: 36px; padding: 6px 10px; }
+.rs-adv-toggle { padding: 9px 10px 4px; }
+.rs-sidebar-label { margin: 12px 8px 4px; }
+.rs-avatar { width: 36px; height: 36px; font-size: 15px; }
+.rs-sidebar-profile { padding: 6px 8px; }
+@media (min-width: 1280px) {
+  /* Voice-circle gutter on the inline-start (title) side: the idle circle
+     defaults to the physical right, exactly where RTL titles/labels start. */
+  .rs-settings-main, .rs-settings-header { padding-inline-start: 64px; }
+}
+@media (max-width: 860px) {
+  .rs-section-rail { grid-template-columns: minmax(0, 1fr); }
+}
+@container (min-width: 840px) {
+  /* Some pages wrap rows in one local Card div; flow those rows two-column too. */
+  .rs-card-inner > *:has(> .rs-dense-row):not(.rs-dense-row):not(:has(> form)) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch;
+  }
+  .rs-card-inner > * > .rs-dense-row {
+    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px);
+    gap: 2px 12px; padding-inline: 14px;
+  }
+  .rs-card-inner > * > .rs-dense-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); }
+}
+
+@container (min-width: 840px) {
+  .rs-notif-card-body > div:has(> .rs-dense-row):not(:has(> form)) {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch;
+  }
+  .rs-notif-card-body .rs-dense-row {
+    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px); gap: 2px 12px;
+  }
+  .rs-notif-card-body .rs-dense-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); padding-inline-end: 14px; }
+  .rs-notif-card-body .rs-dense-row:nth-child(even) { padding-inline-start: 14px; }
+  .rs-notif-card-body > div > :not(.rs-dense-row) { grid-column: 1 / -1; }
+}
+
+@container (min-width: 840px) {
+  .rs-agent-fields {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 28px; align-items: start;
+  }
+  .rs-agent-fields > * { min-width: 0; margin-top: 0 !important; }
+  .rs-agent-fields > *:has(textarea) { grid-column: 1 / -1; }
+  .rs-agent-fields .rs-agent-field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}

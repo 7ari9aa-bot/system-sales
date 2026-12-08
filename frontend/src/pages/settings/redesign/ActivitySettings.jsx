@@ -39,6 +39,7 @@ export function humanizeHistoryValue(value) {
       .map(([k, v]) => `${k}: ${humanizeHistoryValue(v)}`);
     return parts.length ? parts.join("، ") : "—";
   }
+  if (typeof value === "number") return String(Number(value.toFixed(4)));
   return String(value);
 }
 
@@ -116,7 +117,7 @@ export function ActivitySettings() {
         <div data-testid="rd-activity-list">
           {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
           {rows === null ? (
-            <p className="py-4 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>
+            <p role="status" className="break-words px-4 py-3 text-[13px] leading-6 text-muted-foreground">{t("settings.data.loading")}</p>
           ) : rows.length === 0 ? (
             <SettingsEmptyState title={t("rd.activity.empty")} desc="أي تغيير في الإعدادات هيظهر هنا." />
           ) : (

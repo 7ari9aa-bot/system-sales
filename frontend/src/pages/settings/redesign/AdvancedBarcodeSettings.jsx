@@ -81,6 +81,9 @@ export function AdvancedBarcodeSettings() {
             onCheckedChange={(value) => void saveKey("catalog.barcode_auto_generate", value)}
           />
         </SettingRow>
+        <p className="px-4 py-3 text-[12.5px] leading-relaxed text-muted-foreground">
+          الباركود بيتولد للمنتج الجديد تلقائيًا لو التوليد مفعّل، وطباعة ملصقات الباركود بتتم من شاشة المنتجات في الكاشير.
+        </p>
       </div>
       </SectionRail>
 

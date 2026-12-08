@@ -24,7 +24,7 @@ export default function SettingsShell({ title, subtitle, children, actions }) {
             {title}
           </h1>
           {subtitle && (
-            <p className="mt-1 text-[13px] leading-relaxed text-[var(--st-text-muted)]">
+            <p className="mt-1 text-[13px] leading-snug text-[var(--st-text-muted)]">
               {subtitle}
             </p>
           )}
@@ -52,14 +52,14 @@ export function SettingRow({ label, desc, children, last, stretch }) {
   return (
     <div
       className={cn(
-        "grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start",
+        "rs-dense-row grid items-center gap-x-5 gap-y-0.5 px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(170px,280px)_minmax(0,400px)] sm:justify-start",
         !last && "border-b border-[var(--st-border)]"
       )}
     >
       <div className="min-w-0">
         <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">{label}</div>
         {desc && (
-          <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{desc}</div>
+          <div className="mt-0.5 text-[12px] leading-snug text-[var(--st-text-muted)]">{desc}</div>
         )}
       </div>
       <div className={cn(stretch ? "rs-setting-control-wide min-w-0" : "min-w-0")}>{children}</div>

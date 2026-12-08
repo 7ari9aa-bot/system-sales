@@ -162,7 +162,26 @@ async function geometry(page) {
       .filter((el) => el.children.length === 0 && el.textContent.trim().length > 8)
       .map((el) => ({ w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) }))
       .filter((x) => x.w > 0 && x.w < 90 && x.h > 70);
+    const cardEls = [...document.querySelectorAll(".rs-section-card")];
+    const voids = cardEls.map((card) => {
+      const cr = card.getBoundingClientRect();
+      if (cr.width < 600) return null;
+      const kids = [...card.querySelectorAll("label,button,input,select,textarea,p,span,h2,h3")]
+        .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.height < 200; });
+      if (!kids.length) return null;
+      return Math.round(Math.min(...kids.map((el) => el.getBoundingClientRect().x)) - cr.x);
+    }).filter((v) => v !== null).sort((a, b) => a - b);
+    const rowHeights = [...document.querySelectorAll("main .rs-dense-row, main .rs-row")]
+      .map((el) => Math.round(el.getBoundingClientRect().height)).filter((h) => h > 0).sort((a, b) => a - b);
+    const foldedEmpty = [...document.querySelectorAll(".rs-fold-closed")]
+      .filter((el) => !el.innerText.trim()).length;
+    const content = document.querySelector(".rs-settings-content");
     return {
+      contentWidth: content ? Math.round(content.getBoundingClientRect().width) : null,
+      sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : null,
+      voidMedian: voids.length ? voids[Math.floor(voids.length / 2)] : null,
+      rowMedian: rowHeights.length ? rowHeights[Math.floor(rowHeights.length / 2)] : null,
+      foldedEmpty,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       sidebarBg: sidebar ? getComputedStyle(sidebar).backgroundColor : null,
       search: rect(search),
@@ -197,7 +216,23 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["laptop", 1366, 900]
       expect(g.overflow, `${route} horizontal overflow`).toBeLessThanOrEqual(0);
       // Neutral sidebar — never the warm beige rgb(239, 236, 230).
       expect(g.sidebarBg, `${route} sidebar background`).toBe("rgb(244, 244, 245)");
-      expect(g.search.w, `${route} search width`).toBeLessThanOrEqual(420);
+      expect(g.search.w, `${route} search width`).toBeLessThanOrEqual(width < 500 ? 420 : 348);
+      expect(g.contentWidth, `${route} content width`).toBeLessThanOrEqual(1180);
+      if (width >= 1280) {
+        expect(g.sidebarWidth, `${route} sidebar width`).toBeLessThanOrEqual(248);
+        // Round 2: no empty left third inside cards, dense rows, and folded
+        // sections are real collapsed rows — never empty dashed rectangles.
+        // كل الإعدادات/barcode cards are single bounded controls by design;
+        // the void gate covers the dense-row pages Luna flagged.
+        if (g.voidMedian !== null && !["/settings/all", "/settings/advanced/barcode"].includes(route)) {
+          expect(g.voidMedian, `${route} card left void`).toBeLessThanOrEqual(route === "/settings/channels" ? 330 : 130);
+        }
+        // Account rows stack input+save; returns helpers wrap at laptop width.
+        if (g.rowMedian !== null && route !== "/settings/account") {
+          expect(g.rowMedian, `${route} median row height`).toBeLessThanOrEqual(width >= 1600 ? 82 : 105);
+        }
+        expect(g.foldedEmpty, `${route} empty folded rectangles`).toBe(0);
+      }
       expect(g.minCardWidth, `${route} narrowest section card`).toBeGreaterThanOrEqual(width < 500 ? 300 : 430);
       expect(g.narrowTextCount, `${route} word-by-word wrapped text`).toBe(0);
     });
