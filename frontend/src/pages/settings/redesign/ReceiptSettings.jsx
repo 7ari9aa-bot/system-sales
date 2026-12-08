@@ -196,13 +196,15 @@ export function ReceiptSettings() {
 
   return (
     <RedesignPage
+      columns={false}
       title="الفاتورة والضريبة"
       sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وهتشوف الفاتورة بتتحدث قدامك — وبعدين احفظ."
     >
       <SavedLine saved={s.saved} error={s.error} />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="space-y-6">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div>
+          <div className="rs-receipt-groups">
           <DenseGroup title="ماذا يظهر في الفاتورة؟">
             <DrillRow
               label="اسم المحل في الفاتورة"
@@ -314,8 +316,9 @@ export function ReceiptSettings() {
             />
           </DenseGroup>
 
+          </div>
           {dirtyCount > 0 ? (
-            <div className="sticky bottom-3 flex items-center gap-2 rounded-xl bg-neutral-900 px-4 py-3 text-white shadow-lg">
+            <div className="sticky bottom-3 flex items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-white shadow-lg">
               <span className="text-[13.5px] font-semibold">عندك تغييرات في الفاتورة والضريبة لم تُحفظ.</span>
               <span className="flex-1" />
               <button
@@ -337,7 +340,7 @@ export function ReceiptSettings() {
           ) : null}
         </div>
 
-        <div className="lg:sticky lg:top-4">
+        <div className="lg:sticky lg:top-[124px]">
           <p className="mb-2 text-[13px] font-semibold text-muted-foreground">معاينة حية — الفاتورة هتتطبع كده</p>
           <ReceiptPreview values={s.values} currency={currency} />
         </div>

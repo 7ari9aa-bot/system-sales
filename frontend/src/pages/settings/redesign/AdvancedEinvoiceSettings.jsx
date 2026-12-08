@@ -153,11 +153,11 @@ export function AdvancedEinvoiceSettings() {
 
   return (
     <SettingsShell title={t("rd.einvoice.title")} subtitle={t("rd.einvoice.desc")}>
-      <div className="mb-2 text-[13px] font-semibold">{t("rd.einvoice.connection.title")}</div>
+      <div className="mb-1 text-[13px] font-semibold">{t("rd.einvoice.connection.title")}</div>
       <div data-testid="rd-einvoice-status">
         <EtaConnectionPanel />
       </div>
-      <div className="border-b border-border">
+      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
         <SettingRow
           label={t("rd.einvoice.connect")}
           desc={t("rd.einvoice.connect.desc")}
@@ -188,8 +188,8 @@ export function AdvancedEinvoiceSettings() {
         {t("rd.einvoice.help")}
       </p>
 
-      <div className="mb-2 mt-6 text-[13px] font-semibold">{t("rd.einvoice.defaults.title")}</div>
-      <div className="border-b border-border">
+      <div className="mb-1 mt-4 text-[13px] font-semibold">{t("rd.einvoice.defaults.title")}</div>
+      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
         <SettingRow label={t("rd.einvoice.pricesIncludeVat")} desc={t("rd.einvoice.pricesIncludeVat.desc")}>
           <Switch
             aria-label={t("rd.einvoice.pricesIncludeVat")}
@@ -287,7 +287,7 @@ export function AdvancedEinvoiceSettings() {
         </SettingRow>
       </div>
 
-      <div className="mt-6">
+      <div className="mt-4">
         <Link
           to="/settings/einvoice/receipts"
           className="text-[13px] font-medium text-primary hover:underline"
@@ -297,7 +297,7 @@ export function AdvancedEinvoiceSettings() {
         <p className="mt-1 text-[12px] text-muted-foreground">{t("rd.einvoice.receiptsLink.desc")}</p>
       </div>
 
-      <div className="mt-6 space-y-2">
+      <div className="mt-4 space-y-2">
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

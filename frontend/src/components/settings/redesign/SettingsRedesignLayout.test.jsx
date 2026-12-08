@@ -103,6 +103,12 @@ describe("SettingsRedesignLayoutBody", () => {
     expect(html).toContain('data-settings-content');
   });
 
+  test("header, search and content share the wide density width (no 1060px cap)", () => {
+    const html = renderBody();
+    expect(html).not.toContain("max-w-[1060px]");
+    expect(html.match(/rs-settings-content/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
   test("a cashier opening a shop section sees the denied card, not the page", () => {
     const html = renderBody({ access: CASHIER, path: "/settings/shop" });
     expect(html).not.toContain("SHOP PAGE");

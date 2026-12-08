@@ -209,7 +209,7 @@ describe("SettingsToggle", () => {
 describe("SettingsInputs", () => {
   test("a text input renders at its pinned width", () => {
     const html = render(<SettingsTextInput aria-label="Name" value="" onChange={() => {}} />);
-    expect(html).toContain("w-[260px]");
+    expect(html).toContain("w-[340px]");
   });
 
   test("a select renders its trigger and placeholder without crashing", () => {

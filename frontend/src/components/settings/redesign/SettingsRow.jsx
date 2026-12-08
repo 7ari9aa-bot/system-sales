@@ -2,8 +2,9 @@
  * Dense-row primitives — the row grammar every redesign page is built from.
  *
  * Research §2: label left, current value in grey on the right + chevron for a drill-in,
- * toggle inline for a boolean, one helper line only where ambiguous; rows 44–56pt,
- * hairlines between rows, form column max-width ~640–720px. NO cards, NO
+ * toggle inline for a boolean, one helper line only where ambiguous; compact 48px
+ * rows, hairlines between rows, full content width with two-column groups on
+ * wide screens (HAMED density rule 2026-12-08). NO cards, NO
  * one-card-per-setting: one group holds 3–8 related rows.
  *
  * Save rules (research §3.5): autosave toggles show a quiet "✓ تم الحفظ" pill;

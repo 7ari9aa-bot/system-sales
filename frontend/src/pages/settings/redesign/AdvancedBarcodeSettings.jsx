@@ -49,7 +49,7 @@ export function AdvancedBarcodeSettings() {
 
   return (
     <SettingsShell title={t("rd.barcode.title")} subtitle={t("rd.barcode.desc")}>
-      <div className="border-b border-border">
+      <div className="grid border-b border-border xl:grid-cols-2 xl:gap-x-8">
         <SettingRow label={t("rd.barcode.format")} desc={t("rd.barcode.format.desc")}>
           <select
             aria-label={t("rd.barcode.format")}
@@ -81,11 +81,11 @@ export function AdvancedBarcodeSettings() {
         </SettingRow>
       </div>
 
-      <div className="mt-6" data-testid="rd-barcode-registers">
+      <div className="mt-4" data-testid="rd-barcode-registers">
         <RegistersDevicesPanel />
       </div>
 
-      <div className="mt-6 space-y-2">
+      <div className="mt-4 space-y-2">
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

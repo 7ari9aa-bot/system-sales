@@ -104,14 +104,14 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
   }
 
   return (
-    <div>
+    <div className="grid items-start gap-x-5 xl:grid-cols-3">
       {SOUND_CHANNELS.map((channel) => {
         const tones = tonesByChannel[channel] || [];
         // An unknown saved id falls back to the channel's default, never
         // to silence — the same guarantee the bell gives.
         const current = toneIdForChannel(channel, choices, library.tones);
         return (
-          <div key={channel} className="mb-3 last:mb-0">
+          <div key={channel} className="mb-3">
             <div className="py-2 text-[13px] font-medium">
               {t(`notif.sound.channel.${channel}`)}
             </div>
@@ -119,7 +119,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
               {tones.map((tone) => (
                 <label
                   key={tone.id}
-                  className="flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-muted/40"
+                  className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/40"
                 >
                   <input
                     type="radio"
@@ -144,7 +144,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
         );
       })}
       {(tonesByChannel.shared || []).length > 0 && (
-        <div className="mb-3 last:mb-0">
+        <div className="mb-3">
           <div className="py-2 text-[13px] font-medium">
             {t("notif.sound.channel.shared")}
             <span className="block text-[12px] font-normal text-muted-foreground">
@@ -155,7 +155,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
             {tonesByChannel.shared.map((tone) => (
               <div
                 key={tone.id}
-                className="flex items-center gap-3 px-3 py-2.5 hover:bg-muted/40"
+                className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40"
               >
                 <span className="flex-1 text-[13.5px]">{toneName(tone)}</span>
                 {playButton(tone)}
@@ -164,7 +164,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
           </div>
         </div>
       )}
-      <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
+      <p className="rounded-lg bg-amber-50 xl:col-span-3 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
         {t("rd.notif.sounds.note")}
       </p>
     </div>

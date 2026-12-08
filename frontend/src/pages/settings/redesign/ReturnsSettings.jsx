@@ -90,7 +90,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
   }
 
   return (
-    <div className="px-4 py-3">
+    <div className="px-4 py-2">
       <label htmlFor={`policy-${policyKey}`} className="block text-[14px] font-medium leading-5">
         {label}
       </label>
@@ -328,14 +328,14 @@ export function ReturnsSettings() {
 
       <DenseGroup title="الخصومات" id="discount-list">
         {rulesLoading ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ تحميل الخصومات…</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الخصومات…</p>
         ) : rules.length === 0 ? (
-          <p className="px-4 py-3 text-[13px] text-muted-foreground">مفيش خصومات شغالة دلوقتي. أضف أول خصم من تحت.</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">مفيش خصومات شغالة دلوقتي. أضف أول خصم من تحت.</p>
         ) : (
           rules.map((r) => (
             <div
               key={r.id}
-              className="flex items-center gap-x-4 border-b border-border px-4 py-3 last:border-b-0 min-h-[56px]"
+              className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px]"
             >
               <div className="min-w-0 flex-1">
                 <p className="text-[14px] font-medium leading-5">{r.name}</p>
@@ -367,7 +367,7 @@ export function ReturnsSettings() {
             </div>
           ))
         )}
-        <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 px-4 py-2">
           <input
             value={ruleName}
             onChange={(e) => setRuleName(e.target.value)}
@@ -447,7 +447,7 @@ export function ReturnsSettings() {
         />
       </DenseGroup>
 
-      <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+      <p className="rs-page-message text-[12.5px] leading-relaxed text-muted-foreground">
         نقاط الولاء لسه مش موجودة في النظام — الخصومات اللي فوق هي أداة العروض الحالية.
       </p>
     </RedesignPage>
