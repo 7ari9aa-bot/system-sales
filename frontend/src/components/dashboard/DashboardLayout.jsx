@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { Menu } from "lucide-react";
 import AnnouncementBanner from "./AnnouncementBanner";
@@ -7,6 +7,7 @@ import Sidebar from "./Sidebar";
 import Header from "./Header";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
+import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
 
 export default function DashboardLayout() {
   const { pathname } = useLocation();
@@ -21,6 +22,9 @@ export default function DashboardLayout() {
   const isCashierWorkSurface = /^\/cashier\/(pos|returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Warm the heaviest next routes once the shell has settled (idle only,
+  // never on save-data/slow connections — see routePrefetch).
+  useEffect(() => { scheduleIdlePrefetch(); }, []);
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("fihrist:collapsed") === "1";
@@ -63,9 +67,29 @@ export default function DashboardLayout() {
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden px-2 py-2 sm:px-3 lg:h-dvh",
           !isFullHeight && "px-4 py-5 sm:px-6 lg:px-8 lg:py-6"
         )}>
-          <Outlet />
+          {/* The shell (sidebar/header) never unmounts for a route chunk:
+              only the content area shows a skeleton while the page code
+              downloads, instead of the root full-screen fallback. */}
+          <Suspense fallback={<RouteSkeleton />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
+    </div>
+  );
+}
+
+/** Content-area skeleton shown while a lazy route chunk downloads. */
+function RouteSkeleton() {
+  return (
+    <div role="status" aria-label="جارٍ التحميل" className="space-y-4 p-1">
+      <div className="h-7 w-48 animate-pulse rounded-lg bg-muted" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />
+        ))}
+      </div>
+      <div className="h-64 animate-pulse rounded-xl bg-muted" />
     </div>
   );
 }

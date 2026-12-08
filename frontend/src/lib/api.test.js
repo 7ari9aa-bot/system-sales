@@ -263,6 +263,31 @@ describe("apiCached()", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it("serves a stale hit instantly and revalidates in the background (SWR)", async () => {
+    let n = 0;
+    const fetchMock = vi.fn(async () => json(200, { n: ++n }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { apiCached } = await load();
+    await expect(apiCached("/analytics/dashboard")).resolves.toEqual({ n: 1 });
+    // Past the TTL: the caller still gets the cached value immediately...
+    vi.advanceTimersByTime(31_000);
+    await expect(apiCached("/analytics/dashboard")).resolves.toEqual({ n: 1 });
+    // ...while one background request refreshes the cache for the next read.
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    await expect(apiCached("/analytics/dashboard")).resolves.toEqual({ n: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("ttlMs:0 still awaits the network answer (exact reads stay exact)", async () => {
+    let n = 0;
+    const fetchMock = vi.fn(async () => json(200, { n: ++n }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { apiCached } = await load();
+    await expect(apiCached("/customers?limit=100", { ttlMs: 0 })).resolves.toEqual({ n: 1 });
+    await expect(apiCached("/customers?limit=100", { ttlMs: 0 })).resolves.toEqual({ n: 2 });
+  });
+
   it("dedupes concurrent calls for the same path into one request", async () => {
     const fetchMock = vi.fn(async () => json(200, { n: 1 }));
     vi.stubGlobal("fetch", fetchMock);

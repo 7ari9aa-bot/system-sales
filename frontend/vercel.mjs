@@ -110,6 +110,25 @@ export function createVercelConfig({
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
         ],
       },
+      // Vite fingerprints every /assets/* file name with a content hash, so a
+      // changed file is a NEW URL and the old one can be cached forever.
+      // Without this rule Vercel served max-age=0/must-revalidate and every
+      // repeat visit revalidated all ~22 initial assets (measured
+      // 2026-12-08) — the single biggest repeat-visit cost on mobile.
+      {
+        source: "/assets/(.*)",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
+      // The HTML shell names the current hashed assets, so it must always
+      // revalidate or a deploy would keep pointing at purged chunks.
+      {
+        source: "/index.html",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=0, must-revalidate" },
+        ],
+      },
       // Plain-text and Markdown files for AI assistants: explicit UTF-8 so Arabic
       // is read correctly, and a short cache so edits reach crawlers quickly.
       {

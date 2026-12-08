@@ -21,6 +21,7 @@ import { isNavItemActive, toCashierNav } from "@/cashier/components/layout/navIt
 import { useI18n, useT } from "@/lib/i18n";
 import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
+import { prefetchHandlers } from "@/lib/routePrefetch";
 import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
 import { useNavigate } from "react-router-dom";
@@ -186,6 +187,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                     <React.Fragment key={item.to}>
                       <Link
                         to={item.to}
+                        {...prefetchHandlers(item.to)}
                         onClick={onClose}
                         title={collapsed ? item.label : undefined}
                         aria-current={active ? "page" : undefined}
@@ -223,6 +225,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                               <Link
                                 key={child.to}
                                 to={child.to}
+                                {...prefetchHandlers(child.to)}
                                 onClick={onClose}
                                 className={cn(
                                   "group flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",

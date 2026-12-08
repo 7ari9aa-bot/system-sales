@@ -12,5 +12,6 @@ export default defineConfig({
     include: ["src/**/*.test.{js,jsx}"],
     exclude: ["e2e/**", "node_modules/**", "dist/**"],
     environment: "node",
+    setupFiles: ["src/test-setup.js"],
   },
 });

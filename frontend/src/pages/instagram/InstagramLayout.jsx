@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { InboxProvider, useInbox } from "@/pages/inbox/InboxProvider";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
@@ -103,6 +103,17 @@ function InstagramShell() {
 }
 
 export default function InstagramLayout() {
+  // Grand Hotel is only the Instagram wordmark's script face. It used to ride
+  // the global font stylesheet on every page; now this lazy page loads it
+  // itself, so no other screen pays for it (site-speed round).
+  useEffect(() => {
+    if (document.querySelector('link[data-fihrist-grand-hotel]')) return;
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = "https://fonts.googleapis.com/css2?family=Grand+Hotel&display=swap";
+    link.dataset.fihristGrandHotel = "1";
+    document.head.appendChild(link);
+  }, []);
   return (
     <InboxProvider>
       <InstagramShell />
