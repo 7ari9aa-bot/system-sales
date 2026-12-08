@@ -525,3 +525,104 @@
 @media (max-width: 639px) {
   [data-testid="rd-notif-card-test"] .rs-card-inner > .flex { flex-direction: column; align-items: stretch; }
 }
+
+/* ===== Live-review round 4 (Luna production review after PR #191) =====
+   Round 3's own 1536px agent screenshot already showed the breakage its
+   overlap metric scored 0: «النبرة» clipped, recording/analytics/cost
+   labels wrapping word-per-line over their buttons. Root cause was grid
+   nesting, not data: .rs-agent-fields flowed children into two columns,
+   sections that already lay out two columns (cost caps, analytics,
+   customer) nested a second grid inside one half-card, and the round-3
+   "hand-built rows" rule (.grid[class*="sm:grid-cols-[minmax"] ->
+   1fr + auto, specificity 0-3-0) beat the agent-field rule (0-2-0), so
+   the segmented control took its max-content width and the label column
+   collapsed to the remainder. The overlap metric compared element rects
+   and never measured label-column width or words-per-line, so squeezed
+   text that stayed inside its own box passed.
+
+   Fix, systemic: agent fields are ONE column of label+control rows
+   (control adjacent to its label); a section's own two-column grid is
+   the only second level, and inside it a Field stacks label-above-
+   control. No label column can be squeezed by a control again. */
+.rs-agent-fields {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 14px; align-items: start;
+}
+.rs-agent-fields > * { min-width: 0; margin-top: 0 !important; }
+@media (min-width: 640px) {
+  .rs-agent-fields .rs-agent-field {
+    grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+    gap: 6px 24px; justify-content: stretch;
+  }
+  /* Inside a section's own two-column grid the Field stacks instead. */
+  .rs-agent-fields fieldset .rs-agent-field,
+  .rs-agent-fields .grid .rs-agent-field {
+    grid-template-columns: minmax(0, 1fr); gap: 6px;
+  }
+  /* The round-3 hand-built-row rule must never resize agent fields or
+     toggle rows; other hand-built rows keep a bounded control column so
+     a wide control cannot collapse the label either. */
+  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field) {
+    grid-template-columns: minmax(160px, 1fr) minmax(0, 420px);
+  }
+  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field) > :last-child {
+    justify-self: end; min-width: 0; max-width: 100%;
+  }
+}
+/* Segmented choices wrap inside their column, never push it wider. */
+.rs-agent-fields [role="radiogroup"] { max-width: 100%; }
+.rs-agent-fields input, .rs-agent-fields select, .rs-agent-fields textarea {
+  max-width: 100%;
+}
+
+/* Rail: 170px wrapped section titles/descriptions over many lines at
+   real (scaled) widths. 200px keeps titles to one/two lines; the card
+   still clears the 840px two-column container threshold at 1536. */
+.rs-section-rail { grid-template-columns: 200px minmax(0, 1fr); }
+.rs-section-rail-title { font-size: 14.5px; }
+.rs-section-rail-desc { font-size: 12.5px; line-height: 1.6; }
+@media (max-width: 860px) {
+  .rs-section-rail { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Folded sections are rows of ONE card aligned with the card column —
+   not separate full-width cards (they spanned rail+card, wider than
+   every card above them, with the whole left half empty). Consecutive
+   folded sections share borders/radius like rows of one list; the
+   header reads title -> description -> hint -> chevron at the row end,
+   the same grammar as a drill row. */
+@media (min-width: 861px) {
+  .rs-folded-section { margin-inline-start: 220px; }
+}
+.rs-fold-header { gap: 10px; text-align: start; }
+.rs-fold-title { order: 1; }
+.rs-fold-desc {
+  order: 2; flex: 1 1 auto; white-space: normal; overflow: visible;
+  text-overflow: clip; line-height: 1.55;
+}
+.rs-fold-closed-hint { order: 3; margin-inline-start: auto; }
+.rs-fold-header .rs-fold-chevron { order: 4; flex: none; }
+.rs-fold-desc + .rs-fold-closed-hint { margin-inline-start: 0; }
+.rs-folded-section + .rs-folded-section { margin-top: 0; }
+.rs-section-stack > .rs-folded-section + .rs-folded-section,
+.v2-main > .rs-folded-section + .rs-folded-section { margin-top: -20px; }
+.rs-folded-section:has(+ .rs-folded-section) .rs-section-card {
+  border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+}
+.rs-folded-section + .rs-folded-section .rs-section-card {
+  border-top-left-radius: 0; border-top-right-radius: 0;
+}
+.rs-folded-section + .rs-folded-section .rs-fold-header {
+  border-top: 1px solid var(--st-border, #e3e3e6);
+}
+
+/* Agent controls fill their column and sit adjacent to the label —
+   bounded inputs stranded at the far edge read as disconnected. */
+.rs-agent-field > div:last-child { justify-self: stretch; min-width: 0; }
+.rs-agent-field input:not([type="checkbox"]):not([type="radio"]):not([type="number"]),
+.rs-agent-field select, .rs-agent-field textarea { width: 100%; }
+
+/* Sidebar labels must not truncate at the compact width. */
+.rs-nav-item { gap: 8px; padding-inline: 8px; font-size: 13.5px; }
+.rs-nav-item svg { width: 18px; height: 18px; }
+.rs-adv-item { gap: 8px; padding-inline: 8px; }

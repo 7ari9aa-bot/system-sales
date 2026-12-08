@@ -718,7 +718,7 @@ export function AccountSettings() {
             // gets browser-autofilled with the current credentials and
             // reads as alarming. One clear story, opened on intent.
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">بنبعت كود تأكيد للبريد الجديد، والتغيير ما بيتمش غير بعد تأكيده.</p>
+              <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">{t("rd.account.emailChange.body")}</p>
             <SettingsButton type="button" variant="secondary" size="sm" data-testid="rd-email-change-open" onClick={() => setEmailFormOpen(true)}>
               <Mail className="h-4 w-4" />
               {t("rd.account.emailChange.open")}

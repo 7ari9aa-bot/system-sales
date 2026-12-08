@@ -26,7 +26,7 @@ export default function AdvancedSection() {
         >
           <span className="rs-fold-title">{t("agentSettings.sections.advanced")}</span>
           <ChevronDown aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`} />
-          {!open ? <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span> : null}
+          {!open ? <span className="rs-fold-closed-hint">{t("settings.folded.hint")}</span> : null}
           <span className="rs-fold-desc">{t("agentSettings.advanced.desc")}</span>
         </button>
         {open ? (

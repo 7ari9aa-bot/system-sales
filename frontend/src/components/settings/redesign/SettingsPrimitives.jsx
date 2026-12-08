@@ -14,6 +14,7 @@
 import React from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useOptionalT } from "@/lib/i18n";
 
 export function SectionRail({ title, desc, id, children, bare = false, className, testId }) {
   return (
@@ -32,6 +33,7 @@ export function SectionRail({ title, desc, id, children, bare = false, className
 }
 
 export function FoldedSection({ title, desc, id, defaultOpen = false, children, bare = false, testId }) {
+  const t = useOptionalT();
   const [open, setOpen] = React.useState(defaultOpen);
   // Round 3 (Luna live review): ONE card, title ONCE, chevron + hint
   // adjacent to the title. The rail+closed-row form duplicated the title
@@ -51,7 +53,7 @@ export function FoldedSection({ title, desc, id, defaultOpen = false, children, 
             aria-hidden="true"
             className={cn("rs-fold-chevron", open && "rs-fold-chevron-open")}
           />
-          {!open ? <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span> : null}
+          {!open ? <span className="rs-fold-closed-hint">{t("settings.folded.hint", "مطوي — اضغط للإظهار")}</span> : null}
           {desc ? <span className="rs-fold-desc">{desc}</span> : null}
         </button>
         {open ? (

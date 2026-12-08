@@ -209,7 +209,7 @@ export function floatingWidgetPlacement({ pos, viewportWidth, viewportHeight, wi
 const IDLE_Z = "z-40";
 const LIVE_Z = "z-[70]";
 const DRAG_TAP_SLOP = 6;
-const MARGIN = 8;
+const MARGIN = 16;
 /** Page-title gutter (Luna live finding 5, speed round 2): the idle circle
  *  covered page titles at the top-right. The default spot is bottom-24, so
  *  it only gets up there from a dragged/saved position — and the clamp
@@ -219,6 +219,8 @@ const MARGIN = 8;
  *  or dragged position can sit over a title. A viewport too short for the
  *  gutter keeps the circle on-screen instead (see clampCirclePosition). */
 export const TITLE_GUTTER_TOP = 64 + MARGIN;
+/** Height of the bottom band the circle may occupy (see clamp). */
+export const BOTTOM_BAND = 280;
 
 /** Keep a dragged circle inside the viewport, so it can never hide off-screen.
  *  The right edge also reserves the dismiss × badge's overhang past the
@@ -231,7 +233,17 @@ export function clampCirclePosition(pos, viewportWidth, viewportHeight) {
     (viewportWidth ?? 0) - CIRCLE_SIZE - MARGIN - BADGE_OVERHANG,
   );
   const maxY = Math.max(MARGIN, (viewportHeight ?? 0) - CIRCLE_SIZE - MARGIN);
-  const minY = Math.min(TITLE_GUTTER_TOP, maxY);
+  // Live-review round 4: the title gutter only protected titles at
+  // scroll 0. A saved/dragged position near the top-right then covered
+  // every section title, search box and primary button that scrolled
+  // under it (RTL text starts at the physical right, where the circle
+  // sits), and at 125% scaling the badge read as clipped at the edge.
+  // The circle now lives in the bottom band of the viewport — the
+  // standard floating-widget zone — wherever it is dragged or restored
+  // from; horizontal placement stays the owner's. Short viewports keep
+  // the old title gutter so the circle never leaves the screen.
+  const bottomBandTop = (viewportHeight ?? 0) - BOTTOM_BAND;
+  const minY = Math.min(Math.max(TITLE_GUTTER_TOP, bottomBandTop), maxY);
   return {
     x: Math.max(MARGIN, Math.min(pos?.x ?? MARGIN, maxX)),
     y: Math.max(minY, Math.min(pos?.y ?? minY, maxY)),
@@ -285,8 +297,14 @@ export default function FloatingVoiceCall() {
     return () => window.removeEventListener("resize", bump);
   }, []);
 
+  // Live-review round 4: the panel used to auto-open on every call
+  // start, covering the page's search/filters with an opaque card —
+  // the owner who started a floating call to keep working lost the
+  // top of the page. The live circle alone shows the call; tapping it
+  // opens the panel, and the panel's labelled full-screen button
+  // opens the VoiceScreen deck.
   React.useEffect(() => {
-    setPanelOpen(Boolean(voice.calling));
+    if (!voice.calling) setPanelOpen(false);
   }, [voice.calling]);
 
   // Standalone fallback only: the app always passes the provider's shared
@@ -615,9 +633,10 @@ export default function FloatingVoiceCall() {
               onClick={() => voice.setExpanded(true)}
               aria-label={t("voice.floating.expand")}
               title={t("voice.floating.expand")}
-              className="grid h-8 w-8 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+              className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
             >
               <Maximize2 className="h-4 w-4" />
+              {t("voice.floating.expandFull", "ملء الشاشة")}
             </button>
             <button
               type="button"

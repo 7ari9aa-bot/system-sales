@@ -14,6 +14,7 @@
  */
 import React from "react";
 import { api } from "@/lib/api";
+import { useOptionalT } from "@/lib/i18n";
 import { DenseRow, RowSelect, RowText, RowToggle } from "./RedesignRows";
 import "./shopV2.css";
 
@@ -22,6 +23,7 @@ export function V2Layout({ children }) {
 }
 
 export function FoldedSection({ id, title, sub, children, defaultOpen = false, lazy = false }) {
+  const t = useOptionalT();
   const [open, setOpen] = React.useState(defaultOpen);
   const [everOpened, setEverOpened] = React.useState(defaultOpen);
   const ref = React.useRef(null);
@@ -50,7 +52,7 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
         >
           <span className="rs-fold-title">{title}</span>
           <span aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`}>▾</span>
-          {!open ? <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span> : null}
+          {!open ? <span className="rs-fold-closed-hint">{t("settings.folded.hint", "مطوي — اضغط للإظهار")}</span> : null}
           {sub ? <span className="rs-fold-desc">{sub}</span> : null}
         </button>
         {/* Always mounted (hidden when folded) so search landing can find + open the target control. */}

@@ -171,7 +171,7 @@ export function SettingsRedesignLayoutBody() {
         onLogout={() => void handleLogout()}
       />
 
-      <div className="lg:pl-[240px] min-w-0" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
+      <div className="lg:pl-[228px] min-w-0" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
         <header className="rs-settings-header px-4 sm:px-6 pt-3 pb-1">
           <div className="rs-settings-content flex items-center gap-3">
             <button

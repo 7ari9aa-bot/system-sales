@@ -131,6 +131,40 @@ function dictPreload() {
   };
 }
 
+
+/**
+ * Live-review round 4 — the boot shell never painted on a hard refresh.
+ * Production HTML carried the shell and CSP allowed its inline script
+ * (verified by curl), but Vite injects the entry stylesheet
+ * (~330KB raw) as a render-blocking <link rel="stylesheet"> in <head>:
+ * the browser paints NOTHING — a white screen — until that CSS arrives,
+ * inline shell or not. The speed round's blocked-JS screenshot missed
+ * it because the CSS was already cached/local.
+ *
+ * The entry CSS now loads with media="print" (downloads in parallel,
+ * blocks nothing) and main.jsx flips it to media="all" and only removes
+ * the boot shell once the sheet is applied, so first paint is the shell
+ * and there is no unstyled flash either. A <noscript> twin keeps the
+ * no-JS prerender styled. Inline onload handlers are refused by CSP,
+ * hence the media flip from the bundle instead.
+ */
+function asyncEntryCss() {
+  return {
+    name: 'async-entry-css',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        return html.replace(
+          /<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/g,
+          '<link rel="stylesheet" crossorigin href="$1" media="print" data-async-css>' +
+            '<noscript><link rel="stylesheet" crossorigin href="$1"></noscript>',
+        );
+      },
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   // Vite does NOT populate process.env from .env files while evaluating this
   // config — without loadEnv a developer's VITE_API_PROXY_TARGET in .env is
@@ -157,7 +191,7 @@ export default defineConfig(({ mode }) => {
   // الفرونت إند الجديد (بدون Base44) — alias @ على src، وفي التطوير
   // طلبات /api و /auth بتتوجه للـbackend المحلي على :8000 عشان مفيش CORS.
   return {
-    plugins: [react(), productionLikeRouting(), dictPreload()],
+    plugins: [react(), productionLikeRouting(), dictPreload(), asyncEntryCss()],
     define: {
       'import.meta.env.VITE_CASHIER_PREVIEW': JSON.stringify(cashierPreview || autoPreview ? '1' : ''),
     },

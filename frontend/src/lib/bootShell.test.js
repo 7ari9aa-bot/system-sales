@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
 const vercel = readFileSync(new URL("../../vercel.mjs", import.meta.url), "utf8");
 const main = readFileSync(new URL("../main.jsx", import.meta.url), "utf8");
+const vite = readFileSync(new URL("../../vite.config.js", import.meta.url), "utf8");
 
 describe("boot shell", () => {
   it("ships the shell markup outside #root (prerender replaces root content)", () => {
@@ -40,6 +41,18 @@ describe("boot shell", () => {
     const withoutNoscript = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, "");
     expect(withoutNoscript).not.toMatch(/<link href="https:\/\/fonts\.googleapis\.com[^>]*rel="stylesheet" \/>/);
     expect(html).toContain('<script async src="/dict-preload.js"></script>');
+  });
+
+  it("entry CSS does not block first paint (round 4 white screen)", () => {
+    // Vite's injected stylesheet is render-blocking: with it in <head>
+    // the browser paints nothing until ~330KB of CSS arrives, boot
+    // shell or not. The build must demote it to media="print" and
+    // main.jsx must flip it on and gate shell removal on it applying.
+    expect(vite).toContain("asyncEntryCss");
+    expect(vite).toContain('media="print" data-async-css');
+    expect(main).toContain("data-async-css");
+    expect(main).toContain("asyncCss.media = 'all'");
+    expect(main).toContain("asyncCss.sheet");
   });
 
   it("main.jsx removes the shell and primes the session check early", () => {
