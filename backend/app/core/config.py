@@ -163,6 +163,27 @@ class Settings(BaseSettings):
     tenant_concurrency: int = 0
     worker_max_attempts: int = 5
     worker_backoff_base_seconds: float = 2.0
+    # Review Team 3 (workers): every handler tier gets a hard timeout so one
+    # hung job cannot stall a pool/scheduler forever. Defaults are generous
+    # (AI message handling and SI deep analysis are legitimately slow); the
+    # point is a bound, not a tight SLA. The stale-processing lease must stay
+    # comfortably above the job handler timeout or a live job gets reclaimed
+    # under its worker.
+    stream_handler_timeout_seconds: float = 600.0
+    scheduler_job_timeout_seconds: float = 600.0
+    global_sweeper_timeout_seconds: float = 300.0
+    job_handler_timeout_seconds: float = 1800.0
+    job_stale_processing_seconds: float = 3600.0
+    # Desired-state reconciliation cadence for recurring scheduled jobs: a
+    # tenant created after boot gets its sweeps within this window, and a
+    # recurring row that terminally failed before the re-arm fix is revived.
+    recurring_ensure_interval_seconds: float = 300.0
+    # Consumer-inbox markers (processed_events) older than this are purged by
+    # a global sweeper; redelivery windows are minutes, not weeks.
+    processed_events_retention_days: int = 30
+    # Build identity for /healthz (set BUILD_SHA at deploy time). Empty means
+    # "unknown" — reported as such, never invented.
+    build_sha: str = ""
 
     # AI providers (OpenAI-compatible endpoints; per-tenant overrides via
     # model_configs table take precedence over these defaults)

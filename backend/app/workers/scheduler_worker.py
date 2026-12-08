@@ -285,7 +285,40 @@ async def _sync_whatsapp_template_status() -> int:
     return await sweep_template_status()
 
 
+async def _purge_processed_events() -> int:
+    """F12: consumer-inbox markers must not grow forever.
+
+    Redelivery windows are minutes (PEL reclaim) to hours (outbox replay);
+    markers older than the retention window can never dedupe anything again.
+    Batched delete so a huge backlog never becomes one giant transaction.
+    """
+    from app.core.config import get_settings
+
+    days = max(1, get_settings().processed_events_retention_days)
+    total = 0
+    for _ in range(20):
+        async with SessionLocal() as session:
+            async with session.begin():
+                result = await session.execute(
+                    text(
+                        "DELETE FROM processed_events WHERE id IN ("
+                        "SELECT id FROM processed_events "
+                        "WHERE processed_at < now() - make_interval(days => :days) "
+                        "LIMIT 5000)"
+                    ),
+                    {"days": days},
+                )
+                deleted = result.rowcount or 0
+        total += deleted
+        if deleted < 5000:
+            break
+    if total:
+        logger.info("scheduler.processed_events_purged rows=%d retention_days=%d", total, days)
+    return total
+
+
 GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
+    "processed_events_purge": (timedelta(hours=24), _purge_processed_events),
     "password_reset_email": (timedelta(seconds=5), _deliver_password_reset_email),
     "email_verification_email": (timedelta(seconds=5), _deliver_email_verification_email),
     "email_change_email": (timedelta(seconds=5), _deliver_email_change_email),
@@ -320,6 +353,23 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     # lease is an hour and is extended by every connect and every stretch of audio.
     "voice.expired_leases": (timedelta(minutes=5), _close_expired_voice_sessions),
 }
+
+
+def recurring_rearm_delay(job_type: str) -> timedelta:
+    """How long a recurring sweep waits after exhausting its attempts (F2).
+
+    A recurring job is desired state, not a one-shot: it must come back, but
+    not hot-loop against a down provider. Wait at least 15 minutes, at most
+    6 hours, roughly its own interval in between.
+    """
+    interval = RECURRING_JOBS.get(job_type, (timedelta(hours=1), {}))[0]
+    return min(max(interval, timedelta(minutes=15)), timedelta(hours=6))
+
+
+def _is_recurring(job: ScheduledJob) -> bool:
+    # Type membership is the established convention: a RECURRING_JOBS type's
+    # row IS the schedule, whether or not it carries the recurring key.
+    return job.job_type in RECURRING_JOBS
 
 
 def register_job_handler(job_type: str, fn: Callable) -> None:
@@ -879,6 +929,27 @@ async def ensure_recurring_jobs() -> None:
                         .on_conflict_do_nothing(index_elements=["idempotency_key"])
                     )
                     await session.execute(stmt)
+                # F2 belt: rows that terminally failed before the re-arm fix
+                # (or while their handler was missing) come back. After this
+                # deploy _drain_tenant never terminally fails a recurring
+                # row, so this cannot loop.
+                from sqlalchemy import update as sa_update
+
+                revived = await session.execute(
+                    sa_update(ScheduledJob)
+                    .where(
+                        ScheduledJob.tenant_id == tenant_id,
+                        ScheduledJob.status == "failed",
+                        ScheduledJob.idempotency_key.like("recurring:%"),
+                    )
+                    .values(status="queued", attempts=0, next_attempt_at=None, run_at=now)
+                )
+                if revived.rowcount:
+                    logger.warning(
+                        "scheduler.recurring_jobs_revived tenant=%s rows=%d",
+                        tenant_id,
+                        revived.rowcount,
+                    )
     if tenant_ids:
         logger.info("scheduler.recurring_jobs_ensured tenants=%d", len(tenant_ids))
 
@@ -896,10 +967,19 @@ class SchedulerWorker(StreamWorker):
     #: healthy poll loop over an empty table — which is how the RLS bug survived.
     bootstrap_done: bool = False
 
+    #: F1 cadence for desired-state reconciliation (None = settings).
+    ensure_interval_seconds: float | None = None
+    job_timeout_seconds: float | None = None
+    sweeper_timeout_seconds: float | None = None
+
     def __init__(self, bus) -> None:
         super().__init__(bus)
         self._global_sweeper_last_run: dict[str, float] = {}
         self._sweeper_heartbeat_at: float = 0.0
+        self._last_ensure_at: float | None = None
+        # Instance state, not the shared class attribute (F13): one
+        # scheduler's bootstrap must not mark another's as done.
+        self.bootstrap_done = False
 
     async def handle(self, event: Event) -> None:
         # The scheduler does not consume stream events; run() drives polling.
@@ -934,18 +1014,34 @@ class SchedulerWorker(StreamWorker):
                 await sweeper_task
 
     async def _poll_loop(self) -> None:
+        import time
+
+        from app.core.config import get_settings
+        from app.workers.heartbeat import write_heartbeat
+
         while self._running:
-            # Bootstrap is RETRIED, not attempted once. It used to run once inside
-            # a try/except that only logged: a transient database blip at boot
-            # therefore meant no recurring job was EVER seeded and nothing ever
-            # retried — a permanent, invisible failure. The table being empty in
-            # production is exactly how that looked from the outside.
-            if not self.bootstrap_done:
+            write_heartbeat(self.name)
+            interval = self.ensure_interval_seconds
+            if interval is None:
+                interval = get_settings().recurring_ensure_interval_seconds
+            ensure_due = (
+                not self.bootstrap_done
+                or self._last_ensure_at is None
+                or time.monotonic() - self._last_ensure_at >= interval
+            )
+            if ensure_due:
+                # F1: periodic desired-state reconciliation. Boot-only
+                # seeding meant a tenant created after boot got NO recurring
+                # jobs until the next restart. ensure is ON CONFLICT DO
+                # NOTHING + revive-failed, so re-running it is cheap and
+                # idempotent across replicas (GitHub/Shopify declarative
+                # schedule pattern).
                 try:
                     await ensure_recurring_jobs()
                     self.bootstrap_done = True
+                    self._last_ensure_at = time.monotonic()
                 except Exception:  # noqa: BLE001 — never block the poll loop
-                    logger.exception("scheduler.bootstrap_failed — retrying next poll")
+                    logger.exception("scheduler.ensure_recurring_failed — retrying next poll")
             try:
                 processed = await self._poll_once()
             except Exception:  # noqa: BLE001 — scheduler must survive anything
@@ -957,6 +1053,9 @@ class SchedulerWorker(StreamWorker):
     async def _global_sweeper_loop(self) -> None:
         """Run due global sweepers every couple of seconds, independently."""
         while self._running:
+            from app.workers.heartbeat import write_heartbeat
+
+            write_heartbeat("global-sweepers")
             try:
                 await self._run_global_sweepers()
             except Exception:  # noqa: BLE001 — this task must outlive any one sweeper
@@ -978,9 +1077,21 @@ class SchedulerWorker(StreamWorker):
             self._global_sweeper_last_run[name] = now_monotonic
             ran.append(name)
             try:
-                processed += int(await handler() or 0)
+                timeout = self.sweeper_timeout_seconds
+                if timeout is None:
+                    from app.core.config import get_settings
+
+                    timeout = get_settings().global_sweeper_timeout_seconds
+                # F4: a hung sweeper must not block every later sweeper.
+                processed += int(await asyncio.wait_for(handler(), timeout=timeout) or 0)
             except Exception:  # noqa: BLE001 — one global task cannot kill scheduling
                 logger.exception("scheduler.global_sweeper_failed name=%s", name)
+                # F13: a transient failure retries within a minute, not
+                # after the full (possibly hourly) interval.
+                retry_in = min(60.0, interval.total_seconds())
+                self._global_sweeper_last_run[name] = (
+                    now_monotonic - interval.total_seconds() + retry_in
+                )
         # A once-a-minute heartbeat: without it, "the sweeper never ran" and
         # "the sweeper ran and found nothing" are the same silence, which is how
         # queued auth mail sat undelivered with a healthy-looking log.
@@ -1010,11 +1121,18 @@ class SchedulerWorker(StreamWorker):
             )
 
         processed = 0
-        for tenant_id in tenant_ids:
-            async with SessionLocal() as session:
-                async with session.begin():
-                    await bind_tenant(session, tenant_id)
-                    processed += await self._drain_tenant(session, tenant_id)
+        for tenant_id in sorted(tenant_ids, key=str):
+            # F4: per-tenant isolation — one tenant's claim/commit failure
+            # must not skip every later tenant this poll (poison-tenant
+            # starvation). The failed tenant's transaction rolls back and
+            # its jobs stay due for the next poll.
+            try:
+                async with SessionLocal() as session:
+                    async with session.begin():
+                        await bind_tenant(session, tenant_id)
+                        processed += await self._drain_tenant(session, tenant_id)
+            except Exception:  # noqa: BLE001 — isolate, log, move on
+                logger.exception("scheduler.tenant_drain_failed tenant=%s", tenant_id)
         return processed
 
     async def _drain_tenant(self, session, tenant_id) -> int:
@@ -1032,6 +1150,7 @@ class SchedulerWorker(StreamWorker):
                         (ScheduledJob.next_attempt_at.is_(None))
                         | (ScheduledJob.next_attempt_at <= now),
                     )
+                    .order_by(ScheduledJob.run_at, ScheduledJob.created_at)
                     .with_for_update(skip_locked=True)
                     .limit(10)
                 )
@@ -1053,8 +1172,13 @@ class SchedulerWorker(StreamWorker):
             job.attempts += 1
             job.status = "processing"
             if handler is None:
-                job.status = "failed"
                 job.last_error = f"no handler for {job.job_type}"
+                if _is_recurring(job):
+                    # F2: seeded before its handler shipped — re-arm so the
+                    # deploy that adds the handler revives it automatically.
+                    self._rearm_recurring_after_failure(job, now)
+                else:
+                    job.status = "failed"
                 processed += 1
                 continue
             try:
@@ -1071,7 +1195,17 @@ class SchedulerWorker(StreamWorker):
                     # Already bound by _poll_once; re-binding is harmless and
                     # keeps _drain_tenant safe to call from anywhere.
                     await bind_tenant(session, job.tenant_id)
-                    result = await handler(session, job.tenant_id, job.payload or {})
+                    timeout = self.job_timeout_seconds
+                    if timeout is None:
+                        from app.core.config import get_settings
+
+                        timeout = get_settings().scheduler_job_timeout_seconds
+                    # F4: a hung handler holds this tenant's locks and blocks
+                    # every later tenant; bound it and record the failure.
+                    result = await asyncio.wait_for(
+                        handler(session, job.tenant_id, job.payload or {}),
+                        timeout=timeout,
+                    )
                     job.result = result or {}
                     # Recurring sweeps re-arm this row; one-shot jobs finish.
                     if not await self._reschedule_recurring(session, job, now):
@@ -1079,15 +1213,41 @@ class SchedulerWorker(StreamWorker):
             except Exception as exc:  # noqa: BLE001
                 # Backoff with jitter — the previous code left
                 # next_attempt_at NULL, burning all 5 attempts in ~25s.
-                job.last_error = str(exc)[:500]
-                if job.attempts >= job.max_attempts:
+                job.last_error = f"{type(exc).__name__}: {exc}"[:500]
+                if job.attempts >= job.max_attempts and _is_recurring(job):
+                    # F2: recurring sweeps are desired state — re-arm with a
+                    # long capped backoff instead of dying permanently and
+                    # silently after one bad week.
+                    self._rearm_recurring_after_failure(job, now)
+                elif job.attempts >= job.max_attempts:
                     job.status = "failed"
+                    logger.warning(
+                        "scheduler.job_failed_terminal tenant=%s job_type=%s attempts=%d",
+                        tenant_id,
+                        job.job_type,
+                        job.attempts,
+                    )
                 else:
                     job.status = "retrying"
                     base = min(2.0 * (2 ** (job.attempts - 1)), 300.0)
-                    job.next_attempt_at = now + timedelta(seconds=random.uniform(0, base))
+                    job.next_attempt_at = now + timedelta(seconds=random.uniform(base / 2, base))
             processed += 1
         return processed
+
+    @staticmethod
+    def _rearm_recurring_after_failure(job: ScheduledJob, now: datetime) -> None:
+        delay = recurring_rearm_delay(job.job_type)
+        job.status = "queued"
+        job.attempts = 0
+        job.next_attempt_at = None
+        job.run_at = now + delay
+        logger.warning(
+            "scheduler.recurring_rearmed_after_failure job_type=%s tenant=%s delay=%s error=%s",
+            job.job_type,
+            job.tenant_id,
+            delay,
+            job.last_error,
+        )
 
     async def _reschedule_recurring(self, session, job: ScheduledJob, now: datetime) -> bool:
         """Recurring sweeps re-arm the SAME row for their next occurrence.
@@ -1102,7 +1262,7 @@ class SchedulerWorker(StreamWorker):
         the entire claim batch. Every poll re-claimed the same job and failed
         the same way: reconcile/expire sweeps never ran at all.
         """
-        if job.job_type not in RECURRING_JOBS or not job.tenant_id:
+        if not _is_recurring(job) or not job.tenant_id:
             return False
         interval, payload = RECURRING_JOBS[job.job_type]
         job.status = "queued"

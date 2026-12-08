@@ -65,6 +65,7 @@ import asyncio
 import logging
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -135,6 +136,58 @@ def failure_status(attempts: int, max_attempts: int) -> str:
     Pure and session-free so the retry rule is testable without a database.
     """
     return "failed" if attempts >= max_attempts else "retrying"
+
+
+def stale_reclaim_status(attempts: int, max_attempts: int) -> str:
+    """Status for a job whose processing lease expired (F3).
+
+    The claim already incremented attempts, so the budget still bounds a job
+    that kills every worker that touches it: retrying while budget remains,
+    failed once spent. Pure so the rule is testable without a database.
+    """
+    return "failed" if attempts >= max_attempts else "retrying"
+
+
+async def reclaim_stale_processing(
+    session: AsyncSession, tenant_id: uuid.UUID, *, stale_before: datetime
+) -> int:
+    """Requeue jobs stuck in ``processing`` past their lease (F3).
+
+    Claim commits ``processing`` before execution, so a crash/deploy between
+    claim and outcome stranded the job forever — no sweep ever looked at
+    ``processing`` again. ``updated_at`` is stamped at claim and at finalize,
+    so it is the lease clock (SQS visibility-timeout pattern). The lease
+    (settings.job_stale_processing_seconds) sits well above the handler
+    timeout so a live job is not reclaimed under its worker; handlers must
+    still be idempotent, as with every at-least-once queue.
+    """
+    from sqlalchemy import case
+
+    result = await session.execute(
+        update(Job)
+        .where(
+            Job.tenant_id == tenant_id,
+            Job.status == "processing",
+            Job.updated_at < stale_before,
+        )
+        .values(
+            status=case(
+                (Job.attempts >= Job.max_attempts, "failed"),
+                else_="retrying",
+            ),
+            last_error="stale processing lease expired; reclaimed",
+            updated_at=func.now(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    reclaimed = result.rowcount or 0
+    if reclaimed:
+        logger.warning(
+            "job_runner.stale_processing_reclaimed tenant=%s rows=%d",
+            tenant_id,
+            reclaimed,
+        )
+    return reclaimed
 
 
 def error_text(exc: BaseException) -> str:
@@ -385,6 +438,8 @@ class JobRunner(StreamWorker):
     name = "job-runner"
     poll_interval = 5.0
     batch_size = 10
+    handler_timeout_seconds: float | None = None
+    stale_processing_seconds: float | None = None
 
     async def handle(self, event: Event) -> None:
         # The runner does not consume stream events; run() drives polling.
@@ -394,6 +449,9 @@ class JobRunner(StreamWorker):
         logger.info("job_runner.started consumer=%s", self.name)
         self._running = True
         while self._running:
+            from app.workers.heartbeat import write_heartbeat
+
+            write_heartbeat(self.name)
             try:
                 processed = await self.poll_once()
             except Exception:  # noqa: BLE001 — the runner must survive anything
@@ -413,11 +471,16 @@ class JobRunner(StreamWorker):
         for tenant_id in await self._active_tenant_ids():
             if not self._running:
                 break
-            for job_id in await self._claim_phase(tenant_id):
-                if not self._running:
-                    break
-                if await self._execute_phase(tenant_id, job_id):
-                    processed += 1
+            # F4: per-tenant isolation — a poison tenant's claim/execute
+            # failure must not starve every later tenant this poll.
+            try:
+                for job_id in await self._claim_phase(tenant_id):
+                    if not self._running:
+                        break
+                    if await self._execute_phase(tenant_id, job_id):
+                        processed += 1
+            except Exception:  # noqa: BLE001 — isolate, log, move on
+                logger.exception("job_runner.tenant_failed tenant=%s", tenant_id)
         return processed
 
     async def _active_tenant_ids(self) -> list[uuid.UUID]:
@@ -460,6 +523,16 @@ class JobRunner(StreamWorker):
             # Not a failure: the jobs stay queued and resume on reactivation.
             logger.info("job_runner.tenant_deferred tenant=%s reason=%s", tenant_id, exc)
             return []
+        stale_seconds = self.stale_processing_seconds
+        if stale_seconds is None:
+            from app.core.config import get_settings
+
+            stale_seconds = get_settings().job_stale_processing_seconds
+        await reclaim_stale_processing(
+            session,
+            tenant_id,
+            stale_before=datetime.now(UTC) - timedelta(seconds=stale_seconds),
+        )
         return await claim_jobs(session, tenant_id, self.batch_size)
 
     async def execute_claimed(
@@ -503,9 +576,16 @@ class JobRunner(StreamWorker):
             )
             return
 
+        timeout = self.handler_timeout_seconds
+        if timeout is None:
+            from app.core.config import get_settings
+
+            timeout = get_settings().job_handler_timeout_seconds
         try:
             async with session.begin_nested():
-                result = await handler(session, job)
+                # F4: bound the handler; a timeout is recorded like any
+                # other failure and the attempts budget still applies.
+                result = await asyncio.wait_for(handler(session, job), timeout=timeout)
         except Exception as exc:  # noqa: BLE001 — recorded, never swallowed
             logger.exception(
                 "job_runner.handler_failed job=%s kind=%s attempt=%s",
