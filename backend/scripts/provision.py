@@ -530,6 +530,24 @@ PRIVILEGE_REFREEZE: tuple[str, ...] = (
     "REVOKE INSERT, UPDATE, DELETE ON public.alembic_version FROM sales_app",
     "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
     "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES FROM sales_app",
+    # The apparel mirror (production's commerce schema): the blanket grant
+    # in setup_app_role covers apparel too, so the same freezes must land
+    # there — the public-qualified statements above cannot see apparel
+    # tables (inventory_movements/financial_entries/effect_ledger live in
+    # apparel on production, public on a fresh database). Guarded on the
+    # schema existing; the per-table revokes resolve whichever schema the
+    # table actually lives in via to_regclass.
+    "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'apparel') THEN "
+    "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA apparel "
+    "FROM sales_app; "
+    "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA apparel "
+    "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES FROM sales_app; "
+    "END IF; END $$;",
+    "DO $$ DECLARE t text; BEGIN FOREACH t IN ARRAY "
+    "ARRAY['inventory_movements','financial_entries','effect_ledger'] LOOP "
+    "IF to_regclass('apparel.' || t) IS NOT NULL THEN "
+    "EXECUTE format('REVOKE UPDATE, DELETE ON apparel.%I FROM sales_app', t); "
+    "END IF; END LOOP; END $$;",
 )
 
 #: Spec §55–57 — functions the application calls, granted here because the
@@ -838,21 +856,47 @@ async def setup_app_role(conn: asyncpg.Connection, password: str) -> None:
     # ALTER ROLE is a utility statement — no bind params; quote defensively.
     safe_password = password.replace("'", "''")
     await conn.execute(f"ALTER ROLE sales_app LOGIN PASSWORD '{safe_password}'")
-    # The runtime role's search_path MUST include the extensions schema: on
-    # Supabase, pgvector lives there, and the memory/knowledge cosine queries
-    # fail to resolve `extensions.vector <=> unknown` without it — aborting
-    # the whole worker transaction (the Oct-19 telegram silence).
-    await conn.execute('ALTER ROLE sales_app SET search_path = "$user", public, extensions')
+    # The runtime role's search_path is the application's two-schema path
+    # (apparel, platform, public — see migrations/search_path.py) PLUS the
+    # extensions schema at the end: on Supabase, pgvector lives there, and
+    # the cosine queries fail to resolve the `vector` type and the `<=>`
+    # operator without it — aborting the whole worker transaction (the
+    # Oct-19 telegram silence). This used to set `"$user", public,
+    # extensions`, which silently un-did the two-schema path on production
+    # (commerce tables live in `apparel` there): re-running provision
+    # against production would have pointed every bare table name at
+    # `public` and broken the app. `extensions` last so it can never shadow
+    # an application table; a schema that does not exist yet (fresh local
+    # database) is skipped by Postgres, so this is safe everywhere.
+    await conn.execute(
+        "ALTER ROLE sales_app SET search_path = apparel, platform, public, extensions"
+    )
     grants = [
         "GRANT USAGE ON SCHEMA public TO sales_app",
         (
             "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') "
             "THEN GRANT USAGE ON SCHEMA extensions TO sales_app; END IF; END $$;"
         ),
+        # Commerce tables live in `apparel` on production (fresh databases
+        # keep everything in `public` and have no apparel schema yet, hence
+        # the existence guard). Without these grants a re-provisioned
+        # production role could resolve the tables but not touch them.
+        # `platform` is deliberately NOT granted: it is the owner-console
+        # plane, and the app role has no USAGE on it in production either —
+        # Postgres skips path schemas the role cannot use.
         (
-            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sales_app') AND "
-            "EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'extensions') THEN "
-            'ALTER ROLE sales_app SET search_path = "$user", public, extensions; '
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'apparel') "
+            "THEN GRANT USAGE ON SCHEMA apparel TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA apparel TO sales_app; "
+            "GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA apparel TO sales_app; "
+            "END IF; END $$;"
+        ),
+        (
+            "DO $$ BEGIN IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'apparel') "
+            "THEN ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA apparel "
+            "GRANT ALL ON TABLES TO sales_app; "
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA apparel "
+            "GRANT ALL ON SEQUENCES TO sales_app; "
             "END IF; END $$;"
         ),
         "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO sales_app",

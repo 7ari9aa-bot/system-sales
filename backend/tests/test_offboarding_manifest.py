@@ -19,8 +19,10 @@ from app.modules.identity.service import AuthService, TenantLifecycleService
 from app.modules.identity.services import offboarding
 from app.modules.identity.services.offboarding import (
     DELETION_MANIFEST,
+    PRODUCTION_ONLY_MANIFEST_TABLES,
     delete_order,
     delete_tenant,
+    partition_children,
     tenant_scoped_tables,
     verify_no_orphans,
 )
@@ -53,7 +55,17 @@ async def _register(db: AsyncSession):
 async def test_manifest_covers_every_tenant_id_table(db: AsyncSession) -> None:
     """A new tenant_id table must fail this test until added to the manifest."""
     census = {f"{schema}.{table}" for schema, table in await tenant_scoped_tables(db)}
-    missing = sorted(census - MANIFEST_TABLES)
+    # A partition child of a manifest parent is covered by the parent's
+    # DELETE: the scheduler creates future ai_usage month partitions
+    # without a code change (see offboarding.partition_children).
+    manifest_names = {qualified.split(".", 1)[1] for qualified in MANIFEST_TABLES}
+    children = await partition_children(db)
+    covered = {
+        f"{schema}.{table}"
+        for schema, table in await tenant_scoped_tables(db)
+        if children.get(table) in manifest_names
+    }
+    missing = sorted(census - MANIFEST_TABLES - covered)
     assert missing == [], f"tables missing from DELETION_MANIFEST: {missing}"
     # The two non-census entries are the only ones without a tenant_id column.
     assert "public.outbox_events" in MANIFEST_TABLES
@@ -68,7 +80,15 @@ async def test_manifest_has_no_duplicates_or_unknown_tables(db: AsyncSession) ->
         "public.tenants",
     }
     unknown = sorted(set(qualified) - existing)
-    assert unknown == [], f"manifest entries with no such table: {unknown}"
+    # The only entries allowed to be absent on a fresh database are the
+    # documented production-only tables (legacy tables no migration
+    # creates + historical ai_usage partitions); on production they exist
+    # and the coverage check above requires them in the manifest.
+    allowed_absent = {f"public.{table}" for table in PRODUCTION_ONLY_MANIFEST_TABLES}
+    assert set(unknown) <= allowed_absent, (
+        f"manifest entries with no such table: {unknown} "
+        f"(only production-only tables may be absent: {sorted(allowed_absent)})"
+    )
     handlings = {handling for _, handling in DELETION_MANIFEST}
     assert handlings <= {
         "delete",
@@ -101,14 +121,17 @@ async def test_manifest_order_matches_the_live_fk_graph(db: AsyncSession) -> Non
     manifest_ordered = {
         qualified for qualified, handling in DELETION_MANIFEST if handling in ORDERED_HANDLINGS
     }
+    # Production-only entries are absent here by design (see above); the
+    # live set can only pin the entries this database actually has.
+    manifest_ordered -= {f"public.{table}" for table in PRODUCTION_ONLY_MANIFEST_TABLES}
     assert manifest_ordered == live_with_guarded
     live_delete = {
         f"{schema}.{table}"
         for schema, table in await delete_order(db)
         if table not in offboarding._GUARDED_TABLES and table not in offboarding._SKIPPED_TABLES
     }
-    assert {
-        qualified for qualified, handling in DELETION_MANIFEST if handling == "delete"
+    assert {qualified for qualified, handling in DELETION_MANIFEST if handling == "delete"} - {
+        f"public.{table}" for table in PRODUCTION_ONLY_MANIFEST_TABLES
     } == live_delete
 
 
@@ -258,3 +281,38 @@ async def test_delete_tenant_refuses_when_the_manifest_is_incomplete(
     )
     with pytest.raises(RuntimeError, match="webhook_events"):
         await delete_tenant(db, tenant.id)
+
+
+async def test_future_partition_does_not_break_manifest_coverage(db: AsyncSession) -> None:
+    """The scheduler creates ai_usage month partitions ahead of time.
+
+    A partition created after the manifest was reviewed must be covered by
+    its parent's DELETE, not refuse every offboarding until the manifest
+    is edited (the 2026-09/10/11 partitions did exactly that on
+    production). DDL runs as admin: sales_app deliberately has no CREATE.
+    """
+    import os
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    admin_url = os.environ.get("DATABASE_URL_ADMIN")
+    if not admin_url:
+        pytest.skip("DATABASE_URL_ADMIN not configured — partition DDL runs as admin")
+    engine = create_async_engine(admin_url)
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text("DROP TABLE IF EXISTS public.ai_usage_2099_01"))
+            await conn.execute(
+                text(
+                    "CREATE TABLE public.ai_usage_2099_01 PARTITION OF public.ai_usage "
+                    "FOR VALUES FROM ('2099-01-01') TO ('2099-02-01')"
+                )
+            )
+        try:
+            # Must not raise: ai_usage (the parent) is in the manifest.
+            await offboarding._assert_manifest_covers_tenant_tables(db)
+        finally:
+            async with engine.begin() as conn:
+                await conn.execute(text("DROP TABLE IF EXISTS public.ai_usage_2099_01"))
+    finally:
+        await engine.dispose()

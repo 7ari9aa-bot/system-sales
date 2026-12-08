@@ -161,6 +161,10 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.outbox_events", "indirect"),
     ("public.addresses", "delete"),
     ("public.agent_deployments", "delete"),
+    # Production-only legacy tables (see PRODUCTION_ONLY_MANIFEST_TABLES):
+    # agent_profile_versions -> agent_profiles -> agents, child-first.
+    ("public.agent_profile_versions", "delete"),
+    ("public.agent_profiles", "delete"),
     ("public.ai_budget_policies", "delete"),
     ("public.ai_budget_reservations", "delete"),
     ("public.ai_evaluations", "delete"),
@@ -168,6 +172,9 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.ai_provider_policies", "delete"),
     ("public.ai_sessions", "delete"),
     ("public.ai_usage", "delete"),
+    ("public.ai_usage_2026_09", "delete"),
+    ("public.ai_usage_2026_10", "delete"),
+    ("public.ai_usage_2026_11", "delete"),
     ("public.ai_usage_2026_12", "delete"),
     ("public.ai_usage_2027_01", "delete"),
     ("public.ai_usage_2027_02", "delete"),
@@ -205,6 +212,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.einvoice_documents", "delete"),
     ("public.einvoice_notifications", "delete"),
     ("public.entitlements", "delete"),
+    ("public.eval_cases", "delete"),
     ("public.event_log", "delete"),
     ("public.evidence_facts", "delete"),
     ("public.evidence_sets", "delete"),
@@ -247,6 +255,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.notification_digests", "delete"),
     ("public.notification_preferences", "delete"),
     ("public.notifications", "delete"),
+    ("public.onboarding_steps", "delete"),
     ("public.order_items", "delete"),
     ("public.order_status_history", "delete"),
     ("public.owner_memories", "delete"),
@@ -274,15 +283,19 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.retention_policies", "delete"),
     ("public.sagas", "delete"),
     ("public.saved_views", "delete"),
+    ("public.sales_targets", "delete"),
     ("public.scheduled_jobs", "delete"),
     ("public.secret_references", "delete"),
     ("public.secret_values", "delete"),
     ("public.security_events", "guarded"),
     ("public.security_notices", "delete"),
+    ("public.seasonal_events", "delete"),
     ("public.segments", "delete"),
     ("public.setting_change_requests", "delete"),
     ("public.setting_migration_log", "guarded"),
     ("public.shipments", "delete"),
+    # size_charts -> shop_size_sets: child before parent.
+    ("public.size_charts", "delete"),
     ("public.shop_colours", "delete"),
     ("public.shop_size_sets", "delete"),
     ("public.collections", "delete"),
@@ -386,10 +399,39 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.pos_profiles", "delete"),
     ("public.campaigns", "delete"),
     ("public.customers", "delete"),
+    # manager_pins -> locations: child before parent.
+    ("public.manager_pins", "delete"),
     ("public.warehouses", "delete"),
     ("public.locations", "delete"),
     ("public.workspaces", "shared_workspace"),
     ("public.tenants", "tenant_row"),  # the row itself, last
+)
+
+#: Manifest tables that exist on production but no repo migration creates
+#: (read-only census of Supabase ``sales``, 2026-12-08): legacy tables from
+#: before the migration history (``agent_profiles`` and friends are only
+#: ever guarded-referenced by migrations, never created) and the historical
+#: ``ai_usage`` month partitions a fresh build does not recreate. They MUST
+#: stay in the manifest — without them the coverage check refuses every
+#: production offboarding — but on a fresh database they are absent, and an
+#: absent table holds no rows to delete, so ``resolved_manifest`` skips
+#: exactly these entries when the census cannot see them. Any OTHER absent
+#: manifest entry still reaches the delete passes and fails loudly: that is
+#: the typo protection, and this set is the documented exception to it.
+#: Removing a table here requires dropping it on production first (an owner
+#: decision); adding one requires the same census evidence.
+PRODUCTION_ONLY_MANIFEST_TABLES: frozenset[str] = frozenset(
+    {
+        "agent_profile_versions",
+        "agent_profiles",
+        "ai_usage_2026_09",
+        "ai_usage_2026_10",
+        "ai_usage_2026_11",
+        "eval_cases",
+        "onboarding_steps",
+        "sales_targets",
+        "seasonal_events",
+    }
 )
 
 _NAME = re.compile(r"^[a-z_][a-z0-9_]*$")
@@ -465,8 +507,47 @@ async def resolved_manifest(
     resolved: list[tuple[str, str, str]] = []
     for qualified, handling in DELETION_MANIFEST:
         declared_schema, table = qualified.split(".", 1)
+        if table not in live_schema and table in PRODUCTION_ONLY_MANIFEST_TABLES:
+            # Absent on this database (fresh build): nothing to delete.
+            # Present on production, the census sees it and it resolves
+            # normally — see PRODUCTION_ONLY_MANIFEST_TABLES.
+            continue
         resolved.append((live_schema.get(table, declared_schema), table, handling))
     return resolved
+
+
+async def partition_children(session: AsyncSession) -> dict[str, str]:
+    """Partition child table name -> partitioned parent table name.
+
+    ``ai_usage`` is range-partitioned by month and the scheduler creates
+    future month partitions ahead of time (``partition.ensure_months``), so
+    new tenant_id tables appear on production WITHOUT a code change. A
+    partition child needs no manifest entry of its own: the generic
+    ``DELETE`` on the partitioned parent removes the rows in every
+    partition, and ``verify_no_orphans`` still counts the child directly.
+    The coverage check therefore treats a child of a manifest parent as
+    covered — otherwise offboarding would start refusing again the month
+    the scheduler first creates a partition the manifest predates.
+    """
+    rows = (
+        await session.execute(
+            sa.text(
+                """
+                SELECT child.relname, parent.relname
+                FROM pg_inherits i
+                JOIN pg_class child ON child.oid = i.inhrelid
+                JOIN pg_class parent ON parent.oid = i.inhparent
+                JOIN pg_namespace cn ON cn.oid = child.relnamespace
+                JOIN pg_namespace pn ON pn.oid = parent.relnamespace
+                WHERE cn.nspname IN ('apparel', 'public')
+                  AND pn.nspname IN ('apparel', 'public')
+                  AND child.relkind = 'r'
+                  AND parent.relkind = 'p'
+                """
+            )
+        )
+    ).all()
+    return {row[0]: row[1] for row in rows}
 
 
 async def delete_order(session: AsyncSession) -> list[tuple[str, str]]:
@@ -587,7 +668,13 @@ async def _assert_manifest_covers_tenant_tables(session: AsyncSession) -> None:
     census = await tenant_scoped_tables(session)
     census_names = {table for _schema, table in census}
     manifest_names = {qualified.split(".", 1)[1] for qualified, _ in DELETION_MANIFEST}
-    missing = sorted(census_names - manifest_names)
+    # A partition child of a manifest parent is covered by the parent's
+    # DELETE (see partition_children): the scheduler creates future
+    # ai_usage month partitions without a code change, and each one must
+    # not re-break offboarding until someone edits this file.
+    children = await partition_children(session)
+    covered_by_parent = {child for child, parent in children.items() if parent in manifest_names}
+    missing = sorted(census_names - manifest_names - covered_by_parent)
     if missing:
         missing_set = set(missing)
         qualified = sorted(f"{schema}.{table}" for schema, table in census if table in missing_set)
@@ -919,6 +1006,8 @@ async def verify_no_orphans(session: AsyncSession, tenant_id: uuid.UUID) -> dict
 
 __all__ = [
     "DELETION_MANIFEST",
+    "PRODUCTION_ONLY_MANIFEST_TABLES",
+    "partition_children",
     "delete_order",
     "delete_tenant",
     "record_data_export",

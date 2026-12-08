@@ -161,9 +161,23 @@ async def test_every_feasible_entry_exists_after_the_upgrade(admin_engine) -> No
     table and column exists — so every index must exist too. A silent skip
     of healthy schema is the failure mode this pins shut."""
     mig = _migration()
+    # fe2026120801 drops the per-partition ai_usage agent_id indexes: they
+    # duplicate the partitioned index the parent propagates to every
+    # partition (ai_usage_*_agent_id_idx), so their absence after the full
+    # chain is the intended end state, not a silent skip.
+    dropped_as_redundant = {
+        "ix_ai_usage_2026_09_agent_id",
+        "ix_ai_usage_2026_10_agent_id",
+        "ix_ai_usage_2026_11_agent_id",
+        "ix_ai_usage_2026_12_agent_id",
+        "ix_ai_usage_2027_01_agent_id",
+        "ix_ai_usage_default_agent_id",
+    }
     missing: list[str] = []
     async with admin_engine.connect() as conn:
         for idx_name, table, cols in mig._INDEXES:
+            if idx_name in dropped_as_redundant:
+                continue
             if not await _table_exists(admin_engine, table):
                 continue
             for col in (c.strip() for c in cols.split(",")):
