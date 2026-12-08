@@ -362,14 +362,22 @@ async def test_a_media_only_echo_is_stored(tenant_ctx) -> None:
         "whatsapp",
         [
             _echo(
-                "wamid.E2", body=None, content_type="image", media_url="media-9", media_type="image"
+                "wamid.E2",
+                body=None,
+                content_type="image",
+                # F22: the import path stores media_url only through the
+                # https:/s3: allowlist — a bare key is dropped to None, so
+                # the fixture must carry a storable URL for the stored-row
+                # assertion below to mean anything.
+                media_url="https://media.example/media-9",
+                media_type="image",
             )
         ],
     )
     row = (
         await session.execute(select(Message).where(Message.channel_message_id == "wamid.E2"))
     ).scalar_one()
-    assert (row.content_type, row.media_url) == ("image", "media-9")
+    assert (row.content_type, row.media_url) == ("image", "https://media.example/media-9")
 
 
 async def test_a_replayed_echo_is_stored_once(tenant_ctx) -> None:

@@ -236,7 +236,15 @@ async def test_a_retried_sale_is_recorded_once_against_the_database(db, tenant_c
 
     app.dependency_overrides[get_tenant_ctx] = _ctx
     path = f"/api/v1/pos/registers/{register.id}/sales"
-    body = {"items": [{"variant_id": str(variant.id), "quantity": 1}]}
+    # The till takes payments by default (``pos.take_payments``, D24), so a
+    # payment-less sale is refused before any order exists — send the cash the
+    # customer handed over, exactly as the cashier's Pay tap does. The sale
+    # itself is what is under test here (not setup), so record-only is the
+    # wrong opt-in: the retry must not charge twice.
+    body = {
+        "items": [{"variant_id": str(variant.id), "quantity": 1}],
+        "payments": [{"method": "cash", "amount": str(variant.price)}],
+    }
     key = f"sale-{uuid.uuid4().hex}"
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as client:

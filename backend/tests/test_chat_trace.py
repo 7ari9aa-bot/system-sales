@@ -166,20 +166,32 @@ def test_an_unfinished_event_is_not_counted():
 @pytest.fixture
 def trace_on_the_test_session(db, monkeypatch):
     class _Shared:
+        """The trace module's session, on the test connection.
+
+        Since the one-connection-per-answer change, the trace module holds the
+        session it gets from ``get_sessionmaker()`` directly (``.execute`` /
+        ``.commit`` / ``.aclose()``) instead of entering it as a context
+        manager — so this double is a session, not a ``__aenter__`` wrapper.
+        It still answers ``async with`` too: ``finish_failed_for`` opens its
+        session that way.
+        """
+
         async def execute(self, *a, **k):
             return await db.execute(*a, **k)
 
         async def commit(self):
             await db.flush()
 
-    class _Ctx:
+        async def aclose(self):
+            return None
+
         async def __aenter__(self):
-            return _Shared()
+            return self
 
         async def __aexit__(self, *exc):
             return False
 
-    monkeypatch.setattr(trace_module.core_db, "get_sessionmaker", lambda: lambda: _Ctx())
+    monkeypatch.setattr(trace_module.core_db, "get_sessionmaker", lambda: _Shared)
 
     async def _bind(*a, **k):
         return None

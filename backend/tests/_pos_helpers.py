@@ -164,7 +164,19 @@ async def make_tenant(db_url, label):
             tenant_id=None,
             owner_user_id=user.id,
             name=f"{label} Main Workspace",
-            slug="main",
+            # NOT the constant "main": a workspace is born standalone
+            # (tenant_id NULL) and back-linked after the tenant exists, so
+            # until this transaction commits, the partial unique index
+            # uq_workspaces_standalone_slug holds a (NULL, slug) entry whose
+            # inserter is still in progress. Any OTHER transaction inserting
+            # the same standalone slug waits on this one (Postgres speculative
+            # insertion) — and a test whose own tenant_ctx transaction already
+            # holds that ghost for slug "main" hangs forever, because its
+            # transaction only ends at teardown, which the hang never reaches
+            # (test_workspace_capabilities proved it: the stranger INSERT INTO
+            # workspaces waited on the test's own idle transaction). A unique
+            # slug per call keeps the throw-away tenant out of that conflict.
+            slug=f"{label}-main-{uuid.uuid4().hex[:6]}",
         )
         await s.execute(sa.text("SELECT set_config('app.user_id', :u, true)"), {"u": str(user.id)})
         s.add_all([user, workspace])

@@ -115,6 +115,11 @@ def test_both_new_jobs_are_seeded_idempotently_at_worker_start() -> None:
     """`ensure_recurring_jobs` is the producer; adding the job types above is
     enough because it loops the registry — this pin fails if someone
     special-cases them out of it, or stops calling the producer at boot.
+
+    The call runs through ``SchedulerWorker._poll_loop``, not ``run`` directly:
+    the bootstrap is RETRIED on every poll until it succeeds, so a transient
+    database blip at boot can no longer mean no recurring job is ever seeded.
+    ``run`` starts the poll loop, and the poll loop calls the producer.
     """
     fn = _func(_WORKER_TREE, "ensure_recurring_jobs")
     assert fn is not None
@@ -128,7 +133,14 @@ def test_both_new_jobs_are_seeded_idempotently_at_worker_start() -> None:
     )
     run_fn = _func(worker_cls, "run")
     assert run_fn is not None
-    assert "ensure_recurring_jobs" in _called_names(run_fn)
+    assert "_poll_loop" in _method_names(run_fn), (
+        "SchedulerWorker.run no longer starts the poll loop that seeds the jobs"
+    )
+    poll_loop_fn = _func(worker_cls, "_poll_loop")
+    assert poll_loop_fn is not None
+    assert "ensure_recurring_jobs" in _called_names(poll_loop_fn), (
+        "the poll loop no longer calls ensure_recurring_jobs at boot"
+    )
 
 
 def test_the_purge_job_is_slow_and_the_ensure_job_stays_ahead_of_the_calendar() -> None:

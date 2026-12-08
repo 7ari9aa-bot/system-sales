@@ -69,11 +69,12 @@ async def _seed_variant(db, tenant_id, *, status: str = "active", price=Decimal(
 
 
 def _patch_gateway_chat(monkeypatch, results: list[ChatCompletionResult]) -> dict:
-    calls = {"count": 0, "tools": None, "messages": None}
+    calls = {"count": 0, "tools": None, "tools_by_call": [], "messages": None}
 
     async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
         calls["count"] += 1
         calls["tools"] = tools
+        calls["tools_by_call"].append(tools)
         calls["messages"] = messages
         return results[min(calls["count"], len(results)) - 1]
 
@@ -116,9 +117,12 @@ async def test_agent_run_calls_tool_then_answers(db, tenant_ctx, monkeypatch):
     ]
 
     # The tool schema was advertised and the follow-up request carried the
-    # tool result message.
-    assert calls["tools"] is not None
-    assert calls["tools"][0]["function"]["name"] == "search_catalog"
+    # tool result message. The tools are read off the FIRST call: the answer
+    # round after a tool result deliberately withdraws them (tools=None) so
+    # the round streams as it is written — the last call's tools are None
+    # by design, not by omission.
+    assert calls["tools_by_call"][0] is not None
+    assert calls["tools_by_call"][0][0]["function"]["name"] == "search_catalog"
     assert any(m["role"] == "tool" for m in calls["messages"])
 
     run = (

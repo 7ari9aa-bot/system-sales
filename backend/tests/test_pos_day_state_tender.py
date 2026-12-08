@@ -23,6 +23,16 @@ from tests.test_pos_take_payments import _shop
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """The cases post to a real router, and the POS surface is gated on the
+    subscription (``retail.core``): without this the gate answers ``not_entitled``
+    and every HTTP case fails with 403 before the handler runs."""
+    from tests._pos_helpers import entitle_retail_core
+
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+
+
 def _app(ctx):
     app = create_app()
     app.user_middleware = [
@@ -100,6 +110,11 @@ async def test_starting_the_day_returns_the_same_rules(db, tenant_ctx) -> None:
     from tests._pos_helpers import till
 
     shift, _variant, _customer = await till(db, tenant_ctx)
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so the scaffolding
+    # close would demand a drawer count. This case only checks that ``open-day``
+    # returns the same rules — it runs on a record-only till, so the setting is
+    # off explicitly before the close (and the False below is the rule it reads).
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     ctx = await ctx_for(db, tenant_ctx, "owner")
     async with AsyncClient(transport=ASGITransport(app=_app(ctx)), base_url="http://t") as c:

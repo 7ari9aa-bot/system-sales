@@ -890,9 +890,13 @@ def _stub_analytics_readers(monkeypatch) -> None:  # noqa: ANN001
             }
         ]
 
-    async def stock(session, tenant_id, *, low_stock_threshold=2):  # noqa: ANN001, ARG001
+    async def stock(session, tenant_id, *, low_stock_threshold=None):  # noqa: ANN001, ARG001
+        # Like the real stock_health: an omitted threshold is the shop default,
+        # not None. The route always passes the parameter (None when the caller
+        # omits it), so a default on this signature never fires — the stub has
+        # to resolve None itself, or the response model's int field sees None.
         return {
-            "low_stock_threshold": low_stock_threshold,
+            "low_stock_threshold": 2 if low_stock_threshold is None else low_stock_threshold,
             "low_stock_count": 1,
             "out_of_stock_count": 0,
             "healthy_count": 42,

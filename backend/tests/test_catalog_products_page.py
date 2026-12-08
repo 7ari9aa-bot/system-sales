@@ -7,10 +7,16 @@ import uuid
 import pytest
 
 from app.modules.catalog.service import CatalogService
-from tests._pos_helpers import ctx_for
+from tests._pos_helpers import ctx_for, entitle_retail_core
 from tests.test_catalog_product_intake import _call
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """Every case here hits a real router, and the router is gated on the subscription."""
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
 
 
 async def _seed(db, tenant_ctx, count=12):

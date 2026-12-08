@@ -464,17 +464,18 @@ async def test_reuse_revocation_survives_the_request_rollback(db_url, monkeypatc
             async with cleanup.begin():
                 await bind_tenant(cleanup, tenant_id)
                 # security_events is deliberately NOT deleted here: fd2026100409
-                # made it append-only (INSERT/SELECT policies only), so even the
-                # test role cannot purge it. Isolation is guaranteed by the
-                # test transaction's rollback instead.
+                # made it append-only (INSERT/SELECT policies only, forced RLS),
+                # so no test role can purge it — only the postgres superuser
+                # holds DELETE. The refresh/reuse flow writes security events
+                # for this tenant, so the tenant row itself cannot be deleted
+                # either (security_events_tenant_id_fkey) and is left behind:
+                # the ids are fresh UUIDs per run, and CI provisions a fresh
+                # database per run, so the leftover rows are inert.
                 await cleanup.execute(
                     text("DELETE FROM refresh_tokens WHERE user_id = :u"),
                     {"u": str(user_id)},
                 )
                 await cleanup.execute(text("DELETE FROM users WHERE id = :u"), {"u": str(user_id)})
-                await cleanup.execute(
-                    text("DELETE FROM tenants WHERE id = :t"), {"t": str(tenant_id)}
-                )
         await engine.dispose()
 
 
@@ -561,12 +562,14 @@ async def test_replay_right_after_rotation_is_a_tolerated_race_not_reuse(
         async with factory() as cleanup:
             async with cleanup.begin():
                 await bind_tenant(cleanup, tenant_id)
+                # No tenant delete: the rotation writes append-only
+                # security_events for this tenant (fd2026100409, forced RLS —
+                # no test role can purge them), so the tenant row is pinned
+                # by security_events_tenant_id_fkey. Fresh UUIDs per run; CI
+                # provisions a fresh database per run.
                 await cleanup.execute(
                     text("DELETE FROM refresh_tokens WHERE user_id = :u"),
                     {"u": str(user_id)},
                 )
                 await cleanup.execute(text("DELETE FROM users WHERE id = :u"), {"u": str(user_id)})
-                await cleanup.execute(
-                    text("DELETE FROM tenants WHERE id = :t"), {"t": str(tenant_id)}
-                )
         await engine.dispose()

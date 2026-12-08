@@ -35,6 +35,8 @@ READS = [
     ("si_shop", "view", "branches", {}, "inventory:read"),
     ("si_shop", "view", "refunds", {}, "finance:read"),
     ("si_shop", "view", "drawer", {}, "finance:read"),
+    # who owes the shop money: a debt is a money amount, like refunds and the drawer
+    ("si_shop", "view", "receivables", {}, "finance:read"),
     ("si_shop", "view", "settings", {}, "settings:read"),
 ]
 EVERY_CODE = {

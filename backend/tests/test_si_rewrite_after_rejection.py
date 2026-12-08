@@ -59,6 +59,12 @@ async def _ask(db, tenant_ctx):
         "analytics_agent.enabled", True, scope="tenant"
     )
     agent = await _seed(db, tenant_ctx.tenant_id)
+    # The rewrite-budget test compares the two calls' ceilings, so the agent
+    # needs one: a registry agent leaves max_output_tokens unset (the gateway
+    # then bills its own default), and with a None ceiling the first call
+    # carries no number to compare the rewrite's budget against.
+    agent.max_output_tokens = 2000
+    await db.flush()
     return agent, await run_sales_analysis(
         db, tenant_ctx.tenant_id, agent_id=agent.id, question="عندي كام عميل؟"
     )

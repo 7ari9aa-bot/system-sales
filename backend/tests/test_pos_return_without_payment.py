@@ -16,18 +16,21 @@ from app.modules.inventory.models import InventoryBalance
 from app.modules.orders.models import OrderPayment, Refund
 from app.modules.pos.models import PosCashMovement, PosReturnLine
 from app.modules.pos.service import PosService
-from tests._pos_helpers import till
+from tests._pos_helpers import sell, till
 
 pytestmark = pytest.mark.asyncio
 
 
 async def _sold(db, tenant_ctx, qty=2):
     shift, variant, customer = await till(db, tenant_ctx)
-    register = await PosService._get_register(db, tenant_ctx.tenant_id, shift.register_id)
-    sale = await PosService.record_sale(
+    # Record-only setup sale via the shared `sell` helper: it opts the tenant
+    # into record-only selling (pos.take_payments defaults True since settings
+    # phase 6 / D24), so a payment-less sale is accepted. The sale is only
+    # setup — the return/exchange behaviour is what these tests exercise.
+    sale = await sell(
         db,
         tenant_ctx.tenant_id,
-        register.id,
+        shift.id,
         items=[{"variant_id": str(variant.id), "quantity": qty}],
         customer_id=customer.id,
         actor_user_id=tenant_ctx.user.id,

@@ -531,7 +531,9 @@ TABLES_NEVER_READ: dict[str, str] = {
     # The cashier no longer hands a drawer over; the table is kept as history by decision.
     "PosSessionHandover": "drawer hand-over removed from the cashier; rows kept as history.",
     # The close is a record of the day, not a count: nothing reconciles the drawer any more.
-    "PosSessionReconciliation": "drawer count removed from the close; rows kept as history.",
+    # (PosSessionReconciliation was recorded here too, until the sales-intelligence
+    # drawer tool started reading the per-method rows — its entry was deleted
+    # when the detector caught the read, as the guard requires.)
     # §12.6 vision attributes — written by the indexer wave, but the READER
     # is the M2 Decision Engine's attribute-consistency factor; naming the
     # wait here until that factor lands and deletes this entry.
@@ -602,6 +604,15 @@ def _reading_modules(sources: dict[str, str]) -> dict[str, set[str]]:
     A read is either an ORM call naming the class (``select(Model)``,
     ``session.get(Model, pk)``, ``Model.__table__``) or raw SQL naming the
     TABLE (``FROM audit_logs``) — the two ways this codebase actually reads.
+
+    A third shape is a model chosen through a registry: a module-level dict
+    mapping a kind to its model class (``_MODELS = {"season": Season, ...}``)
+    with a ``select(model)`` where ``model`` came from that dict. The
+    managed-lists service reads ``Season`` exactly that way, and a detector
+    that only sees literal class names would wrongly report the table dead.
+    The resolution below is file-wide and heuristic on purpose (a local name
+    reused for two different models in one file would over-approximate), and
+    it only ever ADDS readers — it cannot hide a table nobody reads.
     """
     readers: dict[str, set[str]] = {}
 
@@ -610,6 +621,87 @@ def _reading_modules(sources: dict[str, str]) -> dict[str, set[str]]:
 
     for rel, src in sources.items():
         tree = ast.parse(src, filename=rel)
+        # Module-level dicts of model classes, and the functions that return
+        # one of their values: ``_model(kind) -> _MODELS[kind]``.
+        model_dicts: dict[str, set[str]] = {}
+        for node in tree.body:
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if not isinstance(target, ast.Name) or not isinstance(node.value, ast.Dict):
+                continue
+            models = {
+                v.id for v in node.value.values if isinstance(v, ast.Name) and v.id[:1].isupper()
+            }
+            if models:
+                model_dicts[target.id] = models
+        func_models: dict[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            models: set[str] = set()
+            for sub in ast.walk(node):
+                if not isinstance(sub, ast.Return) or not isinstance(sub.value, ast.Subscript):
+                    continue
+                if isinstance(sub.value.value, ast.Name):
+                    models |= model_dicts.get(sub.value.value.id, set())
+            if models:
+                func_models[node.name] = models
+        # Locals holding a model from one of those sources: ``model =
+        # _model(kind)``, ``model = _MODELS[kind]``, or an alias of one.
+        locals_map: dict[str, set[str]] = {}
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if not isinstance(target, ast.Name):
+                continue
+            value = node.value
+            resolved: set[str] = set()
+            if isinstance(value, ast.Call) and isinstance(value.func, ast.Name):
+                resolved |= func_models.get(value.func.id, set())
+            elif isinstance(value, ast.Subscript) and isinstance(value.value, ast.Name):
+                resolved |= model_dicts.get(value.value.id, set())
+            elif isinstance(value, ast.Name):
+                resolved |= locals_map.get(value.id, set())
+            if resolved:
+                locals_map[target.id] = resolved
+
+        # B023: `locals_map`/`rel`/`model_dicts`/`func_models` are rebound per
+        # file in the outer loop, so they arrive as explicit arguments rather
+        # than closure captures.
+        def note_arg(
+            arg: ast.AST,
+            locals_map: dict[str, set[str]],
+            rel: str,
+            model_dicts: dict[str, set[str]],
+            func_models: dict[str, set[str]],
+        ) -> None:
+            if isinstance(arg, ast.Name):
+                if arg.id in locals_map:
+                    for model in locals_map[arg.id]:
+                        note(model, rel)
+                elif arg.id[:1].isupper():
+                    note(arg.id, rel)
+            elif isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name):
+                if arg.value.id in locals_map:
+                    for model in locals_map[arg.value.id]:
+                        note(model, rel)
+                elif arg.value.id[:1].isupper():
+                    note(arg.value.id, rel)
+            elif isinstance(arg, ast.Starred) and isinstance(arg.value, ast.Name):
+                if arg.value.id in locals_map:
+                    for model in locals_map[arg.value.id]:
+                        note(model, rel)
+                elif arg.value.id[:1].isupper():
+                    note(arg.value.id, rel)
+            elif isinstance(arg, ast.Subscript) and isinstance(arg.value, ast.Name):
+                for model in model_dicts.get(arg.value.id, set()):
+                    note(model, rel)
+            elif isinstance(arg, ast.Call) and isinstance(arg.func, ast.Name):
+                for model in func_models.get(arg.func.id, set()):
+                    note(model, rel)
+
         for node in ast.walk(tree):
             if isinstance(node, ast.Call):
                 func = node.func
@@ -621,21 +713,18 @@ def _reading_modules(sources: dict[str, str]) -> dict[str, set[str]]:
                 if name not in _READ_CALLS:
                     continue
                 for arg in node.args:
-                    target = None
-                    if isinstance(arg, ast.Name):
-                        target = arg.id
-                    elif isinstance(arg, ast.Attribute) and isinstance(arg.value, ast.Name):
-                        target = arg.value.id
-                    elif isinstance(arg, ast.Starred) and isinstance(arg.value, ast.Name):
-                        target = arg.value.id
-                    if target and target[:1].isupper():
-                        note(target, rel)
+                    note_arg(arg, locals_map, rel, model_dicts, func_models)
             elif isinstance(node, ast.Attribute) and node.attr == "__table__":
                 if isinstance(node.value, ast.Name):
                     note(node.value.id, rel)
-        for table in set(re.findall(r"\b([a-z][a-z0-9_]{3,})\b", src)):
-            if re.search(rf"\b(?:from|join|into)\s+{re.escape(table)}\b", src, re.IGNORECASE):
-                note(f"table:{table}", rel)
+        # One linear pass per file: collect every table named right after
+        # FROM/JOIN/INTO. The previous form ran one full-source re.search per
+        # distinct lowercase word in the file (quadratic in source size), which
+        # spun the CPU for minutes on the larger modules. The keyword match is
+        # case-insensitive but the captured table name stays lowercase-only,
+        # exactly as the old findall + re.search pair behaved.
+        for match in re.finditer(r"\b(?i:from|join|into)\s+([a-z][a-z0-9_]{3,})\b", src):
+            note(f"table:{match.group(1)}", rel)
     return readers
 
 

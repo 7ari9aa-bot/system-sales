@@ -78,9 +78,18 @@ def test_each_note_asks_for_a_reply_in_the_owners_own_style(reason):
     assert "بنفسك" in note and "أسلوبه" in note
 
 
-def test_a_reason_that_is_not_a_hold_has_no_note_and_no_floor():
+def test_a_reason_that_is_not_a_hold_has_no_note():
+    # si_response_invalid is a MODEL failure, not a hold: the model is told nothing about it.
     for reason in ("si_response_invalid", "some_other_reason", None):
         assert note_for_the_model(reason) is None
+
+
+def test_a_model_failure_has_a_floor_but_an_unknown_reason_has_none():
+    # F-04.1 (cd372e10): a draft the number gate refused is our failure, so the owner gets the
+    # plain floor that names the real cause instead of silence. A reason nobody knows still
+    # gets nothing.
+    assert fallback_if_the_model_fails("si_response_invalid") is not None
+    for reason in ("some_other_reason", None):
         assert fallback_if_the_model_fails(reason) is None
 
 

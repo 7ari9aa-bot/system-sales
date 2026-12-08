@@ -45,6 +45,10 @@ WHERE m.id = r.id
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind is None:
+        # Static harness (tests/test_migrations.py) calls upgrade() with no live
+        # connection: there is nothing to repair, same guard as 0316/0515.
+        return
     # The repair belongs to a database that actually holds the ledger. A connection that cannot
     # see it (a different schema on the search path, or a database built without the inventory
     # revision) must not stop the boot: the reconciliation endpoint is the authority on whether

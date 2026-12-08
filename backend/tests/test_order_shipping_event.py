@@ -39,7 +39,15 @@ from app.modules.orders import service as orders_service
 from app.modules.orders.models import Order
 from app.modules.orders.service import _SHIPPING_EDITABLE_STATUSES, OrderService
 from app.modules.platform.models import AuditLog, OutboxEvent
+from tests._pos_helpers import entitle_retail_core
 from tests.test_order_idempotency import SessionStore, _build_app
+
+# Every DB test below hits a real router gated on ``retail.core``, and the test
+# tenant buys nothing by default — so each one entitles it first (the gate
+# landed 2026-12-01, after this file was written). It is a call, not an
+# autouse fixture: the registry/AST block above is DB-free and must keep
+# running where no database is configured, and ``getfixturevalue`` on the
+# async ``db`` fixture cannot run from inside an async fixture.
 
 EVENT_TYPE = "order.shipping_updated"
 SERVICE_FILE = pathlib.Path(orders_service.__file__)
@@ -176,6 +184,7 @@ async def _patch(app: Any, order_id: uuid.UUID, payload: dict) -> Any:
 async def test_the_shipping_patch_stages_exactly_one_event(db: AsyncSession, tenant_ctx):
     """One PATCH, one envelope naming the new address and the real version."""
     tenant_id = tenant_ctx.tenant_id
+    await entitle_retail_core(db, tenant_id)
     order = await _order(db, tenant_id, address={"city": "Cairo", "street": "Tahrir 9"})
     before_version = await _stored_version(db, order.id)
     app = _build_app(
@@ -230,6 +239,7 @@ async def test_the_event_rebuilds_through_the_consumer_read_half(db: AsyncSessio
     the round trip is asserted on the real row rather than on a hand-built one.
     """
     tenant_id = tenant_ctx.tenant_id
+    await entitle_retail_core(db, tenant_id)
     order = await _order(db, tenant_id)
     app = _build_app(
         store=SessionStore(db),
@@ -262,6 +272,7 @@ async def test_a_second_identical_patch_stages_no_duplicate_event(db: AsyncSessi
     event claiming one.
     """
     tenant_id = tenant_ctx.tenant_id
+    await entitle_retail_core(db, tenant_id)
     order = await _order(db, tenant_id, address={"city": "Cairo"})
     app = _build_app(
         store=SessionStore(db),
@@ -289,6 +300,7 @@ async def test_a_second_identical_patch_stages_no_duplicate_event(db: AsyncSessi
 async def test_a_real_change_after_a_no_op_still_publishes(db: AsyncSession, tenant_ctx):
     """The no-op guard must not swallow the change that follows it."""
     tenant_id = tenant_ctx.tenant_id
+    await entitle_retail_core(db, tenant_id)
     order = await _order(db, tenant_id, address={"city": "Cairo"})
     app = _build_app(
         store=SessionStore(db),
@@ -319,6 +331,7 @@ async def test_an_event_is_staged_for_a_method_only_change(db: AsyncSession, ten
     """``shipping_method`` lives in ``extra``; a method-only change is still a
     change the fulfilment side cares about (courier vs. own rider)."""
     tenant_id = tenant_ctx.tenant_id
+    await entitle_retail_core(db, tenant_id)
     order = await _order(db, tenant_id)
     app = _build_app(
         store=SessionStore(db),

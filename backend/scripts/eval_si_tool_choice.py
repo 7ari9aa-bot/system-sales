@@ -103,6 +103,7 @@ CASES: tuple[Case, ...] = (
     Case("الهدوم رجعت ليه الأسبوع ده؟", ("si_shop",), {"view": "refunds"}),
     Case("الاستبدال عندي كام يوم؟", ("si_shop",), {"view": "settings"}),
     Case("رقم تليفون مورد النور إيه؟", ("si_finance",), {"report": "suppliers"}),
+    Case("مين عليه فلوس للمحل؟", ("si_shop",), {"view": "receivables"}),
 )
 
 

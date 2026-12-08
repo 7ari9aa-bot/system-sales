@@ -303,6 +303,12 @@ async def test_profile_cannot_be_disabled_with_open_session(db, tenant_ctx):
     sessions = await PosService.list_sessions(
         db, tenant_ctx.tenant_id, status="OPEN", register_id=register.id
     )
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so a close with no
+    # counted cash is refused — this close is scaffolding, on a till that sold
+    # nothing, so the shop is record-only for it.
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     await PosService.close_session(
         db,
         tenant_ctx.tenant_id,
@@ -333,6 +339,12 @@ async def test_closing_a_shift_clears_its_parked_carts_and_only_its_own(db, tena
     survivor = await PosService.hold_cart(db, tenant_ctx.tenant_id, theirs.id, items=line)
 
     assert len(await PosService.list_held_carts(db, tenant_ctx.tenant_id, mine.id)) == 2
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so a close with no
+    # counted cash is refused — this close is the behaviour under test (it clears
+    # the parked carts), on a till that sold nothing, so the shop is record-only.
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     await PosService.close_session(db, tenant_ctx.tenant_id, mine.id)
 
     assert await PosService.list_held_carts(db, tenant_ctx.tenant_id, mine.id) == []

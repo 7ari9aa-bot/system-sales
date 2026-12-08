@@ -179,10 +179,15 @@ async def test_a_spend_feed_is_the_only_thing_that_can_produce_spend_roas():
 
 async def test_daily_orders(db: AsyncSession, analytics_seed):
     rows = await analytics.daily_orders(db, analytics_seed["tenant_id"])
-    assert len(rows) == 1  # both orders placed "now" land on the same day
-    assert rows[0]["orders"] == 2
+    # The series zero-fills every merchant day of the 30-day window, so the two
+    # orders placed "now" share one non-zero row instead of being the only row.
+    nonzero = [row for row in rows if row["orders"] != 0]
+    assert len(nonzero) == 1  # both orders placed "now" land on the same day
+    assert len(rows) > 1  # the window's empty days are explicit zero rows
+    row = nonzero[0]
+    assert row["orders"] == 2
     for key in ("gross_revenue", "refunded_amount", "net_revenue", "refund_excess"):
-        assert isinstance(rows[0][key], str), key
-    assert Decimal(rows[0]["gross_revenue"]) == Decimal("150.00")
-    assert Decimal(rows[0]["net_revenue"]) == Decimal("150.00")
-    assert Decimal(rows[0]["refunded_amount"]) == Decimal("0.00")
+        assert isinstance(row[key], str), key
+    assert Decimal(row["gross_revenue"]) == Decimal("150.00")
+    assert Decimal(row["net_revenue"]) == Decimal("150.00")
+    assert Decimal(row["refunded_amount"]) == Decimal("0.00")

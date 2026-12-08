@@ -17,7 +17,24 @@ from tests.test_pos_sale_http import _post
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """The cases post to a real router, and the POS surface is gated on the subscription
+    (``retail.core``): without this the gate answers ``not_entitled`` and every HTTP case
+    fails with 403 before the handler runs. Same fixture as ``test_pos_sale_http``."""
+    from tests._pos_helpers import entitle_retail_core
+
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
+
+
 async def _shop(db, tenant_ctx):
+    from app.modules.settings.service import SettingsService
+
+    # This file sells with no payment at all: the shop records, never takes money.
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, so the tenant has to opt
+    # into record-only explicitly before anything closes or sells — otherwise the close
+    # demands a drawer count and the sale demands a payment line.
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
     shift, variant, _customer = await till(db, tenant_ctx)
     await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
     await start_day(db, tenant_ctx, shift.register_id)

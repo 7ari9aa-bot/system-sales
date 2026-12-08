@@ -118,6 +118,7 @@ class _Msg:
         self.media_type = None
         self.content_type = extra.get("content_type", "text")
         self.status = "sent"
+        self.error = None
         self.edited = False
         self.deleted = False
         self.created_at = NOW

@@ -27,6 +27,20 @@ from tests.test_pos_returns import _customer, _register, _sellable_variant
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def _record_only(db, tenant_ctx):
+    """This file tests who may work a drawer, not money: the shop records, never takes it.
+
+    D24, phase 6: ``pos.take_payments`` defaults to on now — with it on, a manager's close
+    demands a drawer count and a pay-out is refused from an empty drawer, so the ownership
+    cases under test never reach the guard they are about. The sales here already go through
+    the shared ``sell`` helper (record-only); the fixture covers the closes and cash
+    movements that do not sell."""
+    from app.modules.settings.service import SettingsService
+
+    await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", False)
+
+
 async def _user(db, name):
     from app.modules.identity.models import User
 

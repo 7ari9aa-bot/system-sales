@@ -12,10 +12,16 @@ import uuid
 import pytest
 
 from app.modules.catalog.service import CatalogService
-from tests._pos_helpers import _warehouse, ctx_for
+from tests._pos_helpers import _warehouse, ctx_for, entitle_retail_core
 from tests.test_catalog_product_intake import _body, _call
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """Every case here hits a real router, and the router is gated on the subscription."""
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
 
 
 async def test_the_counter_hands_out_a_new_number_every_time(db, tenant_ctx):

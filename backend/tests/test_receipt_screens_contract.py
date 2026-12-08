@@ -53,27 +53,25 @@ def test_the_industry_choice_is_not_on_the_shop_profile() -> None:
     assert "business.vertical" not in PROFILE
 
 
-POS_PAGE = Path(__file__).resolve().parents[2] / "frontend/src/pages/settings/PosSettings.jsx"
+def _keys_homed_to_business_policies() -> set[str]:
+    """The keys the business-policies page edits: the registry gives every key
+    exactly one home (``SettingDef.home``), and the Settings Center renders a
+    page's keys from that home.
 
-
-def _policy_tab_offers_the_whole_pos_domain() -> set[str]:
-    """The keys the shop-policy tab can edit: it renders the engine's whole ``pos`` domain.
-
-    The tab is ``<ShopPolicySettings />`` with no ``keys`` prop, and the component reads that as
-    "every enforced setting of the domain" — so a pos key is offered there without any file
-    naming it. That is how the return and exchange windows are editable even though no screen
-    lists them, and it is why this check has to read the tab rather than a key array.
+    The return and exchange windows used to be offered by the old POS wrapper's
+    shop-policy tab, which rendered the whole ``pos`` domain; that wrapper
+    (``frontend/src/pages/settings/PosSettings.jsx``) is gone, and the registry
+    moved the two windows to ``store/business-policies``, next to the wording of
+    the promise they enforce (``registry._PAGE_OVERRIDES``). That is how they
+    are editable even though no screen lists them by name — and if a key's home
+    ever moves off that page, this check must fail rather than silently pass.
     """
-    text = POS_PAGE.read_text(encoding="utf-8")
-    assert re.search(r"render:\s*\(\)\s*=>\s*<ShopPolicySettings\s*/>", text), (
-        "the shop-policy tab no longer renders the whole pos domain"
-    )
-    return {key for key in ENFORCED_KEYS if REGISTRY[key].domain == "pos"}
+    return {key for key, defn in REGISTRY.items() if defn.home == ("store", "business-policies")}
 
 
 def test_no_receipt_setting_is_missing_from_the_screens() -> None:
     """A key the receipt reads must be editable somewhere."""
-    offered = set(PROFILE) | set(PRINT) | _policy_tab_offers_the_whole_pos_domain()
+    offered = set(PROFILE) | set(PRINT) | _keys_homed_to_business_policies()
     missing = set(RECEIPT_KEYS) - offered
     assert not missing, f"the receipt reads {sorted(missing)} but no screen offers them"
 

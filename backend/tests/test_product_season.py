@@ -111,10 +111,23 @@ from app.modules.identity.deps import (  # noqa: E402
     get_db,
     get_tenant_ctx,
 )
+from tests._pos_helpers import entitle_retail_core  # noqa: E402
 from tests.security.test_role_authz_matrix import _authz_app  # noqa: E402
 
 WRITE = {"products:write", "products:read"}
 READ = {"products:read"}
+
+
+@pytest.fixture(autouse=True)
+async def _retail_core(db, tenant_ctx):
+    """Every case below hits a real catalog router, gated on ``retail.core``.
+
+    The test tenant buys nothing by default, so without this the gate answers
+    ``not_entitled`` before the route is reached — the ``retail.core`` gate on
+    the catalog router landed 2026-12-01, after this file was written
+    (2026-11-21). Same pattern as ``test_catalog_product_intake``.
+    """
+    await entitle_retail_core(db, tenant_ctx.tenant_id)
 
 
 async def _call(db, tenant_ctx, method, path, *, perms, body=None):

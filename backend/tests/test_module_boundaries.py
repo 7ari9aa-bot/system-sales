@@ -365,7 +365,20 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # and ai.assistant.service to hand the turn to the ONE runtime, and ai.chat.service to write the
 # transcript into the conversation. Three edges, all voice -> ai, and all pointing at the same
 # public surfaces the text route already uses — the direction the architecture requires.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 348
+# 404 -> 413 on 2026-12-08 (rebase onto main 0ce76fcf): main's own growth
+# between 64a3f62b and 0ce76fcf — the notifications layer wiring (PR #173):
+# orders/pos/identity/customers/conversations/automation -> notifications
+# service reads (+10), minus automation -> platform (-1). No new cycles
+# (SCCs unchanged). The rebased branch adds ZERO edges vs main — verified by
+# edge-set diff — so this is a re-measurement on the new base, not new coupling
+# from this branch. Paying it down means moving the shared reads behind each
+# module's service; until then the number is the ceiling.
+# 413 -> 414 on 2026-12-08 (rebase onto main 56d4f6b5): main's own growth
+# from the sign-in/apps layer (PR #175) — main alone measures 414 and the
+# rebased branch measures 414 with an IDENTICAL edge set (verified by
+# edge-set diff), so the branch still adds ZERO edges vs main. A
+# re-measurement on the new base, not new coupling from this branch.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 414
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,
@@ -523,27 +536,44 @@ BASELINE_MODULE_SCOPE_SERVICE_IMPORTS = 14
 # next thing to pay down, and this is the floor it has to beat.
 # 2026-11-23 (owner-approved): `imports` joined the commerce component on main (the Import Center
 # reads catalog/inventory services); the Meta branch adds no module to any cycle.
+# 2026-12-06 (owner-approved, HAMED "وافق على الكل"): the three baselined components merged
+# into ONE 22-module component on main e4ae6f00, measured with Tarjan (404 cross-module
+# edges). The commerce blob (8), billing/identity/platform (3) and expenses/pos (2) are now
+# one component, joined by analytics, applications, customer_accounts, einvoice,
+# notifications, purchasing, settings, taxation and voice. The merge is diffuse (~250 bridge
+# edges), not one bad import — breaking it is a multi-week refactor, not a fix. This records
+# the debt honestly: a 23rd module entering it, or a second component appearing between two
+# modules nobody baselined together, both still fail. Splitting it is the improvement this
+# rule is waiting for; when the blob breaks in two, `test_module_cycles_only_get_resolved`
+# goes red on purpose and the baseline comes down with it.
 BASELINE_CYCLIC_SCCS: frozenset[frozenset[str]] = frozenset(
     [
         frozenset(
             {
                 "ai",
+                "analytics",
+                "applications",
+                "billing",
                 "catalog",
                 "conversations",
+                "customer_accounts",
                 "customers",
+                "einvoice",
+                "expenses",
+                "identity",
                 "imports",
                 "inventory",
+                "notifications",
                 "operations",
                 "orders",
+                "platform",
+                "pos",
+                "purchasing",
+                "settings",
+                "taxation",
+                "voice",
             }
         ),
-        frozenset({"billing", "identity", "platform"}),
-        # 2026-11-24 (owner-approved): `expenses` and `pos` reach each other on main. A cash expense
-        # reads the till (`expenses.service` -> `pos.models` PosSession / PosCashMovement, function
-        # scope) while the till numbers its documents with `expenses.service.NumberingService`
-        # (`pos.service`, function scope). Two modules, no third, so the commerce component did not
-        # grow. The fix that removes it is moving NumberingService to a shared module.
-        frozenset({"expenses", "pos"}),
     ]
 )
 

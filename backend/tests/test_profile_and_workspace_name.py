@@ -144,7 +144,9 @@ async def test_the_rename_leaves_an_audit_row_with_before_and_after(
         )
     ).scalar_one()
     assert row.before == {"name": before}
-    assert row.after == {"name": "Shop Two"}
+    # ba770cd7: the born-in workspace is named after the store ("<name> Main Workspace"), so
+    # the rename moves that derived name too, and the audit row records the extra change.
+    assert row.after == {"name": "Shop Two", "workspace_name": "Shop Two Main Workspace"}
     assert row.actor_user_id == tenant_ctx.user.id
 
 

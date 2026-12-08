@@ -48,7 +48,13 @@ async def _shelf(factory, t, stock: int):
     async def setup(s):
         from app.modules.catalog.service import CatalogService
         from app.modules.inventory.service import InventoryService
+        from app.modules.settings.service import SettingsService
 
+        # D24, phase 6: ``pos.take_payments`` defaults to on now, and these races
+        # sell with no payment line — a record-only till, opted in here so the
+        # setting is committed with the shelf before any racer sells. The close
+        # in the close-race also needs it: a record-only close takes no count.
+        await SettingsService(s, t).set("pos.take_payments", False)
         wh = await InventoryService.get_default_warehouse(s, t)
         reg = await PosService.create_register(
             s, t, name="k", code=f"R-{uuid.uuid4().hex[:6]}", warehouse_id=wh.id

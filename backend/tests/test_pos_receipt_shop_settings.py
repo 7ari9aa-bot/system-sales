@@ -12,17 +12,21 @@ import pytest
 from app.modules.pos.receipt_settings import receipt_settings
 from app.modules.pos.service import PosService
 from app.modules.settings.service import SettingsService
-from tests._pos_helpers import till
+from tests._pos_helpers import sell, till
 
 pytestmark = pytest.mark.asyncio
 
 
 async def _receipt(db, tenant_ctx):
     shift, variant, customer = await till(db, tenant_ctx)
-    out = await PosService.record_sale(
+    # Record-only setup sale via the shared ``sell`` helper: it opts the tenant into
+    # record-only selling (``pos.take_payments`` defaults True since settings phase 6 /
+    # D24), so a payment-less sale is accepted. The receipt is only setup here — the
+    # tests are about what the shop block prints, not about taking money.
+    out = await sell(
         db,
         tenant_ctx.tenant_id,
-        shift.register_id,
+        shift.id,
         items=[{"variant_id": str(variant.id), "quantity": 1}],
         customer_id=customer.id,
         actor_user_id=tenant_ctx.user.id,

@@ -49,6 +49,10 @@ LIVE = ("trialing", "active", "past_due", "grace")
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind is None:
+        # Static harness (tests/test_migrations.py) calls upgrade() with no live
+        # connection: there is nothing to backfill, same guard as 0316/0515.
+        return
     for plan_code, application_keys in PLAN_APPLICATIONS.items():
         plan_id = bind.execute(
             sa.text("SELECT id FROM plans WHERE code = :code"), {"code": plan_code}

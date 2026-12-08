@@ -17,7 +17,7 @@ from sqlalchemy import select
 from app.modules.platform.models import OutboxEvent
 from app.modules.pos.router import _session_out
 from app.modules.pos.service import PosService
-from tests._pos_helpers import till
+from tests._pos_helpers import sell, till
 
 pytestmark = pytest.mark.asyncio
 
@@ -25,10 +25,15 @@ pytestmark = pytest.mark.asyncio
 async def _stale_day_with_one_sale(db, tenant_ctx):
     shift, variant, customer = await till(db, tenant_ctx)
     register = await PosService._get_register(db, tenant_ctx.tenant_id, shift.register_id)
-    await PosService.record_sale(
+    # Record-only setup sale via the shared `sell` helper: it opts the tenant
+    # into record-only selling (pos.take_payments defaults True since settings
+    # phase 6 / D24), so a payment-less sale is accepted. The sale is only
+    # setup — give the forgotten day one invoice so its closing balance
+    # exceeds the opening float; payment handling is not under test here.
+    await sell(
         db,
         tenant_ctx.tenant_id,
-        register.id,
+        shift.id,
         items=[{"variant_id": str(variant.id), "quantity": 2}],
         customer_id=customer.id,
         actor_user_id=tenant_ctx.user.id,

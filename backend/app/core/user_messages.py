@@ -92,6 +92,9 @@ ARABIC_MESSAGES: dict[str, str] = {
     "the workspace owner cannot be removed": "لا يمكن إزالة مالك مساحة العمل.",
     "you cannot remove yourself from the workspace": "لا يمكنك إزالة نفسك من مساحة العمل.",
     "unknown role in this request": "الدور المطلوب غير معروف.",
+    "the actor's identity is required to sync the workspace grant for a non-owner role change": (
+        "تعذّر مزامنة صلاحية مساحة العمل لأن هوية منفذ تغيير الدور غير معروفة."
+    ),
     "only a platform admin can assign the owner role": ("تعيين دور المالك متاح لمسؤول المنصة فقط."),
     "owner invitations require a platform admin": "دعوة مالك تتطلب مسؤول منصة.",
     "ownership is transferred, not reassigned": "نقل الملكية يتم بنقلها لا بإسنادها.",
@@ -101,6 +104,12 @@ ARABIC_MESSAGES: dict[str, str] = {
         "بريد هذا الحساب غير مؤكد. أكّد العنوان أو أكمل إعادة تعيين كلمة المرور قبل قبول الدعوة."
     ),
     # Registration and sign-in branching
+    "a store name is required to create an account: the store/brand "
+    "name names the tenant and its workspace, and is never derived "
+    "from the email address": (
+        "اسم المتجر مطلوب لإنشاء الحساب. اسم المتجر أو العلامة التجارية هو ما "
+        "يسمّي المتجر ومساحة العمل، ولا يُستمد من البريد الإلكتروني أبدًا."
+    ),
     "email already registered": "هذا البريد مسجّل بالفعل.",
     "mfa enabled: sign in with password": (
         "هذا الحساب يستخدم التحقق بخطوتين. سجّل الدخول بكلمة المرور ثم أدخل الرمز."

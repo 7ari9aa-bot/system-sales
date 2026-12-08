@@ -1,8 +1,8 @@
 {
   "measured": {
     "operations": 778,
-    "sha256": "aaa0f752cd86d27056fdd0806e814f40f0eddadc9e8cf5be6f742c529ec193cc",
-    "typed_operations": 431
+    "sha256": "fba2df9be710f3e60ffb6d454b5af8699d948044672833af3833df0f979c9b8c",
+    "typed_operations": 432
   },
   "spec": {
     "components": {
@@ -22669,6 +22669,83 @@
           "title": "SalesChatSlowAnswer",
           "type": "object"
         },
+        "SalesChatStreamDelta": {
+          "description": "The ``data:`` payload of a ``delta`` frame: one piece of the answer.",
+          "properties": {
+            "text": {
+              "title": "Text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "title": "SalesChatStreamDelta",
+          "type": "object"
+        },
+        "SalesChatStreamError": {
+          "description": "The ``data:`` payload of an ``error`` frame: the turn failed, nothing stored.",
+          "properties": {
+            "code": {
+              "title": "Code",
+              "type": "string"
+            },
+            "detail": {
+              "title": "Detail",
+              "type": "string"
+            },
+            "message": {
+              "title": "Message",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "code",
+            "status",
+            "message",
+            "detail"
+          ],
+          "title": "SalesChatStreamError",
+          "type": "object"
+        },
+        "SalesChatStreamFrame": {
+          "description": "One SSE frame of the sales-chat stream, as the client reads it.\n\nThe wire is ``event: <kind>`` + ``data: <json>`` (``text/event-stream``);\nthis model types the pair: ``event`` is the SSE event name and ``data`` is\nthat event's payload — a ``text`` fragment for ``delta``, the STORED\nmessage (``SalesChatMessageOut``) for ``done``, the failure for ``error``.\nDeclared as the route's ``response_model`` so the stream is a typed\ncontract like its JSON sibling: FastAPI skips serialisation for a returned\n``StreamingResponse``, so this changes only the published schema, never\nthe frames on the wire.",
+          "properties": {
+            "data": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SalesChatStreamDelta"
+                },
+                {
+                  "$ref": "#/components/schemas/MessageOut"
+                },
+                {
+                  "$ref": "#/components/schemas/SalesChatStreamError"
+                }
+              ],
+              "title": "Data"
+            },
+            "event": {
+              "enum": [
+                "delta",
+                "done",
+                "error"
+              ],
+              "title": "Event",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event",
+            "data"
+          ],
+          "title": "SalesChatStreamFrame",
+          "type": "object"
+        },
         "SalesChatTimingCause": {
           "properties": {
             "answers": {
@@ -38589,7 +38666,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/SalesChatStreamFrame"
+                  }
                 }
               },
               "description": "Successful Response"

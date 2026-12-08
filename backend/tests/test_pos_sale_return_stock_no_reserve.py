@@ -119,7 +119,11 @@ async def _cash_till(db, tenant_ctx):
     shift = await PosService.open_session(
         db, tenant_ctx.tenant_id, register.id, profile_id=profile.id
     )
-    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id)
+    # D24, phase 6: ``pos.take_payments`` defaults to on now, and the close of a
+    # till that takes payments demands a counted drawer. The shift sold nothing
+    # on an empty drawer, so the count is exact — and the setting is turned on
+    # explicitly below, because the sale under test pays cash.
+    await PosService.close_session(db, tenant_ctx.tenant_id, shift.id, counted_cash="0.00")
     register.profile_id = profile.id
     await db.flush()
     await SettingsService(db, tenant_ctx.tenant_id).set("pos.take_payments", True)
