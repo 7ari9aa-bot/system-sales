@@ -88,7 +88,7 @@ export default function VerticalCardGrid({ verticals, selectedId, onSelect, loca
       {soon && (
         <p className="mt-3 rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
           {tx(
-            c(`تطبيق ${soon.name_ar} قريباً — سنرسل لك بريداً عند الإطلاق.`, `The ${soon.name_ar} app is coming soon — we'll email you at launch.`),
+            c(`تطبيق ${soon.name_ar} لسه مش متاح. اختر تطبيقاً متاحاً دلوقتي، وتقدر تضيف تطبيق ${soon.name_ar} لما يفتح.`, `The ${soon.name_ar} app isn't available yet. Pick an available app now — you can add the ${soon.name_ar} app when it opens.`),
             locale,
           )}
         </p>

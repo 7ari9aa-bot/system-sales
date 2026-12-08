@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Store } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
@@ -22,9 +22,16 @@ export default function ChooseApp() {
   const returnTo = resolveReturnTo(searchParams.get("returnTo"));
   const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
   const apps = userApps(user);
+  const [enteringId, setEnteringId] = useState(null);
 
   const enter = async (app) => {
-    await switchApp(app, returnTo);
+    if (enteringId) return;
+    setEnteringId(app.id);
+    try {
+      await switchApp(app, returnTo);
+    } finally {
+      setEnteringId(null);
+    }
   };
 
   return (
@@ -33,12 +40,18 @@ export default function ChooseApp() {
       title={tx(c("اختر تطبيقك", "Choose your app"), locale)}
       subtitle={tx(c("اختر التطبيق الذي تريد الدخول إليه — ضغطة واحدة.", "Pick the app to enter — one click."), locale)}
     >
+      {apps.length === 0 && (
+        <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
+          {tx(c("لسه مفيش تطبيق على حسابك — أنشئ أول تطبيق لمحلك.", "No app on your account yet — create your shop's first app."), locale)}
+        </p>
+      )}
       <div className="space-y-2">
         {apps.map((app) => (
           <button
             key={app.id}
             type="button"
             onClick={() => void enter(app)}
+            disabled={enteringId !== null}
             className="flex w-full items-center gap-3 rounded-xl border border-border bg-background px-4 py-3.5 text-start transition-colors hover:border-primary hover:bg-primary/5"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">

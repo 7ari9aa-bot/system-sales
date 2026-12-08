@@ -90,6 +90,8 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
   const [newNote, setNewNote] = useState("");
   const [addingNote, setAddingNote] = useState(false);
   const [togglingBlock, setTogglingBlock] = useState(false);
+  // Action failures (block/tag/note) show in the drawer, never a browser alert.
+  const [actionError, setActionError] = useState(null);
 
   useEffect(() => {
     if (!customer?.id) {
@@ -154,7 +156,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
       setRecord((prev) => prev ? { ...prev, customer: { ...prev.customer, is_blocked: res.is_blocked } } : prev);
       onCustomerUpdated?.({ ...customer, is_blocked: res.is_blocked });
     } catch (e) {
-      alert(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
+      setActionError(e?.message || (isAr ? "فشل تعديل حالة الحظر" : "Failed to update block state"));
     } finally {
       setTogglingBlock(false);
     }
@@ -177,7 +179,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
       }));
       setNewTag("");
     } catch (e) {
-      alert(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
+      setActionError(e?.message || (isAr ? "تعذر إضافة الوسم" : "Could not add tag"));
     } finally {
       setAddingTag(false);
     }
@@ -194,7 +196,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
         tags: (prev?.tags || []).filter((t) => t.name !== tagName),
       }));
     } catch (e) {
-      alert(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
+      setActionError(e?.message || (isAr ? "تعذر حذف الوسم" : "Could not remove tag"));
     }
   }
 
@@ -224,7 +226,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
       }));
       setNewNote("");
     } catch (e) {
-      alert(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
+      setActionError(e?.message || (isAr ? "تعذر إضافة الملاحظة" : "Could not add note"));
     } finally {
       setAddingNote(false);
     }
@@ -427,6 +429,18 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                 className="font-semibold underline shrink-0 hover:opacity-80"
               >
                 {isAr ? "إعادة المحاولة" : "Retry"}
+              </button>
+            </div>
+          )}
+
+          {actionError && (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                <span>{actionError}</span>
+              </div>
+              <button type="button" onClick={() => setActionError(null)} className="font-semibold underline shrink-0 hover:opacity-80">
+                {isAr ? "تمام" : "Dismiss"}
               </button>
             </div>
           )}

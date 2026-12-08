@@ -1568,7 +1568,7 @@ export default {
   "notifications.kind.health": "System monitor",
   "notifications.kind.security": "Security",
   "notifications.kind.break_glass": "Break-glass",
-  "help.docs": "Documentation",
+  "help.docs": "Support page",
   "help.shortcuts": "Keyboard shortcuts",
   "help.support": "Contact support",
   "help.settings": "Settings",

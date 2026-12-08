@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowRight } from "lucide-react";
+import { UserPlus, Mail, Lock, Loader2, User, CheckCircle2, ArrowLeft } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
 import VerticalCardGrid from "@/components/auth/VerticalCardGrid";
@@ -113,6 +113,12 @@ export default function Register() {
 
   const handleGoogleSignup = (e) => {
     e.preventDefault();
+    // Google creates the same account, so it needs the same agreement the
+    // form enforces — the checkbox is not decoration for one path only.
+    if (!terms) {
+      setError(tx(c("وافق على شروط الاستخدام وسياسة الخصوصية أولاً", "Please agree to the terms of use and privacy policy first"), locale));
+      return;
+    }
     // The store name travels with the Google round trip (signed OAuth state)
     // so the new account's store is named after it. A Google sign-up with no
     // store name is refused server-side rather than named after the email,
@@ -230,7 +236,7 @@ export default function Register() {
       {step === 1 && (
         <form onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
           <div className="space-y-1.5">
-            <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم العميل / صاحب النشاط", "Full Name"), locale)}</Label>
+            <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسم صاحب المحل (اختياري)", "Your name (optional)"), locale)}</Label>
             <div className="relative">
               <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
               <Input id="full-name" type="text" autoComplete="name" autoFocus placeholder={tx(c("مثال: أحمد محمود", "e.g. Ahmed Mahmoud"), locale)} value={fullName} onChange={(e) => setFullName(e.target.value)} className="auth-input pl-9 text-xs sm:text-sm h-10" />
@@ -281,7 +287,7 @@ export default function Register() {
           )}
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(1)}>
-              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
             <Button type="button" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={!vertical} onClick={() => setStep(3)}>
@@ -296,7 +302,7 @@ export default function Register() {
           <ShopDataForm vertical={vertical} values={shopData} onChange={setShopData} locale={locale} />
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(2)}>
-              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
             <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold">
@@ -330,19 +336,25 @@ export default function Register() {
             ))}
           </div>
           <p className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">
-            {tx(c("ستبدأ بتجربة مجانية على الباقة المختارة — ويمكنك تغييرها لاحقاً من الإعدادات.", "You'll start with a free trial on the chosen plan — you can change it later from Settings."), locale)}
+            {tx(c("ستبدأ بتجربة مجانية على الباقة المختارة — بدون دفع الآن، ويمكنك تغييرها لاحقاً من الإعدادات. ", "You'll start with a free trial on the chosen plan — no payment now, and you can change it later from Settings. "), locale)}
+            <a href="/pricing" target="_blank" rel="noopener noreferrer" className="auth-link">{tx(c("شوف أسعار الباقات", "See plan prices"), locale)}</a>
           </p>
 
           <label className="flex items-start gap-2 text-xs pt-1" htmlFor="terms">
             <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
-            <span dir="auto">{tx(c("أوافق على شروط الاستخدام وسياسة الخصوصية", "I agree to the terms of use and privacy policy"), locale)}</span>
+            <span dir="auto">
+              {tx(c("أوافق على ", "I agree to the "), locale)}
+              <a href="/terms" target="_blank" rel="noopener noreferrer" className="auth-link">{tx(c("شروط الاستخدام", "terms of use"), locale)}</a>
+              {tx(c(" و", " and "), locale)}
+              <a href="/privacy" target="_blank" rel="noopener noreferrer" className="auth-link">{tx(c("سياسة الخصوصية", "privacy policy"), locale)}</a>
+            </span>
           </label>
 
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />
 
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(3)}>
-              <ArrowRight className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
+              <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
             <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={loading || (turnstileEnabled() && !captchaToken)}>

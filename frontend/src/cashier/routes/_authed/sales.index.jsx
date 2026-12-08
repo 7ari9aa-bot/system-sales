@@ -304,9 +304,13 @@ export default function SalesLogPage() {
         emptyTitle={shifts.length === 0 ? "لسه مفيش ورديات" : "لا توجد فواتير مطابقة للفلاتر"}
         emptyDescription={shifts.length === 0 ? "أول ما يتفتح يوم وتتباع أول فاتورة، هتظهر هنا." : "عدّل الفترة أو امسح الفلاتر لعرض كل الفواتير."}
         emptyAction={
-          <Button variant="outline" size="sm" onClick={() => setFilters(DEFAULT_FILTERS)}>
-            مسح الفلاتر
-          </Button>
+          // No shifts yet is first use, not a filter problem: clearing
+          // filters that are already clear would be a dead control.
+          shifts.length === 0 ? null : (
+            <Button variant="outline" size="sm" onClick={() => setFilters(DEFAULT_FILTERS)}>
+              مسح الفلاتر
+            </Button>
+          )
         }
       />
 

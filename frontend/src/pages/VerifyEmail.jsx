@@ -141,7 +141,7 @@ export default function VerifyEmail() {
       {state === "complete" ? (
         <div className="auth-note" role="status" aria-live="polite">
           <p className="text-[13.5px] leading-[1.8]">
-            {tx(c("تم تأكيد بريدك. الحساب جاهز لقبول الدعوات.", "Your email is confirmed. The account can now accept invitations."), locale)}
+            {tx(c("تم تأكيد بريدك. سجّل الدخول وكمل تجهيز محلك.", "Your email is confirmed. Sign in and finish setting up your shop."), locale)}
           </p>
           <Link to={loginHref} className="auth-link inline-flex mt-3">
             {tx(c("الانتقال لتسجيل الدخول", "Continue to sign in"), locale)}
