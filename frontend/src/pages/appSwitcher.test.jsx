@@ -29,6 +29,7 @@ vi.mock("@/components/AuthArtPanel", () => ({ default: () => null }));
 
 const { default: ChooseApp } = await import("./ChooseApp");
 const { default: AppSwitcher } = await import("@/components/dashboard/AppSwitcher");
+const { DropdownMenu, DropdownMenuContent } = await import("@/components/ui/dropdown-menu");
 const { useActiveSector } = await import("@/hooks/useActiveSector");
 const { I18nProvider } = await import("@/lib/i18n");
 const { api, publicApi } = await import("@/lib/api");
@@ -98,13 +99,24 @@ describe("ChooseApp — the one-click choice screen (new device only)", () => {
   });
 });
 
-describe("AppSwitcher — always visible in the sidebar, never a logout", () => {
+describe("AppSwitcher — inside the profile card, never a logout", () => {
+  // HAMED, 2026-12-08: «حطي ده كمان في كارت البروفايل» — the switcher is
+  // a section of the profile/account menu, not a standalone sidebar pill.
   const renderSwitcher = () =>
     render(
       <MemoryRouter initialEntries={["/dashboard"]}>
         <I18nProvider forceLang="ar">
           <Routes>
-            <Route path="/dashboard" element={<AppSwitcher />} />
+            <Route
+              path="/dashboard"
+              element={(
+                <DropdownMenu open>
+                  <DropdownMenuContent>
+                    <AppSwitcher />
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            />
             <Route path="/apps/new" element={<div>new app page</div>} />
           </Routes>
         </I18nProvider>
@@ -115,16 +127,17 @@ describe("AppSwitcher — always visible in the sidebar, never a logout", () => 
     mockUseAuth.mockReturnValue({ user: twoAppUser, switchApp });
   });
 
-  it("shows the current app's name and icon with a dropdown arrow", async () => {
+  it("lists the account's apps in the profile card, current one checked", async () => {
     renderSwitcher();
-    // the last-used app is the restaurant (see below); here no last app is
-    // stored and none was used, so the switcher shows the first app
-    expect(await screen.findByText("براند كوتون")).toBeTruthy();
+    // no last app is stored and none was used, so the first app is current
+    expect(await screen.findByText("تطبيقاتك")).toBeTruthy();
+    expect(screen.getByText("براند كوتون")).toBeTruthy();
+    expect(screen.getByText("مطعم النيل")).toBeTruthy();
+    expect(screen.getByText("براند كوتون").closest('[role="menuitem"]').getAttribute("aria-current")).toBe("true");
   });
 
   it("one click on another app switches — no logout, no password, no reload to login", async () => {
     renderSwitcher();
-    fireEvent.click(await screen.findByText("براند كوتون"));
     fireEvent.click(await screen.findByText("مطعم النيل"));
     expect(switchApp).toHaveBeenCalledWith(expect.objectContaining({ id: "w2" }));
     expect(switchApp).toHaveBeenCalledTimes(1);
@@ -132,7 +145,6 @@ describe("AppSwitcher — always visible in the sidebar, never a logout", () => 
 
   it("offers + new app from the switcher", async () => {
     renderSwitcher();
-    fireEvent.click(await screen.findByText("براند كوتون"));
     fireEvent.click(await screen.findByText(/تطبيق جديد/));
     expect(await screen.findByText("new app page")).toBeTruthy();
   });
@@ -143,7 +155,7 @@ describe("AppSwitcher — always visible in the sidebar, never a logout", () => 
       switchApp,
     });
     renderSwitcher();
-    fireEvent.click(await screen.findByText("براند كوتون"));
+    expect(await screen.findByText("براند كوتون")).toBeTruthy();
     expect(screen.queryByText("مطعم النيل")).toBeNull();
     expect(screen.getByText(/تطبيق جديد/)).toBeTruthy();
   });

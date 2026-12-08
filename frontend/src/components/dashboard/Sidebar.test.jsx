@@ -89,10 +89,23 @@ describe("Sidebar account pill", () => {
   });
 });
 
-describe("Sidebar channels discoverability (#18)", () => {
-  test("a standalone channels link reaches the real settings channels page", () => {
+describe("Sidebar has no channels entry (HAMED, 2026-12-08)", () => {
+  test("the main sidebar does not duplicate the settings channels page", () => {
+    // «زرار القنوات بيودي على الاعدادات ليه؟؟؟ وحاطط القنوات ليه في
+    // السايد بار برضو؟؟» — channel connection lives in Settings
+    // (/settings/channels); the daily surface here is الرسائل (/inbox).
     const html = renderSidebar();
-    expect(html).toContain('href="/settings/channels"');
-    expect(html).toMatch(/القنوات|Channels/);
+    expect(html).not.toContain('href="/settings/channels"');
+    expect(html).not.toMatch(/القنوات/);
+    expect(html).toContain('href="/inbox"');
+    expect(html).toContain('href="/customers"');
+  });
+
+  test("no standalone app-switcher pill in the sidebar body", () => {
+    // App switching moved into the profile card (closed here, so its
+    // section is not rendered); the sidebar body carries no pill.
+    const html = renderSidebar();
+    expect(html).not.toContain("تطبيقاتك");
+    expect(html).not.toContain("تطبيق جديد");
   });
 });

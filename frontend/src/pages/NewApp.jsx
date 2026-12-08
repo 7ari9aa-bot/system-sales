@@ -15,7 +15,7 @@ const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
 
 /**
- * + new app — from the sidebar switcher. Re-runs signup steps 2–3 ONLY
+ * + new app — from the profile-card app switcher. Re-runs signup steps 2–3 ONLY
  * (choose activity + shop data): no new account, no password, no plan
  * step (a new app starts on the Starter trial — its price is shown
  * before confirming, never a surprise). The new app starts from the clean

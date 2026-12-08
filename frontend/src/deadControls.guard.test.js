@@ -70,8 +70,15 @@ describe("no dead controls (review team 1)", () => {
     // the marketing/auth key, so an English dashboard got Arabic labels here.
     expect(switcher).not.toContain("fh_locale");
     expect(switcher).toMatch(/useI18n|useOptionalLang/);
-    expect(switcher).toContain('aria-haspopup="menu"');
-    expect(switcher).toContain("Escape");
+    // The switcher is a section of the profile card now (HAMED,
+    // 2026-12-08), rendered as Radix menu items: the profile trigger
+    // carries aria-haspopup and Radix owns Escape/close-on-select.
+    expect(switcher).toContain("DropdownMenuItem");
+    const sidebar = read("components/dashboard/Sidebar.jsx");
+    expect(sidebar.indexOf("<AppSwitcher")).toBeGreaterThan(
+      sidebar.indexOf("<DropdownMenuContent"),
+    );
+    expect(sidebar.match(/<AppSwitcher/g)).toHaveLength(1);
   });
 
   it("icon-only close buttons carry an accessible name", () => {
