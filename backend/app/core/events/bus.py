@@ -12,6 +12,7 @@ without touching the Domain.
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -22,6 +23,8 @@ import redis.asyncio as aioredis
 from redis.exceptions import ResponseError
 
 DLQ_SUFFIX = ".dlq"
+
+logger = logging.getLogger(__name__)
 ATTEMPTS_META_KEY = "attempts"
 
 
@@ -84,6 +87,57 @@ class RedisStreamsBus:
             if "BUSYGROUP" not in str(exc):
                 raise
 
+    def _decode_entry(
+        self, stream_name: str, entry_id: str, fields: dict[str, Any]
+    ) -> Event | None:
+        """Decode one stream entry; None means malformed (caller dead-letters).
+
+        A non-JSON payload/meta used to raise inside the consume generator:
+        the pool loop crashed, slept, reconnected — and the poison entry sat
+        in the PEL forever, re-crashing every reclaim batch it headed and
+        blocking the stranded entries behind it. Malformed is a permanent
+        failure of that one entry, never of the pool.
+        """
+        try:
+            payload = json.loads(fields.get("payload", "{}"))
+            meta = json.loads(fields.get("meta", "{}"))
+        except (json.JSONDecodeError, TypeError):
+            return None
+        if not isinstance(payload, dict) or not isinstance(meta, dict):
+            return None
+        return Event(
+            id=fields.get("transport_id", fields.get("id", entry_id)),
+            stream=stream_name,
+            payload=payload,
+            meta=meta,
+            entry_id=entry_id,
+        )
+
+    async def _dead_letter_malformed(
+        self, stream: str, group: str, entry_id: str, fields: dict[str, Any]
+    ) -> None:
+        """Move a malformed entry to <stream>.dlq (raw fields kept) and ack it."""
+        logger.error(
+            "bus.malformed_entry stream=%s group=%s entry=%s — dead-lettering",
+            stream,
+            group,
+            entry_id,
+        )
+        raw = {str(k): str(v) for k, v in fields.items()}
+        reason = "malformed entry: payload/meta is not a JSON object"
+        try:
+            meta = json.loads(raw.get("meta", "{}"))
+        except json.JSONDecodeError:
+            meta = None
+        if isinstance(meta, dict):
+            meta["dlq_reason"] = reason
+            meta["source_stream"] = stream
+            raw["meta"] = json.dumps(meta)
+        else:
+            raw["dlq_reason"] = reason
+        await self._client.xadd(stream + DLQ_SUFFIX, raw, maxlen=self._maxlen, approximate=True)
+        await self._client.xack(stream, group, entry_id)
+
     async def consume(
         self,
         stream: str,
@@ -105,16 +159,11 @@ class RedisStreamsBus:
             )
             for stream_name, entries in resp or []:
                 for entry_id, fields in entries:
-                    yield Event(
-                        # Entries written by a pre-rename relay still carry
-                        # "id"; the fallback keeps a mixed-version deploy
-                        # reading them instead of dropping to the entry id.
-                        id=fields.get("transport_id", fields.get("id", entry_id)),
-                        stream=stream_name,
-                        payload=json.loads(fields.get("payload", "{}")),
-                        meta=json.loads(fields.get("meta", "{}")),
-                        entry_id=entry_id,
-                    )
+                    event = self._decode_entry(stream_name, entry_id, fields)
+                    if event is None:
+                        await self._dead_letter_malformed(stream_name, group, entry_id, fields)
+                        continue
+                    yield event
 
     async def ack(self, stream: str, group: str, event: Event) -> None:
         if event.entry_id is not None:
@@ -148,15 +197,11 @@ class RedisStreamsBus:
             raise
         events: list[Event] = []
         for entry_id, fields in entries or []:
-            events.append(
-                Event(
-                    id=fields.get("transport_id", fields.get("id", entry_id)),
-                    stream=stream,
-                    payload=json.loads(fields.get("payload", "{}")),
-                    meta=json.loads(fields.get("meta", "{}")),
-                    entry_id=entry_id,
-                )
-            )
+            event = self._decode_entry(stream, entry_id, fields)
+            if event is None:
+                await self._dead_letter_malformed(stream, group, entry_id, fields)
+                continue
+            events.append(event)
         return events
 
     async def send_to_dlq(self, stream: str, event: Event, reason: str) -> None:
