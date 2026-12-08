@@ -68,7 +68,7 @@ export default function BusinessPulse() {
         label={t("home.aiOrders")}
         value={aiOrders == null ? "—" : aiOrders.toLocaleString()}
         sub={aiOrders == null ? undefined : t("home.aiOrdersHint")}
-        to="/ai"
+        to="/settings/ai"
         accent={{ icon: <Sparkles />, bg: "bg-chart-3/15", color: "text-chart-3" }}
       />
       <KpiCard
