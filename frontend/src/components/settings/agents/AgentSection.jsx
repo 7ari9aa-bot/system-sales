@@ -210,7 +210,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
 /** A single on/off row. */
 export function ToggleRow({ label, hint, checked, onChange }) {
   return (
-    <label className="grid cursor-pointer items-center gap-6 select-none sm:grid-cols-[minmax(0,1fr)_auto]">
+    <label className="rs-toggle-row grid cursor-pointer items-center gap-6 select-none sm:grid-cols-[minmax(0,1fr)_auto]">
       <span>
         <span className="block text-[13px] font-medium">{label}</span>
         {hint ? <span className="mt-0.5 block text-[12px] text-muted-foreground">{hint}</span> : null}

@@ -118,6 +118,44 @@ describe("settings fidelity root-cause guards", () => {
     }
   });
 
+  test("round 5: folded singles are rows in the card above, hint adjacent", () => {
+    const css = read("redesign.css");
+    // A lone folded section attaches to the card above it (shared
+    // border/radius, no 20px gap) like consecutive folded rows.
+    expect(css).toContain(".rs-section-rail:has(> .rs-section-card) + .rs-folded-section");
+    expect(css).toMatch(/rs-section-rail:has\(> \.rs-section-card\) \+ \.rs-folded-section \{[^}]*margin-top:\s*-20px/);
+    // Description no longer flex-fills the header: title, description,
+    // hint and chevron cluster adjacently (hint was 690px from title).
+    expect(css).toMatch(/\.rs-fold-desc \{[^}]*flex:\s*0 1 auto/);
+    expect(css).toMatch(/\.rs-fold-closed-hint \{[^}]*margin-inline-start:\s*0/);
+    // Channels manual connect is the same folded row, form mounted
+    // hidden for search landing — not a rail + details void card.
+    const channels = read("../../../pages/settings/redesign/ChannelsSettings.jsx");
+    expect(channels).toContain("keepMounted");
+    expect(channels).not.toContain("<details");
+    const prim = read("SettingsPrimitives.jsx");
+    expect(prim).toContain("keepMounted");
+    expect(prim).toContain("fihrist:settings-search-highlight");
+  });
+
+  test("round 5: agent toggle cells align, field control adjacent, bidi isolated", () => {
+    const css = read("redesign.css");
+    // Toggle cells in a two-column agent grid stack switch-under-label
+    // at the inline-start edge, like Field cells — no floating switch.
+    expect(css).toContain(".rs-agent-fields fieldset .rs-toggle-row");
+    const agent = read("../agents/AgentSection.jsx");
+    expect(agent).toContain("rs-toggle-row");
+    // The hand-built-row rule excludes agent fields in BOTH copies, so
+    // a free-text field fills its column next to its label.
+    expect(css).not.toMatch(/\.grid\[class\*="sm:grid-cols-\[minmax"\] \{/);
+    expect(css).toContain(".rs-section-card .rs-agent-fields .rs-agent-field");
+    // Cost money/percent are bidi-isolated LTR units, Intl percent.
+    const cost = read("../agents/CostCapsSection.jsx");
+    expect(cost).toContain('dir="ltr"');
+    expect(cost).toContain("formatCostPercent");
+    expect(cost).not.toContain("{Math.round(ratio)}%");
+  });
+
   test("brand colour is a colour picker, not a raw hex text row", () => {
     const shop = read("../../../pages/settings/redesign/ShopSettings.jsx");
     expect(shop).toContain('id="shop-brand-color"');

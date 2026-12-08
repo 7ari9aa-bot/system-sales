@@ -43,7 +43,7 @@ import ChannelDiagnostics from "@/pages/settings/ChannelDiagnostics";
 import FacebookRelinkNotice, { facebookNeedsRelink } from "@/pages/settings/FacebookRelinkNotice";
 import MetaPageChoiceDialog from "@/pages/settings/MetaPageChoiceDialog";
 import SettingsShell from "@/components/settings/SettingsShell";
-import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import { FoldedSection, SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import ChannelIcon from "@/components/dashboard/ChannelIcon";
@@ -836,12 +836,12 @@ export function ChannelsSettings({ openChannel } = {}) {
         <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">{t("rd.channels.whatsapp.templates.note")}</p>
       </Card>
 
-      <SectionRail title={t("rd.channels.manual.title")} desc={t("rd.channels.manual.desc")} testId="rd-manual-meta">
-        <details className="px-4 py-3">
-          <summary className="cursor-pointer text-[13.5px] font-semibold text-[var(--st-text)]">
-            {t("rd.channels.manual.open")}
-          </summary>
-          <form onSubmit={saveManual} className="mt-3 grid max-w-xl gap-3">
+      {/* One folded row in the card above (title once, hint + chevron
+          adjacent) — not a rail beside a near-empty details card. The
+          form stays mounted hidden so search landing can find its
+          controls; it fetches nothing on mount. */}
+      <FoldedSection title={t("rd.channels.manual.title")} desc={t("rd.channels.manual.desc")} testId="rd-manual-meta" keepMounted>
+          <form onSubmit={saveManual} className="grid max-w-xl gap-3 px-4 py-3">
             <Field label={t("rd.channels.manual.channel")} htmlFor="manual-channel">
               <select
                 id="manual-channel"
@@ -887,8 +887,7 @@ export function ChannelsSettings({ openChannel } = {}) {
               </SettingsButton>
             </div>
           </form>
-        </details>
-      </SectionRail>
+      </FoldedSection>
 
       <Card title={t("rd.channels.quickReplies.title")} desc={t("rd.channels.quickReplies.railDesc")} data-testid="rd-quick-replies-note">
         <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground">

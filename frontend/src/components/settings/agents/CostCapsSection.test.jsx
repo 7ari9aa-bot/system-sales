@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
-import CostCapsSection, { formatAgentCost } from "./CostCapsSection";
+import CostCapsSection, { formatAgentCost, formatCostPercent } from "./CostCapsSection";
 
 const agent = { id: "a1", kind: "sales_intelligence", name: "مساعد المتجر", version: 3 };
 
@@ -48,9 +48,13 @@ describe("cost caps section", () => {
     const out = html();
     expect(out).toContain("$12.50");
     expect(out).toContain("$50");
-    expect(out).toContain("25%");
+    // Bidi-isolated units: percent and money never reorder in Arabic
+    // ("25%" / "$1.25", never "%25" / "1.25>$").
+    expect(out).toContain('dir="ltr"');
+    expect(out).toContain(formatCostPercent(25, "ar"));
     expect(out).toContain("السقف الافتراضي");
-    expect(out).toContain("إنفاق اليوم: $1.25");
+    expect(out).toContain("إنفاق اليوم:");
+    expect(out).toContain("$1.25");
     expect(out).toContain("/settings/usage");
   });
 
@@ -98,5 +102,14 @@ describe("formatAgentCost", () => {
     expect(formatAgentCost("12.5")).toBe("12.50");
     expect(formatAgentCost("0")).toBe("0");
     expect(formatAgentCost(null)).toBe("0");
+  });
+});
+
+describe("formatCostPercent", () => {
+  it("formats percent with Intl in both languages, Latin digits", () => {
+    expect(formatCostPercent(0, "ar")).toContain("0");
+    expect(formatCostPercent(0, "ar")).toContain("%");
+    expect(formatCostPercent(0, "en")).toBe("0%");
+    expect(formatCostPercent(70, "en")).toBe("70%");
   });
 });

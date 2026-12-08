@@ -502,7 +502,7 @@
   .rs-dense-row > .rs-dense-control-wide,
   .rs-dense-row > .rs-setting-control-wide { justify-self: stretch; }
   /* Hand-built label+control rows with bounded minmax columns. */
-  .rs-section-card .grid[class*="sm:grid-cols-[minmax"] {
+  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field):not(.rs-toggle-row) {
     grid-template-columns: minmax(0, 1fr) auto;
     justify-content: stretch;
   }
@@ -562,10 +562,10 @@
   /* The round-3 hand-built-row rule must never resize agent fields or
      toggle rows; other hand-built rows keep a bounded control column so
      a wide control cannot collapse the label either. */
-  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field) {
+  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field):not(.rs-toggle-row) {
     grid-template-columns: minmax(160px, 1fr) minmax(0, 420px);
   }
-  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field) > :last-child {
+  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field):not(.rs-toggle-row) > :last-child {
     justify-self: end; min-width: 0; max-width: 100%;
   }
 }
@@ -626,3 +626,63 @@
 .rs-nav-item { gap: 8px; padding-inline: 8px; font-size: 13.5px; }
 .rs-nav-item svg { width: 18px; height: 18px; }
 .rs-adv-item { gap: 8px; padding-inline: 8px; }
+
+/* ===== Live-review round 5 (folded singles + alignment/bidi) =====
+   A lone folded section was a separate card with a void middle: the
+   description flex-filled the header so hint+chevron stranded at the
+   far edge (hint 690px from the title at 1920), and the card floated
+   20px below the section above it. Consecutive folded sections already
+   read as rows of one card; a single folded section now gets the same
+   row-in-card treatment — it attaches to the card above it (shared
+   border/radius, no gap) and title -> description -> hint -> chevron
+   cluster adjacently at the inline-start, in both directions. */
+/* No wrap on desktop: a long description shrinks with ellipsis on the
+   one header line instead of wrapping the chevron onto its own line.
+   On mobile the description takes its own full line under
+   title + hint + chevron. */
+.rs-fold-header { flex-wrap: nowrap; justify-content: flex-start; }
+@media (max-width: 640px) {
+  .rs-fold-header { flex-wrap: wrap; }
+  .rs-fold-desc { order: 5; flex-basis: 100%; }
+}
+.rs-fold-desc {
+  flex: 0 1 auto; min-width: 0;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.rs-fold-closed-hint { margin-inline-start: 0; }
+.rs-section-rail:has(> .rs-section-card) + .rs-folded-section { margin-top: -20px; }
+.rs-section-rail:has(> .rs-section-card):has(+ .rs-folded-section) > .rs-section-card {
+  border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
+}
+.rs-section-rail:has(> .rs-section-card) + .rs-folded-section .rs-section-card {
+  border-top-left-radius: 0; border-top-right-radius: 0;
+}
+.rs-section-rail:has(> .rs-section-card) + .rs-folded-section .rs-fold-header {
+  border-top: 1px solid var(--st-border, #e3e3e6);
+}
+
+/* Alignment system, agent cells: inside a section's own two-column grid
+   a Field stacks label-above-control at the inline-start; a ToggleRow
+   in the same grid used label + switch-at-cell-end, so the analytics
+   master switch floated between the columns and the reply tab's
+   show-prices/show-stock switches landed on different x positions.
+   Toggle cells now stack the same way — switch under its label, at the
+   same inline-start edge as every segmented control in the column.
+   Full-width toggle rows (voice, cost gating) keep switch-at-row-end. */
+.rs-agent-fields fieldset .rs-toggle-row,
+.rs-agent-fields .grid .rs-toggle-row {
+  grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start;
+}
+/* The agent-field label/control columns must win over generic
+   hand-built-row rules: label bounded, control fills the rest adjacent
+   to it (a free-text field stranded narrow at the far edge was the
+   round-3 rule's 1fr+auto beating this rule on specificity). */
+@media (min-width: 640px) {
+  .rs-section-card .rs-agent-fields .rs-agent-field {
+    grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
+  }
+  .rs-section-card .rs-agent-fields fieldset .rs-agent-field,
+  .rs-section-card .rs-agent-fields .grid .rs-agent-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
