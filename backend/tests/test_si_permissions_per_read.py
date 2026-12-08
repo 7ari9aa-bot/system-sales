@@ -24,6 +24,8 @@ READS = [
     ("si_finance", "report", "profit", {}, "finance:read"),
     ("si_finance", "report", "purchasing", {}, "purchasing:read"),
     ("si_finance", "report", "suppliers", {"query": "النور"}, "purchasing:read"),
+    ("si_finance", "report", "purchases", {"query": "المتحدة"}, "purchasing:read"),
+    ("si_finance", "report", "expense_items", {"query": "كهربا"}, "finance:read"),
     ("si_shop", "view", "products", {}, "orders:read"),
     ("si_shop", "view", "stock", {}, "inventory:read"),
     ("si_shop", "view", "inventory_health", {}, "inventory:read"),
@@ -38,6 +40,13 @@ READS = [
     # who owes the shop money: a debt is a money amount, like refunds and the drawer
     ("si_shop", "view", "receivables", {}, "finance:read"),
     ("si_shop", "view", "settings", {}, "settings:read"),
+    # full access (main agent): product, every chat, one chat, reply-agent oversight,
+    # team and discounts each keep their own screen's permission
+    ("si_shop", "view", "product", {"query": "قميص"}, "products:read"),
+    ("si_shop", "view", "chats", {"query": "سارة"}, "conversations:read"),
+    ("si_shop", "view", "chat", {"query": "سارة"}, "conversations:read"),
+    ("si_shop", "view", "team", {}, "settings:read"),
+    ("si_shop", "view", "discounts", {}, "products:read"),
 ]
 EVERY_CODE = {
     "finance:read",
@@ -46,6 +55,9 @@ EVERY_CODE = {
     "inventory:read",
     "customers:read",
     "settings:read",
+    "products:read",
+    "conversations:read",
+    "ai:read",
 }
 
 
@@ -61,7 +73,10 @@ def test_the_table_covers_every_read_the_tools_can_run():
 
     for tool, parameter in (("si_finance", "report"), ("si_shop", "view")):
         values = set(get_args(TOOLS[tool].args_schema.model_fields[parameter].annotation))
-        assert values == {v for t, p, v, _, _ in READS if t == tool}, tool
+        covered = {v for t, p, v, _, _ in READS if t == tool}
+        if tool == "si_shop":
+            covered.add("reply_agent")  # two-code gate, tested below
+        assert values == covered, tool
 
 
 @pytest.mark.parametrize("tool,parameter,value,extra,needs", READS)
@@ -101,3 +116,20 @@ def test_every_owner_tool_has_a_risk_level_and_it_is_low():
         assert name in known_actions(), f"{name} has no risk level"
         assert TOOLS[name].risk_level == "LOW", name
     assert RiskLevel.LOW.value
+
+
+async def test_reply_agent_oversight_needs_ai_and_conversations(db, tenant_ctx):
+    """Oversight reads the subordinate agent AND its chats: either grant alone refuses."""
+    handler = TOOLS["si_shop"].handler
+    for codes in (
+        {"ai:read"},
+        {"conversations:read"},
+        EVERY_CODE - {"ai:read"},
+        EVERY_CODE - {"conversations:read"},
+        set(),
+    ):
+        with asking_with(codes), pytest.raises(ValidationError, match="not allowed"):
+            await handler(db, tenant_ctx.tenant_id, view="reply_agent")
+    with asking_with({"ai:read", "conversations:read"}):
+        out = await handler(db, tenant_ctx.tenant_id, view="reply_agent")
+    assert out["capability"] == "reply_agent_oversight"
