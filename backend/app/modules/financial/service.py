@@ -188,12 +188,31 @@ class FinancialService:
         await session.flush()
 
         for e in entries:
-            acc_id = e.account_id
-            if acc_id is None:
-                if not e.account_code:
-                    raise ValidationError("Entry must specify account_id or account_code")
+            if e.account_id is not None:
+                # A raw account_id was taken on trust: another tenant's (or a
+                # nonexistent) account went straight into the entries, because
+                # the entry row carries the CALLER's tenant_id and RLS cannot
+                # see the mismatch. Resolve it inside this tenant, like codes.
+                acc = (
+                    await session.execute(
+                        select(ChartOfAccount).where(
+                            ChartOfAccount.tenant_id == tenant_id,
+                            ChartOfAccount.account_id == e.account_id,
+                        )
+                    )
+                ).scalar_one_or_none()
+                if acc is None:
+                    raise ValidationError("Entry account does not belong to this tenant")
+            elif e.account_code:
                 acc = await FinancialService.get_account_by_code(session, tenant_id, e.account_code)
-                acc_id = acc.account_id
+            else:
+                raise ValidationError("Entry must specify account_id or account_code")
+            if acc.currency != tx.currency:
+                raise ValidationError(
+                    f"Account {acc.code} is a {acc.currency} account; "
+                    f"this transaction is in {tx.currency}"
+                )
+            acc_id = acc.account_id
 
             entry_row = FinancialEntry(
                 tenant_id=tenant_id,
@@ -359,6 +378,7 @@ class FinancialService:
                     .where(
                         ChartOfAccount.tenant_id == tenant_id,
                         ChartOfAccount.is_active.is_(True),
+                        ChartOfAccount.currency == currency.strip().upper(),
                     )
                     .order_by(ChartOfAccount.code)
                 )

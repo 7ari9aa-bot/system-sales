@@ -38,6 +38,9 @@ def to_money(value: object, field: str = "amount") -> Decimal:
         raise ValidationError(f"{field} must be a valid number") from None
     if not amount.is_finite():
         raise ValidationError(f"{field} must be a finite number")
+    if amount.adjusted() > 20:
+        # Quantizing 1e100 raises InvalidOperation, not a ValidationError.
+        raise ValidationError(f"{field} is too large")
     return amount.quantize(_QUANTUM, rounding=ROUND_HALF_UP)
 
 
