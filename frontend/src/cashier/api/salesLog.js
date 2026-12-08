@@ -1,9 +1,15 @@
 /**
- * Sales log rows from the shift's receipts. The list endpoint has no total/pieces/payment, so each
- * row is completed from GET /pos/receipts/{id}. What the backend does NOT return (cashier name,
- * customer) is never invented: the row simply has no such field.
+ * Sales log rows from the shift's receipts. The list endpoint carries the
+ * log facts itself (grand total, pieces, customer, payment methods, line
+ * titles/skus — batched server-side), so a row needs no detail read; the
+ * printed receipt is fetched on demand when the owner prints. What the
+ * backend does NOT return (cashier name) is never invented.
  */
+import { parseMoney } from "./money";
 import { receiptFromApi } from "./receiptAdapter";
+
+const num = (wire) => (wire === null || wire === undefined ? 0 : parseMoney(wire).minor / 100);
+const PAYMENT_LABELS = { cash: "نقدي", card: "بطاقة", wallet: "محفظة إلكترونية", bank_transfer: "تحويل بنكي" };
 
 export const dayOf = (iso) => String(iso).slice(0, 10);
 
@@ -34,6 +40,45 @@ export function rowFromDetail(detail, extra = {}) {
     returnedQty: r.items.reduce((n, i) => n + Number(i.returnedQty ?? 0), 0),
     items: r.items,
     receipt: r,
+  };
+}
+
+/** True when a list row carries the log facts (an older backend does not). */
+export function listRowIsComplete(row) {
+  return row != null && row.grand_total !== null && row.grand_total !== undefined;
+}
+
+/**
+ * One sales-log row straight from the list endpoint — the same shape
+ * rowFromDetail builds, minus the printable receipt (`receipt: null`;
+ * printing fetches the detail then). Status mirrors statusOf: fully
+ * returned wins, then any returned unit, else paid.
+ */
+export function rowFromList(row, extra = {}) {
+  const total = num(row.grand_total);
+  const returnedTotal = num(row.refunded_total);
+  const pieces = Number(row.pieces ?? 0);
+  const returnedQty = Number(row.returned_units ?? 0);
+  const methods = row.payment_methods ?? [];
+  return {
+    id: row.id,
+    orderId: row.order_id,
+    number: row.number,
+    date: row.issued_at,
+    pieces,
+    piecesNet: pieces - returnedQty,
+    total,
+    returnedTotal,
+    netTotal: +(total - returnedTotal).toFixed(2),
+    customerName: String(row.customer_name ?? "").trim() || "عميل نقدي",
+    payment: methods.length > 1 ? "mixed" : (methods[0] ?? null),
+    paymentLabel: methods.map((m) => PAYMENT_LABELS[m] ?? m).join(" + "),
+    status: row.fully_returned ? "returned" : returnedQty > 0 ? "partial_return" : "paid",
+    returnedQty,
+    cashier: extra.cashier ?? "",
+    // Search reads code/name off the items, exactly like the detail rows.
+    items: (row.lines ?? []).map((l) => ({ code: l.sku, name: l.title, qty: l.quantity })),
+    receipt: null,
   };
 }
 

@@ -314,9 +314,26 @@ class PosReceiptReads:
     async def _receipt_rows(
         session: AsyncSession, tenant_id: UUID, rows: list[PosReceipt]
     ) -> list[dict]:
-        """Receipts as picker rows, with return state from the order's whole return history."""
+        """Receipts as picker rows, with return state from the order's whole return history.
+
+        Each row also carries the sales-log facts (grand total, pieces,
+        customer, payment methods, line titles/skus) in batched queries.
+        The log used to complete every row with its own GET
+        /pos/receipts/{id} — one request per invoice, in sequential batches
+        of six, on top of one list request per shift — which made it the
+        slowest screen in the shop. The detail endpoint stays for the
+        printed receipt itself, fetched when the owner actually prints.
+        """
+        from app.modules.customers.models import Customer
+        from app.modules.orders.models import Order, OrderItem, OrderPayment
+
         order_ids = [r.order_id for r in rows]
         returned: dict[UUID, tuple[int, Decimal]] = {}
+        orders: dict[UUID, Order] = {}
+        pieces: dict[UUID, int] = {}
+        lines: dict[UUID, list[dict]] = {}
+        payment_methods: dict[UUID, list[str]] = {}
+        customer_names: dict[UUID, str] = {}
         if order_ids:
             for order_id, qty, total in (
                 await session.execute(
@@ -333,9 +350,61 @@ class PosReceiptReads:
                 )
             ).all():
                 returned[order_id] = (int(qty), to_money(total, "refunded"))
+            orders = {
+                o.id: o
+                for o in (
+                    await session.execute(
+                        select(Order).where(
+                            Order.tenant_id == tenant_id, Order.id.in_(order_ids)
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            }
+            for item in (
+                await session.execute(
+                    select(OrderItem).where(
+                        OrderItem.tenant_id == tenant_id,
+                        OrderItem.order_id.in_(order_ids),
+                    )
+                )
+            ).scalars():
+                pieces[item.order_id] = pieces.get(item.order_id, 0) + int(item.quantity)
+                lines.setdefault(item.order_id, []).append(
+                    {"sku": item.sku, "title": item.title, "quantity": int(item.quantity)}
+                )
+            for order_id, method in (
+                await session.execute(
+                    select(OrderPayment.order_id, OrderPayment.method).where(
+                        OrderPayment.tenant_id == tenant_id,
+                        OrderPayment.order_id.in_(order_ids),
+                    )
+                )
+            ).all():
+                methods = payment_methods.setdefault(order_id, [])
+                if method not in methods:
+                    methods.append(method)
+            customer_ids = {o.customer_id for o in orders.values() if o.customer_id}
+            if customer_ids:
+                customer_names = {
+                    c.id: c.name
+                    for c in (
+                        await session.execute(
+                            select(Customer).where(
+                                Customer.tenant_id == tenant_id,
+                                Customer.id.in_(list(customer_ids)),
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                }
         out: list[dict] = []
         for r in rows:
             units, refunded = returned.get(r.order_id, (0, Decimal("0")))
+            order = orders.get(r.order_id)
+            sold_pieces = pieces.get(r.order_id, 0)
             out.append(
                 {
                     "id": r.id,
@@ -353,6 +422,18 @@ class PosReceiptReads:
                     ),
                     "returned_units": units if r.kind == "sale" else 0,
                     "refunded_total": str(refunded) if r.kind == "sale" else None,
+                    # Sales-log facts, so the log never fans out per invoice.
+                    "grand_total": str(order.grand_total) if order else None,
+                    "currency": order.currency if order else None,
+                    "customer_name": (
+                        customer_names.get(order.customer_id)
+                        if order and order.customer_id
+                        else None
+                    ),
+                    "pieces": sold_pieces,
+                    "fully_returned": bool(sold_pieces) and units >= sold_pieces,
+                    "payment_methods": payment_methods.get(r.order_id, []),
+                    "lines": lines.get(r.order_id, []),
                 }
             )
         return out

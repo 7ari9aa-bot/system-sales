@@ -130,3 +130,19 @@ async def test_search_needs_three_characters_and_a_sane_limit(db, tenant_ctx):
         await PosService.search_receipts(db, tenant_ctx.tenant_id, q="ab")
     with pytest.raises(ValidationError, match="limit"):
         await PosService.search_receipts(db, tenant_ctx.tenant_id, q="abc", limit=500)
+
+
+async def test_list_rows_carry_the_sales_log_facts_without_a_detail_read(db, tenant_ctx):
+    """Speed round 2: the sales log completed every row with its own detail
+    request (N+1, sequential batches of six). The list row itself now
+    carries total/pieces/customer/payment/lines, batched server-side."""
+    first, _second, _v, _sold = await _sale_on_a_closed_shift(db, tenant_ctx, qty=3)
+    rows = await PosService.list_receipts(db, tenant_ctx.tenant_id, first.id)
+    sale = next(r for r in rows if r["kind"] == "sale")
+    assert Decimal(sale["grand_total"]) == Decimal("75.00")
+    assert sale["pieces"] == 3
+    assert sale["customer_name"]
+    assert sale["payment_methods"] == ["cash"]
+    assert sale["fully_returned"] is False
+    assert len(sale["lines"]) == 1
+    assert sale["lines"][0]["quantity"] == 3

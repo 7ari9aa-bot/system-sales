@@ -12,12 +12,13 @@ import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import VoidInvoiceDialog from "@/cashier/components/sales/VoidInvoiceDialog";
 import ManagerPinPrompt from "@/cashier/components/sales/ManagerPinPrompt";
 import { useAuth } from "@/lib/AuthContext";
-import { useShifts } from "@/cashier/api/useShifts";
+import { useShiftList } from "@/cashier/api/useShifts";
 import { useAllShiftSales, useShiftSales } from "@/cashier/api/usePosSale";
 import { useWorkingSession } from "@/cashier/api/useShifts";
 import PendingRefundsPanel from "@/cashier/components/returns/PendingRefundsPanel";
 import { mergePendingRefunds, withoutPendingRefund } from "@/cashier/api/pendingRefunds";
 import { posApi, newIntent } from "@/cashier/api/posApi";
+import { receiptFromApi } from "@/cashier/api/receiptAdapter";
 import { filterRows, totalsOf } from "@/cashier/api/salesLog";
 import { fmtDateTime, fmtInt, fmtMoney, INVOICE_STATUS } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
@@ -49,7 +50,7 @@ export default function SalesLogPage() {
   const [pendingVoid, setPendingVoid] = useState(null);
 
   const { user } = useAuth();
-  const shiftsQuery = useShifts({ employees: user?.id ? { [user.id]: user.full_name || user.email } : {} });
+  const shiftsQuery = useShiftList();
   const shifts = shiftsQuery.data ?? [];
   const [pickedShift, setPickedShift] = useState("all");
   // "all" reads every shift at once: past sales are history, and history must not force the
@@ -61,6 +62,10 @@ export default function SalesLogPage() {
   const salesQuery = allMode ? allQuery : singleQuery;
 
   const rows = useMemo(() => filterRows(salesQuery.data ?? [], filters), [salesQuery.data, filters]);
+  // Never fake zeros: until the first sales answer lands the stat chips are
+  // skeletons (a real empty log still shows its real 0 once loaded).
+  const statsPending = salesQuery.data === undefined && !salesQuery.isError;
+  const statsUnknown = salesQuery.data === undefined && salesQuery.isError;
   const activeCount = ["from", "to", "term", "status"].filter((k) => filters[k] !== "").length;
   const totals = totalsOf(rows);
 
@@ -191,8 +196,15 @@ export default function SalesLogPage() {
           <InvoiceRowActions
             invoice={inv}
             onView={() => openInvoice(inv)}
-            onPrint={() => {
-              setReceipt(inv.receipt);
+            onPrint={async () => {
+              // Rows come from the list endpoint now; the printable receipt
+              // is one detail read, only when the owner actually prints.
+              try {
+                const detail = await posApi.receipt(inv.id);
+                setReceipt(receiptFromApi(detail, { cashier: inv.cashier ?? "" }));
+              } catch {
+                toast.error("تعذّر تحميل الفاتورة للطباعة");
+              }
             }}
             onReturn={() => navigate(`/cashier/returns?invoice=${encodeURIComponent(inv.number)}`)}
             onLog={() => setLogInvoice(inv)}
@@ -255,7 +267,11 @@ export default function SalesLogPage() {
               className="min-w-[170px] rounded-xl border border-[#eadfce] bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
             >
               <small className="block text-[11px] font-semibold text-[#7a6f61]">{chip.label}</small>
-              <b className="num mt-1 block text-[20px] font-bold leading-tight">{chip.value}</b>
+              {statsPending ? (
+                <span role="status" aria-label="جارٍ تحميل إحصائيات المبيعات" className="mt-1 block h-6 w-24 animate-pulse rounded-md bg-[#efe6d8]" />
+              ) : (
+                <b className="num mt-1 block text-[20px] font-bold leading-tight">{statsUnknown ? "—" : chip.value}</b>
+              )}
             </div>
           ))}
         </div>
