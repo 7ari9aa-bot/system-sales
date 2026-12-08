@@ -145,6 +145,17 @@ describe('vercel rewrites (no soft 404)', () => {
     }
   });
 
+  it('serves the multi-app and email-change screens on refresh/deep-link (review team 2)', () => {
+    // Hardcoded on purpose: iterating APP_PATH_PREFIXES itself cannot catch a
+    // screen that was never added to the list (choose-app/apps-new/setup and
+    // confirm-email-change 404'd at the host on refresh).
+    for (const path of ['/choose-app', '/apps/new', '/setup', '/confirm-email-change', '/dashboard', '/cashier/pos', '/settings/shop', '/login', '/verify-email']) {
+      expect(matchesSpa(path), path).toBe(true);
+    }
+    expect(matchesSpa('/apps')).toBe(false); // marketing hub, prerendered/redirected
+    expect(matchesSpa('/apps/apparel')).toBe(false);
+  });
+
   it('serves the canonical apparel route and its legacy cashier route', () => {
     expect(matchesSpa('/apparel')).toBe(true);
     expect(matchesSpa('/apparel/pos')).toBe(true);

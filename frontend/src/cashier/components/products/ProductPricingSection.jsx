@@ -4,7 +4,7 @@ import { DOT, GRID3, INPUT, SECTION, SECTION_HEAD, SECTION_TITLE } from "@/cashi
 import { Sparkles } from "lucide-react";
 
 // الأسعار الافتراضية والكمية (عدد القطع) وحد التنبيه للموديل
-export default function ProductPricingSection({ form, onPatch, rowsCount = 0, onDistributeQuantity }) {
+export default function ProductPricingSection({ form, onPatch, rowsCount = 0, onDistributeQuantity, quantityReadOnly = false }) {
   const qty = Number(form.totalQuantity) || 0;
 
   return (
@@ -46,11 +46,20 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
               value={form.totalQuantity ?? ""}
               min={0}
               step="1"
-              placeholder="مثال: 100"
+              placeholder={quantityReadOnly ? "غير معروف الآن" : "مثال: 100"}
+              readOnly={quantityReadOnly}
+              aria-readonly={quantityReadOnly || undefined}
               onChange={(e) => onPatch({ totalQuantity: e.target.value })}
               className={`${INPUT} num font-bold text-primary`}
             />
-            {rowsCount > 1 && qty > 0 && onDistributeQuantity && (
+            {quantityReadOnly && (
+              <p className="text-[11px] text-muted-foreground">
+                ده الرصيد الحالي من المخزون. يتغيّر من الجرد أو حركات المخزون في{" "}
+                <a href="/cashier/inventory" className="font-bold text-primary hover:underline">شاشة المخزون</a>
+                ، مش من تعديل المنتج.
+              </p>
+            )}
+            {!quantityReadOnly && rowsCount > 1 && qty > 0 && onDistributeQuantity && (
               <button
                 type="button"
                 onClick={() => onDistributeQuantity(qty)}

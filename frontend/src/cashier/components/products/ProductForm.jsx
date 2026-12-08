@@ -235,11 +235,18 @@ export default function ProductForm({
         barcode: v.barcode,
         sellPrice: v.sellPrice,
         reorderLevel: v.reorderLevel ?? "0",
-        stock: 0,
+        stock: v.stock ?? null,
       }))
     : [];
 
-  const initialQty = product?.variants ? String(product.variants.reduce((s, v) => s + Number(v.stock || 0), 0)) : "";
+  // Edit: عدد القطع is the real stock summed over variants. Unknown stock
+  // (the stock read failed) stays empty — a made-up 0 told the owner a
+  // 100-piece product had none.
+  const initialQty = product?.variants
+    ? (product.variants.every((v) => v.stock != null)
+        ? String(product.variants.reduce((s, v) => s + Number(v.stock || 0), 0))
+        : "")
+    : "";
 
   // قائمة الموديلات التي يتم إدخالها معاً في نفس الصفحة
   const [models, setModels] = useState(() => {
@@ -539,7 +546,11 @@ export default function ProductForm({
     const thirds = (cur.thirds ?? []).length ? cur.thirds : [null];
     const next = [];
     const totalCount = cur.colors.length * cur.sizes.length * thirds.length;
-    const totalQty = Number(cur.totalQuantity) || 0;
+    // Edit: the total is existing stock, not an opening balance to spread
+    // over newly generated combinations (that would invent opening stock
+    // for a new size/colour). New rows start at 0; the matrix input is
+    // where an opening balance for a genuinely new combination is typed.
+    const totalQty = isEdit ? 0 : Number(cur.totalQuantity) || 0;
     const baseStockPerVariant = totalCount > 0 && totalQty > 0 ? Math.floor(totalQty / totalCount) : 0;
     const remainder = totalCount > 0 && totalQty > 0 ? totalQty % totalCount : 0;
 
@@ -593,6 +604,10 @@ export default function ProductForm({
   }
 
   function handleDistributeQuantity(qty) {
+    // Saved stock changes by count/movements, never by redistributing here:
+    // planProductEdit sends no stock for existing variants, so distributing
+    // in edit mode was a silent no-op on save.
+    if (isEdit) return;
     const count = Number(qty) || 0;
     if (count <= 0 || (cur.rows ?? []).length === 0) return;
     const baseEach = Math.floor(count / cur.rows.length);
@@ -622,7 +637,9 @@ export default function ProductForm({
         return {
           ...m,
           rows: nextRows,
-          totalQuantity: String(actualSum),
+          // Unknown saved stock (null) must not collapse the total to the
+          // sum of the known rows.
+          totalQuantity: nextRows.some((r) => r.stock == null) ? m.totalQuantity : String(actualSum),
         };
       })
     );
@@ -1218,6 +1235,7 @@ export default function ProductForm({
               onPatch={patchWithThreshold}
               rowsCount={curRows.length}
               onDistributeQuantity={handleDistributeQuantity}
+              quantityReadOnly={isEdit}
             />
             <ProductVariantsPicker
               colors={cur.colors ?? []}

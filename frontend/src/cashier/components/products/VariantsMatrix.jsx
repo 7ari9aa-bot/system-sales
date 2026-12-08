@@ -255,7 +255,7 @@ export function VariantsMatrixBody({
               <div className="space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground">رصيد افتتاحي</span>
                 {isSaved(row) ? (
-                  <p className="flex h-8 items-center text-xs text-muted-foreground" title="الرصيد يتغيّر من الجرد أو حركات المخزون">من الجرد</p>
+                  <p className="flex h-8 items-center text-xs text-muted-foreground" title="الرصيد يتغيّر من الجرد أو حركات المخزون">{row.stock == null ? "من الجرد" : `${row.stock} قطعة (من الجرد)`}</p>
                 ) : (
                   <Input
                     type="number"
@@ -317,7 +317,7 @@ export function VariantsMatrixBody({
                 </td>
                 <td className="px-3 py-2 text-center">
                   {isSaved(row) ? (
-                    <span className="text-xs text-muted-foreground" title="الرصيد يتغيّر من الجرد أو حركات المخزون">من الجرد</span>
+                    <span className="text-xs text-muted-foreground" title="الرصيد يتغيّر من الجرد أو حركات المخزون">{row.stock == null ? "من الجرد" : `${row.stock} قطعة (من الجرد)`}</span>
                   ) : (
                     <Input
                       type="number"

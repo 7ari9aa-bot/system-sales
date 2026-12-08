@@ -13,7 +13,7 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { PageHeader, Badge } from "@/components/dashboard/ui";
 import { formatCurrency } from "@/lib/dashboardData";
 import { api } from "@/lib/api";
@@ -26,6 +26,7 @@ export default function Customers() {
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [query, setQuery] = useState("");
   const [filterSegment, setFilterSegment] = useState("all"); // all | vip | active | blocked | has_phone
@@ -47,6 +48,22 @@ export default function Customers() {
   const [newEmail, setNewEmail] = useState("");
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [addError, setAddError] = useState(null);
+
+  // Escape closes the add-customer dialog (unless a save is in flight, same
+  // rule as the backdrop click).
+  useEffect(() => {
+    if (!showAddForm) return undefined;
+    const onKey = (event) => { if (event.key === "Escape" && !savingCustomer) setShowAddForm(false); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [showAddForm, savingCustomer]);
+
+  // Global search deep-links a customer as /customers?customer=<id>: open
+  // that customer's drawer (the drawer loads the 360 record by id).
+  const customerParam = searchParams.get("customer");
+  useEffect(() => {
+    if (customerParam) setSelected((prev) => (prev?.id === customerParam ? prev : { id: customerParam }));
+  }, [customerParam]);
 
   async function handleAddCustomer(e) {
     e.preventDefault();
@@ -566,7 +583,14 @@ export default function Customers() {
       {/* Customer 360 Drawer */}
       <CustomerDrawer
         customer={selected}
-        onClose={() => setSelected(null)}
+        onClose={() => {
+          setSelected(null);
+          if (searchParams.has("customer")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("customer");
+            setSearchParams(next, { replace: true });
+          }
+        }}
         onCustomerUpdated={handleCustomerUpdated}
       />
     </div>

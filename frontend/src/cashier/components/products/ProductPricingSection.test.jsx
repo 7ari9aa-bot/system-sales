@@ -26,4 +26,14 @@ describe("ProductPricingSection with total quantity (عدد القطع)", () => 
     );
     expect(html).toContain("توزيع الـ 100 قطعة بالتساوي على 4 مقاسات وتركيبات");
   });
+  it("edit mode: quantity is the real stock, read-only, no silent distribute", () => {
+    const form = { sellPrice: "250", unitCost: "150", threshold: "5", totalQuantity: "100" };
+    const html = renderToStaticMarkup(
+      <ProductPricingSection form={form} onPatch={() => {}} rowsCount={4} onDistributeQuantity={() => {}} quantityReadOnly />
+    );
+    expect(html).toContain('value="100"');
+    expect(html.toLowerCase()).toContain("readonly");
+    expect(html).not.toContain("توزيع الـ");
+    expect(html).toContain("/cashier/inventory");
+  });
 });

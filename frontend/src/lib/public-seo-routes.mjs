@@ -288,4 +288,10 @@ export const APP_PATH_PREFIXES = [
   'sales-assistant', 'marketing', 'ai', 'analytics', 'owner', 'usage', 'website', 'settings',
   'orders', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
   'accept-invitation',
+  // Multi-app sign-in screens (2026-12-07) + email-change confirmation: they
+  // were routed in App.jsx but missing here, so a refresh or deep link on
+  // /choose-app, /apps/new, /setup or /confirm-email-change answered a true
+  // host 404 while in-app navigation worked. 'apps/new' only — /apps and
+  // /apps/<vertical> are prerendered marketing pages, not the SPA.
+  'choose-app', 'apps/new', 'setup', 'confirm-email-change',
 ];
