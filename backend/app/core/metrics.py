@@ -126,8 +126,31 @@ POOL_STREAMS: tuple[str, ...] = (
     "webhook.events",
     "campaign_run.events",
     "platform.events",
+    # Review-2 MED-1: the pos/settings pools dead-letter too; omitting them
+    # made their DLQs invisible to health and to the exposition.
+    "pos_session.events",
+    "settings.events",
 )
 POOL_DLQ_STREAMS: tuple[str, ...] = tuple(s + DLQ_SUFFIX for s in POOL_STREAMS)
+
+#: Every shipped pool's worker ``name`` (app/workers/run.py:POOLS values).
+#: Declared here for the same reason POOL_STREAMS is — core must not import
+#: workers — and pinned against POOLS by
+#: tests/test_review2_infra_workers.py. The health surface reads each pool's
+#: heartbeat key (``worker:heartbeat:<name>``, written by StreamWorker) so a
+#: wedged/dead pool degrades /platform/health instead of reading healthy.
+WORKER_POOL_NAMES: tuple[str, ...] = (
+    "message-worker",
+    "notification-worker",
+    "notification-delivery-worker",
+    "webhook-worker",
+    "campaign-worker",
+    "scheduler-worker",
+    "job-runner",
+    "pos-worker",
+    "settings-consumer",
+)
+WORKER_HEARTBEAT_PREFIX = "worker:heartbeat:"
 
 #: The closed set behind every `stream` label. This, not the value regex, is what
 #: refuses `stream="11111111-1111-…"` — a tenant UUID is legal [0-9a-f-] text and
@@ -705,6 +728,8 @@ __all__ = [
     "MetricValueError",
     "POOL_DLQ_STREAMS",
     "POOL_STREAMS",
+    "WORKER_HEARTBEAT_PREFIX",
+    "WORKER_POOL_NAMES",
     "PROMETHEUS_CONTENT_TYPE",
     "Sample",
     "collect_dlq",

@@ -163,6 +163,20 @@ class Settings(BaseSettings):
     tenant_concurrency: int = 0
     worker_max_attempts: int = 5
     worker_backoff_base_seconds: float = 2.0
+    # Review-2 HIGH-2: a hung handler must not wedge its pool forever. The
+    # bound is generous (AI/import handlers legitimately run minutes) and a
+    # pool may override it via ``handler_timeout_seconds``; expiry is a
+    # retryable failure, so the event follows the normal backoff/DLQ path.
+    worker_handler_timeout_seconds: float = 900.0
+    # Review-2 HIGH-1: visibility lease for a claimed ``jobs`` row. A row
+    # still ``processing`` with no write for this long belongs to a worker
+    # that died (crash/OOM/deploy drain) and is reclaimed to retrying/failed.
+    # Must exceed the longest legitimate job handler (si.deep_analysis is an
+    # LLM pipeline) — hence 30 minutes, not the stream PEL's 60 seconds.
+    job_lease_seconds: float = 1800.0
+    # Review-2 LOW-1: each /readyz dependency check is bounded so a hung
+    # Redis/DB connect cannot hang the probe itself.
+    readyz_timeout_seconds: float = 2.0
 
     # AI providers (OpenAI-compatible endpoints; per-tenant overrides via
     # model_configs table take precedence over these defaults)

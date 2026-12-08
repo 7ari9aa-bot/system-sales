@@ -6,6 +6,7 @@ operational probes (/healthz, /readyz) stay at the root for load balancers.
 
 from __future__ import annotations
 
+import asyncio
 import hmac
 import re
 import uuid
@@ -494,6 +495,14 @@ def _exception_handlers(app: FastAPI) -> None:
         return JSONResponse(status_code=500, content=body, headers=headers)
 
 
+async def _readyz_check(coro, *, timeout: float) -> str:
+    """One /readyz dependency check, bounded (Review-2 LOW-1)."""
+    try:
+        return await asyncio.wait_for(coro, timeout=timeout)
+    except Exception as exc:  # noqa: BLE001 — a probe reports, never raises
+        return f"down: {exc.__class__.__name__}"
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
     # Production exposes NO schema surface: /docs was already off, but
@@ -634,18 +643,25 @@ def create_app() -> FastAPI:
 
     @app.get("/readyz", tags=["ops"])
     async def readyz() -> JSONResponse:
-        checks: dict[str, str] = {}
-        try:
+        # Review-2 LOW-1: each check is time-bounded (a hung connect must
+        # not hang the probe). Semantics unchanged — database AND redis
+        # required; whether Redis-down should still mean unready (the API
+        # is fail-open for cache) is an operator decision, not guessed here.
+        timeout = get_settings().readyz_timeout_seconds
+
+        async def _database() -> str:
             async with engine.connect() as conn:
                 await conn.execute(text("SELECT 1"))
-            checks["database"] = "ok"
-        except Exception as exc:
-            checks["database"] = f"down: {exc.__class__.__name__}"
-        try:
+            return "ok"
+
+        async def _redis() -> str:
             await get_redis().ping()
-            checks["redis"] = "ok"
-        except Exception as exc:
-            checks["redis"] = f"down: {exc.__class__.__name__}"
+            return "ok"
+
+        checks = {
+            "database": await _readyz_check(_database(), timeout=timeout),
+            "redis": await _readyz_check(_redis(), timeout=timeout),
+        }
         ready = all(value == "ok" for value in checks.values())
         return JSONResponse(
             status_code=200 if ready else 503,

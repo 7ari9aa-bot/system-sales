@@ -419,6 +419,8 @@ async def test_a_reclaimed_message_is_logged_under_the_same_correlation_id(
 
     bus = RedisStreamsBus(worker_env)
     original = _bus_event()
+    # Review-2 MED-2: groups start at the tail; ensure before publishing.
+    await bus.ensure_group(original.stream, "test-workers")
     await bus.publish(original.stream, original.payload, original.meta)
 
     consumed = []
