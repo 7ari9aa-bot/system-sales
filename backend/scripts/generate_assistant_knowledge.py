@@ -46,27 +46,30 @@ OUTPUT = BACKEND / "app" / "modules" / "ai" / "system_knowledge" / "knowledge.js
 # follows. The settings search reaches every control by name, so the
 # breadcrumb plus «ابحث عنه في بحث الإعدادات» is always a true path.
 _DOMAIN_HOME: dict[str, tuple[str, str]] = {
-    "business": ("الإعدادات ← المحل", "/settings/shop"),
-    "organization": ("الإعدادات ← المحل", "/settings/shop"),
-    "branch": ("الإعدادات ← المحل", "/settings/shop"),
-    "catalog": ("الإعدادات ← المحل", "/settings/shop"),
-    "capability": ("الإعدادات ← المحل", "/settings/shop"),
-    "inventory": ("الإعدادات ← المحل", "/settings/shop"),
-    "purchasing": ("الإعدادات ← المحل", "/settings/shop"),
-    "orders": ("الإعدادات ← المحل", "/settings/shop"),
-    "imports": ("الإعدادات ← المحل", "/settings/shop"),
-    "pos": ("الإعدادات ← الإيصال", "/settings/receipt"),
-    "print": ("الإعدادات ← الإيصال", "/settings/receipt"),
-    "pricing": ("الإعدادات ← المرتجعات", "/settings/returns"),
-    "team": ("الإعدادات ← الموظفين", "/settings/staff"),
-    "security": ("الإعدادات ← الحساب", "/settings/account"),
-    "reports": ("الإعدادات ← الموظفين", "/settings/staff"),
-    "notifications": ("الإعدادات ← الإشعارات", "/settings/notifications"),
+    "business": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "organization": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "branch": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "catalog": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "capability": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "inventory": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "purchasing": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "orders": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "imports": ("الإعدادات ← المحل والفروع", "/settings/shop"),
+    "pos": ("الإعدادات ← الفاتورة والضريبة", "/settings/receipt"),
+    "print": ("الإعدادات ← الفاتورة والضريبة", "/settings/receipt"),
+    "pricing": ("الإعدادات ← المرتجعات والخصومات", "/settings/returns"),
+    "team": ("الإعدادات ← الموظفون والكاشير", "/settings/staff"),
+    "security": ("الإعدادات ← حسابي", "/settings/account"),
+    "reports": ("الإعدادات ← الموظفون والكاشير", "/settings/staff"),
+    "notifications": ("الإعدادات ← التنبيهات", "/settings/notifications"),
     "customer_agent": ("الإعدادات ← الوكيل", "/settings/agents"),
     "analytics_agent": ("الإعدادات ← الوكيل", "/settings/agents"),
     "voice": ("الإعدادات ← الوكيل", "/settings/agents"),
-    "einvoice": ("الإعدادات ← متقدم ← الفاتورة الإلكترونية", "/settings/advanced/einvoice"),
-    "billing": ("الإعدادات ← الخطة", "/settings/advanced/billing"),
+    "einvoice": (
+        "الإعدادات ← إعدادات متقدمة ← الفاتورة الإلكترونية",
+        "/settings/advanced/einvoice",
+    ),
+    "billing": ("الإعدادات ← الخطة والفوترة", "/settings/advanced/billing"),
 }
 
 # POS keys whose home is the returns page, not the receipt page.
@@ -166,7 +169,7 @@ def settings_chunks() -> list[dict]:
     for key, defn in REGISTRY.items():
         home, route = _DOMAIN_HOME.get(defn.domain, ("الإعدادات ← كل الإعدادات", "/settings/all"))
         if key in _RETURNS_KEYS:
-            home, route = "الإعدادات ← المرتجعات", "/settings/returns"
+            home, route = "الإعدادات ← المرتجعات والخصومات", "/settings/returns"
         body = defn.description_ar.strip()
         default = _default_words(defn.default)
         if default:
@@ -229,7 +232,7 @@ def role_chunks() -> list[dict]:
         words = "، ".join(_PERMISSION_AR.get(r, r) for r in resources)
         body = (
             f"دور {title_ar}: {summary}. صلاحياته تشمل: {words}. "
-            "الأدوار ستة ثابتة ومفيش دور مخصص؛ الدور بيتغير للعضو من الإعدادات ← الموظفين."
+            "الأدوار ستة ثابتة ومفيش دور مخصص؛ الدور بيتغير للعضو من الإعدادات ← الموظفون والكاشير."
         )
         chunks.append(
             _chunk(
@@ -237,7 +240,7 @@ def role_chunks() -> list[dict]:
                 "role",
                 f"دور {title_ar}",
                 body,
-                "الإعدادات ← الموظفين",
+                "الإعدادات ← الموظفون والكاشير",
                 [code, "دور", "صلاحيات", title_ar],
                 ["/settings/staff"],
             )
@@ -260,7 +263,8 @@ def plan_chunks() -> list[dict]:
             body = (
                 f"{description_ar} التسعير مخصص بالتواصل مع المبيعات، وحدود "
                 "المستخدمين والقنوات والوكلاء حسب الاتفاق. البدء بيها بيكون "
-                "كتجربة على خطة أصغر وطلب مبيعات، مش دفع مباشر."
+                "كتجربة على خطة أصغر وطلب مبيعات، مش دفع مباشر. الأسعار "
+                "المعلنة غير شاملة ضريبة القيمة المضافة (مصر 14% والسعودية 15%)."
             )
         else:
             channels = "، ".join(_CHANNEL_AR.get(c, c) for c in features["channels"])
@@ -273,8 +277,10 @@ def plan_chunks() -> list[dict]:
                 f"والقنوات المسموحة: {channels}، وعدد الوكلاء "
                 f"{features['ai_agents']}. السعر الشهري المعلن: {prices} "
                 f"(مصر بالجنيه والسعودية بالريال)، والدفع السنوي بخصم "
-                f"{round(ANNUAL_DISCOUNT * 100)}%. الخطة على مستوى التطبيق، "
-                "والترقية أو التخفيض من الإعدادات ← الخطة."
+                f"{round(ANNUAL_DISCOUNT * 100)}%. الأسعار المعلنة غير شاملة "
+                "ضريبة القيمة المضافة (مصر 14% والسعودية 15%)، والضريبة "
+                "بتتضاف فوق السعر المعلن. الخطة على مستوى التطبيق، "
+                "والترقية أو التخفيض من الإعدادات ← الخطة والفوترة."
             )
         chunks.append(
             _chunk(
@@ -282,8 +288,8 @@ def plan_chunks() -> list[dict]:
                 "plan",
                 f"خطة {_PLAN_AR.get(code, code)}",
                 body,
-                "الإعدادات ← الخطة",
-                [code, "خطة", "خطط", "سعر", "اسعار", "اشتراك", "حدود", "بكام"],
+                "الإعدادات ← الخطة والفوترة",
+                [code, "خطة", "خطط", "سعر", "اسعار", "اشتراك", "حدود", "بكام", "ضريبة"],
                 ["/settings/advanced/billing"],
             )
         )

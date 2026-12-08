@@ -344,10 +344,14 @@ async def send_sales_chat_message(
         if not created:
             # Replayed key: the answer already exists — return it verbatim. A
             # second run here would double-bill the gateway for the same question.
+            # Unless that turn FAILED: then the re-send is the retry the banner
+            # asked for, and returning the failed row would make it a no-op.
             reply = await chat_service.get_assistant_reply_for(
                 session, ctx, thread, user_seq=user_row.sequence_no
             )
-            if reply is not None:
+            if reply is not None and not await chat_service.replay_is_retryable(
+                session, ctx, thread, user_row=user_row, reply=reply
+            ):
                 return SalesChatMessageOut.model_validate(reply)
         # One turn entry point, shared with the voice layer: the carrier is a
         # field on the turn, not a second path with its own brain.
@@ -449,7 +453,12 @@ async def stream_sales_chat_message(
                     reply = await chat_service.get_assistant_reply_for(
                         session, ctx, thread, user_seq=user_row.sequence_no
                     )
-                    if reply is not None:
+                    # A failed turn replayed under its key is a retry (see the
+                    # JSON route): fall through and re-run it instead of
+                    # streaming the failed row back as a done frame.
+                    if reply is not None and not await chat_service.replay_is_retryable(
+                        session, ctx, thread, user_row=user_row, reply=reply
+                    ):
                         await queue.put(
                             (
                                 "done",

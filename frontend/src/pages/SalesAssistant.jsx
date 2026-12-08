@@ -256,14 +256,37 @@ export default function SalesAssistant() {
 
   // مين شغال دلوقتي: الطلب المعلّق بيخص ثريد واحد. مؤشر التفكير والكومبوزر بيتقفلوا في الثريد ده
   // بس — قبل كده سؤال في محادثة كان بيجمّد المحادثة المفتوحة ويوري فيها "بيفكر" وهي مش بتفكر.
+  const retryTurn = useMutation({
+    // A retry IS a turn: it can take as long as a send. The default 20s
+    // request timeout aborted it client-side while the server kept working,
+    // and with no pending state and no error banner the button looked like
+    // a no-op (live 2026-12-08). Same budget as a send, visible pending,
+    // and a failure lands in the same banner a failed send uses.
+    mutationFn: ({ threadId, messageId }) =>
+      api(`/ai/sales-chat/threads/${threadId}/messages/${messageId}/retry`, {
+        method: "POST",
+        timeoutMs: ANSWER_TIMEOUT_MS,
+      }),
+    onMutate: () => setSendError(null),
+    onSuccess: (_data, vars) => invalidateThread(vars.threadId),
+    onError: (err, vars) => {
+      setSendError(err ?? {});
+      invalidateThread(vars.threadId);
+    },
+  });
+
+
   const creatingThread = createThread.isPending;
   const pendingThreadId = sendTurn.isPending ? (sendTurn.variables?.id ?? null) : null;
-  const busyHere = busyThread({
-    activeId,
-    creating: creatingThread,
-    sending: sendTurn.isPending,
-    pendingId: pendingThreadId,
-  });
+  const retryingHere = retryTurn.isPending && retryTurn.variables?.threadId === activeId;
+  const busyHere =
+    retryingHere ||
+    busyThread({
+      activeId,
+      creating: creatingThread,
+      sending: sendTurn.isPending,
+      pendingId: pendingThreadId,
+    });
 
   // While a question is in flight the same list is re-read every 1.5 seconds, so the steps the
   // server records ("reading your sales") reach the screen as they happen. It stops the moment the
@@ -290,13 +313,6 @@ export default function SalesAssistant() {
       queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"], exact: false });
       if (vars.id === activeId) setActiveId(null);
     },
-  });
-
-  const retryTurn = useMutation({
-    mutationFn: ({ threadId, messageId }) =>
-      api(`/ai/sales-chat/threads/${threadId}/messages/${messageId}/retry`, { method: "POST" }),
-    onSuccess: (_data, vars) => invalidateThread(vars.threadId),
-    onError: (_err, vars) => invalidateThread(vars.threadId),
   });
 
   const threads = threadsQuery.data ?? [];
@@ -434,6 +450,7 @@ export default function SalesAssistant() {
             pending={busyHere && !sentQuestionIsAnswered(messages, outgoing?.content)}
             streaming={streamingText}
             onRetry={(m) => retryTurn.mutate({ threadId: activeId, messageId: m.id })}
+            retrying={retryingHere}
             memoryNotices={memoryNotices}
             // The live transcript renders IN the thread while the call runs:
             // final lines as voice bubbles, partial captions as interim. Only

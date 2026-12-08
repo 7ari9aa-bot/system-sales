@@ -1208,6 +1208,12 @@ class AgentRunner:
         exhausted = True
         tool_results_seen = False
         prefetched_ok = False
+        # The provider died on the answer round AFTER a prefetched read already
+        # measured the figures. The evidence is not lost with the model call:
+        # the caller (owner assistant) states the measured facts on its failure
+        # floor instead of failing the whole turn (live 2026-12-08:
+        # «بعت بكام النهارده؟» 409'd three times while the till held the number).
+        provider_failed_after_prefetch = False
         # Prefetch: the question's shape was already decided in code, so its reads run NOW and
         # the model's first turn is the answer turn — the tool-selection round is gone.
         # OpenAI's latency guide (developers.openai.com/api/docs/guides/latency-optimization):
@@ -1344,6 +1350,19 @@ class AgentRunner:
             except TimeoutError:
                 hit_limit = "max_wall_time"
                 break
+            except ExternalProviderError:
+                if not (prefetched_ok and tool_calls_made):
+                    raise
+                provider_failed_after_prefetch = True
+                exhausted = False
+                content = None
+                logger.warning(
+                    "ai.provider_failed_after_prefetch run=%s alias=%s",
+                    run.id,
+                    chat_alias,
+                    exc_info=True,
+                )
+                break
             except AIBudgetFallbackRequested:
                 # Direct audio contains the customer's actual voice and must
                 # not be sent to the text-only cheap fallback. Fail closed:
@@ -1453,6 +1472,19 @@ class AgentRunner:
                 except TimeoutError:
                     hit_limit = "max_wall_time"
                     break
+                except ExternalProviderError:
+                    if not (prefetched_ok and tool_calls_made):
+                        raise
+                    provider_failed_after_prefetch = True
+                    exhausted = False
+                    content = None
+                    logger.warning(
+                        "ai.provider_failed_after_prefetch run=%s alias=%s",
+                        run.id,
+                        chat_alias,
+                        exc_info=True,
+                    )
+                    break
                 tokens_in += chat_result.tokens_in
                 tokens_out += chat_result.tokens_out
                 # Text only from here: whatever it still tries to call is discarded.
@@ -1524,7 +1556,11 @@ class AgentRunner:
                 break
             content = chat_result.content or content
 
-        if awaiting_approval:
+        if provider_failed_after_prefetch:
+            run.status = "failed"
+            run.error = "model provider call failed after prefetched read"
+            await session.flush()
+        elif awaiting_approval:
             # run.status was set to WAITING_APPROVAL by _execute_tool;
             # §135/P1-9: provide a polite waiting message so customer does not get complete silence
             content = AWAITING_APPROVAL_MESSAGE
@@ -1578,6 +1614,8 @@ class AgentRunner:
         # entirely. Withholding the content is what makes the gate real: a
         # caller that forgets to inspect the verdict still cannot send it.
         decision, reason = "allow", None
+        if provider_failed_after_prefetch:
+            decision, reason = "block", "model_failed"
 
         # Grounding v1: controlled by the agent definition in the registry.
         # When enabled and the run used tools, every numeral in the reply

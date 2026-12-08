@@ -124,7 +124,7 @@ function Thinking({ steps = [], trace = null }) {
   );
 }
 
-export default function MessageList({ messages, outgoing, pending, streaming, onRetry, liveTranscript = null, memoryNotices = {} }) {
+export default function MessageList({ messages, outgoing, pending, streaming, onRetry, retrying = false, liveTranscript = null, memoryNotices = {} }) {
   const t = useT();
   const { ago } = useFormatters();
   // The answer the server is still writing is drawn ONCE, by the wait indicator, with the steps the
@@ -207,11 +207,13 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                     <div>
                       <button
                         type="button"
+                        data-testid="assistant-retry"
+                        disabled={retrying}
                         onClick={() => onRetry?.(m)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface transition-colors"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50"
                       >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        {t("salesAssistant.retry")}
+                        <RotateCcw className={`h-3.5 w-3.5 ${retrying ? "animate-spin" : ""}`} />
+                        {retrying ? t("salesAssistant.retrying") : t("salesAssistant.retry")}
                       </button>
                     </div>
                   </div>

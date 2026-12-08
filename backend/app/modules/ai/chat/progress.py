@@ -98,6 +98,7 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "reply_agent": "reply_agent",
             "team": "settings",
             "discounts": "settings",
+            "channels": "settings",
         },
     ),
     "si_finance": (

@@ -487,6 +487,179 @@ def _net_after_returns_route(text: str, *, today: date, default_days: int) -> li
     return [{"name": "si_shop", "arguments": {"view": "cashier", "days": days}}]
 
 
+_CHANNEL_WORDS: tuple[str, ...] = (
+    "واتساب",
+    "whatsapp",
+    "ماسنجر",
+    "messenger",
+    "انستجرام",
+    "إنستجرام",
+    "instagram",
+    "فيسبوك",
+    "facebook",
+    "تيليجرام",
+    "telegram",
+    "ويب شات",
+    "webchat",
+    "القناة",
+    "القنوات",
+)
+_CHANNEL_TROUBLE: tuple[str, ...] = (
+    "مش شغال",
+    "مش بيشتغل",
+    "مش شغاله",
+    "مش بتوصل",
+    "مش بتوصلي",
+    "مش بيرد",
+    "مفيش رد",
+    "انقطع",
+    "مربوط",
+    "متصل",
+    "حالة الربط",
+    "not working",
+    "not connected",
+    "disconnected",
+)
+_CHANNEL_WORDS_N = tuple(_normalise(w) for w in _CHANNEL_WORDS)
+_CHANNEL_TROUBLE_N = tuple(_normalise(w) for w in _CHANNEL_TROUBLE)
+
+
+def _channel_state_route(text: str) -> list[dict] | None:
+    """«ليه واتساب مش شغال؟» is one live-state read, decided in code.
+
+    Troubleshooting from the manual alone listed generic causes to an owner
+    whose WhatsApp was simply never connected (live 2026-12-08). The shape
+    is exact — a channel named, trouble or connection state asked — so the
+    integrations state is read before the first model call and the answer
+    leads with what is actually true. A pure how-to («ازاي أربط واتساب؟»)
+    carries no trouble word and keeps the knowledge path.
+    """
+    if not any(word in text for word in _CHANNEL_WORDS_N):
+        return None
+    if not any(word in text for word in _CHANNEL_TROUBLE_N):
+        return None
+    return [{"name": "si_shop", "arguments": {"view": "channels"}}]
+
+
+# ── Live 2026-12-08 shapes that must not depend on a model round ─────────
+#
+# «رقم 01012345678 اشترى ايه؟» and «القميص الكتان فاضل منه كام؟» each failed
+# twice before a retry answered: the first model round (choosing the tool)
+# is exactly the round a provider hiccup kills, and nothing had been read
+# yet, so there was no measured floor to fall back on. These shapes are as
+# decidable in code as a metric question, so they are read before the model
+# is asked anything; a provider failure then still answers from the read.
+
+_PHONE = re.compile(r"(?<!\d)(?:\+?20)?0?1[0125]\d{8}(?!\d)")
+_CUSTOMER_ASK = ("اشتري", "اشترى", "طلب", "عميل", "اوردر", "أوردر", "bought", "ordered")
+
+
+def _phone_customer_route(text: str) -> list[dict] | None:
+    """«رقم 01012345678 اشترى ايه؟» is one customer read by phone."""
+    found = _PHONE.search(text.replace(" ", ""))
+    if not found:
+        return None
+    if not any(_normalise(word) in text for word in _CUSTOMER_ASK):
+        return None
+    return [{"name": "si_shop", "arguments": {"view": "customer", "query": found.group(0)}}]
+
+
+_STOCK_ASK = ("فاضل", "متبقي", "باقي", "المتبقي", "left", "remaining")
+_STOCK_STOP = {
+    "فاضل",
+    "متبقي",
+    "المتبقي",
+    "باقي",
+    "منه",
+    "منها",
+    "كام",
+    "كم",
+    "عدد",
+    "قطعه",
+    "قطعة",
+    "القطع",
+    "مخزون",
+    "المخزون",
+    "عندنا",
+    "في",
+    "من",
+    "ايه",
+    "إيه",
+    "هو",
+    "هي",
+    "ده",
+    "دي",
+    "المنتج",
+    "منتج",
+    "صنف",
+    "الصنف",
+}
+
+
+def _product_stock_route(text: str) -> list[dict] | None:
+    """«القميص الكتان فاضل منه كام؟» is one product read; the name is what
+    remains once the question's own words are taken out."""
+    if not any(_normalise(word) in text for word in _STOCK_ASK):
+        return None
+    if "كام" not in text and "كم" not in text and "عدد" not in text:
+        return None
+    stop = {_normalise(word) for word in _STOCK_STOP}
+    name = " ".join(
+        token.strip("؟?.,،")
+        for token in text.split()
+        if _normalise(token.strip("؟?.,،")) not in stop
+    ).strip()
+    if len(name) < 2:
+        return None
+    return [{"name": "si_shop", "arguments": {"view": "product", "query": name}}]
+
+
+_SUPPLIER_PURCHASE = re.compile(r"(?:اشترينا|اشتريت|جبنا|خدنا)\s+من\s+(.+?)\s+بكام")
+
+
+def _supplier_purchases_route(text: str, *, today: date, default_days: int) -> list[dict] | None:
+    """«اشترينا من المتحدة بكام؟» is one purchases read for that supplier.
+
+    No period named means the widest window the read takes, stated in the
+    answer — never a silent 30 days under an all-time question.
+    """
+    found = _SUPPLIER_PURCHASE.search(text)
+    if not found:
+        return None
+    name = found.group(1).strip(" ؟?.,،")
+    if len(name) < 2:
+        return None
+    named_period = any(
+        _normalise(word) in text for word in (*_TODAY, *_THIS_MONTH, *_THIS_WEEK, *_YESTERDAY)
+    )
+    days = _days(text, today, default_days) if named_period else 366
+    if days is None:
+        return None
+    return [
+        {"name": "si_finance", "arguments": {"report": "purchases", "query": name, "days": days}}
+    ]
+
+
+_REPLY_AGENT_WORDS = ("وكيل الرد", "وكيل الردود", "الوكيل بيرد", "وكيل بيرد", "reply agent")
+_REPLY_AGENT_ASK = ("عمل", "رد", "نشاط", "اشتغل", "بيعمل", "اخبار", "أخبار", "حاله", "حالة")
+
+
+def _reply_agent_route(text: str, *, today: date, default_days: int) -> list[dict] | None:
+    """«وكيل الرد عمل ايه النهارده؟» is one oversight read in ONE window.
+
+    Left to the model it mixed a today read with a 366-day read and hedged
+    between them (live 2026-12-08). The window is the question's own.
+    """
+    if not any(_normalise(word) in text for word in _REPLY_AGENT_WORDS):
+        return None
+    if not any(_normalise(word) in text for word in _REPLY_AGENT_ASK):
+        return None
+    days = _days(text, today, default_days)
+    if days is None:
+        return None
+    return [{"name": "si_shop", "arguments": {"view": "reply_agent", "days": days}}]
+
+
 def route(question: str, *, today: date, default_days: int = 30) -> list[dict] | None:
     """The tool calls this question can be answered with, decided without a model.
 
@@ -496,6 +669,17 @@ def route(question: str, *, today: date, default_days: int = 30) -> list[dict] |
     text = _normalise(question)
     if not text:
         return None
+    channel_state = _channel_state_route(text)
+    if channel_state is not None:
+        return channel_state
+    for live_route in (
+        _phone_customer_route(text),
+        _product_stock_route(text),
+        _supplier_purchases_route(text, today=today, default_days=default_days),
+        _reply_agent_route(text, today=today, default_days=default_days),
+    ):
+        if live_route is not None:
+            return live_route
     # A customer-debt question is one read, and it must be decided BEFORE the word list below:
     # «عميل» is on that list, so the receivables read would otherwise never be routed at all.
     debt = _debt_route(text)
