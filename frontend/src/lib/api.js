@@ -304,10 +304,16 @@ async function refreshTokens() {
     if (!hasSessionCookie()) return false;
     let res;
     try {
+      const csrf = csrfToken();
       res = await fetchWithTimeout(apiUrl("/auth/refresh"), {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        // Cookie-sourced refresh owes the double-submit CSRF header,
+        // like every other cookie mutation.
+        headers: {
+          "Content-Type": "application/json",
+          ...(csrf ? { "X-CSRF-Token": csrf } : {}),
+        },
         body: JSON.stringify({}), // الكوكي هو اللي بيمرر التوكن
       });
     } catch (error) {

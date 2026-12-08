@@ -112,7 +112,10 @@ describe("ShopSettings", () => {
     renderPage();
     const currency = await screen.findByLabelText("العملة: جنيه مصري / ريال سعودي");
     expect(currency.value).toBe("EGP");
+    // Currency change relabels (never converts) prices, so it confirms first.
+    vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.change(currency, { target: { value: "SAR" } });
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("مش هتتحوّل"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/currency", {
         method: "PUT",

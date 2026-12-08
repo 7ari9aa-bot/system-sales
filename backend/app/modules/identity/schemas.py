@@ -595,16 +595,16 @@ class EmailChangeConfirm(BaseModel):
     """Confirm one side of an address change with the code that inbox got.
 
     ``email`` is the inbox the code arrived in — the current address for the
-    "old" side, the new address for the "new" side — and is sent when the
-    page knows it, so the server can tell the two sides apart. It is
-    OPTIONAL (frontend ``emailVerification.js``): the code alone suffices,
-    because each side's code is its own row and the side is read off the
-    matching row. A code alone cannot name the account (a million values
-    shared by every change in flight) — the row it matches names it.
+    "old" side, the new address for the "new" side. It is REQUIRED, the
+    same shape as verify-email: the 5-attempt guess budget belongs to the
+    inbox, and a code presented with no inbox named belonged to no
+    account, so wrong guesses were never counted and a correct guess
+    confirmed a side outright (review team 1, security). Naming the inbox
+    is what makes the budget — and the lockout — real.
     """
 
     code: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
-    email: EmailStr | None = None
+    email: EmailStr
 
 
 class EmailChangeResendRequest(BaseModel):

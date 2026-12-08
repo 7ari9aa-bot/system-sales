@@ -10,7 +10,7 @@ import { publicApi } from "@/lib/api";
  * here, so the UI never hard-codes a second copy):
  *   POST /auth/verify-email        {email, code}        (was: {token})
  *   POST /auth/resend-verification  {email, captcha_token?}
- *   POST /auth/email-change/confirm {code, email?}      (was: {token})
+ *   POST /auth/email-change/confirm {code, email}       (was: {token})
  *   POST /auth/email-change/resend  {email}
  * The code is single-use, time-limited and rate-limited server-side (resend
  * cooldown + max attempts → lockout); the raw code is never logged or
@@ -61,16 +61,17 @@ export async function resendVerificationCode({ email, captchaToken }) {
 }
 
 /** Submit the code sent to the NEW address for an email change. The
- *  address is sent when the page knows it so the server can tell the two
- *  sides of the change apart; the code alone suffices otherwise. */
+ *  inbox address is REQUIRED: it is whose guess budget the attempt counts
+ *  against server-side — a code with no inbox named was never counted. */
 export async function confirmEmailChangeCode({ code, email }) {
   if (!isCompleteCode(code)) {
     throw new Error("A verification code is 6 digits.");
   }
-  const body = { code };
   const address = typeof email === "string" ? email.trim() : "";
-  if (address) body.email = address;
-  return publicApi("/auth/email-change/confirm", { body });
+  if (!address) {
+    throw new Error("The inbox the code was sent to is required.");
+  }
+  return publicApi("/auth/email-change/confirm", { body: { code, email: address } });
 }
 
 /** Ask for a fresh code for the pending new address. */

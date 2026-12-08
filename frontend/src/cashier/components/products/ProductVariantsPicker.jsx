@@ -281,7 +281,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
 
       <button type="button" className={`${PRIMARY_BTN} self-start`} disabled={!canGenerate} onClick={onGenerate}>
         <Wand2 className="h-4 w-4" />
-        توليد جدول المتغيرات ({colors.length} لون × {sizes.length} مقاس{thirds.length > 0 ? ` × ${thirds.length} ${thirdAxis}` : ""})
+        توليد جدول المقاسات والألوان ({colors.length} لون × {sizes.length} مقاس{thirds.length > 0 ? ` × ${thirds.length} ${thirdAxis}` : ""})
       </button>
     </div>
   );

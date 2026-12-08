@@ -56,15 +56,19 @@ export function startCommentPush({ reload, open, setTimer, clearTimer }) {
 
   function connect() {
     if (stopped) return;
-    source = open();
-    source.onopen = () => { attempt = 0; };
-    source.onmessage = (event) => {
+    const mine = open();
+    source = mine;
+    mine.onopen = () => { if (source === mine) attempt = 0; };
+    mine.onmessage = (event) => {
+      if (source !== mine) return; // stale stream
       const postId = postIdOfFrame(event?.data);
       if (postId) wake(postId);
     };
-    source.onerror = () => {
-      if (stopped) return;
-      source.close();
+    mine.onerror = () => {
+      // A duplicate error, or one from a stream already replaced, must not
+      // close the live stream or schedule a second reconnect.
+      if (stopped || source !== mine) return;
+      mine.close();
       source = null;
       retry = setTimer(() => { retry = null; connect(); }, backoffMs(attempt));
       attempt += 1;

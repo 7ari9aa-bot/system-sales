@@ -121,7 +121,7 @@ function pickVariants() {
 }
 
 function generate() {
-  fireEvent.click(screen.getByRole("button", { name: /توليد جدول المتغيرات/ }));
+  fireEvent.click(screen.getByRole("button", { name: /توليد جدول المقاسات والألوان/ }));
 }
 
 function fillBarcodes() {

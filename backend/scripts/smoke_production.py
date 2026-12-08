@@ -26,7 +26,9 @@ import urllib.request
 import uuid
 from datetime import UTC, datetime
 
-DEFAULT_BASE_URL = "https://api-production-8f51.up.railway.app"
+# Production is Northflank behind fihrist.world (the Railway URL this used
+# to default to is retired — a smoke run against it proves nothing).
+DEFAULT_BASE_URL = "https://fihrist.world"
 
 PASSWORD = "smoke-test-password-1"
 

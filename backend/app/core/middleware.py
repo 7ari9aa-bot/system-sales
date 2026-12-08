@@ -164,19 +164,17 @@ def _client_ip(request: Request, *, trusted_proxy_count: int | None = None) -> s
     proxy CHAIN (e.g. Cloudflare → Vercel → app) to the inner proxy's edge IP
     and mass-throttled them; TRUSTED_PROXY_COUNT selects the correct hop.
     ``trusted_proxy_count`` overrides the setting (test injection point).
+
+    The rule itself lives in ``app.core.client_ip`` so the login lockout,
+    the IP allowlist and the audit trail answer the same way this bucket
+    does (they used to read the socket peer — the proxy — directly).
     """
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        trusted = (
-            get_settings().trusted_proxy_count
-            if trusted_proxy_count is None
-            else trusted_proxy_count
-        )
-        if trusted >= 1:
-            hops = [h.strip() for h in forwarded.split(",") if h.strip()]
-            if len(hops) >= trusted and hops[-trusted]:
-                return hops[-trusted]
-    return request.client.host if request.client else "unknown"
+    from app.core.client_ip import client_ip
+
+    trusted = (
+        get_settings().trusted_proxy_count if trusted_proxy_count is None else trusted_proxy_count
+    )
+    return client_ip(request, trusted_proxy_count=trusted)
 
 
 def _bucket_for(path: str) -> tuple[str, int]:

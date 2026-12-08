@@ -245,6 +245,52 @@ _MAX_PER_POLL = 50
 _CURSOR_CLAMP_MS = 60_000
 
 
+def _selected_streams(streams: list[str] | None) -> list[str]:
+    """The client-subscribable streams — an allowlist, never a pass-through.
+
+    ``?streams=`` used to be forwarded to Redis verbatim, so any tenant
+    member could subscribe to internal worker streams (``webhook.events``,
+    ``settings.events``, campaign streams) that were never a client surface.
+    Unknown names are refused loudly rather than silently dropped, so a
+    client bug is visible instead of a stream that never fires.
+    """
+    if not streams:
+        return list(_ALL_STREAMS)
+    unknown = [name for name in streams if name not in _ALL_STREAMS]
+    if unknown:
+        raise ValidationError(
+            f"unknown realtime stream(s): {', '.join(sorted(set(unknown)))}",
+            details={"streams": unknown, "allowed": list(_ALL_STREAMS)},
+        )
+    return list(dict.fromkeys(streams))
+
+
+def _frame_payload_for(stream_key: str, payload: dict, user_id: str) -> dict | None:
+    """What one subscriber may see of one frame, or None to drop it.
+
+    Notification frames are PERSONAL: the same ``notification.events``
+    stream carries the delivery workers' ``notification.email`` /
+    ``notification.push`` events, whose payloads hold the recipient's email
+    address, subject and body (customer names, amounts). Forwarding them
+    tenant-wide let any member — a cashier — read the owner's bell by
+    subscribing. So a notification frame reaches only its own user, and
+    only as a trigger (``notification_id``/``kind``): the bell re-reads its
+    rows through the authenticated API and never trusts frame content.
+    A payload with no user claim fails closed. Other streams (inbox,
+    orders) are tenant-shared surfaces and pass through unchanged.
+    """
+    if stream_key != "notification.events":
+        return payload
+    if str(payload.get("user_id") or "") != str(user_id):
+        return None
+    frame: dict = {}
+    if payload.get("notification_id") is not None:
+        frame["notification_id"] = payload["notification_id"]
+    if payload.get("kind") is not None:
+        frame["kind"] = payload["kind"]
+    return frame
+
+
 def _sse_frame(data: dict, *, event_id: str) -> bytes:
     """Encode one SSE data frame (id + data + blank line)."""
     payload = json.dumps(data, default=str)
@@ -391,11 +437,14 @@ async def _event_stream(
                     if str(envelope.tenant_id) != tenant_id:
                         continue
 
+                    frame_payload = _frame_payload_for(stream_key, envelope.payload, user_id)
+                    if frame_payload is None:
+                        continue
                     yield _sse_frame(
                         {
                             "stream": stream_key,
                             "id": raw_id,
-                            "payload": envelope.payload,
+                            "payload": frame_payload,
                         },
                         event_id=raw_id,
                     )
@@ -444,7 +493,7 @@ async def stream_events(
     """
     tenant_id = str(current_user.tenant_id) if current_user.tenant_id else ""
     user_id = str(current_user.id)
-    selected = streams if streams else _ALL_STREAMS
+    selected = _selected_streams(streams)
 
     logger.info(
         "sse.open user=%s tenant=%s streams=%s cursor=%s",

@@ -984,56 +984,73 @@ class MessageWorker(StreamWorker):
         if status not in ("failed", "unknown"):
             return
 
-        from sqlalchemy import text as sa_text
-
-        from app.modules.notifications.service import NotificationService
-
         try:
-            owner_ids = (
-                (
-                    await session.execute(
-                        sa_text(
-                            "SELECT tu.user_id FROM tenant_users tu "
-                            "JOIN roles r ON r.id = tu.role_id "
-                            "WHERE tu.tenant_id = :tenant_id AND r.code = 'owner'"
-                        ),
-                        {"tenant_id": str(tenant_id)},
-                    )
-                )
-                .scalars()
-                .all()
-            )
-            for owner_id in owner_ids:
-                await NotificationService.create(
-                    session,
-                    tenant_id,
-                    owner_id,
-                    kind="delivery_failed",
-                    title="Message delivery failed",
-                    title_ar="تعذّر إرسال رسالة إلى عميل",
-                    body=(
-                        f"An outbound message to a customer could not be delivered "
-                        f"(outcome: {status}). The customer is still waiting for a "
-                        f"reply — the message needs manual reconciliation."
-                    ),
-                    body_ar=(
-                        "تعذّر إرسال رسالة إلى عميل"
-                        f" (النتيجة: {status}). العميل ما زال بانتظار الرد — "
-                        "افتح المحادثة وأعد إرسال الرسالة يدوياً."
-                    ),
-                    payload={
-                        "message_id": str(message.id),
-                        "conversation_id": str(message.conversation_id),
-                        "outcome": status,
-                        "error": error,
-                    },
-                    dedup_key=f"delivery_failed:{message.id}",
+            # Savepoint: a DB error in the bell must not abort the worker
+            # transaction that records the delivery outcome itself.
+            async with session.begin_nested():
+                await self._notify_delivery_failed_inner(
+                    session, tenant_id, message=message, status=status, error=error
                 )
         except Exception:  # noqa: BLE001 — a bell is best-effort by contract
             logger.warning(
                 "outbound.delivery_failed_notification_failed message=%s",
                 message.id,
                 exc_info=True,
+            )
+
+    async def _notify_delivery_failed_inner(
+        self,
+        session,
+        tenant_id: uuid.UUID,
+        *,
+        message,
+        status: str,
+        error: str | None,
+    ) -> None:
+        from sqlalchemy import text as sa_text
+
+        from app.modules.notifications.service import NotificationService
+
+        owner_ids = (
+            (
+                await session.execute(
+                    sa_text(
+                        "SELECT tu.user_id FROM tenant_users tu "
+                        "JOIN roles r ON r.id = tu.role_id "
+                        "WHERE tu.tenant_id = :tenant_id AND r.code = 'owner'"
+                    ),
+                    {"tenant_id": str(tenant_id)},
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for owner_id in owner_ids:
+            await NotificationService.create(
+                session,
+                tenant_id,
+                owner_id,
+                kind="delivery_failed",
+                title="Message delivery failed",
+                title_ar="تعذّر إرسال رسالة إلى عميل",
+                body=(
+                    f"An outbound message to a customer could not be delivered "
+                    f"(outcome: {status}). The customer is still waiting for a "
+                    f"reply — the message needs manual reconciliation."
+                ),
+                body_ar=(
+                    "تعذّر إرسال رسالة إلى عميل"
+                    + ("، ومش متأكدين وصلت ولا لأ." if status == "unknown" else ".")
+                    + " العميل ما زال بانتظار الرد — "
+                    "افتح المحادثة وأعد إرسال الرسالة يدوياً."
+                ),
+                payload={
+                    "message_id": str(message.id),
+                    "conversation_id": str(message.conversation_id),
+                    "outcome": status,
+                    "error": error,
+                },
+                dedup_key=f"delivery_failed:{message.id}",
             )
 
     async def _notify_phase_one_failure(

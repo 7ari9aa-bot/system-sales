@@ -186,6 +186,12 @@ describe("spotting the rows that just arrived", () => {
   it("returns only unread rows the bell had not seen", () => {
     expect(diffNewNotifications([row(1)], [row(1), row(2), row(3, "2026-12-07T00:00:00Z")])).toEqual([row(2)]);
   });
+  it("re-announces an aggregated row whose message count grew", () => {
+    const before = [{ id: 1, kind: "new_message", read_at: null, payload: { count: 1 } }];
+    const bumped = [{ id: 1, kind: "new_message", read_at: null, payload: { count: 3 } }];
+    expect(diffNewNotifications(before, bumped)).toEqual(bumped);
+    expect(diffNewNotifications(bumped, bumped)).toEqual([]);
+  });
   it("treats the first load as nothing new — old rows never toast", () => {
     expect(diffNewNotifications(null, [row(1), row(2)])).toEqual([]);
     expect(diffNewNotifications([], [row(1)])).toEqual([row(1)]);

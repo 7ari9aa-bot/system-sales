@@ -506,7 +506,11 @@ class StreamWorker:
                 exc.delay_seconds,
             )
             await self._count("deferred")
-            await self._republish_after(event, event.meta, exc.delay_seconds)
+            if await self._republish_after(event, event.meta, exc.delay_seconds) is False:
+                await self._count("dead_lettered")
+                await self._bus.send_to_dlq(
+                    self.stream, event, "not an envelope: cannot stage retry"
+                )
             await self._bus.ack(self.stream, self.group, event)
             return False
         except Exception as exc:
@@ -540,13 +544,18 @@ class StreamWorker:
                 MAX_BACKOFF_SECONDS,
             )
             delay = random.uniform(0, base)  # full jitter
-            await self._count("retried")
-            await self._republish_after(event, meta, delay)
+            if await self._republish_after(event, meta, delay) is False:
+                await self._count("dead_lettered")
+                await self._bus.send_to_dlq(
+                    self.stream, event, "not an envelope: cannot stage retry"
+                )
+            else:
+                await self._count("retried")
             await self._bus.ack(self.stream, self.group, event)
             return False
         return True
 
-    async def _republish_after(self, event: Event, meta: dict, delay: float) -> None:
+    async def _republish_after(self, event: Event, meta: dict, delay: float) -> bool:
         """Durable retry: stage the event as an outbox row with not_before.
 
         The previous implementation slept in a fire-and-forget asyncio task —
@@ -560,6 +569,12 @@ class StreamWorker:
         consumer-inbox dedupe key (``meta["outbox_id"]``) is preserved from the
         original event ON PURPOSE: a retry must dedupe against the attempt it
         is retrying, not look like a brand-new event (that would double-send).
+
+        Returns False when the event is not a §19 envelope and therefore
+        cannot be staged — the caller must dead-letter it. Returning
+        silently here while the caller acked made such an event vanish
+        with no DLQ trace. (Test doubles returning None are treated as
+        success by the caller's ``is False`` check.)
         """
         from datetime import UTC, datetime, timedelta
 
@@ -571,7 +586,7 @@ class StreamWorker:
             # Not a §19 envelope, so the canonical writer cannot stage it.
             # Unreachable for relay-published rows — log loudly, never guess.
             logger.error("worker.retry_not_an_envelope stream=%s id=%s", self.stream, event.id)
-            return
+            return False
 
         original_outbox_id = envelope.meta.get("outbox_id")
         async with SessionLocal() as session:
@@ -597,3 +612,4 @@ class StreamWorker:
                 retry.not_before = datetime.now(UTC) + timedelta(seconds=delay)
                 if original_outbox_id:
                     retry.meta = {**retry.meta, "outbox_id": original_outbox_id}
+        return True

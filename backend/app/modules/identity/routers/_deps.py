@@ -8,7 +8,12 @@ _CLIENT_TTL = 60 * 60 * 24 * 30  # refresh cookie life if cookie mode used
 
 
 def _client_meta(request: Request) -> tuple[str | None, str | None]:
-    return request.headers.get("user-agent"), request.client.host if request.client else None
+    # Proxy-aware (app.core.client_ip): the socket peer in production is
+    # the platform proxy, so the login lockout, Turnstile and the session
+    # audit trail all keyed on the proxy's address instead of the person's.
+    from app.core.client_ip import client_ip
+
+    return request.headers.get("user-agent"), client_ip(request)
 
 
 async def bind_tenant_user(session, user_id) -> None:

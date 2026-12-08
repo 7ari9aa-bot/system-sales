@@ -52,7 +52,7 @@ export default function ShopDataForm({ vertical, values, onChange, locale = "ar"
           </select>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="city" dir="auto" className="text-xs font-semibold">{tx(c("المدينة", "City"), locale)}</Label>
+          <Label htmlFor="city" dir="auto" className="text-xs font-semibold">{tx(c("المدينة (اختياري)", "City (optional)"), locale)}</Label>
           <div className="relative">
             <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input id="city" type="text" autoComplete="address-level2" placeholder={tx(c("مثال: القاهرة", "e.g. Cairo"), locale)} value={values.city} onChange={(e) => set({ city: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" />

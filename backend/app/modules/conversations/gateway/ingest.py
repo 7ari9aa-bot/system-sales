@@ -322,14 +322,18 @@ class IngestService:
                     "video": "أرسل فيديو",
                     "audio": "أرسل رسالة صوتية",
                 }.get(message.media_type, "أرسل ملفاً")
-            await NotificationService.notify_new_message(
-                session,
-                tenant_id,
-                conversation_id=conversation.id,
-                channel=message.channel,
-                customer_name=customer.name or message.customer_name,
-                preview=preview or None,
-            )
+            # Savepoint, not just try/except: a DB error in the bell would
+            # otherwise abort the whole ingest transaction and lose the
+            # message this comment promises to protect.
+            async with session.begin_nested():
+                await NotificationService.notify_new_message(
+                    session,
+                    tenant_id,
+                    conversation_id=conversation.id,
+                    channel=message.channel,
+                    customer_name=customer.name or message.customer_name,
+                    preview=preview or None,
+                )
         except Exception:  # noqa: BLE001 — the bell is best-effort by contract
             logger.warning(
                 "ingest.new_message_notification_failed tenant=%s conversation=%s",

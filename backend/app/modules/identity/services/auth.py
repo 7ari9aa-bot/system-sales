@@ -1786,20 +1786,20 @@ class AuthService:
 
         code = generate_verification_code()
         for _attempt in range(5):
-            # A 6-digit code has a million values and token_hash is unique:
-            # two owners can draw the same code, so a live row carrying this
-            # hash means redraw instead of failing the signup. (The unique
-            # constraint stays as the backstop; the residual race — two
-            # signups drawing the same code in the same instant — is left
-            # to it, because recovering from a failed flush would need a
-            # rollback, and services never own the transaction.)
+            # A 6-digit code has a million values and token_hash is unique
+            # across ALL rows, consumed history included: two owners can
+            # draw the same code, and a spent row carrying this hash
+            # collides exactly like a live one, so any row carrying it
+            # means redraw instead of failing the signup on the unique
+            # constraint. (The constraint stays as the backstop; the
+            # residual race — two signups drawing the same code in the
+            # same instant — is left to it, because recovering from a
+            # failed flush would need a rollback, and services never own
+            # the transaction.)
             clash = (
                 await session.execute(
                     select(EmailVerificationToken.id)
-                    .where(
-                        EmailVerificationToken.token_hash == hash_verification_code(code),
-                        EmailVerificationToken.consumed_at.is_(None),
-                    )
+                    .where(EmailVerificationToken.token_hash == hash_verification_code(code))
                     .limit(1)
                 )
             ).scalar_one_or_none()

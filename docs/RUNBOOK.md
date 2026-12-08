@@ -5,12 +5,12 @@
 | Env        | DB                                   | Redis                  | Deploy target |
 |------------|--------------------------------------|------------------------|---------------|
 | local      | docker-compose pgvector (pg 17)      | docker-compose redis 7 | uvicorn       |
-| production | Supabase `iixxqitfopsgvaheedlg` (eu-west-1) | Railway Redis (SEPARATE instances for cache vs streams) | Railway |
+| production | Supabase `iixxqitfopsgvaheedlg` (eu-west-1, FREE plan — no PITR) | Redis (streams/cache must stay separate instances) | Northflank (`system-sales` API + `system-workers`), frontend Vercel `sales-os` |
 
 ## Deploy
 
 - Frontend: Vercel via the dashboard (Root Directory = `frontend`). The
-  `/api/v1` → Railway rewrites live in `frontend/vercel.json` — changing the
+  `/api/v1` → Northflank rewrites live in `frontend/vercel.json` — changing the
   backend domain means updating that file, and it deploys with the next push.
 - Backend: Railway IaC in `.railway/railway.ts` (replaces the root
   `railway.json`, which was deleted — Railway retires config-as-code
@@ -32,16 +32,26 @@
     the outbox. No healthcheck (no HTTP server to probe) and no pre-deploy
     (two concurrent alembic runs would race). Restart ON_FAILURE max 5
     (declared; the dashboard default is ON_FAILURE max 10).
-- **Northflank (current production) does NOT migrate.** `infra/Dockerfile.backend`
-  ends in `CMD ["sh","-c","exec uvicorn app.main:app ..."]` — there is no
-  `alembic upgrade` anywhere in the image, and Northflank runs no pre-deploy step
-  for `system-sales`/`system-workers`. The Railway pre-deploy described above is
-  historical. Consequence measured 2026-11-27: main shipped code that queried
+- **Northflank (current production) migrates in the API start command.**
+  `system-sales` starts with `alembic upgrade head && uvicorn ... --port 8000`;
+  `system-workers` starts `python -m app.workers.run` and refuses to boot on a
+  schema behind head (`app.core.schema_guard`), so a workers deploy landing
+  first crash-loops loudly instead of running new code on an old schema.
+  CD auto-deploys BOTH services on every merge to main. Consequences an
+  operator must know: a migration that fails puts the API in a crash loop
+  (the old container is already replaced — there is no pre-deploy gate), so
+  migrations must be backward-compatible with the previous release and tested
+  against a production-shaped database before merge; rollback is redeploying
+  the previous commit, which does NOT undo a migration (no down-migration is
+  run automatically, and Supabase FREE has no PITR — see Backups & DR).
+  The Railway topology above (`.railway/railway.ts`) is a declared alternate,
+  NOT production; the root `railway.json` config-as-code is deleted.
+  Historical note: before the start-command migration existed, main shipped
+  code querying tables the database did not have yet. Consequence measured 2026-11-27: main shipped code that queried
   `teams`, `price_lists` and `discount_rules` while the database still sat on
   `fe2026112608`, so those screens failed in production for days while every CI
   job was green (CI migrates its own throwaway Postgres).
-  - Until a deploy hook exists, applying migrations is a RELEASE STEP, run
-    before the new image takes traffic. Offline SQL through the Supabase
+  - Offline SQL through the Supabase
     Management API is the path that works from a sandbox (no 5432/6543 egress):
     `alembic upgrade <current>:head --sql` with `ENVIRONMENT=local
     JWT_SECRET=<32+ bytes>` and a dummy `DATABASE_URL`, then POST the script to

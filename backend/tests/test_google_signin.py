@@ -39,7 +39,11 @@ def app_client(monkeypatch):
     from app.modules.identity.deps import get_db
 
     app.dependency_overrides[get_db] = _no_session
-    return TestClient(app, follow_redirects=False)
+    client = TestClient(app, follow_redirects=False)
+    # The browser that started the flow holds the state nonce (login-CSRF
+    # binding); _valid_state carries the same nonce.
+    client.cookies.set("oauth_state_nonce", "test-nonce")
+    return client
 
 
 def _state_from(location: str) -> str:
@@ -152,7 +156,13 @@ def _fake_google(monkeypatch, profile):
 
 
 def _valid_state(**extra):
-    claims = {"provider": "google", "return_to": "/inbox", "visitor_id": "v_abcdefgh12", **extra}
+    claims = {
+        "provider": "google",
+        "return_to": "/inbox",
+        "visitor_id": "v_abcdefgh12",
+        "nonce": "test-nonce",
+        **extra,
+    }
     return create_oauth_state_token("google", claims)
 
 
@@ -496,7 +506,9 @@ def _client_with(session, monkeypatch):
     from app.modules.identity.deps import get_db
 
     app.dependency_overrides[get_db] = _session
-    return TestClient(app, follow_redirects=False)
+    client = TestClient(app, follow_redirects=False)
+    client.cookies.set("oauth_state_nonce", "test-nonce")
+    return client
 
 
 def test_an_unexpected_error_sends_the_person_back_to_login_and_rolls_back(monkeypatch, caplog):
@@ -599,6 +611,9 @@ async def test_a_failing_tenant_created_hook_does_not_fail_google_signup(db, mon
         async with RealClient(
             transport=ASGITransport(app=app), base_url="http://test", follow_redirects=False
         ) as client:
+            # The browser that started the flow holds the state nonce
+            # (login-CSRF binding); _valid_state carries the same nonce.
+            client.cookies.set("oauth_state_nonce", "test-nonce")
             # The state carries the store name (typed on the sign-up page before
             # the Google round trip), so the signup reaches the failing hook
             # instead of being refused up front for a missing store name.
@@ -682,3 +697,15 @@ async def test_the_test_session_really_enforces_audit_logs_rls(db):
                     "VALUES (gen_random_uuid(), gen_random_uuid(), 'x', 'x', 'human')"
                 )
             )
+
+
+def test_callback_refuses_a_state_this_browser_never_started(app_client, monkeypatch):
+    """Login CSRF: a well-signed state minted for another browser (the
+    attacker's) must not sign this browser in — the nonce cookie is the
+    binding, and a state without it is refused before any exchange."""
+    _fake_google(monkeypatch, {"email": "a@b.com", "email_verified": True})
+    app_client.cookies.set("oauth_state_nonce", "someone-elses-nonce")
+    res = app_client.get(
+        "/api/v1/auth/google/callback", params={"code": "c", "state": _valid_state()}
+    )
+    assert res.headers["location"] == "/login?error=google_invalid_state"

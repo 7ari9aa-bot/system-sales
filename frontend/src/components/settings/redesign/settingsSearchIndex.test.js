@@ -193,3 +193,28 @@ describe("SETTINGS_SEARCH_SUPPORT", () => {
     expect(SETTINGS_SEARCH_SUPPORT.href).toMatch(/^(https?:|mailto:)/);
   });
 });
+
+describe("owner phrasing: dialect, typos, wrapped questions (review team 1)", () => {
+  test("a wrapped question still lands: عايز أغيّر الباسورد / ازاي اغير الضريبة", () => {
+    expect(
+      searchSettingsEntries(settingsSearchEntries, "عايز أغيّر الباسورد").map((e) => e.route),
+    ).toContain("/settings/account");
+    expect(searchSettingsEntries(settingsSearchEntries, "ازاي اغير الضريبة")[0].route).toBe(
+      "/settings/receipt",
+    );
+    expect(
+      searchSettingsEntries(settingsSearchEntries, "how do i change the tax").map((e) => e.route),
+    ).toContain("/settings/receipt");
+  });
+
+  test("one-letter typos in longer words still land", () => {
+    expect(searchSettingsEntries(settingsSearchEntries, "فاتورا")[0].route).toBe("/settings/receipt");
+    expect(
+      searchSettingsEntries(settingsSearchEntries, "واتسابب").map((e) => e.route),
+    ).toContain("/settings/channels");
+  });
+
+  test("Arabic-Indic digits normalize like Latin digits", () => {
+    expect(normalizeArabic("١٤٪")).toBe("14٪");
+  });
+});

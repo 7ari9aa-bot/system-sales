@@ -278,12 +278,14 @@ async def confirm_impersonation_ticket(
 
     await AuthService._assert_tenant_allows_login(session, tenant_id, user_id=user.id)
 
+    from app.core.client_ip import client_ip
+
     pair = AuthService._issue_pair(
         session,
         user,
         tenant_id,
         user_agent=f"owner-console impersonation (jti {jti[:8]})",
-        ip=request.client.host if request.client else None,
+        ip=client_ip(request),
     )
     _audit(
         session,

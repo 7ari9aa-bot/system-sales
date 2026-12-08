@@ -17,9 +17,9 @@
 import React from "react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
-import { activeTenantId } from "@/lib/activeTenant";
+import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { managerPins } from "@/cashier/api/managerPins";
-import { useBulkSettings } from "./redesignSettings";
+import { currencyLabel, useBulkSettings } from "./redesignSettings";
 import {
   DenseGroup,
   DenseRow,
@@ -150,6 +150,9 @@ function PinPad({ hasPin, onClose, onSaved }) {
 export function StaffSettings() {
   const { user } = useAuth();
   const tenantId = activeTenantId(user);
+  // Money units follow the shop's own currency — a Saudi shop must not
+  // read its shift-variance limit in Egyptian pounds.
+  const moneyUnit = currencyLabel(activeTenant(user)?.currency);
   const s = useBulkSettings(STAFF_KEYS, STAFF_DEFAULTS);
 
   const [members, setMembers] = React.useState([]);
@@ -218,12 +221,14 @@ export function StaffSettings() {
 
   async function removeMember(member) {
     if (!tenantId || busyMember) return;
+    const who = member.full_name || member.email;
+    if (!window.confirm(`هتلغي دخول «${who}» للمحل؟ مش هيقدر يدخل ولا يبيع بعد كده، وتقدر تدعوه تاني لو احتجته.`)) return;
     setBusyMember(member.id);
     try {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "DELETE" });
       await loadMembers();
     } catch (e) {
-      setMembersError(e?.message || "تعذّر حذف الكاشير.");
+      setMembersError(e?.message || "تعذّر إلغاء دخول الكاشير — جرّب تاني.");
     } finally {
       setBusyMember("");
     }
@@ -234,7 +239,7 @@ export function StaffSettings() {
 
   if (s.loading) {
     return (
-      <RedesignPage title="الكاشير والموظفون" sub="الكاشير بيبيع وبيحصّل الفلوس دائماً. من هنا تتحكم في رقمه السري وإيه اللي يقدر يعمله زيادة.">
+      <RedesignPage title="الكاشير والموظفون" sub="الكاشير بيبيع وبيحصّل الفلوس دائماً. من هنا تدعو الكاشيرين، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة.">
         <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
       </RedesignPage>
     );
@@ -243,7 +248,7 @@ export function StaffSettings() {
   return (
     <RedesignPage
       title="الكاشير والموظفون"
-      sub="الكاشير بيبيع وبيحصّل الفلوس دائماً. من هنا تتحكم في رقمه السري وإيه اللي يقدر يعمله زيادة."
+      sub="الكاشير بيبيع وبيحصّل الفلوس دائماً. من هنا تدعو الكاشيرين، وتسجّل رقمك السري كمالك، وتحدد إيه اللي يقدر الكاشير يعمله زيادة."
     >
       <SavedLine saved={s.saved} error={s.error} />
 
@@ -264,12 +269,12 @@ export function StaffSettings() {
               </div>
               <button
                 type="button"
-                aria-label="حذف الكاشير"
+                aria-label={`إلغاء دخول ${m.full_name || m.email}`}
                 onClick={() => void removeMember(m)}
                 disabled={busyMember === m.id}
                 className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive disabled:opacity-40"
               >
-                حذف
+                إلغاء الدخول
               </button>
             </div>
           ))
@@ -294,7 +299,7 @@ export function StaffSettings() {
           </button>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          الدعوة بتتبعت على البريد، والكاشير بيقبلها ويدخل برقمه السري الخاص بيه.
+          الدعوة بتتبعت على البريد. الكاشير بيقبلها وينشئ حسابه بكلمة سر خاصة بيه — وانت مش محتاج تديله أي رقم سري.
         </p>
         {inviteNotice ? (
           <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
@@ -308,7 +313,7 @@ export function StaffSettings() {
         ) : null}
       </DenseGroup>
 
-      <DenseGroup title="الرقم السري للكاشير">
+      <DenseGroup title="الرقم السري للمالك">
         <DenseRow
           label="الرقم السري للمالك"
           helper={
@@ -402,7 +407,7 @@ export function StaffSettings() {
           label="فرق أكبر من المبلغ ده يحتاج موافقة"
           controlId="staff-variance-threshold"
           value={Number(s.values["pos.variance_approval_threshold"]) || 0}
-          unit="ج.م"
+          unit={moneyUnit}
           min={0}
           max={100000}
           step={1}
@@ -413,7 +418,7 @@ export function StaffSettings() {
           helper="أقصى مبلغ لحركة نقدية واحدة (إيداع أو سحب) من الصندوق."
           controlId="staff-cash-limit"
           value={Number(s.values["pos.cash_movement_limit"]) || 0}
-          unit="ج.م"
+          unit={moneyUnit}
           min={0}
           max={1000000}
           step={10}

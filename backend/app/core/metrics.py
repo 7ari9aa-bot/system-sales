@@ -250,7 +250,12 @@ CATALOGUE: tuple[MetricDefinition, ...] = (
         help_text="NotificationService.dispatch outcomes (in-app + outbox staging).",
         type="counter",
         label_names=("outcome",),
-        allowed_values={"outcome": frozenset({"delivered", "failed"})},
+        # "held" = quiet-hours/digest hold (notifications/service.py). It was
+        # missing here, so every held delivery raised MetricValueError into
+        # the best-effort routing catch — logged as a routing failure on
+        # every quiet-hours notification, and (once routing ran in a
+        # savepoint) rolled the digest row back with it.
+        allowed_values={"outcome": frozenset({"delivered", "failed", "held"})},
     ),
 )
 

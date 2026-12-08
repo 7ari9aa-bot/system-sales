@@ -11,8 +11,9 @@ runs a subset (`python -m app.workers.run messages webhooks`), which is how a
 busy tier gets its own process. Nothing deploys it that way yet — the compose
 `worker` service starts this entrypoint with no arguments, i.e. every pool in
 one process, so an AI campaign today can still occupy a messaging worker slot.
-The Railway topology carries only the API service, which is the gap recorded as
-`TOPOLOGY_START_GAPS["railway"]` in the guard test.
+Production (Northflank `system-workers`) runs this entrypoint with no
+arguments — every pool in one process, one instance. The Railway IaC declares
+the same two-service topology as an alternate; it is not production.
 """
 
 from __future__ import annotations

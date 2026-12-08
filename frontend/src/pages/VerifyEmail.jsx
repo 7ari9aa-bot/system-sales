@@ -134,14 +134,14 @@ export default function VerifyEmail() {
       icon={state === "complete" ? MailCheck : MailWarning}
       title={tx(c("تأكيد البريد الإلكتروني", "Confirm your email"), locale)}
       subtitle={tx(
-        c("أدخل الكود المكوّن من 6 أرقام الذي أرسلناه إلى بريدك.", "Enter the 6-digit code we sent to your email."),
+        c("أدخل الكود المكوّن من 6 أرقام الذي أرسلناه إلى بريدك. لو مش لاقيه، بص في الرسائل غير المرغوبة (Spam).", "Enter the 6-digit code we sent to your email. If you cannot find it, check Spam."),
         locale,
       )}
     >
       {state === "complete" ? (
         <div className="auth-note" role="status" aria-live="polite">
           <p className="text-[13.5px] leading-[1.8]">
-            {tx(c("تم تأكيد بريدك. الحساب جاهز لقبول الدعوات.", "Your email is confirmed. The account can now accept invitations."), locale)}
+            {tx(c("تم تأكيد بريدك. سجّل دخولك عشان تدخل تطبيقك وتكمّل تجهيز محلك.", "Your email is confirmed. Sign in to enter your app and finish setting up your shop."), locale)}
           </p>
           <Link to={loginHref} className="auth-link inline-flex mt-3">
             {tx(c("الانتقال لتسجيل الدخول", "Continue to sign in"), locale)}
@@ -191,7 +191,7 @@ export default function VerifyEmail() {
                 placeholder="••••••"
               />
               <p className="text-[11.5px] text-muted-foreground" dir="auto">
-                {tx(c("الكود صالح لدقائق معدودة ويُستخدم مرة واحدة.", "The code is valid for a few minutes and works once."), locale)}
+                {tx(c("الكود صالح 10 دقائق ويُستخدم مرة واحدة. لو غيّرت البريد فوق، اطلب كوداً جديداً للبريد الصحيح.", "The code is valid for 10 minutes and works once. If you changed the email above, request a fresh code for the right address."), locale)}
               </p>
             </div>
             {error && <div className="auth-error" role="alert" dir="auto">{error}</div>}

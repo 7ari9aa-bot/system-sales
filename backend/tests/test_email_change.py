@@ -44,9 +44,10 @@ def test_the_confirm_body_needs_a_code_and_the_inbox_it_arrived_in() -> None:
     body = schemas.EmailChangeConfirm(code="123456", email="old@example.com")
     assert body.code == "123456"
     assert body.email == "old@example.com"
-    # The inbox is optional (frontend emailVerification.js): the code
-    # alone suffices, the side is read off the matching row.
-    assert schemas.EmailChangeConfirm(code="123456").email is None
+    # The inbox is REQUIRED: a code with no inbox named counted against
+    # nobody's guess budget (review team 1, security).
+    with pytest.raises(PydanticValidationError):
+        schemas.EmailChangeConfirm(code="123456")
 
 
 def test_the_resend_body_names_the_pending_new_address() -> None:

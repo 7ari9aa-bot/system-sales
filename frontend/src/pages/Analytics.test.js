@@ -28,13 +28,13 @@ describe("the return-rate card", () => {
 
 describe("the plain-language paragraph", () => {
   it("drops the opening praise above a 5% return rate", () => {
-    expect(src).toContain("مبيعات متجرك مستمرة، لكن معدل المرتجعات");
+    expect(src).toContain("راجع أسباب الإرجاع في سجل المرتجعات قبل ما تزود بضاعة");
     expect(src).not.toContain("منخفض مقارنة بمتوسط السوق");
   });
 
   it("does not call the margin healthy next to a high return rate", () => {
     const highBranch = src.slice(src.indexOf("refundRate > 5"));
-    expect(highBranch.slice(0, highBranch.indexOf("تشكل محادثات الواتساب"))).not.toContain(
+    expect(highBranch.slice(0, highBranch.indexOf("نسبة المرتجعات (آخر 30 يوماً)"))).not.toContain(
       "هامش الربح الإجمالي صحي",
     );
   });
