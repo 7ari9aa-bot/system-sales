@@ -270,13 +270,14 @@ export default function VisualDecks({
               type="button"
               data-testid={`voice-visual-${deck}`}
               aria-pressed={active}
+              aria-label={deckLabel(deck)}
               onClick={() => toggle(deck)}
-              className={`flex items-center gap-2 rounded-2xl px-2.5 py-2.5 text-xs font-medium text-white/90 sm:px-3.5 sm:text-sm ${GLASS} ${GLASS_HOVER} ${
+              className={`flex items-center justify-center gap-2 rounded-2xl px-2.5 py-2.5 text-xs font-medium text-white/90 sm:justify-start sm:px-3.5 sm:text-sm ${GLASS} ${GLASS_HOVER} ${
                 active ? "border-white/40 bg-white/25 text-white" : ""
               }`}
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden />
-              <span>{deckLabel(deck)}</span>
+              <span className="hidden sm:inline">{deckLabel(deck)}</span>
             </button>
           );
         })}
@@ -286,7 +287,7 @@ export default function VisualDecks({
         <div
           data-testid="voice-visual-deck"
           data-deck={openDeck}
-          className="absolute inset-x-0 top-[41%] z-10 pl-[96px] pr-3 sm:px-24"
+          className="absolute inset-x-0 top-[41%] z-10 pl-[64px] pr-2 sm:px-24"
         >
           <div className="mx-auto w-full max-w-3xl">
             {/* One small transparent search pill above the cards. */}
@@ -348,26 +349,38 @@ export default function VisualDecks({
                                   </span>
                                 ) : null}
                                 <span
-                                  className={`block truncate font-semibold text-white ${
-                                    isFocus ? "text-base sm:text-lg" : "text-xs sm:text-sm"
+                                  className={`truncate font-semibold text-white ${
+                                    isFocus
+                                      ? "block text-base sm:text-lg"
+                                      : "hidden text-xs sm:block sm:text-sm"
                                   }`}
                                 >
                                   {card.title}
                                 </span>
                                 {card.valueLabel ? (
-                                  <span className="block text-[11px] text-white/60">
+                                  <span
+                                    className={`text-[11px] text-white/60 ${
+                                      isFocus ? "block" : "hidden sm:block"
+                                    }`}
+                                  >
                                     {card.valueLabel}
                                   </span>
                                 ) : null}
                                 <span
-                                  className={`block truncate font-bold text-white ${
-                                    isFocus ? "text-xl sm:text-2xl" : "text-sm sm:text-base"
+                                  className={`truncate font-bold text-white ${
+                                    isFocus
+                                      ? "block text-xl sm:text-2xl"
+                                      : "hidden text-sm sm:block sm:text-base"
                                   }`}
                                 >
                                   {card.value}
                                 </span>
                                 {card.sub ? (
-                                  <span className="block truncate text-xs text-white/65">
+                                  <span
+                                    className={`truncate text-xs text-white/65 ${
+                                      isFocus ? "block" : "hidden sm:block"
+                                    }`}
+                                  >
                                     {card.sub}
                                   </span>
                                 ) : null}
@@ -375,7 +388,7 @@ export default function VisualDecks({
                             );
                             const classes = `flex min-w-0 flex-col justify-center gap-1 overflow-hidden rounded-3xl px-3 py-3 text-center sm:px-4 ${GLASS} ${
                               isFocus
-                                ? "h-44 w-[min(320px,46vw)] shrink-0 sm:h-52 sm:w-80"
+                                ? "h-44 w-[min(320px,52vw)] shrink-0 sm:h-52 sm:w-80"
                                 : "h-44 flex-1 scale-[0.94] opacity-70 sm:h-52"
                             } transition motion-reduce:transition-none`;
                             return isFocus ? (

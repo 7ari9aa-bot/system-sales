@@ -282,7 +282,9 @@ export default function VoiceScreen({
 
       <div
         ref={layerRef}
-        className="voice-layer relative flex h-full w-full flex-col items-center justify-end gap-7 px-6 pb-8 pt-16"
+        className={`voice-layer relative flex h-full w-full flex-col items-center justify-end gap-7 px-6 pb-8 ${
+          deckOpen ? "pt-[64dvh]" : "pt-16"
+        }`}
       >
         {lines.length ? (
           <ul
