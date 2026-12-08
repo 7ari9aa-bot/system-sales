@@ -27,11 +27,10 @@ import { WeekHoursEditor } from "./WeekHoursEditor";
 import { blankWeek, formatHoursText, parseHoursText, validateWeek } from "./workingHours";
 import { CATALOG_POLICY, INVENTORY_ORDERS, PURCHASING, clusterDefaults, clusterKeys } from "./registryClusters";
 import { FoldedSection, PolicyTextRow, RegistryRows, V2Layout } from "./V2Sections";
+import { LabeledField, PairedFields } from "@/components/settings/redesign/SettingsPrimitives";
 import {
   DenseGroup,
   RedesignPage,
-  RowSelect,
-  RowText,
   RowToggle,
   SavedLine,
 } from "./RedesignRows";
@@ -289,112 +288,68 @@ export function ShopSettings() {
         </div>
       ) : null}
 
-      <DenseGroup title="بيانات المحل" id="shop-profile">
-        <RowText
-          label="اسم المحل"
-          controlId="shop-name"
-          value={s.values["business.trade_name"]}
-          placeholder={s.values["business.trade_name"] ? undefined : tenant?.name || undefined}
-          onChange={(v) => s.setValue("business.trade_name", v)}
-          onBlur={() => saveIfChanged("business.trade_name")}
-        />
-        <RowText
-          label="اسم النشاط في النظام"
-          helper="الاسم اللي بيظهر في حسابك ومبدّل المحلات — مختلف عن اسم المحل اللي العميل بيقراه في الفاتورة."
-          controlId="shop-tenant-name"
-          value={tenantNameDraft ?? tenantName}
-          onChange={setTenantNameDraft}
-          onBlur={() => void saveTenantName()}
-        />
-        {tenantNameNotice ? (
-          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">{tenantNameNotice}</p>
-        ) : null}
-        <RowText
-          label="لون العلامة التجارية"
-          helper="لون محلك الأساسي بصيغة #RRGGBB — بيتلوّن بيه حسابك."
-          controlId="shop-brand-color"
-          dir="ltr"
-          placeholder="#0b7a68"
-          value={s.values["organization.brand_color"]}
-          onChange={(v) => s.setValue("organization.brand_color", v)}
-          onBlur={() => saveIfChanged("organization.brand_color")}
-        />
-        <RowText
-          label="رقم تليفون المحل"
-          helper="بيظهر للعملاء في الفاتورة وواتساب."
-          controlId="shop-phone"
-          inputMode="tel"
-          dir="ltr"
-          value={s.values["business.phone"]}
-          onChange={(v) => s.setValue("business.phone", v)}
-          onBlur={() => saveIfChanged("business.phone")}
-        />
-        <RowText
-          label="عنوان المحل"
-          controlId="shop-address"
-          value={s.values["business.address.line1"]}
-          onChange={(v) => s.setValue("business.address.line1", v)}
-          onBlur={() => saveIfChanged("business.address.line1")}
-        />
-        <RowText
-          label="المدينة"
-          controlId="shop-city"
-          value={s.values["business.address.city"]}
-          onChange={(v) => s.setValue("business.address.city", v)}
-          onBlur={() => saveIfChanged("business.address.city")}
-        />
-        <RowText
-          label="الرمز البريدي"
-          controlId="shop-postal"
-          inputMode="numeric"
-          dir="ltr"
-          value={s.values["business.address.postal_code"]}
-          onChange={(v) => s.setValue("business.address.postal_code", v)}
-          onBlur={() => saveIfChanged("business.address.postal_code")}
-        />
-        <RowText
-          label="البريد الإلكتروني"
-          controlId="shop-email"
-          inputMode="email"
-          dir="ltr"
-          value={s.values["business.email"]}
-          onChange={(v) => s.setValue("business.email", v)}
-          onBlur={() => saveIfChanged("business.email")}
-        />
-        <RowText
-          label="الموقع الإلكتروني"
-          controlId="shop-website"
-          inputMode="url"
-          dir="ltr"
-          value={s.values["business.website"]}
-          onChange={(v) => s.setValue("business.website", v)}
-          onBlur={() => saveIfChanged("business.website")}
-        />
-        <RowSelect
-          label="العملة: جنيه مصري / ريال سعودي"
-          helper="اتحددت من بلد المحل اللي اخترته في البداية. تغييرها بيغيّر اسم العملة بس، مش بيحوّل الأسعار."
-          controlId="shop-currency"
-          value={currency}
-          onChange={(v) => void saveCurrency(v)}
-          options={[
-            { value: "EGP", label: "جنيه مصري (ج.م)" },
-            { value: "SAR", label: "ريال سعودي (ر.س)" },
-          ]}
-        />
-        {currencyBusy ? <p className="px-4 py-2 text-[12.5px] text-muted-foreground">جارٍ حفظ العملة…</p> : null}
-        {currencySaved ? (
-          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
-            {currencySaved}
-          </p>
-        ) : null}
-        {currencyError ? (
-          <p role="alert" className="px-4 py-2 text-[13px] text-destructive">
-            {currencyError}
-          </p>
-        ) : null}
+      <DenseGroup title="بيانات المحل" desc="الاسم وبيانات التواصل والعملة ولون العلامة." id="shop-profile">
+        <PairedFields>
+          <LabeledField label="اسم المحل" htmlFor="shop-name">
+            <input id="shop-name" value={s.values["business.trade_name"] ?? ""} placeholder={s.values["business.trade_name"] ? undefined : tenant?.name || undefined} onChange={(e) => s.setValue("business.trade_name", e.target.value)} onBlur={() => saveIfChanged("business.trade_name")} />
+          </LabeledField>
+          <LabeledField label="اسم النشاط في النظام" htmlFor="shop-tenant-name" hint="الاسم اللي بيظهر في حسابك ومبدّل المحلات — مختلف عن اسم المحل اللي العميل بيقراه في الفاتورة.">
+            <input id="shop-tenant-name" value={tenantNameDraft ?? tenantName} onChange={(e) => setTenantNameDraft(e.target.value)} onBlur={() => void saveTenantName()} />
+          </LabeledField>
+          {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{tenantNameNotice}</p> : null}
+          <LabeledField label="رقم تليفون المحل" htmlFor="shop-phone" hint="بيظهر للعملاء في الفاتورة وواتساب.">
+            <input id="shop-phone" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onBlur={() => saveIfChanged("business.phone")} />
+          </LabeledField>
+          <LabeledField label="البريد الإلكتروني" htmlFor="shop-email">
+            <input id="shop-email" inputMode="email" dir="ltr" value={s.values["business.email"] ?? ""} onChange={(e) => s.setValue("business.email", e.target.value)} onBlur={() => saveIfChanged("business.email")} />
+          </LabeledField>
+          <LabeledField label="عنوان المحل" htmlFor="shop-address">
+            <input id="shop-address" value={s.values["business.address.line1"] ?? ""} onChange={(e) => s.setValue("business.address.line1", e.target.value)} onBlur={() => saveIfChanged("business.address.line1")} />
+          </LabeledField>
+          <LabeledField label="المدينة" htmlFor="shop-city">
+            <input id="shop-city" value={s.values["business.address.city"] ?? ""} onChange={(e) => s.setValue("business.address.city", e.target.value)} onBlur={() => saveIfChanged("business.address.city")} />
+          </LabeledField>
+          <LabeledField label="الرمز البريدي" htmlFor="shop-postal">
+            <input id="shop-postal" inputMode="numeric" dir="ltr" value={s.values["business.address.postal_code"] ?? ""} onChange={(e) => s.setValue("business.address.postal_code", e.target.value)} onBlur={() => saveIfChanged("business.address.postal_code")} />
+          </LabeledField>
+          <LabeledField label="الموقع الإلكتروني" htmlFor="shop-website">
+            <input id="shop-website" inputMode="url" dir="ltr" value={s.values["business.website"] ?? ""} onChange={(e) => s.setValue("business.website", e.target.value)} onBlur={() => saveIfChanged("business.website")} />
+          </LabeledField>
+          <LabeledField label="العملة: جنيه مصري / ريال سعودي" htmlFor="shop-currency" hint="اتحددت من بلد المحل اللي اخترته في البداية. تغييرها بيغيّر اسم العملة بس، مش بيحوّل الأسعار.">
+            <select id="shop-currency" value={currency} onChange={(e) => void saveCurrency(e.target.value)}>
+              <option value="EGP">جنيه مصري (ج.م)</option>
+              <option value="SAR">ريال سعودي (ر.س)</option>
+            </select>
+          </LabeledField>
+          <LabeledField label="لون العلامة التجارية" htmlFor="shop-brand-color" hint="لون محلك الأساسي — بيتلوّن بيه حسابك.">
+            <span className="flex items-center gap-2">
+              <input
+                id="shop-brand-color"
+                type="color"
+                aria-label="لون العلامة التجارية"
+                value={/^#[0-9a-fA-F]{6}$/.test(s.values["organization.brand_color"] || "") ? s.values["organization.brand_color"] : "#0b7a68"}
+                onChange={(e) => s.setValue("organization.brand_color", e.target.value)}
+                onBlur={() => saveIfChanged("organization.brand_color")}
+                className="h-[38px] w-[54px] shrink-0 cursor-pointer rounded-lg border border-border bg-background p-1"
+              />
+              <input
+                aria-label="لون العلامة التجارية (HEX)"
+                dir="ltr"
+                placeholder="#0b7a68"
+                value={s.values["organization.brand_color"] ?? ""}
+                onChange={(e) => s.setValue("organization.brand_color", e.target.value)}
+                onBlur={() => saveIfChanged("organization.brand_color")}
+                className="max-w-[130px]"
+              />
+            </span>
+          </LabeledField>
+          {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">جارٍ حفظ العملة…</p> : null}
+          {currencySaved ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{currencySaved}</p> : null}
+          {currencyError ? <p role="alert" className="text-[13px] text-destructive sm:col-span-2">{currencyError}</p> : null}
+        </PairedFields>
       </DenseGroup>
 
-      <DenseGroup title="ساعات العمل" id="shop-hours">
+      <DenseGroup title="ساعات العمل" desc="مواعيد فتح وقفل المحل كل يوم." id="shop-hours">
         <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           بتتستخدم في رسالة «خارج أوقات العمل» وملخص نهاية اليوم.
         </p>
@@ -426,7 +381,7 @@ export function ShopSettings() {
         </div>
       </DenseGroup>
 
-      <DenseGroup title="الفروع" id="shop-branches">
+      <DenseGroup title="الفروع" desc="فروع المحل وحالة كل فرع." id="shop-branches">
         {branchesLoading ? (
           <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الفروع…</p>
         ) : branches.length === 0 ? (
@@ -436,9 +391,9 @@ export function ShopSettings() {
             <Link
               key={b.id}
               to={`/settings/shop/branches/${b.id}`}
-              className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px] hover:bg-muted/40"
+              className="grid items-center gap-x-6 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px] hover:bg-muted/40 sm:grid-cols-[minmax(180px,420px)_auto] sm:justify-start"
             >
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0">
                 <span className="block text-[14px] font-medium leading-5">{b.name}</span>
                 <span className="mt-0.5 block text-[12.5px] text-muted-foreground">
                   {b.code ? `${b.code} — ` : ""}
@@ -456,14 +411,14 @@ export function ShopSettings() {
             value={newBranchName}
             onChange={(e) => setNewBranchName(e.target.value)}
             placeholder="اسم الفرع الجديد — مثلاً: فرع المعادي"
-            className="h-10 min-w-[140px] flex-1 rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="h-[38px] w-[min(320px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
           <input
             value={newBranchCode}
             onChange={(e) => setNewBranchCode(e.target.value.toUpperCase())}
             placeholder="الكود (اختياري)"
             dir="ltr"
-            className="h-10 w-[130px] rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="h-[38px] w-[130px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
           <button
             type="button"
@@ -490,7 +445,7 @@ export function ShopSettings() {
         ) : null}
       </DenseGroup>
 
-      <DenseGroup title="الفروع المتعددة">
+      <DenseGroup title="الفروع المتعددة" desc="تشغيل أكتر من فرع من نفس الحساب.">
         <RowToggle
           label="تشغيل الفروع المتعددة"
           helper="إضافة فرع تفعّلها تلقائياً لو كانت مقفولة."

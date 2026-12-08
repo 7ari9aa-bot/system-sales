@@ -151,7 +151,7 @@ export default function CustomerAgentSection({ onDirtyChange }) {
                 const next = Number.parseInt(event.target.value, 10);
                 if (!Number.isNaN(next)) s.setValue(CUSTOMER_KEYS.maxTurnsBeforeHandoff, next);
               }}
-              className="h-9 w-24 rounded-lg border border-border bg-surface px-3 text-[13px]"
+              className="h-[38px] w-24 rounded-lg border border-border bg-background px-3 text-[13px]"
             />
           </Field>
           <ToggleRow

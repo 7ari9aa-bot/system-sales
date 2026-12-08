@@ -110,7 +110,7 @@ export default function PublishBar({
             </span>
           ) : null}
         </span>
-        <p className="min-w-0 flex-1 text-[12.5px] leading-6 text-muted-foreground">{statusText}</p>
+        <p className="min-w-0 w-[min(640px,100%)] text-[12.5px] leading-6 text-muted-foreground">{statusText}</p>
         <button
           type="button"
           data-testid="agent-publish"

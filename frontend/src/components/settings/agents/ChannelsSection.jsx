@@ -77,7 +77,7 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
                   className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
                     on
                       ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-surface text-muted-foreground hover:text-foreground"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {t(`agentSettings.channels.${channel}`)}

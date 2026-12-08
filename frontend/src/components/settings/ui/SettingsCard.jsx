@@ -14,12 +14,23 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 
-export default function SettingsCard({ title, desc, actions, footer, children, className, testId }) {
+export default function SettingsCard({ title, desc, actions, footer, children, className, testId, plain = false }) {
+  if (plain) {
+    // Inside a rail card already: no second border/background/title block.
+    return (
+      <section data-testid={testId} className={cn("min-w-0", className)}>
+        {title ? <h3 className="text-[13.5px] font-semibold text-[var(--st-text)]">{title}</h3> : null}
+        {desc ? <p className="mt-0.5 text-[12.5px] leading-relaxed text-[var(--st-text-muted)]">{desc}</p> : null}
+        <div className={title || desc ? "mt-2" : ""}>{children}</div>
+        {footer ? <div className="mt-2 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{footer}</div> : null}
+      </section>
+    );
+  }
   return (
     <section
       data-testid={testId}
       className={cn(
-        "min-w-0 rounded-[var(--st-radius-card,10px)] border border-[var(--st-border)] bg-[var(--st-surface)] shadow-[var(--st-shadow-card)]",
+        "settings-card min-w-0 rounded-[var(--st-radius-card,10px)] border border-[var(--st-border)] bg-[var(--st-surface)] shadow-[var(--st-shadow-card)]",
         className
       )}
     >

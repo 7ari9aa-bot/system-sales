@@ -262,9 +262,11 @@ describe("ShopSettings v2 completeness (audit)", () => {
     fireEvent.blur(brand);
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/name", { method: "PUT", body: { name: "نور جروب" } }));
     const color = screen.getByLabelText("لون العلامة التجارية");
-    fireEvent.change(color, { target: { value: "#0b7a68" } });
+    // Fidelity: the brand colour is a colour picker (swatch), not raw hex text.
+    expect(color.getAttribute("type")).toBe("color");
+    fireEvent.change(color, { target: { value: "#112233" } });
     fireEvent.blur(color);
-    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "organization.brand_color": "#0b7a68" } }) })));
+    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "organization.brand_color": "#112233" } }) })));
   });
 
   it("folded inventory/purchasing/catalog sections save registry keys; policies + honest notes", async () => {

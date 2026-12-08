@@ -66,7 +66,7 @@ function errorKey(error) {
   return "saveFailed";
 }
 
-export default function DepositPolicySettings() {
+export default function DepositPolicySettings({ plain = false } = {}) {
   const { t } = useI18n();
   const { user } = useAuth();
   // auth/me answers with the tenant LIST and never a currency; the shop's money
@@ -197,7 +197,7 @@ export default function DepositPolicySettings() {
 
   return (
     <div role="region" aria-label={t("deposit.title")}>
-      <SettingCard title={t("deposit.title")} desc={t("deposit.desc")}>
+      <SettingCard plain={plain} title={plain ? undefined : t("deposit.title")} desc={plain ? undefined : t("deposit.desc")}>
         <p className="my-4 text-sm text-muted-foreground">
           {t("deposit.notice")}
         </p>

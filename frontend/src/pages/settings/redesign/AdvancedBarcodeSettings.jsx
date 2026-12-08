@@ -59,7 +59,7 @@ export function AdvancedBarcodeSettings() {
             value={store.values["print.barcode_format"] || "code128"}
             disabled={store.loading}
             onChange={(event) => void saveKey("print.barcode_format", event.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
+            className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
           >
             {BARCODE_FORMATS.map((format) => (
               <option key={format.value} value={format.value}>
@@ -84,7 +84,7 @@ export function AdvancedBarcodeSettings() {
       </div>
       </SectionRail>
 
-      <FoldedSection title="أجهزة الكاشير" desc="نقاط البيع والأجهزة المسجلة — إنشاء جهاز جديد من هنا." bare>
+      <FoldedSection title="أجهزة الكاشير" desc="نقاط البيع والأجهزة المسجلة — إنشاء جهاز جديد من هنا.">
         <div data-testid="rd-barcode-registers">
           <RegistersDevicesPanel />
         </div>

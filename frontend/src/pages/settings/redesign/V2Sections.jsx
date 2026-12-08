@@ -1,38 +1,24 @@
 /**
  * Settings v2 local primitives for slice B (shop/staff/receipt/returns).
- * Slice A owns the shell/nav; until its primitives land in this clone these
- * carry the approved spec locally (see shopV2.css integration note):
- * section rail ~150px + white cards, folded secondary sections, dense
- * ~46px rows via the existing Row* controls, one-line help, designed
- * empty states, mobile no h-scroll.
+ *
+ * Fidelity fix (HAMED live verdict on PR #184): there is ONE rail system.
+ * The old V2Layout added a second 150px page-nav rail in front of every
+ * DenseGroup's own section rail, and the local FoldedSection was a
+ * full-width title-inside card — together they broke the approved
+ * prototype on shop/branch/staff/receipt/returns. V2Layout is now a plain
+ * stack and FoldedSection uses the shared rail+card geometry.
  *
  * Search landing: a folded section auto-opens when the queued search
- * highlight (sessionStorage, SettingsSearch) targets a control inside it,
- * and when the rail asks for it — a search result must never land on a
- * closed fold.
+ * highlight (sessionStorage, SettingsSearch) targets a control inside it —
+ * a search result must never land on a closed fold.
  */
 import React from "react";
 import { api } from "@/lib/api";
 import { DenseRow, RowSelect, RowText, RowToggle } from "./RedesignRows";
 import "./shopV2.css";
 
-export function V2Layout({ sections, children }) {
-  const go = (id) => {
-    window.dispatchEvent(new CustomEvent("v2-open-section", { detail: id }));
-    document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" });
-  };
-  return (
-    <div className="v2-layout">
-      <nav className="v2-rail" aria-label="أقسام الصفحة">
-        {sections.map((s) => (
-          <button key={s.id} type="button" onClick={() => go(s.id)}>
-            {s.label}
-          </button>
-        ))}
-      </nav>
-      <div className="v2-main">{children}</div>
-    </div>
-  );
+export function V2Layout({ children }) {
+  return <div className="v2-main">{children}</div>;
 }
 
 export function FoldedSection({ id, title, sub, children, defaultOpen = false, lazy = false }) {
@@ -49,26 +35,28 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
       const queued = window.sessionStorage?.getItem("fihrist:settings-search-highlight");
       if (queued && (queued === id || ref.current?.querySelector(`[id="${CSS.escape(queued)}"]`))) { setOpen(true); setEverOpened(true); }
     } catch {
-      /* storage unavailable — rail/manual open still works */
+      /* storage unavailable — manual open still works */
     }
     return () => window.removeEventListener("v2-open-section", onOpen);
   }, [id]);
   return (
-    <section id={id} ref={ref} className="v2-folded" data-open={open}>
-      <button
-        type="button"
-        className="v2-folded-head"
-        aria-expanded={open}
-        onClick={() => { setOpen((v) => !v); setEverOpened(true); }}
-      >
-        <span>
-          <span className="v2-folded-title">{title}</span>
-          {sub ? <span className="v2-folded-sub"> — {sub}</span> : null}
-        </span>
-        <span aria-hidden="true" className="v2-folded-chev">▾</span>
-      </button>
+    <section id={id} ref={ref} className="rs-section-rail scroll-mt-24" data-open={open}>
+      <div className="rs-section-rail-head">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => { setOpen((v) => !v); setEverOpened(true); }}
+          className="rs-fold-toggle"
+        >
+          <span className="rs-section-rail-title">{title}</span>
+          <span aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`}>▾</span>
+        </button>
+        {sub ? <p className="rs-section-rail-desc">{sub}</p> : null}
+      </div>
       {/* Always mounted (hidden when folded) so search landing can find + open the target control. */}
-      <div className="v2-folded-body" hidden={!open}>{!lazy || everOpened ? children : null}</div>
+      <div className={`rs-section-card${open ? "" : " rs-fold-closed"}`}>
+        <div hidden={!open}>{!lazy || everOpened ? children : null}</div>
+      </div>
     </section>
   );
 }
@@ -103,7 +91,7 @@ export function RowNumber({ label, helper, value, unit, min, max, controlId, onS
             value={shown}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            className="h-10 w-[110px] rounded-lg border border-border bg-background px-2 text-center text-[14px]"
+            className="h-[38px] w-[110px] rounded-lg border border-border bg-background px-2 text-center text-[14px]"
           />
           {unit ? <small className="text-[12px] text-muted-foreground">{unit}</small> : null}
         </span>
@@ -229,7 +217,7 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
         disabled={!loaded}
         onChange={(e) => setDraft(e.target.value)}
         rows={2}
-        className="mt-2 w-full rounded-lg border border-border bg-background px-3 py-2 text-[14px]"
+        className="mt-2 w-full max-w-[700px] rounded-lg border border-border bg-background px-3 py-2 text-[14px]"
       />
       <div className="mt-2 flex items-center gap-3">
         <button

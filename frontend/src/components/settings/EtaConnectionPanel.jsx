@@ -129,7 +129,7 @@ export function TillsTable({ tills, t }) {
   );
 }
 
-export default function EtaConnectionPanel() {
+export default function EtaConnectionPanel({ plain = false } = {}) {
   const t = useT();
   const [values, setValues] = React.useState(null);
   const [tills, setTills] = React.useState(null);
@@ -170,7 +170,7 @@ export default function EtaConnectionPanel() {
   return (
     <div className="space-y-3">
       <StatusCard status={status} t={t} />
-      <SettingCard title={t("settings.einvoice.tills.title")} desc={t("settings.einvoice.tills.desc")}>
+      <SettingCard plain={plain} title={t("settings.einvoice.tills.title")} desc={t("settings.einvoice.tills.desc")}>
         {error ? (
           <p role="alert" className="py-2 text-[13px] text-destructive">
             {t("settings.einvoice.tills.loadError")}

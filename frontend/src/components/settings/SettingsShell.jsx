@@ -40,9 +40,9 @@ export default function SettingsShell({ title, subtitle, children, actions }) {
 // an optional footer. The implementation lives in the design system so new
 // pages import it from there; this re-export keeps every existing import
 // (`SettingCard` from SettingsShell) working with the new look.
-export function SettingCard({ title, desc, children, className, footer, actions }) {
+export function SettingCard({ title, desc, children, className, footer, actions, plain }) {
   return (
-    <SettingsCard title={title} desc={desc} actions={actions} footer={footer} className={className}>
+    <SettingsCard title={title} desc={desc} actions={actions} footer={footer} className={className} plain={plain}>
       {children}
     </SettingsCard>
   );
@@ -52,17 +52,17 @@ export function SettingRow({ label, desc, children, last, stretch }) {
   return (
     <div
       className={cn(
-        "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-x-4 gap-y-1 px-4 py-2 min-h-[46px]",
+        "grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start",
         !last && "border-b border-[var(--st-border)]"
       )}
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">{label}</div>
         {desc && (
           <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{desc}</div>
         )}
       </div>
-      <div className={cn(stretch ? "rs-setting-control-wide min-w-0" : "shrink-0")}>{children}</div>
+      <div className={cn(stretch ? "rs-setting-control-wide min-w-0" : "min-w-0")}>{children}</div>
     </div>
   );
 }

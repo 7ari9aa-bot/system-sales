@@ -5,6 +5,7 @@ import { activeTenantId } from "@/lib/activeTenant";
 import { useAuth } from "@/lib/AuthContext";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
+import { AgentRailSection } from "@/components/settings/agents/AgentSection";
 import { AUTO, dialectBody, dialectOptions, selectionFrom, sourceKey } from "@/pages/settings/dialectSetting";
 
 /** How the assistant talks to the owner: the dialect setting (settings v2).
@@ -65,14 +66,8 @@ export default function DialectCard() {
   }
 
   return (
-    <section
-      id="agent-dialect"
-      data-testid="agent-dialect"
-      className="scroll-mt-24 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
-    >
-      <h2 className="text-[15px] font-semibold">{t("dialect.title")}</h2>
-      <p className="mt-0.5 text-[12.5px] leading-6 text-muted-foreground">{t("dialect.desc")}</p>
-      <div className="mt-3 grid gap-1.5 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-4">
+    <AgentRailSection id="agent-dialect" testId="agent-dialect" title={t("dialect.title")} desc={t("dialect.desc")}>
+      <div className="grid gap-1.5 sm:grid-cols-[minmax(180px,220px)_minmax(0,420px)] sm:justify-start sm:gap-6">
         <div className="min-w-0">
           <span className="block text-[13px] font-medium">{t("dialect.label")}</span>
           {info && (
@@ -108,6 +103,6 @@ export default function DialectCard() {
           {error}
         </p>
       )}
-    </section>
+    </AgentRailSection>
   );
 }

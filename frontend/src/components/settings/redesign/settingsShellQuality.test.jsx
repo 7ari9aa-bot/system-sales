@@ -109,14 +109,17 @@ describe("skeleton + shell survives navigation (finding 4)", () => {
 });
 
 describe("voice circle safe area (finding 2)", () => {
-  test("settings main reserves the gutter the idle circle sits in", () => {
+  test("settings main keeps bottom room for the idle circle without shifting the column", () => {
     const html = renderBody({});
     expect(html).toContain("rs-settings-main");
     const css = fs.readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), "redesign.css"),
       "utf-8",
     );
-    expect(css).toMatch(/\.rs-settings-main\s*\{[^}]*padding-inline-start/);
+    expect(css).toMatch(/\.rs-settings-main\s*\{[^}]*padding-bottom:\s*128px/);
+    // Fidelity fix: the old inline-start gutter misaligned header/main and
+    // compressed every page away from the approved prototype.
+    expect(css).not.toMatch(/\.rs-settings-main\s*\{[^}]*padding-inline-start/);
   });
 });
 

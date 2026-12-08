@@ -112,13 +112,11 @@ export default function AgentSection({
   }, [dirty, saveDisabled, draftKey]);
 
   return (
-    <section
-      id={id}
-      data-testid={testId}
-      className="scroll-mt-24 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-[15px] font-semibold">{title}</h2>
+    <section id={id} data-testid={testId} className="rs-section-rail scroll-mt-24">
+      <div className="rs-section-rail-head">
+        <h2 className="rs-section-rail-title">{title}</h2>
+        {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
+        <div className="mt-1 flex flex-wrap items-center gap-2">
         {status.kind === "saving" ? (
           <span data-testid={`${testId}-saving`} role="status" className="text-[12px] text-muted-foreground">
             {t("agentSettings.saving")}
@@ -134,9 +132,10 @@ export default function AgentSection({
             {t("agentSettings.unsaved")}
           </span>
         ) : null}
+        </div>
       </div>
-      {desc ? <p className="mt-0.5 text-[12.5px] leading-6 text-muted-foreground">{desc}</p> : null}
-      <div className="mt-3 space-y-3">{children}</div>
+      <div className="rs-section-card p-4">
+      <div className="space-y-3">{children}</div>
       {status.kind === "partial" ? (
         <p data-testid={`${testId}-not-stored`} role="alert" className="mt-3 flex items-center gap-1.5 text-[12.5px] text-warning">
           <TriangleAlert className="h-4 w-4 shrink-0" />
@@ -151,6 +150,20 @@ export default function AgentSection({
           </button>
         </p>
       ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** Standalone agent block in the same rail+card system (no autosave). */
+export function AgentRailSection({ id, title, desc, testId, children }) {
+  return (
+    <section id={id} data-testid={testId} className="rs-section-rail scroll-mt-24">
+      <div className="rs-section-rail-head">
+        <h2 className="rs-section-rail-title">{title}</h2>
+        {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
+      </div>
+      <div className="rs-section-card p-4">{children}</div>
     </section>
   );
 }
@@ -160,7 +173,7 @@ export default function AgentSection({
  *  announces them together. */
 export function Field({ label, hint, htmlFor, children }) {
   return (
-    <div className="grid gap-1.5 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-4">
+    <div className="grid gap-1.5 sm:grid-cols-[minmax(180px,220px)_minmax(0,560px)] sm:justify-start sm:gap-6">
       <div className="min-w-0">
         <label htmlFor={htmlFor} className="block text-[13px] font-medium">{label}</label>
         {hint ? <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{hint}</p> : null}
@@ -184,7 +197,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
           className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
             value === opt.value
               ? "border-primary bg-primary/10 text-primary"
-              : "border-border bg-surface text-muted-foreground hover:text-foreground"
+              : "border-border bg-background text-muted-foreground hover:text-foreground"
           }`}
         >
           {opt.label}
@@ -197,7 +210,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
 /** A single on/off row. */
 export function ToggleRow({ label, hint, checked, onChange }) {
   return (
-    <label className="flex max-w-[640px] cursor-pointer items-start justify-between gap-4 select-none">
+    <label className="grid max-w-[640px] cursor-pointer items-start gap-6 select-none sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
       <span>
         <span className="block text-[13px] font-medium">{label}</span>
         {hint ? <span className="mt-0.5 block text-[12px] text-muted-foreground">{hint}</span> : null}

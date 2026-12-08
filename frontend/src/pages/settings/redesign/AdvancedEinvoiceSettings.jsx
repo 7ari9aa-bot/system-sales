@@ -148,13 +148,13 @@ export function AdvancedEinvoiceSettings() {
     if (parsed !== warnValue) void saveKey("einvoice.warn_hours_before_deadline", parsed);
   }
 
-  const selectClass = "rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]";
+  const selectClass = "h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]";
 
   return (
     <SettingsShell title={t("rd.einvoice.title")} subtitle={t("rd.einvoice.desc")}>
       <SectionRail title={t("rd.einvoice.connection.title")} desc="ربط محلك بمصلحة الضرائب وحالة التسجيل.">
       <div data-testid="rd-einvoice-status" className="px-4 pt-2">
-        <EtaConnectionPanel />
+        <EtaConnectionPanel plain />
       </div>
       <div>
         <SettingRow
@@ -188,8 +188,8 @@ export function AdvancedEinvoiceSettings() {
       </p>
       </SectionRail>
 
-      <FoldedSection title="بيانات المنشأة عند المصلحة" desc="الاسم القانوني والرقم الضريبي والسجل التجاري وكود الفرع والنشاط والعنوان المسجل." bare>
-        <EtaIdentityPanel />
+      <FoldedSection title="بيانات المنشأة عند المصلحة" desc="الاسم القانوني والرقم الضريبي والسجل التجاري وكود الفرع والنشاط والعنوان المسجل.">
+        <EtaIdentityPanel plain />
       </FoldedSection>
 
       <SectionRail title={t("rd.einvoice.defaults.title")} desc="القيم الافتراضية اللي بيطلع بيها كل إيصال.">
@@ -308,7 +308,7 @@ export function AdvancedEinvoiceSettings() {
 
       <FoldedSection title="قائمة الإيصالات" desc="المرفوض واللي بيتحاول تاني والمنتظر ومهلة الإرسال.">
         <div className="px-4 py-2" data-testid="rd-einvoice-receipts">
-          <EtaReceiptsPanel />
+          <EtaReceiptsPanel plain />
           <p className="mt-2 text-[12.5px] text-muted-foreground">
             {t("rd.einvoice.receiptsLink.desc")}{" "}
             <Link to="/settings/einvoice/receipts" className="font-medium text-primary hover:underline">

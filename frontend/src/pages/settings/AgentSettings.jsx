@@ -258,7 +258,7 @@ export default function AgentSettings() {
           {/* Two plain toggle buttons, not a tab pattern: the page has no
               tabpanel and no arrow-key navigation, so role="tab" promised an
               interaction that was not there. aria-pressed says what they do. */}
-          <div role="group" aria-label={t("settings.nav.aiAgents")} className="flex gap-1 rounded-xl border border-border bg-surface/60 p-1">
+          <div role="group" aria-label={t("settings.nav.aiAgents")} className="flex w-[min(560px,100%)] gap-1 rounded-xl border border-border bg-surface/60 p-1">
             {[
               ["assistant", "settings.agents.storeAssistant"],
               ["reply", "settings.agents.replyAgent"],
@@ -287,41 +287,8 @@ export default function AgentSettings() {
             })}
           </div>
 
-          <div className="grid items-start gap-5 lg:grid-cols-[150px_minmax(0,1fr)]">
-            {/* Section rail (settings v2): ~150px, sticky on desktop,
-                horizontal chips on mobile — never a horizontal page scroll. */}
-            <nav
-              data-testid="agent-section-rail"
-              aria-label={t("settings.nav.aiAgents")}
-              className="flex gap-1 overflow-x-auto pb-1 lg:sticky lg:top-24 lg:flex-col lg:overflow-visible lg:pb-0"
-            >
-              {[
-                ["agent-identity", "agentSettings.sections.identity"],
-                ["agent-personality", "agentSettings.sections.personality"],
-                ["agent-voice", "agentSettings.sections.voice"],
-                ["agent-memory", "agentSettings.sections.memory"],
-                ["agent-behaviour", "agentSettings.sections.behaviour"],
-                ["agent-channels", "agentSettings.sections.channels"],
-                ["agent-dialect", "agentSettings.sections.dialect"],
-                ["agent-knowledge", "agentSettings.sections.knowledge"],
-                ["agent-recording", "agentSettings.sections.recording"],
-                tab === "reply"
-                  ? ["customer-agent", "agentSettings.customer.title"]
-                  : ["analytics-agent", "agentSettings.analytics.title"],
-                ["agent-costs", "agentSettings.sections.costs"],
-                ["agent-console", "agentSettings.sections.console"],
-                ["agent-advanced", "agentSettings.sections.advanced"],
-              ].map(([anchor, labelKey]) => (
-                <a
-                  key={anchor}
-                  href={`#${anchor}`}
-                  className="shrink-0 rounded-lg px-2.5 py-1.5 text-[12.5px] font-medium text-muted-foreground hover:bg-surface hover:text-foreground"
-                >
-                  {t(labelKey)}
-                </a>
-              ))}
-            </nav>
-            <div className="min-w-0 space-y-4">
+          <div className="min-w-0 space-y-5">
+
           {!agent ? (
             <>
               <div className="rounded-xl border border-border bg-card p-6 text-center shadow-sm">
@@ -377,7 +344,6 @@ export default function AgentSettings() {
               <AdvancedSection />
             </>
           )}
-            </div>
           </div>
         </>
       )}

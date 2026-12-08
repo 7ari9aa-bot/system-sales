@@ -147,9 +147,9 @@ export function BranchSettings() {
       </Link>
       <SavedLine saved={saved} error={error} />
 
-      <DenseGroup title="بيانات الفرع" id="branch-data">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 min-h-[48px]">
-          <div className="min-w-0 flex-1">
+      <DenseGroup title="بيانات الفرع" desc="اسم الفرع وكوده وحالته." id="branch-data">
+        <div className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
+          <div className="min-w-0 w-[min(420px,100%)]">
             <label htmlFor="branch-name" className="block text-[14px] font-medium leading-5">
               اسم الفرع
             </label>
@@ -159,11 +159,11 @@ export function BranchSettings() {
             value={form?.name ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             onBlur={saveData}
-            className="rs-dense-control-wide h-10 rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-3 text-[14px]"
           />
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 min-h-[48px]">
-          <div className="min-w-0 flex-1">
+        <div className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
+          <div className="min-w-0 w-[min(420px,100%)]">
             <label htmlFor="branch-code" className="block text-[14px] font-medium leading-5">
               كود الفرع
             </label>
@@ -175,7 +175,7 @@ export function BranchSettings() {
             value={form?.code ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
             onBlur={saveData}
-            className="h-10 w-[160px] max-w-full rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="h-[38px] w-[160px] max-w-full rounded-lg border border-border bg-background px-3 text-[14px]"
           />
         </div>
         <RowToggle
@@ -193,7 +193,7 @@ export function BranchSettings() {
         </p>
       </DenseGroup>
 
-      <DenseGroup title="ساعات عمل الفرع" id="branch-hours" className="xl:col-span-2">
+      <DenseGroup title="ساعات عمل الفرع" desc="مواعيد فتح وقفل الفرع كل يوم." id="branch-hours">
         <div className="flex flex-wrap gap-2 border-b border-border px-4 py-3" role="radiogroup" aria-label="ساعات عمل الفرع">
           <button
             type="button"
@@ -233,9 +233,9 @@ export function BranchSettings() {
         </div>
       </DenseGroup>
 
-      <DenseGroup title="منطقة الخطر" id="branch-danger">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 min-h-[48px]">
-          <div className="min-w-0 flex-1">
+      <DenseGroup title="منطقة الخطر" desc="إيقاف الفرع أو حذفه نهائياً." id="branch-danger">
+        <div className="grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,420px)_auto] sm:justify-start">
+          <div className="min-w-0 w-[min(420px,100%)]">
             <p className="text-[14px] font-medium leading-5 text-destructive">إيقاف الفرع</p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
               الفرع هيتوقف عن البيع ومش هيظهر للكاشير، وبياناته ومبيعاته القديمة بتفضل محفوظة. تقدر ترجّعه شغال في أي وقت من زرار «الفرع شغال» فوق.
@@ -245,7 +245,7 @@ export function BranchSettings() {
             type="button"
             onClick={() => setConfirmStop(true)}
             disabled={saving || form?.is_active === false}
-            className="h-10 shrink-0 rounded-lg border border-destructive/40 bg-background px-4 text-[13px] font-semibold text-destructive disabled:opacity-40"
+            className="h-[38px] shrink-0 rounded-lg border border-destructive/40 bg-background px-4 text-[13px] font-semibold text-destructive disabled:opacity-40"
           >
             {form?.is_active === false ? "الفرع متوقف" : "إيقاف الفرع"}
           </button>

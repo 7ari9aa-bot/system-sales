@@ -1,10 +1,10 @@
 /**
- * Dense rows for the settings redesign — NO cards.
+ * Dense rows for the settings redesign v2 fidelity fix.
  *
- * The density rule (HAMED live verdict 2026-12-08, overriding the prototype's
- * ~720px form column): use the screen. Groups flow into two columns on wide
- * monitors, controls are fluid and adjacent to their labels, and single-line
- * rows stay compact. Arabic labels are
+ * HAMED's live verdict on PR #184: production did not match the approved
+ * prototype. Rows therefore use the prototype geometry exactly: a bounded
+ * label column with the control in the ADJACENT bounded column — never a
+ * flex-1 label stranding the control at the card's far edge. Arabic labels are
  * hardcoded here (the audience is Arabic-speaking shop owners; the prototype
  * is Arabic-only) so these pages add no shared i18n keys.
  */
@@ -32,11 +32,11 @@ export function DenseGroup({ title, desc, children, id, className }) {
   );
 }
 
-/** One dense row: label + helper on the right (RTL start), control on the left. */
+/** One dense row: label column, then the control right beside it. */
 export function DenseRow({ label, helper, controlId, children, wideControl = false }) {
   return (
-    <div data-search-highlight-target="true" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px]">
-      <div className="min-w-0 flex-1">
+    <div data-search-highlight-target="true" className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
+      <div className="min-w-0">
         <label htmlFor={controlId} className="block text-[14px] font-medium leading-5">
           {label}
         </label>
@@ -44,7 +44,7 @@ export function DenseRow({ label, helper, controlId, children, wideControl = fal
           <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">{helper}</p>
         ) : null}
       </div>
-      <div className={wideControl ? "rs-dense-control-wide flex items-center gap-2" : "flex shrink-0 items-center gap-2"}>{children}</div>
+      <div className={wideControl ? "rs-dense-control-wide flex min-w-0 items-center gap-2" : "flex min-w-0 items-center gap-2"}>{children}</div>
     </div>
   );
 }
@@ -54,9 +54,9 @@ export function DrillRow({ label, helper, value, to }) {
   return (
     <Link
       to={to}
-      className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px] hover:bg-muted/40"
+      className="grid items-center gap-x-6 border-b border-border px-4 py-2 last:border-b-0 min-h-[46px] hover:bg-muted/40 sm:grid-cols-[minmax(180px,300px)_auto_auto] sm:justify-start"
     >
-      <span className="min-w-0 flex-1">
+      <span className="min-w-0">
         <span className="block text-[14px] font-medium leading-5">{label}</span>
         {helper ? (
           <span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted-foreground">{helper}</span>
@@ -148,7 +148,7 @@ export function RowText({ label, helper, value, onChange, onBlur, controlId, inp
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         placeholder={placeholder}
-        className="h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-[14px]"
+        className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-3 text-[14px]"
       />
     </DenseRow>
   );
@@ -161,7 +161,7 @@ export function RowSelect({ label, helper, value, onChange, options, controlId }
         id={controlId}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full min-w-0 rounded-lg border border-border bg-background px-2 text-[14px]"
+        className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-2 text-[14px]"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

@@ -27,7 +27,7 @@ import React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
-import AgentSection, { Field, Segmented } from "./AgentSection";
+import AgentSection, { AgentRailSection, Field, Segmented } from "./AgentSection";
 import { useAgentDraft } from "./useAgentDraft";
 import MemoryPanel from "@/components/salesAssistant/MemoryPanel";
 import { AGENT_KINDS } from "@/lib/agentSettings";
@@ -112,27 +112,20 @@ export default function MemorySection({ agent, canSave, onSave, onDirtyChange })
 
   if (!isAssistant) {
     return (
-      <section id="agent-memory" data-testid="agent-memory" className="scroll-mt-24 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
-        <h2 className="text-[15px] font-semibold">{t("agentSettings.sections.memory")}</h2>
-        <p className="mt-1 text-[12.5px] leading-6 text-muted-foreground">
-          {t("agentSettings.memory.onlyAssistant")}
-        </p>
-      </section>
+      <AgentRailSection id="agent-memory" testId="agent-memory" title={t("agentSettings.sections.memory")} desc={t("agentSettings.memory.desc")}>
+        <p className="text-[12.5px] leading-6 text-muted-foreground">{t("agentSettings.memory.onlyAssistant")}</p>
+      </AgentRailSection>
     );
   }
 
   return (
     <>
       <AutoSaveCard agent={agent} canSave={canSave} onSave={onSave} onDirtyChange={onDirtyChange} />
-      <section data-testid="agent-memory" className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
-        <h2 className="text-[15px] font-semibold">{t("agentSettings.memory.listTitle")}</h2>
-        <p className="mt-1 text-[12.5px] leading-6 text-muted-foreground">
-          {t("agentSettings.memory.immediateNote")}
-        </p>
-        <div className="mt-4 max-h-[480px] overflow-hidden rounded-xl border border-border">
+      <AgentRailSection testId="agent-memory" title={t("agentSettings.memory.listTitle")} desc={t("agentSettings.memory.immediateNote")}>
+        <div className="max-h-[480px] overflow-hidden rounded-xl border border-border">
           <MemoryPanel />
         </div>
-      </section>
+      </AgentRailSection>
     </>
   );
 }

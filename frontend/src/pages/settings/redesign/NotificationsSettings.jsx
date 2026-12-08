@@ -28,6 +28,7 @@ import { BellOff, Loader2, Mail, Smartphone, Sparkles } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
@@ -56,18 +57,12 @@ const STORE_KEYS = [
 
 const DIGEST_OPTIONS = ["realtime", "hourly", "daily"];
 
-/** v2 card: white bordered surface, one job per card, ~20px between cards
- * (SettingsShell space-y). Rows inside are dense (~46px) with the control
- * next to its label — never stretched across the card. */
-function Card({ title, "data-testid": testId, children }) {
+/** One rail+card section — the same system as every settings page. */
+function Card({ title, desc, "data-testid": testId, children }) {
   return (
-    <section
-      data-testid={testId}
-      className="rounded-xl border border-[var(--st-border)] bg-[var(--st-surface,#fff)] px-4 py-3"
-    >
-      <h2 className="mb-1 text-[13.5px] font-semibold text-[var(--st-text)]">{title}</h2>
-      {children}
-    </section>
+    <SectionRail title={title} desc={desc} testId={testId}>
+      <div className="px-4 py-2">{children}</div>
+    </SectionRail>
   );
 }
 
@@ -269,7 +264,7 @@ export function NotificationsSettings() {
         </div>
       )}
 
-      <Card title={t("rd.notif.events.title")} data-testid="rd-notif-card-events">
+      <Card title={t("rd.notif.events.title")} desc={t("rd.notif.events.railDesc")} data-testid="rd-notif-card-events">
       <div>
         <SettingRow label={t("rd.notif.events.order")} desc={t("rd.notif.events.order.desc")}>
           <Switch
@@ -330,7 +325,7 @@ export function NotificationsSettings() {
             value={store.values["notifications.digest_mode"] || "realtime"}
             disabled={!mayWrite || store.loading}
             onChange={(event) => void saveStoreKey("notifications.digest_mode", event.target.value)}
-            className="rounded-lg border border-border bg-surface px-3 py-1.5 text-[13px]"
+            className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
           >
             {DIGEST_OPTIONS.map((option) => (
               <option key={option} value={option}>
@@ -346,7 +341,7 @@ export function NotificationsSettings() {
           switch for the same channel live in the same row, labelled
           «للمحل كله» / «ليّا أنا», so the two layers can never read as a
           contradiction (email on+disabled here, off over there). */}
-      <Card title={t("rd.notif.channels.title")} data-testid="rd-notif-card-channels">
+      <Card title={t("rd.notif.channels.title")} desc={t("rd.notif.channels.railDesc")} data-testid="rd-notif-card-channels">
       <div>
         {channels.map((channel, index) => {
           const Icon = CHANNEL_ICON[channel.channel] || BellOff;
@@ -420,7 +415,7 @@ export function NotificationsSettings() {
       )}
       </Card>
 
-      <Card title={t("rd.notif.sounds.title")} data-testid="rd-notif-card-sounds">
+      <Card title={t("rd.notif.sounds.title")} desc={t("rd.notif.sounds.railDesc")} data-testid="rd-notif-card-sounds">
       <div data-testid="rd-sound-picker">
         <NotificationSoundPicker
           choices={sounds.prefs}
@@ -432,7 +427,7 @@ export function NotificationsSettings() {
       </p>
       </Card>
 
-      <Card title={t("rd.notif.quiet.title")} data-testid="rd-notif-card-quiet">
+      <Card title={t("rd.notif.quiet.title")} desc={t("rd.notif.quiet.railDesc")} data-testid="rd-notif-card-quiet">
       <div data-testid="rd-quiet-line" className="flex min-h-[46px] flex-wrap items-center gap-x-4 gap-y-2 py-2">
         <span className="flex items-center gap-2">
           <Switch
@@ -483,7 +478,8 @@ export function NotificationsSettings() {
       <p className="text-[12px] leading-relaxed text-muted-foreground">{t("notif.quiet.enable.desc")}</p>
       </Card>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <Card title={t("rd.notif.test.title")} desc={t("rd.notif.test.desc")} data-testid="rd-notif-card-test">
+      <div className="flex flex-wrap gap-2 py-1">
         <button
           type="button"
           data-testid="rd-test-notif-wa"
@@ -496,11 +492,12 @@ export function NotificationsSettings() {
           type="button"
           data-testid="rd-test-notif-ms"
           onClick={() => fireTestNotification("ms")}
-          className="rounded-lg border border-border bg-surface px-4 py-2 text-[13px] font-medium"
+          className="rounded-lg border border-border bg-background px-4 py-2 text-[13px] font-medium"
         >
           {t("rd.notif.test.ms")}
         </button>
       </div>
+      </Card>
 
       <div className="mt-4 space-y-2">
         {busy && (

@@ -43,6 +43,7 @@ import ChannelDiagnostics from "@/pages/settings/ChannelDiagnostics";
 import FacebookRelinkNotice, { facebookNeedsRelink } from "@/pages/settings/FacebookRelinkNotice";
 import MetaPageChoiceDialog from "@/pages/settings/MetaPageChoiceDialog";
 import SettingsShell from "@/components/settings/SettingsShell";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
 import { SettingsButton, SettingsTextInput, SettingsNotice, Field } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
 import ChannelIcon from "@/components/dashboard/ChannelIcon";
@@ -140,14 +141,9 @@ export function manualConnectPayload(channelId, values = {}) {
 
 function Card({ title, desc, "data-testid": testId, children }) {
   return (
-    <section
-      data-testid={testId}
-      className="rounded-xl border border-[var(--st-border)] bg-[var(--st-surface,#fff)] px-4 py-3"
-    >
-      {title && <h2 className="text-[13.5px] font-semibold text-[var(--st-text)]">{title}</h2>}
-      {desc && <p className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{desc}</p>}
-      <div className={title || desc ? "mt-2" : ""}>{children}</div>
-    </section>
+    <SectionRail title={title} desc={desc} testId={testId}>
+      <div className="px-4 py-3">{children}</div>
+    </SectionRail>
   );
 }
 
@@ -466,7 +462,7 @@ export function ChannelsSettings({ openChannel } = {}) {
 
   const editing = channels.find((channel) => channel.id === editingId) || null;
   const textareaClass =
-    "min-h-16 w-full min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70";
+    "min-h-16 w-full min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70";
 
   return (
     <SettingsShell title={t("rd.channels.title")} subtitle={t("rd.channels.desc")}>
@@ -498,7 +494,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         </SettingsNotice>
       )}
 
-      <Card title={t("rd.channels.list.title")} data-testid="rd-channels-card">
+      <Card title={t("rd.channels.list.title")} desc={t("rd.channels.list.desc")} data-testid="rd-channels-card">
         {loading && channels.length === 0 ? (
           <div className="py-8 text-center text-[13px] text-muted-foreground">{t("channels.loading")}</div>
         ) : (
@@ -520,7 +516,7 @@ export function ChannelsSettings({ openChannel } = {}) {
                 <div key={channel.id} data-testid={`rd-channel-${channel.id}`} className="py-2 first:pt-0 last:pb-0">
                   <div className="flex min-h-[46px] flex-wrap items-center gap-x-3 gap-y-2">
                     <ChannelIcon channel={channel.id} />
-                    <div className="min-w-[180px] flex-1 basis-56">
+                    <div className="min-w-[180px] w-[min(400px,100%)]">
                       <div className="text-[13.5px] font-medium leading-5">{localizedChannelName}</div>
                       <div className="text-[12px] leading-5 text-muted-foreground">
                         {t(`rd.channels.explain.${channel.id}`, "")}
@@ -705,7 +701,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.footer")}</p>
       </Card>
 
-      <Card title={t("rd.channels.messenger.title")} data-testid="rd-messenger-extras">
+      <Card title={t("rd.channels.messenger.title")} desc={t("rd.channels.messenger.desc")} data-testid="rd-messenger-extras">
         {!messenger?.connected && (
           <p className="text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.messenger.needs")}</p>
         )}
@@ -832,12 +828,11 @@ export function ChannelsSettings({ openChannel } = {}) {
         <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">{t("rd.channels.whatsapp.templates.note")}</p>
       </Card>
 
-      <section data-testid="rd-manual-meta" className="rounded-xl border border-[var(--st-border)] bg-[var(--st-surface,#fff)] px-4 py-3">
-        <details>
+      <SectionRail title={t("rd.channels.manual.title")} desc={t("rd.channels.manual.desc")} testId="rd-manual-meta">
+        <details className="px-4 py-3">
           <summary className="cursor-pointer text-[13.5px] font-semibold text-[var(--st-text)]">
-            {t("rd.channels.manual.title")}
+            {t("rd.channels.manual.open")}
           </summary>
-          <p className="mt-1 max-w-2xl text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.manual.desc")}</p>
           <form onSubmit={saveManual} className="mt-3 grid max-w-xl gap-3">
             <Field label={t("rd.channels.manual.channel")} htmlFor="manual-channel">
               <select
@@ -849,7 +844,7 @@ export function ChannelsSettings({ openChannel } = {}) {
                   setManualValues({});
                   setManualError("");
                 }}
-                className="rounded-lg border border-border bg-surface px-3 py-2 text-[13px]"
+                className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
               >
                 {MANUAL_CHANNELS.map((id) => (
                   <option key={id} value={id}>
@@ -885,9 +880,9 @@ export function ChannelsSettings({ openChannel } = {}) {
             </div>
           </form>
         </details>
-      </section>
+      </SectionRail>
 
-      <Card title={t("rd.channels.quickReplies.title")} data-testid="rd-quick-replies-note">
+      <Card title={t("rd.channels.quickReplies.title")} desc={t("rd.channels.quickReplies.railDesc")} data-testid="rd-quick-replies-note">
         <p className="max-w-2xl text-[12.5px] leading-relaxed text-muted-foreground">
           {t("rd.channels.quickReplies.desc")}
         </p>

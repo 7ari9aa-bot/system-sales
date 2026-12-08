@@ -177,7 +177,7 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
                   className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
                     included.length === 0
                       ? "border-primary bg-primary/10 text-primary"
-                      : "border-border bg-surface text-muted-foreground hover:text-foreground"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   {t("agentSettings.analytics.branchesAll")}
@@ -194,7 +194,7 @@ export default function AnalyticsAgentSection({ onDirtyChange }) {
                       className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
                         selected
                           ? "border-primary bg-primary/10 text-primary"
-                          : "border-border bg-surface text-muted-foreground hover:text-foreground"
+                          : "border-border bg-background text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       {row.name}
