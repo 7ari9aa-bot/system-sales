@@ -8,6 +8,7 @@
  * the shared hoursPayload: a half-filled day is dropped, {} means "follows
  * the store".
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
@@ -88,7 +89,7 @@ export function BranchSettings() {
   if (loading) {
     return (
       <RedesignPage title="بيانات الفرع" sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً.">
-        <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
+        <SettingsContentSkeleton />
       </RedesignPage>
     );
   }

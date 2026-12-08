@@ -13,7 +13,7 @@ import { I18nProvider } from "@/lib/i18n";
 import Customers from "./Customers";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("@/lib/api", () => ({ api: apiMock, apiCached: apiMock, peekCache: () => null }));
 vi.mock("@/components/customers/CustomerDrawer", () => ({ default: () => null }));
 
 const row = (id, name) => ({ id, name, phone: "0100", email: null, lifetime_value: "0", is_blocked: false, created_at: "2026-12-01T00:00:00Z" });

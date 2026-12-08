@@ -17,6 +17,7 @@
  *   (localStorage salesos.lang), NOT the dead `organization.default_language`
  *   key (it has no reader).
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
@@ -781,7 +782,7 @@ export function CustomerPrivacySummary() {
     });
     return () => { alive = false; };
   }, []);
-  if (!state) return <p className="px-4 py-3 text-[13px] text-muted-foreground">جارٍ التحميل…</p>;
+  if (!state) return <div className="px-4 py-3"><SettingsContentSkeleton rows={2} /></div>;
   if (state.error) {
     return <p className="px-4 py-3 text-[13px] text-muted-foreground">مش متاح لحسابك عرض سجل خصوصية العملاء.</p>;
   }

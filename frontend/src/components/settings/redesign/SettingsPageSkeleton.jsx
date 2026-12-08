@@ -30,6 +30,19 @@ function SkeletonGroup({ rows }) {
   );
 }
 
+/** Content-only skeleton for a settings page whose chunk already landed
+ * but whose data has not: the page owns its real title, so only the
+ * groups pulse — never a bare «جارٍ التحميل…» line on a void. */
+export function SettingsContentSkeleton({ rows = 4 }) {
+  const t = useT();
+  return (
+    <div data-testid="settings-content-skeleton" aria-busy="true" className="w-full max-w-[720px]">
+      <p className="sr-only" role="status">{t("settings.access.checking", "جارٍ التحميل…")}</p>
+      <SkeletonGroup rows={rows} />
+    </div>
+  );
+}
+
 export default function SettingsPageSkeleton({ title }) {
   const t = useT();
   return (

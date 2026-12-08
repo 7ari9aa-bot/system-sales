@@ -22,6 +22,7 @@
  * either: no such key — the manager PIN on the staff page is the approval
  * mechanism.
  */
+import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { api } from "@/lib/api";
 import { returnReasonLabel } from "@/lib/returnReasons";
@@ -242,7 +243,7 @@ export function ReturnsSettings() {
   if (s.loading) {
     return (
       <RedesignPage title="المرتجعات والخصومات" sub="قواعد المرتجع والخصومات — بالكلام اللي بتقوله لعملائك كل يوم.">
-        <p className="py-6 text-[13px] text-muted-foreground">جارٍ التحميل…</p>
+        <SettingsContentSkeleton />
       </RedesignPage>
     );
   }
