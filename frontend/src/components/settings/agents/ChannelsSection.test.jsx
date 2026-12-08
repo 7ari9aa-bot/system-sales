@@ -61,3 +61,12 @@ describe("channels section", () => {
     expect(out).not.toContain("si_finance");
   });
 });
+
+describe("six channels (settings v2) — Facebook is a real reply channel", () => {
+  it("shows all six channel chips incl. فيسبوك and إنستجرام spelling", () => {
+    const out = html({ agent: { ...reply, channels: [] } });
+    for (const label of ["واتساب", "فيسبوك", "ماسنجر", "إنستجرام", "تيليغرام", "محادثة الموقع"]) {
+      expect(out).toContain(label);
+    }
+  });
+});

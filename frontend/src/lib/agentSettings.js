@@ -46,7 +46,7 @@ export const CHARACTER_LEVELS = ["more", "default", "less"];
 export const VOICE_SPEEDS = ["slow", "normal", "fast"];
 export const AUTONOMY_ACTIONS = ["refund", "order_change", "discount", "address_change"];
 export const AUTONOMY_MODES = ["confirm", "autonomous"];
-export const CHANNEL_OPTIONS = ["whatsapp", "instagram", "messenger", "telegram", "webchat"];
+export const CHANNEL_OPTIONS = ["whatsapp", "facebook", "instagram", "messenger", "telegram", "webchat"];
 export const PERSONALITY_MAX_CHARS = 5000;
 /** The backend's own cap (backend/app/modules/ai/personality.py
  *  HANDOFF_RULES_MAX_CHARS): the textarea enforces it, so a long paste can

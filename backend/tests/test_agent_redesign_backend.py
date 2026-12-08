@@ -1602,6 +1602,9 @@ def test_validate_channels_rejects_unknown_slugs_and_dedupes():
         "whatsapp",
         "telegram",
     ]
+    # Settings v2: HAMED's six channels — Facebook (page comments) is a real
+    # reply channel, not silently excluded from the agent gate.
+    assert validate_channels(["facebook"]) == ["facebook"]
     with pytest.raises(ValidationError, match="unknown channel"):
         validate_channels(["whatsapp", "sms"])
     with pytest.raises(ValidationError, match="must be a list"):

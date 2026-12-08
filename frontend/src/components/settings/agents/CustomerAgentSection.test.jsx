@@ -8,7 +8,7 @@
  * the only AI-settings content the merge must carry over, so this section renders
  * them here through the settings API, next to the agent editor.
  */
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import CustomerAgentSection from "./CustomerAgentSection";
@@ -88,11 +88,9 @@ describe("CustomerAgentSection", () => {
     }
   });
 
-  it("saves through the settings API, not the agent PATCH", async () => {
-    const { container } = renderSection();
-    const saveButton = container.querySelector('[data-testid="agent-customer-agent-save"]');
-    expect(saveButton).not.toBeNull();
-    saveButton.click();
-    expect(state.save).toHaveBeenCalled();
+  it("instant-saves through the settings API, not the agent PATCH (settings v2)", async () => {
+    state.dirty = true;
+    renderSection();
+    await waitFor(() => expect(state.save).toHaveBeenCalled(), { timeout: 3000 });
   });
 });

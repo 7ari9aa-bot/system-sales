@@ -68,12 +68,14 @@ function AutoSaveCard({ agent, canSave, onSave, onDirtyChange }) {
 
   const save = async () => {
     const result = await onSave({ memory_auto_save: autoSaveValue(mode) });
-    if (!result?.unstored?.length) markSaved();
+    if (!result?.unstored?.length) markSaved(mode);
     return result;
   };
 
   return (
     <AgentSection
+      id="agent-memory"
+      draftKey={mode}
       testId="agent-memory-autosave"
       title={t("agentSettings.sections.memory")}
       desc={t("agentSettings.memory.desc")}
@@ -110,7 +112,7 @@ export default function MemorySection({ agent, canSave, onSave, onDirtyChange })
 
   if (!isAssistant) {
     return (
-      <section data-testid="agent-memory" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <section id="agent-memory" data-testid="agent-memory" className="scroll-mt-24 rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
         <h2 className="text-[15px] font-semibold">{t("agentSettings.sections.memory")}</h2>
         <p className="mt-1 text-[12.5px] leading-6 text-muted-foreground">
           {t("agentSettings.memory.onlyAssistant")}
@@ -122,7 +124,7 @@ export default function MemorySection({ agent, canSave, onSave, onDirtyChange })
   return (
     <>
       <AutoSaveCard agent={agent} canSave={canSave} onSave={onSave} onDirtyChange={onDirtyChange} />
-      <section data-testid="agent-memory" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <section data-testid="agent-memory" className="rounded-xl border border-border bg-card p-4 shadow-sm sm:p-5">
         <h2 className="text-[15px] font-semibold">{t("agentSettings.memory.listTitle")}</h2>
         <p className="mt-1 text-[12.5px] leading-6 text-muted-foreground">
           {t("agentSettings.memory.immediateNote")}

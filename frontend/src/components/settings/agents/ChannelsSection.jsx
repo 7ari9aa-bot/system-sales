@@ -44,12 +44,14 @@ export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange 
 
   const save = async () => {
     const result = await onSave({ channels });
-    if (!result?.unstored?.length) markSaved();
+    if (!result?.unstored?.length) markSaved(channels);
     return result;
   };
 
   return (
     <AgentSection
+      id="agent-channels"
+      draftKey={channels.join(',')}
       testId="agent-channels"
       title={t("agentSettings.sections.channels")}
       desc={t("agentSettings.channels.desc")}

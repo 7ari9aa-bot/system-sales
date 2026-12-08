@@ -46,12 +46,13 @@ CUSTOM_INSTRUCTIONS_MAX_CHARS = 5000
 NICKNAME_MAX_CHARS = 80
 
 #: The channels an agent may reply on (Agent Settings > Channels; the same
-#: five the frontend offers: ``agentSettings.js`` CHANNEL_OPTIONS). Stored as a
+#: six the frontend offers: ``agentSettings.js`` CHANNEL_OPTIONS — Facebook
+#: page comments included, so the gate never silently excludes them). Stored as a
 #: JSONB list on the agent; NULL/empty means ALL channels — the page defaults
 #: to all, and the auto-reply gate (``ai.hooks``) reads it the same way.
 #: Unknown slugs are refused, never silently dropped: a typo that silently
 #: became "no channel" would mute the agent with no visible cause.
-CHANNEL_SLUGS = ("whatsapp", "instagram", "messenger", "telegram", "webchat")
+CHANNEL_SLUGS = ("whatsapp", "facebook", "instagram", "messenger", "telegram", "webchat")
 
 #: Handoff rules (Agent Settings > Behaviour): the owner's words for when the
 #: agent stops and hands the conversation to a human. Stored as free text on

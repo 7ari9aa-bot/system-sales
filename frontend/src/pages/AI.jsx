@@ -28,7 +28,6 @@ import {
   approvalRiskLabel,
 } from "@/lib/approvalPayload";
 import { api, apiCached, invalidateCache, peekCache } from "@/lib/api";
-import DialectCard from "@/components/settings/DialectCard";
 import { isDefaultAgentName } from "@/lib/agentSettings";
 
 // The registry seeds English default names ("Sales Intelligence Agent") and
@@ -487,9 +486,8 @@ export default function AI() {
         </SectionCard>
       </div>
 
-      <div className="mt-5">
-        <DialectCard />
-      </div>
+      {/* Dialect moved to the agent settings page (/settings/agents,
+          settings v2) — one editor, next to the agents it shapes. */}
 
       <div className="mt-5">
         {/* The analytics agent's four settings live on the Agent Settings page
