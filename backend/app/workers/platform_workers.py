@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
 from sqlalchemy import select
@@ -36,6 +36,31 @@ logger = logging.getLogger(__name__)
 
 # Upper bound on how many failed ingress rows one sweep event may retry.
 _RETRY_SWEEP_LIMIT = 50
+
+
+async def stage_webhook_retry(session, tenant_id: uuid.UUID, delivery) -> bool:
+    """Stage the next webhook attempt honouring its backoff (F7).
+
+    The retry event carries ``not_before = next_retry_at`` so the outbox
+    relay cannot fire it early — previously the event had no not_before and
+    every retry POSTed immediately, defeating the schedule entirely. The
+    10-minute delivery sweep remains the backstop if this event is lost;
+    prepare()'s lease dedupes the two paths.
+    """
+    if delivery is None or delivery.status != "failed" or delivery.next_retry_at is None:
+        return False
+    from app.core.events.writer import add_outbox_event
+
+    event = await add_outbox_event(
+        session,
+        aggregate_type="webhook",
+        aggregate_id=delivery.id,
+        event_type="webhook.deliver",
+        tenant_id=tenant_id,
+        payload={"delivery_id": str(delivery.id)},
+    )
+    event.not_before = delivery.next_retry_at
+    return True
 
 
 class NotificationWorker(StreamWorker):
@@ -147,20 +172,8 @@ class WebhookWorker(StreamWorker):
                     response_code=response_code,
                     error=error,
                 )
-                if delivery is not None and delivery.status == "failed":
-                    from app.core.events.writer import add_outbox_event
-
-                    if delivery.next_retry_at and delivery.next_retry_at <= datetime.now(
-                        UTC
-                    ) + timedelta(minutes=5):
-                        await add_outbox_event(
-                            session,
-                            aggregate_type="webhook",
-                            aggregate_id=delivery.id,
-                            event_type="webhook.deliver",
-                            tenant_id=tenant_id,
-                            payload={"delivery_id": str(delivery.id)},
-                        )
+                if delivery is not None:
+                    await stage_webhook_retry(session, tenant_id, delivery)
 
     async def _retry_webhook_events(self, envelope: EventEnvelope) -> None:
         """§24: re-ingest webhook rows the synchronous path failed on.

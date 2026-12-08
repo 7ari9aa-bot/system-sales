@@ -12,6 +12,7 @@ without touching the Domain.
 from __future__ import annotations
 
 import json
+import logging
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -20,6 +21,8 @@ from typing import Any, Protocol
 
 import redis.asyncio as aioredis
 from redis.exceptions import ResponseError
+
+logger = logging.getLogger(__name__)
 
 DLQ_SUFFIX = ".dlq"
 ATTEMPTS_META_KEY = "attempts"
@@ -58,6 +61,12 @@ class RedisStreamsBus:
     async def publish(
         self, stream: str, payload: dict[str, Any], meta: dict[str, Any] | None = None
     ) -> str:
+        # F9: a DLQ stream is never trimmed. MAXLEN trimming deletes the
+        # oldest dead letters silently — exactly the evidence an operator
+        # needs after an incident — and can delete PEL entries a consumer
+        # still owes an ack for. DLQ depth is already metered; growth there
+        # is an alert, not something to hide by dropping entries.
+        trim = None if stream.endswith(DLQ_SUFFIX) else self._maxlen
         entry_id = await self._client.xadd(
             stream,
             {
@@ -72,7 +81,7 @@ class RedisStreamsBus:
                 "payload": json.dumps(payload, default=str),
                 "meta": json.dumps(meta or {}, default=str),
             },
-            maxlen=self._maxlen,
+            maxlen=trim,
             approximate=True,
         )
         return entry_id
@@ -105,16 +114,9 @@ class RedisStreamsBus:
             )
             for stream_name, entries in resp or []:
                 for entry_id, fields in entries:
-                    yield Event(
-                        # Entries written by a pre-rename relay still carry
-                        # "id"; the fallback keeps a mixed-version deploy
-                        # reading them instead of dropping to the entry id.
-                        id=fields.get("transport_id", fields.get("id", entry_id)),
-                        stream=stream_name,
-                        payload=json.loads(fields.get("payload", "{}")),
-                        meta=json.loads(fields.get("meta", "{}")),
-                        entry_id=entry_id,
-                    )
+                    event = await self._decode_or_quarantine(stream_name, group, entry_id, fields)
+                    if event is not None:
+                        yield event
 
     async def ack(self, stream: str, group: str, event: Event) -> None:
         if event.entry_id is not None:
@@ -146,18 +148,73 @@ class RedisStreamsBus:
             if "unknown command" in str(exc).lower():
                 return []
             raise
+        if _deleted:
+            # Entries trimmed out of the stream while still pending: their
+            # events are gone from Redis (the outbox replay path is the
+            # recovery). Never silent — this is the F9 loss signal.
+            logger.error(
+                "bus.reclaim_deleted_entries stream=%s group=%s count=%d",
+                stream,
+                group,
+                len(_deleted),
+            )
         events: list[Event] = []
         for entry_id, fields in entries or []:
-            events.append(
-                Event(
-                    id=fields.get("transport_id", fields.get("id", entry_id)),
-                    stream=stream,
-                    payload=json.loads(fields.get("payload", "{}")),
-                    meta=json.loads(fields.get("meta", "{}")),
-                    entry_id=entry_id,
-                )
-            )
+            event = await self._decode_or_quarantine(stream, group, entry_id, fields)
+            if event is not None:
+                events.append(event)
         return events
+
+    async def _decode_or_quarantine(
+        self, stream: str, group: str, entry_id: str, fields: dict[str, Any]
+    ) -> Event | None:
+        """Decode one stream entry; quarantine (DLQ + ack) if undecodable.
+
+        F5: a poison entry (corrupt JSON, non-object payload/meta) used to
+        raise out of consume/reclaim forever — the entry sat in the PEL,
+        every reclaim batch died on it, and entries after it were never
+        reclaimed. Consumers must quarantine what they cannot decode, the
+        way Slack/Stripe consumers do, and keep the loop moving. The raw
+        fields ride to the DLQ so nothing is silently dropped. If the DLQ
+        publish itself fails we do NOT ack: the PEL reclaim retries the
+        quarantine later instead of losing the entry.
+        """
+        try:
+            payload = json.loads(fields.get("payload", "{}"))
+            meta = json.loads(fields.get("meta", "{}"))
+            if not isinstance(payload, dict) or not isinstance(meta, dict):
+                raise ValueError("payload/meta must be JSON objects")
+        except (ValueError, TypeError) as exc:
+            logger.error("bus.poison_entry stream=%s entry=%s err=%s", stream, entry_id, exc)
+            try:
+                await self.publish(
+                    stream + DLQ_SUFFIX,
+                    {
+                        "raw_payload": str(fields.get("payload", ""))[:4000],
+                        "raw_meta": str(fields.get("meta", ""))[:4000],
+                    },
+                    {
+                        "dlq_reason": f"undecodable stream entry: {exc}",
+                        "source_stream": stream,
+                        "source_entry_id": entry_id,
+                    },
+                )
+                await self._client.xack(stream, group, entry_id)
+            except Exception:  # noqa: BLE001 — leave in PEL for reclaim retry
+                logger.exception(
+                    "bus.poison_quarantine_failed stream=%s entry=%s", stream, entry_id
+                )
+            return None
+        return Event(
+            # Entries written by a pre-rename relay still carry "id"; the
+            # fallback keeps a mixed-version deploy reading them instead of
+            # dropping to the entry id.
+            id=fields.get("transport_id", fields.get("id", entry_id)),
+            stream=stream,
+            payload=payload,
+            meta=meta,
+            entry_id=entry_id,
+        )
 
     async def send_to_dlq(self, stream: str, event: Event, reason: str) -> None:
         """Dead-letter the event with its failure history attached."""
