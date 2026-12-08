@@ -479,7 +479,8 @@ export function NotificationsSettings() {
       </Card>
 
       <Card title={t("rd.notif.test.title")} desc={t("rd.notif.test.desc")} data-testid="rd-notif-card-test">
-      <div className="flex flex-wrap gap-2 py-1">
+      <div className="flex flex-wrap items-center gap-2 py-1">
+        <p className="min-w-0 flex-[1_1_220px] text-[12.5px] leading-relaxed text-muted-foreground">{t("rd.notif.test.desc")}</p>
         <button
           type="button"
           data-testid="rd-test-notif-wa"

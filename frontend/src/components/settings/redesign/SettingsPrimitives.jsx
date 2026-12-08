@@ -33,38 +33,35 @@ export function SectionRail({ title, desc, id, children, bare = false, className
 
 export function FoldedSection({ title, desc, id, defaultOpen = false, children, bare = false, testId }) {
   const [open, setOpen] = React.useState(defaultOpen);
+  // Round 3 (Luna live review): ONE card, title ONCE, chevron + hint
+  // adjacent to the title. The rail+closed-row form duplicated the title
+  // (rail head + card row), stranded the hint at the far edge and left the
+  // middle empty — folded sections read as broken rectangles.
   return (
-    <section id={id} data-testid={testId} className="rs-section-rail scroll-mt-24">
-      <div className="rs-section-rail-head">
+    <section id={id} data-testid={testId} data-open={open} className="rs-folded-section scroll-mt-24">
+      <div className="rs-section-card">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="rs-fold-toggle"
+          className="rs-fold-header"
         >
-          <span className="rs-section-rail-title">{title}</span>
+          <span className="rs-fold-title">{title}</span>
           <ChevronDown
             aria-hidden="true"
             className={cn("rs-fold-chevron", open && "rs-fold-chevron-open")}
           />
+          {!open ? <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span> : null}
+          {desc ? <span className="rs-fold-desc">{desc}</span> : null}
         </button>
-        {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
+        {open ? (
+          bare ? (
+            <div className="min-w-0">{children}</div>
+          ) : (
+            <div className="rs-card-inner">{children}</div>
+          )
+        ) : null}
       </div>
-      {open ? (
-        bare ? (
-          <div className="min-w-0">{children}</div>
-        ) : (
-          <div className="rs-section-card"><div className="rs-card-inner">{children}</div></div>
-        )
-      ) : (
-        <div className="rs-section-card">
-          <button type="button" aria-expanded={false} onClick={() => setOpen(true)} className="rs-fold-closed-row">
-            <span>{title}</span>
-            <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span>
-            <ChevronDown aria-hidden="true" className="rs-fold-chevron" />
-          </button>
-        </div>
-      )}
     </section>
   );
 }

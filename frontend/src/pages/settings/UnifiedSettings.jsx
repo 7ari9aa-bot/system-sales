@@ -163,7 +163,7 @@ export default function UnifiedSettings() {
     >
       {/* Scope overrides + segment: tenant / branch / warehouse values. */}
       <SectionRail title={isAr ? "النطاق" : "Scope"} desc={isAr ? "القيم دي بتتطبق على المحل كله أو فرع أو مخزن بعينه." : "Values apply to the whole shop, one branch, or one warehouse."}>
-      <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
         <ScopeSelector
           scope={scope}
           scopeId={scopeId}

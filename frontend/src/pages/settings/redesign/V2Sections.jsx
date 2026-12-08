@@ -40,32 +40,24 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
     return () => window.removeEventListener("v2-open-section", onOpen);
   }, [id]);
   return (
-    <section id={id} ref={ref} className="rs-section-rail scroll-mt-24" data-open={open}>
-      <div className="rs-section-rail-head">
+    <section id={id} ref={ref} className="rs-folded-section scroll-mt-24" data-open={open}>
+      <div className="rs-section-card">
         <button
           type="button"
           aria-expanded={open}
           onClick={() => { setOpen((v) => !v); setEverOpened(true); }}
-          className="rs-fold-toggle"
+          className="rs-fold-header"
         >
-          <span className="rs-section-rail-title">{title}</span>
+          <span className="rs-fold-title">{title}</span>
           <span aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`}>▾</span>
+          {!open ? <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span> : null}
+          {sub ? <span className="rs-fold-desc">{sub}</span> : null}
         </button>
-        {sub ? <p className="rs-section-rail-desc">{sub}</p> : null}
-      </div>
-      {/* Always mounted (hidden when folded) so search landing can find + open the target control. */}
-      <div className="rs-section-card">
+        {/* Always mounted (hidden when folded) so search landing can find + open the target control. */}
         {open ? (
           <div className="rs-card-inner">{!lazy || everOpened ? children : null}</div>
         ) : (
-          <>
-            <button type="button" aria-expanded={false} onClick={() => { setOpen(true); setEverOpened(true); }} className="rs-fold-closed-row">
-              <span>{title}</span>
-              <span className="rs-fold-closed-hint">مطوي — اضغط للإظهار</span>
-              <span aria-hidden="true" className="rs-fold-chevron">▾</span>
-            </button>
-            <div hidden>{!lazy || everOpened ? children : null}</div>
-          </>
+          <div hidden>{!lazy || everOpened ? children : null}</div>
         )}
       </div>
     </section>

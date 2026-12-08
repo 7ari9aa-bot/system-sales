@@ -62,14 +62,38 @@ describe("settings fidelity root-cause guards", () => {
     const css = read("redesign.css");
     expect(css).toContain("container-type: inline-size");
     expect(css).toMatch(/@container \(min-width: 840px\)/);
-    expect(css).toContain(".rs-fold-closed-row");
+    expect(css).toContain(".rs-fold-header");
     expect(css).not.toMatch(/\.rs-fold-closed \{[^}]*dashed/);
     const prim = read("SettingsPrimitives.jsx");
-    expect(prim).toContain("rs-fold-closed-row");
+    expect(prim).toContain("rs-fold-header");
     expect(prim).not.toContain('aria-hidden="true" />');
     const sidebar = read("SettingsRedesignSidebar.jsx");
     expect(sidebar).toContain("w-[240px]");
     expect(sidebar).toContain("overflow-y-auto");
+  });
+
+  test("round 3: folded title once, nested grids cannot overlap, circle gutter real", () => {
+    const css = read("redesign.css");
+    // Folded header inside one card; hint adjacent, never margin-auto stranded.
+    expect(css).toMatch(/\.rs-fold-header\s*\{[^}]*display:\s*flex/);
+    expect(css).not.toMatch(/\.rs-fold-closed-hint\s*\{[^}]*margin-inline-start:\s*auto/);
+    for (const rel of ["SettingsPrimitives.jsx", "../../../pages/settings/redesign/V2Sections.jsx", "../agents/AdvancedSection.jsx"]) {
+      const source = read(rel);
+      expect(source, rel).toContain("rs-folded-section");
+      expect(source, rel).not.toContain("rs-fold-closed-row");
+      // Title rendered once in the folded component (one {title} in header).
+      expect(source.match(/rs-fold-title/g)?.length, rel).toBe(1);
+    }
+    // Agent fieldset spans the card; controls wrap inside two-column cells.
+    expect(css).toContain(".rs-agent-fields > fieldset");
+    expect(css).toMatch(/\.rs-card-inner \.rs-dense-row \.flex\s*\{[^}]*flex-wrap:\s*wrap/);
+    expect(css).toContain('max-width: none');
+    // Voice-circle gutter reserves the full circle strip at scaled widths.
+    expect(css).toMatch(/padding-inline-start:\s*88px/);
+    const field = read("../SettingField.jsx");
+    expect(field).toContain("flex flex-wrap items-center gap-2");
+    const agent = read("../agents/AgentSection.jsx");
+    expect(agent).not.toContain("minmax(180px");
   });
 
   test("brand colour is a colour picker, not a raw hex text row", () => {

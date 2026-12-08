@@ -110,7 +110,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
             disabled
             readOnly
             value="••••••"
-            className="w-[160px] text-muted-foreground"
+            className="w-[160px] max-w-full text-muted-foreground"
             aria-label={isAr ? "قيمة محمية" : "Protected value"}
             title={isAr ? "يتطلب صلاحية قراءة القيم الحساسة" : "Needs the sensitive-read permission"}
           />
@@ -148,7 +148,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
             disabled={inert}
             aria-label={`${label} (HEX)`}
             placeholder="#2563EB"
-            className="w-[160px]"
+            className="w-[160px] max-w-full"
             maxLength={7}
           />
         </div>
@@ -169,7 +169,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
     if (defn.type === "enum" && defn.allowed_values) {
       return (
         <Select value={String(value ?? "")} onValueChange={(v) => onChange(defn.key, v)}>
-          <SelectTrigger className="w-[200px]" aria-label={label} disabled={inert}>
+          <SelectTrigger className="w-[200px] max-w-full" aria-label={label} disabled={inert}>
             <SelectValue placeholder={isAr ? "اختر…" : "Select…"} />
           </SelectTrigger>
           <SelectContent>
@@ -185,7 +185,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
       return (
         <Input
           type="number"
-          className="w-[140px]"
+          className="w-[140px] max-w-full"
           disabled={inert}
           aria-label={label}
           value={typeof value === "number" ? Number(value.toFixed(4)) : (value ?? "")}
@@ -199,7 +199,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
     if (defn.type === "list") {
       return (
         <Input
-          className="w-[260px]"
+          className="w-[260px] max-w-full"
           disabled={inert}
           aria-label={label}
           value={Array.isArray(value) ? value.join(", ") : String(value ?? "")}
@@ -220,7 +220,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
     // string
     return (
       <Input
-        className="w-[260px]"
+        className="w-[260px] max-w-full"
         disabled={inert}
         aria-label={label}
         value={String(value ?? "")}
@@ -232,7 +232,7 @@ export function SettingField({ defn, value, onChange, isAr, source }) {
 
   return (
     <SettingRow label={label} desc={desc} stretch={defn.type === "list" || defn.type === "string"}>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {renderControl()}
         {source && (
           <Badge
