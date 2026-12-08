@@ -61,7 +61,7 @@ from app.modules.conversations.gateway.base import (
 )
 from app.modules.conversations.gateway.registry import get_adapter
 from app.modules.conversations.models import Attachment, Conversation, Message
-from app.modules.conversations.policy import MessagingPolicyService
+from app.modules.conversations.policy import MessagingPolicyService, template_language
 from app.modules.conversations.voice import STTProvider, VoiceService, stt_cost_estimate
 from app.modules.customers.models import CustomerIdentity
 from app.modules.platform.models import DeliveryAttempt, Integration, ProcessedEvent
@@ -750,8 +750,17 @@ class MessageWorker(StreamWorker):
         # delivered after the 24h window has closed, and the provider would
         # reject it silently — the sender would never know the customer was not
         # reached.
+        # The re-check must judge the SAME send the composer judged: without
+        # sender_type a person's human-agent-window reply (day 2-7) was
+        # accepted at compose and failed here, and without the template's
+        # own language a non-Arabic template was checked against "ar".
         decision = await MessagingPolicyService.evaluate_for_conversation(
-            session, tenant_id, conversation, template_name=message.template_name
+            session,
+            tenant_id,
+            conversation,
+            template_name=message.template_name,
+            language=template_language(message.template_vars),
+            sender_type=message.sender_type,
         )
         if not decision.allowed:
             message.status = "failed"
@@ -915,7 +924,10 @@ class MessageWorker(StreamWorker):
         message.status = status
         message.error = error
         if status == "sent" and plan.set_channel_message_id:
-            if message.channel_message_id is None:
+            # Never store an empty provider id: it is not an identity, and
+            # the second one collides on uq_messages_tenant_channel_message_id
+            # (a reaction legitimately returns no new id).
+            if message.channel_message_id is None and provider_id:
                 message.channel_message_id = provider_id
         # §130: one DeliveryAttempt row per provider send attempt, committed in
         # the SAME transaction as the status flip — the audit cannot exist

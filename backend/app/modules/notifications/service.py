@@ -733,7 +733,10 @@ class NotificationService:
             if quiet:
                 skipped_quiet += 1
                 continue
-            age = moment - (digest.last_at or digest.created_at or moment)
+            # Age runs from the FIRST held notification: from last_at the
+            # window slid with every new arrival and a busy shop's hourly
+            # digest never became due.
+            age = moment - (digest.first_at or digest.created_at or moment)
             if not force:
                 if mode == "hourly" and age < _timedelta(hours=1):
                     continue

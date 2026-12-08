@@ -765,7 +765,7 @@ class InstagramAdapter(ChannelAdapter):
                 async with httpx.AsyncClient(timeout=15.0) as client:
                     resp = await client.post(url, headers=headers, json=body)
             data = parse_provider_body(resp, "instagram sender action")
-            if resp.status_code not in (200, 201):
+            if resp.status_code not in (200, 201) or "error" in data:
                 raise _refusal(f"instagram {action}", resp.status_code, data)
 
         await get_breaker(PROVIDER_INSTAGRAM).call(_post)
@@ -806,7 +806,14 @@ class InstagramAdapter(ChannelAdapter):
                 raise _refusal("instagram send", resp.status_code, data)
             if "error" in data:
                 raise _refusal("instagram send", resp.status_code, data)
-            return str(data.get("message_id", ""))
+            message_id = str(data.get("message_id") or "")
+            if not message_id:
+                # An unnamed "sent" cannot be reconciled with receipts and
+                # its empty id collides on the unique channel_message_id.
+                raise ExternalProviderError(
+                    f"instagram send: no message id in response: {str(data)[:200]}"
+                )
+            return message_id
 
         # §47/G-13: the outbound call goes through the process-wide
         # `provider.instagram` breaker, so a dead provider is backed off instead
