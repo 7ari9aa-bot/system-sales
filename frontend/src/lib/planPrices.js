@@ -18,7 +18,7 @@ export function formatMonthlyPrice(price, currency, locale = "ar") {
   if (price == null || !Number.isFinite(Number(price))) return null;
   const amount = Number(price);
   if (amount === 0) return locale === "en" ? "Free" : "مجاناً";
-  const label = CURRENCY_LABEL[currency] || currency || "";
+  const label = locale === "en" ? currency || "" : CURRENCY_LABEL[currency] || currency || "";
   const shown = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
   return locale === "en"
     ? `${shown} ${label} / month`

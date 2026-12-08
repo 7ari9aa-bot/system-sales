@@ -2,18 +2,8 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <!--
-      `/` is not a page: it is the visitor's market. Redirect before the first
-      paint, inline, so nobody ever sees an interstitial — the previous
-      client-side redirect rewrote the URL to /eg/ar while the browser was still
-      painting the old document, which read as a broken site. An edge redirect
-      would be better still, but Vercel's middleware is not available to this
-      project (it answered 500 for every / request).
-
-      Guarded by the pathname so it is inert on every other page the prerender
-      emits from this template. Egypt is the only live market; the market list
-      lives in src/lib/markets.js.
-    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- `/` redirects to the visitor market before first paint (src/lib/markets.js). -->
     <script>
       (function () {
         if (window.location.pathname !== '/') return;
@@ -28,20 +18,22 @@
         }
       })();
     </script>
-    <!--
-      Boot shell (speed round 2): the first paint on a hard refresh used to
-      be a white screen (or the unstyled SEO prerender) until the entry
-      bundle + dictionary parsed and /auth/me answered — the immutable
-      asset cache cannot help with parse time or that serial waterfall.
-      This inline shell paints immediately, shaped like the screen that is
-      coming (dashboard rail + cards, auth card, marketing hero), in the
-      stored theme. The inline script below only sets classes; CSP allows
-      it by sha256 hash in vercel.mjs (guarded by bootShell.test.js —
-      edit the script and the hash together). main.jsx removes the shell
-      after React's first render; ProtectedRoute then shows the same
-      geometry while the session check finishes, so nothing flashes.
-    -->
+    <!-- Boot shell: paints before the bundle/dictionary/auth waterfall.
+         Inline style+script only (CSP sha256 in vercel.mjs, guarded by
+         bootShell.test.js); fonts + entry CSS load async (media=print);
+         shell is the first body element — nothing non-essential may
+         precede it, a head-only document paints nothing. -->
     <style>
+      /* Canvas + body margin inline: before the entry CSS applies, the
+         default white canvas / 8px body margin are what a hard refresh
+         shows around (or instead of) the shell. The boot class paints
+         the canvas the shell's own background, so no frame is white. */
+      html{background:#f0f0f0}
+      html.boot-app.dark{background:hsl(30 6% 11%)}
+      html.boot-auth{background:#fff}
+      html.boot-auth.dark{background:hsl(216 27% 7%)}
+      html.boot-marketing{background:#0a0b0c}
+      body{margin:0}
       #boot-shell{display:none}
       html.boot-app #boot-shell,html.boot-auth #boot-shell,html.boot-marketing #boot-shell{display:flex;position:fixed;inset:0;z-index:60;overflow:hidden;font-family:system-ui,sans-serif}
       html.boot-app{--boot-bg:hsl(0 0% 94%);--boot-rail:hsl(0 0% 98%);--boot-card:#fff;--boot-bar:hsl(0 0% 78%)}
@@ -56,7 +48,8 @@
       #boot-main{flex:1;min-width:0;padding:24px;box-sizing:border-box}
       html.boot-auth #boot-main,html.boot-marketing #boot-main{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
       .boot-bar{background:var(--boot-bar);border-radius:8px;animation:boot-pulse 1.2s ease-in-out infinite}
-      .boot-logo{width:96px;height:22px;margin-bottom:28px}
+      .boot-logo{width:96px;height:22px;margin-bottom:28px;background:transparent;animation:none;color:hsl(0 0% 32%);font-size:15px;font-weight:700;letter-spacing:.14em;line-height:22px;overflow:hidden;white-space:nowrap}
+      html.boot-app.dark .boot-logo{color:hsl(0 0% 82%)}
       html.boot-collapsed .boot-logo{width:32px}
       .boot-nav{height:14px;margin:0 0 18px}
       .boot-title{width:220px;max-width:60%;height:28px;margin-bottom:20px}
@@ -70,24 +63,26 @@
       html.boot-marketing .boot-panel{width:min(520px,80vw);height:20px}
       @keyframes boot-pulse{0%,100%{opacity:.55}50%{opacity:1}}
       @media(prefers-reduced-motion:reduce){.boot-bar,.boot-card,.boot-panel{animation:none}}
+      /* Pseudo-shell under the real one (z-59 vs 60): shaped background
+         + rail + title bar from this inline style alone, so the gap
+         between style parse and shell markup is never a white frame.
+         main.jsx adds .boot-done when it removes the shell. */
+      html.boot-app::before,html.boot-auth::before,html.boot-marketing::before{content:"";position:fixed;inset:0;z-index:59;pointer-events:none;background:var(--boot-bg)}
+      @media(min-width:1024px){html.boot-app::before{background:linear-gradient(90deg,var(--boot-rail) 0 248px,transparent 248px),var(--boot-bg)}html.boot-app.boot-collapsed::before{background:linear-gradient(90deg,var(--boot-rail) 0 68px,transparent 68px),var(--boot-bg)}}
+      html.boot-app::after,html.boot-auth::after,html.boot-marketing::after{content:"";position:fixed;z-index:59;pointer-events:none;border-radius:8px;background:var(--boot-bar);animation:boot-pulse 1.2s ease-in-out infinite}
+      html.boot-app::after{left:24px;top:24px;width:220px;max-width:60vw;height:28px}
+      @media(min-width:1024px){html.boot-app::after{left:272px}html.boot-app.boot-collapsed::after{left:92px}}
+      html.boot-auth::after{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,90vw);height:380px;background:var(--boot-card);border:1px solid var(--boot-bar);border-radius:12px}
+      html.boot-marketing::after{left:50%;top:38%;transform:translate(-50%,-50%);width:min(640px,86vw);height:56px}
+      html.boot-done::before,html.boot-done::after{display:none}
+      @media(prefers-reduced-motion:reduce){html.boot-app::after,html.boot-auth::after,html.boot-marketing::after{animation:none}}
     </style>
-    <script>(function(){try{var p=window.location.pathname;var app=/^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(p);var auth=/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(p);var el=document.documentElement;el.classList.add(app?'boot-app':auth?'boot-auth':'boot-marketing');if(app||auth){var theme=window.localStorage.getItem('salesos.theme')||'system';var dark=theme==='dark'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);el.classList.toggle('dark',dark);el.setAttribute('data-theme',theme);el.setAttribute('lang',window.localStorage.getItem('salesos.lang')||'en');el.setAttribute('dir','ltr');if(window.localStorage.getItem('fihrist:collapsed')==='1')el.classList.add('boot-collapsed');}var f=document.createElement('link');f.rel='stylesheet';f.href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';document.head.appendChild(f);}catch(e){}})();</script>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>(function(){try{var p=window.location.pathname;var app=/^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(p);var auth=/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(p);var el=document.documentElement;el.classList.add(app?'boot-app':auth?'boot-auth':'boot-marketing');if(app||auth){var theme=window.localStorage.getItem('salesos.theme')||'system';var dark=theme==='dark'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);el.classList.toggle('dark',dark);el.setAttribute('data-theme',theme);el.setAttribute('lang',window.localStorage.getItem('salesos.lang')||'en');el.setAttribute('dir','ltr');if(window.localStorage.getItem('fihrist:collapsed')==='1')el.classList.add('boot-collapsed');}var f=document.createElement('link');f.rel='stylesheet';f.media='print';f.onload=function(){f.media='all'};f.href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';document.head.appendChild(f);}catch(e){}})();</script>
     <meta name="theme-color" content="#08090A" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="description" content="FIHRIST نظام تشغيل مبيعات عربي يجمع محادثات واتساب وماسنجر وإنستغرام والبريد في مكان واحد، ويربط كل عميل بطلبه ومالكه وخطوته التالية." />
     <link rel="canonical" href="https://fihrist.world/" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <!-- Preload only the active language dictionary chunk, in parallel with
-         the entry bundle (build-emitted; see vite.config.js dictPreload). -->
-    <script async src="/dict-preload.js"></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <!-- The voice call websocket already connects straight to the API origin
-        (Vercel rewrites cannot upgrade websockets); warming DNS+TLS here
-        takes that round trip off the call-start path. -->
-    <link rel="preconnect" href="https://p01--system-sales--smkyc4wjfbtq.code.run" crossorigin />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
     <title>FIHRIST | نظام تشغيل المبيعات الذكي</title>
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="FIHRIST" />
@@ -103,7 +98,33 @@
     <meta name="twitter:image" content="https://fihrist.world/og-image.png" />
     <meta name="twitter:title" content="FIHRIST | نظام تشغيل المبيعات الذكي" />
     <meta name="twitter:description" content="محادثات العملاء، وسياقهم، ومتابعة مبيعاتك في مسار واحد واضح." />
+  </head>
+  <body>
+    <div id="boot-shell" role="status" aria-label="جارٍ التحميل">
+      <div id="boot-rail" aria-hidden="true">
+        <div class="boot-bar boot-logo">FIHRIST</div>
+        <div class="boot-bar boot-nav"></div><div class="boot-bar boot-nav"></div>
+        <div class="boot-bar boot-nav"></div><div class="boot-bar boot-nav"></div>
+        <div class="boot-bar boot-nav"></div><div class="boot-bar boot-nav"></div>
+      </div>
+      <div id="boot-main" aria-hidden="true">
+        <div class="boot-bar boot-title"></div>
+        <div class="boot-cards"><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div></div>
+        <div class="boot-panel"></div>
+      </div>
+    </div>
+    <!-- After the shell deliberately (see boot-shell note in <head>). -->
     <meta name="seo-public-paths" content="*" />
+    <!-- Preload only the active language dictionary chunk, in parallel with
+         the entry bundle (build-emitted; see vite.config.js dictPreload). -->
+    <script async src="/dict-preload.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <!-- The voice call websocket already connects straight to the API origin
+        (Vercel rewrites cannot upgrade websockets); warming DNS+TLS here
+        takes that round trip off the call-start path. -->
+    <link rel="preconnect" href="https://p01--system-sales--smkyc4wjfbtq.code.run" crossorigin />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <noscript><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" /></noscript>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -122,21 +143,6 @@
         ]
       }
     </script>
-  </head>
-  <body>
-    <div id="boot-shell" role="status" aria-label="جارٍ التحميل">
-      <div id="boot-rail" aria-hidden="true">
-        <div class="boot-bar boot-logo"></div>
-        <div class="boot-bar boot-nav"></div><div class="boot-bar boot-nav"></div>
-        <div class="boot-bar boot-nav"></div><div class="boot-bar boot-nav"></div>
-        <div class="boot-bar boot-nav"></div><div class="boot-bar boot-nav"></div>
-      </div>
-      <div id="boot-main" aria-hidden="true">
-        <div class="boot-bar boot-title"></div>
-        <div class="boot-cards"><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div><div class="boot-card"></div></div>
-        <div class="boot-panel"></div>
-      </div>
-    </div>
     <div id="root">
       <!-- seo-prerender-start -->
       <main lang="ar" dir="rtl">

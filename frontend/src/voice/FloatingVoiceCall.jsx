@@ -21,11 +21,13 @@
  *  Default placement (UX pass part 2, finding 8): bottom-24, not the
  *  bottom-5 corner — the corner is where the assistant send button, the
  *  product save bar, report cards and the barcode actions live, and the
- *  idle circle sat on top of all of them. 96px clears those bottom bars;
- *  a position the owner dragged to is still theirs and is not moved —
- *  except out of the page-title band: the clamp reserves TITLE_GUTTER_TOP
- *  at the top, so a circle saved at the top-right no longer covers page
- *  titles (Luna live finding 5, speed round 2).
+ *  idle circle sat on top of all of them. 96px clears those bottom bars.
+ *  Horizontally the resting circle docks in the physical-right safe
+ *  gutter (SAFE_GUTTER, live-review round 2): settings and dashboard
+ *  reserve that strip in both languages, a drag follows the pointer but
+ *  docks on release, and a saved position is restored into the gutter —
+ *  so the idle circle never covers content at any scroll position. The
+ *  clamp also keeps it in the bottom band, out of the page-title band.
  *
  *  Size (HAMED 2026-12-07): 44px — visibly smaller than the old 56px, still
  *  exactly the 44pt minimum touch target, so the circle stays comfortably
@@ -88,17 +90,17 @@ import { useVoice } from "./VoiceProvider";
 import { formatElapsed } from "./inactivity";
 import { transcriptView } from "./VoiceScreen";
 import VoiceCircle from "./VoiceCircle";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 
 const POSITION_KEY = "fihrist:voice-pill-pos";
 export const CIRCLE_SIZE = 44;
 /** The floating panel and the status cards are w-72: 288px of fixed width. */
 export const PANEL_WIDTH = 288;
-/** The dismiss × badge sticks out 8px past the circle's top-end corner
- *  (`-top-2 -end-2`). The app is always LTR at runtime (I18nProvider forces
- *  `dir="ltr"`), so that is the physical right — the badge sits at the
- *  circle's top-right corner. The clamp reserves the overhang, so the badge
- *  never lands under a classic scrollbar at the right edge. */
+/** The dismiss × badge sticks out 8px past the circle's top-right corner
+ *  (`-top-2 -right-2`, physical — the wrapper pins dir="ltr" so an RTL
+ *  ancestor can never flip it). The clamp and the default right-6 inset
+ *  reserve the overhang plus MARGIN, so the badge sits 16px clear of the
+ *  visible edge and never under a classic scrollbar. */
 export const BADGE_OVERHANG = 8;
 /** The flex `gap-2` between the wrapper's children (panel / cards / circle). */
 export const STACK_GAP = 8;
@@ -222,6 +224,38 @@ export const TITLE_GUTTER_TOP = 64 + MARGIN;
 /** Height of the bottom band the circle may occupy (see clamp). */
 export const BOTTOM_BAND = 280;
 
+/** Width of the content-safe gutter reserved at the PHYSICAL right edge
+ *  (live-review round 2). The settings shell (redesign.css) and the
+ *  dashboard main column (DashboardLayout) both reserve this strip at
+ *  >=1280px, in BOTH languages: the old settings gutter was
+ *  `padding-inline-start`, which is the right in Arabic but the LEFT in
+ *  English — so the English staff table's Owner/Active/Name edge ran
+ *  under the circle while a useless gutter sat on the other side, and
+ *  the Arabic rail descriptions were crowded at 1366px. The circle's
+ *  home is this gutter: content ends SAFE_GUTTER from the edge, the
+ *  circle (44) + badge overhang (8) + edge margin (16) = 68 fits inside
+ *  it with a >=16px gap to content and 16px clear of a classic
+ *  scrollbar (the clamp already measures the visible viewport, which
+ *  excludes the scrollbar). */
+export const SAFE_GUTTER = 96;
+
+/** Snap a resting circle into the content-safe zone: the right gutter,
+ *  inside the bottom band. Applied when a drag ends, when a saved
+ *  position is restored, on resize, and after a keyboard move — a
+ *  persisted mid-content position (saved before this rule, or at a
+ *  narrower window) can no longer sit over titles, table edges or rail
+ *  descriptions at any scroll position, in either language. While the
+ *  owner is actively dragging, the circle follows the pointer
+ *  (clampCirclePosition only); it docks when released, the chat-head
+ *  pattern. Vertical choice inside the band stays the owner's. */
+export function snapCircleToSafeZone(pos, viewportWidth, viewportHeight) {
+  const clamped = clampCirclePosition(pos, viewportWidth, viewportHeight);
+  const vw = viewportWidth ?? 0;
+  const maxX = Math.max(MARGIN, vw - CIRCLE_SIZE - MARGIN - BADGE_OVERHANG);
+  const minSafeX = Math.min(maxX, Math.max(MARGIN, vw - SAFE_GUTTER + MARGIN));
+  return { x: Math.max(minSafeX, Math.min(clamped.x, maxX)), y: clamped.y };
+}
+
 /** Keep a dragged circle inside the viewport, so it can never hide off-screen.
  *  The right edge also reserves the dismiss × badge's overhang past the
  *  circle's top-end corner (BADGE_OVERHANG): without it the badge's right edge
@@ -279,8 +313,17 @@ function readSavedPosition() {
 
 export default function FloatingVoiceCall() {
   const t = useT();
+  const { lang } = useI18n();
   const voice = useVoice();
-  const [pos, setPos] = React.useState(() => readSavedPosition());
+  // A saved position is restored INTO the safe zone, never verbatim:
+  // one saved mid-content (or at another window size/language) would
+  // otherwise cover content at every scroll position.
+  const [pos, setPos] = React.useState(() => {
+    const saved = readSavedPosition();
+    if (!saved) return null;
+    const viewport = viewportSize();
+    return snapCircleToSafeZone(saved, viewport.width, viewport.height);
+  });
   // The panel opens with the call, so the timer, transcript and controls are
   // visible without hunting for them; tapping the circle toggles it.
   const [panelOpen, setPanelOpen] = React.useState(() => Boolean(voice.calling));
@@ -293,8 +336,19 @@ export default function FloatingVoiceCall() {
   const [, bump] = React.useReducer((count) => count + 1, 0);
   React.useEffect(() => {
     if (typeof window === "undefined") return undefined;
-    window.addEventListener("resize", bump);
-    return () => window.removeEventListener("resize", bump);
+    const onResize = () => {
+      // Widening the window must not strand a docked circle mid-content:
+      // re-snap the resting position into the (moved) safe zone.
+      if (!dragRef.current) {
+        const viewport = viewportSize();
+        setPos((current) =>
+          current ? snapCircleToSafeZone(current, viewport.width, viewport.height) : current,
+        );
+      }
+      bump();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
   }, []);
 
   // Live-review round 4: the panel used to auto-open on every call
@@ -362,9 +416,15 @@ export default function FloatingVoiceCall() {
     dragRef.current = null;
     e.currentTarget.releasePointerCapture?.(e.pointerId);
     if (!draggedRef.current) return;
+    // Dock on release: the drag itself follows the pointer anywhere in
+    // the bottom band, but the resting circle lives in the safe gutter
+    // so it never covers content once the owner lets go.
+    const viewport = viewportSize();
     setPos((current) => {
-      if (current) savePosition(current);
-      return current;
+      if (!current) return current;
+      const docked = snapCircleToSafeZone(current, viewport.width, viewport.height);
+      savePosition(docked);
+      return docked;
     });
   };
 
@@ -398,7 +458,7 @@ export default function FloatingVoiceCall() {
     const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
     const viewport = viewportSize();
     setPos(
-      clampCirclePosition(
+      snapCircleToSafeZone(
         { x: (pos?.x ?? rect.left) + dx, y: (pos?.y ?? rect.top) + dy },
         viewport.width,
         viewport.height,
@@ -412,6 +472,7 @@ export default function FloatingVoiceCall() {
       : voice.callError || t("voice.floating.connecting");
 
   const lines = transcriptView(voice.transcript ?? []);
+  const contentDir = lang === "ar" ? "rtl" : "ltr";
 
   // Whether a 288px card is showing: the live panel or one of the status
   // cards. The wrapper is exactly that wide then, so the panel can never
@@ -476,7 +537,7 @@ export default function FloatingVoiceCall() {
         onClick={() => voice.restoreCircle?.()}
         aria-label={t("voice.floating.showCircle", "إظهار زر الصوت")}
         title={t("voice.floating.showCircle", "إظهار زر الصوت")}
-        className={`fixed end-0 top-1/2 ${IDLE_Z} grid h-11 w-7 -translate-y-1/2 place-items-center rounded-s-full border border-e-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
+        className={`fixed right-0 top-1/2 ${IDLE_Z} grid h-11 w-7 -translate-y-1/2 place-items-center rounded-l-full border border-r-0 border-border bg-card text-muted-foreground shadow-lg transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary`}
       >
         <Mic className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -488,6 +549,13 @@ export default function FloatingVoiceCall() {
   const tree = (
     <div
       data-testid="floating-voice-call"
+      // Physical geometry, always: the safe gutter is the physical right
+      // in both languages, so the wrapper's direction is pinned LTR and
+      // every offset below is physical (right-6, -right-2). The cards
+      // inside carry the content language's own dir. Without this, an
+      // RTL ancestor flipped `end-*` to the left — over the sidebar —
+      // and the badge to the circle's other corner.
+      dir="ltr"
       style={style}
       // A dragged circle is positioned by its inline left/top alone: keeping
       // the default bottom/end classes too would over-constrain the fixed box
@@ -498,11 +566,12 @@ export default function FloatingVoiceCall() {
         // column runs in reverse — the circle renders on top, the panel
         // below it. Upward keeps the normal order (panel above the circle).
         placement?.opensDown ? "flex-col-reverse " : ""
-      }${pos ? "" : "bottom-24 end-5"}`}
+      }${pos ? "" : "bottom-24 right-6"}`}
     >
       {voice.inactivePrompt && voice.calling ? (
         <div
           data-testid="floating-voice-inactive"
+          dir={contentDir}
           className="flex w-72 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-[12.5px] shadow-lg"
         >
           <span className="min-w-0 flex-1">{t("voice.floating.stillThere")}</span>
@@ -518,6 +587,7 @@ export default function FloatingVoiceCall() {
       {!voice.calling && voice.interruptedCall ? (
         <div
           data-testid="floating-voice-reconnect"
+          dir={contentDir}
           role="status"
           className="flex w-72 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-[12.5px] shadow-lg"
         >
@@ -550,6 +620,7 @@ export default function FloatingVoiceCall() {
       {!voice.calling && voice.callFailure && !voice.interruptedCall ? (
         <div
           data-testid="floating-voice-error"
+          dir={contentDir}
           role="alert"
           className="flex w-72 items-center gap-2 rounded-2xl border border-destructive/40 bg-card px-3 py-2 text-[12.5px] shadow-lg"
         >
@@ -577,6 +648,7 @@ export default function FloatingVoiceCall() {
       {voice.calling && panelOpen ? (
         <div
           data-testid="floating-voice-panel"
+          dir={contentDir}
           className="w-72 rounded-2xl border border-border bg-card/95 p-3 shadow-lg backdrop-blur"
         >
           <div className="flex items-center justify-between gap-2">
@@ -659,7 +731,7 @@ export default function FloatingVoiceCall() {
             onClick={() => voice.dismissCircle?.()}
             aria-label={t("voice.floating.hideCircle", "إخفاء الدائرة")}
             title={t("voice.floating.hideCircle", "إخفاء الدائرة")}
-            className="absolute -top-2 -end-2 z-10 grid h-6 w-6 after:absolute after:-inset-2.5 after:content-[''] place-items-center rounded-full border border-border bg-card text-[11px] text-muted-foreground shadow hover:bg-surface hover:text-foreground"
+            className="absolute -top-2 -right-2 z-10 grid h-6 w-6 after:absolute after:-inset-2.5 after:content-[''] place-items-center rounded-full border border-border bg-card text-[11px] text-muted-foreground shadow hover:bg-surface hover:text-foreground"
           >
             ✕
           </button>

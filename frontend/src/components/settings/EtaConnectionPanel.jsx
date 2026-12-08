@@ -15,7 +15,7 @@
  */
 import React from "react";
 import { Loader2 } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { readiness } from "@/cashier/api/taxSettings";
@@ -131,6 +131,7 @@ export function TillsTable({ tills, t }) {
 
 export default function EtaConnectionPanel({ plain = false } = {}) {
   const t = useT();
+  const { lang } = useI18n();
   const [values, setValues] = React.useState(null);
   const [tills, setTills] = React.useState(null);
   const [error, setError] = React.useState("");
@@ -156,7 +157,7 @@ export default function EtaConnectionPanel({ plain = false } = {}) {
   }, []);
 
   const loading = values === null && tills === null;
-  const status = connectionState(readiness(values ?? {}), tills ?? []);
+  const status = connectionState(readiness(values ?? {}, lang), tills ?? []);
 
   if (loading) {
     return (

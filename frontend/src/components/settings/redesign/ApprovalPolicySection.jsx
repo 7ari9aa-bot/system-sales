@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { applySave } from "@/components/settings/saveChanges";
 import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 
 /** IPv4 / IPv4-CIDR, the registry's own item rule in plain form. */
 export function isValidIpOrCidr(value) {
@@ -32,16 +33,19 @@ export function parseIpList(text) {
 }
 
 /** Arabic validation for one field value; "" when valid. */
-export function policyFieldError(field, value) {
+export function policyFieldError(field, value, lang = "ar") {
+  const en = lang === "en";
   if (field.type === "number") {
     const n = Number(value);
-    if (!Number.isFinite(n)) return `«${field.label}» لازم يكون رقم.`;
-    if (field.min !== undefined && n < field.min) return `«${field.label}» أقل قيمة ليه ${field.min}.`;
-    if (field.max !== undefined && n > field.max) return `«${field.label}» أكبر قيمة ليه ${field.max}.`;
+    if (!Number.isFinite(n)) return en ? `“${field.label}” must be a number.` : `«${field.label}» لازم يكون رقم.`;
+    if (field.min !== undefined && n < field.min) return en ? `“${field.label}” minimum is ${field.min}.` : `«${field.label}» أقل قيمة ليه ${field.min}.`;
+    if (field.max !== undefined && n > field.max) return en ? `“${field.label}” maximum is ${field.max}.` : `«${field.label}» أكبر قيمة ليه ${field.max}.`;
   }
   if (field.type === "list") {
     const bad = parseIpList(value).find((v) => !isValidIpOrCidr(v));
-    if (bad) return `العنوان «${bad}» مش عنوان IP صحيح. اكتبه زي 203.0.113.5 أو 203.0.113.0/24.`;
+    if (bad) return en
+      ? `“${bad}” isn't a valid IP address. Write it like 203.0.113.5 or 203.0.113.0/24.`
+      : `العنوان «${bad}» مش عنوان IP صحيح. اكتبه زي 203.0.113.5 أو 203.0.113.0/24.`;
   }
   return "";
 }
@@ -58,6 +62,8 @@ function fromDraft(field, draft) {
 }
 
 export default function ApprovalPolicySection({ fields, testId }) {
+  const t = useOptionalT();
+  const lang = useOptionalLang();
   const keyString = fields.map((f) => f.key).join(",");
   const [original, setOriginal] = React.useState(null);
   const [draft, setDraft] = React.useState({});
@@ -76,7 +82,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
         setDraft(next);
       })
       .catch(() => {
-        if (alive) setError("تعذّر تحميل السياسات الحالية. جرّب تحدّث الصفحة.");
+        if (alive) setError(t("rd.approval.loadError", "تعذّر تحميل السياسات الحالية. جرّب تحدّث الصفحة."));
       });
     return () => {
       alive = false;
@@ -89,7 +95,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
 
   async function submit() {
     for (const field of changed) {
-      const message = policyFieldError(field, draft[field.key]);
+      const message = policyFieldError(field, draft[field.key], lang);
       if (message) {
         setError(message);
         return;
@@ -102,7 +108,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
     const outcome = await applySave({ api, needsApproval, scope: "tenant" });
     setBusy(false);
     if (outcome.error) {
-      setError(outcome.error?.message || "تعذّر إرسال طلب التغيير. جرّب تاني.");
+      setError(outcome.error?.message || t("rd.approval.submitError", "تعذّر إرسال طلب التغيير. جرّب تاني."));
       return;
     }
     setPending(true);
@@ -174,12 +180,12 @@ export default function ApprovalPolicySection({ fields, testId }) {
           onClick={() => void submit()}
           data-testid="policy-submit"
         >
-          {busy ? "…" : "اطلب التغيير"}
+          {busy ? "…" : t("rd.approval.requestChange", "اطلب التغيير")}
         </SettingsButton>
         <p className="text-[12.5px] text-muted-foreground">
-          دي سياسات حساسة: التغيير بيتنفّذ بعد اعتماده من{" "}
+          {t("rd.approval.sensitiveNote", "دي سياسات حساسة: التغيير بيتنفّذ بعد اعتماده من")}{" "}
           <Link to="/settings/all" className="font-medium text-primary hover:underline">
-            كل الإعدادات
+            {t("rd.approval.allSettings", "كل الإعدادات")}
           </Link>
           .
         </p>
@@ -191,7 +197,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
       )}
       {pending && !error && (
         <SettingsNotice tone="success" className="mx-4 mb-3" testId="policy-pending">
-          اتبعت طلب التغيير ومستني الاعتماد — القيم الحالية لسه شغالة لحد ما يتوافق عليه.
+          {t("rd.approval.pending", "اتبعت طلب التغيير ومستني الاعتماد — القيم الحالية لسه شغالة لحد ما يتوافق عليه.")}
         </SettingsNotice>
       )}
     </div>

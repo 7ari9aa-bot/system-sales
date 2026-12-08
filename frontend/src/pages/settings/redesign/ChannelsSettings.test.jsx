@@ -104,7 +104,12 @@ describe("ChannelsSettings (redesign)", () => {
   test("manual Meta credentials live in one folded advanced section, not in the rows", () => {
     const html = render();
     expect(html).toContain('data-testid="rd-manual-meta"');
-    expect(html).toContain("<details");
+    // One folded row (title once), not a rail + details card; the form
+    // stays mounted hidden so search landing can find its controls.
+    expect(html).toContain("rs-folded-section");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("<details");
+    expect(html).toContain("hidden");
     // Default manual channel is Facebook: its two fields, inside the fold.
     expect(html).toContain('name="page_id"');
     expect(html).toContain('name="page_access_token"');

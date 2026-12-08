@@ -68,6 +68,7 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
 
 /** Number row with Arabic range validation — invalid never saves silently. */
 export function RowNumber({ label, helper, value, unit, min, max, controlId, onSave }) {
+  const t = useOptionalT();
   const [draft, setDraft] = React.useState(null);
   const [error, setError] = React.useState("");
   const shown = draft ?? (value ?? "");
@@ -75,7 +76,7 @@ export function RowNumber({ label, helper, value, unit, min, max, controlId, onS
     if (draft === null) return;
     const num = Number(draft);
     if (draft === "" || Number.isNaN(num) || num < min || num > max) {
-      setError(`اكتب رقماً من ${min} إلى ${max}.`);
+      setError(t("rd.common.rangeError", { _fallback: "اكتب رقماً من {min} إلى {max}.", min, max }));
       return;
     }
     setError("");
@@ -110,14 +111,20 @@ export function RowNumber({ label, helper, value, unit, min, max, controlId, onS
 
 /** Render a registry cluster (registryClusters.js) on a page's bulk store. */
 export function RegistryRows({ fields, store }) {
+  const t = useOptionalT();
   return fields.map((f) => {
     const value = store.values[f.key] ?? f.default;
+    // rd.reg.* dictionary text; the cluster's Arabic stays the fallback.
+    const label = f.labelKey ? t(f.labelKey, f.label) : f.label;
+    const helper = f.helperKey ? t(f.helperKey, { _fallback: f.helper }) : f.helper;
+    const unit = f.unitKey ? t(f.unitKey, f.unit) : f.unit;
+    const options = f.options?.map((o) => ({ ...o, label: o.labelKey ? t(o.labelKey, o.label) : o.label }));
     if (f.type === "toggle") {
       return (
         <RowToggle
           key={f.key}
-          label={f.label}
-          helper={f.helper}
+          label={label}
+          helper={helper}
           controlId={f.controlId}
           checked={Boolean(value)}
           onChange={(v) => void store.saveKey(f.key, v)}
@@ -128,11 +135,11 @@ export function RegistryRows({ fields, store }) {
       return (
         <RowSelect
           key={f.key}
-          label={f.label}
-          helper={f.helper}
+          label={label}
+          helper={helper}
           controlId={f.controlId}
           value={String(value)}
-          options={f.options}
+          options={options}
           onChange={(v) => void store.saveKey(f.key, v)}
         />
       );
@@ -141,11 +148,11 @@ export function RegistryRows({ fields, store }) {
       return (
         <RowNumber
           key={f.key}
-          label={f.label}
-          helper={f.helper}
+          label={label}
+          helper={helper}
           controlId={f.controlId}
           value={value}
-          unit={f.unit}
+          unit={unit}
           min={f.min}
           max={f.max}
           onSave={(v) => void store.saveKey(f.key, v)}
@@ -155,8 +162,8 @@ export function RegistryRows({ fields, store }) {
     return (
       <RowText
         key={f.key}
-        label={f.label}
-        helper={f.helper}
+        label={label}
+        helper={helper}
         controlId={f.controlId}
         type={f.type === "time" ? "time" : "text"}
         dir={f.type === "time" ? "ltr" : undefined}
@@ -178,6 +185,7 @@ export function RegistryRows({ fields, store }) {
  * from. Explicit save, quiet ✓, loud error.
  */
 export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
+  const t = useOptionalT();
   const [draft, setDraft] = React.useState("");
   const [loaded, setLoaded] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
@@ -203,9 +211,9 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
     setError("");
     try {
       await api(`/ai/store-policies/${policyKey}`, { method: "PUT", body: { content: draft } });
-      setNotice("✓ تم الحفظ");
+      setNotice(t("rd.shop.savedCheck", "✓ تم الحفظ"));
     } catch (e) {
-      setError(e?.message || "تعذّر الحفظ — جرّب تاني.");
+      setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
     } finally {
       setSaving(false);
     }

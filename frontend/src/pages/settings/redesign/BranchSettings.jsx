@@ -12,6 +12,7 @@ import { SettingsContentSkeleton } from "@/components/settings/redesign/Settings
 import React from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "@/lib/api";
+import { useI18n, useT } from "@/lib/i18n";
 import { WeekHoursEditor } from "./WeekHoursEditor";
 import { blankWeek, branchHoursPayload, validateWeek, weekFromBranchHours } from "./workingHours";
 import { loadShopBranches } from "./redesignSettings";
@@ -20,6 +21,8 @@ import { V2Layout } from "./V2Sections";
 
 
 export function BranchSettings() {
+  const t = useT();
+  const { lang } = useI18n();
   const { branchId } = useParams();
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
@@ -48,7 +51,7 @@ export function BranchSettings() {
       })
       .catch((e) => {
         if (!alive) return;
-        setError(e?.message || "تعذّر تحميل الفرع.");
+        setError(e?.message || t("rd.branch.loadError"));
         setLoading(false);
       });
     return () => {
@@ -57,7 +60,7 @@ export function BranchSettings() {
   }, [branchId]);
 
   const flash = () => {
-    setSaved("✓ تم الحفظ");
+    setSaved(t("rd.shop.savedCheck"));
     setTimeout(() => setSaved(""), 2500);
   };
 
@@ -79,7 +82,7 @@ export function BranchSettings() {
       flash();
       return true;
     } catch (e) {
-      setError(e?.message || "تعذّر الحفظ — جرّب تاني.");
+      setError(e?.message || t("rd.common.saveError"));
       return false;
     } finally {
       setSaving(false);
@@ -88,7 +91,7 @@ export function BranchSettings() {
 
   if (loading) {
     return (
-      <RedesignPage title="بيانات الفرع" sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً.">
+      <RedesignPage title={t("rd.branch.data")} sub={t("rd.branch.descShort")}>
         <SettingsContentSkeleton />
       </RedesignPage>
     );
@@ -96,10 +99,10 @@ export function BranchSettings() {
 
   if (!branch) {
     return (
-      <RedesignPage title="بيانات الفرع" sub="">
-        <p className="py-6 text-[13px]">الفرع ده مش موجود.</p>
+      <RedesignPage title={t("rd.branch.data")} sub="">
+        <p className="py-6 text-[13px]">{t("rd.branch.notFound")}</p>
         <Link to="/settings/shop" className="text-[13px] font-semibold text-primary underline">
-          رجوع للمحل والفروع
+          {t("rd.branch.back")}
         </Link>
       </RedesignPage>
     );
@@ -116,7 +119,7 @@ export function BranchSettings() {
       void patch({ hours: {} });
       return;
     }
-    const errors = validateWeek(week);
+    const errors = validateWeek(week, lang);
     if (errors.length) {
       setError(errors.join(" "));
       setSaved("");
@@ -137,22 +140,22 @@ export function BranchSettings() {
 
   return (
     <div className="v2-page">
-    <RedesignPage columns={false} title={`بيانات الفرع — ${form?.name || branch.name}`} sub="بيانات الفرع ده بس. التعديل بيتحفظ فوراً وبيأثر على الفرع ده بس.">
+    <RedesignPage columns={false} title={t("rd.branch.titleWithName", { name: form?.name || branch.name })} sub={t("rd.branch.desc")}>
       <V2Layout sections={[
-        { id: "branch-data", label: "بيانات الفرع" },
-        { id: "branch-hours", label: "ساعات العمل" },
-        { id: "branch-danger", label: "منطقة الخطر" },
+        { id: "branch-data", label: t("rd.branch.data") },
+        { id: "branch-hours", label: t("rd.branch.hours") },
+        { id: "branch-danger", label: t("rd.branch.danger") },
       ]}>
       <Link to="/settings/shop" className="rs-page-message block text-[13px] font-semibold text-primary">
-        ‹ رجوع للمحل والفروع
+        {t("rd.branch.backArrow")}
       </Link>
       <SavedLine saved={saved} error={error} />
 
-      <DenseGroup title="بيانات الفرع" desc="اسم الفرع وكوده وحالته." id="branch-data">
+      <DenseGroup title={t("rd.branch.data")} desc={t("rd.branch.dataDesc")} id="branch-data">
         <div className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
           <div className="min-w-0 w-[min(420px,100%)]">
             <label htmlFor="branch-name" className="block text-[14px] font-medium leading-5">
-              اسم الفرع
+              {t("rd.branch.name")}
             </label>
           </div>
           <input
@@ -166,9 +169,9 @@ export function BranchSettings() {
         <div className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
           <div className="min-w-0 w-[min(420px,100%)]">
             <label htmlFor="branch-code" className="block text-[14px] font-medium leading-5">
-              كود الفرع
+              {t("rd.branch.code")}
             </label>
-            <p className="mt-0.5 text-[12.5px] text-muted-foreground">بيظهر في الفواتير والتقارير.</p>
+            <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t("rd.branch.codeHint")}</p>
           </div>
           <input
             id="branch-code"
@@ -180,8 +183,8 @@ export function BranchSettings() {
           />
         </div>
         <RowToggle
-          label="الفرع شغال وبيبيع دلوقتي"
-          helper="لو وقّفته، مش هيظهر للكاشير ولا للعملاء."
+          label={t("rd.branch.active")}
+          helper={t("rd.branch.activeHint")}
           controlId="branch-active"
           checked={Boolean(form?.is_active)}
           onChange={(v) => {
@@ -190,12 +193,12 @@ export function BranchSettings() {
           }}
         />
         <p className="px-4 py-2 text-[12.5px] text-muted-foreground">
-          رقم تليفون المحل وعنوانه بيتكتبوا في «بيانات المحل» وبيظهروا للعملاء على كل الفروع.
+          {t("rd.branch.phoneNote")}
         </p>
       </DenseGroup>
 
-      <DenseGroup title="ساعات عمل الفرع" desc="مواعيد فتح وقفل الفرع كل يوم." id="branch-hours">
-        <div className="flex flex-wrap gap-2 border-b border-border px-4 py-3" role="radiogroup" aria-label="ساعات عمل الفرع">
+      <DenseGroup title={t("rd.branch.hoursTitle")} desc={t("rd.branch.hoursDesc")} id="branch-hours">
+        <div className="flex flex-wrap gap-2 border-b border-border px-4 py-3" role="radiogroup" aria-label={t("rd.branch.hoursTitle")}>
           <button
             type="button"
             role="radio"
@@ -203,7 +206,7 @@ export function BranchSettings() {
             onClick={() => setHoursMode("inherit")}
             className={`h-9 rounded-lg border px-3 text-[13px] font-semibold ${hoursMode === "inherit" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
           >
-            يتبع ساعات المحل
+            {t("rd.branch.inheritHours")}
           </button>
           <button
             type="button"
@@ -212,12 +215,12 @@ export function BranchSettings() {
             onClick={() => setHoursMode("own")}
             className={`h-9 rounded-lg border px-3 text-[13px] font-semibold ${hoursMode === "own" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"}`}
           >
-            ساعات خاصة بالفرع
+            {t("rd.branch.ownHours")}
           </button>
         </div>
         {hoursMode === "inherit" ? (
           <p className="px-4 py-3 text-[13px] text-muted-foreground">
-            الفرع بيفتح ويقفل في نفس مواعيد المحل. اختر «ساعات خاصة بالفرع» لو مواعيده مختلفة.
+            {t("rd.branch.inheritNote")}
           </p>
         ) : week ? (
           <WeekHoursEditor week={week} onChange={setWeek} idPrefix="branch-hours" />
@@ -229,17 +232,17 @@ export function BranchSettings() {
             disabled={saving}
             className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            حفظ ساعات الفرع
+            {t("rd.branch.hoursSave")}
           </button>
         </div>
       </DenseGroup>
 
-      <DenseGroup title="منطقة الخطر" desc="إيقاف الفرع أو حذفه نهائياً." id="branch-danger">
+      <DenseGroup title={t("rd.branch.danger")} desc={t("rd.branch.dangerDesc")} id="branch-danger">
         <div className="grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,420px)_auto] sm:justify-start">
           <div className="min-w-0 w-[min(420px,100%)]">
-            <p className="text-[14px] font-medium leading-5 text-destructive">إيقاف الفرع</p>
+            <p className="text-[14px] font-medium leading-5 text-destructive">{t("rd.branch.stop")}</p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
-              الفرع هيتوقف عن البيع ومش هيظهر للكاشير، وبياناته ومبيعاته القديمة بتفضل محفوظة. تقدر ترجّعه شغال في أي وقت من زرار «الفرع شغال» فوق.
+              {t("rd.branch.stopBody")}
             </p>
           </div>
           <button
@@ -248,7 +251,7 @@ export function BranchSettings() {
             disabled={saving || form?.is_active === false}
             className="h-[38px] shrink-0 rounded-lg border border-destructive/40 bg-background px-4 text-[13px] font-semibold text-destructive disabled:opacity-40"
           >
-            {form?.is_active === false ? "الفرع متوقف" : "إيقاف الفرع"}
+            {form?.is_active === false ? t("rd.branch.stopped") : t("rd.branch.stop")}
           </button>
         </div>
       </DenseGroup>
@@ -256,17 +259,17 @@ export function BranchSettings() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stop-branch-title">
           <div className="w-full max-w-[380px] rounded-2xl bg-background p-5 shadow-xl">
             <h3 id="stop-branch-title" className="text-[17px] font-semibold">
-              إيقاف «{form?.name || branch.name}»؟
+              {t("rd.branch.stopConfirmTitle", { name: form?.name || branch.name })}
             </h3>
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              الفرع هيتوقف عن البيع ومش هيظهر للكاشير ولا للعملاء. بياناته ومبيعاته القديمة بتفضل محفوظة، وتقدر ترجّعه شغال في أي وقت من «الفرع شغال» فوق.
+              {t("rd.branch.stopConfirmBody")}
             </p>
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setConfirmStop(false)} className="h-10 flex-1 rounded-lg border border-border bg-background text-[14px] font-semibold">
-                إلغاء
+                {t("rd.branch.cancel")}
               </button>
               <button type="button" onClick={stopBranch} disabled={saving} className="h-10 flex-1 rounded-lg bg-destructive px-4 text-[14px] font-semibold text-white disabled:opacity-40">
-                أيوه، أوقف الفرع
+                {t("rd.branch.stopConfirm")}
               </button>
             </div>
           </div>

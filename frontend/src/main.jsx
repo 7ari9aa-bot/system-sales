@@ -63,7 +63,12 @@ loadDictionary(initialLang())
     // covers any remaining session wait with the same geometry. The
     // timeout is the escape hatch: a stylesheet that never arrives must
     // not strand the shell over a working app.
-    const removeBootShell = () => document.getElementById('boot-shell')?.remove();
+    const removeBootShell = () => {
+      document.getElementById('boot-shell')?.remove();
+      // The streaming pseudo-shell (html::before/::after in index.html)
+      // paints before #boot-shell markup arrives; retire it with the shell.
+      document.documentElement.classList.add('boot-done');
+    };
     if (!asyncCss || asyncCss.sheet) {
       requestAnimationFrame(removeBootShell);
     } else {

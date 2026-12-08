@@ -27,10 +27,11 @@ import { PageHeader, SectionCard } from "@/components/dashboard/ui";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import { formatCurrency } from "@/lib/dashboardData";
 import useSalesStats, { refundRatePct } from "@/hooks/useSalesStats";
-import { useI18n, useT } from "@/lib/i18n";
+import { useI18n, useOptionalLang, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-function UnifiedChartTooltip({ active, payload, label, metric, currencySymbol: _currencySymbol = "ج.م" }) {
+function UnifiedChartTooltip({ active, payload, label, metric }) {
+  const lang = useOptionalLang();
   if (!active || !payload?.length) return null;
   const p = payload[0];
   const value = p?.value ?? 0;
@@ -42,7 +43,7 @@ function UnifiedChartTooltip({ active, payload, label, metric, currencySymbol: _
         <span className="h-2.5 w-2.5 rounded-full bg-primary" />
         <span className="text-muted-foreground">{p.name || metric}:</span>
         <span className="font-bold text-foreground tabular-nums ml-auto text-[13px]">
-          {metric === "orders" ? `${value} طلب` : formatCurrency(value)}
+          {metric === "orders" ? (lang === "ar" ? `${value} طلب` : `${value} orders`) : formatCurrency(value)}
         </span>
       </div>
     </div>

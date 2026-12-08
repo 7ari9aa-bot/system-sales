@@ -89,6 +89,18 @@ export function I18nProvider({ children, forceLang }) {
     }
   }, [forceLang]);
 
+  // Sync the document language DURING render, before children format
+  // anything: free-function formatters (regional.formatCurrency) read
+  // data-lang, and an effect-only write meant the first English dashboard
+  // render — and the first render after a language switch — still saw the
+  // previous language and wrote Arabic currency labels (ج.م / دولار) that
+  // no later render corrected (live-review round 2).
+  if (!forceLang && typeof document !== "undefined") {
+    document.documentElement.setAttribute("data-lang", lang);
+    document.documentElement.setAttribute("lang", lang);
+    document.documentElement.setAttribute("dir", "ltr");
+  }
+
   useEffect(() => {
     if (forceLang) return;
     localStorage.setItem(STORAGE_KEY, lang);
@@ -99,6 +111,12 @@ export function I18nProvider({ children, forceLang }) {
     document.documentElement.setAttribute("lang", lang);
     // Layout direction is ALWAYS LTR by product decision. Only content language changes.
     document.documentElement.setAttribute("dir", "ltr");
+    // index.html's static <title> is Arabic; the app tab title follows the
+    // UI language too (marketing pages set their own route titles).
+    document.title =
+      lang === "ar"
+        ? "FIHRIST | نظام تشغيل المبيعات الذكي"
+        : "FIHRIST | Sales Operating System for Stores";
   }, [lang, forceLang]);
 
   const t = useCallback(

@@ -4,14 +4,15 @@
  * HAMED's live verdict on PR #184: production did not match the approved
  * prototype. Rows therefore use the prototype geometry exactly: a bounded
  * label column with the control in the ADJACENT bounded column — never a
- * flex-1 label stranding the control at the card's far edge. Arabic labels are
- * hardcoded here (the audience is Arabic-speaking shop owners; the prototype
- * is Arabic-only) so these pages add no shared i18n keys.
+ * flex-1 label stranding the control at the card's far edge. Labels arrive
+ * from the pages already translated via t() (live-review round 2: the
+ * Arabic-only hardcoding left shop/returns Arabic in English mode).
  */
 import React from "react";
 import { Link } from "react-router-dom";
 import { useSaveFeedback } from "@/components/settings/redesign/SettingsSaveFeedback";
 import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import { useOptionalT } from "@/lib/i18n";
 
 export function RedesignPage({ title, sub, children, columns = true }) {
   return (
@@ -105,6 +106,7 @@ export function RowToggle({ label, helper, checked, onChange, controlId, disable
 }
 
 export function RowStepper({ label, helper, value, unit, onChange, min = 0, max = 365, step = 1, controlId }) {
+  const t = useOptionalT();
   const dec = () => onChange(Math.max(min, (Number(value) || 0) - step));
   const inc = () => onChange(Math.min(max, (Number(value) || 0) + step));
   return (
@@ -112,7 +114,7 @@ export function RowStepper({ label, helper, value, unit, onChange, min = 0, max 
       <span className="inline-flex items-center overflow-hidden rounded-lg border border-border">
         <button
           type="button"
-          aria-label={`إنقاص ${label}`}
+          aria-label={t("rd.common.stepperDec", { _fallback: "إنقاص {label}", label })}
           onClick={dec}
           disabled={(Number(value) || 0) <= min}
           className="h-10 w-10 bg-muted/60 text-[18px] disabled:opacity-40"
@@ -124,7 +126,7 @@ export function RowStepper({ label, helper, value, unit, onChange, min = 0, max 
         </span>
         <button
           type="button"
-          aria-label={`زيادة ${label}`}
+          aria-label={t("rd.common.stepperInc", { _fallback: "زيادة {label}", label })}
           onClick={inc}
           disabled={(Number(value) || 0) >= max}
           className="h-10 w-10 bg-muted/60 text-[18px] disabled:opacity-40"

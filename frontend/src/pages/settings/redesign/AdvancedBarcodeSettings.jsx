@@ -50,7 +50,7 @@ export function AdvancedBarcodeSettings() {
 
   return (
     <SettingsShell title={t("rd.barcode.title")} subtitle={t("rd.barcode.desc")}>
-      <SectionRail title="الباركود" desc="صيغة الباركود وتوليده التلقائي للمنتجات الجديدة.">
+      <SectionRail title={t("rd.adv.barcodeTitle")} desc={t("rd.adv.barcodeDesc")}>
       <div>
         <SettingRow label={t("rd.barcode.format")} desc={t("rd.barcode.format.desc")}>
           <select
@@ -82,12 +82,12 @@ export function AdvancedBarcodeSettings() {
           />
         </SettingRow>
         <p className="px-4 py-3 text-[12.5px] leading-relaxed text-muted-foreground">
-          الباركود بيتولد للمنتج الجديد تلقائيًا لو التوليد مفعّل، وطباعة ملصقات الباركود بتتم من شاشة المنتجات في الكاشير.
+          {t("rd.adv.barcodeNote")}
         </p>
       </div>
       </SectionRail>
 
-      <FoldedSection title="أجهزة الكاشير" desc="نقاط البيع والأجهزة المسجلة — إنشاء جهاز جديد من هنا.">
+      <FoldedSection title={t("rd.adv.devicesTitle")} desc={t("rd.adv.devicesDesc")}>
         <div data-testid="rd-barcode-registers">
           <RegistersDevicesPanel />
         </div>

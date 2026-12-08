@@ -120,6 +120,13 @@ describe("is the e-receipt really going out?", () => {
     expect(readiness(vals({ "business.tax_id": "   " })).missing.join(" ")).toContain("الرقم الضريبي");
   });
 
+  it("English mode gets English reasons, no Arabic", () => {
+    const r = readiness(vals({ "business.tax_id": "", "einvoice.activity_code": "", "einvoice.settings_confirmed": false }), "en");
+    expect(r.state).toBe("blocked");
+    expect(r.reasons.join(" ")).toContain("Missing or incorrect details");
+    expect(r.reasons.join(" ")).not.toMatch(/[\u0600-\u06FF]/);
+  });
+
   it("everything missing is listed at once, not one at a time", () => {
     const r = readiness(vals({ "business.tax_id": "", "einvoice.activity_code": "", "einvoice.branch_street": "" }));
     expect(r.missing).toHaveLength(3);

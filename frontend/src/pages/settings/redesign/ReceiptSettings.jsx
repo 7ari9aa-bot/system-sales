@@ -24,6 +24,7 @@
 import { SettingsContentSkeleton } from "@/components/settings/redesign/SettingsPageSkeleton";
 import React from "react";
 import { api } from "@/lib/api";
+import { useI18n, useT } from "@/lib/i18n";
 import { useOptionalAuth } from "@/lib/AuthContext";
 import { activeTenantId } from "@/lib/activeTenant";
 import { brandNameOf } from "@/lib/accountDisplay";
@@ -84,8 +85,8 @@ const RECEIPT_DEFAULTS = {
 
 /** The receipt example the preview prints: two lines, 450 + 250 = 700. */
 const EXAMPLE_LINES = [
-  { name: "فستان سهرة — مقاس M", price: 450 },
-  { name: "بلوزة قطن — مقاس L", price: 250 },
+  { nameKey: "rd.receipt.exampleDress", price: 450 },
+  { nameKey: "rd.receipt.exampleBlouse", price: 250 },
 ];
 
 const PAPER_WIDTH_CLASS = {
@@ -93,7 +94,7 @@ const PAPER_WIDTH_CLASS = {
   "80mm": "max-w-[300px]",
   a4: "max-w-[300px]",
 };
-const PAPER_LABEL = { "58mm": "58 مم", "80mm": "80 مم", a4: "A4" };
+const PAPER_LABEL_KEY = { "58mm": "rd.receipt.paper58", "80mm": "rd.receipt.paper80", a4: null };
 
 /**
  * The live preview. EVERY control on the page is reflected here — header and
@@ -104,13 +105,15 @@ const PAPER_LABEL = { "58mm": "58 مم", "80mm": "80 مم", a4: "A4" };
  * enumeration test in ReceiptSettings.test.jsx pins each control.
  */
 function ReceiptPreview({ values, currency, shopName }) {
+  const t = useT();
+  const { lang } = useI18n();
   const rate = Number(values["catalog.default_tax_rate"]) || 0;
   const inclusive = Boolean(values["einvoice.prices_include_vat"]);
   const showTax = Boolean(values["print.show_tax_detail"]);
   const tax = receiptTax({ total: 700, rate, inclusive });
   const methods = effectivePaymentMethods(values["pos.payment_methods"]);
   const methodLabels = methods
-    .map((m) => PAYMENT_METHODS.find((p) => p.value === m)?.label || m)
+    .map((m) => { const p = PAYMENT_METHODS.find((x) => x.value === m); return p ? t(p.labelKey, p.label) : m; })
     .join(" / ");
   const header = String(values["print.header_text"] || "").trim();
   const footer = String(values["print.footer_text"] || "").trim();
@@ -134,16 +137,16 @@ function ReceiptPreview({ values, currency, shopName }) {
         ) : null}
         {header ? <p className="mt-1 text-center text-[12.5px] text-neutral-600">{header}</p> : null}
         <p className="mt-1 text-center text-[11.5px] text-neutral-400">
-          فاتورة <bdi dir="ltr">{prefix}-0001</bdi>
+          {t("rd.receipt.previewInvoiceNo", { number: `${prefix}-0001` })}
         </p>
         <div className="my-2 border-t border-dashed border-neutral-300" />
         <table className="w-full">
           <tbody>
             {EXAMPLE_LINES.map((l) => (
-              <tr key={l.name}>
-                <td>{l.name}</td>
+              <tr key={l.nameKey}>
+                <td>{t(l.nameKey)}</td>
                 <td className="whitespace-nowrap text-left tabular-nums">
-                  <bdi>{formatReceiptMoney(l.price, currency)}</bdi>
+                  <bdi>{formatReceiptMoney(l.price, currency, lang)}</bdi>
                 </td>
               </tr>
             ))}
@@ -153,43 +156,44 @@ function ReceiptPreview({ values, currency, shopName }) {
         <table className="w-full">
           <tbody>
             <tr className="text-[14.5px] font-bold">
-              <td>الإجمالي</td>
+              <td>{t("rd.receipt.previewTotal")}</td>
               <td className="whitespace-nowrap text-left tabular-nums">
-                <bdi>{formatReceiptMoney(tax.total, currency)}</bdi>
+                <bdi>{formatReceiptMoney(tax.total, currency, lang)}</bdi>
               </td>
             </tr>
             {showTax ? (
               <tr className="text-[12px] text-neutral-600">
                 <td colSpan={2}>
                   {rate === 0
-                    ? "غير شامل ضريبة (غير مسجل ضريبياً)"
+                    ? t("rd.receipt.previewNoTax")
                     : inclusive
-                      ? `شامل ضريبة ${formatPercent(rate)}: ${formatReceiptMoney(tax.tax, currency)}`
-                      : `ضريبة ${formatPercent(rate)}: ${formatReceiptMoney(tax.tax, currency)}`}
+                      ? t("rd.receipt.previewTaxInclusive", { rate: formatPercent(rate), amount: formatReceiptMoney(tax.tax, currency, lang) })
+                      : t("rd.receipt.previewTax", { rate: formatPercent(rate), amount: formatReceiptMoney(tax.tax, currency, lang) })}
                 </td>
               </tr>
             ) : null}
             <tr className="text-[12px] text-neutral-600">
               <td colSpan={2}>
                 {values["pos.take_payments"] === false
-                  ? "البيع بيتسجّل من غير تحصيل عند الكاشير"
-                  : `الدفع: ${methodLabels}`}
+                  ? t("rd.receipt.previewRecordOnly")
+                   : t("rd.receipt.previewPayment", { methods: methodLabels })}
               </td>
             </tr>
             {Array.isArray(values["pos.reference_required_methods"]) &&
             values["pos.reference_required_methods"].length ? (
               <tr className="text-[12px] text-neutral-600">
                 <td colSpan={2}>
-                  {values["pos.reference_required_methods"]
-                    .map((m) => PAYMENT_METHODS.find((p) => p.value === m)?.label || m)
-                    .join(" / ")}{" "}
-                  — الكاشير هيطلب رقم مرجعي
+                  {t("rd.receipt.previewReference", {
+                    methods: values["pos.reference_required_methods"]
+                      .map((m) => { const p = PAYMENT_METHODS.find((x) => x.value === m); return p ? t(p.labelKey, p.label) : m; })
+                      .join(" / "),
+                  })}
                 </td>
               </tr>
             ) : null}
             {values["pos.allow_sale_on_account"] ? (
               <tr className="text-[12px] text-neutral-600">
-                <td colSpan={2}>متاح البيع بالآجل على حساب العميل</td>
+                <td colSpan={2}>{t("rd.receipt.previewOnAccount")}</td>
               </tr>
             ) : null}
           </tbody>
@@ -198,11 +202,11 @@ function ReceiptPreview({ values, currency, shopName }) {
         {footer ? <p className="text-center text-[12px] text-neutral-600">{footer}</p> : null}
       </div>
       <p className="mt-2 text-center text-[12px] text-muted-foreground">
-        ورق {PAPER_LABEL[paper]} · {copies === 2 ? "هتتطبع نسختين" : "نسخة واحدة"}
+        {t("rd.receipt.previewPaper", { paper: PAPER_LABEL_KEY[paper] ? t(PAPER_LABEL_KEY[paper]) : "A4", copies: copies === 2 ? t("rd.receipt.previewTwoCopies") : t("rd.receipt.previewOneCopy") })}
       </p>
       {values["print.show_logo"] ? (
         <p className="mt-1 text-center text-[12px] text-muted-foreground">
-          الشعار مش هيظهر في الفاتورة لحد ما رفع الشعار يبقى متاح — المعاينة مش بترسم شعار وهمي.
+          {t("rd.receipt.previewLogoNote")}
         </p>
       ) : null}
     </div>
@@ -210,6 +214,7 @@ function ReceiptPreview({ values, currency, shopName }) {
 }
 
 export function ReceiptSettings() {
+  const t = useT();
   const s = useBulkSettings(RECEIPT_KEYS, RECEIPT_DEFAULTS);
   const { user } = useOptionalAuth() || {};
   const tenantId = activeTenantId(user);
@@ -235,7 +240,7 @@ export function ReceiptSettings() {
 
   if (s.loading) {
     return (
-      <RedesignPage title="الفاتورة والضريبة" sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وشوف المعاينة — وبعدين احفظ.">
+      <RedesignPage title={t("rd.receipt.title")} sub={t("rd.receipt.desc")}>
         <SettingsContentSkeleton />
       </RedesignPage>
     );
@@ -244,14 +249,14 @@ export function ReceiptSettings() {
   // The shop's name on the receipt: the trade name when set, otherwise the
   // brand name the owner registered with — never «—» while a name exists.
   const shopName =
-    String(s.values["business.trade_name"] || "").trim() || brandNameOf(user) || "اسم المحل";
+    String(s.values["business.trade_name"] || "").trim() || brandNameOf(user) || t("rd.receipt.shopNameFallback");
   // Empty list = unconfigured: the till takes cash (see
   // effectivePaymentMethods), so the toggles start from that reality.
   const methods = effectivePaymentMethods(s.values["pos.payment_methods"]);
   const toggleMethod = (value) => {
     const next = methods.includes(value) ? methods.filter((m) => m !== value) : [...methods, value];
     if (next.length === 0) {
-      setPayNotice("لازم طريقة دفع واحدة على الأقل تبقى شغالة عند الكاشير.");
+      setPayNotice(t("rd.receipt.payMethodRequired"));
       return;
     }
     setPayNotice("");
@@ -279,112 +284,112 @@ export function ReceiptSettings() {
     <div className="v2-page">
     <RedesignPage
       columns={false}
-      title="الفاتورة والضريبة"
-      sub="إيه اللي يظهر في الفاتورة، والضريبة بتتحسب إزاي. جرّب التغيير وشوف المعاينة — وبعدين احفظ."
+      title={t("rd.receipt.title")}
+      sub={t("rd.receipt.desc")}
     >
       <V2Layout sections={[
-        { id: "receipt-content-section", label: "محتوى الفاتورة" },
-        { id: "receipt-tax-section", label: "الضريبة" },
-        { id: "receipt-payments", label: "طرق الدفع" },
+        { id: "receipt-content-section", label: t("rd.receipt.content") },
+        { id: "receipt-tax-section", label: t("rd.receipt.tax") },
+        { id: "receipt-payments", label: t("rd.receipt.payments") },
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
       <div data-testid="receipt-page-grid" className="grid items-start gap-5 pb-24 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="rs-receipt-groups">
-          <DenseGroup title="ماذا يظهر في الفاتورة؟" desc="البيانات والنصوص اللي بتطبع على الفاتورة." id="receipt-content-section">
+          <DenseGroup title={t("rd.receipt.contentTitle")} desc={t("rd.receipt.contentDesc")} id="receipt-content-section">
             <DrillRow
-              label="اسم المحل في الفاتورة"
-              helper="بيتعدّل من صفحة المحل."
+              label={t("rd.receipt.shopNameLabel")}
+              helper={t("rd.receipt.editOnShopPage")}
               value={shopName}
               to="/settings/shop"
             />
             <DrillRow
-              label="رقم التليفون في الفاتورة"
-              helper="بيتعدّل من صفحة المحل."
-              value={s.values["business.phone"] || "لسه ما اتكتبش"}
+              label={t("rd.receipt.phoneLabel")}
+              helper={t("rd.receipt.editOnShopPage")}
+              value={s.values["business.phone"] || t("rd.receipt.notWrittenYet")}
               to="/settings/shop"
             />
             <RowText
-              label="سطر أعلى الفاتورة"
+              label={t("rd.receipt.headerLabel")}
               controlId="receipt-header"
               value={s.values["print.header_text"]}
               onChange={(v) => s.setValue("print.header_text", v)}
             />
             <RowText
-              label="رسالة أسفل الفاتورة"
+              label={t("rd.receipt.footerLabel")}
               controlId="receipt-footer"
               value={s.values["print.footer_text"]}
               onChange={(v) => s.setValue("print.footer_text", v)}
             />
             <RowToggle
-              label="إظهار الشعار في الفاتورة"
-              helper="رفع الشعار لسه مش متاح — أول ما يبقى متاح هيظهر في المعاينة وفي الفاتورة."
+              label={t("rd.receipt.showLogo")}
+              helper={t("rd.receipt.showLogoHint")}
               controlId="receipt-logo"
               checked={Boolean(s.values["print.show_logo"])}
               onChange={(v) => s.setValue("print.show_logo", v)}
             />
             <RowToggle
-              label="طباعة نسختين من كل فاتورة"
-              helper="نسخة للعميل ونسخة للمحل."
+              label={t("rd.receipt.twoCopies")}
+              helper={t("rd.receipt.twoCopiesHint")}
               controlId="receipt-copies"
               checked={twoCopies}
               onChange={(v) => s.setValue("print.copies", v ? 2 : 1)}
             />
             <RowText
-              label="بادئة رقم الفاتورة"
+              label={t("rd.receipt.prefixLabel")}
               controlId="receipt-prefix"
               dir="ltr"
               value={s.values["print.invoice_prefix"]}
               onChange={(v) => s.setValue("print.invoice_prefix", v)}
             />
             <RowSelect
-              label="عرض الورق"
+              label={t("rd.receipt.paperLabel")}
               controlId="receipt-paper"
               value={s.values["print.paper_width"]}
               onChange={(v) => s.setValue("print.paper_width", v)}
               options={[
-                { value: "58mm", label: "58 مم" },
-                { value: "80mm", label: "80 مم" },
+                { value: "58mm", label: t("rd.receipt.paper58") },
+                { value: "80mm", label: t("rd.receipt.paper80") },
                 { value: "a4", label: "A4" },
               ]}
             />
           </DenseGroup>
 
-          <DenseGroup title="الضريبة في الفاتورة" desc="إظهار الضريبة ونسبتها في الفاتورة." id="receipt-tax-section">
+          <DenseGroup title={t("rd.receipt.taxTitle")} desc={t("rd.receipt.taxDesc")} id="receipt-tax-section">
             <RowToggle
-              label="السعر المعروض شامل الضريبة؟"
-              helper="الأفضل «نعم» — السعر اللي العميل شايفه هو اللي هيدفعه، وهنظهر مبلغ الضريبة في الفاتورة تلقائياً."
+              label={t("rd.receipt.inclusiveLabel")}
+              helper={t("rd.receipt.inclusiveHint")}
               controlId="receipt-tax-inclusive"
               checked={Boolean(s.values["einvoice.prices_include_vat"])}
               onChange={(v) => s.setValue("einvoice.prices_include_vat", v)}
             />
             <RowSelect
-              label="نسبة الضريبة"
-              helper={`مصر ${formatPercent(14)} والسعودية ${formatPercent(15)} (حتى أكتوبر 2026). تأكد من النسبة مع محاسبك — دي مش استشارة ضريبية.`}
+              label={t("rd.receipt.rateLabel")}
+              helper={t("rd.receipt.rateHint", { eg: formatPercent(14), sa: formatPercent(15) })}
               controlId="receipt-tax-rate"
               value={String(Number(s.values["catalog.default_tax_rate"]) || 0)}
               onChange={(v) => s.setValue("catalog.default_tax_rate", Number(v))}
               options={[
-                { value: "14", label: "14% — مصر" },
-                { value: "15", label: "15% — السعودية" },
-                { value: "0", label: "0% — غير مسجل ضريبياً" },
+                { value: "14", label: t("rd.receipt.rateEgypt") },
+                { value: "15", label: t("rd.receipt.rateSaudi") },
+                { value: "0", label: t("rd.receipt.rateNone") },
               ]}
             />
             <RowToggle
-              label="إظهار مبلغ الضريبة في الفاتورة"
+              label={t("rd.receipt.showTaxLabel")}
               controlId="receipt-show-tax"
               checked={Boolean(s.values["print.show_tax_detail"])}
               onChange={(v) => s.setValue("print.show_tax_detail", v)}
             />
           </DenseGroup>
 
-          <DenseGroup title="طرق الدفع اللي بتقبلها" desc="وسائل الدفع المتاحة عند الكاشير." id="receipt-payments">
+          <DenseGroup title={t("rd.receipt.paymentsTitle")} desc={t("rd.receipt.paymentsDesc")} id="receipt-payments">
             {PAYMENT_METHODS.map((m) => (
               <RowToggle
                 key={m.value}
-                label={m.label}
+                label={t(m.labelKey, m.label)}
                 helper={
-                  m.value === "wallet" ? "فودافون كاش / أورانج كاش / إنستاباي." : undefined
+                  m.value === "wallet" ? t("rd.receipt.walletHint") : undefined
                 }
                 controlId={`receipt-pay-${m.value}`}
                 checked={methods.includes(m.value)}
@@ -392,7 +397,7 @@ export function ReceiptSettings() {
               />
             ))}
             <p className="px-4 py-2 text-[12.5px] text-muted-foreground">
-              الكاش شغال افتراضياً. القائمة اللي تعلّم عليها هنا هي اللي الكاشير هيمشي عليها.
+              {t("rd.receipt.paymentsNote")}
             </p>
             {payNotice ? (
               <p role="alert" className="px-4 pb-2 text-[12.5px] font-semibold text-destructive">
@@ -400,8 +405,8 @@ export function ReceiptSettings() {
               </p>
             ) : null}
             <RowToggle
-              label="تسجيل وسائل الدفع عند البيع"
-              helper="لو مقفولة، البيع بيتسجّل من غير ما الكاشير يسأل العميل دفع إزاي."
+              label={t("rd.receipt.takePayments")}
+              helper={t("rd.receipt.takePaymentsHint")}
               controlId="receipt-take-payments"
               checked={s.values["pos.take_payments"] !== false}
               onChange={(v) => s.setValue("pos.take_payments", v)}
@@ -413,8 +418,8 @@ export function ReceiptSettings() {
               return (
                 <RowToggle
                   key={`ref-${m.value}`}
-                  label={`${m.value === "card" ? "الكارت" : "المحفظة"} يحتاج رقماً مرجعياً`}
-                  helper="الكاشير بيكتب رقم العملية قبل ما يقفل الفاتورة."
+                  label={t(m.value === "card" ? "rd.receipt.referenceCard" : "rd.receipt.referenceWallet")}
+                  helper={t("rd.receipt.referenceHint")}
                   controlId={`receipt-ref-${m.value}`}
                   checked={required.includes(m.value)}
                   onChange={(v) =>
@@ -427,8 +432,8 @@ export function ReceiptSettings() {
               );
             })}
             <RowToggle
-              label="البيع بالآجل على حساب العميل"
-              helper="يحتاج تحديد العميل صراحةً."
+              label={t("rd.receipt.saleOnAccount")}
+              helper={t("rd.receipt.saleOnAccountHint")}
               controlId="receipt-sale-on-account"
               checked={Boolean(s.values["pos.allow_sale_on_account"])}
               onChange={(v) => s.setValue("pos.allow_sale_on_account", v)}
@@ -437,14 +442,14 @@ export function ReceiptSettings() {
 
           {dirtyCount > 0 ? (
             <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-white shadow-lg">
-              <span className="text-[13.5px] font-semibold">عندك تغييرات في الفاتورة والضريبة لم تُحفظ.</span>
+              <span className="text-[13.5px] font-semibold">{t("rd.receipt.unsaved")}</span>
               <span className="flex-1" />
               <button
                 type="button"
                 onClick={() => s.reset()}
                 className="h-9 shrink-0 whitespace-nowrap rounded-lg border border-white/40 px-3 text-[13px] font-semibold"
               >
-                تجاهل
+                {t("rd.receipt.discard")}
               </button>
               <button
                 type="button"
@@ -452,14 +457,14 @@ export function ReceiptSettings() {
                 disabled={saving}
                 className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-[13px] font-semibold text-white disabled:opacity-40"
               >
-                حفظ التغييرات
+                {t("rd.receipt.saveChanges")}
               </button>
             </div>
           ) : null}
         </div>
 
         <div className="min-w-0 xl:sticky xl:top-6">
-          <p className="mb-2 text-[13px] font-semibold text-muted-foreground">معاينة حية — الفاتورة هتتطبع كده</p>
+          <p className="mb-2 text-[13px] font-semibold text-muted-foreground">{t("rd.receipt.previewTitle")}</p>
           <ReceiptPreview values={s.values} currency={currency} shopName={shopName} />
         </div>
       </div>

@@ -32,15 +32,39 @@ export function SectionRail({ title, desc, id, children, bare = false, className
   );
 }
 
-export function FoldedSection({ title, desc, id, defaultOpen = false, children, bare = false, testId }) {
+export function FoldedSection({ title, desc, id, defaultOpen = false, children, bare = false, testId, keepMounted = false }) {
   const t = useOptionalT();
   const [open, setOpen] = React.useState(defaultOpen);
+  const ref = React.useRef(null);
+  // Search landing: a queued highlight targeting this section (or, when
+  // keepMounted, a control inside it) opens the fold before the
+  // highlight scrolls — a search result must never land on a closed
+  // fold. Same contract as the V2Sections fold.
+  React.useEffect(() => {
+    try {
+      const queued = window.sessionStorage?.getItem("fihrist:settings-search-highlight");
+      if (
+        queued &&
+        (queued === id ||
+          queued === testId ||
+          ref.current?.querySelector(`[id="${CSS.escape(queued)}"], [data-testid="${CSS.escape(queued)}"]`))
+      ) {
+        setOpen(true);
+      }
+    } catch {
+      /* storage unavailable — manual open still works */
+    }
+  }, [id, testId]);
   // Round 3 (Luna live review): ONE card, title ONCE, chevron + hint
   // adjacent to the title. The rail+closed-row form duplicated the title
   // (rail head + card row), stranded the hint at the far edge and left the
   // middle empty — folded sections read as broken rectangles.
+  // keepMounted: children stay mounted (hidden while folded) for panels
+  // whose controls must exist for search landing and that fetch nothing
+  // on mount (the manual-connect form); the default stays lazy so a
+  // folded creation panel never fetches.
   return (
-    <section id={id} data-testid={testId} data-open={open} className="rs-folded-section scroll-mt-24">
+    <section id={id} ref={ref} data-testid={testId} data-open={open} className="rs-folded-section scroll-mt-24">
       <div className="rs-section-card">
         <button
           type="button"
@@ -56,12 +80,10 @@ export function FoldedSection({ title, desc, id, defaultOpen = false, children, 
           {!open ? <span className="rs-fold-closed-hint">{t("settings.folded.hint", "مطوي — اضغط للإظهار")}</span> : null}
           {desc ? <span className="rs-fold-desc">{desc}</span> : null}
         </button>
-        {open ? (
-          bare ? (
-            <div className="min-w-0">{children}</div>
-          ) : (
-            <div className="rs-card-inner">{children}</div>
-          )
+        {open || keepMounted ? (
+          <div hidden={!open} className={bare ? "min-w-0" : "rs-card-inner"}>
+            {children}
+          </div>
         ) : null}
       </div>
     </section>

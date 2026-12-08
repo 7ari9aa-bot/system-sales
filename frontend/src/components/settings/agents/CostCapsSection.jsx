@@ -20,7 +20,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { TriangleAlert } from "lucide-react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import AgentSection, { Field, Segmented, ToggleRow } from "./AgentSection";
 
@@ -39,6 +39,26 @@ export function formatAgentCost(value) {
   if (!Number.isFinite(n) || n === 0) return "0";
   if (Math.abs(n) < 0.01) return "<0.01";
   return n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Percent for display, locale-formatted (Intl) with Latin digits to
+ *  match the rest of the settings numbers. Interpolating "{n}%" into an
+ *  Arabic sentence rendered "%0" — the weak % sign reorders in RTL. */
+export function formatCostPercent(ratio, lang) {
+  const locale = lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
+  return new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 }).format(
+    (Number(ratio) || 0) / 100,
+  );
+}
+
+/** A money amount as one bidi-isolated LTR unit: "$<0.01" inside Arabic
+ *  text otherwise renders garbled ("0.01>$"). */
+function Money({ value, className }) {
+  return (
+    <span dir="ltr" className={className}>
+      ${formatAgentCost(value)}
+    </span>
+  );
 }
 
 const DEFAULT_COST_NAMES = {
@@ -61,6 +81,7 @@ export async function loadModelGating(apiFn = api) {
 
 export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = null, initialModels = null, initialForbidden = false }) {
   const t = useT();
+  const { lang } = useI18n();
   const [policy, setPolicy] = React.useState(initialPolicy);
   const [models, setModels] = React.useState(initialModels);
   const [loadError, setLoadError] = React.useState("");
@@ -201,11 +222,13 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
           {/* Spend meter: this month against the cap, in one line. */}
           <div>
             <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
-              <span className="font-medium">
-                ${formatAgentCost(policy.month_spend)} <span className="text-muted-foreground">/ ${formatAgentCost(policy.hard_cap)}</span>
+              <span dir="ltr" className="font-medium">
+                ${formatAgentCost(policy.month_spend)}{" "}
+                <span className="text-muted-foreground">/ ${formatAgentCost(policy.hard_cap)}</span>
               </span>
               <span className="text-[12px] text-muted-foreground">
-                {t("agentSettings.costs.thisMonth")} · {Math.round(ratio)}%
+                {t("agentSettings.costs.thisMonth")} ·{" "}
+                <span dir="ltr">{formatCostPercent(ratio, lang)}</span>
                 {policy.cap_source === "default" ? ` · ${t("agentSettings.costs.defaultCap")}` : ""}
               </span>
             </div>
@@ -216,7 +239,9 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
               />
             </div>
             <p className="mt-1.5 text-[12px] text-muted-foreground">
-              {t("agentSettings.costs.todaySpend").replace("{amount}", formatAgentCost(policy.day_spend))}
+              {t("agentSettings.costs.todaySpend").split("{amount}")[0]}
+              <Money value={policy.day_spend} />
+              {t("agentSettings.costs.todaySpend").split("{amount}")[1] || ""}
               {" · "}
               <Link to="/settings/usage" className="font-medium text-primary hover:underline">
                 {t("agentSettings.costs.usageDetails")}
@@ -291,7 +316,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
                 {policy.agents.map((row) => (
                   <li key={row.agent_id ?? "platform"} className="flex items-baseline justify-between gap-3 px-3 py-2 text-[13px]">
                     <span>{row.agent_id === null ? t("agentSettings.costs.platform") : (DEFAULT_COST_NAMES[row.name] ? t(DEFAULT_COST_NAMES[row.name]) : row.name)}</span>
-                    <span className="font-medium">${formatAgentCost(row.cost)}</span>
+                    <Money value={row.cost} className="font-medium" />
                   </li>
                 ))}
               </ul>

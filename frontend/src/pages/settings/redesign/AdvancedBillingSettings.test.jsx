@@ -55,7 +55,7 @@ beforeEach(() => {
 const render = () =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <I18nProvider>
+      <I18nProvider forceLang="ar">
         <AdvancedBillingSettings />
       </I18nProvider>
     </MemoryRouter>

@@ -155,11 +155,29 @@ function asyncEntryCss() {
     transformIndexHtml: {
       order: 'post',
       handler(html) {
-        return html.replace(
+        const demoted = html.replace(
           /<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/g,
           '<link rel="stylesheet" crossorigin href="$1" media="print" data-async-css>' +
             '<noscript><link rel="stylesheet" crossorigin href="$1"></noscript>',
         );
+        // Live-review round 2: Vite injects the entry script, ~21
+        // modulepreloads and the entry CSS into <head>, ahead of the
+        // boot shell — and a browser paints nothing from a head-only
+        // document, so every byte before <body> is white-screen time on
+        // a hard refresh. Relocate the injected tags to just after the
+        // shell markup (before #root): the shell paints first, preload
+        // discovery follows a few hundred bytes later, and the module
+        // script is deferred by spec either way.
+        const injected = [];
+        const stripped = demoted.replace(
+          /<script type="module" crossorigin src="\/assets\/[^"]+"><\/script>|<link rel="modulepreload" crossorigin href="\/assets\/[^"]+">|<link rel="stylesheet" crossorigin href="\/assets\/[^"]+" media="print" data-async-css><noscript><link rel="stylesheet" crossorigin href="\/assets\/[^"]+"><\/noscript>/g,
+          (tag) => {
+            injected.push(tag);
+            return '';
+          },
+        );
+        if (!injected.length || !stripped.includes('<div id="root">')) return demoted;
+        return stripped.replace('<div id="root">', `${injected.join('\n    ')}\n    <div id="root">`);
       },
     },
   };

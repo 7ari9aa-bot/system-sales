@@ -5,8 +5,11 @@
  */
 import React from "react";
 import { WEEK_DAYS } from "./workingHours";
+import { useOptionalT } from "@/lib/i18n";
 
 export function WeekHoursEditor({ week, onChange, idPrefix }) {
+  const t = useOptionalT();
+  const dayName = (d) => t(`rd.day.${d.key}`, d.ar);
   const setDay = (key, change) =>
     onChange({ ...week, [key]: { ...week[key], ...change } });
 
@@ -26,7 +29,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
           key={d.key}
           className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5 text-[13px] last:border-b-0"
         >
-          <span className="w-16 shrink-0 font-medium">{d.ar}</span>
+          <span className="w-[5.75rem] shrink-0 font-medium">{dayName(d)}</span>
           <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
             <span className="rs-switch">
               <input
@@ -37,23 +40,23 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 onChange={(e) => setDay(d.key, { closed: e.target.checked })}
               />
             </span>
-            مغلق
+            {t("rd.common.closed", "مغلق")}
           </label>
           {!week[d.key].closed && (
             <>
               <input
                 type="time"
                 dir="ltr"
-                aria-label={`${d.ar} — وقت الفتح`}
+                aria-label={t("rd.common.dayOpen", { _fallback: "{day} — وقت الفتح", day: dayName(d) })}
                 value={week[d.key].open}
                 onChange={(e) => setDay(d.key, { open: e.target.value })}
                 className="h-[34px] rounded-md border border-border bg-background px-1.5 text-[12.5px]"
               />
-              <span className="text-muted-foreground">إلى</span>
+              <span className="text-muted-foreground">{t("rd.common.to", "إلى")}</span>
               <input
                 type="time"
                 dir="ltr"
-                aria-label={`${d.ar} — وقت الإغلاق`}
+                aria-label={t("rd.common.dayClose", { _fallback: "{day} — وقت الإغلاق", day: dayName(d) })}
                 value={week[d.key].close}
                 onChange={(e) => setDay(d.key, { close: e.target.value })}
                 className="h-[34px] rounded-md border border-border bg-background px-1.5 text-[12.5px]"
@@ -69,7 +72,7 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
             onClick={copyToAll}
             className="text-[12.5px] font-semibold text-primary underline"
           >
-            انسخ مواعيد {firstOpen.ar} لكل الأيام المفتوحة
+            {t("rd.common.copyHours", { _fallback: "انسخ مواعيد {day} لكل الأيام المفتوحة", day: dayName(firstOpen) })}
           </button>
         </div>
       ) : null}

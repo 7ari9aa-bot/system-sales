@@ -473,7 +473,7 @@ export default function VisualDecks({
     <div
       data-testid={testid}
       role="status"
-      className={`voice-card-in mx-auto flex w-[min(280px,72vw)] flex-col items-center gap-1.5 rounded-3xl px-5 py-6 text-center ${GLASS}`}
+      className={`voice-card-in mx-auto flex w-[min(280px,72vw)] flex-col items-center gap-1.5 rounded-3xl px-5 py-4 text-center ${GLASS}`}
     >
       <span
         aria-hidden
@@ -592,7 +592,10 @@ export default function VisualDecks({
         <div
           data-testid="voice-visual-deck"
           data-deck={openDeck}
-          className="absolute inset-x-0 top-[41%] z-10 pl-[64px] pr-2 sm:px-24"
+          // 36%, not 41%: search pill + card (~256px) must clear the
+          // status/timer/controls stack anchored to the bottom, even on
+          // short viewports — at 41% the loading card overlapped it.
+          className="absolute inset-x-0 top-[36%] z-10 pl-[64px] pr-2 sm:px-24"
         >
           <div className="mx-auto w-full max-w-3xl">
             {/* One small transparent search pill above the cards. */}

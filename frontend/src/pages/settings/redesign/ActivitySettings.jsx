@@ -11,7 +11,7 @@
  * back to the key itself rather than rendering blank.
  */
 import React from "react";
-import { useT } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
@@ -26,52 +26,59 @@ export async function loadActivity(apiFn) {
 /** A stored value in plain Arabic words — never raw JSON (HAMED live
  * verdict: activity showed raw JSON). Objects read as «المفتاح: القيمة»
  * pairs, lists join with «،», booleans as on/off, null as "—". */
-export function humanizeHistoryValue(value) {
+export function humanizeHistoryValue(value, lang = "ar") {
   if (value === null || value === undefined || value === "") return "—";
-  if (value === true) return "مفعّل";
-  if (value === false) return "متوقف";
+  if (value === true) return lang === "en" ? "On" : "مفعّل";
+  if (value === false) return lang === "en" ? "Off" : "متوقف";
   if (Array.isArray(value)) {
-    return value.length ? value.map((v) => humanizeHistoryValue(v)).join("، ") : "فاضية";
+    return value.length
+      ? value.map((v) => humanizeHistoryValue(v, lang)).join(lang === "en" ? ", " : "، ")
+      : lang === "en" ? "Empty" : "فاضية";
   }
   if (typeof value === "object") {
     const parts = Object.entries(value)
       .filter(([, v]) => v !== null && v !== undefined && v !== "")
-      .map(([k, v]) => `${activityKeyLabel(k)}: ${humanizeHistoryValue(v)}`);
-    return parts.length ? parts.join("، ") : "—";
+      .map(([k, v]) => `${activityKeyLabel(k, lang)}: ${humanizeHistoryValue(v, lang)}`);
+    return parts.length ? parts.join(lang === "en" ? ", " : "، ") : "—";
   }
   if (typeof value === "number") return String(Number(value.toFixed(4)));
   return String(value);
 }
 
-const KEY_PREFIX_LABELS_AR = [
-  ["settings.agents", "إعدادات الوكيل"],
-  ["settings.analytics", "إعدادات وكيل التحليلات"],
-  ["customer_agent", "وكيل العملاء"],
-  ["analytics_agent", "وكيل التحليلات"],
-  ["agent", "الوكيل"],
-  ["voice", "الصوت"],
-  ["notifications", "التنبيهات"],
+const KEY_PREFIX_LABELS = [
+  ["settings.agents", "إعدادات الوكيل", "Agent settings"],
+  ["settings.analytics", "إعدادات وكيل التحليلات", "Analytics agent settings"],
+  ["customer_agent", "وكيل العملاء", "Customer agent"],
+  ["analytics_agent", "وكيل التحليلات", "Analytics agent"],
+  ["agent", "الوكيل", "Agent"],
+  ["voice", "الصوت", "Voice"],
+  ["notifications", "التنبيهات", "Notifications"],
 ];
 
 /** Arabic name for a history key with no registry definition — never a
  * raw English code in the owner's log (Luna live review). */
-export function activityKeyLabel(key) {
+export function activityKeyLabel(key, lang = "ar") {
   if (!key) return "—";
-  const hit = KEY_PREFIX_LABELS_AR.find(([prefix]) => key === prefix || key.startsWith(`${prefix}.`));
-  return hit ? hit[1] : "إعداد في النظام";
+  const hit = KEY_PREFIX_LABELS.find(([prefix]) => key === prefix || key.startsWith(`${prefix}.`));
+  if (hit) return lang === "en" ? hit[2] : hit[1];
+  return lang === "en" ? "A system setting" : "إعداد في النظام";
 }
 
 /** One history row as a plain sentence. `labelAr` is the registry's Arabic
  * label for the key (null when the key has no definition). */
-export function activitySentence(entry, labelAr) {
-  const label = labelAr || activityKeyLabel(entry?.key);
-  const oldValue = humanizeHistoryValue(entry?.old_value);
-  const newValue = humanizeHistoryValue(entry?.new_value);
+export function activitySentence(entry, labelAr, lang = "ar") {
+  const label = labelAr || activityKeyLabel(entry?.key, lang);
+  const oldValue = humanizeHistoryValue(entry?.old_value, lang);
+  const newValue = humanizeHistoryValue(entry?.new_value, lang);
   const actor = entry?.changed_by_name ? `${entry.changed_by_name}: ` : "";
   if (entry?.action === "reset") {
-    return `${actor}رجّع «${label}» للقيمة الافتراضية (كانت ${oldValue})`;
+    return lang === "en"
+      ? `${actor}Reset “${label}” to the default (was ${oldValue})`
+      : `${actor}رجّع «${label}» للقيمة الافتراضية (كانت ${oldValue})`;
   }
-  return `${actor}غيّر «${label}» من ${oldValue} إلى ${newValue}`;
+  return lang === "en"
+    ? `${actor}Changed “${label}” from ${oldValue} to ${newValue}`
+    : `${actor}غيّر «${label}» من ${oldValue} إلى ${newValue}`;
 }
 
 function dayName(iso, lang) {
@@ -91,6 +98,7 @@ function dayName(iso, lang) {
 
 export function ActivitySettings() {
   const t = useT();
+  const { lang } = useI18n();
   const { access } = useSettingsAccess();
   const [rows, setRows] = React.useState(null);
   const [labels, setLabels] = React.useState({});
@@ -109,7 +117,7 @@ export function ActivitySettings() {
         setRows(Array.isArray(history) ? history : []);
         const map = {};
         for (const def of Array.isArray(defs) ? defs : []) {
-          map[def.key] = def.label_ar || def.label_en || def.key;
+          map[def.key] = lang === "en" ? def.label_en || def.label_ar || def.key : def.label_ar || def.label_en || def.key;
         }
         setLabels(map);
       })
@@ -122,31 +130,31 @@ export function ActivitySettings() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [lang]);
 
   return (
     <SettingsShell title={t("rd.activity.title")} subtitle={t("rd.activity.desc")}>
       {!isOwner ? (
-        <SectionRail title="سجل النشاط" desc="تغييرات الإعدادات الأخيرة.">
+        <SectionRail title={t("rd.activity.title")} desc={t("rd.adv.activityRecentDesc")}>
           <SettingsEmptyState title={t("rd.activity.ownerOnly")} />
         </SectionRail>
       ) : (
-        <SectionRail title="آخر التغييرات" desc="مين غيّر إيه في الإعدادات، من الأحدث للأقدم.">
+        <SectionRail title={t("rd.adv.activityLatest")} desc={t("rd.adv.activityLatestDesc")}>
         <div data-testid="rd-activity-list">
           {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
           {rows === null ? (
             <p role="status" className="break-words px-4 py-3 text-[13px] leading-6 text-muted-foreground">{t("settings.data.loading")}</p>
           ) : rows.length === 0 ? (
-            <SettingsEmptyState title={t("rd.activity.empty")} desc="أي تغيير في الإعدادات هيظهر هنا." />
+            <SettingsEmptyState title={t("rd.activity.empty")} desc={t("rd.adv.activityEmptyDesc")} />
           ) : (
             <ul className="divide-y divide-border">
               {rows.map((row) => (
                 <li key={row.id || `${row.key}-${row.created_at}`} className="grid items-baseline gap-x-6 gap-y-0.5 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(0,1fr)_auto] sm:justify-start">
                   <p className="text-[13.5px] leading-6">
-                    {activitySentence(row, labels[row.key])}
+                    {activitySentence(row, labels[row.key], lang)}
                   </p>
                   <p className="shrink-0 text-[12px] text-muted-foreground">
-                    {dayName(row.created_at, "ar")}
+                    {dayName(row.created_at, lang)}
                   </p>
                 </li>
               ))}

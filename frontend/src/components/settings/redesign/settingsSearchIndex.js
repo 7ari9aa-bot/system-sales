@@ -31,6 +31,7 @@ import { channelsSearchEntries } from "@/pages/settings/redesign/searchEntries.c
 
 export const SETTINGS_SEARCH_SUPPORT = {
   label: "تواصل مع الدعم",
+  labelKey: "rd.search.support",
   href: "mailto:support@fihrist.world",
 };
 
@@ -198,7 +199,7 @@ function withFragmentBreadcrumb(entry) {
   return { ...entry, breadcrumb: FRAGMENT_BREADCRUMBS[entry.route] || "الإعدادات" };
 }
 
-export const settingsSearchEntries = [
+const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "shop",
     label: "المحل والفروع",
@@ -374,3 +375,41 @@ export const settingsSearchEntries = [
   ...shopStaffSearchEntries.map(withFragmentBreadcrumb),
   ...channelsSearchEntries.map(withFragmentBreadcrumb),
 ];
+
+/**
+ * i18n (live-review round 2): every entry carries dictionary keys for its
+ * displayed label/helper/breadcrumb (rd.search.*); the Arabic text stays as
+ * the fallback and as search fodder, synonyms stay bilingual on purpose
+ * (they are matching terms, never displayed). SettingsSearch resolves the
+ * keys with t() so English mode searches and reads in English.
+ */
+const BREADCRUMB_KEYS = {
+  "الإعدادات / المحل والفروع": "rd.search.crumb.shop",
+  "الإعدادات / المحل والفروع / الفرع": "rd.search.crumb.branch",
+  "الإعدادات / الموظفون والكاشير": "rd.search.crumb.staff",
+  "الإعدادات / الفاتورة والضريبة": "rd.search.crumb.receipt",
+  "الإعدادات / المرتجعات والخصومات": "rd.search.crumb.returns",
+  "الإعدادات / القنوات والرسائل": "rd.search.crumb.channels",
+  "الإعدادات / التنبيهات": "rd.search.crumb.notifications",
+  "الإعدادات / حسابي": "rd.search.crumb.account",
+  "الإعدادات / الخطة والفوترة": "rd.search.crumb.billing",
+  "الإعدادات / إعدادات متقدمة / الفاتورة الإلكترونية": "rd.search.crumb.einvoice",
+  "الإعدادات / إعدادات متقدمة / الباركود والأجهزة": "rd.search.crumb.barcode",
+  "الإعدادات / إعدادات متقدمة / سجل النشاط": "rd.search.crumb.activity",
+  "الإعدادات / الوكيل": "rd.search.crumb.agents",
+  "الإعدادات / الوكيل / اللهجة": "rd.search.crumb.agentDialect",
+  "الإعدادات / الوكيل / التشغيل والموافقات": "rd.search.crumb.agentConsole",
+  "الإعدادات / الوكيل / المعرفة": "rd.search.crumb.agentKnowledge",
+  "المنتجات / إضافة منتج": "rd.search.crumb.sizes",
+  "الإعدادات / إعدادات متقدمة / كل الإعدادات": "rd.search.crumb.all",
+  "الإعدادات / حسابي / سياسات أمان المحل": "rd.search.crumb.securityPolicies",
+  "الإعدادات / الخطة والفوترة / السنة المالية": "rd.search.crumb.fiscalYear",
+  "الإعدادات": "rd.search.crumb.settings"
+};
+
+export const settingsSearchEntries = RAW_SETTINGS_SEARCH_ENTRIES.map((entry) => ({
+  ...entry,
+  labelKey: `rd.search.${entry.id}.label`,
+  helperKey: `rd.search.${entry.id}.helper`,
+  breadcrumbKey: BREADCRUMB_KEYS[entry.breadcrumb],
+}));

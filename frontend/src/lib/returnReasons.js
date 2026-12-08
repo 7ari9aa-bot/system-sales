@@ -15,6 +15,15 @@ export const RETURN_REASON_LABELS = Object.freeze({
   wrong_item: "قطعة خطأ",
 });
 
-export function returnReasonLabel(reason) {
-  return RETURN_REASON_LABELS[reason] ?? reason;
+/** English labels for the built-ins; owner-typed reasons pass through. */
+export const RETURN_REASON_LABELS_EN = Object.freeze({
+  size: "Size",
+  defect: "Item defect",
+  changed_mind: "Customer changed their mind",
+  wrong_item: "Wrong item",
+});
+
+export function returnReasonLabel(reason, lang = "ar") {
+  const labels = lang === "en" ? RETURN_REASON_LABELS_EN : RETURN_REASON_LABELS;
+  return labels[reason] ?? reason;
 }

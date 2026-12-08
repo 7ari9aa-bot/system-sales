@@ -21,6 +21,7 @@ import { SettingsContentSkeleton } from "@/components/settings/redesign/Settings
 import React from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
+import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { loadShopBranches, useBulkSettings } from "./redesignSettings";
@@ -67,6 +68,8 @@ const SHOP_DEFAULTS = {
 const CURRENCY_TIMEZONES = { EGP: "Africa/Cairo", SAR: "Asia/Riyadh" };
 
 export function ShopSettings() {
+  const t = useT();
+  const { lang } = useI18n();
   const { user } = useAuth();
   const tenantId = activeTenantId(user);
   const tenant = activeTenant(user);
@@ -99,7 +102,7 @@ export function ShopSettings() {
     let alive = true;
     loadShopBranches()
       .then((rows) => alive && setBranches(rows))
-      .catch((e) => alive && setBranchesError(e?.message || "تعذّر تحميل الفروع."))
+      .catch((e) => alive && setBranchesError(e?.message || t("rd.shop.branchesLoadError")))
       .finally(() => alive && setBranchesLoading(false));
     return () => {
       alive = false;
@@ -114,7 +117,7 @@ export function ShopSettings() {
         if (!alive) return;
         if (cur?.currency) setCurrency(cur.currency);
       })
-      .catch((e) => alive && setCurrencyError(e?.message || "تعذّر تحميل العملة."));
+      .catch((e) => alive && setCurrencyError(e?.message || t("rd.shop.currencyLoadError")));
     return () => {
       alive = false;
     };
@@ -152,11 +155,11 @@ export function ShopSettings() {
   }, [s.loading, s.values, tenantName]);
 
   const missingProfile = [
-    ["اسم المحل", s.values["business.trade_name"] || tenantName],
-    ["رقم تليفون المحل", s.values["business.phone"]],
-    ["عنوان المحل", s.values["business.address.line1"]],
-    ["المدينة", s.values["business.address.city"]],
-    ["البريد الإلكتروني", s.values["business.email"]],
+    [t("rd.shop.name"), s.values["business.trade_name"] || tenantName],
+    [t("rd.shop.phone"), s.values["business.phone"]],
+    [t("rd.shop.address"), s.values["business.address.line1"]],
+    [t("rd.shop.city"), s.values["business.address.city"]],
+    [t("rd.shop.email"), s.values["business.email"]],
   ].filter(([, v]) => !String(v || "").trim()).map(([label]) => label);
 
   const saveIfChanged = (key) => {
@@ -172,9 +175,9 @@ export function ShopSettings() {
     setTenantNameNotice("");
     try {
       await api(`/tenants/${tenantId}/name`, { method: "PUT", body: { name } });
-      setTenantNameNotice("✓ تم الحفظ — هيظهر الاسم الجديد بعد تحديث الصفحة.");
+      setTenantNameNotice(t("rd.shop.tenantNameSaved"));
     } catch (e) {
-      setTenantNameNotice(e?.message || "تعذّر حفظ اسم النشاط — جرّب تاني.");
+      setTenantNameNotice(e?.message || t("rd.shop.tenantNameSaveError"));
     }
   }
 
@@ -183,8 +186,8 @@ export function ShopSettings() {
     // Changing the currency relabels every price; it does NOT convert
     // amounts (a 500 EGP dress stays "500", now in riyals) and it also
     // moves the shop timezone. That must be said before, not discovered.
-    const name = next === "SAR" ? "ريال سعودي" : "جنيه مصري";
-    if (!window.confirm(`هتغيّر عملة المحل إلى ${name}؟ الأسعار والمبالغ المسجّلة مش هتتحوّل — الرقم نفسه هيتقرأ بالعملة الجديدة، وتوقيت المحل هيتظبط على بلد العملة. اعمل ده بس لو العملة كانت غلط من الأول.`)) return;
+    const name = next === "SAR" ? t("rd.shop.currencySar") : t("rd.shop.currencyEgp");
+    if (!window.confirm(t("rd.shop.currencyConfirm", { name }))) return;
     setCurrencyBusy(true);
     setCurrencyError("");
     setCurrencySaved("");
@@ -195,9 +198,9 @@ export function ShopSettings() {
         body: { timezone: CURRENCY_TIMEZONES[next] || "Africa/Cairo" },
       });
       setCurrency(next);
-      setCurrencySaved("✓ تم الحفظ");
+      setCurrencySaved(t("rd.shop.savedCheck"));
     } catch (e) {
-      setCurrencyError(e?.message || "تعذّر حفظ العملة — جرّب تاني.");
+      setCurrencyError(e?.message || t("rd.shop.currencySaveError"));
     } finally {
       setCurrencyBusy(false);
     }
@@ -217,7 +220,7 @@ export function ShopSettings() {
         const res = await api("/hierarchy/workspaces");
         workspaceId = Array.isArray(res?.items) && res.items[0] ? res.items[0].id : null;
       }
-      if (!workspaceId) throw new Error("لا توجد مساحة عمل لإضافة الفرع إليها.");
+      if (!workspaceId) throw new Error(t("rd.shop.noWorkspaceForBranch"));
       await api(`/hierarchy/workspaces/${workspaceId}/locations`, {
         method: "POST",
         body: { name, code: newBranchCode.trim() || null },
@@ -225,16 +228,16 @@ export function ShopSettings() {
       setNewBranchName("");
       setNewBranchCode("");
       setBranches(await loadShopBranches());
-      setBranchNotice(`اتضاف «${name}» — افتحه من القائمة عشان تظبط ساعات عمله`);
+      setBranchNotice(t("rd.shop.branchAdded", { name }));
     } catch (e) {
-      setBranchesError(e?.message || "تعذّر إضافة الفرع.");
+      setBranchesError(e?.message || t("rd.shop.branchAddError"));
     } finally {
       setAddingBranch(false);
     }
   }
 
   async function saveHours() {
-    const errors = validateWeek(hoursWeek);
+    const errors = validateWeek(hoursWeek, lang);
     if (errors.length) {
       setHoursError(errors.join(" "));
       setHoursSaved("");
@@ -249,9 +252,9 @@ export function ShopSettings() {
         body: { content: formatHoursText(hoursWeek) },
       });
       setLegacyHours("");
-      setHoursSaved("✓ تم الحفظ");
+      setHoursSaved(t("rd.shop.savedCheck"));
     } catch (e) {
-      setHoursError(e?.message || "تعذّر حفظ ساعات العمل.");
+      setHoursError(e?.message || t("rd.shop.hoursSaveError"));
     } finally {
       setHoursSaving(false);
     }
@@ -259,7 +262,7 @@ export function ShopSettings() {
 
   if (s.loading) {
     return (
-      <RedesignPage title="المحل والفروع" sub="بيانات محلك وفروعك. أي تعديل هنا بيتحفظ فوراً وبيظهر في الفواتير والمحادثات.">
+      <RedesignPage title={t("rd.shop.title")} sub={t("rd.shop.desc")}>
         <SettingsContentSkeleton />
       </RedesignPage>
     );
@@ -269,72 +272,72 @@ export function ShopSettings() {
     <div className="v2-page">
     <RedesignPage
       columns={false}
-      title="المحل والفروع"
-      sub="بيانات محلك وفروعك. أي تعديل هنا بيتحفظ فوراً وبيظهر في الفواتير والمحادثات."
+      title={t("rd.shop.title")}
+      sub={t("rd.shop.desc")}
     >
       <V2Layout sections={[
-        { id: "shop-profile", label: "بيانات المحل" },
-        { id: "shop-hours", label: "ساعات العمل" },
-        { id: "shop-branches", label: "الفروع" },
-        { id: "shop-inventory", label: "المخزون والطلبات" },
-        { id: "shop-purchasing", label: "المشتريات" },
-        { id: "shop-catalog", label: "المنتجات" },
-        { id: "shop-policies", label: "سياسات المحل" },
+        { id: "shop-profile", label: t("rd.shop.profile") },
+        { id: "shop-hours", label: t("rd.shop.hours") },
+        { id: "shop-branches", label: t("rd.shop.branches") },
+        { id: "shop-inventory", label: t("rd.shop.inventoryOrders") },
+        { id: "shop-purchasing", label: t("rd.shop.purchasing") },
+        { id: "shop-catalog", label: t("rd.shop.catalog") },
+        { id: "shop-policies", label: t("rd.shop.policies") },
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
       {missingProfile.length ? (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
-          <p className="font-semibold">بيانات محلك لسه ناقصة: {missingProfile.join("، ")}.</p>
-          <p>البيانات دي بتظهر للعملاء في الفاتورة والمحادثات — كمّلها من تحت عشان العميل يعرف يوصلك.</p>
+          <p className="font-semibold">{t("rd.shop.missingProfileTitle", { fields: missingProfile.join(t("rd.common.listSep")) })}</p>
+          <p>{t("rd.shop.missingProfileBody")}</p>
         </div>
       ) : null}
 
-      <DenseGroup title="بيانات المحل" desc="الاسم وبيانات التواصل والعملة ولون العلامة." id="shop-profile">
+      <DenseGroup title={t("rd.shop.profile")} desc={t("rd.shop.profileDesc")} id="shop-profile">
         <PairedFields>
-          <LabeledField label="اسم المحل" htmlFor="shop-name">
+          <LabeledField label={t("rd.shop.name")} htmlFor="shop-name">
             <input id="shop-name" value={s.values["business.trade_name"] ?? ""} placeholder={s.values["business.trade_name"] ? undefined : tenant?.name || undefined} onChange={(e) => s.setValue("business.trade_name", e.target.value)} onBlur={() => saveIfChanged("business.trade_name")} />
           </LabeledField>
-          <LabeledField label="اسم النشاط في النظام" htmlFor="shop-tenant-name" hint="الاسم اللي بيظهر في حسابك ومبدّل المحلات — مختلف عن اسم المحل اللي العميل بيقراه في الفاتورة.">
+          <LabeledField label={t("rd.shop.tenantName")} htmlFor="shop-tenant-name" hint={t("rd.shop.tenantNameHint")}>
             <input id="shop-tenant-name" value={tenantNameDraft ?? tenantName} onChange={(e) => setTenantNameDraft(e.target.value)} onBlur={() => void saveTenantName()} />
           </LabeledField>
           {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{tenantNameNotice}</p> : null}
-          <LabeledField label="رقم تليفون المحل" htmlFor="shop-phone" hint="بيظهر للعملاء في الفاتورة وواتساب.">
+          <LabeledField label={t("rd.shop.phone")} htmlFor="shop-phone" hint={t("rd.shop.phoneHint")}>
             <input id="shop-phone" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onBlur={() => saveIfChanged("business.phone")} />
           </LabeledField>
-          <LabeledField label="البريد الإلكتروني" htmlFor="shop-email">
+          <LabeledField label={t("rd.shop.email")} htmlFor="shop-email">
             <input id="shop-email" inputMode="email" dir="ltr" value={s.values["business.email"] ?? ""} onChange={(e) => s.setValue("business.email", e.target.value)} onBlur={() => saveIfChanged("business.email")} />
           </LabeledField>
-          <LabeledField label="عنوان المحل" htmlFor="shop-address">
+          <LabeledField label={t("rd.shop.address")} htmlFor="shop-address">
             <input id="shop-address" value={s.values["business.address.line1"] ?? ""} onChange={(e) => s.setValue("business.address.line1", e.target.value)} onBlur={() => saveIfChanged("business.address.line1")} />
           </LabeledField>
-          <LabeledField label="المدينة" htmlFor="shop-city">
+          <LabeledField label={t("rd.shop.city")} htmlFor="shop-city">
             <input id="shop-city" value={s.values["business.address.city"] ?? ""} onChange={(e) => s.setValue("business.address.city", e.target.value)} onBlur={() => saveIfChanged("business.address.city")} />
           </LabeledField>
-          <LabeledField label="الرمز البريدي" htmlFor="shop-postal">
+          <LabeledField label={t("rd.shop.postal")} htmlFor="shop-postal">
             <input id="shop-postal" inputMode="numeric" dir="ltr" value={s.values["business.address.postal_code"] ?? ""} onChange={(e) => s.setValue("business.address.postal_code", e.target.value)} onBlur={() => saveIfChanged("business.address.postal_code")} />
           </LabeledField>
-          <LabeledField label="الموقع الإلكتروني" htmlFor="shop-website">
+          <LabeledField label={t("rd.shop.website")} htmlFor="shop-website">
             <input id="shop-website" inputMode="url" dir="ltr" value={s.values["business.website"] ?? ""} onChange={(e) => s.setValue("business.website", e.target.value)} onBlur={() => saveIfChanged("business.website")} />
           </LabeledField>
-          <LabeledField label="العملة: جنيه مصري / ريال سعودي" htmlFor="shop-currency" hint="اتحددت من بلد المحل اللي اخترته في البداية. تغييرها بيغيّر اسم العملة بس، مش بيحوّل الأسعار.">
+          <LabeledField label={t("rd.shop.currency")} htmlFor="shop-currency" hint={t("rd.shop.currencyHint")}>
             <select id="shop-currency" value={currency} onChange={(e) => void saveCurrency(e.target.value)}>
-              <option value="EGP">جنيه مصري (ج.م)</option>
-              <option value="SAR">ريال سعودي (ر.س)</option>
+              <option value="EGP">{t("rd.shop.currencyEgpOption")}</option>
+              <option value="SAR">{t("rd.shop.currencySarOption")}</option>
             </select>
           </LabeledField>
-          <LabeledField label="لون العلامة التجارية" htmlFor="shop-brand-color" hint="لون محلك الأساسي — بيتلوّن بيه حسابك.">
+          <LabeledField label={t("rd.shop.brandColor")} htmlFor="shop-brand-color" hint={t("rd.shop.brandColorHint")}>
             <span className="flex items-center gap-2">
               <input
                 id="shop-brand-color"
                 type="color"
-                aria-label="لون العلامة التجارية"
+                aria-label={t("rd.shop.brandColor")}
                 value={/^#[0-9a-fA-F]{6}$/.test(s.values["organization.brand_color"] || "") ? s.values["organization.brand_color"] : "#0b7a68"}
                 onChange={(e) => s.setValue("organization.brand_color", e.target.value)}
                 onBlur={() => saveIfChanged("organization.brand_color")}
                 className="h-[38px] w-[54px] shrink-0 cursor-pointer rounded-lg border border-border bg-background p-1"
               />
               <input
-                aria-label="لون العلامة التجارية (HEX)"
+                aria-label={t("rd.shop.brandColorHex")}
                 dir="ltr"
                 placeholder="#0b7a68"
                 value={s.values["organization.brand_color"] ?? ""}
@@ -344,22 +347,22 @@ export function ShopSettings() {
               />
             </span>
           </LabeledField>
-          {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">جارٍ حفظ العملة…</p> : null}
+          {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">{t("rd.shop.currencySaving")}</p> : null}
           {currencySaved ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{currencySaved}</p> : null}
           {currencyError ? <p role="alert" className="text-[13px] text-destructive sm:col-span-2">{currencyError}</p> : null}
         </PairedFields>
       </DenseGroup>
 
-      <DenseGroup title="ساعات العمل" desc="مواعيد فتح وقفل المحل كل يوم." id="shop-hours">
+      <DenseGroup title={t("rd.shop.hours")} desc={t("rd.shop.hoursDesc")} id="shop-hours">
         <p className="border-b border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          بتتستخدم في رسالة «خارج أوقات العمل» وملخص نهاية اليوم.
+          {t("rd.shop.hoursUse")}
         </p>
         {legacyHours ? (
           <div className="border-b border-border px-4 py-3 text-[13px] leading-relaxed">
-            <p className="font-semibold">ساعاتك المكتوبة قبل كده:</p>
+            <p className="font-semibold">{t("rd.shop.legacyHoursTitle")}</p>
             <p className="mt-1 whitespace-pre-wrap text-muted-foreground">{legacyHours}</p>
             <p className="mt-1 text-muted-foreground">
-              حدّد المواعيد من تحت واضغط حفظ عشان تتحول لمواعيد منظمة — النص القديم هيفضل شغال لحد ما تحفظ.
+              {t("rd.shop.legacyHoursBody")}
             </p>
           </div>
         ) : null}
@@ -371,7 +374,7 @@ export function ShopSettings() {
             disabled={hoursSaving || !hoursLoaded}
             className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            {hoursSaving ? "جارٍ الحفظ…" : "حفظ ساعات العمل"}
+            {hoursSaving ? t("rd.shop.saving") : t("rd.shop.hoursSave")}
           </button>
           {hoursSaved ? (
             <span role="status" className="text-[13px] font-semibold text-emerald-700">{hoursSaved}</span>
@@ -382,11 +385,11 @@ export function ShopSettings() {
         </div>
       </DenseGroup>
 
-      <DenseGroup title="الفروع" desc="فروع المحل وحالة كل فرع." id="shop-branches">
+      <DenseGroup title={t("rd.shop.branches")} desc={t("rd.shop.branchesDesc")} id="shop-branches">
         {branchesLoading ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">جارٍ تحميل الفروع…</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.shop.branchesLoading")}</p>
         ) : branches.length === 0 ? (
-          <p className="px-4 py-2 text-[13px] text-muted-foreground">لسه مفيش فروع — أضف أول فرع من تحت.</p>
+          <p className="px-4 py-2 text-[13px] text-muted-foreground">{t("rd.shop.branchesEmpty")}</p>
         ) : (
           branches.map((b) => (
             <Link
@@ -398,7 +401,7 @@ export function ShopSettings() {
                 <span className="block text-[14px] font-medium leading-5">{b.name}</span>
                 <span className="mt-0.5 block text-[12.5px] text-muted-foreground">
                   {b.code ? `${b.code} — ` : ""}
-                  {b.is_active ? "شغال وبيبيع دلوقتي" : "متوقف"}
+                  {b.is_active ? t("rd.shop.branchActive") : t("rd.shop.branchInactive")}
                 </span>
               </span>
               <span aria-hidden="true" className="shrink-0 text-[16px] text-muted-foreground">
@@ -411,13 +414,13 @@ export function ShopSettings() {
           <input
             value={newBranchName}
             onChange={(e) => setNewBranchName(e.target.value)}
-            placeholder="اسم الفرع الجديد — مثلاً: فرع المعادي"
+            placeholder={t("rd.shop.newBranchPlaceholder")}
             className="h-[38px] w-[min(320px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
           <input
             value={newBranchCode}
             onChange={(e) => setNewBranchCode(e.target.value.toUpperCase())}
-            placeholder="الكود (اختياري)"
+            placeholder={t("rd.shop.branchCodePlaceholder")}
             dir="ltr"
             className="h-[38px] w-[130px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
@@ -428,11 +431,11 @@ export function ShopSettings() {
             disabled={addingBranch || !newBranchName.trim()}
             className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
-            إضافة فرع
+            {t("rd.shop.branchAdd")}
           </button>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          إضافة فرع = اسم وكود بس. باقي البيانات (الساعات) بتكملها من صفحة الفرع نفسه.
+          {t("rd.shop.branchAddNote")}
         </p>
         {branchNotice ? (
           <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
@@ -446,33 +449,32 @@ export function ShopSettings() {
         ) : null}
       </DenseGroup>
 
-      <DenseGroup title="الفروع المتعددة" desc="تشغيل أكتر من فرع من نفس الحساب.">
+      <DenseGroup title={t("rd.shop.multiBranch")} desc={t("rd.shop.multiBranchDesc")}>
         <RowToggle
-          label="تشغيل الفروع المتعددة"
-          helper="إضافة فرع تفعّلها تلقائياً لو كانت مقفولة."
+          label={t("rd.shop.multiBranchToggle")}
+          helper={t("rd.shop.multiBranchHint")}
           controlId="shop-multi-branch"
           checked={Boolean(s.values["organization.multi_branch"])}
           onChange={(v) => void s.saveKey("organization.multi_branch", v)}
         />
       </DenseGroup>
 
-      <FoldedSection id="shop-inventory" title="المخزون والطلبات" sub="الحجز والراكد ومواعيد الخصم">
+      <FoldedSection id="shop-inventory" title={t("rd.shop.inventoryOrders")} sub={t("rd.shop.inventoryOrdersSub")}>
         <RegistryRows fields={INVENTORY_ORDERS} store={s} />
       </FoldedSection>
-      <FoldedSection id="shop-purchasing" title="المشتريات" sub="الاعتماد والاستلام">
+      <FoldedSection id="shop-purchasing" title={t("rd.shop.purchasing")} sub={t("rd.shop.purchasingSub")}>
         <RegistryRows fields={PURCHASING} store={s} />
       </FoldedSection>
-      <FoldedSection id="shop-catalog" title="المنتجات" sub="الرمز والمقاسات والمتغيرات">
+      <FoldedSection id="shop-catalog" title={t("rd.shop.catalog")} sub={t("rd.shop.catalogSub")}>
         <RegistryRows fields={CATALOG_POLICY} store={s} />
       </FoldedSection>
-      <FoldedSection id="shop-policies" title="سياسات المحل" sub="الضمان والإلغاء والشحن والطلب">
-        <PolicyTextRow policyKey="warranty" label="ماذا نقول عن الضمان؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن الضمان." saveLabel="حفظ سياسة الضمان" />
-        <PolicyTextRow policyKey="cancellation" label="ماذا نقول عن الإلغاء؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن إلغاء طلب." saveLabel="حفظ سياسة الإلغاء" />
-        <PolicyTextRow policyKey="shipping" label="ماذا نقول عن الشحن والتوصيل؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل عن الشحن." saveLabel="حفظ سياسة الشحن" />
-        <PolicyTextRow policyKey="ordering" label="ماذا نقول عن طريقة الطلب؟" helper="النص اللي بيجاوب بيه المساعد لما عميل يسأل إزاي يطلب." saveLabel="حفظ سياسة الطلب" />
+      <FoldedSection id="shop-policies" title={t("rd.shop.policies")} sub={t("rd.shop.policiesSub")}>
+        <PolicyTextRow policyKey="warranty" label={t("rd.shop.policyWarranty")} helper={t("rd.shop.policyWarrantyHint")} saveLabel={t("rd.shop.policyWarrantySave")} />
+        <PolicyTextRow policyKey="cancellation" label={t("rd.shop.policyCancellation")} helper={t("rd.shop.policyCancellationHint")} saveLabel={t("rd.shop.policyCancellationSave")} />
+        <PolicyTextRow policyKey="shipping" label={t("rd.shop.policyShipping")} helper={t("rd.shop.policyShippingHint")} saveLabel={t("rd.shop.policyShippingSave")} />
+        <PolicyTextRow policyKey="ordering" label={t("rd.shop.policyOrdering")} helper={t("rd.shop.policyOrderingHint")} saveLabel={t("rd.shop.policyOrderingSave")} />
         <p className="v2-note">
-          مناطق الشحن وأسعاره لسه مش متاحة كإعدادات — الشحن بيتكتب في كل طلب لوحده دلوقتي،
-          والنص اللي فوق هو اللي العميل بيقراه. ورفع الشعار لسه مش متاح، فمفيش شعار بيظهر في الفاتورة لحد ما يتوفر.
+          {t("rd.shop.shippingLogoNote")}
         </p>
       </FoldedSection>
       </V2Layout>

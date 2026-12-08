@@ -182,12 +182,24 @@ export default function SettingsSearch({
 }) {
   const t = useT();
   const navigate = useNavigate();
+  // Display + matching in the UI language; Arabic synonyms stay in the
+  // entry for matching, the label/helper/breadcrumb resolve via t().
+  const localizedEntries = React.useMemo(
+    () =>
+      entries.map((entry) => ({
+        ...entry,
+        label: entry.labelKey ? t(entry.labelKey, entry.label) : entry.label,
+        helper: entry.helperKey ? t(entry.helperKey, entry.helper) : entry.helper,
+        breadcrumb: entry.breadcrumbKey ? t(entry.breadcrumbKey, entry.breadcrumb) : entry.breadcrumb,
+      })),
+    [entries, t],
+  );
   const { pathname } = useLocation();
   const [query, setQuery] = React.useState(initialQuery);
   const trimmed = query.trim();
-  const results = trimmed ? searchSettingsEntries(entries, trimmed) : [];
+  const results = trimmed ? searchSettingsEntries(localizedEntries, trimmed) : [];
   const showResults = trimmed.length > 0;
-  const closest = showResults && results.length === 0 ? closestSettingsEntries(entries, trimmed, 3) : [];
+  const closest = showResults && results.length === 0 ? closestSettingsEntries(localizedEntries, trimmed, 3) : [];
 
   const handleSelect = (entry) => {
     if (onSelect) {
@@ -252,7 +264,7 @@ export default function SettingsSearch({
                 </button>
               ))}
               <a className="rs-search-support" href={supportLink.href}>
-                {supportLink.label}
+                {supportLink.labelKey ? t(supportLink.labelKey, supportLink.label) : supportLink.label}
               </a>
             </div>
           )}

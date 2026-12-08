@@ -88,7 +88,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
     return (
       <button
         type="button"
-        aria-label={`تشغيل ${toneName(tone)}`}
+        aria-label={t("rd.notif.playTone", { name: toneName(tone) })}
         data-testid={`sound-play-${tone.id}`}
         onClick={(event) => {
           event.preventDefault();

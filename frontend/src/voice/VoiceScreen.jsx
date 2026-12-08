@@ -301,7 +301,7 @@ export default function VoiceScreen({
             data-testid="voice-screen-transcript"
             aria-live="polite"
             aria-relevant="additions text"
-            className="mt-auto w-full max-w-xl space-y-2 text-center"
+            className={`mt-auto w-full max-w-xl space-y-2 text-center ${deckOpen ? "max-h-24 overflow-hidden" : ""}`}
           >
             {lines.map((line, index) => (
               <li
@@ -318,7 +318,8 @@ export default function VoiceScreen({
             ))}
           </ul>
         ) : null}
-        <div className="mt-auto text-center">
+        {/* Status/timer paint above the deck card if a short viewport squeezes them together; only this box, never the full layer (deck search/arrows stay clickable). */}
+        <div className="relative z-20 mt-auto text-center">
           {inactivePrompt ? (
             <div
               data-testid="voice-screen-inactive"

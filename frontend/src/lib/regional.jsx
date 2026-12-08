@@ -135,16 +135,30 @@ export const ARABIC_CURRENCY_LABELS = Object.freeze({
   USD: "دولار",
 });
 
-function uiIsArabic() {
+/**
+ * The UI language for free-function formatters. Order matters (live-review
+ * round 2): index.html hardcodes lang="ar", and the provider only wrote
+ * data-lang in an effect — after the dashboard's first render — so an
+ * English dashboard formatted money as "0 ج.م" / "0.00 دولار" and never
+ * re-rendered to fix it. data-lang (provider, now synced during render)
+ * wins, then the stored preference, then the document lang.
+ */
+function uiLang() {
   if (typeof document !== "undefined") {
     const root = document.documentElement;
-    const lang =
-      (typeof root?.getAttribute === "function" ? root.getAttribute("data-lang") : "") ||
-      root?.lang ||
-      "";
-    if (lang) return lang.startsWith("ar");
+    const dataLang = typeof root?.getAttribute === "function" ? root.getAttribute("data-lang") : "";
+    if (dataLang) return dataLang;
+    try {
+      const stored = typeof localStorage !== "undefined" ? localStorage.getItem("salesos.lang") : "";
+      if (stored) return stored;
+    } catch { /* storage unavailable */ }
+    if (root?.lang) return root.lang;
   }
-  return activeDateLocale.startsWith("ar");
+  return activeDateLocale;
+}
+
+function uiIsArabic() {
+  return uiLang().startsWith("ar");
 }
 
 export function formatCurrency(n, compact = false, currency = activeCurrency) {
@@ -218,15 +232,9 @@ export function formatPercent(n) {
 // SSR) the module-level activeDateLocale — kept in sync by the provider
 // via setDateLocale / setRegionalConfig — is the fallback.
 function uiDateLocale() {
-  if (typeof document !== "undefined") {
-    const root = document.documentElement;
-    const lang =
-      (typeof root?.getAttribute === "function" ? root.getAttribute("data-lang") : "") ||
-      root?.lang ||
-      "";
-    if (lang.startsWith("ar")) return "ar-EG-u-nu-latn";
-    if (lang) return activeLocale;
-  }
+  const lang = uiLang();
+  if (lang.startsWith("ar")) return "ar-EG-u-nu-latn";
+  if (lang) return activeLocale;
   return activeDateLocale;
 }
 

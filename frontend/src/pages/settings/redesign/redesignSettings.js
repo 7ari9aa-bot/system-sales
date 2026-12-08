@@ -13,16 +13,18 @@
  */
 import React from "react";
 import { api } from "@/lib/api";
+import { useOptionalT } from "@/lib/i18n";
 
 /** The till payment methods, in the order the owner reads them. */
 export const PAYMENT_METHODS = [
-  { value: "cash", label: "كاش" },
-  { value: "card", label: "كارت (شبكة / فيزا)" },
-  { value: "wallet", label: "محفظة إلكترونية" },
+  { value: "cash", label: "كاش", labelKey: "rd.receipt.payCash" },
+  { value: "card", label: "كارت (شبكة / فيزا)", labelKey: "rd.receipt.payCard" },
+  { value: "wallet", label: "محفظة إلكترونية", labelKey: "rd.receipt.payWallet" },
 ];
 
 /** How a currency code reads on a receipt line. */
-export function currencyLabel(code) {
+export function currencyLabel(code, lang = "ar") {
+  if (lang === "en") return code || "";
   if (code === "EGP") return "ج.م";
   if (code === "SAR") return "ر.س";
   return code || "";
@@ -39,12 +41,12 @@ export function round1(n) {
  * shape the till's fmtMoney prints. (The preview used to show "700.0" and
  * "450ج.م" glued, neither of which the customer ever sees.)
  */
-export function formatReceiptMoney(n, currency) {
+export function formatReceiptMoney(n, currency, lang = "ar") {
   const amount = (Number(n) || 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-  const sign = currencyLabel(currency);
+  const sign = currencyLabel(currency, lang);
   return sign ? `${amount} ${sign}` : amount;
 }
 
@@ -64,13 +66,13 @@ export function effectivePaymentMethods(methods) {
  * Latin digits, Arabic month, parsed at UTC noon so no timezone can shift
  * the day — unambiguous whatever locale the browser renders date inputs in.
  */
-export function formatArabicDate(iso) {
+export function formatArabicDate(iso, lang = "ar") {
   if (!iso || typeof iso !== "string") return "";
   const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return "";
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12));
   if (Number.isNaN(d.getTime())) return "";
-  return new Intl.DateTimeFormat("ar-EG-u-nu-latn", {
+  return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : "ar-EG-u-nu-latn", {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -133,6 +135,7 @@ export async function loadShopBranches(apiFn = api) {
  * approval-required), so no change-request path is needed.
  */
 export function useBulkSettings(keys, defaults = {}) {
+  const t = useOptionalT();
   const keyList = React.useMemo(() => [...keys].sort(), [keys]);
   const [values, setValues] = React.useState({});
   const [original, setOriginal] = React.useState({});
@@ -147,10 +150,10 @@ export function useBulkSettings(keys, defaults = {}) {
   }, []);
 
   const flashSaved = React.useCallback((message) => {
-    setSaved(message || "✓ تم الحفظ");
+    setSaved(message || t("rd.shop.savedCheck", "✓ تم الحفظ"));
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setSaved(""), 2500);
-  }, []);
+  }, [t]);
 
   React.useEffect(() => {
     let alive = true;
@@ -170,7 +173,7 @@ export function useBulkSettings(keys, defaults = {}) {
       })
       .catch((e) => {
         if (!alive) return;
-        setError(e?.message || "تعذّر تحميل الإعدادات.");
+        setError(e?.message || t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات."));
         setLoading(false);
       });
     return () => {
@@ -196,13 +199,13 @@ export function useBulkSettings(keys, defaults = {}) {
         flashSaved();
         return true;
       } catch (e) {
-        setError(e?.message || "تعذّر الحفظ — جرّب تاني.");
+        setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
         return false;
       } finally {
         setSaving(false);
       }
     },
-    [flashSaved],
+    [flashSaved, t],
   );
 
   const saveKeys = React.useCallback(
@@ -219,13 +222,13 @@ export function useBulkSettings(keys, defaults = {}) {
         flashSaved();
         return true;
       } catch (e) {
-        setError(e?.message || "تعذّر الحفظ — جرّب تاني.");
+        setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
         return false;
       } finally {
         setSaving(false);
       }
     },
-    [flashSaved],
+    [flashSaved, t],
   );
 
   const reset = React.useCallback(() => {
