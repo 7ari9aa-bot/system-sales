@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 778,
-    "sha256": "fba2df9be710f3e60ffb6d454b5af8699d948044672833af3833df0f979c9b8c",
+    "sha256": "7c8d12865133512adf3a90b10255945e3f27f1da310650408e2ef0dca1f80076",
     "typed_operations": 432
   },
   "spec": {
@@ -9902,7 +9902,7 @@
           "type": "object"
         },
         "EmailChangeConfirm": {
-          "description": "Confirm one side of an address change with the code that inbox got.\n\n``email`` is the inbox the code arrived in — the current address for the\n\"old\" side, the new address for the \"new\" side — and is sent when the\npage knows it, so the server can tell the two sides apart. It is\nOPTIONAL (frontend ``emailVerification.js``): the code alone suffices,\nbecause each side's code is its own row and the side is read off the\nmatching row. A code alone cannot name the account (a million values\nshared by every change in flight) — the row it matches names it.",
+          "description": "Confirm one side of an address change with the code that inbox got.\n\n``email`` is the inbox the code arrived in — the current address for the\n\"old\" side, the new address for the \"new\" side — and it is REQUIRED:\na code alone cannot name the account (a million values shared by every\nchange in flight), and accepting it alone turned this endpoint into a\nguessing oracle checked against every live code while charging no\naccount's attempt budget (review team 3, S3-SEC-1).",
           "properties": {
             "code": {
               "maxLength": 6,
@@ -9912,20 +9912,14 @@
               "type": "string"
             },
             "email": {
-              "anyOf": [
-                {
-                  "format": "email",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Email"
+              "format": "email",
+              "title": "Email",
+              "type": "string"
             }
           },
           "required": [
-            "code"
+            "code",
+            "email"
           ],
           "title": "EmailChangeConfirm",
           "type": "object"
@@ -43318,7 +43312,7 @@
       },
       "/api/v1/auth/email-change/confirm": {
         "post": {
-          "description": "Confirm one side with the code that inbox received; the swap runs when\nthe other side is already confirmed. ``email`` is optional — the code\nalone suffices, because each side's code is its own row.",
+          "description": "Confirm one side with the code that inbox received; the swap runs when\nthe other side is already confirmed. ``email`` names the inbox — a\ncode alone is never accepted (it would be a guessing oracle).",
           "operationId": "confirm_email_change_api_v1_auth_email_change_confirm_post",
           "requestBody": {
             "content": {
@@ -63735,7 +63729,7 @@
       },
       "/api/v1/integrations/meta/oauth/start": {
         "get": {
-          "description": "Mint a short-lived signed state and hand back the Meta authorize URL.\n\nThe FRONTEND navigates to the returned URL — the dialog page belongs to\nMeta, and the state JWT (10 minutes, signed with the server's secret) is\nwhat authorizes the unauthenticated callback. The operator held\nsettings:write when the URL was minted; the callback re-checks nothing\nelse because the window is shorter than a coffee.",
+          "description": "Mint a short-lived signed state and hand back the Meta authorize URL.\n\nThe FRONTEND navigates to the returned URL — the dialog page belongs to\nMeta, and the state JWT (15 minutes, signed with the server's secret)\nauthorizes the unauthenticated callback. The operator held\nsettings:write when the URL was minted; since review team 3 the state\nis also bound to THIS browser (RFC 9700 §4.7): a nonce cookie is set\nhere, only its hash rides in the state, and the callback refuses any\nbrowser that does not present the cookie — an attacker's authorization\ncode swapped into a victim admin's callback no longer connects.",
           "operationId": "meta_oauth_start_api_v1_integrations_meta_oauth_start_get",
           "parameters": [
             {

@@ -53,6 +53,7 @@ SOURCE_ROOTS: tuple[str, ...] = ("app", "migrations", "scripts")
 # These are the ones the previous waves wired up; they are the model to follow.
 WIRED_CORE_MODULES: tuple[str, ...] = (
     "app.core.circuit_breaker",
+    "app.core.client_ip",
     "app.core.config",
     "app.core.consent",
     # M12: customer create/identity-resolution canonicalize through it.
@@ -71,6 +72,7 @@ WIRED_CORE_MODULES: tuple[str, ...] = (
     "app.core.model_kit",
     "app.core.model_registry",
     "app.core.net_guard",
+    "app.core.oauth_binding",
     "app.core.observability",
     "app.core.pagination",
     # §56: the recurring `partition.ensure_months` job in the scheduler worker
