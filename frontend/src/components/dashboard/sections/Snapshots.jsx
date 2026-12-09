@@ -21,14 +21,6 @@ export function InventorySnapshot() {
       actionTo="/cashier/inventory"
       className="h-full"
     >
-      {live?.dashboardError && (
-        <div role="alert" className="mb-2 flex items-center justify-between gap-2 text-[11.5px] text-destructive">
-          <span>{live.dashboardError}</span>
-          <button type="button" onClick={live.retryDashboard} className="shrink-0 underline">
-            {t("common.retry", "Retry")}
-          </button>
-        </div>
-      )}
       <div className="space-y-2.5 mt-1">
         <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-3.5 py-3">
           <div className="flex items-center gap-2.5 text-[13px] text-muted-foreground">

@@ -8,6 +8,7 @@ import Header from "./Header";
 import { cn } from "@/lib/utils";
 import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
+import { SalesStatsProvider } from "@/hooks/useSalesStats";
 
 export default function DashboardLayout() {
   const { pathname } = useLocation();
@@ -39,6 +40,7 @@ export default function DashboardLayout() {
   };
 
   return (
+    <SalesStatsProvider>
     <div data-dashboard-theme-scope className="min-h-screen bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
       <div className={cn("transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
@@ -83,11 +85,19 @@ export default function DashboardLayout() {
               only the content area shows a skeleton while the page code
               downloads, instead of the root full-screen fallback. */}
           <Suspense fallback={<RouteSkeleton />}>
-            <Outlet />
+            {/* A40: cap + centre the content column; at 1920 the cards and
+                chart stretched to ~1576px. Full-height surfaces stay
+                edge-to-edge. */}
+            {isFullHeight ? <Outlet /> : (
+              <div className="mx-auto w-full max-w-[1440px]">
+                <Outlet />
+              </div>
+            )}
           </Suspense>
         </main>
       </div>
     </div>
+    </SalesStatsProvider>
   );
 }
 

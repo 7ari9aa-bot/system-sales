@@ -72,6 +72,7 @@ export default function BusinessPulse() {
         accent={{ icon: <Sparkles />, bg: "bg-chart-3/15", color: "text-chart-3" }}
       />
       <KpiCard
+        className="col-span-2 md:col-span-2 xl:col-span-1"
         label={t("home.aiSpend")}
         value={aiCost == null ? "—" : formatCurrency(Number(aiCost), false, "USD")}
         sub={t("home.thisMonth")}
