@@ -1,0 +1,140 @@
+/**
+ * طبقة جلب كروت التحليلات — معزولة هنا عشان عقد الـbackend لو اتغيّر
+ * يتعدّل في مكان واحد بس، والصفحة والمكوّنات بتتعامل مع شكل واحد ثابت.
+ *
+ * العقد المتوقّع (خدمة المقاييس، phase 1):
+ *   GET /analytics/cards?period=7d|30d|90d|month
+ *   → { period, freshness, currency, cards: [metric, …] }
+ *   metric = { id, value, unit, n, coverage, comparison, definition,
+ *              freshness, series|rows, warnings[], status?, insufficient? }
+ *
+ * الـnormalizer متسامح مع بدائل معقولة (metrics كـobject، definition
+ * كنص أو {ar,en}، warnings كنصوص أو أكواد) لكنه مش بيخترع أرقام:
+ * أي قيمة ناقصة بتفضل null والكرت يعرض حالة "مش كفاية بيانات".
+ */
+import { apiCached } from "./api";
+
+export const ANALYTICS_PERIODS = ["7d", "30d", "90d", "month"];
+
+/** الكروت السبعة بترتيب العرض، ونوع الرسم الافتراضي لكل كرت. */
+export const CARD_ORDER = [
+  { id: "net_sales", chart: "line" },
+  { id: "gross_profit", chart: "bar" },
+  { id: "orders_aov", chart: "bar" },
+  { id: "sell_through", chart: "size-strip" },
+  { id: "returns", chart: "line" },
+  { id: "channel_split", chart: "donut" },
+  { id: "size_colour_mover", chart: "size-strip" },
+];
+
+const num = (v) => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+
+function pickLangText(v, lang) {
+  if (typeof v === "string") return v || null;
+  if (v && typeof v === "object") return v[lang] || v.ar || v.en || null;
+  return null;
+}
+
+function normalizePoints(raw) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((p) => ({
+      label: String(p?.label ?? p?.name ?? p?.date ?? ""),
+      value: num(p?.value ?? p?.amount ?? p?.units),
+      share: num(p?.share ?? p?.share_pct),
+      n: num(p?.n),
+    }))
+    .filter((p) => p.label !== "" && p.value != null);
+}
+
+function normalizeWarnings(raw, lang) {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((w) => {
+      if (typeof w === "string") return { code: w, message: null };
+      return {
+        code: String(w?.code ?? "warning"),
+        message: pickLangText(w?.message ?? w, lang),
+      };
+    })
+    .filter((w) => w.code);
+}
+
+export function normalizeMetric(raw, lang = "ar") {
+  if (!raw || typeof raw !== "object") return null;
+  const id = String(raw.id ?? raw.metric_id ?? "");
+  if (!id) return null;
+  const cmp = raw.comparison ?? raw.compare ?? null;
+  const insufficient =
+    raw.status === "insufficient" || raw.insufficient
+      ? {
+          reason: pickLangText(raw.insufficient?.reason ?? raw.reason, lang),
+          teach: pickLangText(raw.insufficient?.teach ?? raw.teach, lang),
+        }
+      : null;
+  return {
+    id,
+    value: num(raw.value),
+    secondaryValue: num(raw.secondary_value ?? raw.secondaryValue),
+    unit: raw.unit || "count",
+    secondaryUnit: raw.secondary_unit || null,
+    n: num(raw.n),
+    coverage: num(raw.coverage),
+    comparison: cmp
+      ? {
+          value: num(cmp.value),
+          deltaPct: num(cmp.delta_pct ?? cmp.deltaPct),
+          deltaAbs: num(cmp.delta_abs ?? cmp.deltaAbs),
+          label: pickLangText(cmp.label, lang),
+        }
+      : null,
+    definition: pickLangText(raw.definition, lang),
+    headline: pickLangText(raw.headline, lang),
+    freshness: raw.freshness ?? raw.updated_at ?? null,
+    points: normalizePoints(raw.series ?? raw.rows ?? raw.points),
+    warnings: normalizeWarnings(raw.warnings, lang),
+    insufficient,
+  };
+}
+
+export function normalizeCardsResponse(raw, lang = "ar") {
+  const list = Array.isArray(raw?.cards)
+    ? raw.cards
+    : raw?.metrics && typeof raw.metrics === "object"
+      ? Object.entries(raw.metrics).map(([id, m]) => ({ id, ...m }))
+      : Array.isArray(raw)
+        ? raw
+        : [];
+  const byId = new Map();
+  for (const item of list) {
+    const metric = normalizeMetric(item, lang);
+    if (metric) byId.set(metric.id, metric);
+  }
+  // كل كرت معروف بيظهر دايماً — اللي الـbackend لسه ما رجّعوش بيبقى
+  // حالة "مش كفاية بيانات" صريحة بدل ما يختفي أو يعرض صفر.
+  const cards = CARD_ORDER.map(({ id, chart }) => ({
+    chart,
+    metric: byId.get(id) ?? {
+      id, value: null, secondaryValue: null, unit: "count", secondaryUnit: null,
+      n: null, coverage: null, comparison: null, definition: null,
+      headline: null, freshness: raw?.freshness ?? null, points: [],
+      warnings: [], insufficient: { reason: null, teach: null },
+    },
+  }));
+  return {
+    cards,
+    period: raw?.period ?? null,
+    freshness: raw?.freshness ?? null,
+    currency: raw?.currency ?? null,
+  };
+}
+
+export async function fetchAnalyticsCards(period, lang = "ar") {
+  const safe = ANALYTICS_PERIODS.includes(period) ? period : "30d";
+  const raw = await apiCached(`/analytics/cards?period=${safe}`);
+  return normalizeCardsResponse(raw, lang);
+}
