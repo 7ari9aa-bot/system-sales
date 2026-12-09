@@ -22,10 +22,11 @@ beforeEach(() => {
   cleanup();
   apiMock.mockReset();
   apiMock.mockImplementation((path) => {
+    const summary = { total: 999, active: 990, blocked: 9, vip: 3, has_phone: 500, total_lifetime_value: "123456", average_lifetime_value: "124", vip_threshold: "1000" };
     if (String(path).includes("search=")) {
-      return Promise.resolve({ items: [row("c-999", "عميل بعيد")], next_cursor: null });
+      return Promise.resolve({ items: [row("c-999", "عميل بعيد")], next_cursor: null, summary });
     }
-    return Promise.resolve({ items: [row("c-1", "عميل أول")], next_cursor: "cursor-1" });
+    return Promise.resolve({ items: [row("c-1", "عميل أول")], next_cursor: "cursor-1", summary });
   });
 });
 
@@ -37,11 +38,16 @@ test("typing a search queries the server and shows its match", async () => {
       </I18nProvider>
     </MemoryRouter>,
   );
-  await screen.findByText("عميل أول");
+  await screen.findAllByText("عميل أول");
   fireEvent.change(screen.getByPlaceholderText(/ابحث بالاسم/), { target: { value: "بعيد" } });
   await waitFor(() => expect(apiMock.mock.calls.some(([p]) => String(p).includes("search="))).toBe(true));
-  await screen.findByText("عميل بعيد");
+  await screen.findAllByText("عميل بعيد");
   // The search request must carry the typed term, URL-encoded.
   const searchCall = apiMock.mock.calls.map(([p]) => String(p)).find((p) => p.includes("search="));
   expect(decodeURIComponent(searchCall)).toContain("search=بعيد");
+  // B-04: segment + sort are server parameters, and the headline total is
+  // the server summary (999), not the loaded page length.
+  expect(searchCall).toContain("segment=all");
+  expect(searchCall).toContain("sort=ltv_desc");
+  expect(screen.getByText("999")).toBeTruthy();
 });

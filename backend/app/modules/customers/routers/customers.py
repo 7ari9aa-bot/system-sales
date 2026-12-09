@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import json
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -13,7 +17,6 @@ from app.core.idempotency import (
     apply_versioned_update,
     parse_if_match,
 )
-from app.core.pagination import decode_cursor, page_slice
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.customers import schemas
 from app.modules.customers.schemas import (
@@ -55,28 +58,87 @@ router = APIRouter(tags=["customers"], dependencies=[Depends(_customers_gate)])
 # tests/test_route_parameter_declarations.py.
 
 
+def _encode_customer_cursor(sort: str, row) -> str:
+    value = (
+        str(row.lifetime_value)
+        if sort == "ltv_desc"
+        else row.name
+        if sort == "name_asc"
+        else row.created_at.isoformat()
+    )
+    payload = json.dumps(
+        {"sort": sort, "value": value, "id": str(row.id)},
+        separators=(",", ":"),
+        sort_keys=True,
+    )
+    return base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
+
+
+def _decode_customer_cursor(cursor: str, sort: str):
+    """(before_created_at, before_value, before_id) for the requested sort.
+
+    A cursor minted under another sort is refused, not silently applied to a
+    different ordering (that repeats/skips rows). Legacy cursors carrying
+    only ``created_at`` + ``id`` still decode for the default newest sort.
+    """
+    from app.core.errors import InvalidCursorError
+
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode()).decode())
+        row_id = UUID(str(payload["id"]))
+        cursor_sort = payload.get("sort", "newest")
+        if cursor_sort != sort:
+            raise InvalidCursorError(details={"cursor": cursor[:128]})
+        if sort == "newest":
+            raw = payload.get("value") or payload.get("created_at")
+            return datetime.fromisoformat(str(raw)), None, row_id
+        return None, str(payload["value"]), row_id
+    except InvalidCursorError:
+        raise
+    except (binascii.Error, UnicodeDecodeError, KeyError, TypeError, ValueError) as exc:
+        raise InvalidCursorError(details={"cursor": cursor[:128]}) from exc
+
+
 @router.get("/customers", response_model=schemas.CustomerList)
 async def list_customers(
     ctx: ReadCtx,
     search: str | None = None,
     tag: str | None = None,
+    segment: str | None = None,
+    sort: str = "newest",
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
-    before_created_at, before_id = decode_cursor(cursor) if cursor else (None, None)
+    """One page plus whole-book summary aggregates (B-04).
+
+    ``segment`` (all|vip|active|blocked|has_phone) and ``sort``
+    (newest|ltv_desc|name_asc) run in SQL over the whole book; the summary
+    is computed over every live customer regardless of page/search, so the
+    headline numbers are totals in fact, not sums of the loaded rows.
+    """
+    before_created_at = before_value = before_id = None
+    if cursor:
+        before_created_at, before_value, before_id = _decode_customer_cursor(cursor, sort)
     rows = await CustomerService.list_customers(
         ctx.session,
         ctx.tenant_id,
         search=search,
         tag=tag,
+        segment=segment,
+        sort=sort,
         limit=limit + 1,
         before_created_at=before_created_at,
         before_id=before_id,
+        before_value=before_value,
     )
-    page, next_cursor = page_slice(rows, limit)
+    page = rows[:limit]
+    next_cursor = _encode_customer_cursor(sort, page[-1]) if len(rows) > limit and page else None
+    summary = await CustomerService.summary_stats(ctx.session, ctx.tenant_id)
     return {
         "items": [_customer_summary(c, permission_codes=ctx.permission_codes) for c in page],
         "next_cursor": next_cursor,
+        "summary": summary,
     }
 
 

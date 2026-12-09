@@ -65,10 +65,11 @@ describe("ChannelChat on Messenger", () => {
     expect(render([msg("m1", { text: "hi" })])).not.toContain('data-testid="messenger-quote"');
   });
 
-  test("the composer is the grey Messenger pill with Aa", () => {
+  test("the composer is the grey Messenger pill with a localized placeholder (B-46)", () => {
     const html = render([msg("m1", { text: "hi" })]);
     expect(html).toContain('data-testid="messenger-composer"');
-    expect(html).toContain('placeholder="Aa"');
+    expect(html).not.toContain('placeholder="Aa"');
+    expect(html).toMatch(/placeholder="[^"]+"/);
   });
 
   test("the composer has Messenger's blue image button, limited to images", () => {
