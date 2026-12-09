@@ -106,12 +106,11 @@ describe("floating voice circle — content-safe dock", () => {
   });
 });
 
-/** No-gaps density (HAMED): neither shell reserves a permanent
- *  voice-circle gutter or bottom void any more — content fills the
- *  column with a 3px frame and the dismissible idle circle overlays
- *  the bottom corner. This supersedes the round-3 lg:pr-24/pb-36
- *  reservation. */
-describe("voice-circle gutter reservation (round 3)", () => {
+/** Voice gutter (live-review A): the no-gaps shell removed the gutter and
+ *  the idle circle then sat permanently over the dashboard bottom-right
+ *  card and RTL settings rail titles. Both shells reserve the physical-
+ *  right SAFE_GUTTER (96px + 3px frame) at lg again; no bottom void. */
+describe("voice-circle gutter reservation (live-review A)", () => {
   const dashboard = readFileSync(
     new URL("../components/dashboard/DashboardLayout.jsx", import.meta.url),
     "utf8",
@@ -121,15 +120,14 @@ describe("voice-circle gutter reservation (round 3)", () => {
     "utf8",
   );
 
-  it("dashboard reserves no gutter and no bottom void (3px frame)", () => {
-    expect(dashboard).not.toContain("lg:pr-24");
+  it("dashboard reserves the right voice gutter, no bottom void", () => {
+    expect(dashboard).toContain("lg:pr-[99px]");
     expect(dashboard).not.toContain("pb-36");
-    expect(dashboard).toContain('p-[3px]');
     expect(dashboard).not.toContain("max-w-[1440px]");
   });
 
-  it("settings reserves no gutter (fidelity round 4, prototype + no-gaps)", () => {
-    expect(settingsCss).not.toContain("padding-right: 96px");
+  it("settings reserves the physical-right voice gutter at lg", () => {
+    expect(settingsCss).toContain("padding-right: 99px");
     expect(settingsCss).not.toContain("padding-bottom: 144px");
     expect(settingsCss).toContain("padding: 3px");
   });

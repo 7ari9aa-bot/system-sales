@@ -43,7 +43,7 @@ export default function SalesPerformance() {
   const allZero = data.length > 0 && data.every((d) => !(Number(d.revenue) > 0));
   const chartPending = !live || (data.length === 0 && live.overviewLoading);
   const chartUnavailable = Boolean(live?.dashboardError || live?.overviewError || (data.length === 0 && !chartPending));
-  const chartHeight = chartUnavailable ? "min-h-16 py-2" : "h-[200px]";
+  const chartHeight = chartUnavailable ? "min-h-16 py-2" : "min-h-[200px] flex-1";
 
   return (
     <SectionCard

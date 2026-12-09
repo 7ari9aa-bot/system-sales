@@ -180,8 +180,8 @@ const DashboardRoutes = () => (
         {/* The manual sales workspace is gone; the cashier took its place. Old
             links (bookmarks, cached ?s=new|returns|exchanges) redirect there
             instead of landing on the 404 screen. */}
-        <Route path="/orders" element={<Navigate to="/cashier/pos" replace />} />
-        <Route path="/orders/:rest" element={<Navigate to="/cashier/pos" replace />} />
+        <Route path="/orders" element={<Navigate to="/cashier/sales" replace />} />
+        <Route path="/orders/:rest" element={<LegacyOrderRedirect />} />
         {/* Marketing is not part of the first release: the old links land on the dashboard, not on a 404. */}
         <Route path="/marketing/*" element={<Navigate to="/dashboard" replace />} />
         {/* F20: /ai is the public assistant page now (MarketingRoutes
@@ -300,6 +300,15 @@ const DashboardRoutes = () => (
     <Route path="*" element={<PageNotFound />} />
   </Routes>
 );
+
+function LegacyOrderRedirect() {
+  const { rest } = useParams();
+  // An old /orders/<invoiceId> link lands on that invoice in the sales
+  // log; anything else (old ?s= tabs) lands on the log itself. Sending
+  // order links to the POS (the previous target) dropped the owner on a
+  // new-sale screen when they asked to see an existing order.
+  return <Navigate to={rest ? `/cashier/sales/${rest}` : "/cashier/sales"} replace />;
+}
 
 function LegacyProductEditRedirect() {
   const { productId } = useParams();

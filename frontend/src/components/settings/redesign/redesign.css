@@ -26,6 +26,12 @@
   padding: 16px 12px 18px; gap: 2px;
 }
 .rs-settings-mainwrap { order: 2; flex: 1; min-width: 0; padding: 3px; display: flex; flex-direction: column; }
+@media (min-width: 1024px) {
+  /* Physical-right voice gutter (SAFE_GUTTER=96 + 3px frame): the idle
+     circle docks at the right edge, where RTL section titles start;
+     without the reservation it covered rail titles on scroll. */
+  .rs-settings-mainwrap { padding-right: 99px; }
+}
 .rs-settings-content { width: 100%; max-width: none; margin-inline: 0; flex: 1; display: flex; flex-direction: column; }
 .rs-page, .rs-shell-page { width: 100%; flex: 1; display: flex; flex-direction: column; }
 .rs-section-stack, .rs-page-groups, .rs-settings-columns, .v2-main {
@@ -74,8 +80,13 @@
 .rs-search-item-helper { color: var(--st-text-muted, #6d7175); font-size: 12.5px; }
 .rs-search-item-breadcrumb {
   color: var(--st-text-faint, #8a8f94); font-size: 12px;
-  margin-inline-start: auto; white-space: nowrap; padding-top: 2px; flex: none;
+  margin-inline-start: auto; white-space: nowrap; padding-top: 2px;
+  /* Cap the breadcrumb so it can never squeeze the title column:
+     flex:none + nowrap let a long breadcrumb clip the setting title. */
+  flex: 0 1 auto; max-width: 38%; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis;
 }
+.rs-search-item-label, .rs-search-item-helper { overflow-wrap: anywhere; }
 .rs-search-none { padding: 14px; color: var(--st-text-muted, #6d7175); font-size: 14px; }
 .rs-search-none-title { color: var(--st-text, #202223); font-weight: 600; margin-bottom: 4px; }
 .rs-search-none-hint { margin-bottom: 8px; }
@@ -151,7 +162,7 @@
   display: grid; align-items: start; gap: 3px;
   grid-template-columns: 150px minmax(0, 1fr);
 }
-.rs-section-rail-head { min-width: 0; padding-top: 2px; }
+.rs-section-rail-head { min-width: 0; max-width: 100%; padding-top: 2px; padding-inline-end: 6px; overflow-wrap: anywhere; }
 .rs-section-rail-title {
   font-size: 15px; font-weight: 600; line-height: 1.45; margin: 0 0 4px;
   color: var(--st-text, #202223); scroll-margin-top: 24px;
@@ -210,12 +221,12 @@
 
 /* ===== Rows: single column, control at the end ===== */
 .rs-row, .rs-dense-row {
-  display: flex; align-items: center; gap: 12px;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
   padding: 9px 16px; min-height: 46px;
   border-bottom: 1px solid var(--st-border, #e2e4e6);
 }
 .rs-row:last-child, .rs-dense-row:last-child { border-bottom: 0; }
-.rs-row-label, .rs-dense-row > :first-child { flex: 1 1 220px; min-width: min(220px, 45%); }
+.rs-row-label, .rs-dense-row > :first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .rs-row-label { display: flex; flex-direction: column; }
 .rs-row-label-text, .rs-dense-label { font-weight: 500; font-size: 14px; line-height: 1.45; display: block; }
 .rs-row-helper, .rs-dense-helper {
@@ -223,13 +234,13 @@
   font-size: 12.5px; line-height: 1.5; margin-top: 1px;
 }
 .rs-row-control, .rs-dense-row > :last-child:not(:first-child) {
-  flex: none; display: flex; align-items: center; gap: 8px; margin-inline-start: auto;
+  flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 8px; margin-inline-start: auto;
 }
 .rs-dense-row > .rs-dense-control-wide, .rs-dense-row > .rs-setting-control-wide {
   flex: 0 1 300px; width: 300px; max-width: 55%; min-width: 0;
 }
 .rs-dense-control-wide > *, .rs-setting-control-wide > * { max-width: 100%; }
-.rs-row-value { color: var(--st-text-muted, #6d7175); font-size: 13.5px; white-space: nowrap; }
+.rs-row-value { color: var(--st-text-muted, #6d7175); font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; text-align: end; }
 .rs-row-chevron { color: var(--st-text-muted, #6d7175); width: 15px; height: 15px; flex: none; }
 .rs-row-drill {
   cursor: pointer; width: 100%; background: none; border: 0;
