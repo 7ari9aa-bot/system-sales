@@ -69,7 +69,7 @@ def test_telegram_edit_is_not_deduped_away():
     edited = adapter.parse_inbound({"edited_message": {**base, "text": "b", "edit_date": 99}})
     # Same scoped id by contract: ingest updates the row in place.
     assert first[0].channel_message_id == edited[0].channel_message_id
-    assert edited.body == "b"
+    assert edited[0].body == "b"
 
 
 @pytest.mark.asyncio
