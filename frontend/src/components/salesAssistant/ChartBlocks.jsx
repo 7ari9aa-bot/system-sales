@@ -19,7 +19,7 @@ export default function ChartBlocks({ blocks, variant = "chat" }) {
   const voice = variant === "voice";
   return (
     <div data-testid="assistant-chart-blocks" className="min-w-0 space-y-2.5">
-      {charts.map(({ spec, n, coverage, warnings, basis }, i) => (
+      {charts.map(({ spec, headline, n, coverage, warnings, basis }, i) => (
         <div key={i} dir={lang === "ar" ? "rtl" : "ltr"} className="min-w-0">
           <ChartCard
             spec={spec}
@@ -29,6 +29,12 @@ export default function ChartBlocks({ blocks, variant = "chat" }) {
                 : undefined
             }
           />
+          {headline ? (
+            <p data-testid="assistant-chart-headline"
+              className={`mt-1 px-1 text-[12.5px] font-semibold ${voice ? "text-white/85" : "text-foreground"}`}>
+              {headline.label}: <span className="tabular-nums">{headline.text}</span>
+            </p>
+          ) : null}
           {basis ? (
             <p data-testid="assistant-chart-basis"
               className={`mt-1 px-1 text-[11.5px] font-medium ${voice ? "text-white/70" : "text-muted-foreground"}`}>

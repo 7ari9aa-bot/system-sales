@@ -70,4 +70,17 @@ describe("ChartCard spec rendering", () => {
     expect(screen.getByRole("status")).toBeTruthy();
     expect(container.querySelector("svg")).toBeNull();
   });
+
+  it("bar: value keeps its unit, share rides beside it as a share", () => {
+    render(<ChartCard spec={{
+      type: "bar", formatValue: (v) => `${v} قطعة`,
+      points: [
+        { label: "مقاس", value: 2, share: 66.7 },
+        { label: "لون", value: 1, share: 33.3 },
+      ],
+    }} />);
+    expect(screen.getByText(/2 قطعة/)).toBeTruthy();
+    expect(screen.getByText(/66\.7%/)).toBeTruthy();
+    expect(screen.queryByText("2%")).toBeNull();
+  });
 });

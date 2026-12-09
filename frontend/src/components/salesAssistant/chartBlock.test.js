@@ -87,4 +87,49 @@ describe("chart block contract", () => {
     });
     expect(out.spec.points).toEqual([{ label: "c", value: 5 }]);
   });
+
+  it("money points under a percent headline read EGP, never % (live 450%)", () => {
+    const out = chartSpecOf({
+      type: "chart", chart_type: "bar", title: "المقارنة بالفترة اللي فاتت",
+      headline: null, headline_unit: "percent", headline_label_ar: "المقارنة بالفترة اللي فاتت",
+      unit: "currency",
+      points: [
+        { label: "الفترة دي", value: "450.00", share: null },
+        { label: "الفترة اللي قبلها", value: "0.00", share: null },
+      ],
+      n: 2,
+    });
+    expect(out.spec.formatValue(450)).toBe("450 ج.م");
+    expect(out.spec.formatValue(0)).toBe("0 ج.م");
+    expect(out.headline).toBeNull();
+  });
+
+  it("a differing-unit headline shows labelled in its own unit", () => {
+    const out = chartSpecOf({
+      type: "chart", chart_type: "bar", title: "نسبة المرتجعات",
+      headline: "19.6", headline_unit: "percent", headline_label_ar: "نسبة المرتجعات",
+      unit: "count", unit_label_ar: "قطعة",
+      points: [
+        { label: "مقاس", value: "2", share: "66.7" },
+        { label: "لون", value: "1", share: "33.3" },
+      ],
+    });
+    expect(out.spec.formatValue(2)).toBe("2 قطعة");
+    expect(out.spec.points[0].share).toBe(66.7);
+    expect(out.headline).toEqual({ label: "نسبة المرتجعات", text: "19.6%" });
+  });
+
+  it("weeks points say weeks; percent points say %", () => {
+    const weeks = chartSpecOf({
+      type: "chart", chart_type: "bar", title: "المخزون يكفي كام أسبوع",
+      unit: "weeks", unit_label_ar: "أسبوع",
+      points: [{ label: "هودي", value: "4.0" }, { label: "بنطلون", value: "12.0" }],
+    });
+    expect(weeks.spec.formatValue(4)).toBe("4 أسبوع");
+    const pct = chartSpecOf({
+      type: "chart", chart_type: "bar", title: "هامش الربح", unit: "percent",
+      points: [{ label: "هودي", value: "40.0" }, { label: "بنطلون", value: "10.0" }],
+    });
+    expect(pct.spec.formatValue(40)).toBe("40%");
+  });
 });

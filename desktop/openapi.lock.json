@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 784,
-    "sha256": "1d1edbcceda3487f2d8da7ce38b55a1ecea48e59346c8f5f9050590fe49299a7",
+    "sha256": "ccd61ce4088b09f9bd34607af5473c614fd1d107c29a24dbd11321a3ebcce123",
     "typed_operations": 438
   },
   "spec": {
@@ -5019,6 +5019,29 @@
               ],
               "title": "Headline"
             },
+            "headline_label_ar": {
+              "default": "",
+              "title": "Headline Label Ar",
+              "type": "string"
+            },
+            "headline_unit": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "currency",
+                    "percent",
+                    "count",
+                    "weeks",
+                    "ratio"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Headline Unit"
+            },
             "n": {
               "default": 0,
               "title": "N",
@@ -5048,10 +5071,22 @@
               "enum": [
                 "currency",
                 "percent",
-                "count"
+                "count",
+                "weeks"
               ],
               "title": "Unit",
               "type": "string"
+            },
+            "unit_label_ar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unit Label Ar"
             },
             "warnings": {
               "default": [],

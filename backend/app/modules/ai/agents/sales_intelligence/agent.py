@@ -478,12 +478,18 @@ def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] |
     """
     capabilities = {str(r.get("capability") or "") for r in tool_results if isinstance(r, dict)}
 
-    if any(c.startswith("analytics_") for c in capabilities):
+    analytics = any(c.startswith("analytics_") for c in capabilities)
+    if analytics:
         # The metric envelope's own headline value(s) prove an analytics
-        # answer; row facts and n/coverage facts are support, not cards.
-        headline = [f for f in facts if f.get("headline")]
-        if headline:
-            return headline
+        # answer; when the headline was suppressed the labelled
+        # current-period support facts the read marked ``card`` prove it.
+        # Row facts and n/coverage facts are support, never cards — and
+        # an analytics read with neither must not fall through to the
+        # generic pool, which carded the bare ``*_n`` fact («2», live
+        # 2026-12-09). Other reads' own shapes below may still card.
+        chosen = [f for f in facts if f.get("headline") or f.get("card")]
+        if chosen:
+            return chosen
 
     def only(*metrics: str) -> list[dict]:
         return [f for f in facts if str(f.get("metric") or "") in metrics]
@@ -553,7 +559,7 @@ def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] |
                     }
                 )
         return chosen
-    return None
+    return [] if analytics else None
 
 
 async def run_sales_analysis(

@@ -444,7 +444,10 @@ async def dispatch(
 #    "title": str,            # Arabic, the metric's own name
 #    "subtitle": str,         # Arabic period label (+ comparison where shown)
 #    "headline": str | None,  # the envelope value, as a string
-#    "unit": "currency"|"percent"|"count",
+#    "headline_unit": ...,    # the headline's OWN unit (may differ!)
+#    "headline_label_ar": str,
+#    "unit": "currency"|"percent"|"count"|"weeks",  # the POINTS' unit
+#    "unit_label_ar": str | None,  # e.g. قطعة for a count of pieces
 #    "points": [{"label": str, "value": str, "share": str | None}, ...],
 #    "n": int, "coverage": str | None,
 #    "basis_label": str,      # plain-Arabic calculation basis, always
@@ -477,17 +480,42 @@ def _points(rows: list[dict], label_key: str, value_key: str, *, share_of: bool 
     return shaped
 
 
-def _spec(kind: str, envelope: dict, points: list[dict], *, subtitle: str | None = None):
+_WIRE_UNIT = {"money": "currency", "pct": "percent"}
+
+
+def _spec(
+    kind: str,
+    envelope: dict,
+    points: list[dict],
+    *,
+    point_unit: str,
+    unit_label_ar: str | None = None,
+    subtitle: str | None = None,
+):
+    """One chart block. ``point_unit`` is REQUIRED and describes the points.
+
+    It is never derived from the envelope unit: the envelope unit is the
+    HEADLINE's unit, and the two differ exactly where it matters —
+    period_over_period's headline is a % change while its points are net
+    sales in money (live 2026-12-09: bars read 450%/0%), return_rate's
+    headline is a % while its points are returned units, size_curve's
+    points are units sold. The headline rides with its own unit and
+    Arabic label so a renderer can show it labelled, never borrowed.
+    """
     if len(points) < 2:
         return None
     period = envelope.get("period") or {}
+    headline_unit = _WIRE_UNIT.get(envelope.get("unit"), envelope.get("unit") or "count")
     return {
         "type": "chart",
         "chart_type": kind,
         "title": envelope.get("name_ar") or envelope.get("metric_id") or "",
         "subtitle": subtitle or period.get("label_ar") or "",
         "headline": (str(envelope["value"]) if envelope.get("value") is not None else None),
-        "unit": {"money": "currency", "pct": "percent"}.get(envelope.get("unit"), "count"),
+        "headline_unit": headline_unit,
+        "headline_label_ar": envelope.get("name_ar") or "",
+        "unit": point_unit,
+        "unit_label_ar": unit_label_ar,
         "points": points,
         "n": envelope.get("n") or 0,
         "coverage": envelope.get("coverage"),
@@ -501,7 +529,7 @@ def _envelope_chart(envelope: dict) -> dict | None:
     metric_id = envelope.get("metric_id")
     rows = envelope.get("rows") or []
     if metric_id == "net_sales_trend":
-        return _spec("line", envelope, _points(rows, "date", "net"))
+        return _spec("line", envelope, _points(rows, "date", "net"), point_unit="currency")
     if metric_id == "period_over_period":
         labels = period_labels(
             datetime.fromisoformat(envelope["period"]["since"]),
@@ -521,36 +549,64 @@ def _envelope_chart(envelope: dict) -> dict | None:
             "bar",
             envelope,
             points,
+            point_unit="currency",  # points are net sales money; headline is the % change
             subtitle=(
                 f"{labels['current']['label_ar']} مقارنة بـ{labels['comparison']['label_ar']}"
             ),
         )
     if metric_id == "channel_sales":
-        return _spec("donut", envelope, _points(rows, "channel", "net_item_revenue"))
+        return _spec(
+            "donut", envelope, _points(rows, "channel", "net_item_revenue"), point_unit="currency"
+        )
     if metric_id == "size_curve":
         return _spec(
-            "size-strip", envelope, _points(envelope.get("by_size") or [], "label", "units_sold")
+            "size-strip",
+            envelope,
+            _points(envelope.get("by_size") or [], "label", "units_sold"),
+            point_unit="count",
+            unit_label_ar="قطعة",
         )
     if metric_id == "best_sellers":
-        return _spec("bar", envelope, _points(rows, "title", "units", share_of=True))
+        return _spec(
+            "bar",
+            envelope,
+            _points(rows, "title", "units", share_of=True),
+            point_unit="count",
+            unit_label_ar="قطعة",
+        )
     if metric_id == "most_profitable":
-        return _spec("bar", envelope, _points(rows, "title", "gross_profit"))
+        return _spec("bar", envelope, _points(rows, "title", "gross_profit"), point_unit="currency")
     if metric_id == "gross_margin":
-        return _spec("bar", envelope, _points(rows, "label", "margin_pct"))
+        return _spec("bar", envelope, _points(rows, "label", "margin_pct"), point_unit="percent")
     if metric_id == "sell_through":
-        return _spec("bar", envelope, _points(rows, "product_title", "sell_through_pct"))
+        return _spec(
+            "bar",
+            envelope,
+            _points(rows, "product_title", "sell_through_pct"),
+            point_unit="percent",
+        )
     if metric_id == "dead_stock":
-        return _spec("bar", envelope, _points(rows, "product_title", "value_at_cost"))
+        return _spec(
+            "bar", envelope, _points(rows, "product_title", "value_at_cost"), point_unit="currency"
+        )
     if metric_id == "return_rate":
         return _spec(
             "bar",
             envelope,
             _points(envelope.get("by_reason") or [], "reason", "units", share_of=True),
+            point_unit="count",  # points are returned units; headline is the rate %
+            unit_label_ar="قطعة",
         )
     if metric_id == "branch_performance":
-        return _spec("bar", envelope, _points(rows, "branch_name", "sales"))
+        return _spec("bar", envelope, _points(rows, "branch_name", "sales"), point_unit="currency")
     if metric_id == "weeks_of_supply":
-        return _spec("bar", envelope, _points(rows, "product_title", "weeks_of_supply"))
+        return _spec(
+            "bar",
+            envelope,
+            _points(rows, "product_title", "weeks_of_supply"),
+            point_unit="weeks",
+            unit_label_ar="أسبوع",
+        )
     return None
 
 

@@ -57,6 +57,34 @@ describe("chart blocks in the assistant transcript", () => {
     expect(screen.getByText("لسه مفيش بيانات للرسم ده.")).toBeTruthy();
   });
 
+
+  it("sparse comparison: EGP bars and labelled KPI cards, no bare 2", async () => {
+    wrap(
+      <BlockRenderer
+        blocks={[
+          { type: "kpi", metric: "period_over_period_current_net", label: "صافي مبيعات الفترة دي", value: "450.00", unit: "EGP", window: "30d" },
+          { type: "kpi", metric: "period_over_period_current_orders", label: "عدد طلبات الفترة دي", value: "2", unit: "count", window: "30d" },
+          {
+            type: "chart", chart_type: "bar", title: "المقارنة بالفترة اللي فاتت",
+            subtitle: "آخر 30 يوم مقارنة بالـ30 يوم اللي قبلهم",
+            headline: null, headline_unit: "percent", unit: "currency", n: 2,
+            points: [
+              { label: "الفترة دي", value: "450.00", share: null },
+              { label: "الفترة اللي قبلها", value: "0.00", share: null },
+            ],
+            warnings: ["عدد الطلبات قليل (الفترة دي 2 واللي قبلها 0)، فالمقارنة دي ما تقولش اتجاه ثابت"],
+          },
+        ]}
+      />,
+    );
+    expect(await screen.findByText("عدد طلبات الفترة دي")).toBeTruthy();
+    expect(screen.getByText("صافي مبيعات الفترة دي")).toBeTruthy();
+    expect(screen.getAllByText(/450 ج\.م/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("450%")).toBeNull();
+    expect(screen.queryByText("0%")).toBeNull();
+    expect(screen.getByText(/ما تقولش اتجاه ثابت/)).toBeTruthy();
+  });
+
   it("kpi/evidence blocks are unchanged next to a chart", async () => {
     wrap(
       <BlockRenderer

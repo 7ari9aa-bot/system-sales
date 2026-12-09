@@ -90,7 +90,9 @@ def test_chart_spec_contract_shape() -> None:
     envelope = {
         "metric_id": "period_over_period",
         "name_ar": "المقارنة بالفترة اللي فاتت",
-        "unit": "money",
+        # The REAL registry unit: the headline is the % change. This
+        # fixture once said "money", which hid the live 450% bars.
+        "unit": registry.REGISTRY["period_over_period"].unit,
         "current_net": "450.00",
         "previous_net": "560.00",
         "period": {
@@ -446,6 +448,16 @@ async def test_why_sales_dropped_facts_carry_comparison_period(db, tenant_ctx, m
     assert result.chart_blocks and result.chart_blocks[0]["chart_type"] == "bar"
     assert result.chart_blocks[0]["basis_label"]
     assert result.chart_blocks[0]["points"][0]["value"] == "450.00"
+    # The points are money even though the headline unit is the % change
+    # (live 2026-12-09 the bars read 450%/0%), and the sparse base warns
+    # against a trend claim in the envelope the model reads.
+    assert result.chart_blocks[0]["unit"] == "currency"
+    assert result.chart_blocks[0]["headline_unit"] == "percent"
+    assert any("اتجاه" in w for w in result.chart_blocks[0]["warnings"])
+    # Card evidence is labelled Arabic — never the bare n («2»).
+    card_labels = {f["metric"]: f.get("label_ar") for f in result.card_facts or []}
+    assert card_labels.get("period_over_period_current_net") == "صافي مبيعات الفترة دي"
+    assert card_labels.get("period_over_period_current_orders") == "عدد طلبات الفترة دي"
 
 
 async def test_voice_final_frame_carries_stored_blocks() -> None:
