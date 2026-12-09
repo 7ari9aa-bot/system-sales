@@ -47,7 +47,7 @@ describe("Analytics overview — approved dense prototype", () => {
     fetchMock.mockResolvedValue(normalizeAnalyticsResponse(sparsePayload(), "ar"));
     const { container } = renderPage();
     await waitFor(() => expect(container.textContent).toContain("450"));
-    const text = container.textContent;
+    const text = container.textContent.replaceAll(/[\u2066\u2069]/g, ""); // bidi isolates
     // KPI row (prototype): net/prev, orders/AOV, profit/margin-after-returns,
     // returns/%, dead/moving, best channel/share.
     for (const s of ["الفترة اللي فاتت EGP 0", "متوسط فاتورة EGP 225", "130", "هامش 28.9% بعد المرتجعات",
@@ -115,7 +115,7 @@ describe("Analytics overview — approved dense prototype", () => {
     fetchMock.mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     const { container } = renderPage();
     await waitFor(() => expect(container.textContent).toContain("184,250"));
-    const text = container.textContent;
+    const text = container.textContent.replaceAll(/[\u2066\u2069]/g, ""); // bidi isolates
     expect(text).toContain("▲ 18% عن الفترة اللي فاتت");
     expect(text).toContain("أعلى قسم هامشًا");
     expect(text).toContain("المقاس مش مظبوط");

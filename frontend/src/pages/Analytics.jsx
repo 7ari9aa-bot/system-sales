@@ -66,14 +66,15 @@ function BarRow({ label, pct, value, color = TEAL }) {
 
 function MiniBars({ values, startLabel, endLabel }) {
   const vals = (values || []).map((v) => num(v) ?? 0);
-  const max = Math.max(...vals, 1);
+  const max = Math.max(...vals.map((v) => Math.abs(v)), 1);
   return (
     <div>
       <div role="img" aria-label={`${startLabel ?? ""} – ${endLabel ?? ""}: ${vals.map((v) => Math.round(v)).join(", ")}`}
         className="flex h-16 items-end gap-1" dir="ltr">
         {vals.map((v, i) => (
           <span key={i} className="min-w-0 flex-1 rounded-t"
-            style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "#e8ebe8" }} />
+            style={{ height: Math.max(6, (Math.abs(v) / max) * 64),
+              background: v > 0 ? TEAL : v < 0 ? "#dc2626" : "#e8ebe8" }} />
         ))}
       </div>
       <div className={cn("mt-0.5 flex justify-between text-[11.5px]", mutCls)}>
@@ -188,7 +189,7 @@ function AnalyticsOverview() {
 
   const kpis = [
     { slug: "net-sales", label: t("analytics.kpi.net_sales"), value: fmtMoney(net),
-      sub: popPct != null && prevOrders >= 10
+      sub: popPct != null && prevOrders >= 20 && orders >= 20
         ? `${popPct >= 0 ? "▲" : "▼"} ${fmtPct(Math.abs(popPct))} ${t("analytics.delta.vsPrevious")}`
         : t("analytics.ov.prevValue", { value: fmtMoney(prevNet) }),
       cls: (popPct ?? (net ?? 0) - (prevNet ?? 0)) >= 0 ? "text-emerald-600" : "text-red-600" },
@@ -226,16 +227,18 @@ function AnalyticsOverview() {
     }
     return [...by.entries()].map(([label, b]) => ({
       label, sold: b.sold, total: b.sold + b.onHand,
-      pct: b.sold + b.onHand > 0 ? (b.sold / (b.sold + b.onHand)) * 100 : 0,
-    })).sort((a, b) => b.pct - a.pct || b.sold - a.sold).slice(0, 4);
+      pct: b.sold < 0 ? null : b.sold + b.onHand > 0 ? (b.sold / (b.sold + b.onHand)) * 100 : 0,
+    })).sort((a, b) => (b.pct ?? -1) - (a.pct ?? -1) || b.sold - a.sold).slice(0, 4);
   })();
   const deadRows = dead.rows || [];
   const deadRest = Math.max(0, (num(dead.value) ?? 0) - (num(deadRows[0]?.value_at_cost) ?? 0));
   const weeksRows = env.weeks_of_supply?.rows || [];
+  const maxWeeks = weeksRows.length
+    ? Math.max(...weeksRows.map((r) => num(r.weeks_of_supply) ?? 0)) : 0;
   const weeksLabel = weeksRows.some((r) => r.state === "not_selling" && (r.on_hand || 0) > 0)
     ? t("analytics.ov.weeksOverYear")
-    : weeksRows.length
-      ? t("analytics.ov.weeks", { n: fmtCount(Math.max(...weeksRows.map((r) => num(r.weeks_of_supply) ?? 0))) })
+    : weeksRows.length && maxWeeks > 0
+      ? t("analytics.ov.weeks", { n: maxWeeks > 26 ? "+26" : fmtCount(maxWeeks) })
       : null;
 
   const sizes = [...(env.size_curve?.by_size || [])]
@@ -265,7 +268,7 @@ function AnalyticsOverview() {
   return (
     <div style={{ marginBottom: "-9rem", "--background": "0 0% 92%", "--card": "0 0% 100%",
         "--border": "0 0% 85%", "--muted": "0 0% 91%", "--muted-foreground": "0 0% 42%",
-        "--primary": "174 77% 26%" }} className="analytics-proto -mx-4 -mt-5 bg-background pb-36 pt-3.5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
+        "--primary": "174 77% 26%" }} className="analytics-proto -mx-4 -mt-5 bg-background pt-3.5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5">
         <h1 className="text-xl font-bold">{t("analytics.title")}</h1>
         <PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />
@@ -315,7 +318,7 @@ function AnalyticsOverview() {
               <MiniBars values={trend.map((r) => r.net)} startLabel={startLabel} endLabel={endLabel} />
               <Rows rows={[
                 [t("analytics.ov.grossBeforeReturns"), fmtMoney(env.net_sales?.gross)],
-                [t("analytics.kpi.returns"), `−${fmtMoney(returns.refunded ?? env.net_sales?.refunded)}`],
+                [t("analytics.kpi.returns"), fmtMoney(-(num(returns.refunded ?? env.net_sales?.refunded) ?? 0))],
                 [t("analytics.ov.discounts"), fmtMoney(env.net_sales?.discounts)],
                 [t("analytics.ov.net"), fmtMoney(net)],
               ]} />
@@ -397,9 +400,9 @@ function AnalyticsOverview() {
               ) : null}
               <div>
                 {sellByProduct.map((r) => (
-                  <BarRow key={r.label} label={r.label} pct={r.pct}
+                  <BarRow key={r.label} label={r.label} pct={r.pct ?? 0}
                   value={`${fmtPct(r.pct)} · ${fmtCount(r.sold)}/${fmtCount(r.total)}`}
-                    color={r.pct >= 50 ? TEAL : r.pct >= 15 ? "#d97706" : "#dc2626"} />
+                    color={r.pct == null ? "#dc2626" : r.pct >= 50 ? TEAL : r.pct >= 15 ? "#d97706" : "#dc2626"} />
                 ))}
               </div>
               <Rows rows={[

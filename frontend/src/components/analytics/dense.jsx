@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { formatCount, formatCurrency } from "@/lib/regional";
+import { formatCount, formatCurrency, formatPercent } from "@/lib/regional";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,10 +19,16 @@ export const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
-export const fmtMoney = (v) => (num(v) == null ? "—" : formatCurrency(num(v)));
+// Money and percent are bidi-isolated tokens (LRI…PDI, the same
+// treatment regional.formatPercent already gives percents): written
+// bare inside Arabic text, "450 ج.م" and "19.6%" reorder and read
+// reversed (live finding 2026-12-09). The isolate keeps the token's
+// internal order wherever it is interpolated — KPI, row, sentence.
+export const fmtMoney = (v) =>
+  num(v) == null ? "—" : `\u2066${formatCurrency(num(v))}\u2069`;
 export const fmtCount = (v) => (num(v) == null ? "—" : formatCount(num(v)));
 export const fmtPct = (v) =>
-  num(v) == null ? "—" : `${Math.round(num(v) * 10) / 10}%`;
+  num(v) == null ? "—" : formatPercent(Math.round(num(v) * 10) / 10);
 
 /** Sparse-data tiers by orders in period (research §4). */
 export function tierOf(orders) {
@@ -223,6 +229,9 @@ export function RankedRows({ rows, emptyText }) {
         <li key={i} className="relative flex min-h-[34px] items-center gap-2 overflow-hidden py-0.5">
           <span aria-hidden="true" className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
             style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / (r.barMax || max)) * 100)}%` }} />
+          <span className="relative w-6 shrink-0 text-center text-[11.5px] tabular-nums text-muted-foreground">
+            {i + 1}
+          </span>
           <span className="relative min-w-0 flex-1 truncate ps-1.5 text-[13px]" title={r.label}>
             <span className="font-medium"><bdi>{r.label}</bdi></span>
             {r.sub ? <span className="ms-1.5 text-[11.5px] text-muted-foreground">· {r.sub}</span> : null}
@@ -357,10 +366,10 @@ export function SizeColourMatrix({ rows, t }) {
                 if (!c || c.sold + c.onHand === 0) {
                   return <td key={colour} className="rounded bg-muted/40 py-2 text-center text-[11px] text-muted-foreground">—</td>;
                 }
-                const pct = (c.sold / (c.sold + c.onHand)) * 100;
+                const pct = c.sold < 0 ? null : (c.sold / (c.sold + c.onHand)) * 100;
                 return (
                   <td key={colour} className="rounded px-1 py-2 text-center"
-                    style={{ backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${Math.round(pct * 0.45)}%, transparent)` }}>
+                    style={{ backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${Math.round((pct ?? 0) * 0.45)}%, transparent)` }}>
                     <span className="block text-[12px] font-bold tabular-nums">{fmtPct(pct)}</span>
                     <span className="block text-[10.5px] tabular-nums text-muted-foreground">
                       {t("analytics.module.soldOf", { sold: c.sold, total: c.sold + c.onHand,
