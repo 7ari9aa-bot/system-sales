@@ -40,7 +40,7 @@ def _flag_payload(flag: FeatureFlag) -> dict:
 
 
 @router.get("/flags", response_model=schemas.FlagListOut)
-async def list_flags(ctx: TenantCtxDep):
+async def list_flags(ctx: TenantContext = Depends(require_permission("settings:read"))):
     """Every feature flag configured for the caller's tenant.
 
     Ordered by ``feature``, which is unique per tenant

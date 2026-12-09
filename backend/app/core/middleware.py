@@ -200,7 +200,7 @@ def _bucket_for(path: str, method: str = "GET") -> tuple[str, int]:
         if path in _AUTH_SESSION_PATHS:
             return "auth_session", AUTH_SESSION_LIMIT
         return "auth", AUTH_LIMIT
-    if path == "/invitations/accept":
+    if path in ("/invitations/accept", "/invitations/preview"):
         # Accepting an invitation mints a session, so it is a credential entry
         # point even though it lives outside /auth/ — the same strict bucket.
         return "auth", AUTH_LIMIT
