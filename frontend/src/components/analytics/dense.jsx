@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowDown, ArrowUp } from "lucide-react";
-import { formatCount, formatCurrency } from "@/lib/regional";
+import { formatCount, formatCurrency, formatPercent } from "@/lib/regional";
 import { cn } from "@/lib/utils";
 
 /**
@@ -22,7 +22,7 @@ export const num = (v) => {
 export const fmtMoney = (v) => (num(v) == null ? "—" : formatCurrency(num(v)));
 export const fmtCount = (v) => (num(v) == null ? "—" : formatCount(num(v)));
 export const fmtPct = (v) =>
-  num(v) == null ? "—" : `${Math.round(num(v) * 10) / 10}%`;
+  num(v) == null ? "—" : formatPercent(Math.round(num(v) * 10) / 10);
 
 /** Sparse-data tiers by orders in period (research §4). */
 export function tierOf(orders) {
@@ -82,7 +82,7 @@ export function Delta({ current, previous, unit = "money", orders, prevOrders,
       good ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span dir="ltr">{up ? "+" : "−"}{pct != null && unit !== "pct"
-        ? `${Math.abs(Math.round(pct * 10) / 10)}%` : absText}</span>
+        ? formatPercent(Math.abs(Math.round(pct * 10) / 10)) : absText}</span>
       {pct != null && unit !== "pct" ? (
         <span className="font-normal" dir="ltr">({up ? "+" : "−"}{absText})</span>
       ) : null}
@@ -384,7 +384,7 @@ export function SizeColourMatrix({ rows, t }) {
 
 export function buildCsv({ title, periodLabel, basis, headers, rows }) {
   const esc = (v) => {
-    let text = String(v ?? "");
+    let text = String(v ?? "").replace(/[\u2066-\u2069]/g, "");
     // Spreadsheet formula injection: a product named "=1+1" must stay text.
     if (/^[=+@\t\r]/.test(text) || /^-[^\d]/.test(text)) text = `'${text}`;
     return `"${text.replaceAll('"', '""')}"`;

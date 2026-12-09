@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowDown, ArrowUp, Info, MessageCircle } from "lucide-react";
 import ChartCard from "./ChartCard";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
-import { formatCurrency } from "@/lib/dashboardData";
+import { formatCurrency, formatPercent } from "@/lib/dashboardData";
 import { cn } from "@/lib/utils";
 
 /**
@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 export function formatMetricValue(value, unit, lang) {
   if (value == null) return "—";
   if (unit === "currency") return formatCurrency(value);
-  if (unit === "percent") return `${Math.round(value * 10) / 10}%`;
+  if (unit === "percent") return formatPercent(Math.round(value * 10) / 10);
   return Number(value).toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
 }
 
@@ -36,7 +36,7 @@ function Delta({ comparison, unit, lang, t }) {
   const Icon = up ? ArrowUp : ArrowDown;
   // النسبة على أساس صغير بتضلّل: لو المقارنة من غير نسبة نعرض الفرق بس.
   const text = pct != null
-    ? `${Math.abs(Math.round(pct * 10) / 10)}%`
+    ? formatPercent(Math.abs(Math.round(pct * 10) / 10))
     : formatMetricValue(Math.abs(comparison.deltaAbs), unit, lang);
   return (
     <span className={cn("inline-flex items-center gap-1 font-semibold tabular-nums",

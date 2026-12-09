@@ -48,7 +48,7 @@ const group = (value) =>
  *  measure, never from the headline: money bars under a % headline read
  *  ج.م, not %). A count/weeks point carries its Arabic unit word. */
 export function chartFormatValue(unit, lang, unitLabelAr) {
-  if (unit === "percent" || unit === "pct") return (v) => `${Math.round(Number(v) * 10) / 10}%`;
+  if (unit === "percent" || unit === "pct") return (v) => `\u2066${Math.round(Number(v) * 10) / 10}%\u2069`;
   if (unit === "currency" || unit === "money")
     return (v) => `${group(v)} ${lang === "ar" ? "ج.م" : "EGP"}`;
   if (unit === "weeks")
