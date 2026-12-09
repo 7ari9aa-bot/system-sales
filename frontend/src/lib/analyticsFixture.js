@@ -143,6 +143,10 @@ export function richPayload() {
     period: { since: PERIOD.since, until: PERIOD.until, days: 7, code: "7d" },
     comparison: { since: "2026-11-26T00:00:00+00:00", until: PERIOD.since, code: "previous_period" },
     timezone: "Africa/Cairo", freshness: FRESH.as_of, currency: "EGP",
+    orders: [
+      { number: "1002", placed_at: "2026-12-08T18:20:00+00:00", channel: "pos", units: 2, total: "410.00" },
+      { number: "1001", placed_at: "2026-12-08T17:05:00+00:00", channel: "pos", units: 1, total: "150.00" },
+    ],
     cards, previous, annotations: [],
     insights: [
       { code: "net_change", metric_id: "net-sales", score: 28, n: 712,

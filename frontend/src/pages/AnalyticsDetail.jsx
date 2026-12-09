@@ -62,7 +62,7 @@ export default function AnalyticsDetail() {
           : t("analytics.module.orders", { n: fmtCount(r.orders) }) })) },
       branch: { id: "branch", rows: rowsOf(env.branch_performance?.rows, (r) => ({
         label: r.branch_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
-        sub: t("analytics.module.receipts", { n: fmtCount(r.receipts) }) })) },
+        sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.basis.gross")}` })) },
       category: { id: "category", rows: rowsOf(env.gross_margin?.rows, (r) => ({
         label: r.label || "—", barValue: r.net_revenue, valueText: fmtMoney(r.net_revenue),
         shareText: r.margin_pct != null ? fmtPct(r.margin_pct) : null,
@@ -93,7 +93,7 @@ export default function AnalyticsDetail() {
       team: { id: "team", rows: tier === "full" || tier === "growing"
         ? rowsOf(env.cashier_performance?.rows, (r) => ({
             label: r.cashier_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
-            sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.module.shifts", { n: fmtCount(r.shifts) })}` }))
+            sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.module.shifts", { n: fmtCount(r.shifts) })} · ${t("analytics.basis.gross")}` }))
         : [] },
       ageing: { id: "ageing", rows: rowsOf((env.dead_stock?.ageing_bands || []).filter((b) => b.units > 0), (b) => ({
         label: t(`analytics.module.ageing.${b.band}`, b.band), barValue: b.value_at_cost,
@@ -108,16 +108,28 @@ export default function AnalyticsDetail() {
     };
     const related = (list) => list.map(([slug, label, value]) => ({ slug, label, value }));
     const base = { env: e, breakdowns: [], related: [], chart: daily("net", fmtMoney),
-      headline: "—", headlineSub: null, delta: null };
+      headline: "—", headlineSub: null, delta: null, bridge: [], equation: null };
+    // Calculation bridge from envelope extras — the same governed numbers,
+    // shown as arithmetic (gross − returns = net) instead of repeating the
+    // headline in chart + table + definition.
+    const ns = env.net_sales || {};
+    const moneyBridge = [
+      [t("analytics.detail.bridge.gross"), fmtMoney(ns.gross)],
+      [t("analytics.detail.bridge.returns"), `− ${fmtMoney(ns.refunded)}`],
+      [t("analytics.detail.bridge.net"), fmtMoney(ns.value), true],
+    ];
+    const moneyEquation = ns.gross != null && ns.refunded != null
+      ? `${fmtMoney(ns.gross)} − ${fmtMoney(ns.refunded)} = ${fmtMoney(ns.value)}` : null;
     switch (config.slug) {
       case "net-sales":
-        return { ...base, headline: fmtMoney(e.value),
+        return { ...base, headline: fmtMoney(e.value), bridge: moneyBridge,
+          equation: moneyEquation,
           delta: <Delta current={e.value} previous={prev.net_sales?.value} orders={orders}
             prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
-          breakdowns: [breakdowns.day, breakdowns.channel, breakdowns.branch, breakdowns.category],
+          breakdowns: [breakdowns.channel, breakdowns.branch, breakdowns.category, breakdowns.day],
           related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
             ["orders-aov", t("analytics.kpi.aov"), fmtMoney(env.aov?.value)],
-            ["returns", t("analytics.kpi.returns"), fmtPct(env.return_rate?.value)]]) };
+            ["returns", t("analytics.kpi.returns"), (tier === "sparse" || tier === "empty" ? fmtMoney(env.return_rate?.refunded) : fmtPct(env.return_rate?.value))]]) };
       case "profit": {
         const coverage = num(e.coverage);
         return { ...base, headline: fmtMoney(e.gross_profit),
@@ -133,6 +145,10 @@ export default function AnalyticsDetail() {
       }
       case "orders-aov":
         return { ...base, headline: fmtCount(e.value),
+          bridge: [...moneyBridge,
+            [t("analytics.detail.bridge.orders"), fmtCount(orders)],
+            [t("analytics.detail.bridge.aov"), fmtMoney(env.aov?.value), true]],
+          equation: orders ? `${fmtMoney(ns.value)} ÷ ${fmtCount(orders)} = ${fmtMoney(env.aov?.value)}` : null,
           headlineSub: `${t("analytics.kpi.aov")} ${fmtMoney(env.aov?.value)}`,
           chart: daily("orders", fmtCount),
           delta: <Delta current={e.value} previous={prevOrders} unit="count" orders={orders}
@@ -143,7 +159,12 @@ export default function AnalyticsDetail() {
               channelLabel(env.channel_sales?.rows?.[0]?.channel || "—", lang)],
             ["busy-hours", t("analytics.module.busyHours"), fmtCount(env.busy_hours?.n)]]) };
       case "returns":
-        return { ...base, headline: tier === "sparse" || tier === "empty"
+        return { ...base, bridge: [...moneyBridge,
+            [t("analytics.detail.bridge.returnedOf", {
+              returned: fmtCount(e.returned_units), sold: fmtCount(e.n) }),
+             tier === "sparse" || tier === "empty" ? fmtMoney(e.refunded) : fmtPct(e.value), true]],
+          equation: moneyEquation,
+          headline: tier === "sparse" || tier === "empty"
             ? fmtMoney(e.refunded) : fmtPct(e.value),
           headlineSub: t("analytics.kpi.returnsOf", {
             returned: fmtCount(e.returned_units), sold: fmtCount(e.n) }),
@@ -155,13 +176,14 @@ export default function AnalyticsDetail() {
             ["size-colour", t("analytics.module.sizeColour"), fmtCount(env.size_curve?.n)],
             ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
       case "channels":
-        return { ...base, headline: fmtMoney(e.value),
+        return { ...base, headline: fmtMoney(e.value), bridge: moneyBridge,
+          equation: moneyEquation,
           headlineSub: env.channel_sales?.rows?.[0]
             ? `${channelLabel(env.channel_sales.rows[0].channel, lang)} ${fmtPct(env.channel_sales.rows[0].share_pct)}` : null,
           breakdowns: [breakdowns.channel],
           related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
             ["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
-            ["returns", t("analytics.kpi.returns"), fmtPct(env.return_rate?.value)]]) };
+            ["returns", t("analytics.kpi.returns"), (tier === "sparse" || tier === "empty" ? fmtMoney(env.return_rate?.refunded) : fmtPct(env.return_rate?.value))]]) };
       case "products":
         return { ...base, headline: env.best_sellers?.rows?.[0]?.title || "—",
           headlineSub: env.best_sellers?.rows?.[0]
@@ -172,6 +194,9 @@ export default function AnalyticsDetail() {
             ["size-colour", t("analytics.module.sizeColour"), fmtCount(env.size_curve?.n)]]) };
       case "dead-stock":
         return { ...base, headline: fmtMoney(e.value),
+          bridge: [...(e.ageing_bands || []).filter((b) => b.band !== "30_59" && b.units > 0)
+              .map((b) => [t(`analytics.module.ageing.${b.band}`, b.band), fmtMoney(b.value_at_cost)]),
+            [t("analytics.module.locked", { value: "" }).trim(), fmtMoney(e.value), true]],
           headlineSub: t("analytics.module.pieces", { n: fmtCount(e.n) }),
           chart: { points: (e.ageing_bands || []).map((b) => ({
               label: t(`analytics.module.ageing.${b.band}`, b.band), value: b.value_at_cost, orders: b.units })),
@@ -182,6 +207,11 @@ export default function AnalyticsDetail() {
             ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
       case "size-colour":
         return { ...base, headline: fmtPct(env.sell_through?.value),
+          bridge: [[t("analytics.module.soldOf", { sold: fmtCount(env.sell_through?.n),
+              total: fmtCount((env.sell_through?.n || 0) +
+                (env.sell_through?.rows || []).reduce((sum, r) => sum + (r.on_hand || 0), 0)) }),
+            fmtPct(env.sell_through?.value), true]],
+          equation: null,
           headlineSub: t("analytics.module.soldOf", {
             sold: fmtCount(env.sell_through?.n),
             total: fmtCount((env.sell_through?.n || 0) +
@@ -189,7 +219,7 @@ export default function AnalyticsDetail() {
           breakdowns: [breakdowns.matrix, breakdowns.size, breakdowns.colour],
           related: related([["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
             ["dead-stock", t("analytics.module.deadStock"), fmtMoney(env.dead_stock?.value)],
-            ["returns", t("analytics.kpi.returns"), fmtPct(env.return_rate?.value)]]) };
+            ["returns", t("analytics.kpi.returns"), (tier === "sparse" || tier === "empty" ? fmtMoney(env.return_rate?.refunded) : fmtPct(env.return_rate?.value))]]) };
       case "busy-hours":
         return { ...base, headline: fmtCount(e.n),
           headlineSub: t("analytics.module.receipts", { n: fmtCount(e.n) }),
@@ -285,11 +315,11 @@ export default function AnalyticsDetail() {
       ) : (
         <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
           <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-4">
-            <div className="min-h-[84px] p-3.5 max-md:col-span-2">
+            <div className="p-3 max-md:col-span-2">
               <span className="block truncate text-[12px] font-semibold text-muted-foreground">
                 {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
               </span>
-              <span className="block truncate text-[26px] font-bold leading-tight tabular-nums">
+              <span className="block truncate text-[24px] font-bold leading-tight tabular-nums">
                 {view.headline}
               </span>
               {view.headlineSub ? (
@@ -299,7 +329,7 @@ export default function AnalyticsDetail() {
             </div>
             {view.related.map((r, i) => (
               <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
-                className="min-h-[84px] border-s border-border p-3.5 hover:bg-surface">
+                className="border-s border-border p-3 hover:bg-surface">
                 <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
                 <span className="block truncate text-[18px] font-bold tabular-nums">{r.value}</span>
               </Link>
@@ -311,13 +341,13 @@ export default function AnalyticsDetail() {
               {config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) >= 30 ? (
                 <Heatmap rows={env.busy_hours.rows} lang={lang} t={t} />
               ) : tier === "empty" && config.slug !== "dead-stock" ? (
-                <p role="status" className="py-10 text-center text-[12.5px] text-muted-foreground">
+                <p role="status" className="py-6 text-center text-[12.5px] text-muted-foreground">
                   {t("analytics.chart.empty")}
                 </p>
               ) : (
                 <ColumnChart points={view.chart.points}
                   prevValues={tier === "sparse" ? [] : view.chart.prev}
-                  annotations={data.annotations} height={320} format={view.chart.format} t={t}
+                  annotations={data.annotations} height={tier === "full" || tier === "growing" ? 260 : 200} format={view.chart.format} t={t}
                   selected={selectedDay} onSelect={setSelectedDay}
                   partialLast={period !== "custom"} />
               )}
@@ -350,14 +380,41 @@ export default function AnalyticsDetail() {
               ) : (
                 <RankedRows rows={active?.rows.slice(0, 20)} emptyText={t("analytics.module.empty")} />
               )}
-              {tier === "sparse" ? (
-                <p className="mt-1 text-[11.5px] text-muted-foreground">{t("analytics.module.sparseList")}</p>
-              ) : null}
+            </Module>
+          ) : null}
+
+          {["net-sales", "orders-aov", "returns", "channels"].includes(config.slug)
+            && data.orders?.length ? (
+            <Module title={t("analytics.detail.ordersList")}>
+              <RankedRows rows={data.orders.map((o) => ({
+                  label: `#${o.number}`,
+                  sub: `${o.placed_at ? dayLabel(o.placed_at.slice(0, 10)) : ""} · ${channelLabel(o.channel, lang)} · ${t("analytics.module.pieces", { n: fmtCount(o.units) })}`,
+                  barValue: o.total, valueText: fmtMoney(o.total),
+                }))} emptyText={t("analytics.module.empty")} />
+              <p className="mt-1 text-[11.5px] text-muted-foreground">
+                {t("analytics.detail.ordersTotalNote")}
+                {orders > data.orders.length
+                  ? ` ${t("analytics.module.orders", { n: fmtCount(orders) })}` : ""}
+              </p>
             </Module>
           ) : null}
 
           <Module title={t("analytics.detail.howCalculated")}>
-            <div className="space-y-1 text-[13px] leading-relaxed text-muted-foreground">
+            {view.equation ? (
+              <p className="mb-1.5 text-[15px] font-bold tabular-nums" dir="auto">{view.equation}</p>
+            ) : null}
+            {view.bridge?.length ? (
+              <ul className="mb-2 max-w-md divide-y divide-border/60 text-[13px]">
+                {view.bridge.map(([label, value, strong], i) => (
+                  <li key={i} className={cn("flex items-center justify-between gap-2 py-1",
+                    strong && "font-bold")}>
+                    <span className={strong ? "" : "text-muted-foreground"}>{label}</span>
+                    <span className="tabular-nums">{value}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            <div className="space-y-1 text-[12.5px] leading-relaxed text-muted-foreground">
               {definition ? <p>{definition}</p> : null}
               {basis ? <p className="font-medium text-foreground">{basis}</p> : null}
               <p className="tabular-nums">
@@ -366,9 +423,10 @@ export default function AnalyticsDetail() {
                   ? ` · ${t("analytics.coverage", { pct: Math.round(num(view.env.coverage)) })}` : ""}
                 {` · ${periodLabel(period, t)}`}
               </p>
-              {(view.env?.warnings || []).slice(0, 3).map((w, i) => (
-                <p key={i}>{typeof w === "string" ? w : w.message}</p>
-              ))}
+              {tier === "sparse" ? <p>{t("analytics.module.sparseList")}</p> : null}
+              {[...new Set((view.env?.warnings || [])
+                .map((w) => (typeof w === "string" ? w : w.message)).filter(Boolean))]
+                .slice(0, 2).map((w, i) => <p key={i}>{w}</p>)}
             </div>
           </Module>
 

@@ -75,8 +75,20 @@ def resolve_window(
         length = until - since
         return since, until, since - length, since, "previous_period"
     if period in ("7d", "30d", "90d"):
-        days = int(period[:-1])
-    elif period is not None:
+        # Merchant calendar days, today included: "آخر ٧ أيام" is exactly 7
+        # dates on the chart. A rolling now-7d window spans 8 merchant dates
+        # (partial first + partial today), which read as a broken axis live.
+        # The comparison is the same elapsed slice of the previous block.
+        span = int(period[:-1])
+        since = local_midnight(local_now.date() - timedelta(days=span - 1))
+        return (
+            since,
+            now,
+            since - timedelta(days=span),
+            now - timedelta(days=span),
+            "previous_period",
+        )
+    if period is not None:
         raise HTTPException(status_code=422, detail="period must be today|7d|30d|90d|month|custom")
     since, until = _window(days, now=now)
     return since, until, since - (until - since), since, "previous_period"
@@ -110,7 +122,12 @@ async def analytics_cards(
     since, until, prev_since, prev_until, comparison_code = resolve_window(
         period, days, tz_name, custom_since=since_date, custom_until=until_date
     )
-    days = max(1, (until - since).days)
+    # Calendar days the window spans (7d = 7 dates incl. partial today).
+    days = (
+        int(period[:-1])
+        if period in ("7d", "30d", "90d")
+        else max(1, (until - since).days + (1 if period in ("today", "month") else 0))
+    )
     cards: dict[str, Any] = {}
     cards.update(await metric_service.sales_summary(session, tenant_id, since=since, until=until))
     cards["net_sales_trend"] = await metric_service.net_sales_trend(
@@ -183,6 +200,7 @@ async def analytics_cards(
         "currency": cards["net_sales"].get("currency"),
         "cards": cards,
         "previous": previous,
+        "orders": await metric_service.recent_orders(session, tenant_id, since=since, until=until),
         "annotations": metric_service.islamic_annotations(since, until),
         "insights": metric_service.rank_insights(cards, previous),
         "items": frontend_cards(cards),

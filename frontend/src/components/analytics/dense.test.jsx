@@ -32,11 +32,10 @@ describe("tierOf", () => {
 });
 
 describe("Delta", () => {
-  it("sparse suppresses the percentage", () => {
+  it("sparse renders nothing — caveat is stated once per page, not per tile", () => {
     const { container } = render(
       <Delta current={450} previous={0} orders={2} prevOrders={0} t={t} />);
-    expect(container.textContent).toContain("لسه بدري على المقارنة");
-    expect(container.textContent).not.toContain("%");
+    expect(container.textContent).toBe("");
   });
 
   it("full shows arrow, %, absolute and baseline words", () => {

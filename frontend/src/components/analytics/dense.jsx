@@ -60,14 +60,10 @@ export function Delta({ current, previous, unit = "money", orders, prevOrders,
   const cur = num(current);
   const prev = num(previous);
   if (cur == null || prev == null) return null;
-  // Sparse: a % on a handful of orders misleads; say so instead.
-  if ((num(orders) ?? 0) < 10 || (num(prevOrders) ?? 0) < 10) {
-    return (
-      <span className="text-[11.5px] text-muted-foreground">
-        {t("analytics.delta.early", "لسه بدري على المقارنة")}
-      </span>
-    );
-  }
+  // Sparse: a % on a handful of orders misleads. Render nothing — the
+  // small-n caveat is stated ONCE per page (answer bar / definition box),
+  // not repeated under every tile (live finding 2026-12-09).
+  if ((num(orders) ?? 0) < 10 || (num(prevOrders) ?? 0) < 10) return null;
   const diff = cur - prev;
   const pct = prev !== 0 ? (diff / Math.abs(prev)) * 100 : null;
   const up = diff >= 0;
@@ -91,11 +87,6 @@ export function Delta({ current, previous, unit = "money", orders, prevOrders,
         <span className="font-normal" dir="ltr">({up ? "+" : "−"}{absText})</span>
       ) : null}
       <span className="font-normal text-muted-foreground">{baseline}</span>
-      {(num(orders) ?? 0) < 30 ? (
-        <span className="font-normal text-muted-foreground">
-          {t("analytics.delta.basedOn", { n: fmtCount(orders), _fallback: `على أساس ${orders} طلب` })}
-        </span>
-      ) : null}
     </span>
   );
 }
@@ -207,7 +198,7 @@ export function RankedRows({ rows, emptyText }) {
   return (
     <ul className="divide-y divide-border/60">
       {clean.map((r, i) => (
-        <li key={i} className="relative flex min-h-[38px] items-center gap-2 overflow-hidden py-1">
+        <li key={i} className="relative flex min-h-[34px] items-center gap-2 overflow-hidden py-0.5">
           <span aria-hidden="true" className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
             style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / (r.barMax || max)) * 100)}%` }} />
           <span className="relative min-w-0 flex-1 truncate ps-1.5 text-[13px]" title={r.label}>
@@ -228,8 +219,8 @@ export function RankedRows({ rows, emptyText }) {
 
 export function Module({ title, detailHref, detailLabel, children, className }) {
   return (
-    <section className={cn("min-w-0 rounded-xl border border-border bg-card p-3.5", className)}>
-      <header className="mb-2 flex items-center justify-between gap-2">
+    <section className={cn("min-w-0 rounded-xl border border-border bg-card p-3", className)}>
+      <header className="mb-1.5 flex items-center justify-between gap-2">
         <h3 className="text-[13.5px] font-bold">{title}</h3>
         {detailHref ? (
           <Link to={detailHref} className="shrink-0 text-[12px] font-semibold text-primary hover:underline">

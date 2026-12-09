@@ -173,6 +173,47 @@ async def sales_summary(
     }
 
 
+async def recent_orders(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
+    limit: int = 20,
+) -> list[dict]:
+    """The underlying orders of the window, newest first (detail pages).
+
+    Same sale-order basis as the item metrics (non-cancelled, non-draft,
+    placed_at in window) so the list under a headline is the list the
+    headline counts. ``total`` is the order's grand total before returns —
+    the bridge on the detail page states that basis; returns are their own
+    line, never silently netted per row.
+    """
+    rows = await _rows(
+        session,
+        f"""SELECT o.number, o.placed_at, o.channel, o.grand_total AS total,
+                   COALESCE(SUM(i.quantity), 0) AS units
+              FROM orders o
+              LEFT JOIN order_items i
+                ON i.order_id = o.id AND i.tenant_id = o.tenant_id
+             WHERE {_SALE_ORDER}
+             GROUP BY o.id, o.number, o.placed_at, o.channel, o.grand_total
+             ORDER BY o.placed_at DESC
+             LIMIT :limit""",
+        _params(tenant_id, since, until, limit=limit),
+    )
+    return [
+        {
+            "number": r["number"],
+            "placed_at": r["placed_at"].isoformat() if r["placed_at"] else None,
+            "channel": r["channel"],
+            "units": int(r["units"] or 0),
+            "total": _money(r["total"]),
+        }
+        for r in rows
+    ]
+
+
 async def net_sales_trend(
     session: AsyncSession,
     tenant_id: uuid.UUID,
