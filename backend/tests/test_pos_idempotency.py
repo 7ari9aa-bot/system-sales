@@ -197,6 +197,7 @@ def _fake_result(name: str) -> Any:
         return {
             "return_receipt_id": uuid.uuid4(),
             "new_receipt_id": uuid.uuid4(),
+            "new_order_id": uuid.uuid4(),
             "net": "0.00",
         }
     return {"order_id": uuid.uuid4(), "refund_id": uuid.uuid4(), "amount": "10.00"}
