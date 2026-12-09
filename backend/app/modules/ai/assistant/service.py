@@ -100,6 +100,7 @@ class AssistantTurnService:
             on_delta=on_delta,
             visual_context=turn.visual_context,
             visual_image_urls=turn.visual_image_urls,
+            visual_numbers=turn.visual_numbers,
             current_path=turn.current_path,
         )
         logger.info(
