@@ -296,7 +296,36 @@ class PosService(PosReceiptReads):
                 )
             )
         await session.flush()
+        await PosService._carry_held_carts(session, tenant_id, pos_session)
         return pos_session
+
+    @staticmethod
+    async def _carry_held_carts(
+        session: AsyncSession, tenant_id: UUID, pos_session: PosSession
+    ) -> None:
+        """Move this register's surviving held carts onto its newly opened session.
+
+        A held cart outlives the shift it was parked on (the close no longer deletes
+        it); without the carry it would sit on a CLOSED session no screen lists. Only
+        carts from CLOSED sessions of the SAME register move — another till's basket
+        is not this till's to resume.
+        """
+        from sqlalchemy import update
+
+        closed_ids = select(PosSession.id).where(
+            PosSession.tenant_id == tenant_id,
+            PosSession.register_id == pos_session.register_id,
+            PosSession.status == "CLOSED",
+        )
+        await session.execute(
+            update(PosHeldCart)
+            .where(
+                PosHeldCart.tenant_id == tenant_id,
+                PosHeldCart.session_id.in_(closed_ids),
+            )
+            .values(session_id=pos_session.id)
+        )
+        await session.flush()
 
     @staticmethod
     async def _get_session(
@@ -390,13 +419,26 @@ class PosService(PosReceiptReads):
         ).scalar_one_or_none()
 
     @staticmethod
-    async def get_session(session: AsyncSession, tenant_id: UUID, session_id: UUID) -> dict:
-        """The session plus its live cash position — what the closing screen shows."""
+    async def get_session(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        reveal_expected: bool = True,
+    ) -> dict:
+        """The session plus its live cash position — what the closing screen shows.
+
+        Blind count: ``expected_now`` (and the inflow/outflow it is built from) is the count
+        target, so an OPEN shift read without ``pos:override`` nulls all three.
+        """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         inflow, outflow = await PosService._cash_totals(session, tenant_id, pos_session.id)
         expected_now = (await PosService._day_totals(session, tenant_id, pos_session))[
             "closing_balance"
         ]
+        blind = not reveal_expected and pos_session.status == "OPEN"
+        if blind:
+            inflow = outflow = expected_now = None
         floats = (
             (
                 await session.execute(
@@ -414,6 +456,7 @@ class PosService(PosReceiptReads):
             "inflow": inflow,
             "outflow": outflow,
             "expected_now": expected_now,
+            "blind": blind,
             "floats": list(floats),
             # What the cashier is about to do: record the money, or only the sale. The header says
             # it out loud, so nobody discovers after the customer has gone that no payment was
@@ -1537,6 +1580,7 @@ class PosService(PosReceiptReads):
                     )
                     session.add(fresh)
                     await session.flush()
+                    await PosService._carry_held_carts(session, tenant_id, fresh)
                 return fresh
             except IntegrityError:
                 continue  # another call opened it first: read theirs
@@ -2041,6 +2085,7 @@ class PosService(PosReceiptReads):
         *,
         closed_by: UUID | None = None,
         shift_override: bool = False,
+        approver_user_id: UUID | None = None,
         counted_cash: object = None,
         variance_reason: object = None,
         counted_methods: object = None,
@@ -2121,9 +2166,10 @@ class PosService(PosReceiptReads):
         }
         missing = sorted(set(non_cash_expected) - set(method_counts))
         if settle_methods and missing:
+            # Method names only: the expected amounts in this message handed a blind
+            # counter the very target the preview withheld.
             raise ValidationError(
-                "count every payment method before closing: "
-                + ", ".join(f"{method} ({non_cash_expected[method]})" for method in missing)
+                "count every payment method before closing: " + ", ".join(missing)
             )
 
         expected: Decimal | None = None
@@ -2164,7 +2210,13 @@ class PosService(PosReceiptReads):
             pos_session.variance = variance(counted=counted, expected=expected)
             pos_session.variance_reason = reason_to_store
             if approved:
-                pos_session.variance_approved_by_user_id = closed_by
+                # The approver is the manager who approved, not whoever typed the count:
+                # with a manager PIN grant the cashier stays signed in and ``closed_by`` is
+                # the cashier, so recording them made the audit trail name the one person
+                # who could NOT approve their own gap (Shopify Manager Approval names both).
+                # ``approver_user_id`` carries the PIN manager; a manager closing under
+                # their own ``pos:override`` is their own approver.
+                pos_session.variance_approved_by_user_id = approver_user_id or closed_by
                 pos_session.variance_approved_at = datetime.now(UTC)
             await session.flush()
         # One row per method the closer counted. Cash always, because the drawer is the method the
@@ -2282,13 +2334,66 @@ class PosService(PosReceiptReads):
         return OrderService
 
     @staticmethod
-    async def drawer_summary(session: AsyncSession, tenant_id: UUID, session_id: UUID) -> dict:
+    async def _net_by_method(
+        session: AsyncSession, tenant_id: UUID, order_ids: list[UUID]
+    ) -> dict[str, Decimal]:
+        """What each method should hold for these sales: collected MINUS refunded.
+
+        The close count compares against the terminal slip / account statement, which are NET
+        of reversals. ``collected_by_method`` is gross by design (the day's takings), so using
+        it as the close target made every return a phantom shortage: a 300 card sale with a
+        100 card return expected 300 at close while the terminal held 200. Refunds in a
+        counted state (pending/approved/processed — a pending reversal is already promised
+        against that tender and reserves its room) subtract; a rejected attempt does not.
+        """
+        collected = await PosService._order_service().collected_by_method(
+            session, tenant_id, order_ids
+        )
+        if not order_ids:
+            return collected
+        from app.modules.orders.models import OrderPayment, Refund
+
+        refunded_rows = (
+            await session.execute(
+                select(OrderPayment.method, func.coalesce(func.sum(Refund.amount), 0))
+                .join(Refund, Refund.payment_id == OrderPayment.id)
+                .where(
+                    Refund.tenant_id == tenant_id,
+                    OrderPayment.tenant_id == tenant_id,
+                    OrderPayment.order_id.in_(order_ids),
+                    Refund.status.in_(REFUND_COUNTED_STATES),
+                )
+                .group_by(OrderPayment.method)
+            )
+        ).all()
+        net = dict(collected)
+        for method, total in refunded_rows:
+            net[str(method)] = to_money(
+                net.get(str(method), Decimal("0")) - to_money(total, "refunded"), str(method)
+            )
+        return net
+
+    @staticmethod
+    async def drawer_summary(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        reveal_expected: bool = True,
+    ) -> dict:
         """What the drawer should hold and how the day was paid. Read-only, from the ledgers.
 
         ``expected_cash`` is the opening float plus every row of the drawer ledger, never a stored
         figure, so a missing row shows up as a variance instead of being hidden. ``by_method`` is
-        what each payment method collected on the day's sales, for comparing the card total with
-        the bank slip and the transfers with the account.
+        what each payment method collected on the day's sales NET of its refunds, for comparing
+        the card total with the bank slip and the transfers with the account.
+
+        Blind count: while the shift is OPEN, a caller without ``pos:override`` (the cashier
+        who will count) must not be handed the target — counting towards a number on the
+        screen is confirming, not counting (Square's "view expected amount" permission,
+        Lightspeed's concealed cash totals). ``reveal_expected=False`` keeps the method
+        NAMES (so the screen knows what to ask counts for) and nulls every amount. A CLOSED
+        shift always reveals: the count is already committed, the Z-report is the record.
         """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         expected = await PosService._drawer_cash(session, tenant_id, pos_session)
@@ -2315,18 +2420,24 @@ class PosService(PosReceiptReads):
             .scalars()
             .all()
         )
-        collected = await PosService._order_service().collected_by_method(
-            session, tenant_id, sold_order_ids
-        )
+        collected = await PosService._net_by_method(session, tenant_id, sold_order_ids)
+        blind = not reveal_expected and pos_session.status == "OPEN"
         return {
             "session_id": pos_session.id,
             "opening_float": str(to_money(pos_session.opening_float, "opening_float")),
-            "expected_cash": str(expected),
+            "expected_cash": None if blind else str(expected),
             "counted_cash": (
                 str(pos_session.counted_cash) if pos_session.counted_cash is not None else None
             ),
             "variance": str(pos_session.variance) if pos_session.variance is not None else None,
-            "by_method": {m: str(a) for m, a in collected.items()},
+            "blind": blind,
+            # Blind: names only, and only methods with a non-zero net to count — a method
+            # fully refunded back to zero needs no count and naming it would prompt one.
+            "by_method": (
+                {m: None for m, a in collected.items() if a != 0}
+                if blind
+                else {m: str(a) for m, a in collected.items()}
+            ),
         }
 
     @staticmethod
@@ -2442,7 +2553,7 @@ class PosService(PosReceiptReads):
     async def _day_by_method(
         session: AsyncSession, tenant_id: UUID, pos_session: PosSession
     ) -> dict[str, Decimal]:
-        """What each method collected on the day's sales, from the payments themselves."""
+        """What each method should hold for the day's sales: collected net of refunds."""
         order_ids = list(
             (
                 await session.execute(
@@ -2456,7 +2567,7 @@ class PosService(PosReceiptReads):
             .scalars()
             .all()
         )
-        return await PosService._order_service().collected_by_method(session, tenant_id, order_ids)
+        return await PosService._net_by_method(session, tenant_id, order_ids)
 
     @staticmethod
     async def _record_close(
@@ -2488,15 +2599,13 @@ class PosService(PosReceiptReads):
         pos_session.expected_cash = closing
         pos_session.closed_by_user_id = closed_by
         pos_session.closed_at = datetime.now(UTC)
-        # A parked cart is a basket, not a sale: it books no money and reserves no stock.
-        # Left behind it would be an orphan nobody can resume (a held cart resumes only on its
-        # own OPEN session), so the close clears them in the SAME transaction.
-        # The shop is told how many before it confirms.
-        await session.execute(
-            delete(PosHeldCart).where(
-                PosHeldCart.tenant_id == tenant_id, PosHeldCart.session_id == pos_session.id
-            )
-        )
+        # A parked cart is a basket, not a sale: it books no money and reserves no stock,
+        # and closing the shift must not silently zero it (المعلقة) — the customer may
+        # return tomorrow. Held carts survive the close on this session and are carried
+        # onto the register's next session when it opens (``_carry_held_carts``), the
+        # saved-cart pattern: the basket belongs to the till, not to one shift. Deleting
+        # them here also destroyed them on the stale-day auto-close, where nobody was
+        # ever asked.
         await session.flush()
 
         # The close is a business event: analytics reconciles cash from the
@@ -2734,23 +2843,52 @@ class PosService(PosReceiptReads):
     # ------------------------------------------------------- close preview ----
 
     @staticmethod
-    async def close_preview(session: AsyncSession, tenant_id: UUID, session_id: UUID) -> dict:
-        """What the close will record: the day's figures and the closing balance. Read-only."""
+    async def close_preview(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        reveal_expected: bool = True,
+    ) -> dict:
+        """What the close will record: the day's figures and the closing balance. Read-only.
+
+        Blind count (see ``drawer_summary``): an OPEN shift previewed by a caller without
+        ``pos:override`` carries no money target at all — no per-method expected, no sales /
+        returns / closing totals from which the target is one subtraction away. The counts
+        (invoices, returns) and the method names stay, so the screen can still ask for
+        every count the close will demand.
+        """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         totals = await PosService._day_totals(session, tenant_id, pos_session)
         drawer_on = bool(
             await PosService._setting(session, tenant_id, "pos.take_payments", pos_session)
         )
+        blind = not reveal_expected and pos_session.status == "OPEN"
         # What each method should hold, so the screen can ask for the terminal counts too and show a
         # gap per method instead of one cash figure. A record-only till reads its sales' payments.
         by_method = (
-            (await PosService.drawer_summary(session, tenant_id, session_id))["by_method"]
+            (
+                await PosService.drawer_summary(
+                    session, tenant_id, session_id, reveal_expected=reveal_expected
+                )
+            )["by_method"]
             if drawer_on
             else await PosService._day_by_method(session, tenant_id, pos_session)
         )
+        if blind and not drawer_on:
+            by_method = {m: None for m, a in by_method.items() if a != 0}
+        money_keys = {
+            "opening_balance",
+            "sales_total",
+            "taxes_total",
+            "returns_total",
+            "net_sales",
+            "closing_balance",
+        }
         return {
             "session_id": pos_session.id,
             "status": pos_session.status,
+            "blind": blind,
             # Whether this close counts a drawer. The screen asks for the count only then, so it can
             # never disagree with ``close_session``, which refuses a close that lacks one.
             "take_payments": drawer_on,
@@ -2760,8 +2898,11 @@ class PosService(PosReceiptReads):
                     session, tenant_id, "pos.settle_payment_methods", pos_session
                 )
             ),
-            "by_method": {str(k): str(v) for k, v in by_method.items()},
-            **{k: (str(v) if isinstance(v, Decimal) else v) for k, v in totals.items()},
+            "by_method": {str(k): (None if v is None else str(v)) for k, v in by_method.items()},
+            **{
+                k: (None if blind and k in money_keys else str(v) if isinstance(v, Decimal) else v)
+                for k, v in totals.items()
+            },
         }
 
     # ------------------------------------------------------------- lookup ----
@@ -2862,17 +3003,33 @@ class PosService(PosReceiptReads):
         return out
 
     @staticmethod
-    async def session_report(session: AsyncSession, tenant_id: UUID, session_id: UUID) -> dict:
+    async def session_report(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        reveal_expected: bool = True,
+    ) -> dict:
         """The day's report: opening balance, invoices, returns, exchanges, closing balance.
 
         Live while the day is OPEN, the same arithmetic after it CLOSES: it is computed from the
         ledgers every time, never remembered, and it carries no counted figure and no variance.
+
+        Blind count: this is the X-report, and its closing balance IS the count target on an
+        all-cash day, so an OPEN shift read without ``pos:override`` nulls the money totals
+        (documents and counts stay — the cashier rang those sales). After close it reveals.
         """
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         totals = await PosService._day_totals(session, tenant_id, pos_session)
         docs = await PosService._day_documents(session, tenant_id, pos_session)
         exchange_diff = sum((Decimal(x["difference"]) for x in docs["exchanges"]), Decimal("0"))
+        blind = not reveal_expected and pos_session.status == "OPEN"
+
+        def money(value: Decimal) -> str | None:
+            return None if blind else str(value)
+
         return {
+            "blind": blind,
             "session": {
                 "id": str(pos_session.id),
                 "register_id": str(pos_session.register_id),
@@ -2884,27 +3041,27 @@ class PosService(PosReceiptReads):
                 "opened_at": pos_session.opened_at.isoformat(),
                 "closed_at": (pos_session.closed_at.isoformat() if pos_session.closed_at else None),
             },
-            "opening_balance": str(totals["opening_balance"]),
+            "opening_balance": money(totals["opening_balance"]),
             "sales": {
                 "invoice_count": totals["invoice_count"],
-                "total": str(totals["sales_total"]),
+                "total": money(totals["sales_total"]),
             },
             "returns": {
                 "return_count": totals["return_count"],
-                "total": str(totals["returns_total"]),
+                "total": money(totals["returns_total"]),
                 "documents": docs["returns"],
             },
             "exchanges": {
                 "exchange_count": len(docs["exchanges"]),
-                "difference_total": str(to_money(exchange_diff, "exchange_difference")),
+                "difference_total": money(to_money(exchange_diff, "exchange_difference")),
                 "documents": docs["exchanges"],
             },
             "voids": {
                 "void_count": len(docs["voids"]),
                 "documents": docs["voids"],
             },
-            "net_sales": str(totals["net_sales"]),
-            "closing_balance": str(totals["closing_balance"]),
+            "net_sales": money(totals["net_sales"]),
+            "closing_balance": money(totals["closing_balance"]),
         }
 
     # ----------------------------------------------------- daily projection --

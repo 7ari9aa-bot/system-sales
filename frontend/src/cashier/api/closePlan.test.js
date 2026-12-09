@@ -130,3 +130,23 @@ describe("per-method settlement at close", () => {
     expect(body.counted_cash).toBe("100.00");
   });
 });
+
+describe("blind count", () => {
+  it("a readable count is ready without an expected figure", () => {
+    expect(closeProblems({ rules: ON, counted: "100", expected: null, blind: true })).toEqual([]);
+    expect(closeProblems({ rules: ON, counted: "abc", expected: null, blind: true })).toEqual(["count"]);
+    expect(closeProblems({ rules: ON, counted: "", expected: null, blind: true })).toEqual(["count"]);
+  });
+  it("named methods with withheld amounts still get counted, without leaking a target", () => {
+    expect(methodsToCount({ card: null, wallet: null })).toEqual(["card", "wallet"]);
+    const problems = methodProblems({ byMethod: { card: null }, countedMethods: {}, settle: true });
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).not.toMatch(/\d/);
+  });
+  it("sends the typed reason even though the gap is unknown", () => {
+    expect(closeBody({ rules: ON, counted: "90", expected: null, reason: "سلفة" })).toEqual({
+      counted_cash: "90.00",
+      variance_reason: "سلفة",
+    });
+  });
+});

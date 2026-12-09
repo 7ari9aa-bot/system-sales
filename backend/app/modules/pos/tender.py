@@ -227,8 +227,11 @@ def check_close_variance(
         raise ValidationError(f"variance_reason must be at most {VARIANCE_REASON_MAX} characters")
     needs_approval = approval_threshold > 0 and abs(variance_amount) > approval_threshold
     if needs_approval and not may_approve:
+        # No amounts: the caller is by definition not the approver, and on a blind count
+        # "off by X" plus the count they just typed IS the expected figure — they could
+        # recount to the target and close clean. The manager sees the gap after approving.
         raise ValidationError(
-            f"the drawer is off by {abs(variance_amount)}, above the {approval_threshold} limit: "
+            "the drawer is off by more than the allowed limit: "
             "manager approval is required to close"
         )
     return (text or None), needs_approval

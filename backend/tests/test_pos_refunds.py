@@ -255,8 +255,9 @@ async def test_split_tender_return_is_split_across_the_original_methods(db, tena
     summary = await PosService.drawer_summary(db, tenant_ctx.tenant_id, shift.id)
     # Only the cash leg touches the drawer: 200 came in, 200 went back out, so it is empty. The
     # 300 the card collected never entered it, and the 100 card refund never left it.
+    # by_method is the close target, so it is NET of returns: cash 200-200, card 300-100.
     assert Decimal(summary["expected_cash"]) == Decimal("0.00")
-    assert summary["by_method"] == {"cash": "200.00", "card": "300.00"}
+    assert summary["by_method"] == {"cash": "0.00", "card": "200.00"}
 
 
 async def test_successive_partial_refunds_on_one_tender_keep_working(db, tenant_ctx):
