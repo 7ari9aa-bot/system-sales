@@ -5,13 +5,16 @@ import { cn } from "@/cashier/lib/utils";
 import { useOptionalT } from "@/lib/i18n";
 
 // لوحة فلاتر قابلة للفتح والإخفاء، تُستخدم أعلى كل الجداول.
-export default function FilterPanel({ children, activeCount = 0, onReset, defaultOpen = true, className, headerClassName, contentClassName }) {
+export default function FilterPanel({ children, activeCount = 0, onReset, defaultOpen, className, headerClassName, contentClassName }) {
   const t = useOptionalT();
+  // On a phone the open filter card ate ~40% of the first screen before any
+  // data (deep-audit D-19): start collapsed there, open on wider screens.
+  const open = defaultOpen ?? (typeof window === "undefined" || !window.matchMedia?.("(max-width: 639px)")?.matches);
   return (
-    <Collapsible defaultOpen={defaultOpen} className={cn("rounded-xl border border-border bg-card card-soft", className)}>
+    <Collapsible defaultOpen={open} className={cn("rounded-xl border border-border bg-card card-soft", className)}>
       <div className={cn("flex items-center justify-between gap-2 px-3 py-2", headerClassName)}>
         <CollapsibleTrigger asChild>
-          <button type="button" className="group flex min-h-8 items-center gap-2 rounded-md px-1 text-[13px] font-semibold text-foreground">
+          <button type="button" className="group flex min-h-9 items-center gap-2 rounded-md px-1 text-[13px] font-semibold text-foreground">
             <ChevronDown className="h-3.5 w-3.5 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />
             {t("cashier.shared.searchFilters", "فلاتر البحث")}
             {activeCount > 0 && (
@@ -20,7 +23,7 @@ export default function FilterPanel({ children, activeCount = 0, onReset, defaul
           </button>
         </CollapsibleTrigger>
         {onReset && (
-          <Button type="button" variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground hover:text-foreground" onClick={onReset}>
+          <Button type="button" variant="ghost" size="sm" className="h-9 text-xs text-muted-foreground hover:text-foreground" onClick={onReset}>
             {t("cashier.shared.clearFilters", "مسح الفلاتر")}
           </Button>
         )}

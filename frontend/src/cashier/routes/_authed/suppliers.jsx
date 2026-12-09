@@ -13,6 +13,7 @@ import supplierColumns from "@/cashier/components/suppliers/supplierColumns";
 import { BTN, BTN_PRIMARY, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
 import { arabicCount, fmtDate, fmtInt, fmtMoney, SUPPLIER_STATUS } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
+import { foldedIncludes } from "@/cashier/lib/searchText";
 
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/58b7350d6_generated_image.png";
@@ -43,10 +44,15 @@ import { useCreateSupplier, usePaySupplier, usePurchaseOrders, useSupplierReturn
 export default function SuppliersPage() {
   const { data: rows = [], isLoading, error: loadError, refetch } = useSuppliers();
   const names = useMemo(() => Object.fromEntries(rows.map((s) => [s.id, s.name])), [rows]);
-  const catalog = useCatalog();
+  const [historySupplier, setHistorySupplier] = useState(null);
+  // The history dialog is the only reader of catalog/orders/returns here:
+  // loading all three for every visit made the page pay for a dialog nobody
+  // opened (deep-audit D-15).
+  const historyOpen = !!historySupplier;
+  const catalog = useCatalog({ enabled: historyOpen });
   const variants = useMemo(() => Object.fromEntries((catalog.data ?? []).map((v) => [v.id, v])), [catalog.data]);
-  const orders = usePurchaseOrders({ suppliers: names, variants });
-  const returns = useSupplierReturns({ suppliers: names, variants });
+  const orders = usePurchaseOrders({ suppliers: names, variants, enabled: historyOpen });
+  const returns = useSupplierReturns({ suppliers: names, variants, enabled: historyOpen });
 
   const createSupplier = useCreateSupplier();
   const updateSupplier = useUpdateSupplier();
@@ -55,15 +61,14 @@ export default function SuppliersPage() {
   const [term, setTerm] = useState("");
   const [city, setCity] = useState("");
   const [status, setStatus] = useState("");
-  const [historySupplier, setHistorySupplier] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [paying, setPaying] = useState(null); // { supplier, order }
 
   const cities = useMemo(() => [...new Set(rows.map((s) => s.city).filter(Boolean))], [rows]);
   const visible = rows.filter((s) => {
-    const t = term.trim().toLowerCase();
-    if (t && !(s.name.toLowerCase().includes(t) || s.agent.toLowerCase().includes(t) || s.phone.includes(t) || s.company.toLowerCase().includes(t))) return false;
+    const t = term.trim();
+    if (t && !(foldedIncludes(s.name, t) || foldedIncludes(s.agent, t) || foldedIncludes(s.phone, t) || foldedIncludes(s.company, t))) return false;
     if (city && s.city !== city) return false;
     if (status && s.status !== status) return false;
     return true;
@@ -73,8 +78,6 @@ export default function SuppliersPage() {
   const lastDeal = rows.map((r) => r.lastDeal).filter(Boolean).sort().slice(-1)[0] ?? null;
   const shownTotal = sumMoney(visible.map((r) => r.total));
   const shownOwed = sumMoney(visible.filter((r) => toMinor(r.balance) > 0).map((r) => r.balance));
-  const columns = supplierColumns({ onHistory: setHistorySupplier });
-
   function openAdd() {
     createSupplier.reset();
     updateSupplier.reset();
@@ -85,6 +88,16 @@ export default function SuppliersPage() {
   // المورد وسداد المورد بيتكتبوا على `inventory:write` في الخادم (purchasing/router.py).
   const access = usePermissions();
   const canWrite = mayWrite(access, INVENTORY_WRITE);
+  const columns = supplierColumns({
+    onHistory: setHistorySupplier,
+    canWrite,
+    onEdit: (supplier) => {
+      createSupplier.reset();
+      updateSupplier.reset();
+      setEditing(supplier);
+      setFormOpen(true);
+    },
+  });
 
   function submitSupplier(body) {
     if (!canWrite) {
@@ -178,11 +191,19 @@ export default function SuppliersPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={8}
+        pageSize={12}
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
-        emptyTitle={rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
-        emptyDescription={rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
+        emptyTitle={loadError ? "تعذّر تحميل الموردين" : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
+        emptyDescription={loadError ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
+        emptyAction={
+          !loadError && rows.length === 0 && canWrite ? (
+            <Button className={BTN_PRIMARY} onClick={openAdd}>
+              <Plus className="h-4 w-4 shrink-0 !text-white" />
+              <span className="!text-white font-semibold">إضافة مورد</span>
+            </Button>
+          ) : null
+        }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
@@ -194,9 +215,10 @@ export default function SuppliersPage() {
       />
 
       <LedgerStats
+        loading={isLoading}
         stats={[
-          { label: "عدد الموردين", value: fmtInt(summary.count), hint: arabicCount(summary.active, { zero: "لا موردين نشطين", one: "مورد نشط واحد", two: "موردان نشطان", few: "موردين نشطين", many: "موردًا نشطًا" }) },
-          { label: "إجمالي التوريدات", value: fmtMoney(summary.total), hint: "قيمة الفواتير المستلمة" },
+          { label: "عدد الموردين (الكل)", value: fmtInt(summary.count), hint: arabicCount(summary.active, { zero: "لا موردين نشطين", one: "مورد نشط واحد", two: "موردان نشطان", few: "موردين نشطين", many: "موردًا نشطًا" }) },
+          { label: "إجمالي التوريدات (الكل)", value: fmtMoney(summary.total), hint: "قيمة الفواتير المستلمة — لا تتغير بالفلاتر" },
           {
             label: "إجمالي المستحق",
             value: fmtMoney(summary.owed),
@@ -211,6 +233,7 @@ export default function SuppliersPage() {
         open={!!historySupplier}
         onOpenChange={(open) => !open && setHistorySupplier(null)}
         supplier={historySupplier ? (rows.find((s) => s.id === historySupplier.id) ?? historySupplier) : null}
+        canWrite={canWrite}
         orders={orders.data ?? []}
         returns={returns.data ?? []}
         onPay={(supplier, order) => {

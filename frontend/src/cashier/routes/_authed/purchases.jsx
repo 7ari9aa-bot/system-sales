@@ -14,7 +14,7 @@ import PurchaseDetailsDialog from "@/cashier/components/purchases/PurchaseDetail
 import SupplierPaymentDialog from "@/cashier/components/suppliers/SupplierPaymentDialog";
 import { useWorkingSession } from "@/cashier/api/useShifts";
 import { BTN, BTN_PRIMARY, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
-import { useCatalog } from "@/cashier/api/usePosSale";
+import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import {
   PAYMENT_LABEL,
   RECEIPT_LABEL,
@@ -27,6 +27,7 @@ import {
   useCreatePurchaseOrder,
   usePaySupplier,
   usePurchaseOrders,
+  usePurchasingCatalog,
   useReceivePurchaseOrder,
   useSuppliers,
 } from "@/cashier/api/usePurchasing";
@@ -52,7 +53,7 @@ const EXPORT_COLUMNS = [
 export default function PurchasesPage() {
   const suppliers = useSuppliers();
   const names = useMemo(() => Object.fromEntries((suppliers.data ?? []).map((s) => [s.id, s.name])), [suppliers.data]);
-  const catalog = useCatalog();
+  const catalog = usePurchasingCatalog();
   const variants = useMemo(() => Object.fromEntries((catalog.data ?? []).map((v) => [v.id, v])), [catalog.data]);
   const orders = usePurchaseOrders({ suppliers: names, variants });
 
@@ -72,6 +73,9 @@ export default function PurchasesPage() {
   const [detailsId, setDetailsId] = useState(null);
   const [paying, setPaying] = useState(null);
 
+  const access = usePermissions();
+  const canWrite = mayWrite(access, INVENTORY_WRITE);
+  const writeTitle = canWrite ? undefined : "يتطلب صلاحية «inventory:write» من صاحب المحل.";
   const rows = orders.data ?? [];
   const visible = filterOrders(rows, { term, supplierId, receipt, payment });
   const summary = purchasesSummary(visible);
@@ -81,6 +85,7 @@ export default function PurchasesPage() {
   const actionError = [receiveOrder.error, cancelOrder.error].find(Boolean);
 
   function submitOrder(payload) {
+    if (!canWrite) { toast.error("تسجيل توريد يتطلب صلاحية «inventory:write» من صاحب المحل."); return; }
     // One intention = one key: a retry after a lost response replays instead of receiving the goods twice.
     createOrder.mutate(
       { slot: "create", payload },
@@ -94,6 +99,7 @@ export default function PurchasesPage() {
   }
 
   function receive(order) {
+    if (!canWrite) { toast.error("استلام البضاعة يتطلب صلاحية «inventory:write» من صاحب المحل."); return; }
     receiveOrder.mutate(
       { slot: `receive:${order.id}`, id: order.id },
       { onSuccess: () => toast.success(`تم استلام البضاعة وتحديث المخزن (${order.number})`) },
@@ -101,6 +107,7 @@ export default function PurchasesPage() {
   }
 
   function cancel(order) {
+    if (!canWrite) { toast.error("إلغاء الفاتورة يتطلب صلاحية «inventory:write» من صاحب المحل."); return; }
     cancelOrder.mutate(
       { slot: `cancel:${order.id}`, id: order.id },
       {
@@ -113,6 +120,7 @@ export default function PurchasesPage() {
   }
 
   function submitPayment(payload) {
+    if (!canWrite) { toast.error("تسجيل دفعة يتطلب صلاحية «inventory:write» من صاحب المحل."); return; }
     paySupplier.mutate(
       { slot: `pay:${paying.order.id}`, payload },
       {
@@ -125,6 +133,9 @@ export default function PurchasesPage() {
   }
 
   const paySupplierRow = paying ? (suppliers.data ?? []).find((s) => s.id === paying.order.supplierId) : null;
+
+  // المشتريات بتتكتب على `inventory:write` في الخادم (purchasing/router.py):
+  // الموظف اللي معاه قراءة بس ما يشوفش أزرار فلوس ومخزون تاخد 403 في الآخر (D-06).
 
   return (
     <LedgerPage
@@ -143,10 +154,13 @@ export default function PurchasesPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير ملف Excel</span>
+            <span className="!text-[#33322E] font-medium">تصدير CSV</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
+            disabled={!canWrite}
+            title={writeTitle}
+            data-testid={canWrite ? undefined : "purchase-create-readonly"}
             onClick={() => {
               createOrder.reset();
               setFormOpen(true);
@@ -189,16 +203,18 @@ export default function PurchasesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={8}
+        pageSize={12}
         loading={orders.isLoading}
         loadingLabel="جارٍ تحميل فواتير التوريد…"
-        emptyTitle={rows.length === 0 ? "لا توجد فواتير توريد بعد" : "لا توجد فواتير توريد مطابقة"}
-        emptyDescription={rows.length === 0 ? "سجّل أول توريد ليدخل المخزن ويُحتسب في تكلفة الأصناف." : "حاول تغيير المورد أو حالة الاستلام أو الدفع."}
+        emptyTitle={orders.error ? "تعذّر تحميل الفواتير" : rows.length === 0 ? "لا توجد فواتير توريد بعد" : "لا توجد فواتير توريد مطابقة"}
+        emptyDescription={orders.error ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "سجّل أول توريد ليدخل المخزن ويُحتسب في تكلفة الأصناف." : "حاول تغيير المورد أو حالة الاستلام أو الدفع."}
         emptyAction={
+          !orders.error && rows.length === 0 && canWrite ? (
           <Button className={BTN_PRIMARY} onClick={() => setFormOpen(true)}>
             <Plus />
             تسجيل توريد جديد
           </Button>
+          ) : null
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
@@ -212,11 +228,12 @@ export default function PurchasesPage() {
       />
 
       <LedgerStats
+        loading={orders.isLoading}
         stats={[
-          { label: "عدد فواتير التوريد", value: fmtInt(summary.count), hint: `${fmtInt(summary.unpaidCount)} فاتورة مستلمة لم تُسدَّد بالكامل` },
-          { label: "إجمالي المشتريات", value: fmtMoney(summary.total), hint: `${fmtInt(summary.pieces)} قطعة دخلت المحل` },
-          { label: "المدفوع للموردين", value: fmtMoney(summary.paid), hint: "إجمالي ما سُدَّد من الفواتير المستلمة" },
-          { label: "المستحق على المحل", value: fmtMoney(summary.balance), hint: "أرصدة لم تُسدد بعد", accent: true },
+          { label: "عدد فواتير التوريد المعروضة", value: fmtInt(summary.count), hint: `${fmtInt(summary.unpaidCount)} فاتورة مستلمة لم تُسدَّد بالكامل` },
+          { label: "إجمالي المشتريات المعروضة", value: fmtMoney(summary.total), hint: `${fmtInt(summary.pieces)} قطعة دخلت المحل — حسب الفلاتر الحالية` },
+          { label: "المدفوع للموردين (المعروض)", value: fmtMoney(summary.paid), hint: "إجمالي ما سُدَّد من الفواتير المستلمة المعروضة" },
+          { label: "المستحق على المحل (المعروض)", value: fmtMoney(summary.balance), hint: "أرصدة لم تُسدد بعد في النتائج المعروضة", accent: true },
         ]}
       />
 
@@ -240,6 +257,7 @@ export default function PurchasesPage() {
           }
         }}
         order={details}
+        canWrite={canWrite}
         busy={receiveOrder.isPending || cancelOrder.isPending}
         error={actionError ? purchasingErrorMessage(actionError) : null}
         onReceive={receive}

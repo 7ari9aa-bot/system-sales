@@ -5,11 +5,34 @@ import { createIntentStore } from "./intentStore";
 import { CATALOG_KEY } from "./usePosSale";
 import { SHIFTS_KEY, SHIFT_STATE_KEY } from "./useShifts";
 import { orderFromApi, returnFromApi, supplierFromApi } from "./purchasingAdapter";
+import { buildCatalog } from "./catalogAdapter";
+import { fetchAllProducts, fetchAllStock, withBarcodes } from "./sessionCatalog";
 
 export const SUPPLIERS_KEY = ["cashier", "suppliers"];
 export const ORDERS_KEY = ["cashier", "purchase-orders"];
 export const RETURNS_KEY = ["cashier", "supplier-returns"];
 export const PAYMENTS_KEY = ["cashier", "supplier-payments"];
+
+/**
+ * Variants a purchase/return may name: active AND draft products (goods often
+ * arrive before the model is published), never archived ones. The sellable
+ * catalog (`useCatalog`) is active-only, which forced the owner to leave the
+ * invoice, publish the product, come back and retype it (deep-audit D-17).
+ */
+export function usePurchasingCatalog({ enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["cashier", "catalog", "purchasing"],
+    staleTime: 30_000,
+    enabled,
+    queryFn: async () => {
+      const [products, stock] = await Promise.all([
+        fetchAllProducts((offset, limit) => posApi.productsPage(offset, limit)),
+        fetchAllStock((offset, limit) => posApi.stockPage(offset, limit)),
+      ]);
+      return withBarcodes(buildCatalog(products, [], { statuses: ["active", "draft"] }), stock);
+    },
+  });
+}
 
 export function useSuppliers() {
   return useQuery({
@@ -19,17 +42,19 @@ export function useSuppliers() {
 }
 
 /** `variants` maps variant id -> catalog entry (names/colour/size); `suppliers` maps supplier id -> name. */
-export function usePurchaseOrders({ suppliers = {}, variants = {} } = {}) {
+export function usePurchaseOrders({ suppliers = {}, variants = {}, enabled = true } = {}) {
   return useQuery({
     queryKey: [...ORDERS_KEY, Object.keys(suppliers).length, Object.keys(variants).length],
     queryFn: async () => ((await posApi.listPurchaseOrders()) ?? []).map((o) => orderFromApi(o, { suppliers, variants })),
+    enabled,
   });
 }
 
-export function useSupplierReturns({ suppliers = {}, variants = {}, orders = {} } = {}) {
+export function useSupplierReturns({ suppliers = {}, variants = {}, orders = {}, enabled = true } = {}) {
   return useQuery({
     queryKey: [...RETURNS_KEY, Object.keys(suppliers).length, Object.keys(variants).length, Object.keys(orders).length],
     queryFn: async () => ((await posApi.listSupplierReturns()) ?? []).map((r) => returnFromApi(r, { suppliers, variants, orders })),
+    enabled,
   });
 }
 

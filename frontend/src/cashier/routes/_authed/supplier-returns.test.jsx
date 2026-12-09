@@ -27,6 +27,7 @@ vi.mock("@/cashier/api/usePurchasing", () => ({
   useCreateSupplierReturn: () => ({ mutate: vi.fn(), isPending: false }),
   useAcceptSupplierReturn: () => ({ mutate: vi.fn(), isPending: false, variables: null, error: null }),
   useRejectSupplierReturn: () => ({ mutate: vi.fn(), isPending: false, variables: null, error: null }),
+  usePurchasingCatalog: () => ({ data: [{ id: "v1", name: "قميص", sku: "SKU-1" }] }),
 }));
 vi.mock("@/cashier/api/usePosSale", () => ({
   useCatalog: () => ({ data: [{ id: "v1", name: "قميص", sku: "SKU-1" }] }),

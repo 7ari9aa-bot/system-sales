@@ -34,9 +34,10 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
   const supplierOrders = useMemo(() => orders.filter((o) => o.supplierId === form.supplierId && o.receipt === "received"), [orders, form.supplierId]);
   const order = supplierOrders.find((o) => o.id === form.orderId) ?? null;
   // Against an order the choices are exactly what was bought on it; otherwise anything in the catalog.
+  const allCandidates = order ? [] : searchCatalog(catalog ?? [], form.search, 1000);
   const candidates = order
     ? order.items.map((i) => ({ id: i.variantId, label: [i.name, i.color, i.size].filter(Boolean).join(" · "), max: i.qty, cost: i.unitCost }))
-    : searchCatalog(catalog ?? [], form.search, 8).map((v) => ({ id: v.id, label: [v.productName, v.color, v.size].filter(Boolean).join(" · "), max: null, cost: "" }));
+    : allCandidates.slice(0, 8).map((v) => ({ id: v.id, label: [v.productName, v.color, v.size].filter(Boolean).join(" · ") + (v.productStatus === "draft" ? " (مسودة)" : ""), max: null, cost: "" }));
   const chosen = order ? candidates.find((c) => c.id === form.variantId) : (catalog ?? []).find((v) => v.id === form.variantId);
   const chosenLabel = order ? chosen?.label : chosen ? [chosen.productName, chosen.color, chosen.size].filter(Boolean).join(" · ") : "";
   const qty = parseQuantity(form.qty);
@@ -101,9 +102,12 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
                   <ul className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
                     {candidates.map((c) => (
                       <li key={c.id}>
-                        <button type="button" className="w-full rounded px-2 py-1.5 text-start text-sm hover:bg-muted" onClick={() => setForm((p) => ({ ...p, variantId: c.id, search: "" }))}>{c.label}</button>
+                        <button type="button" className="min-h-10 w-full rounded px-2 py-1.5 text-start text-sm hover:bg-muted" onClick={() => setForm((p) => ({ ...p, variantId: c.id, search: "" }))}>{c.label}</button>
                       </li>
                     ))}
+                    {allCandidates.length > candidates.length && (
+                      <li className="num px-2 py-1.5 text-[11px] text-muted-foreground">و{allCandidates.length - candidates.length} نتيجة أخرى — ضيّق البحث بالاسم أو الكود</li>
+                    )}
                   </ul>
                 )}
               </div>

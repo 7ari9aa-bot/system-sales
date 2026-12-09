@@ -55,3 +55,28 @@ describe("the suppliers screen honours inventory:write", () => {
     expect(payGuard).toBeLessThan(suppliers.indexOf("paySupplier.mutate"));
   });
 });
+
+describe("purchases and supplier returns honour inventory:write (deep-audit D-06)", () => {
+  const purchases = read("cashier/routes/_authed/purchases.jsx");
+  const returns = read("cashier/routes/_authed/supplier-returns.jsx");
+
+  it("both screens read the code the purchasing routes require", () => {
+    expect(purchases).toMatch(/mayWrite\(access, INVENTORY_WRITE\)/);
+    expect(returns).toMatch(/mayWrite\(access, INVENTORY_WRITE\)/);
+    expect(purchases).toContain('data-testid={canWrite ? undefined : "purchase-create-readonly"}');
+    expect(returns).toContain('data-testid={canWrite ? undefined : "supplier-return-create-readonly"}');
+  });
+
+  it("money/stock decisions confirm first instead of firing on one click (D-13)", () => {
+    expect(returns).toContain("setConfirming({ ret: r, accepted: true })");
+    const details = read("cashier/components/purchases/PurchaseDetailsDialog.jsx");
+    expect(details).toContain('setConfirming("receive")');
+    expect(details).toContain('setConfirming("cancel")');
+  });
+
+  it("supplier edit is reachable from the table (D-03)", () => {
+    const columns = read("cashier/components/suppliers/supplierColumns.jsx");
+    expect(columns).toContain("onEdit?.(s)");
+    expect(suppliers).toContain("setEditing(supplier)");
+  });
+});

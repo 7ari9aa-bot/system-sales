@@ -57,9 +57,11 @@ export function fmtMoneyOrDash(value) {
   return value === null || value === undefined ? "—" : fmtMoney(value);
 }
 
+/** Whole-pounds money for stat cards: still money, so it still carries the
+ *  currency sign (deep-audit D-27: "485,000" with no sign read as a count). */
 export function fmtMoneyShort(value) {
   const n = Number(value) || 0;
-  return groupedNumber(n, 0);
+  return `${groupedNumber(n, 0)} ${currencySign()}`;
 }
 
 export function fmtNumber(value, digits = 2) {
@@ -99,6 +101,15 @@ export function fmtDate(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
   return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" });
+}
+
+/** "1 ديسمبر 2026" — ledger tables read dates as words, not ISO-ish numbers (D-38).
+ *  Exports keep fmtDate's numeric form so spreadsheets can parse it. */
+export function fmtDateLong(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
 }
 
 /** The calendar day (YYYY-MM-DD) of an instant in the viewer's local time, for the date filters. */
