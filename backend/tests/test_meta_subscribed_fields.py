@@ -72,6 +72,7 @@ def test_instagram_asks_for_comment_and_publish_permissions():
 
 def test_a_connection_with_every_instagram_scope_lacks_none():
     granted = [
+        "instagram_basic",
         "instagram_manage_messages",
         "instagram_manage_comments",
         "instagram_content_publish",
@@ -82,12 +83,13 @@ def test_a_connection_with_every_instagram_scope_lacks_none():
 
 def test_a_connection_missing_one_instagram_scope_names_it():
     assert missing_instagram_scopes(
-        ["instagram_manage_messages", "instagram_manage_comments", "instagram_manage_insights"]
+        ["instagram_basic", "instagram_manage_messages", "instagram_manage_comments", "instagram_manage_insights"]
     ) == ["instagram_content_publish"]
 
 
 def test_a_connection_that_recorded_no_scopes_lacks_all_of_them():
     assert missing_instagram_scopes(None) == [
+        "instagram_basic",
         "instagram_manage_messages",
         "instagram_manage_comments",
         "instagram_content_publish",

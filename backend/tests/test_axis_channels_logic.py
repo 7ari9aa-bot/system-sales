@@ -139,3 +139,59 @@ async def test_automation_worker_ignores_its_own_output_events() -> None:
         )
         # Returns without touching the database (no session is opened).
         await worker.handle(event)
+
+
+# --- linking journey: plan gate before OAuth, per-channel independence ---
+
+
+class _FakeResult:
+    def __init__(self, value):
+        self._value = value
+
+    def scalar_one_or_none(self):
+        return self._value
+
+
+class _FakeSession:
+    """Answers the integrations-exists probe; plan lookup is monkeypatched."""
+
+    def __init__(self, existing):
+        self._existing = existing
+
+    async def execute(self, *_args, **_kwargs):
+        return _FakeResult(1 if self._existing else None)
+
+
+@pytest.mark.asyncio
+async def test_plan_gate_refuses_new_channel_before_oauth(monkeypatch):
+    from app.core.errors import RateLimitExceededError
+    from app.modules.billing.services.entitlements import EntitlementService
+
+    async def starter_channels(_session, _tenant):
+        return ["whatsapp", "webchat"]
+
+    monkeypatch.setattr(EntitlementService, "plan_channels", staticmethod(starter_channels))
+    # Messenger and Facebook are separate plan entries: neither is in Starter.
+    for channel in ("messenger", "facebook", "instagram"):
+        with pytest.raises(RateLimitExceededError):
+            await EntitlementService.ensure_channel_connectable(
+                _FakeSession(existing=False), uuid.uuid4(), channel
+            )
+    # WhatsApp is in Starter: no refusal.
+    await EntitlementService.ensure_channel_connectable(
+        _FakeSession(existing=False), uuid.uuid4(), "whatsapp"
+    )
+
+
+@pytest.mark.asyncio
+async def test_plan_gate_allows_reconnect_of_existing_channel(monkeypatch):
+    from app.modules.billing.services.entitlements import EntitlementService
+
+    async def starter_channels(_session, _tenant):
+        return ["whatsapp", "webchat"]
+
+    monkeypatch.setattr(EntitlementService, "plan_channels", staticmethod(starter_channels))
+    # Already connected before a downgrade: reconnect must keep working.
+    await EntitlementService.ensure_channel_connectable(
+        _FakeSession(existing=True), uuid.uuid4(), "messenger"
+    )
