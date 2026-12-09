@@ -253,3 +253,22 @@ describe("manager-PIN grant header (D15)", () => {
     expect(calls[2].headers).not.toHaveProperty("X-Manager-PIN-Grant");
   });
 });
+
+describe("ledger lists walk every page instead of silently capping at 500 (deep-audit D-02)", () => {
+  it("fetchAllPages concatenates pages until a short page, for arrays and envelopes", async () => {
+    const { fetchAllPages } = await import("./posApi");
+    const pages = { 0: [1, 2], 2: [3, 4], 4: [5] };
+    await expect(fetchAllPages(async (offset) => pages[offset] ?? [], { pageSize: 2 })).resolves.toEqual([1, 2, 3, 4, 5]);
+    const env = { 0: { items: ["a", "b"], totals: { total: "9.00" } }, 2: { items: ["c"], totals: { total: "9.00" } } };
+    await expect(fetchAllPages(async (offset) => env[offset], { pageSize: 2 })).resolves.toEqual({
+      items: ["a", "b", "c"],
+      totals: { total: "9.00" },
+    });
+  });
+
+  it("listPurchaseOrders asks for offset pages, not one limit=500 window", async () => {
+    calls.length = 0;
+    await posApi.listPurchaseOrders();
+    expect(calls[0].path).toBe("/purchase-orders?limit=500&offset=0");
+  });
+});

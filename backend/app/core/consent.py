@@ -25,6 +25,9 @@ model-free); ``app/core/db.py`` and ``app/core/lease.py`` already query with
 
 from __future__ import annotations
 
+import json
+import re
+import unicodedata
 import uuid
 from dataclasses import dataclass
 
@@ -77,16 +80,22 @@ class ConsentDecision:
 # The latest decision for (tenant, customer, channel, purpose) wins: a grant that
 # was later revoked, or a revocation followed by a re-grant, both resolve to
 # whichever happened last. `revoked_at` is set in place by the revoke endpoint,
-# so the decision instant is GREATEST(captured_at, revoked_at).
+# so the decision instant is GREATEST(captured_at, revoked_at). An exact tie
+# resolves to REVOKED: marketing fails closed, never open. `facebook` and
+# `messenger` are one Meta surface with two names in this codebase (a Page
+# conversation vs its Messenger thread), so a consent recorded under either
+# name governs both — otherwise an opt-out on one spelling would not stop a
+# send addressed under the other.
 _LATEST_CONSENT_STATUS = text(
     """
     SELECT status
       FROM consents
      WHERE tenant_id = :tenant_id
        AND customer_id = :customer_id
-       AND channel = :channel
+       AND channel = ANY(CAST(:channels AS text[]))
        AND purpose = :purpose
-     ORDER BY GREATEST(captured_at, COALESCE(revoked_at, captured_at)) DESC
+     ORDER BY GREATEST(captured_at, COALESCE(revoked_at, captured_at)) DESC,
+              (status = 'revoked') DESC
      LIMIT 1
     """
 )
@@ -121,7 +130,9 @@ async def evaluate_outbound_consent(
             {
                 "tenant_id": tenant_id,
                 "customer_id": customer_id,
-                "channel": channel,
+                "channels": [channel, "messenger" if channel == "facebook" else "facebook"]
+                if channel in ("facebook", "messenger")
+                else [channel],
                 "purpose": resolved,
             },
         )
@@ -148,6 +159,8 @@ async def evaluate_outbound_consent(
 
 
 __all__ = [
+    "consent_signal",
+    "record_customer_consent_signal",
     "CONSENT_PURPOSES",
     "CONSENT_REQUIRED_PURPOSES",
     "MARKETING_PURPOSE",
@@ -156,3 +169,116 @@ __all__ = [
     "purpose_requires_consent",
     "validate_purpose",
 ]
+
+
+# ------------------------------------------------- customer opt-in / opt-out --
+#
+# WhatsApp/Meta policy: honour an opt-out the moment the customer sends it and
+# record it where the send gate reads. Before this, the gate read a ledger
+# that a customer's own "STOP" never reached — the only writers were staff
+# endpoints — so a customer who opted out in chat kept receiving marketing.
+#
+# This is a compliance keyword, not assistant routing: it matches ONLY a
+# whole message that is exactly an opt-out/opt-in phrase (the shape every
+# platform's STOP handling uses), never a substring of a sentence, so
+# "وقف الطلب" (stop the order) or "لا ترسل قبل الجمعة" changes nothing.
+_OPT_OUT_PHRASES = frozenset(
+    {
+        "stop",
+        "unsubscribe",
+        "opt out",
+        "opt-out",
+        "cancel subscription",
+        "إلغاء الاشتراك",
+        "الغاء الاشتراك",
+        "ألغي الاشتراك",
+        "الغي الاشتراك",
+        "إيقاف الرسائل",
+        "ايقاف الرسائل",
+        "أوقف الرسائل",
+        "اوقف الرسائل",
+        "وقف الرسائل",
+        "متبعتش",
+        "ما تبعتش",
+    }
+)
+_OPT_IN_PHRASES = frozenset(
+    {
+        "start",
+        "subscribe",
+        "opt in",
+        "opt-in",
+        "اشترك",
+        "الاشتراك",
+        "تفعيل الاشتراك",
+        "ابدأ",
+        "ابدا",
+    }
+)
+_EDGE_NOISE = re.compile(r"^[\s.!؟?،,؛:«»\"']+|[\s.!؟?،,؛:«»\"']+$")
+
+
+def consent_signal(body: str | None) -> str | None:
+    """``"revoked"`` / ``"granted"`` when the WHOLE message is that phrase, else None."""
+    if not body or len(body) > 64:
+        return None
+    normalized = unicodedata.normalize("NFC", body).strip().lower()
+    normalized = _EDGE_NOISE.sub("", normalized)
+    normalized = " ".join(normalized.split())
+    if normalized in _OPT_OUT_PHRASES:
+        return "revoked"
+    if normalized in _OPT_IN_PHRASES:
+        return "granted"
+    return None
+
+
+async def record_customer_consent_signal(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    customer_id: uuid.UUID,
+    channel: str,
+    body: str | None,
+    message_id: uuid.UUID | None = None,
+) -> str | None:
+    """Record a customer's own opt-out/opt-in in the ledger the gate reads.
+
+    Returns the status recorded, or None when the message is not a signal or
+    the ledger already says it (a repeated STOP must not spam the ledger).
+    Written with SQL for the same import-boundary reason the read above is.
+    """
+    signal = consent_signal(body)
+    if signal is None:
+        return None
+    current = await evaluate_outbound_consent(
+        session, tenant_id, customer_id=customer_id, channel=channel, purpose=MARKETING_PURPOSE
+    )
+    if signal == "revoked" and not current.allowed:
+        return None  # already not consented; nothing to revoke
+    if signal == "granted" and current.allowed:
+        return None
+    await session.execute(
+        text(
+            """
+            INSERT INTO consents
+                (id, tenant_id, customer_id, channel, purpose, status, source,
+                 proof, captured_at, revoked_at, created_at)
+            VALUES
+                (:id, :tenant_id, :customer_id, :channel, :purpose, :status,
+                 'customer_message', CAST(:proof AS jsonb), now(),
+                 CASE WHEN :status = 'revoked' THEN now() END, now())
+            """
+        ),
+        {
+            "id": uuid.uuid4(),
+            "tenant_id": tenant_id,
+            "customer_id": customer_id,
+            "channel": channel,
+            "purpose": MARKETING_PURPOSE,
+            "status": signal,
+            "proof": json.dumps(
+                {"message_id": str(message_id) if message_id else None, "phrase": body}
+            ),
+        },
+    )
+    return signal

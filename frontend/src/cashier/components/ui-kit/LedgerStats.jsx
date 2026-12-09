@@ -1,7 +1,7 @@
 import { cn } from "@/cashier/lib/utils";
 
 // سطر إحصاءات الشاشة: أربع خلايا أرقام متصلة أسفل الجدول.
-export default function LedgerStats({ stats, className }) {
+export default function LedgerStats({ stats, className, loading = false }) {
   return (
     <div className={cn("grid grid-cols-2 border border-[#DED8CD] border-t-2 border-t-[#33322E] bg-white lg:grid-cols-4", className)}>
       {stats.map((stat, index) => (
@@ -15,7 +15,8 @@ export default function LedgerStats({ stats, className }) {
         >
           <span className="block text-[11px] text-[#7A766C]">{stat.label}</span>
           <b className={cn("num mt-0.5 mb-0.5 block text-[15px] font-semibold", stat.accent && "text-[#A94C08]")}>
-            {stat.value}
+            {/* أثناء التحميل الرقم مش صفر: صفر وهمي بيقرأ كرصيد حقيقي (D-32). */}
+            {loading ? "…" : stat.value}
           </b>
           <i className="block text-[10px] not-italic text-[#7A766C]">{stat.hint}</i>
         </div>

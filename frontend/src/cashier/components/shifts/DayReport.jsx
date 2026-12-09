@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { useShiftSales } from "@/cashier/api/usePosSale";
 import { totalsOf } from "@/cashier/api/salesLog";
-import { fmtDateTime, fmtInt, fmtMoney, fmtMoneyDeduction, fmtMoneyOrDash } from "@/cashier/lib/format";
+import { fmtDateTime, fmtInt, fmtMoney, fmtMoneyDeduction, fmtMoneyOrDash, uiDir } from "@/cashier/lib/format";
 
 /** The day's figures from the shift row and its invoices. Pure, so it is tested without React. */
 export function dayReportFigures(shift, sales = []) {
@@ -66,7 +66,7 @@ export default function DayReport({ open, onOpenChange, shift }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-2xl">
+      <DialogContent dir={uiDir()} className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تقرير اليوم</DialogTitle>
           <DialogDescription>
@@ -81,7 +81,7 @@ export default function DayReport({ open, onOpenChange, shift }) {
           <Row label="عدد القطع المباعة" value={f.pieces == null ? "—" : fmtInt(f.pieces)} />
           <Row label="إجمالي المبيعات" value={fmtMoneyOrDash(f.total)} strong />
           <Row label={`المرتجعات (${fmtInt(f.returnDocs.length)})`} value={f.returns == null ? "—" : fmtMoneyDeduction(f.returns)} />
-          <Row label="رصيد نهاية اليوم" value={fmtMoneyOrDash(f.closing)} strong />
+          <Row label="الرصيد الدفتري لنهاية اليوم" value={fmtMoneyOrDash(f.closing)} strong />
         </div>
 
         {f.returnDocs.length > 0 ? <DocList title="فواتير الإرجاع" docs={f.returnDocs} /> : null}

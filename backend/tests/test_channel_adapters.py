@@ -485,6 +485,7 @@ async def test_telegram_send_and_parse():
     }
     messages = telegram_adapter.parse_inbound(payload)
     assert messages[0].customer_ref == "555"
+    assert messages[0].channel_message_id == "555:42"
     assert messages[0].body == "مرحبا"
     assert messages[0].content_type == "text"
     assert telegram_adapter.resolve_tenant_key({"_query": {"tenant_key": "pk1"}}) == "pk1"
@@ -507,7 +508,8 @@ async def test_telegram_send_and_parse():
         ),
         _client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    assert provider_id == "77"
+    # Chat-namespaced: bare per-chat ids collide across customers.
+    assert provider_id == "555:77"
     assert "/botBOT/sendMessage" in captured["url"]
 
 
@@ -530,7 +532,7 @@ def test_telegram_media_payloads_map_to_canonical_content_types():
     assert photo.content_type == "image"
     assert photo.media_url == "telegram:photo"
     assert photo.body == "غلاف الطلب"
-    assert photo.reply_to_message_id == "3"
+    assert photo.reply_to_message_id == "555:3"  # chat-namespaced
 
     voice = telegram_adapter.parse_inbound(
         {"message": {"message_id": 8, "chat": {"id": 555}, "voice": {"file_id": "v1"}}}
@@ -978,7 +980,7 @@ async def test_adapter_contract_send_returns_a_provider_id_string():
         "whatsapp": "wamid.out1",
         "messenger": "mid.out1",
         "instagram": "mid.out1",
-        "telegram": "77",
+        "telegram": "customer-1:77",  # chat-namespaced per-chat id
         "facebook": "mid.out1",
         "email": "sg-out-1",
         "webchat": None,  # local id — asserted by type only

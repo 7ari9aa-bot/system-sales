@@ -25,7 +25,7 @@ export default function Analytics() {
   const { metricId } = useParams();
   if (metricId) {
     return (
-      <Suspense fallback={<div className="h-[360px] animate-pulse rounded-xl border border-border bg-card" aria-busy="true" />}>
+      <Suspense fallback={<div className="h-[360px] animate-pulse border border-border bg-card" aria-busy="true" />}>
         <AnalyticsDetail />
       </Suspense>
     );
@@ -34,7 +34,7 @@ export default function Analytics() {
 }
 
 const TEAL = "#0f766e";
-const cardCls = "flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card px-3.5 py-3";
+const cardCls = "flex min-w-0 flex-col gap-2 bg-card px-3.5 py-3";
 const mutCls = "text-muted-foreground";
 
 function Rows({ rows }) {
@@ -264,8 +264,8 @@ function AnalyticsOverview() {
   return (
     <div style={{ marginBottom: "-9rem", "--background": "0 0% 92%", "--card": "0 0% 100%",
         "--border": "0 0% 85%", "--muted": "0 0% 91%", "--muted-foreground": "0 0% 42%",
-        "--primary": "174 77% 26%" }} className="analytics-proto -mx-4 -mt-5 bg-background px-4 pb-36 pt-3.5 text-foreground sm:-mx-6 sm:px-6 lg:-ml-8 lg:-mr-24 lg:-mt-6 lg:px-8 lg:pr-24">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        "--primary": "174 77% 26%" }} className="analytics-proto -mx-4 -mt-5 bg-background pb-36 pt-3.5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5">
         <h1 className="text-xl font-bold">{t("analytics.title")}</h1>
         <PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />
       </div>
@@ -279,17 +279,17 @@ function AnalyticsOverview() {
         </div>
       ) : !data ? (
         <div aria-busy="true">
-          <div className="mb-2.5 grid grid-cols-3 gap-2.5 lg:grid-cols-12">
+          <div className="grid grid-cols-3 gap-px border-y border-border bg-border lg:grid-cols-12">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-20 animate-pulse rounded-xl border border-border bg-card lg:col-span-2" />
+              <div key={i} className="h-20 animate-pulse bg-card lg:col-span-2" />
             ))}
           </div>
-          <div className="grid gap-2.5 lg:grid-cols-12">
-            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-6" />
-            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-3" />
-            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-3" />
+          <div className="grid gap-px border-b border-border bg-border lg:grid-cols-12">
+            <div className="h-60 animate-pulse bg-card lg:col-span-6" />
+            <div className="h-60 animate-pulse bg-card lg:col-span-3" />
+            <div className="h-60 animate-pulse bg-card lg:col-span-3" />
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-4" />
+              <div key={i} className="h-60 animate-pulse bg-card lg:col-span-4" />
             ))}
           </div>
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
@@ -297,17 +297,17 @@ function AnalyticsOverview() {
       ) : (
         <div className={cn(status === "loading" && "opacity-60")}>
           {stale || status === "error" ? (
-            <p role="alert" className="mb-2.5 rounded-xl border border-border bg-card px-3.5 py-2 text-[12.5px]">
+            <p role="alert" className="border-y border-border bg-card px-3.5 py-2 text-[12.5px]">
               {t("analytics.stalePeriod")}{" "}
               <button type="button" onClick={retry} className="font-semibold text-primary underline">
                 {t("common.retry", "Retry")}
               </button>
             </p>
           ) : null}
-          <div className="mb-2.5 grid grid-cols-3 gap-2.5 lg:grid-cols-12" role="group" aria-label={t("analytics.title")}>
+          <div className="grid grid-cols-3 gap-px border-y border-border bg-border lg:grid-cols-12" role="group" aria-label={t("analytics.title")}>
             {kpis.map((k) => (
               <Link key={k.slug + k.label} to={detailHref(k.slug)}
-                className="min-w-0 rounded-xl border border-border bg-card px-3 py-2.5 hover:border-primary lg:col-span-2">
+                className="min-w-0 bg-card px-3 py-2.5 hover:bg-muted lg:col-span-2">
                 <small className={cn("block truncate text-[11px]", mutCls)}>{k.label}</small>
                 <b className="block break-words text-lg leading-tight tabular-nums">{k.value}</b>
                 {k.sub ? <span className={cn("block text-[11px] leading-snug", k.cls || mutCls)}>{k.sub}</span> : null}
@@ -315,7 +315,7 @@ function AnalyticsOverview() {
             ))}
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="grid gap-px border-b border-border bg-border sm:grid-cols-2 lg:grid-cols-12">
             <Card span="sm:col-span-2 lg:col-span-6" title={t("analytics.card.net_sales.title")}
               note={t("analytics.ov.netBasis")} big={fmtMoney(net)} meaning={meaningFor("net")}
               {...cardProps("net-sales", "analytics.card.net_sales.ask", orders)}>
@@ -397,8 +397,11 @@ function AnalyticsOverview() {
             </Card>
 
             <Card span="lg:col-span-4" title={t("analytics.card.sell_through.title")}
-              note="sell-through" meaning={meaningFor("sell")}
+              note={t("analytics.module.sellThrough")} meaning={meaningFor("sell")}
               {...cardProps("dead-stock", "analytics.card.sell_through.ask", dead.n ?? orders)}>
+              {!sellByProduct.length && !deadRows.length ? (
+                <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
+              ) : null}
               <div>
                 {sellByProduct.map((r) => (
                   <BarRow key={r.label} label={r.label} pct={r.pct}
@@ -417,6 +420,9 @@ function AnalyticsOverview() {
             <Card span="lg:col-span-4" title={t("analytics.card.size_colour_mover.title")}
               meaning={meaningFor("size")}
               {...cardProps("size-colour", "analytics.card.size_colour_mover.ask", env.size_curve?.n ?? orders)}>
+              {!sizes.length && !colours.length ? (
+                <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
+              ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sizesNote")}</div>
               <div className="flex flex-wrap gap-1.5">
                 {sizes.map((s) => (
@@ -442,6 +448,9 @@ function AnalyticsOverview() {
             <Card span="lg:col-span-4" title={t("analytics.ov.bestVsProfit")}
               meaning={meaningFor("best")}
               {...cardProps("products", "analytics.card.gross_profit.ask", orders)}>
+              {!env.best_sellers?.rows?.length && !env.most_profitable?.rows?.length ? (
+                <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
+              ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sellsMost")}</div>
               <Rows rows={(env.best_sellers?.rows || []).slice(0, 3).map((r) => [
                 r.title, `${t("analytics.module.pieces", { n: fmtCount(r.units) })} · ${fmtMoney(r.net_revenue)}`])} />

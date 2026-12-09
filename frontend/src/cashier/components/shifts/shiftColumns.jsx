@@ -22,7 +22,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       render: (r) => (
         <span>
           <span className="block num text-[12px] font-semibold text-[#33322E]">{r.number}</span>
-          <span className={`mt-0.5 block ${CELL_SUB}`}>{r.employee}</span>
+          <span className={`mt-0.5 block ${CELL_SUB}`}>{[r.employee, r.registerName].filter(Boolean).join(" • ")}</span>
         </span>
       ),
     },
@@ -51,7 +51,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       align: "end",
       render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span>,
     },
-    { key: "closingBalance", header: "رصيد نهاية اليوم", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
+    { key: "closingBalance", header: "الرصيد الدفتري لنهاية اليوم", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
     {
       key: "actions",
       header: "إجراءات",

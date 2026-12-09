@@ -17,9 +17,17 @@ export default function ReturnSettlementBar({ value, restock, onRestockChange, r
         <p className="num font-heading text-[15px] font-bold text-rose-600">{fmtMoney(value)}</p>
       </div>
 
-      <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-foreground/80">
-        <input type="checkbox" checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-4 w-4 accent-[#F97316]" />
-        {t("cashier.returns.restockShelf", "إرجاع القطع للرف (المخزون)")}
+      <label
+        className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-foreground/80"
+        title={t("cashier.returns.restockDefaultHint", "الاختيار العام لكل القطع؛ حالة كل قطعة واختيارها الخاص في جدول المرتجع يقدّمان عليه")}
+      >
+        <input type="checkbox" checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-5 w-5 accent-[#F97316]" />
+        <span>
+          {t("cashier.returns.restockShelf", "إرجاع القطع للرف (المخزون)")}
+          <span className="block text-[10px] font-normal text-muted-foreground">
+            {t("cashier.returns.restockDefaultHint", "الاختيار العام لكل القطع؛ حالة كل قطعة واختيارها الخاص في جدول المرتجع يقدّمان عليه")}
+          </span>
+        </span>
       </label>
 
       <ReturnReasonSelect reasons={reasons} value={reason} onChange={onReasonChange} />

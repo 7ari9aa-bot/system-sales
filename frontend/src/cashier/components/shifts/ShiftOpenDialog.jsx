@@ -3,7 +3,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
-import { fmtMoney } from "@/cashier/lib/format";
+import { fmtMoney, uiDir } from "@/cashier/lib/format";
 import { useOpenChoice } from "@/cashier/api/useShifts";
 import { parseOpeningBalance } from "@/cashier/api/shiftState";
 
@@ -25,7 +25,7 @@ export default function ShiftOpenDialog({ open, onOpenChange, onSubmit, pending 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-lg">
+      <DialogContent dir={uiDir()} className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">بداية اليوم</DialogTitle>
           <DialogDescription>عُدّ النقدية الموجودة في الدرج الآن وسجّل المبلغ الفعلي. لا يمكن البيع قبل تسجيله.</DialogDescription>

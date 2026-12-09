@@ -4,6 +4,7 @@ import { c, tx, DetailHero, SectionIntro, FeatureGrid, DetailPoints } from '@/co
 import { SOLUTIONS, SOLUTIONS_INDEX } from '@/lib/solutions-content'
 import { localizePath } from '@/lib/locale-paths'
 import { useCountry } from '@/lib/CountryContext'
+import PageNotFound from '@/lib/PageNotFound'
 
 const ICONS = {
   'whatsapp-sales-system': MessageCircle,
@@ -59,7 +60,7 @@ export function SolutionsIndex({ locale }) {
 export default function SolutionPage({ slug, locale }) {
   const { country } = useCountry()
   const page = SOLUTIONS[slug]
-  if (!page) return null
+  if (!page) return <PageNotFound />
   const Icon = ICONS[slug] || Layers3
   const others = Object.entries(SOLUTIONS)
     .filter(([key]) => key !== slug)

@@ -1,9 +1,10 @@
 import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
+import { currencySign } from "@/cashier/lib/format";
 
 const FIELD = "num h-8 w-[84px] text-center font-bold";
 
-// خصم الفاتورة: نسبة مئوية أو مبلغ ثابت بالجنيه.
+// خصم الفاتورة: نسبة مئوية أو مبلغ ثابت بعملة المحل.
 export default function PosInvoiceDiscounts({
   pct,
   onPctChange,
@@ -11,6 +12,7 @@ export default function PosInvoiceDiscounts({
   onAmountChange,
   maxDiscount = 100,
   disabled = false,
+  note = "",
 }) {
   return (
     <div className="flex shrink-0 flex-col gap-1 rounded-lg border border-border bg-card px-3 py-1.5">
@@ -36,7 +38,7 @@ export default function PosInvoiceDiscounts({
 
         <div className="flex flex-col gap-0.5">
           <Label htmlFor="invoice-discount-amount" className="text-[11px] font-medium text-muted-foreground">
-            خصم عادي (ج.م.)
+            خصم عادي ({currencySign()})
           </Label>
           <Input
             id="invoice-discount-amount"
@@ -50,6 +52,7 @@ export default function PosInvoiceDiscounts({
           />
         </div>
       </div>
+      {note ? <p role="status" className="max-w-[210px] text-[11px] font-semibold text-amber-700">{note}</p> : null}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -36,6 +36,38 @@ const EMOJI_CATEGORIES = [
   },
 ];
 
+// B-18: search matches NAMES (Arabic + English), not the emoji character
+// itself — searching «قلب» or "heart" used to find nothing.
+const EMOJI_KEYWORDS = {
+  "❤️": "heart love قلب حب", "🧡": "heart orange قلب برتقالي", "💛": "heart yellow قلب أصفر",
+  "💚": "heart green قلب أخضر", "💙": "heart blue قلب أزرق", "💜": "heart purple قلب بنفسجي",
+  "🖤": "heart black قلب أسود", "🤍": "heart white قلب أبيض", "💔": "broken heart قلب مكسور",
+  "😀": "smile happy ابتسامة سعيد", "😂": "laugh joy ضحك", "😍": "love eyes حب عيون",
+  "😘": "kiss قبلة", "😴": "sleep نوم", "😷": "mask sick كمامة مريض", "🤔": "think تفكير",
+  "👍": "thumbs up like ok إعجاب تمام", "👎": "thumbs down dislike لا يعجبني",
+  "👌": "ok perfect تمام ممتاز", "🙏": "please thanks pray شكرا دعاء",
+  "👏": "clap تصفيق", "💪": "strong muscle قوي عضلات", "👀": "eyes look عيون نظر",
+  "🛍️": "shopping bag تسوق شنطة", "🛒": "cart سلة تسوق", "🏷️": "tag price سعر خصم",
+  "📦": "box package صندوق طرد", "💰": "money bag فلوس مال", "💵": "money cash كاش نقدي",
+  "💳": "card payment بطاقة دفع", "🧾": "receipt invoice فاتورة إيصال",
+  "🎁": "gift هدية", "🏪": "store shop محل متجر", "🚚": "delivery truck توصيل شحن",
+  "📱": "phone mobile هاتف موبايل", "💻": "laptop computer كمبيوتر",
+  "✉️": "mail email بريد", "📞": "call phone اتصال هاتف", "⏰": "clock time ساعة وقت",
+  "🔑": "key مفتاح", "🔒": "lock قفل", "⭐": "star نجمة", "🔥": "fire نار حماس",
+  "🎉": "party celebrate احتفال", "👗": "dress فستان", "👕": "shirt قميص تيشيرت",
+  "👖": "jeans pants بنطلون جينز", "👠": "heels shoes حذاء كعب", "👟": "sneakers shoes حذاء رياضي",
+  "👜": "handbag bag شنطة يد", "🎒": "backpack شنطة ظهر", "🕶️": "sunglasses نظارة شمس",
+  "⌚": "watch ساعة يد", "💍": "ring خاتم", "💎": "diamond ألماس",
+  "💯": "hundred perfect مية ممتاز", "✅": "check done صح تم", "❌": "cross no خطأ لا",
+  "⚡": "fast lightning سريع برق", "📢": "announce megaphone إعلان", "💬": "chat message محادثة رسالة",
+};
+
+export function emojiMatchesSearch(emoji, query) {
+  const needle = String(query || "").trim().toLowerCase();
+  if (!needle) return true;
+  if (emoji.includes(needle)) return true;
+  return (EMOJI_KEYWORDS[emoji] || "").toLowerCase().includes(needle);
+}
 
 export default function ChannelEmojiStickerPicker({
   isOpen,
@@ -48,12 +80,19 @@ export default function ChannelEmojiStickerPicker({
   const [activeCategory, setActiveCategory] = useState("smileys");
   const [search, setSearch] = useState("");
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (event) => { if (event.key === "Escape") onClose?.(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
   const isAr = lang === "ar";
 
   const currentCategoryEmojis = EMOJI_CATEGORIES.find((c) => c.id === activeCategory)?.emojis || [];
   const filteredEmojis = search.trim()
-    ? EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter((e) => e.includes(search.trim()))
+    ? EMOJI_CATEGORIES.flatMap((c) => c.emojis).filter((e) => emojiMatchesSearch(e, search))
     : currentCategoryEmojis;
 
   return (
@@ -61,7 +100,7 @@ export default function ChannelEmojiStickerPicker({
       role="dialog"
       aria-label={isAr ? "لوحة الرموز" : "Emoji picker"}
       className={cn(
-        "absolute bottom-16 left-3 z-40 w-80 sm:w-96 rounded-2xl shadow-2xl border flex flex-col overflow-hidden animate-in fade-in-50 zoom-in-95",
+        "absolute bottom-16 start-3 z-40 w-[min(20rem,calc(100%-1.5rem))] sm:w-96 rounded-2xl shadow-2xl border flex flex-col overflow-hidden animate-in fade-in-50 zoom-in-95",
         isWhatsApp ? "bg-white border-[#d1d7db]" : "bg-card border-border"
       )}
       style={{ height: 320 }}
@@ -119,6 +158,11 @@ export default function ChannelEmojiStickerPicker({
                 {emoji}
               </button>
             ))}
+            {filteredEmojis.length === 0 && (
+              <p className="col-span-8 py-6 text-center text-[12.5px] text-muted-foreground">
+                {isAr ? "لا رموز مطابقة — جرّب كلمة مثل «قلب» أو «هدية»" : "No matching emoji — try “heart” or “gift”"}
+              </p>
+            )}
           </div>
         )}
 

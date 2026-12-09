@@ -11,9 +11,9 @@ const SUPPORT_TOPICS = [
 ]
 
 const quickStarts = [
-  { icon: Phone, title: c('ابدأ بمحادثات العملاء', 'Start with customer conversations'), body: c('تابع WhatsApp وMessenger وInstagram وTelegram وشات الموقع ضمن مسار عمل متصل.', 'Follow WhatsApp, Messenger, Instagram, Telegram, and web chat as part of a connected workflow.') },
-  { icon: UserPlus, title: c('راجع سجل العميل', 'Review a customer record'), body: c('اربط المحادثات والملاحظات والمنتجات والطلبات ذات الصلة.', 'Connect relevant conversations, notes, products, and orders.') },
-  { icon: Clock, title: c('نظّم الخطوة التالية', 'Organize the next step'), body: c('استخدم مهمة أو تذكيرًا لمتابعة العميل أو الطلب داخل FIHRIST.', 'Use a task or reminder to follow up on a customer or order within FIHRIST.') },
+  { icon: Phone, title: c('ابدأ بمحادثات العملاء', 'Start with customer conversations'), body: c('تابع WhatsApp وMessenger وInstagram وفيسبوك وTelegram وشات الموقع ضمن مسار عمل متصل.', 'Follow WhatsApp, Messenger, Instagram, Facebook, Telegram, and web chat as part of a connected workflow.'), href: '/conversations' },
+  { icon: UserPlus, title: c('راجع سجل العميل', 'Review a customer record'), body: c('اربط المحادثات والملاحظات والمنتجات والطلبات ذات الصلة.', 'Connect relevant conversations, notes, products, and orders.'), href: '/context' },
+  { icon: Clock, title: c('نظّم الخطوة التالية', 'Organize the next step'), body: c('استخدم مهمة أو تذكيرًا لمتابعة العميل أو الطلب داخل FIHRIST.', 'Use a task or reminder to follow up on a customer or order within FIHRIST.'), href: '/automation' },
 ]
 
 const troubleshootingPoints = [
@@ -37,7 +37,32 @@ export default function Support({ locale }) {
         title={c('ابدأ من المهمة التي تريد إنجازها.', 'Start with the task you want to complete.')}
         body={c('إرشادات عملية لمتابعة المحادثات، ومراجعة سجل العميل، وربط المنتجات والطلبات بالخطوة التالية.', 'Practical guidance for following conversations, reviewing customer records, and connecting products and orders to the next step.')}
         icon={CircleHelp}
+        ctaHref="#contact"
+        ctaLabel={c('تواصل مع الدعم', 'Contact support')}
       />
+      <section className="section contact-section" id="contact">
+        <div className="container contact-grid">
+          <div>
+            <span className="kicker">{tx(c('تواصل مع الدعم', 'Contact support'), locale)}</span>
+            <h2>{tx(c('لم تحل المشكلة؟ راسلنا.', 'Still stuck? Write to us.'), locale)}</h2>
+            <p>{tx(c('أرسل رسالتك وستصل إلى فريق الدعم مباشرة، وهنرد عليك على بريدك. اذكر القناة أو الطلب والخطوة التي توقفت عندها عشان نقدر نساعدك أسرع. أو راسلنا على البريد.', 'Send your message and it reaches the support team directly; we reply by email. Name the channel or order and the step where you got stuck so we can help faster — or email us.'), locale)}</p>
+            <p><a href="mailto:support@fihrist.world" className="auth-link"><Mail size={14} style={{ verticalAlign: '-2px', marginInlineEnd: 4 }} />support@fihrist.world</a></p>
+          </div>
+          <IntakeForm
+            locale={locale}
+            kind="support"
+            topics={SUPPORT_TOPICS}
+            emailLabel={c('البريد الإلكتروني', 'Email')}
+            topicLabel={c('الموضوع', 'Topic')}
+            messageLabel={c('ما المشكلة؟', 'What happened?')}
+            messagePlaceholder={c('اذكر القناة أو الطلب والخطوة التي توقفت عندها.', 'Name the channel or order and the step where you got stuck.')}
+            submitLabel={c('أرسل إلى الدعم', 'Send to support')}
+            successTitle={c('وصلت رسالتك إلى الدعم.', 'Your message reached support.')}
+            successBody={c('سجلنا طلبك وسيرد عليك فريق الدعم على بريدك.', 'We recorded your request and the support team will reply to your email.')}
+            againLabel={c('إرسال رسالة أخرى', 'Send another message')}
+          />
+        </div>
+      </section>
       <section className="section section-features">
         <div className="container">
           <SectionIntro
@@ -66,29 +91,6 @@ export default function Support({ locale }) {
             body={tx(c('حدد القناة أو الطلب والخطوة التي توقفت عندها، وراجع صلاحيات الفريق عند الحاجة.', 'Name the channel or order and the step where you got stuck; check team permissions when needed.'), locale)}
           />
           <DetailPoints points={escalationPoints} locale={locale} />
-        </div>
-      </section>
-      <section className="section contact-section" id="contact">
-        <div className="container contact-grid">
-          <div>
-            <span className="kicker">{tx(c('تواصل مع الدعم', 'Contact support'), locale)}</span>
-            <h2>{tx(c('لم تحل المشكلة؟ راسلنا.', 'Still stuck? Write to us.'), locale)}</h2>
-            <p>{tx(c('أرسل رسالتك وستصل إلى فريق الدعم مباشرة، أو راسلنا على البريد.', 'Send your message and it reaches the support team directly — or email us.'), locale)}</p>
-            <p><a href="mailto:support@fihrist.world" className="auth-link"><Mail size={14} style={{ verticalAlign: '-2px', marginInlineEnd: 4 }} />support@fihrist.world</a></p>
-          </div>
-          <IntakeForm
-            locale={locale}
-            kind="support"
-            topics={SUPPORT_TOPICS}
-            emailLabel={c('البريد الإلكتروني', 'Email')}
-            topicLabel={c('الموضوع', 'Topic')}
-            messageLabel={c('ما المشكلة؟', 'What happened?')}
-            messagePlaceholder={c('اذكر القناة أو الطلب والخطوة التي توقفت عندها.', 'Name the channel or order and the step where you got stuck.')}
-            submitLabel={c('أرسل إلى الدعم', 'Send to support')}
-            successTitle={c('وصلت رسالتك إلى الدعم.', 'Your message reached support.')}
-            successBody={c('سجلنا طلبك وسيرد عليك فريق الدعم على بريدك.', 'We recorded your request and the support team will reply to your email.')}
-            againLabel={c('إرسال رسالة أخرى', 'Send another message')}
-          />
         </div>
       </section>
 

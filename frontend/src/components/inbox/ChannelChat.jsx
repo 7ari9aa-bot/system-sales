@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
-import { approvalPayloadLines } from "@/lib/approvalPayload";
+import { approvalActionSentence, approvalPayloadLines } from "@/lib/approvalPayload";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 
@@ -81,6 +81,7 @@ export default function ChannelChat({
   lang = "en",
   conversation,
   approval,
+  approvalCount = 0,
   loadingMessages = false,
   loadingOlderMessages = false,
   hasOlderMessages = false,
@@ -125,6 +126,7 @@ export default function ChannelChat({
   const [attachError, setAttachError] = useState("");
   const [customer360Record, setCustomer360Record] = useState(null);
   const [waCustomer, setWaCustomer] = useState(null);
+  const [actionError, setActionError] = useState("");
 
   // One failed message's Retry button, wherever the row is drawn: the server
   // only re-queues from `failed`, so a second press while one is in flight is
@@ -146,10 +148,18 @@ export default function ChannelChat({
 
   async function toggleBuyBlock(block) {
     if (!waCustomerId) return;
+    const question = block
+      ? (lang === "ar" ? "حظر هذا العميل؟ لن تصله ردود المتجر." : "Block this customer? They will stop receiving store replies.")
+      : (lang === "ar" ? "فك حظر هذا العميل؟" : "Unblock this customer?");
+    if (!window.confirm(question)) return;
+    setActionError("");
     try {
       const saved = await api(`/customers/${waCustomerId}/${block ? "block" : "unblock"}`, { method: "POST" });
       setWaCustomer((previous) => (previous ? { ...previous, is_blocked: Boolean(saved?.is_blocked) } : previous));
-    } catch { /* the panel keeps showing the real state */ }
+    } catch (e) {
+      // Never silent (B-16): the panel keeps the real state AND says why.
+      setActionError(e?.message || (lang === "ar" ? "تعذر تعديل حالة الحظر." : "Could not update the block state."));
+    }
   }
 
   const scrollRef = useRef(null);
@@ -198,8 +208,9 @@ export default function ChannelChat({
     backgroundSize: "cover",
   } : undefined;
 
-  const visibleMessages = (isWhatsApp || isInstagram || isMessenger || isTelegram) && searchQuery.trim()
-    ? allMessages.filter((message) => String(message.text || "").toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase()))
+  const searchNeedle = searchQuery.trim().toLocaleLowerCase();
+  const visibleMessages = searchNeedle
+    ? allMessages.filter((message) => String(message.text || "").toLocaleLowerCase().includes(searchNeedle))
     : allMessages;
   // Instagram marks only the newest message WE sent as "Seen"; a search never changes which one it is.
   const lastSentId = (() => {
@@ -241,9 +252,25 @@ export default function ChannelChat({
     messageViewportRef.current = { conversationId: conversation.id, latestMessageId };
   }, [conversation?.id, conversation?.messages]);
 
+  // B-10: drafts survive switching chats (text, reply target, IG quick
+  // replies are kept per conversation; quick replies used to leak INTO the
+  // next customer's composer).
+  const draftsRef = useRef(new Map());
+  const draftValuesRef = useRef({ text: "", replyingTo: null, quickReplies: [] });
+  const draftOwnerRef = useRef(null);
   useEffect(() => {
-    setText("");
-    setReplyingTo(null);
+    // Runs BEFORE the values-sync effect below on a switch, so
+    // draftValuesRef still holds the previous chat's composer state.
+    const previousId = draftOwnerRef.current;
+    if (previousId && previousId !== conversation?.id) {
+      draftsRef.current.set(previousId, { ...draftValuesRef.current });
+    }
+    draftOwnerRef.current = conversation?.id || null;
+    const draft = conversation?.id ? draftsRef.current.get(conversation.id) : null;
+    setText(draft?.text || "");
+    setReplyingTo(draft?.replyingTo || null);
+    setQuickReplies(draft?.quickReplies || []);
+    setQuickOpen(false);
     setViewerId(null);
     setSearchQuery("");
     setSearchOpen(false);
@@ -256,6 +283,9 @@ export default function ChannelChat({
     setUploading(false);
     setAttachError("");
   }, [conversation?.id]);
+  useEffect(() => {
+    draftValuesRef.current = { text, replyingTo, quickReplies };
+  });
 
   useEffect(() => () => clearTimeout(telegramScrollTimerRef.current), []);
 
@@ -372,7 +402,7 @@ export default function ChannelChat({
         {isInstagram && onBack && (
           <button type="button" onClick={onBack} aria-label={lang === "ar" ? "رجوع" : "Back"} className="grid h-9 w-9 shrink-0 place-items-center rounded-full md:hidden"><IgBack className="rtl:-scale-x-100" /></button>
         )}
-        {(isWhatsApp || isMessenger) && onBack && (
+        {onBack && !isInstagram && (
           <button
             type="button"
             onClick={onBack}
@@ -404,7 +434,7 @@ export default function ChannelChat({
             </div>
           )}
           <div className="flex-1 min-w-0 text-start">
-            <div dir={isWhatsApp || isTelegram || isInstagram || isMessenger ? "auto" : undefined} className={cn("truncate", isWhatsApp ? "text-left text-[15px] font-semibold text-[color:var(--wa-text)]" : isTelegram ? "text-left text-[15px] font-medium text-[#222]" : isInstagram ? "text-[14px] font-semibold text-[#262626]" : isMessenger ? "text-[15px] font-semibold text-[#050505]" : "text-[14px] font-semibold", isApp && "text-foreground")}>
+            <div dir={isWhatsApp || isTelegram || isInstagram || isMessenger ? "auto" : undefined} title={conversation.customer} className={cn("truncate", isWhatsApp ? "text-left text-[15px] font-semibold text-[color:var(--wa-text)]" : isTelegram ? "text-left text-[15px] font-medium text-[#222]" : isInstagram ? "text-[14px] font-semibold text-[#262626]" : isMessenger ? "text-[15px] font-semibold text-[#050505]" : "text-[14px] font-semibold", isApp && "text-foreground")}>
               {conversation.customer}
             </div>
             {isMessenger ? (
@@ -414,7 +444,7 @@ export default function ChannelChat({
               </div>
             ) : (
               <div className={cn("truncate text-[11.5px]", isWhatsApp ? "text-left text-[color:var(--wa-text-secondary)]" : isTelegram ? "text-[#7f9db8]" : isInstagram ? "text-[#8e8e8e]" : "text-muted-foreground")}>
-                {isTelegram ? "bot" : isInstagram ? (String(conversation.handle || "").replace(/^@/, "") || channel.name) : channel.name}
+                {headerContextLine(conversation, channel, lang, t)}
               </div>
             )}
           </div>
@@ -435,7 +465,7 @@ export default function ChannelChat({
           </button>
         )}
 
-        {(isWhatsApp || isInstagram || isMessenger || isTelegram) && (
+        {(
           <button
             type="button"
             aria-label={t("inbox.searchMessages", "Search messages")}
@@ -464,7 +494,7 @@ export default function ChannelChat({
 
       {/* Messenger Theme Dialog */}
       {isMessenger && themePickerOpen && (
-        <div role="dialog" aria-label={lang === "ar" ? "ثيم المحادثة" : "Chat theme"} className="absolute left-3 top-[60px] z-30 w-[280px] rounded-xl border border-[#e4e6eb] bg-white p-3 shadow-[0_8px_28px_rgba(0,0,0,0.16)]">
+        <div role="dialog" aria-label={lang === "ar" ? "ثيم المحادثة" : "Chat theme"} onKeyDown={(e) => { if (e.key === "Escape") setThemePickerOpen(false); }} className="absolute left-3 top-[60px] z-30 w-[280px] rounded-xl border border-[#e4e6eb] bg-white p-3 shadow-[0_8px_28px_rgba(0,0,0,0.16)]">
           <div className="mb-1 text-[13px] font-semibold text-[#050505]">{lang === "ar" ? "لون المحادثة" : "Chat color"}</div>
           <p className="mb-2.5 text-[11px] text-[#65676b]">{lang === "ar" ? "يتغير الشكل في واجهة الرسائل." : "Changes the appearance in this inbox."}</p>
           <div className="grid grid-cols-2 gap-1">
@@ -490,7 +520,7 @@ export default function ChannelChat({
       )}
 
       {/* Search Messages in Chat */}
-      {(isWhatsApp || isInstagram || isMessenger || isTelegram) && searchOpen && (
+      {searchOpen && (
         <div className={cn("flex h-12 shrink-0 items-center gap-2 border-b bg-[var(--wa-bg-panel)] px-3", isWhatsApp ? "border-[color:var(--wa-divider)]" : isInstagram ? "border-[#dbdfe4]" : isMessenger ? "border-[#e4e6eb]" : "border-[#e4e9ec]")}>
           <Search className={cn("h-4 w-4 shrink-0", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : isInstagram ? "text-[#8e8e8e]" : isMessenger ? "text-[#65676b]" : "text-[#82919e]")} />
           <input
@@ -503,8 +533,15 @@ export default function ChannelChat({
             placeholder={t("inbox.searchMessages", "Search messages")}
             className={cn("min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[#8696a0]", isWhatsApp ? "text-[color:var(--wa-text)]" : "text-[#222]", lang === "ar" ? "text-right" : "text-left")}
           />
+          {searchQuery.trim() && (
+            <span role="status" className="shrink-0 text-[11.5px] tabular-nums text-[#667781]">
+              {lang === "ar"
+                ? `${visibleMessages.length} من ${allMessages.length} رسالة محمّلة`
+                : `${visibleMessages.length} of ${allMessages.length} loaded messages`}
+            </span>
+          )}
           {searchQuery && (
-            <button type="button" onClick={() => setSearchQuery("")} aria-label={t("common.clear", "Clear search")} className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-[#667781] hover:bg-[#f0f2f5]">
+            <button type="button" onClick={() => setSearchQuery("")} aria-label={t("common.clear", "Clear search")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#667781] hover:bg-[#f0f2f5]">
               <X className="h-4 w-4" />
             </button>
           )}
@@ -623,62 +660,8 @@ export default function ChannelChat({
           <div data-testid="messenger-status-line" className="mt-1 px-1 text-end text-[11px] text-[#65676b]" dir="auto">{messengerStatus}</div>
         )}
 
-        {approval && (
-          <div
-            className="mt-2 rounded-xl px-3.5 py-3 text-[12.5px]"
-            style={isApp ?
-              { background: "hsl(var(--warning-soft))", border: "1px solid hsl(var(--warning) / 0.3)", color: "hsl(var(--warning))" } :
-              { background: "#FFF8E1", border: "1px solid #FFE082", color: "#8a6d00" }}
-          >
-            <div className="font-medium mb-1">{t("inbox.approval.title")}</div>
-            <p className="opacity-90">{approval.action}</p>
-            {approval.payload?.arguments && approvalPayloadLines(approval.payload.arguments, t).length > 0 && (
-              <dl className="mt-2 space-y-0.5 text-[11px]">
-                {approvalPayloadLines(approval.payload.arguments, t).map(({ key, label, display, children }) => (
-                  <div key={key} className="flex gap-1.5 break-words">
-                    <dt className="shrink-0 font-medium">{label}</dt>
-                    <dd className="min-w-0 break-all">
-                      {children ? (
-                        <span className="block">
-                          {children.map((c) => (
-                            <span key={c.key} className="block">
-                              <span className="font-medium">{c.label}: </span>
-                              {c.display}
-                            </span>
-                          ))}
-                        </span>
-                      ) : (
-                        display
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            <div className="flex gap-2 mt-2.5">
-              <button
-                type="button"
-                disabled={pendingDecision}
-                onClick={() => onApprove?.(conversation.id)}
-                className="h-8 px-3 rounded-lg text-[12px] font-medium text-white"
-                style={{ background: "#16a34a" }}
-              >
-                {t("inbox.approve")}
-              </button>
-              <button
-                type="button"
-                disabled={pendingDecision}
-                onClick={() => onDecline?.(conversation.id)}
-                className="h-8 px-3 rounded-lg text-[12px] font-medium"
-                style={{ background: isApp ? "hsl(var(--surface))" : "#fff", border: "1px solid #e5e7eb" }}
-              >
-                {t("inbox.decline")}
-              </button>
-            </div>
-          </div>
-        )}
       </div>
-      {isWhatsApp && awayFromBottom && (
+      {awayFromBottom && (
         <div className="pointer-events-none relative z-20 h-0">
           <button
             type="button"
@@ -796,6 +779,67 @@ export default function ChannelChat({
         </div>
       )}
 
+        {approval && (
+          <div
+            role="alert" className="mx-3 mb-2 shrink-0 rounded-xl px-3.5 py-3 text-[12.5px] shadow-sm"
+            style={isApp ?
+              { background: "hsl(var(--warning-soft))", border: "1px solid hsl(var(--warning) / 0.3)", color: "hsl(var(--warning))" } :
+              { background: "#FFF8E1", border: "1px solid #FFE082", color: "#8a6d00" }}
+          >
+            <div className="font-medium mb-1">{t("inbox.approval.title")}{approvalCount > 1 ? (lang === "ar" ? ` (${approvalCount} موافقات معلّقة — تُعرض واحدة تلو الأخرى)` : ` (${approvalCount} pending — shown one at a time)`) : ""}</div>
+            <p className="opacity-90" title={approval.action}>{approvalActionSentence(approval.action, lang)}</p>
+            {approval.payload?.arguments && approvalPayloadLines(approval.payload.arguments, t).length > 0 && (
+              <dl className="mt-2 space-y-0.5 text-[11px]">
+                {approvalPayloadLines(approval.payload.arguments, t).map(({ key, label, display, children }) => (
+                  <div key={key} className="flex gap-1.5 break-words">
+                    <dt className="shrink-0 font-medium">{label}</dt>
+                    <dd className="min-w-0 break-all">
+                      {children ? (
+                        <span className="block">
+                          {children.map((c) => (
+                            <span key={c.key} className="block">
+                              <span className="font-medium">{c.label}: </span>
+                              {c.display}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        display
+                      )}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="flex gap-2 mt-2.5">
+              <button
+                type="button"
+                disabled={pendingDecision}
+                onClick={() => { if (window.confirm(lang === "ar" ? "اعتماد هذا الإجراء وتنفيذه؟" : "Approve and run this action?")) onApprove?.(conversation.id); }}
+                className="h-8 px-3 rounded-lg text-[12px] font-medium text-white"
+                style={{ background: "#16a34a" }}
+              >
+                {pendingDecision ? (lang === "ar" ? "جارٍ التنفيذ…" : "Working…") : t("inbox.approve")}
+              </button>
+              <button
+                type="button"
+                disabled={pendingDecision}
+                onClick={() => { if (window.confirm(lang === "ar" ? "رفض هذا الإجراء؟" : "Reject this action?")) onDecline?.(conversation.id); }}
+                className="h-8 px-3 rounded-lg text-[12px] font-medium"
+                style={{ background: isApp ? "hsl(var(--surface))" : "#fff", border: "1px solid #e5e7eb" }}
+              >
+                {t("inbox.decline")}
+              </button>
+            </div>
+          </div>
+        )}
+      {(actionError || sendError) && (
+        <div role="alert" className="mx-3 mb-2 flex shrink-0 items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+          <span>{actionError || sendError}</span>
+          <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setActionError("")} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-black/5"><X className="h-4 w-4" /></button>
+        </div>
+      )}
+
       {/* Input Bar */}
       <div
         className={cn("shrink-0 p-2 relative z-20", isWhatsApp && "px-0 py-0", isInstagram && "px-3 py-2", isMessenger && "px-4 py-3", isTelegram && "px-2 py-1 sm:px-3 sm:py-1.5")}
@@ -827,7 +871,7 @@ export default function ChannelChat({
             onOpenInteractive={() => setInteractiveOpen(true)}
           />
         ) : isTelegram ? (
-          <div dir="ltr" className="flex h-10 items-center gap-1 rounded-md bg-white px-2 sm:h-11 sm:gap-2 sm:px-3" style={{ boxShadow: "0 1px 2px rgba(0,0,0,.08)" }}>
+          <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-white px-2 py-0.5 sm:min-h-11 sm:gap-2 sm:px-3" style={{ boxShadow: "0 1px 2px rgba(0,0,0,.08)" }}>
             <button
               type="button"
               onClick={() => setAttachmentMenuOpen((v) => !v)}
@@ -837,15 +881,15 @@ export default function ChannelChat({
             >
               <Paperclip className="h-[21px] w-[21px]" />
             </button>
-            <input
+            <AutoTextarea
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={setText}
               dir={lang === "ar" ? "rtl" : "ltr"}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submitMessage(); } }}
+              onSubmit={() => { void submitMessage(); }}
               placeholder={t("inbox.typeMessage")}
-              aria-label={t("inbox.typeMessage")}
+              ariaLabel={t("inbox.typeMessage")}
               disabled={sending}
-              className={cn("h-full min-w-0 flex-1 bg-transparent px-2 text-[14px] text-[#222] focus:outline-none placeholder:text-[#8b98a3]", lang === "ar" ? "text-right" : "text-left")}
+              className={cn("min-w-0 flex-1 bg-transparent px-2 py-2 text-[14px] text-[#222] focus:outline-none placeholder:text-[#8b98a3]", lang === "ar" ? "text-right" : "text-left")}
             />
             <button
               type="button"
@@ -891,7 +935,7 @@ export default function ChannelChat({
             </div>
           )}
           {quickOpen && <IgQuickReplies items={quickReplies} onChange={setQuickReplies} onClose={() => setQuickOpen(false)} lang={lang} />}
-          <div dir="ltr" className="flex h-[46px] items-center gap-1 rounded-full border border-[#dbdfe4] bg-white px-3">
+          <div dir="ltr" className="flex min-h-[46px] items-end gap-1 rounded-[23px] border border-[#dbdfe4] bg-white px-3 py-0.5">
             <button
               type="button"
               onClick={() => setEmojiPickerOpen((v) => !v)}
@@ -901,15 +945,15 @@ export default function ChannelChat({
             >
               <Smile className="h-[21px] w-[21px]" />
             </button>
-            <input
+            <AutoTextarea
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={setText}
               dir={lang === "ar" ? "rtl" : "ltr"}
-              onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submitMessage(); } }}
+              onSubmit={() => { void submitMessage(); }}
               placeholder={t("inbox.typeMessage")}
-              aria-label={t("inbox.typeMessage")}
+              ariaLabel={t("inbox.typeMessage")}
               disabled={sending}
-              className={cn("h-full min-w-0 flex-1 bg-transparent px-2 text-[13px] text-[#262626] outline-none placeholder:text-[#8e8e8e]", lang === "ar" ? "text-right" : "text-left")}
+              className={cn("min-w-0 flex-1 bg-transparent px-2 py-2.5 text-[13px] text-[#262626] outline-none placeholder:text-[#8e8e8e]", lang === "ar" ? "text-right" : "text-left")}
             />
             {!text.trim() ? (
               <div className="flex items-center gap-1">
@@ -939,7 +983,7 @@ export default function ChannelChat({
                 <button
                   type="button"
                   data-testid="ig-send-heart"
-                  onClick={() => { void onSend?.(conversation.id, "", { heart: true }); }}
+                  onClick={() => { if (window.confirm(lang === "ar" ? "إرسال قلب لهذا العميل؟" : "Send a heart to this customer?")) void onSend?.(conversation.id, "", { heart: true }); }}
                   disabled={sending}
                   aria-label={lang === "ar" ? "إرسال قلب" : "Send a heart"}
                   title={lang === "ar" ? "إرسال قلب" : "Send a heart"}
@@ -1057,16 +1101,16 @@ export default function ChannelChat({
             >
               <Mic className="h-5 w-5" />
             </button>
-            <div className="mx-1 flex h-9 min-w-0 flex-1 items-center rounded-full bg-[#f0f2f5] ps-3 pe-1">
-              <input
+            <div className="mx-1 flex min-h-9 min-w-0 flex-1 items-end rounded-[18px] bg-[#f0f2f5] ps-3 pe-1">
+              <AutoTextarea
                 value={text}
-                onChange={(event) => setText(event.target.value)}
+                onChange={setText}
                 dir="auto"
-                onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void submitMessage(); } }}
-                placeholder="Aa"
-                aria-label={t("inbox.typeMessage")}
+                onSubmit={() => { void submitMessage(); }}
+                placeholder={t("inbox.typeMessage")}
+                ariaLabel={t("inbox.typeMessage")}
                 disabled={sending}
-                className={cn("h-full min-w-0 flex-1 bg-transparent text-[15px] text-[#050505] outline-none placeholder:text-[#65676b]", lang === "ar" ? "text-right" : "text-left")}
+                className={cn("min-w-0 flex-1 bg-transparent py-2 text-[15px] text-[#050505] outline-none placeholder:text-[#65676b]", lang === "ar" ? "text-right" : "text-left")}
               />
               <button
                 type="button"
@@ -1096,7 +1140,7 @@ export default function ChannelChat({
               // Messenger keeps a thumbs-up in the send slot while the box is empty.
               <button
                 type="button"
-                onClick={() => { void submitMessage("👍"); }}
+                onClick={() => { if (window.confirm(lang === "ar" ? "إرسال إعجاب لهذا العميل؟" : "Send a like to this customer?")) void submitMessage("👍"); }}
                 disabled={sending}
                 aria-label={lang === "ar" ? "إرسال إعجاب" : "Send a like"}
                 title={lang === "ar" ? "إرسال إعجاب" : "Send a like"}
@@ -1111,18 +1155,25 @@ export default function ChannelChat({
           </>
         ) : (
           <div
-            className="flex items-center gap-2 rounded-full px-3 py-1.5"
+            className="flex items-end gap-2 rounded-[20px] px-3 py-1.5"
             style={isApp ? { background: "hsl(var(--surface))", border: "1px solid hsl(var(--border))" } : { background: "#fff", border: "1px solid " + th.inputBorder }}
           >
-            <input
+            <button
+              type="button"
+              onClick={() => setEmojiPickerOpen((v) => !v)}
+              aria-label={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-black/5"
+            >
+              <Smile className="h-[19px] w-[19px]" />
+            </button>
+            <AutoTextarea
               value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submitMessage(); } }}
+              onChange={setText}
+              onSubmit={() => { void submitMessage(); }}
               placeholder={t("inbox.typeMessage")}
-              aria-label={t("inbox.typeMessage")}
+              ariaLabel={t("inbox.typeMessage")}
               disabled={sending}
-              className="flex-1 bg-transparent text-[13px] focus:outline-hidden"
-              style={isApp ? undefined : { color: "#111" }}
+              className="min-w-0 flex-1 bg-transparent py-1.5 text-[13px] text-foreground focus:outline-hidden"
             />
             <button
               type="button"
@@ -1151,15 +1202,15 @@ export default function ChannelChat({
             onChange={(body) => onListStateChange?.(conversation, body)}
             onToggleBuyBlock={waCustomerId ? toggleBuyBlock : undefined}
             onOpenImage={(id) => { setContactDrawerOpen(false); setViewerId(id); }}
-            onOpenCustomerProfile={() => {
+            onOpenCustomerProfile={waCustomerId ? () => {
               setContactDrawerOpen(false);
               setCustomer360Record({
-                id: waCustomerId || undefined,
+                id: waCustomerId,
                 name: conversation.customer,
                 phone: waCustomer?.phone || conversation.phone,
                 lifetime_value: waCustomer?.lifetime_value,
               });
-            }}
+            } : undefined}
           />
         )
       ) : (
@@ -1172,14 +1223,13 @@ export default function ChannelChat({
         onSearch={() => { setContactDrawerOpen(false); setSearchOpen(true); setSearchQuery(""); }}
         onTheme={() => { setContactDrawerOpen(false); setThemePickerOpen(true); }}
         onListStateChange={isInstagram ? (row, body) => onListStateChange?.(row, body) : undefined}
-        onOpenCustomerProfile={() => {
+        onOpenCustomerProfile={conversation.customerId ? () => {
           setCustomer360Record({
-            id: conversation.customer_id || conversation.id,
+            id: conversation.customerId,
             name: conversation.customer,
-            phone: conversation.customer_phone,
-            lifetime_value: conversation.lifetime_value,
+            phone: conversation.phone || undefined,
           });
-        }}
+        } : undefined}
       />
 
       )}
@@ -1503,22 +1553,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
     return (
       <div className={cn("flex", out ? "justify-end" : "justify-start")}>
         <div className={cn("relative max-w-[82%] rounded-xl px-3 py-2 text-[14px] leading-[1.38] shadow-[0_1px_2px_rgba(45,70,48,.14)] sm:max-w-[72%]", out ? "rounded-br-[4px]" : "rounded-bl-[4px]")} style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText }}>
-          {isAudio ? (
-            <VoiceBubble m={m} out={out} time={m.time} status={m.status} checkmarks={th.checkmarks} checkColor={th.checkColor} />
-          ) : (
-            <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]" dir="auto">
-              {m.text}{" "}
-              <span className="inline-flex items-center gap-0.5 whitespace-nowrap align-baseline text-[10px] leading-none text-[#90a0ab]" dir="ltr">
-                <span>{m.time}</span>
-                {out && th.checkmarks && (
-                  m.status === "read"
-                    ? <CheckCheck className="h-3 w-3" style={{ color: th.checkColor || "#3390ec" }} />
-                    : <Check className="h-3 w-3" style={{ color: th.checkColor || "#3390ec" }} />
-                )}
-                {m.ai && <Sparkles className="h-3 w-3" />}
-              </span>
-            </div>
-          )}
+          <GenericBubbleBody m={m} out={out} lang={_lang} mediaUrl={mediaUrl} isAudio={isAudio} checkColor={th.checkColor} onOpenImage={onOpenImage} />
         </div>
       </div>
     );
@@ -1531,25 +1566,14 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
   }
 
 
-  // Instagram
+  // Web Chat (and any channel without its own bubble): same shared body.
   return (
     <div className={cn("flex", out ? "justify-end" : "justify-start")}>
       <div
-        className={cn("max-w-[82%] px-3.5 py-2 text-[14px] leading-[1.45] sm:max-w-[76%]", _isInstagram ? "rounded-[12px]" : cn("rounded-[18px]", out ? "rounded-br-sm" : "rounded-bl-sm"))}
-        style={{ background: out ? th?.out || "#0084ff" : th?.in || "#f0f0f0", color: out ? th?.outText || "#fff" : th?.inText || "#111" }}
+        className={cn("max-w-[82%] rounded-[18px] px-3.5 py-2 text-[14px] leading-[1.45] sm:max-w-[76%]", out ? "rounded-br-sm" : "rounded-bl-sm")}
+        style={{ background: out ? th?.out || "hsl(var(--primary))" : th?.in || "hsl(var(--surface))", color: out ? th?.outText || "#fff" : th?.inText || "inherit" }}
       >
-        {isAudio ? (
-          <VoiceBubble m={m} out={out} time={m.time} status={m.status} checkmarks={th?.checkmarks} />
-        ) : (
-          <div className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]" dir="auto">
-            {m.text}{" "}
-            <span dir="ltr" className={cn("inline-flex items-center gap-1 align-baseline text-[10px]", out ? "opacity-80" : "text-muted-foreground")}>
-              {m.time}
-              {out && th?.checkmarks && <CheckCheck className="h-3 w-3" />}
-              {m.ai && <Sparkles className="h-3 w-3 text-amber-400" />}
-            </span>
-          </div>
-        )}
+        <GenericBubbleBody m={m} out={out} lang={_lang} mediaUrl={mediaUrl} isAudio={isAudio} onOpenImage={onOpenImage} />
       </div>
     </div>
   );
@@ -1709,4 +1733,144 @@ export function formatWhatsAppDay(iso, lang, _t) {
   const dd = String(date.getDate()).padStart(2, "0");
   const mm = String(date.getMonth() + 1).padStart(2, "0");
   return `${dd}/${mm}/${date.getFullYear()}`;
+}
+
+// B-10: every channel composer is a growing textarea — a long Arabic
+// message stays visible, Shift+Enter breaks the line, Enter sends.
+function AutoTextarea({ value, onChange, onSubmit, dir, placeholder, ariaLabel, disabled, className }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    node.style.height = "auto";
+    node.style.height = `${Math.min(node.scrollHeight, 120)}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      dir={dir}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          onSubmit?.();
+        }
+      }}
+      placeholder={placeholder}
+      aria-label={ariaLabel}
+      disabled={disabled}
+      className={cn("max-h-[120px] resize-none overflow-y-auto", className)}
+    />
+  );
+}
+
+// B-14: the header subtitle is operational context from real fields —
+// status, assignment, SLA clock, handle/phone — never a channel cliché
+// ("bot" for every Telegram customer, B-01).
+function headerContextLine(conversation, channel, lang, t) {
+  const ar = lang === "ar";
+  const parts = [];
+  if (conversation.handle) parts.push(conversation.handle);
+  else if (conversation.phone) parts.push(conversation.phone);
+  parts.push(t(`inbox.status.${conversation.status}`, conversation.status));
+  parts.push(
+    conversation.assigneeUserId
+      ? (ar ? "مسندة لموظف" : "Assigned")
+      : (ar ? "غير مسندة" : "Unassigned"),
+  );
+  if (conversation.slaMinutesRemaining != null && conversation.slaStatus !== "resolved") {
+    const minutes = conversation.slaMinutesRemaining;
+    parts.push(
+      minutes < 0
+        ? (ar ? `تجاوزت مهلة الرد بـ${Math.abs(minutes)} د` : `SLA breached by ${Math.abs(minutes)}m`)
+        : (ar ? `مهلة الرد: ${minutes} د` : `Reply SLA: ${minutes}m`),
+    );
+  }
+  if (!parts.length) return channel.name;
+  return parts.join(" · ");
+}
+
+// B-11: Telegram/WebChat bubbles render the same message kinds WhatsApp
+// does — photo/video/file/location/contact/order, deleted, edited, quote,
+// reactions — and the REAL delivery status (queued/failed never show ✓✓).
+function GenericBubbleBody({ m, out, lang, mediaUrl, isAudio, checkColor, onOpenImage }) {
+  const ar = lang === "ar";
+  const kind = messageKind(m);
+  const caption = displayBody(m);
+  const statusMark = out ? (
+    m.status === "failed" ? (
+      <span className="font-semibold text-[#e41e3f]">{ar ? "فشل" : "Failed"}</span>
+    ) : m.status === "queued" || m.status === "sending" ? (
+      <span>{ar ? "جارٍ الإرسال…" : "Sending…"}</span>
+    ) : m.status === "read" ? (
+      <CheckCheck className="h-3 w-3" style={{ color: checkColor || "currentColor" }} aria-label={ar ? "تمت القراءة" : "Read"} />
+    ) : (
+      <Check className="h-3 w-3" style={{ color: checkColor || "currentColor" }} aria-label={ar ? "تم الإرسال" : "Sent"} />
+    )
+  ) : null;
+  const meta = (
+    <span className="mt-1 flex items-center justify-end gap-1 text-[10px] leading-none opacity-70" dir="ltr">
+      {m.edited && !m.deleted && <span dir="auto">{ar ? "تم التعديل" : "Edited"}</span>}
+      <span>{m.time}</span>
+      {statusMark}
+      {m.ai && <Sparkles className="h-3 w-3" aria-label={ar ? "رد الذكاء" : "AI reply"} />}
+    </span>
+  );
+  if (m.deleted) {
+    return (
+      <div>
+        <div className="italic opacity-70" dir="auto">{ar ? "تم حذف هذه الرسالة" : "This message was deleted"}</div>
+        {meta}
+      </div>
+    );
+  }
+  let body = null;
+  if (isAudio) {
+    body = <VoiceBubble m={m} out={out} time={m.time} status={m.status} checkmarks={false} />;
+  } else if (kind === "image" && mediaUrl) {
+    body = <PhotoBody src={mediaUrl} caption={caption} lang={lang} onOpen={onOpenImage ? () => onOpenImage(m.id) : undefined} />;
+  } else if (kind === "sticker" && mediaUrl) {
+    body = <StickerBody src={mediaUrl} lang={lang} />;
+  } else if (kind === "video" && mediaUrl) {
+    body = <VideoBody src={mediaUrl} caption={caption} lang={lang} />;
+  } else if (kind === "document") {
+    const isName = !m.fileName && looksLikeFileName(caption);
+    body = <DocumentBody src={mediaUrl} label={m.fileName || (isName ? caption : "")} lang={lang} out={out} />;
+  } else if (kind === "location") {
+    body = <LocationBody body={m.text} lang={lang} />;
+  } else if (kind === "contact") {
+    body = <ContactBody body={m.text} lang={lang} />;
+  } else if (kind === "interactive") {
+    body = <InteractiveBody message={m.interactive} lang={lang} />;
+  } else if (kind === "order") {
+    body = <OrderBody order={m.order} lang={lang} />;
+  } else if (kind === "buttons" || kind === "list") {
+    body = <ChoiceBody body={m.text} kind={kind} lang={lang} />;
+  } else if (kind === "unsupported" || (!caption && kind !== "text")) {
+    body = <UnsupportedBody lang={lang} />;
+  }
+  const showCaption = body && caption && !["location", "contact", "interactive", "order", "buttons", "list", "unsupported"].includes(kind)
+    && !(kind === "document" && !m.fileName && looksLikeFileName(caption));
+  return (
+    <div className="space-y-1.5">
+      {m.replyTo?.available && (
+        <div className="rounded-md border-s-2 border-current/40 bg-black/5 px-2 py-1 text-[12px] opacity-80" dir="auto">
+          {m.replyTo.body || (ar ? "رسالة سابقة" : "Earlier message")}
+        </div>
+      )}
+      {body}
+      {showCaption && <div dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{caption}</div>}
+      {!body && <div dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{caption}</div>}
+      {Array.isArray(m.reactions) && m.reactions.length > 0 && (
+        <div className="flex gap-1 text-[12px]" aria-label={ar ? "التفاعلات" : "Reactions"}>
+          {m.reactions.map((reaction, index) => (
+            <span key={index}>{typeof reaction === "string" ? reaction : reaction.emoji || ""}</span>
+          ))}
+        </div>
+      )}
+      {meta}
+    </div>
+  );
 }

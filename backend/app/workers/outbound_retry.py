@@ -16,6 +16,7 @@ retried here, and only when Meta's own error code says the refusal is temporary:
 
 from __future__ import annotations
 
+import random
 import re
 
 # Meta Graph API error reference. Rate limits and "try again later" only; nothing about
@@ -84,8 +85,15 @@ def is_transient_refusal(error_text: str | None) -> bool:
     return code is not None and code in TRANSIENT_GRAPH_CODES
 
 
-def next_retry_delay(failed_attempts: int) -> int | None:
-    """Seconds to wait after ``failed_attempts`` refusals, or None once the budget is spent."""
+def next_retry_delay(failed_attempts: int, *, rng: random.Random | None = None) -> int | None:
+    """Seconds to wait after ``failed_attempts`` refusals, or None once the budget is spent.
+
+    Equal jitter (half fixed, half random — the Stripe/Svix shape): a rate
+    limit refuses a whole batch at once, and fixed 60/300/1800 delays would
+    send that batch back in the same second to be refused again together.
+    The fixed half keeps a pair-rate-limit refusal from retrying instantly.
+    """
     if failed_attempts < 1 or failed_attempts > len(RETRY_DELAYS_SECONDS):
         return None
-    return RETRY_DELAYS_SECONDS[failed_attempts - 1]
+    cap = RETRY_DELAYS_SECONDS[failed_attempts - 1]
+    return cap // 2 + (rng or random).randint(0, cap - cap // 2)

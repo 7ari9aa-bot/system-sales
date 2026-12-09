@@ -9,7 +9,7 @@ import { localize } from "@/cashier/lib/reportText";
 
 
 // تقرير Z (إغلاق اليوم): ملخص كل يوم في صف واحد، يسجّل ما حدث دون جرد للدرج.
-// رصيد نهاية اليوم = رصيد البداية + الفواتير − المرتجعات (يحسبه الباك إند، والاستبدال داخل الرقمين).
+// الرصيد الدفتري لنهاية اليوم = رصيد البداية + الفواتير بكل طرق الدفع − المرتجعات (يحسبه الباك إند؛ لا يشمل المصروفات والحركات اليدوية، وليس جردًا للدرج).
 export default function ZReportSection({ rows }) {
   const t = useOptionalT();
   const closed = rows.filter((r) => r.status === "closed");
@@ -45,7 +45,7 @@ export default function ZReportSection({ rows }) {
     { key: "salesTotal", header: localize(t, "cashier.reports.col.invoicesTotal", "إجمالي الفواتير (بعد الخصم)"), align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
     { key: "returnsTotal", header: localize(t, "cashier.reports.col.returns", "المرتجعات"), align: "end", render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span> },
     { key: "exchangeDifference", header: localize(t, "cashier.reports.col.exchangeDiff", "فرق الاستبدال"), align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.exchangeDifference)}</span> },
-    { key: "closingBalance", header: localize(t, "cashier.reports.col.closingBalance", "رصيد نهاية اليوم"), align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
+    { key: "closingBalance", header: localize(t, "cashier.reports.col.closingBalance", "الرصيد الدفتري لنهاية اليوم"), align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
   ];
 
   const footTotals = {
@@ -71,7 +71,7 @@ export default function ZReportSection({ rows }) {
 
       <ReportTable
         title={localize(t, "cashier.reports.zTitle", "تقرير Z — إغلاق الأيام")}
-        description={localize(t, "cashier.reports.zDesc", "لكل يوم: رصيد البداية، إجمالي الفواتير، المرتجعات، فرق الاستبدال، ورصيد نهاية اليوم")}
+        description={localize(t, "cashier.reports.zDesc", "لكل يوم: البداية، الفواتير، المرتجعات، فرق الاستبدال، والرصيد الدفتري (بداية + فواتير − مرتجعات)")}
         columns={columns}
         rows={rows}
         totals={footTotals}

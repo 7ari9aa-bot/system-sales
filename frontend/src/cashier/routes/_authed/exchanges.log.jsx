@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -15,6 +14,7 @@ import { useExchangesLog } from "@/cashier/api/usePosSale";
 import { filterExchanges, settlementOf, summarizeExchanges } from "@/cashier/api/exchangesLog";
 import { fmtDateTime, fmtInt, fmtMoney, SETTLEMENT_TYPES } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
+import { useT } from "@/lib/i18n";
 
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/bb4a26da7_generated_image.png";
@@ -34,12 +34,14 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function ExchangesLogPage() {
+  const { t } = useT();
   const [term, setTerm] = useState("");
   const [settlement, setSettlement] = useState("");
 
-  const { data: all = [], isLoading, isError } = useExchangesLog();
-  const summary = summarizeExchanges(all);
+  const { data: all = [], isLoading, isError, refetch } = useExchangesLog();
   const rows = filterExchanges(all, { term, settlement });
+  const summary = summarizeExchanges(rows);
+  const statsUnknown = isLoading || isError;
 
   const columns = exchangeLogColumns();
 
@@ -51,7 +53,7 @@ export default function ExchangesLogPage() {
             className={BTN}
             onClick={() => {
               exportCsv("سجل-الاستبدال.csv", EXPORT_COLUMNS, rows);
-              toast.success(`تم تصدير ${rows.length} عملية استبدال`);
+              toast.success(t("cashier.exchanges.log.exported", { n: rows.length, _fallback: "تم تصدير {n} عملية استبدال (المعروضة بعد الفلاتر، من كل الورديات) كملف CSV" }));
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
@@ -86,11 +88,11 @@ export default function ExchangesLogPage() {
         pageSize={8}
         loading={isLoading}
         loadingLabel="جارٍ تحميل سجل الاستبدال…"
-        emptyTitle={isError ? "تعذّر تحميل سجل الاستبدال" : "لا توجد عمليات استبدال مطابقة"}
-        emptyDescription={isError ? "أعد المحاولة بعد لحظة." : "حاول تغيير الفلتر أو البحث برقم آخر."}
+        emptyTitle={isError ? t("cashier.exchanges.log.loadFailed", "تعذّر تحميل سجل الاستبدال") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYet", "لا توجد عمليات استبدال بعد") : t("cashier.exchanges.log.noneMatch", "لا توجد عمليات استبدال مطابقة")}
+        emptyDescription={isError ? t("cashier.exchanges.log.loadFailedHint", "تحقق من الاتصال ثم أعد المحاولة.") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYetHint", "أول عملية استبدال تسجّلها ستظهر هنا.") : "حاول تغيير الفلتر أو البحث برقم آخر."}
+        emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>إعادة المحاولة</Button> : null}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(rows.length)} عملية • تم تحصيل {fmtMoney(rows.reduce((s, r) => s + Math.max(0, settlementOf(r).difference), 0))} • تم رد{" "}
               {fmtMoney(rows.reduce((s, r) => s + Math.max(0, -settlementOf(r).difference), 0))}
@@ -101,10 +103,10 @@ export default function ExchangesLogPage() {
 
       <LedgerStats
         stats={[
-          { label: "عدد عمليات الاستبدال", value: fmtInt(summary.count), hint: "كل الورديات", accent: true },
-          { label: "قيمة الأصناف البديلة", value: fmtMoney(summary.newValue), hint: "سعر بيع الأصناف المسلّمة" },
-          { label: "صافي فروق التحصيل", value: fmtMoney(summary.net), hint: "تحصيل فرق ناقص المبالغ المردودة" },
-          { label: "عمليات بفارق صفر", value: fmtInt(summary.even), hint: "استبدال بدون تحصيل أو رد" },
+          { label: "عدد عمليات الاستبدال", value: statsUnknown ? "—" : fmtInt(summary.count), hint: t("cashier.exchanges.log.countHint", "حسب الفلتر الحالي — من كل الورديات"), accent: true },
+          { label: "قيمة الأصناف البديلة", value: statsUnknown ? "—" : fmtMoney(summary.newValue), hint: t("cashier.exchanges.log.newValueHint", "سعر بيع الأصناف المسلّمة") },
+          { label: "صافي فروق التحصيل", value: statsUnknown ? "—" : fmtMoney(summary.net), hint: t("cashier.exchanges.log.netHint", "تحصيل فرق ناقص المبالغ المردودة") },
+          { label: "عمليات بفارق صفر", value: statsUnknown ? "—" : fmtInt(summary.even), hint: t("cashier.exchanges.log.evenHint", "استبدال بدون تحصيل أو رد") },
         ]}
       />
     </LedgerPage>

@@ -94,6 +94,9 @@ export function receiptLines({
   total,
   discount,
   tax,
+  paid,
+  change,
+  cancelled,
   footerNote,
   headerLines = [],
   footerLines = [],
@@ -116,6 +119,9 @@ export function receiptLines({
   if (Number(discount) > 0) lines.push({ kind: "row", left: `-${money(discount)}`, right: "الخصم" });
   if (Number(tax) > 0) lines.push({ kind: "row", left: money(tax), right: "الضريبة" });
   lines.push({ kind: "total", left: currency ? `${money(total)} ${currency}` : money(total), right: "الإجمالي" });
+  if (cancelled) lines.push({ kind: "center", text: "فاتورة ملغاة — البيع لم يتم" });
+  if (paid !== undefined && paid !== null) lines.push({ kind: "row", left: money(paid), right: "المدفوع" });
+  if (Number(change) > 0) lines.push({ kind: "row", left: money(change), right: "الباقي للعميل" });
   lines.push({ kind: "rule" });
   if (footerNote) lines.push({ kind: "center", text: String(footerNote) });
   for (const text of footerLines) lines.push({ kind: "center", text: String(text) });

@@ -12,6 +12,8 @@ const LABELS = { cash: "نقدي", card: "بطاقة", wallet: "محفظة إل�
 
 /** paid (= recorded, the key is historical) | partial_return | returned, from what was actually returned (per line), not one flag. */
 export function statusOf(order, items) {
+  // A void cancels the order: it is not a sale, whatever came back or not.
+  if (order?.status === "cancelled") return "cancelled";
   if (order?.fully_returned) return "returned";
   return items.some((i) => (i.returnedQty ?? 0) > 0) ? "partial_return" : "paid";
 }
@@ -61,7 +63,8 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
     number: receipt.number,
     orderNumber: order.number,
     date: receipt.issued_at,
-    cashier,
+    // The server resolves who sold it; the screen's guess is only a fallback.
+    cashier: String(receipt.sold_by_name ?? "").trim() || cashier,
     // The server record names the buyer; the screen's label is only a
     // fallback for a sale just rung up. Without this a named sale read as
     // «عميل نقدي» in the log and on the return (finding 6).

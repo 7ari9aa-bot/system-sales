@@ -152,7 +152,11 @@ export function usePosSale({ sessionId, registerId, catalog = [], onSold, loadFr
       return;
     }
     setQuote((q) => ({ ...q, loading: true, error: null }));
-    runQuote(() => sale.quote({ cart, discountTotal }));
+    // Coalesce rapid cart edits (qty steppers, scans) into one quote request:
+    // a round-trip per keystroke made the till feel slower than it is. The
+    // loading flag is already up, so the total never looks final while stale.
+    const timer = setTimeout(() => runQuote(() => sale.quote({ cart, discountTotal })), 200);
+    return () => clearTimeout(timer);
   }, [sale, cart, discountTotal, runQuote]);
 
   // The verdict is computed from the CURRENT lines (not inside setState, which runs later), so the
@@ -301,40 +305,98 @@ async function logRows(client, sales, extra = {}) {
   return rows.sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }
 
-/** Every sale receipt of one shift, newest first — one list request. */
+/**
+ * Page a receipts list until a short page ends it. The old reads stopped at
+ * the first page (50 sessions / 100 receipts) and presented the partial list
+ * as complete — older returns simply vanished. A repeated page (an older
+ * backend ignoring limit/offset) ends the walk instead of looping, and
+ * hitting the safety cap throws rather than silently truncating.
+ */
+export async function pageReceipts(fetchPage, { pageSize = 200, maxPages = 100 } = {}) {
+  const out = [];
+  const seen = new Set();
+  for (let page = 0; page < maxPages; page += 1) {
+    const rows = (await fetchPage(pageSize, page * pageSize)) ?? [];
+    const fresh = rows.filter((r) => !seen.has(r.id));
+    fresh.forEach((r) => seen.add(r.id));
+    out.push(...fresh);
+    if (rows.length < pageSize || fresh.length === 0) return out;
+  }
+  throw new Error("عدد الفواتير كبير جدًا لعرضه دفعة واحدة — حدّد فترة أضيق");
+}
+
+/** Every session, paged (the sessions endpoint defaults to 50). */
+async function allSessions(client) {
+  const out = [];
+  for (let page = 0; page < 40; page += 1) {
+    const rows = (await client.listSessions(`limit=50&offset=${page * 50}`)) ?? [];
+    out.push(...rows);
+    if (rows.length < 50) break;
+  }
+  return out;
+}
+
+/**
+ * Every receipt of every shift: ONE paged tenant-wide read. Deploy skew (the
+ * frontend lands before the API) falls back to the old per-session fan-out —
+ * but paged past 50 sessions, so the fallback never truncates either.
+ */
+export async function fetchAllReceiptRows(client = posApi, sessions = null) {
+  if (!sessions && typeof client.allReceipts === "function") {
+    try {
+      return await pageReceipts((limit, offset) => client.allReceipts(limit, offset));
+    } catch (e) {
+      if (e?.status !== 404) throw e;
+    }
+  }
+  const list = sessions ?? (await allSessions(client));
+  const perSession = await Promise.all(
+    list.map(async (s) =>
+      (await pageReceipts((limit, offset) => client.receipts(s.id, limit, offset))).map((r) => ({
+        ...r,
+        session_id: r.session_id ?? s.id,
+      })),
+    ),
+  );
+  return perSession.flat();
+}
+
+/** Every sale receipt of one shift, newest first — paged, never capped at 100. */
 export function useShiftSales(sessionId, { cashier = "" } = {}) {
   return useQuery({
     queryKey: ["cashier", "shift-sales", sessionId, cashier],
     enabled: Boolean(sessionId),
     staleTime: 10_000,
     queryFn: async () => {
-      const list = saleReceipts((await posApi.receipts(sessionId)) ?? []);
+      const list = saleReceipts(
+        await pageReceipts((limit, offset) => posApi.receipts(sessionId, limit, offset)),
+      );
       return logRows(posApi, list.map((r) => ({ ...r, session_id: r.session_id ?? sessionId })), { cashier });
     },
   });
 }
 
 /**
- * Every sale receipt of every shift, newest first — the "كل الورديات" view of the sales log:
- * one receipts list per session, in parallel, and no per-invoice detail fan-out. Reading past
- * sales must not force the reader to pick shifts one by one, and must not need any shift open.
+ * Every sale receipt of every shift, newest first — the "كل الورديات" view of
+ * the sales log. One paged read, no per-shift or per-invoice fan-out, and no
+ * shift needs to be open. Voided invoices stay visible as «ملغاة» (totalsOf
+ * keeps them out of the money).
  */
 export async function fetchAllShiftSales(client = posApi, sessions = null) {
-  const list = sessions ?? ((await client.listSessions()) ?? []);
-  const perSession = await Promise.all(list.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
-  return logRows(client, saleReceipts(perSession.flat()));
+  const all = await fetchAllReceiptRows(client, sessions);
+  return logRows(client, saleReceipts(all));
 }
 
 export function useAllShiftSales(shifts, { enabled = true } = {}) {
   return useQuery({
     queryKey: ["cashier", "all-shift-sales", (shifts ?? []).map((s) => s.id).join(",")],
     enabled: enabled && (shifts ?? []).length > 0,
-    staleTime: 10_000,
+    staleTime: 30_000,
     queryFn: () => fetchAllShiftSales(posApi, shifts),
   });
 }
 
-/** One sale with its returns. `sessionId` (in the link) lets us find the return receipts of the same order. */
+/** One sale with its returns. Returns are found across every shift, not only the linked one. */
 export function useInvoice(receiptId, sessionId, { cashier = "" } = {}) {
   return useQuery({
     queryKey: ["cashier", "invoice", receiptId, sessionId, cashier],
@@ -342,52 +404,108 @@ export function useInvoice(receiptId, sessionId, { cashier = "" } = {}) {
     staleTime: 5_000,
     queryFn: async () => {
       const sale = await posApi.receipt(receiptId);
-      const list = sessionId ? ((await posApi.receipts(sessionId)) ?? []) : [];
-      const mine = list.filter((r) => r.kind === "return" && r.order_id === sale.order.id);
-      const details = Object.fromEntries(await Promise.all(mine.map(async (r) => [r.id, await posApi.receipt(r.id)])));
-      return invoiceFromApi(sale, { returns: returnsOf(sale.order.id, list, details), cashier });
+      const list = sessionId
+        ? await pageReceipts((limit, offset) => posApi.receipts(sessionId, limit, offset))
+        : await fetchAllReceiptRows(posApi);
+      // A return may ride a later shift than the sale: when the linked shift
+      // has none, look across all shifts before claiming there are none.
+      let mine = list.filter((r) => r.kind === "return" && r.order_id === sale.order.id);
+      let pool = list;
+      if (sessionId && mine.length === 0) {
+        pool = await fetchAllReceiptRows(posApi);
+        mine = pool.filter((r) => r.kind === "return" && r.order_id === sale.order.id);
+      }
+      const details = Object.fromEntries(
+        mine
+          .filter((r) => (r.lines ?? []).some((l) => l.total === undefined))
+          .map((r) => [r.id, null]),
+      );
+      for (const id of Object.keys(details)) details[id] = await posApi.receipt(id);
+      return invoiceFromApi(sale, { returns: returnsOf(sale.order.id, pool, details), cashier });
     },
   });
 }
 
-/** Sales of the OPEN shift (the only ones the backend lets us return), newest first, with number + total. */
+/** Sales that can still be returned, newest first, with number + total. */
 export function useReturnableSales(sessionId) {
   return useQuery({
     queryKey: ["cashier", "returnable", sessionId ?? "all"],
-    staleTime: 0,
+    staleTime: 10_000,
     queryFn: () => (sessionId ? fetchSessionReturnableSales(sessionId) : fetchReturnableSales()),
   });
 }
 
-/** Every sale receipt of one shift, completed with its detail (total, pieces, payment, return state). */
-async function fetchSessionReturnableSales(sessionId) {
-  const list = saleReceipts((await posApi.receipts(sessionId)) ?? []);
-  const rows = [];
-  for (let i = 0; i < list.length; i += 6) {
-    const batch = await Promise.all(list.slice(i, i + 6).map((r) => posApi.receipt(r.id)));
-    rows.push(...batch);
+/**
+ * A list row as the detail shape the return/exchange screens consume. The
+ * list now carries variant, discount, returned qty and size/colour per line,
+ * so the quick-pick list needs no detail request per invoice. An older
+ * backend's row (no variant on the lines) falls back to its detail read.
+ */
+export function detailFromListRow(row) {
+  return {
+    receipt: {
+      id: row.id,
+      number: row.number,
+      kind: row.kind,
+      issued_at: row.issued_at,
+      exchange_return_receipt_id: row.exchange_return_receipt_id ?? null,
+      sold_by_user_id: row.sold_by_user_id ?? null,
+    },
+    order: {
+      id: row.order_id,
+      grand_total: row.grand_total,
+      discount_total: row.discount_total ?? "0.00",
+      customer_name: row.customer_name ?? null,
+      status: row.order_status ?? null,
+      fully_returned: Boolean(row.fully_returned),
+    },
+    lines: row.lines ?? [],
+    tenders: [],
+  };
+}
+
+const listRowHasReturnFacts = (row) =>
+  row.grand_total !== null &&
+  row.grand_total !== undefined &&
+  (row.lines ?? []).every((l) => l.variant_id !== undefined && l.total !== undefined);
+
+async function returnableDetails(client, sales) {
+  // A voided sale is terminal: never offer it for return/exchange.
+  const live = sales.filter((r) => r.order_status !== "cancelled");
+  const rows = new Array(live.length);
+  const incomplete = [];
+  live.forEach((r, i) => {
+    if (listRowHasReturnFacts(r)) rows[i] = detailFromListRow(r);
+    else incomplete.push(i);
+  });
+  for (let k = 0; k < incomplete.length; k += 6) {
+    const chunk = incomplete.slice(k, k + 6);
+    const batch = await Promise.all(chunk.map((i) => client.receipt(live[i].id)));
+    batch.forEach((d, j) => {
+      rows[chunk[j]] = d;
+    });
   }
-  return rows.sort((a, b) => String(b.receipt.issued_at).localeCompare(String(a.receipt.issued_at)));
+  return rows
+    .filter((d) => d.order?.status !== "cancelled")
+    .sort((a, b) => String(b.receipt.issued_at).localeCompare(String(a.receipt.issued_at)));
+}
+
+/** Every sale receipt of one shift that can still come back. */
+async function fetchSessionReturnableSales(sessionId) {
+  const list = saleReceipts(
+    await pageReceipts((limit, offset) => posApi.receipts(sessionId, limit, offset)),
+  );
+  return returnableDetails(posApi, list);
 }
 
 /**
- * Every sale receipt of every shift, newest first — the session-free quick-pick list.
- * A return does not have to be made on the shift that sold the goods, and looking an old
- * invoice up needs no shift to be open at all: without this the read-only screen's
- * quick picks were empty and the reason dropdown vanished with them. Same fan-out the
- * sales/returns/exchanges logs already use (one receipts list per session, details in
- * batches of six).
+ * Every sale receipt of every shift, newest first — the session-free quick-pick
+ * list. A return does not have to be made on the shift that sold the goods,
+ * and looking an old invoice up needs no shift open at all.
  */
 export async function fetchReturnableSales(client = posApi, sessions = null) {
-  const list = sessions ?? ((await client.listSessions()) ?? []);
-  const perSession = await Promise.all(list.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
-  const sales = saleReceipts(perSession.flat());
-  const rows = [];
-  for (let i = 0; i < sales.length; i += 6) {
-    const batch = await Promise.all(sales.slice(i, i + 6).map((r) => client.receipt(r.id)));
-    rows.push(...batch);
-  }
-  return rows.sort((a, b) => String(b.receipt.issued_at).localeCompare(String(a.receipt.issued_at)));
+  const all = await fetchAllReceiptRows(client, sessions);
+  return returnableDetails(client, saleReceipts(all));
 }
 
 /** Fewest characters the server accepts for a receipt search (it answers 422 below this). */
@@ -404,21 +522,24 @@ export function useReceiptSearch(term) {
   return useQuery({
     queryKey: ["cashier", "receipt-search", q],
     enabled: q.length >= RECEIPT_SEARCH_MIN,
-    staleTime: 0,
+    staleTime: 10_000,
     queryFn: async () => {
-      const found = saleReceipts((await posApi.searchReceipts(q)) ?? []);
-      return Promise.all(found.map((r) => posApi.receipt(r.id)));
+      const found = saleReceipts((await posApi.searchReceipts(q)) ?? []).filter(
+        (r) => r.order_status !== "cancelled",
+      );
+      return returnableDetails(posApi, found);
     },
   });
 }
 
-/** Every return receipt of every shift (list endpoint only), linked to its original invoice. */
+/** Every return receipt of every shift, linked to its original invoice. */
 export async function fetchReturnsLog(client = posApi) {
-  const sessions = (await client.listSessions()) ?? [];
-  const lists = await Promise.all(sessions.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
-  const all = lists.flat();
+  const all = await fetchAllReceiptRows(client);
   const saleByOrder = new Map(all.filter((r) => r.kind === "sale").map((r) => [r.order_id, r.id]));
-  const returns = all.filter((r) => r.kind === "return");
+  // Detail reads only for rows an older backend sent without line totals.
+  const returns = all.filter(
+    (r) => r.kind === "return" && (r.lines ?? []).some((l) => l.total === undefined),
+  );
   const details = {};
   for (let i = 0; i < returns.length; i += 6) {
     const batch = await Promise.all(returns.slice(i, i + 6).map((r) => client.receipt(r.id)));
@@ -427,12 +548,17 @@ export async function fetchReturnsLog(client = posApi) {
   return returnRows(all, details).map((r) => ({ ...r, saleReceiptId: saleByOrder.get(r.invoiceId) }));
 }
 
-/** Every exchange of every shift: the new sale receipts that carry the stored link, with both halves read. */
+/** Every exchange of every shift: the new sale receipts that carry the stored link. */
 export async function fetchExchangesLog(client = posApi) {
-  const sessions = (await client.listSessions()) ?? [];
-  const lists = await Promise.all(sessions.map(async (s) => ((await client.receipts(s.id)) ?? []).map((r) => ({ ...r, session_id: r.session_id ?? s.id }))));
-  const all = lists.flat();
-  const ids = all.filter((r) => r.kind === "sale" && r.exchange_return_receipt_id).flatMap((r) => [r.id, r.exchange_return_receipt_id]);
+  const all = await fetchAllReceiptRows(client);
+  const byId = new Map(all.map((r) => [r.id, r]));
+  const ids = all
+    .filter((r) => r.kind === "sale" && r.exchange_return_receipt_id)
+    .flatMap((r) => [r.id, r.exchange_return_receipt_id])
+    .filter((id) => {
+      const row = byId.get(id);
+      return !row || row.grand_total === undefined || (row.lines ?? []).some((l) => l.total === undefined);
+    });
   const details = {};
   for (let i = 0; i < ids.length; i += 6) {
     const batch = await Promise.all(ids.slice(i, i + 6).map((id) => client.receipt(id)));
@@ -442,7 +568,7 @@ export async function fetchExchangesLog(client = posApi) {
 }
 
 export function useExchangesLog() {
-  return useQuery({ queryKey: ["cashier", "exchanges-log"], staleTime: 0, queryFn: () => fetchExchangesLog() });
+  return useQuery({ queryKey: ["cashier", "exchanges-log"], staleTime: 30_000, queryFn: () => fetchExchangesLog() });
 }
 
 /** Sales per shop day for a period (the backend counts each day from the receipts). */
@@ -451,7 +577,7 @@ export function useSalesReport(period, enabled = true) {
   return useQuery({
     queryKey: ["cashier", "sales-report", since, until],
     enabled,
-    staleTime: 0,
+    staleTime: 30_000,
     queryFn: async () => salesRows((await posApi.salesReport(since, until)) ?? []),
   });
 }
@@ -462,13 +588,13 @@ export function useTopProducts(period, enabled = true) {
   return useQuery({
     queryKey: ["cashier", "top-products", since, until],
     enabled,
-    staleTime: 0,
+    staleTime: 30_000,
     queryFn: async () => topProductRows((await posApi.topProducts(since, until)) ?? []),
   });
 }
 
 export function useReturnsLog() {
-  return useQuery({ queryKey: ["cashier", "returns-log"], staleTime: 0, queryFn: () => fetchReturnsLog() });
+  return useQuery({ queryKey: ["cashier", "returns-log"], staleTime: 30_000, queryFn: () => fetchReturnsLog() });
 }
 
 /** The profile this shift runs under (null when the shift has none): the source of require_customer. */

@@ -108,6 +108,28 @@ class IdentityMergeService:
                     "merged_conv": row["id"],
                 },
             )
+            # The folded conversation's standing facts move with its
+            # messages: unread the canonical row never counted, and the
+            # last-customer-message instant that anchors the 24h window.
+            # Dropping them made merged chats look read and could close a
+            # window the customer had actually opened.
+            await session.execute(
+                text(
+                    "UPDATE conversations c SET "
+                    "unread_count = c.unread_count + m.unread_count, "
+                    "last_message_at = GREATEST(c.last_message_at, m.last_message_at), "
+                    "last_customer_message_at = GREATEST("
+                    "c.last_customer_message_at, m.last_customer_message_at) "
+                    "FROM conversations m "
+                    "WHERE c.tenant_id = :t AND c.id = :canonical_conv "
+                    "AND m.tenant_id = :t AND m.id = :merged_conv"
+                ),
+                {
+                    "t": tenant_id,
+                    "canonical_conv": canonical_open,
+                    "merged_conv": row["id"],
+                },
+            )
             await session.execute(
                 text(
                     "UPDATE conversations SET status = 'closed', unread_count = 0 "

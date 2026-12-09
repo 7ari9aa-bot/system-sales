@@ -81,6 +81,15 @@ describe("Analytics detail template", () => {
     expect(container.textContent).not.toContain("19.6%");
   });
 
+  it("products: profit breakdown chip switches table (duplicate-id regression)", async () => {
+    const { container } = renderDetail("products");
+    await waitFor(() => expect(container.textContent).toContain("حسب المنتج"));
+    fireEvent.click(screen.getByRole("button", { name: "حسب الربح" }));
+    await waitFor(() => expect(
+      screen.getByRole("button", { name: "حسب الربح" }).getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.getByRole("button", { name: "حسب المنتج" }).getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("all 9 slugs render a headline", async () => {
     for (const slug of ["net-sales", "profit", "orders-aov", "returns", "channels",
       "products", "dead-stock", "size-colour", "busy-hours"]) {
@@ -93,11 +102,11 @@ describe("Analytics detail template", () => {
 
   it("products: most-profitable breakdown tab actually activates (E-04)", async () => {
     const { container } = renderDetail("products");
-    await waitFor(() => expect(container.textContent).toContain("الأكثر ربحًا"));
-    fireEvent.click(screen.getByText("الأكثر ربحًا"));
+    await waitFor(() => expect(container.textContent).toContain("حسب الربح"));
+    fireEvent.click(screen.getByText("حسب الربح"));
     await waitFor(() => {
       const pressed = [...container.querySelectorAll("button[aria-pressed='true']")];
-      expect(pressed.map((b) => b.textContent)).toContain("الأكثر ربحًا");
+      expect(pressed.map((b) => b.textContent)).toContain("حسب الربح");
     });
   });
 });

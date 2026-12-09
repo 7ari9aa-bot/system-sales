@@ -70,7 +70,7 @@ afterEach(() => {
 describe("the backend palette is the single source of colours", () => {
   it("adding a colour merges just that colour, never the whole list", async () => {
     draw();
-    fireEvent.click(screen.getByText("+ إضافة لون مخصص"));
+    fireEvent.click(screen.getByText("إضافة لون مخصص"));
     fireEvent.change(screen.getByPlaceholderText(/مثال: كشمير/), {
       target: { value: "موف هادئ" },
     });
@@ -101,7 +101,7 @@ describe("the backend palette is the single source of colours", () => {
 
   it("quick swatches come from the backend palette, stale beige included", () => {
     draw();
-    fireEvent.click(screen.getByText("+ إضافة لون مخصص"));
+    fireEvent.click(screen.getByText("إضافة لون مخصص"));
     const beige = screen.getByTitle("بيج");
     // #D6C3A5 is the backend's beige; the old hardcoded list said #E8DCB8.
     expect(beige.style.backgroundColor).toBe("rgb(214, 195, 165)");

@@ -3,7 +3,7 @@ import { Minus, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { committedQty, shownQty, typedQty } from "@/cashier/api/qtyDraft";
-import { fmtInt, fmtNumber } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney, fmtNumber } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 
 // عدد الصفوف الفاضية الجاهزة في بداية الفاتورة.
@@ -14,7 +14,7 @@ const CELL = "border border-border px-2 py-0.5";
 // إخفاء أسهم حقول الأرقام: الخانات مخصصة لرقم صغير فقط.
 const NO_SPINNER = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 // أزرار الكمية: هادئة حتى لا تنافس خانة الكتابة المباشرة.
-const QTY_BTN = "h-6 w-6 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
+const QTY_BTN = "h-9 w-9 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
 
 // خانة الكمية: الكتابة المباشرة هي الأساس، والأزرار مساعدة سريعة.
 function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
@@ -57,7 +57,7 @@ function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
           }
         }}
         className={cn(
-          "num h-7 w-10 rounded-md border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
+          "num h-9 w-11 rounded-md border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
           NO_SPINNER,
         )}
         aria-label={`كمية ${line.name}`}
@@ -150,7 +150,7 @@ export default function PosInvoiceTable({
           </p>
         </div>
 
-        <table className="w-full table-fixed border-collapse text-[13px]">
+        <table className="w-full min-w-[720px] table-fixed border-collapse text-[13px]">
           <colgroup>
             {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
             <col className="w-[40px]" />
@@ -158,7 +158,7 @@ export default function PosInvoiceTable({
             <col className="w-[128px]" />
             <col />
             <col className="w-[6%]" />
-            <col className="w-[7%]" />
+            <col className="w-[9%]" />
             <col className="w-[11%]" />
             <col className="w-[8%]" />
             <col className="w-[8%]" />
@@ -286,7 +286,7 @@ export default function PosInvoiceTable({
                   <td className={cn(CELL, line.discount > 0 && "bg-amber-50")}>
                     <div
                       className="flex items-center justify-center gap-0.5"
-                      title={line.discount > 0 ? `قيمة الخصم على الصنف ${line.discount.toFixed(2)} ج.م` : "نسبة الخصم على الصنف"}
+                      title={line.discount > 0 ? `قيمة الخصم على الصنف ${fmtMoney(line.discount)}` : "نسبة الخصم على الصنف"}
                     >
                       <input
                         type="number"

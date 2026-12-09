@@ -6,8 +6,8 @@ import { MAX_PINNED } from "./ChatListMenu";
 import { cn } from "@/lib/utils";
 
 const WORDS = {
-  ar: { search: "ابحث أو ابدأ محادثة جديدة", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات" },
-  en: { search: "Search or start a new chat", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", noMatch: "No matching chats", tabs: "Filter chats" },
+  ar: { search: "ابحث في المحادثات", all: "الكل", unread: "غير مقروءة", waiting: "بانتظار الرد", approvals: "موافقات", archived: "المؤرشفة", back: "رجوع", empty: "لا توجد محادثات", emptyArchive: "لا توجد محادثات مؤرشفة", emptyUnread: "لا توجد محادثات غير مقروءة", noMatch: "لا نتائج مطابقة", tabs: "تصفية المحادثات" },
+  en: { search: "Search conversations", all: "All", unread: "Unread", waiting: "Waiting", approvals: "Approvals", archived: "Archived", back: "Back", empty: "No conversations", emptyArchive: "No archived chats", emptyUnread: "No unread chats", noMatch: "No matching chats", tabs: "Filter chats" },
 };
 
 /**
@@ -15,13 +15,22 @@ const WORDS = {
  * chats on top. It owns only view state (tab, query, archive view); the rows and
  * every change come from the caller, which talks to the server.
  */
-export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange, ConversationAvatar, footer }) {
+export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange, ConversationAvatar, footer, query: controlledQuery, onQueryChange, tab: controlledTab, onTabChange, serverCounts }) {
   const w = WORDS[lang] || WORDS.en;
-  const [tab, setTab] = useState("all");
-  const [query, setQuery] = useState("");
+  const [localTab, setLocalTab] = useState("all");
+  const [localQuery, setLocalQuery] = useState("");
+  const tab = controlledTab ?? localTab;
+  const setTab = onTabChange ?? setLocalTab;
+  const query = controlledQuery ?? localQuery;
+  const setQuery = onQueryChange ?? setLocalQuery;
   const [archiveView, setArchiveView] = useState(false);
 
-  const counts = useMemo(() => tabCounts(rows), [rows]);
+  const localCounts = useMemo(() => tabCounts(rows), [rows]);
+  // Server counts over the whole channel win when provided (B-05); the
+  // archived count stays local (archived rows are loaded for this view).
+  const counts = serverCounts
+    ? { ...localCounts, all: serverCounts.total ?? localCounts.all, waiting: serverCounts.waiting ?? localCounts.waiting, approvals: serverCounts.approvals ?? localCounts.approvals }
+    : localCounts;
   const shown = useMemo(() => visibleRows(rows, { tab: archiveView ? "all" : tab, query, archived: archiveView }), [rows, tab, query, archiveView]);
   const pinnedCount = useMemo(() => rows.filter((r) => r.pinnedAt && !r.archivedAt).length, [rows]);
   const tabs = ["all", "unread", "waiting", "approvals"];
@@ -42,6 +51,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
         <div className="relative">
           <SearchIcon size={16} className={cn("absolute top-1/2 -translate-y-1/2 text-[color:var(--wa-text-secondary)]", lang === "ar" ? "right-3" : "left-3")} />
           <input
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             dir={lang === "ar" ? "rtl" : "ltr"}
@@ -51,7 +61,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" aria-label={w.tabs} className="flex flex-wrap items-center gap-2 pb-2.5">
+          <div role="tablist" aria-label={w.tabs} className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-2.5 scrollbar-thin">
             {tabs.map((id) => (
               <button
                 key={id}

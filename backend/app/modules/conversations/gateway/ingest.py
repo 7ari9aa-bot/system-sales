@@ -156,7 +156,21 @@ class IngestService:
                 Message.channel_message_id == provider_ref,
             )
         )
-        return found.scalar_one_or_none()
+        hit = found.scalar_one_or_none()
+        if hit is None and ":" in provider_ref:
+            # Rows stored before Telegram ids were chat-namespaced carry the
+            # bare per-chat sequence; a reply to one of those must still
+            # thread. Scoped to THIS conversation, so the bare id cannot
+            # reach another customer's message.
+            found = await session.execute(
+                select(Message.id).where(
+                    Message.tenant_id == tenant_id,
+                    Message.conversation_id == conversation_id,
+                    Message.channel_message_id == provider_ref.rsplit(":", 1)[1],
+                )
+            )
+            hit = found.scalar_one_or_none()
+        return hit
 
     @classmethod
     async def ingest(
@@ -180,7 +194,11 @@ class IngestService:
         # an attacker pre-register another tenant's client_message_id; the
         # first writer wins, so the victim's real message was then silently
         # dropped as a duplicate.
-        scope = f"{idempotency_scope}:{tenant_id}"
+        # The customer identity is part of the dedupe unit: a provider id is
+        # only unique within its account/chat/visitor (Telegram message_id
+        # is per-chat, a webchat client id is per-visitor), so a scope of
+        # tenant alone let one customer's message dedupe away another's.
+        scope = f"{idempotency_scope}:{tenant_id}:{message.channel}:{message.customer_ref}"
         if message.channel_message_id:
             # Atomic dedupe: check-then-insert let two concurrent deliveries
             # of the same message (overlapping Meta batches, live + history)

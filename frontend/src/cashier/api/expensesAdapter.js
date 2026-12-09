@@ -10,6 +10,7 @@
  */
 import { shopToday } from "@/cashier/lib/period";
 import { isWireMoney, sumMoney, toMinor, toWire } from "./money";
+import { foldedIncludes } from "@/cashier/lib/searchText";
 
 export const EXPENSE_METHODS = ["cash", "card", "wallet", "bank_transfer"];
 export const MAX_DESCRIPTION = 255;
@@ -131,13 +132,16 @@ export function summarize(rows, { today } = {}) {
 }
 
 /** Search + filters. The search also matches the category and the employee, like the old screen. */
-export function filterExpenses(rows, { term = "", category = "", payment = "", showVoided = true } = {}) {
-  const t = term.trim().toLowerCase();
+export function filterExpenses(rows, { term = "", category = "", payment = "", from = "", to = "", showVoided = true } = {}) {
+  const t = term.trim();
   return rows.filter((e) => {
     if (!showVoided && e.voided) return false;
-    if (t && ![e.number, e.description, e.category, e.employee].some((v) => String(v ?? "").toLowerCase().includes(t))) return false;
+    if (t && ![e.number, e.description, e.category, e.employee].some((v) => foldedIncludes(v ?? "", t))) return false;
     if (category && e.category !== category) return false;
     if (payment && e.payment !== payment) return false;
+    const day = String(e.date ?? "").slice(0, 10);
+    if (from && day < from) return false;
+    if (to && day > to) return false;
     return true;
   });
 }

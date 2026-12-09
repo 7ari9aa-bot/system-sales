@@ -18,7 +18,6 @@ from pydantic import BaseModel, Field
 from app.modules.platform import schemas
 from app.modules.platform.routers._deps import (
     TenantContext,
-    TenantCtxDep,
     require_permission,
 )
 from app.modules.platform.tenant_restore import (
@@ -73,7 +72,10 @@ async def create_tenant_restore_job(
 
 
 @router.get("/tenant-restores/{job_id}", response_model=schemas.TenantRestoreJobOut)
-async def get_tenant_restore_job(ctx: TenantCtxDep, job_id: uuid.UUID):
+async def get_tenant_restore_job(
+    job_id: uuid.UUID,
+    ctx: TenantContext = Depends(require_permission("settings:read")),
+):
     """One restore job's status + extraction/validation/restore manifests."""
     job = await TenantRestoreService.get_restore_job(ctx.session, ctx.tenant_id, job_id)
     return _restore_job_payload(job)

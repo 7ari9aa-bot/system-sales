@@ -11,10 +11,11 @@ describe("gateMessage", () => {
     ["unauthorized", "انتهت الجلسة"],
   ])("%s", (status, text) => expect(gateMessage({ status })).toContain(text));
 
-  it("an error shows the server's own message, with a fallback", () => {
-    expect(gateMessage({ status: "error", message: "الخادم لا يستجيب" })).toBe("الخادم لا يستجيب");
-    expect(gateMessage({ status: "error" })).toBe("تعذّر تحميل الكاشير.");
-    expect(gateMessage(undefined)).toBe("تعذّر تحميل الكاشير.");
+  it("an error shows plain words, never the raw server string", () => {
+    expect(gateMessage({ status: "error", message: "boom" })).toContain("تعذّر تحميل الكاشير");
+    expect(gateMessage({ status: "error", message: "boom" })).not.toContain("boom");
+    expect(gateMessage({ status: "error" })).toContain("تعذّر تحميل الكاشير");
+    expect(gateMessage(undefined)).toContain("تعذّر تحميل الكاشير");
   });
 });
 

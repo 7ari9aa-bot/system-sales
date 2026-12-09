@@ -225,10 +225,23 @@ class BillingService:
     async def used_this_period(session: AsyncSession, tenant_id: uuid.UUID, feature: str) -> int:
         derived = _DERIVED_USAGE.get(feature)
         if derived == "tenant_users":
+            # Seats = members + pending unexpired invitations. Counting
+            # members alone let an owner under the limit mint unlimited
+            # invitations (each invite-time check saw the same member count)
+            # and every acceptance landed past the plan limit with no
+            # re-check. A pending invitation reserves its seat — the
+            # invite-time gate is the only gate, by design (see
+            # identity/routers/tenants.py), so it must bound the total.
             return int(
                 (
                     await session.execute(
-                        text("SELECT COUNT(*) FROM tenant_users WHERE tenant_id = :tenant_id"),
+                        text(
+                            "SELECT (SELECT COUNT(*) FROM tenant_users "
+                            "WHERE tenant_id = :tenant_id) + "
+                            "(SELECT COUNT(*) FROM invitations "
+                            "WHERE tenant_id = :tenant_id AND status = 'pending' "
+                            "AND expires_at > now())"
+                        ),
                         {"tenant_id": tenant_id},
                     )
                 ).scalar_one()

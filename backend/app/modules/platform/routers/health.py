@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy import func, select, text
 
 from app.core.metrics import POOL_DLQ_STREAMS, WORKER_HEARTBEAT_PREFIX, WORKER_POOL_NAMES
@@ -13,6 +13,7 @@ from app.modules.platform.models import Integration, OutboxEvent
 from app.modules.platform.routers._deps import (
     TenantContext,
     TenantCtxDep,
+    require_permission,
 )
 
 router = APIRouter(prefix="/platform", tags=["platform"])
@@ -354,8 +355,16 @@ async def health(ctx: TenantCtxDep):
 
 
 @router.get("/diagnostics", response_model=schemas.FullDiagnosticsOut)
-async def system_diagnostics(ctx: TenantCtxDep) -> schemas.FullDiagnosticsOut:
-    """Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem."""
+async def system_diagnostics(
+    ctx: TenantContext = Depends(require_permission("settings:read")),
+) -> schemas.FullDiagnosticsOut:
+    """Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem.
+
+    Settings-gated like the audit/outbox reads beside it: the report carries
+    the migration head, environment state and GLOBAL outbox/DLQ counts
+    (outbox_events is a system table with no tenant column), so any-member
+    access leaked platform internals to every cashier account.
+    """
     from app.modules.platform.diagnostics import SystemDiagnosticsService
 
     report = await SystemDiagnosticsService.run_full_diagnostics(ctx.session, ctx.tenant_id)
@@ -363,8 +372,14 @@ async def system_diagnostics(ctx: TenantCtxDep) -> schemas.FullDiagnosticsOut:
 
 
 @router.post("/diagnostics/remediate", response_model=schemas.RemediationResultOut)
-async def remediate_system_issues(ctx: TenantCtxDep) -> schemas.RemediationResultOut:
-    """Instant auto-remediation for common silent failures (stuck events, workers)."""
+async def remediate_system_issues(
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+) -> schemas.RemediationResultOut:
+    """Instant auto-remediation for common silent failures (stuck events, workers).
+
+    A write against the GLOBAL outbox (no tenant column), so it carries the
+    same settings:write gate as the DR restore writes — never any-member.
+    """
     from app.modules.platform.diagnostics import SystemDiagnosticsService
 
     result = await SystemDiagnosticsService.auto_remediate(ctx.session, ctx.tenant_id)

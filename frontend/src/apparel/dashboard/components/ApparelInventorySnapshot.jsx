@@ -15,7 +15,7 @@ export default function ApparelInventorySnapshot() {
       title={
         <span className="flex items-center gap-2">
           <Shirt className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-          <span>{isRtl ? "مخزون المقاسات والألوان" : "Variant Matrix Stock"}</span>
+          <span>{isRtl ? "المخزون" : "Inventory"}</span>
         </span>
       }
       action={isRtl ? "إدارة المخزون" : "Manage Inventory"}
@@ -23,31 +23,15 @@ export default function ApparelInventorySnapshot() {
       className="h-full flex flex-col justify-between"
     >
       <div>
-        {live?.dashboardError && (
-          <div
-            role="alert"
-            className="mb-2 flex items-center justify-between gap-2 text-[11.5px] text-destructive"
-          >
-            <span>{live.dashboardError}</span>
-            <button
-              type="button"
-              onClick={live.retryDashboard}
-              className="shrink-0 underline"
-            >
-              {isRtl ? "إعادة المحاولة" : "Retry"}
-            </button>
-          </div>
-        )}
-
-        <div className="space-y-2.5 mt-1">
+        <div className="mt-1 divide-y divide-border">
           {/* Active SKUs / Sizes */}
           <Link
             to="/cashier/products"
-            className="group flex items-center justify-between rounded-xl border border-border bg-card hover:bg-accent/30 p-3 transition-colors"
+            className="group flex items-center justify-between px-1 py-2.5 transition-colors hover:bg-accent/30"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-muted-foreground group-hover:text-foreground">
               <Shirt className="h-4 w-4 text-blue-500" />
-              <span>{isRtl ? "موديلات ومقاسات نشطة" : "Active Sizes & SKUs"}</span>
+              <span>{isRtl ? "منتجات نشطة" : "Active products"}</span>
             </div>
             <span
               className="font-display text-[17px] font-semibold tabular-nums text-foreground"
@@ -60,11 +44,11 @@ export default function ApparelInventorySnapshot() {
           {/* Low Stock Sizes */}
           <Link
             to="/cashier/inventory?status=low"
-            className="group flex items-center justify-between rounded-xl border border-warning/30 bg-warning/5 hover:bg-warning/10 p-3 transition-colors"
+            className="group flex items-center justify-between bg-warning/5 px-1 py-2.5 transition-colors hover:bg-warning/10"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-warning">
               <AlertTriangle className="h-4 w-4 text-warning" />
-              <span>{isRtl ? "تركيبات قاربت على النفاد" : "Low Stock Combinations"}</span>
+              <span>{isRtl ? "مقاسات قربت تخلص" : "Variants running low"}</span>
             </div>
             <span
               className="font-display text-[17px] font-semibold tabular-nums text-warning"
@@ -77,11 +61,11 @@ export default function ApparelInventorySnapshot() {
           {/* Out of Stock Sizes */}
           <Link
             to="/cashier/inventory?status=out"
-            className="group flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 hover:bg-destructive/10 p-3 transition-colors"
+            className="group flex items-center justify-between bg-destructive/5 px-1 py-2.5 transition-colors hover:bg-destructive/10"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-destructive">
               <PackageX className="h-4 w-4 text-destructive" />
-              <span>{isRtl ? "تركيبات نفدت من الفروع" : "Out of Stock Combinations"}</span>
+              <span>{isRtl ? "مقاسات نفدت" : "Variants out of stock"}</span>
             </div>
             <span
               className="font-display text-[17px] font-semibold tabular-nums text-destructive"

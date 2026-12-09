@@ -29,7 +29,7 @@ export default function NeedsAttention() {
       id: "ap1", type: "approval", tone: "primary",
       title: t("home.attention.approvals.title", { n: approvals?.truncated ? `${pending}+` : pending }),
       detailKey: t("home.attention.approvals.detail"),
-      actionKey: t("home.attention.approvals.action"), to: "/settings/agents",
+      actionKey: t("home.attention.approvals.action"), to: "/settings/agents#approvals",
     });
   }
   const unread = live?.unread ?? 0;
@@ -89,7 +89,7 @@ export default function NeedsAttention() {
         <div role="status" className="py-3 text-center text-[12.5px] text-muted-foreground">{t("common.loading", "Loading current signals…")}</div>
       ) : items.length === 0 && loadError ? (
         <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center text-[12.5px] text-muted-foreground">
-          <span>{loadError}</span>
+          <span>{t("home.attention.loadError", "Some attention items could not be loaded.")}</span>
           <button type="button" onClick={retryUnavailable} className="text-primary hover:underline">{t("common.retry", "Retry")}</button>
         </div>
       ) : items.length === 0 ? (
@@ -103,7 +103,7 @@ export default function NeedsAttention() {
       ) : (
         <>
         {loadError && <p role="status" className="mb-2 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
-          <span>{loadError}</span>
+          <span>{t("home.attention.loadError", "Some attention items could not be loaded.")}</span>
           <button type="button" onClick={retryUnavailable} className="shrink-0 text-primary hover:underline">{t("common.retry", "Retry")}</button>
         </p>}
         <ul className="divide-y divide-border">
@@ -119,12 +119,12 @@ export default function NeedsAttention() {
                     <Icon className="h-[18px] w-[18px]" />
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13.5px] font-medium truncate">{item.title}</div>
-                    <div className="text-[12px] text-muted-foreground truncate">{item.detailKey}</div>
+                    <div className="text-[13.5px] font-medium leading-snug">{item.title}</div>
+                    <div className="text-[12px] text-muted-foreground leading-snug">{item.detailKey}</div>
                   </div>
                   <span className="ms-auto inline-flex items-center gap-1 text-[12px] font-medium text-primary shrink-0">
                     {item.actionKey}
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
                   </span>
                 </Link>
               </li>

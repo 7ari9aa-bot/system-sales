@@ -48,7 +48,16 @@ class WebchatAdapter(ChannelAdapter):
         return [
             InboundMessage(
                 channel=self.name,
-                channel_message_id=payload.get("client_message_id"),
+                # client_message_id is chosen by ONE visitor's widget; two
+                # visitors can pick the same value and the tenant-wide
+                # dedupe would drop the second message. Namespace by the
+                # server-issued session key, which is the identity the id
+                # is actually unique within.
+                channel_message_id=(
+                    f"{session_key}:{payload['client_message_id']}"
+                    if payload.get("client_message_id")
+                    else None
+                ),
                 customer_ref=session_key,
                 customer_name=payload.get("visitor_name"),
                 body=body,

@@ -42,11 +42,16 @@ function useShiftRows(enabled = true) {
     queryKey: SHIFTS_KEY,
     enabled,
     queryFn: async () => {
-      const sessions = await loadAllSessions((q) => posApi.listSessions(q));
+      const [sessions, registers] = await Promise.all([
+        loadAllSessions((q) => posApi.listSessions(q)),
+        posApi.listRegisters().catch(() => []),
+      ]);
       // Only the newest days fetch their report; an older day keeps what its session stores.
       const recent = [...sessions].sort((a, b) => String(b.opened_at).localeCompare(String(a.opened_at))).slice(0, REPORT_DAYS);
       const entries = await Promise.all(recent.map(async (s) => [s.id, await posApi.report(s.id).catch(() => null)]));
-      return shiftsFromApi(sessions, Object.fromEntries(entries));
+      return shiftsFromApi(sessions, Object.fromEntries(entries), {
+        registers: Object.fromEntries((registers ?? []).map((r) => [r.id, r.name])),
+      });
     },
   });
 }

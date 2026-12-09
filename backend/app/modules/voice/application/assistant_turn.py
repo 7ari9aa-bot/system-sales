@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 
 from app.core.db import bind_tenant
-from app.core.errors import ValidationError
+from app.core.errors import ConflictError, ValidationError
 from app.modules.ai.assistant.contracts import LIVE_VOICE, AssistantTurnInput, AssistantTurnResult
 from app.modules.ai.assistant.service import AssistantTurnService
 from app.modules.ai.chat import service as chat_service
@@ -63,6 +63,11 @@ async def run_voice_turn(
         reply = await chat_service.get_assistant_reply_for(
             session, ctx, thread, user_seq=user_row.sequence_no
         )
+        if chat_service.replay_in_progress(reply):
+            raise ConflictError(
+                "this turn is still generating; retry the same key shortly",
+                details={"reason": "turn_in_progress"},
+            )
         if reply is not None:
             # Replayed key: the answer already exists. Running it again would
             # double-bill the gateway for the same spoken question.
@@ -81,6 +86,7 @@ async def run_voice_turn(
     # read, resolves to None and the turn runs exactly as before.
     visual_context = None
     visual_image_urls: tuple[str, ...] = ()
+    visual_numbers: tuple[str, ...] = ()
     if visual_ref is not None:
         from app.modules.voice.application.visual_context import resolve_visual_context
 
@@ -97,6 +103,7 @@ async def run_voice_turn(
         if resolved is not None:
             visual_context = resolved.text
             visual_image_urls = resolved.image_urls
+            visual_numbers = resolved.numbers
     result = await AssistantTurnService().run(
         session,
         ctx,
@@ -108,6 +115,7 @@ async def run_voice_turn(
             voice_session_id=session_id,
             visual_context=visual_context,
             visual_image_urls=visual_image_urls,
+            visual_numbers=visual_numbers,
         ),
     )
     # The call's own record of the turn. A failure here must not lose the answer the caller is
