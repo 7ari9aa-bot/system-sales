@@ -50,6 +50,6 @@ describe("receipt variant, tax, customer, returns (findings 6/7/10)", () => {
   it("sales-log row and totals separate gross, returns and net (finding 10)", () => {
     const row = rowFromDetail(api);
     expect(row).toMatchObject({ total: 110, returnedTotal: 110, netTotal: 0, pieces: 1, piecesNet: 0, customerName: "عميل اختبار UX" });
-    expect(totalsOf([row])).toEqual({ total: 110, returned: 110, net: 0, pieces: 1, piecesNet: 0 });
+    expect(totalsOf([row])).toEqual({ total: 110, returned: 110, net: 0, pieces: 1, piecesNet: 0, voided: 0, voidedCount: 0, exchangeTotal: 0, exchangeCount: 0 });
   });
 });

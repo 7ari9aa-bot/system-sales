@@ -46,9 +46,28 @@ export function unsavedLiveLines(lines, messages) {
   );
 }
 
+/** Plain-text copy of a whole turn: the prose plus KPI/findings/chart
+ *  figures, so copying an answer does not silently drop its numbers. */
+export function copyTextOf(message, textBody) {
+  const lines = [textBody].filter(Boolean);
+  for (const b of message?.structured_content ?? []) {
+    if (b?.type === "kpi") lines.push(`${b.label ?? b.metric ?? ""}: ${b.value ?? ""}`.trim());
+    else if (b?.type === "findings") {
+      for (const f of b.items ?? []) if (f?.statement) lines.push(`- ${f.statement}`);
+    } else if (b?.type === "chart" || b?.type === "metric_chart") {
+      if (b.title) lines.push(b.title);
+      for (const pt of b.points ?? b.series ?? b.rows ?? []) {
+        lines.push(`${pt.label ?? pt.name ?? ""}: ${pt.value ?? ""}`.trim());
+      }
+    } else if (b?.type === "notice" && b.message) lines.push(b.message);
+  }
+  return lines.join("\n");
+}
+
 function CopyButton({ text }) {
   const t = useT();
   const [copied, setCopied] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
   return (
     <button
       type="button"
@@ -59,13 +78,14 @@ function CopyButton({ text }) {
           setCopied(true);
           setTimeout(() => setCopied(false), 1500);
         } catch {
-          /* clipboard unavailable — the button stays silent */
+          setFailed(true);
+          setTimeout(() => setFailed(false), 2000);
         }
       }}
       className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11.5px] text-muted-foreground hover:bg-surface hover:text-foreground transition-colors"
     >
       {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-      {copied ? t("salesAssistant.copied") : t("salesAssistant.copy")}
+      {failed ? t("salesAssistant.copyFailed") : copied ? t("salesAssistant.copied") : t("salesAssistant.copy")}
     </button>
   );
 }
@@ -156,9 +176,9 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
       data-testid="assistant-column"
       role="log"
       aria-live="polite"
-      aria-relevant="additions text"
+      aria-relevant="additions"
       aria-label={t("salesAssistant.logLabel")}
-      className="space-y-6"
+      className="space-y-3"
     >
       {items.map((m) => {
         const isUser = m.role === "user";
@@ -225,6 +245,34 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                       components={{
                         p: ({ children }) => <p className="text-[13.5px] leading-7">{children}</p>,
                         strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+                        a: ({ href, children }) => (
+                          <a href={href} target="_blank" rel="noreferrer noopener"
+                            className="font-medium text-primary underline underline-offset-2">
+                            {children}
+                          </a>
+                        ),
+                        // External images never auto-load (tracking/privacy):
+                        // the link is there for the owner to open deliberately.
+                        img: ({ src, alt }) => (
+                          <a href={src} target="_blank" rel="noreferrer noopener"
+                            className="font-medium text-primary underline underline-offset-2">
+                            {alt || src}
+                          </a>
+                        ),
+                        h1: ({ children }) => <h3 className="text-[15px] font-bold">{children}</h3>,
+                        h2: ({ children }) => <h3 className="text-[14.5px] font-bold">{children}</h3>,
+                        h3: ({ children }) => <h4 className="text-[13.5px] font-bold">{children}</h4>,
+                        ul: ({ children }) => <ul className="list-disc space-y-1 ps-5 text-[13.5px] leading-7">{children}</ul>,
+                        ol: ({ children }) => <ol className="list-decimal space-y-1 ps-5 text-[13.5px] leading-7">{children}</ol>,
+                        blockquote: ({ children }) => (
+                          <blockquote className="border-s-2 border-border ps-3 text-muted-foreground">{children}</blockquote>
+                        ),
+                        pre: ({ children }) => (
+                          <pre className="overflow-x-auto rounded-xl bg-surface p-3 text-[12px] leading-6" dir="ltr">{children}</pre>
+                        ),
+                        code: ({ children }) => (
+                          <code className="rounded bg-surface px-1 text-[12px]">{children}</code>
+                        ),
                         table: ({ children }) => (
                           <div className="overflow-x-auto rounded-xl border border-border">
                             <table className="w-full text-[12.5px] [&_th]:bg-surface [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-start [&_td]:px-2.5 [&_td]:py-1.5 [&_td]:border-t [&_td]:border-border">
@@ -273,7 +321,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                       {t("salesAssistant.voiceMarker")}
                     </span>
                   ) : null}
-                  {!isUser && !isFailed && textBody ? <CopyButton text={textBody} /> : null}
+                  {!isUser && !isFailed && textBody ? <CopyButton text={copyTextOf(m, textBody)} /> : null}
                 </div>
               )}
             </div>
@@ -281,7 +329,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
         );
       })}
       {liveTranscript?.lines?.length || liveTranscript?.interim ? (
-        <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-6">
+        <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-3">
           {liveTranscript.unsaved ? (
             <p data-testid="assistant-live-unsaved" className="text-[12px] font-medium text-warning">
               {t("salesAssistant.liveNotSaved")}

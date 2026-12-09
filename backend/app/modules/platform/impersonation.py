@@ -270,6 +270,11 @@ async def confirm_impersonation_ticket(
     )
     if user is None or membership is None:
         raise NotFoundError("impersonation target no longer valid")
+    # Mint refuses platform-admin targets (F9); redeem must re-check it too —
+    # an account promoted inside the ticket's two-minute window would
+    # otherwise be impersonated past the very guard mint applied.
+    if getattr(user, "is_platform_admin", False):
+        raise ConflictError("cannot impersonate a platform-admin account")
 
     from app.core.mfa import is_mfa_enabled
 

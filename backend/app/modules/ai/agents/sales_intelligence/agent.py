@@ -42,7 +42,6 @@ from app.modules.ai.agents.sales_intelligence import (
 from app.modules.ai.agents.sales_intelligence.coverage import (
     regenerate_on_rejected_answer,
 )
-from app.modules.ai.agents.sales_intelligence.plain_words import plain_words
 from app.modules.ai.agents.sales_intelligence.prompts import (  # noqa: F401,E402
     SI_SYSTEM_PROMPT as SI_SYSTEM_PROMPT,
 )
@@ -275,7 +274,12 @@ def _rebuild_evidence(tool_calls_made: list[dict]) -> dict[str, list[dict]]:
     }
 
 
-async def _recorded_days(session: AsyncSession, tenant_id: uuid.UUID) -> list[str]:
+async def _recorded_days(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    actor_permissions: set[str] | frozenset[str] | None = None,
+) -> list[str]:
     """The first and last day each of the shop's sources was recorded, as dates only.
 
     An answer often says when the last order was ("the last order was on 17 September"), and the
@@ -292,10 +296,20 @@ async def _recorded_days(session: AsyncSession, tenant_id: uuid.UUID) -> list[st
     except Exception:  # noqa: BLE001 — containment: the answer is still judged without it
         logger.warning("si.recorded_days_unread tenant=%s", tenant_id, exc_info=True)
         return []
+    # Fail closed per source, like the data-status summary itself: a source
+    # the asker may not read contributes no dates ("last order was on X"
+    # needs orders:read). Unknown asker = no sources.
+    from app.modules.ai.agents.sales_intelligence.tools import _RECORDED_SOURCE_PERMISSION
+
+    held = set(actor_permissions or ())
     days: list[str] = []
     for row in (result.get("summary") or {}).get("sources") or []:
-        if isinstance(row, dict):
-            days.extend(v for v in (row.get("first"), row.get("last")) if isinstance(v, str))
+        if not isinstance(row, dict):
+            continue
+        needed = _RECORDED_SOURCE_PERMISSION.get(row.get("source"))
+        if needed is None or needed not in held:
+            continue
+        days.extend(v for v in (row.get("first"), row.get("last")) if isinstance(v, str))
     return sorted(set(days))
 
 
@@ -579,6 +593,7 @@ async def run_sales_analysis(
     # A live-stream turn hands this down so the answer reaches the reader as it is written. It
     # rides the write-out round only (see AgentRunner.run); ``None`` is the synchronous path.
     on_delta: Callable[[str], Awaitable[None]] | None = None,
+    visual_numbers: tuple[str, ...] = (),
 ) -> AnalysisResult:
     """One sales question → an evidence-backed answer (or a safe one).
 
@@ -595,18 +610,13 @@ async def run_sales_analysis(
     _settings = SettingsService(session, tenant_id)
     agent_enabled = await _settings.value("analytics_agent.enabled")
     if not agent_enabled:
-        # The owner turned the assistant off. Say so in the shop's language and name the
-        # way back on: the earlier English line ("The analytics agent is disabled in
-        # settings.") landed inside an Arabic RTL chat and left the merchant with no
-        # number, no reason and no next step.
-        return AnalysisResult(
-            outcome=Outcome.UNSUPPORTED_ANALYSIS,
-            answer=(
-                "مساعد التحليلات متوقف من إعدادات المحل. "
-                "فعّله من الإعدادات ← وكيل التحليلات، وبعدها اسألني تاني وهأجاوب من بيانات متجرك."
-            ),
-            findings=[],
-            run_id=None,
+        # Disabled is a system state, not an answer: raise the honest error
+        # (chat lands a failed row with its reason, voice speaks the failure
+        # instruction) instead of a hard-coded sentence dressed as the
+        # assistant's own words.
+        raise ExternalProviderError(
+            "assistant is disabled in shop settings",
+            details={"reason": "assistant_disabled"},
         )
 
     # The merchant zone is the one every fact's period is stamped through —
@@ -709,7 +719,7 @@ async def run_sales_analysis(
         # A tool that covers several reads checks the permission of the read it was asked for, and
         # the shared runner does not hand it the asker's permissions, so they travel in a context
         # variable around the run. With none known the tool can only refuse (it fails closed).
-        with _permissions.asking_with(actor_permissions):
+        with _permissions.asking_with(actor_permissions, user_id=user_id):
             result = await runner.run(
                 session,
                 tenant_id,
@@ -757,7 +767,9 @@ async def run_sales_analysis(
     run_id = result.run_id
     _t_span = time.perf_counter()
     evidence = _rebuild_evidence(result.tool_calls_made)
-    evidence["recorded_days"] = await _recorded_days(session, tenant_id)
+    evidence["recorded_days"] = await _recorded_days(
+        session, tenant_id, actor_permissions=actor_permissions
+    )
 
     # §settings: analytics_agent.min_confidence — filter findings below the
     # tenant's confidence threshold so low-certainty suggestions are excluded.
@@ -787,6 +799,11 @@ async def run_sales_analysis(
     _min_level = 3 if min_confidence >= 0.8 else (2 if min_confidence >= 0.5 else 1)
     findings = [f for f in findings if _conf_order.get(f.confidence, 0) >= _min_level]
     allowed = allowed_numbers_from_facts(evidence, findings)
+    # The focused card's typed measured numbers (server-read, permission-
+    # gated upstream) are measured facts for this turn, voice and chat.
+    for _n in visual_numbers or ():
+        if isinstance(_n, str) and _n.strip():
+            allowed.add(_n.strip())
     # Arithmetic over the measured fact values (difference, percent change)
     # is provable like the values: «نزلت 100%» over two value reads carries
     # no comparison delta in evidence, and rejecting it made the rewrite
@@ -858,7 +875,6 @@ async def run_sales_analysis(
         item_only=item_only,
         stock_totals=stock_totals,
         window_days=window_days_from_evidence(evidence),
-        tool_payloads=[*evidence["tool_results"], evidence["facts"]],
     )
     rewritten: str | None = None
     if problems:
@@ -887,12 +903,14 @@ async def run_sales_analysis(
             details={"reason": "si_response_invalid", "problems": problems[:5]},
         )
     outcome = Outcome.ANSWERED
-    # numbers are already proven above; only the words are touched here
-    answer = plain_words(rewritten if rewritten is not None else result.content)
+    # The validated text ships byte-identical: no post-gate regex rewrite.
+    # Internal identifiers are a gate problem the model rewrites itself.
+    answer = rewritten if rewritten is not None else result.content
 
     _t_span = _note_span(_t_span, "number_gate")
     saved_evidence_id = None
-    model_name = getattr(result, "model", None) or "fast"
+    # Provenance never invents an alias: unknown stays unknown (None).
+    model_name = getattr(result, "model", None)
     provider_name = getattr(result, "provider", None) or "platform"
     agent_ver = getattr(result, "agent_version", 1)
     if pack is not None:

@@ -228,6 +228,8 @@ export function AuthProvider({ children }) {
     // account's workspace/branch choice (see login above).
     clearStoredScope();
     forgetLastApp();
+    // The registration sector must not leak into the next account (A38).
+    try { window.localStorage.removeItem("fihrist_active_sector"); } catch { /* noop */ }
     setUser(null);
     // Tenant-data cache teardown happens inside setTokens(null) (api.js) —
     // kept explicit here so the logout path reads self-contained.

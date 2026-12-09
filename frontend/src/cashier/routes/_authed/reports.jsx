@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/cashier/components/ui/tabs";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -8,6 +9,8 @@ import SalesReportSection from "@/cashier/components/reports/SalesReportSection"
 import ZReportSection from "@/cashier/components/reports/ZReportSection";
 import { PERIODS } from "@/cashier/lib/uiConstants";
 import { useAuth } from "@/lib/AuthContext";
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
 import { useShifts } from "@/cashier/api/useShifts";
 import { useSalesReport, useTopProducts } from "@/cashier/api/usePosSale";
 import ProductsReportSection from "@/cashier/components/reports/ProductsReportSection";
@@ -30,10 +33,6 @@ import { summarizeSales } from "@/cashier/api/salesReport";
 import { inShopPeriod } from "@/cashier/lib/period";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 
-
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/62d4eef78_generated_image.png";
-const HERO_ALT = "مكتب إدارة المحل مع تقارير مبيعات ودفتر حساب";
-
 // Only reports that read the backend are listed. The rest (returns by reason, purchases, expenses)
 // return when they are built on real data: a made-up figure next to a real Z report would be read
 // as the shop's real numbers. Profit is listed because GET /reports/profit/by-variant computes it
@@ -51,16 +50,41 @@ const REPORTS = [
 const TAB_TRIGGER =
   "rounded-md px-3 py-1.5 text-[12px] font-normal text-[#7A766C] transition-colors hover:bg-[#FDEBD8] hover:text-[#33322E] data-[state=active]:bg-[#33322E] data-[state=active]:text-[#F7F5F0] data-[state=active]:shadow-none";
 
+function ErrorRetry({ message, onRetry, retryLabel }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center justify-center gap-3 p-6 text-center">
+      <p className="text-sm font-semibold text-rose-600">{message}</p>
+      <button type="button" onClick={onRetry}
+        className="rounded-md border border-[#DED8CD] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#33322E] hover:bg-[#F7F5F0]">
+        {retryLabel}
+      </button>
+    </div>
+  );
+}
+
 export default function ReportsPage() {
-  const [period, setPeriod] = useState("7d");
-  const [tab, setTab] = useState(REPORTS[0].key);
+  const t = useOptionalT();
+  const lang = useOptionalLang();
+  const L = (key, ar, vars) => localize(t, `cashier.reports.${key}`, ar, vars);
+  // Tab + period live in the URL: refresh, Back and a shared link keep place.
+  const [params, setParams] = useSearchParams();
+  const tab = REPORTS.some((r) => r.key === params.get("tab")) ? params.get("tab") : "sales";
+  const period = PERIODS.some((p) => p.key === params.get("period")) ? params.get("period") : "7d";
+  const setTab = (next) => setParams((prev) => {
+    const p = new URLSearchParams(prev); p.set("tab", next); return p;
+  }, { replace: true });
+  const setPeriod = (next) => setParams((prev) => {
+    const p = new URLSearchParams(prev); p.set("period", next); return p;
+  }, { replace: true });
   // فلتر العلامة والموسم والخامة بتاع تقرير الربح لوحده: الفترة هي فلتر الصفحة المشترك.
   const [profitFilters, setProfitFilters] = useState({ brand: "", season: "", material: "" });
 
-  const stockQuery = useStock({});
+  // Each report loads only while its tab is open (E-22): opening reports no
+  // longer fires stock+sales+top+shifts+brands+seasons+materials upfront.
+  const stockQuery = useStock({}, tab === "inventory");
   const valuation = valuationByCategory(stockQuery.data ?? []);
-  const salesQuery = useSalesReport(period);
-  const topQuery = useTopProducts(period);
+  const salesQuery = useSalesReport(period, tab === "sales");
+  const topQuery = useTopProducts(period, tab === "products");
   const daily = salesQuery.data ?? [];
 
   // التقرير بيتطلب لما تاب الربح يتفتح: كاشير مش من حقه يشوفه، فمش محتاج طلب يترفض بـ403
@@ -81,179 +105,191 @@ export default function ReportsPage() {
     enabled: tab === "sellthrough",
   });
   const deadStockResult = useDeadStock({ enabled: tab === "deadstock" });
-  const brandsQuery = useBrands();
-  const seasonsQuery = useStockSeasons();
-  const materialsQuery = useStockMaterials();
-  const profitNotice = profitQueryResult.isError ? profitErrorNotice(profitQueryResult.error) : null;
+  const filterListsEnabled = tab === "profit" || tab === "sellthrough";
+  const brandsQuery = useBrands(filterListsEnabled);
+  const seasonsQuery = useStockSeasons(filterListsEnabled);
+  const materialsQuery = useStockMaterials(filterListsEnabled);
+  const profitNotice = profitQueryResult.isError ? profitErrorNotice(profitQueryResult.error, t) : null;
   const sellThroughNotice = sellThroughResult.isError
-    ? sellThroughErrorNotice(sellThroughResult.error, errorKind(sellThroughResult.error))
+    ? sellThroughErrorNotice(sellThroughResult.error, errorKind(sellThroughResult.error), t)
     : null;
   const deadStockNotice = deadStockResult.isError
-    ? deadStockErrorNotice(deadStockResult.error, errorKind(deadStockResult.error))
+    ? deadStockErrorNotice(deadStockResult.error, errorKind(deadStockResult.error), t)
     : null;
 
   // ورديات نفس الفترة المختارة من الخادم (تقرير Z يتبع فلتر الفترة مثل باقي التقارير).
   const { user } = useAuth();
-  const shifts = useShifts({ employees: user?.id ? { [user.id]: user.full_name || user.email } : {} });
+  const shifts = useShifts({
+    employees: user?.id ? { [user.id]: user.full_name || user.email } : {},
+    enabled: tab === "zreport",
+  });
   const zRows = (shifts.data ?? []).filter((r) => inShopPeriod(r.date, period));
 
-  const periodLabel = PERIODS.find((p) => p.key === period)?.label ?? "";
+  const periodLabel = localize(t, `cashier.reports.period.${period}`,
+    PERIODS.find((p) => p.key === period)?.label ?? "");
   const totals = summarizeSales(daily);
+  const periodApplies = tab !== "inventory" && tab !== "deadstock";
+  const retryLabel = L("retry", "إعادة المحاولة");
+  const loading = (key, ar) => (
+    <p className="p-6 text-center text-sm text-muted-foreground" role="status">{L(key, ar)}</p>
+  );
+  const notice = (n, onRetry) => (
+    <div className="space-y-2">
+      <p
+        className={
+          n.tone === "forbidden"
+            ? "border border-[#DED8CD] bg-white px-4 py-6 text-center text-[12.5px] text-[#7A766C]"
+            : "p-6 text-center text-sm font-semibold text-rose-600"
+        }
+        role="alert"
+      >
+        {n.message}
+      </p>
+      {n.tone !== "forbidden" ? (
+        <p className="text-center">
+          <button type="button" onClick={onRetry}
+            className="rounded-md border border-[#DED8CD] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#33322E] hover:bg-[#F7F5F0]">
+            {retryLabel}
+          </button>
+        </p>
+      ) : null}
+    </div>
+  );
 
   return (
     <LedgerPage
       hero={
         <PageHero
-          image={HERO_IMAGE}
-          imageAlt={HERO_ALT}
-          title="تقارير المحل"
-          description="مبيعات كل يوم من الفواتير الفعلية، وتقرير إغلاق كل وردية"
+          title={L("pageTitle", "تقارير المحل")}
+          description={L("pageDesc", "مبيعات كل يوم من الفواتير الفعلية، وتقرير إغلاق كل وردية")}
         />
       }
     >
-      <ReportsFilters
-        period={period}
-        onPeriod={setPeriod}
-        onReset={() => setPeriod("7d")}
-      />
+      <div className="print:hidden">
+        <ReportsFilters
+          period={period}
+          onPeriod={setPeriod}
+          onReset={() => setPeriod("7d")}
+          disabled={!periodApplies}
+        />
+        {!periodApplies ? (
+          <p className="mx-1 mb-2 text-[11.5px] text-[#7A766C]" role="note">
+            {L("periodNotApplied", "فلتر الفترة لا ينطبق على هذا التقرير.")}
+          </p>
+        ) : null}
+      </div>
 
-      <Tabs value={tab} onValueChange={setTab} dir="rtl">
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border border-[#DED8CD] border-b-0 bg-white p-1.5">
+      <Tabs value={tab} onValueChange={setTab} dir={lang === "ar" ? "rtl" : "ltr"}>
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border border-[#DED8CD] border-b-0 bg-white p-1.5 print:hidden">
           {REPORTS.map((report) => (
             <TabsTrigger key={report.key} value={report.key} className={TAB_TRIGGER}>
-              {report.label}
+              {L(`tab.${report.key}`, report.label)}
             </TabsTrigger>
           ))}
         </TabsList>
 
         <TabsContent value="sales" className="mt-0">
-          {salesQuery.isLoading ? (
-            <p className="p-6 text-center text-sm text-muted-foreground" role="status">جارٍ تحميل المبيعات…</p>
-          ) : salesQuery.isError ? (
-            <p className="p-6 text-center text-sm font-semibold text-rose-600" role="alert">تعذّر تحميل تقرير المبيعات. حاول مرة أخرى.</p>
-          ) : (
-            <SalesReportSection rows={daily} />
-          )}
+          {salesQuery.isLoading ? loading("loadingSales", "جارٍ تحميل المبيعات…")
+            : salesQuery.isError ? (
+              <ErrorRetry message={L("salesFailed", "تعذّر تحميل تقرير المبيعات. حاول مرة أخرى.")}
+                onRetry={() => salesQuery.refetch()} retryLabel={retryLabel} />
+            ) : (
+              <>
+                <SalesReportSection rows={daily} />
+                {/* Sales totals belong to the sales tab, above nothing else,
+                    and only once real data loaded — never fake zeros on
+                    inventory/Z tabs or while loading (E-21). */}
+                <LedgerStats
+                  className="print:hidden"
+                  stats={[
+                    { label: L("stat.netSales", "صافي المبيعات"), value: fmtMoney(totals.net), hint: L("stat.netHint", "{period} • من الفواتير الفعلية", { period: periodLabel }), accent: true },
+                    { label: L("stat.invoices", "عدد الفواتير"), value: fmtInt(totals.invoices), hint: L("stat.piecesHint", "{n} قطعة مباعة", { n: fmtInt(totals.pieces) }) },
+                    { label: L("col.returns", "المرتجعات"), value: fmtMoney(totals.returns), hint: L("stat.returnsHint", "مطروحة من صافي المبيعات") },
+                    { label: L("col.discounts", "الخصومات"), value: fmtMoney(totals.discount), hint: L("stat.discountsHint", "خصومات الفواتير في الفترة") },
+                  ]}
+                />
+              </>
+            )}
         </TabsContent>
         <TabsContent value="products" className="mt-0">
-          {topQuery.isLoading ? (
-            <p className="p-6 text-center text-sm text-muted-foreground" role="status">جارٍ تحميل الأصناف…</p>
-          ) : topQuery.isError ? (
-            <p className="p-6 text-center text-sm font-semibold text-rose-600" role="alert">تعذّر تحميل تقرير الأصناف. حاول مرة أخرى.</p>
-          ) : (
-            <ProductsReportSection rows={topQuery.data ?? []} />
-          )}
+          {topQuery.isLoading ? loading("loadingProducts", "جارٍ تحميل الأصناف…")
+            : topQuery.isError ? (
+              <ErrorRetry message={L("productsFailed", "تعذّر تحميل تقرير الأصناف. حاول مرة أخرى.")}
+                onRetry={() => topQuery.refetch()} retryLabel={retryLabel} />
+            ) : (
+              <ProductsReportSection rows={topQuery.data ?? []} />
+            )}
         </TabsContent>
         <TabsContent value="inventory" className="mt-0">
-          {stockQuery.isLoading ? (
-            <p className="p-6 text-center text-sm text-muted-foreground" role="status">جارٍ تحميل المخزون…</p>
-          ) : stockQuery.isError ? (
-            <p className="p-6 text-center text-sm font-semibold text-rose-600" role="alert">تعذّر تحميل المخزون. حاول مرة أخرى.</p>
-          ) : (
-            <InventoryReportSection rows={valuation} />
-          )}
+          {stockQuery.isLoading ? loading("loadingStock", "جارٍ تحميل المخزون…")
+            : stockQuery.isError ? (
+              <ErrorRetry message={L("stockFailed", "تعذّر تحميل المخزون. حاول مرة أخرى.")}
+                onRetry={() => stockQuery.refetch()} retryLabel={retryLabel} />
+            ) : (
+              <InventoryReportSection rows={valuation} />
+            )}
         </TabsContent>
         <TabsContent value="profit" className="mt-0">
-          <div className="space-y-3">
+          <div>
             <ProfitFilters
               values={profitFilters}
               onChange={setProfitFilters}
               brands={brandsQuery.data ?? []}
               seasons={seasonsQuery.data ?? []}
               materials={materialsQuery.data ?? []}
+              t={t}
             />
-            {profitQueryResult.isPending ? (
-              <p className="p-6 text-center text-sm text-muted-foreground" role="status">جارٍ تحميل تقرير الربح…</p>
-            ) : profitNotice ? (
-              <p
-                className={
-                  profitNotice.tone === "forbidden"
-                    ? "border border-[#DED8CD] bg-white px-4 py-6 text-center text-[12.5px] text-[#7A766C]"
-                    : "p-6 text-center text-sm font-semibold text-rose-600"
-                }
-                role="alert"
-              >
-                {profitNotice.message}
-              </p>
-            ) : (
-              <ProfitReportSection
-                rows={profitQueryResult.data?.rows ?? []}
-                totals={profitQueryResult.data?.totals ?? null}
-              />
-            )}
+            {profitQueryResult.isPending ? loading("loadingProfit", "جارٍ تحميل تقرير الربح…")
+              : profitNotice ? notice(profitNotice, () => profitQueryResult.refetch())
+              : (
+                <ProfitReportSection
+                  rows={profitQueryResult.data?.rows ?? []}
+                  totals={profitQueryResult.data?.totals ?? null}
+                />
+              )}
           </div>
         </TabsContent>
         <TabsContent value="sellthrough" className="mt-0">
-          <div className="space-y-3">
+          <div>
             <ProfitFilters
               values={profitFilters}
               onChange={setProfitFilters}
               brands={brandsQuery.data ?? []}
               seasons={seasonsQuery.data ?? []}
               materials={materialsQuery.data ?? []}
+              t={t}
             />
-            {sellThroughResult.isPending ? (
-              <p className="p-6 text-center text-sm text-muted-foreground" role="status">جارٍ تحميل تقرير التصريف…</p>
-            ) : sellThroughNotice ? (
-              <p
-                className={
-                  sellThroughNotice.tone === "forbidden"
-                    ? "border border-[#DED8CD] bg-white px-4 py-6 text-center text-[12.5px] text-[#7A766C]"
-                    : "p-6 text-center text-sm font-semibold text-rose-600"
-                }
-                role="alert"
-              >
-                {sellThroughNotice.message}
-              </p>
-            ) : (
-              <SellThroughSection
-                rows={sellThroughResult.data?.rows ?? []}
-                totals={sellThroughResult.data?.totals ?? null}
-              />
-            )}
+            {sellThroughResult.isPending ? loading("loadingSell", "جارٍ تحميل تقرير التصريف…")
+              : sellThroughNotice ? notice(sellThroughNotice, () => sellThroughResult.refetch())
+              : (
+                <SellThroughSection
+                  rows={sellThroughResult.data?.rows ?? []}
+                  totals={sellThroughResult.data?.totals ?? null}
+                />
+              )}
           </div>
         </TabsContent>
         <TabsContent value="deadstock" className="mt-0">
-          {deadStockResult.isPending ? (
-            <p className="p-6 text-center text-sm text-muted-foreground" role="status">جارٍ تحميل المخزون الراكد…</p>
-          ) : deadStockNotice ? (
-            <p
-              className={
-                deadStockNotice.tone === "forbidden"
-                  ? "border border-[#DED8CD] bg-white px-4 py-6 text-center text-[12.5px] text-[#7A766C]"
-                  : "p-6 text-center text-sm font-semibold text-rose-600"
-              }
-              role="alert"
-            >
-              {deadStockNotice.message}
-            </p>
-          ) : (
-            <DeadStockSection
-              days={deadStockResult.data?.days ?? null}
-              rows={deadStockResult.data?.rows ?? []}
-              totals={deadStockResult.data?.totals ?? null}
-            />
-          )}
+          {deadStockResult.isPending ? loading("loadingDead", "جارٍ تحميل المخزون الراكد…")
+            : deadStockNotice ? notice(deadStockNotice, () => deadStockResult.refetch())
+            : (
+              <DeadStockSection
+                days={deadStockResult.data?.days ?? null}
+                rows={deadStockResult.data?.rows ?? []}
+                totals={deadStockResult.data?.totals ?? null}
+              />
+            )}
         </TabsContent>
         <TabsContent value="zreport" className="mt-0">
-          {shifts.isLoading ? (
-            <p className="p-6 text-center text-sm text-muted-foreground" role="status">جارٍ تحميل الورديات…</p>
-          ) : shifts.isError ? (
-            <p className="p-6 text-center text-sm font-semibold text-rose-600" role="alert">تعذّر تحميل الورديات. حاول مرة أخرى.</p>
-          ) : (
-            <ZReportSection rows={zRows} />
-          )}
+          {shifts.isLoading ? loading("loadingShifts", "جارٍ تحميل الورديات…")
+            : shifts.isError ? (
+              <ErrorRetry message={L("shiftsFailed", "تعذّر تحميل الورديات. حاول مرة أخرى.")}
+                onRetry={() => shifts.refetch()} retryLabel={retryLabel} />
+            ) : (
+              <ZReportSection rows={zRows} />
+            )}
         </TabsContent>
       </Tabs>
-
-      <LedgerStats
-        stats={[
-          { label: "صافي المبيعات", value: fmtMoney(totals.net), hint: `${periodLabel} • من الفواتير الفعلية`, accent: true },
-          { label: "عدد الفواتير", value: fmtInt(totals.invoices), hint: `${fmtInt(totals.pieces)} قطعة مباعة` },
-          { label: "المرتجعات", value: fmtMoney(totals.returns), hint: "مطروحة من صافي المبيعات" },
-          { label: "الخصومات", value: fmtMoney(totals.discount), hint: "خصومات الفواتير في الفترة" },
-        ]}
-      />
     </LedgerPage>
   );
 }

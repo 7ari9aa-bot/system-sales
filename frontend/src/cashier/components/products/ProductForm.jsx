@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Copy, Layers, Plus, RotateCw, Sparkles, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import ProductEditorHero from "@/cashier/components/products/ProductEditorHero";
+import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
 import ProductBasicsSection from "@/cashier/components/products/ProductBasicsSection";
 import ProductPricingSection from "@/cashier/components/products/ProductPricingSection";
 import ProductVariantsPicker from "@/cashier/components/products/ProductVariantsPicker";
@@ -286,6 +287,7 @@ export default function ProductForm({
     ];
   });
   const [activeIdx, setActiveIdx] = useState(0);
+  const [pendingModelsCount, setPendingModelsCount] = useState(null);
 
   // الحفظ التلقائي للمسودة في localStorage (معزول بالمتجر والمستخدم)
   useEffect(() => {
@@ -379,8 +381,8 @@ export default function ProductForm({
 
   // إضافة موديل جديد (إما فارغ أو نسخة من موديل سابق مع توليد أكواد وتفريغ الباركودات)
   function addModel(copyFromIndex = null) {
-    if (models.length >= 1000) {
-      toast.error("الحد الأقصى 1000 موديل في الدفعة الواحدة");
+    if (models.length >= 100) {
+      toast.error("الحد الأقصى 100 موديل في الدفعة الواحدة");
       return;
     }
     const source = copyFromIndex !== null ? models[copyFromIndex] : null;
@@ -431,9 +433,21 @@ export default function ProductForm({
     toast.info("تم حذف الموديل");
   }
 
-  function handleSetModelsCount(count) {
-    if (count < 1 || count > 1000) return;
+  function modelHasWork(m) {
+    return Boolean(
+      m?.name?.trim() || m?.rows?.length || m?.picked?.length || m?.colors?.length || m?.sizes?.length,
+    );
+  }
+
+  function handleSetModelsCount(count, confirmed = false) {
+    if (count < 1 || count > 100) return;
     if (count === models.length) return;
+    // Shrinking past models the owner already filled would silently throw
+    // that work away (deep-audit D-13/D-14): confirm first.
+    if (count < models.length && !confirmed && models.slice(count).some(modelHasWork)) {
+      setPendingModelsCount(count);
+      return;
+    }
     if (count > models.length) {
       const toAdd = count - models.length;
       const added = Array.from({ length: toAdd }, (_, i) =>
@@ -961,11 +975,12 @@ export default function ProductForm({
                 <input
                   type="number"
                   min={1}
-                  max={1000}
+                  max={100}
+                  aria-label="عدد الموديلات"
                   value={models.length}
                   onChange={(e) => {
                     const val = parseInt(e.target.value, 10);
-                    if (!isNaN(val) && val >= 1 && val <= 1000) {
+                    if (!isNaN(val) && val >= 1 && val <= 100) {
                       handleSetModelsCount(val);
                     }
                   }}
@@ -979,36 +994,36 @@ export default function ProductForm({
               <button
                 type="button"
                 onClick={() => addModel()}
-                className="flex items-center gap-1 h-8 px-3 rounded-lg border border-primary/30 bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20 transition-all cursor-pointer"
+                className="flex items-center gap-1 min-h-9 px-3 rounded-lg border border-primary/30 bg-primary/10 text-primary text-xs font-bold hover:bg-primary/20 transition-all cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>+ إضافة موديل آخر</span>
+                <span>إضافة موديل آخر</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(1)}
-                className={cn("h-8 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 1 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 1 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
               >
                 موديل واحد
               </button>
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(5)}
-                className={cn("h-8 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 5 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 5 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
               >
                 5 موديلات
               </button>
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(10)}
-                className={cn("h-8 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 10 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 10 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
               >
                 10 موديلات
               </button>
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(20)}
-                className={cn("h-8 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 20 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 20 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
               >
                 20 موديل
               </button>
@@ -1390,6 +1405,23 @@ export default function ProductForm({
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={pendingModelsCount !== null}
+        onOpenChange={(open) => !open && setPendingModelsCount(null)}
+        title="تقليل عدد الموديلات؟"
+        description={
+          pendingModelsCount !== null
+            ? `الموديلات من ${pendingModelsCount + 1} إلى ${models.length} فيها بيانات مدخلة وهتتمسح من المسودة. متأكد؟`
+            : ""
+        }
+        confirmLabel="أيوه، قلّل وامسح"
+        tone="danger"
+        onConfirm={() => {
+          const count = pendingModelsCount;
+          setPendingModelsCount(null);
+          if (count !== null) handleSetModelsCount(count, true);
+        }}
+      />
     </>
   );
 }

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import uuid
 
-from app.modules.ai.agents.sales_intelligence.plain_words import plain_words
+from app.modules.ai.agents.sales_intelligence.response import validate_answer
 from app.modules.notifications.schemas import NotificationOut
 from app.modules.notifications.service import _ROW_COLUMNS
 
@@ -54,11 +54,11 @@ def test_bell_list_never_selects_the_scope_columns_production_may_lack() -> None
 # -------------------------------------------------------------- assistant --
 
 
-def test_plain_words_names_the_till_metrics() -> None:
-    text = plain_words("pos_net_sales 0 و pos_return_rate_pct 100.0")
-    assert "pos_" not in text
-    assert "صافي مبيعات الكاشير" in text
-    assert "نسبة المرتجعات" in text
+def test_internal_metric_names_are_a_gate_problem_not_a_regex_rewrite() -> None:
+    # The model rewrites its own draft in plain words; validated text is
+    # never silently rewritten after the gate.
+    problems = validate_answer("pos_net_sales 0", {"0"}, [])
+    assert problems == ["internal identifier in answer: pos_net_sales"]
 
 
 async def test_the_stock_read_can_be_asked_about_a_named_product(monkeypatch) -> None:

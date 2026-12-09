@@ -50,7 +50,7 @@ describe("ApparelNeedsAttention transient states", () => {
     state.live = { ...LIVE_ZERO, unread: 3 };
     state.approvals = null;
     const out = html();
-    expect(out).toContain("3 محادثات");
+    expect(out).toContain("3 رسائل غير مقروءة");
     expect(out).not.toContain(ALL_CLEAR);
   });
 });

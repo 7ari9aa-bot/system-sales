@@ -1,9 +1,11 @@
-import React from "react";
-import {
-  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
-} from "recharts";
+import React, { Suspense, lazy } from "react";
+
+// recharts lives in its own chunk (SalesAreaChart), off the Home chunk.
+const SalesAreaChart = lazy(() => import("./SalesAreaChart"));
 import { SectionCard, Skeleton } from "@/components/dashboard/ui";
-import { formatCurrency } from "@/lib/dashboardData";
+import { Link } from "react-router-dom";
+import { bucketSources, formatCurrency, sourceLabel } from "@/lib/dashboardData";
+import { useI18n } from "@/lib/i18n";
 import useSalesStats from "@/hooks/useSalesStats";
 import { useT } from "@/lib/i18n";
 
@@ -36,7 +38,9 @@ export default function SalesPerformance() {
   const data = live?.trend || [];
   const netSales = live?.netSales ?? null;
   const orders = live?.orders ?? null;
-  const sources = (live?.sources ?? []).slice(0, 4);
+  const { lang } = useI18n();
+  const sources = bucketSources(live?.sources ?? []);
+  const allZero = data.length > 0 && data.every((d) => !(Number(d.revenue) > 0));
   const chartPending = !live || (data.length === 0 && live.overviewLoading);
   const chartUnavailable = Boolean(live?.dashboardError || live?.overviewError || (data.length === 0 && !chartPending));
   const chartHeight = chartUnavailable ? "min-h-16 py-2" : "h-[200px]";
@@ -63,7 +67,7 @@ export default function SalesPerformance() {
           <div className="hidden sm:block">
             <div className="text-[11px] text-muted-foreground">{t("home.avgOrder")}</div>
             <div className="font-display text-[18px] font-semibold tabular-nums leading-none">
-              {netSales == null || orders == null ? "—" : formatCurrency(orders ? Math.round(netSales / orders) : 0)}
+              {netSales == null || !orders ? "—" : formatCurrency(Math.round(netSales / orders))}
             </div>
           </div>
         </div>
@@ -83,24 +87,19 @@ export default function SalesPerformance() {
           <div className="h-full">
             <Skeleton className="h-[150px] w-full" />
           </div>
-        ) : data.length === 0 ? (
-          <div role="status" className="grid min-h-12 place-items-center px-4 text-center text-[12px] text-muted-foreground">{t("analytics.noData", "No sales in this period.")}</div>
+        ) : data.length === 0 || allZero ? (
+          <div role="status" className="grid min-h-12 place-items-center px-4 text-center text-[12px] text-muted-foreground"><span className="grid gap-2">
+              <span>{t("analytics.noData", "No sales in the last 30 days yet.")}</span>
+              <span className="flex justify-center gap-3">
+                <Link to="/cashier/products/new" className="font-medium text-primary hover:underline">{t("home.addProduct", "Add a product")}</Link>
+                <Link to="/cashier/pos" className="font-medium text-primary hover:underline">{t("home.openPos", "Open the POS")}</Link>
+              </span>
+            </span>
+          </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-              <defs>
-                <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.28} />
-                  <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} minTickGap={24} />
-              <YAxis tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} width={40} tickFormatter={(v) => `${(v / 1000).toFixed(0)}k`} />
-              <Tooltip content={<ChartTooltip t={t} />} cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1 }} />
-              <Area type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2.5} fill="url(#revGrad)" dot={false} activeDot={{ r: 4, strokeWidth: 0 }} />
-            </AreaChart>
-          </ResponsiveContainer>
+          <Suspense fallback={<Skeleton className="h-full w-full" />}>
+            <SalesAreaChart data={data} gradientId="revGrad" primary tooltip={<ChartTooltip t={t} />} />
+          </Suspense>
         )}
       </div>
 
@@ -114,7 +113,7 @@ export default function SalesPerformance() {
             {sources.map((s, i) => (
               <li key={s.source} className="flex items-center gap-3">
                 <span className="text-[12px] font-semibold text-muted-foreground w-4 tabular-nums">{i + 1}</span>
-                <span className="text-[13px] font-medium flex-1 truncate">{s.source}</span>
+                <span className="text-[13px] font-medium flex-1 leading-snug">{sourceLabel(s.source, lang === "ar")}</span>
                 <span className="text-[11px] text-muted-foreground tabular-nums">{s.conversions}</span>
                 <span className="text-[13px] font-semibold tabular-nums w-20 text-right">{formatCurrency(Number(s.revenue), true)}</span>
               </li>

@@ -102,7 +102,7 @@ async def test_a_photo_goes_out_as_a_photo_with_its_link():
         CREDS, _msg(media_url=LINK, meta={"media_type": "image"}), _client=_client(calls)
     )
     assert calls == [("sendPhoto", {"chat_id": "555", "photo": LINK})]
-    assert mid == "101"
+    assert mid == "555:101"  # chat-namespaced provider id
     assert "[media]" not in json.dumps(calls)
 
 
@@ -156,7 +156,7 @@ async def test_a_longer_text_follows_the_file_as_its_own_message_and_the_file_id
     assert [c[0] for c in calls] == ["sendPhoto", "sendMessage"]
     assert "caption" not in calls[0][1]
     assert calls[1][1] == {"chat_id": "555", "text": long}
-    assert mid == "101"
+    assert mid == "555:101"  # chat-namespaced provider id
 
 
 async def test_buttons_go_with_the_last_call_the_customer_sees():

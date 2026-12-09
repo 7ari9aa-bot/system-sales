@@ -14,11 +14,12 @@ export const STOCK_KEY = ["cashier", "stock"];
  * because the endpoint caps a page at 1,000 and this list is also what the CSV export, the labels
  * and the stocktake sheet read.
  */
-export function useStock(filters) {
+export function useStock(filters, enabled = true) {
   const query = stockQuery(filters);
   return useQuery({
     queryKey: [...STOCK_KEY, "rows", query],
     queryFn: async () => (await fetchStockRows(filters, (qs) => posApi.stock(qs))).map(stockRowFromApi),
+    enabled,
     placeholderData: (previous) => previous, // keep the old rows on screen while a filter loads
   });
 }
@@ -87,9 +88,10 @@ export function useStockCategories() {
  * does not make the others vanish from the list. Cached like the categories: it changes only when
  * a product's season is edited.
  */
-export function useStockSeasons() {
+export function useStockSeasons(enabled = true) {
   return useQuery({
     queryKey: [...STOCK_KEY, "seasons"],
+    enabled,
     queryFn: async () => seasonChoices((await posApi.stock(stockQuery())).map(stockRowFromApi)),
     staleTime: 5 * 60 * 1000,
   });
@@ -102,9 +104,10 @@ export function useStockSeasons() {
  * not make the others vanish from the list. Cached like the categories: it changes only when a
  * product's material is edited.
  */
-export function useStockMaterials() {
+export function useStockMaterials(enabled = true) {
   return useQuery({
     queryKey: [...STOCK_KEY, "materials"],
+    enabled,
     queryFn: async () => materialChoices((await posApi.stock(stockQuery())).map(stockRowFromApi)),
     staleTime: 5 * 60 * 1000,
   });

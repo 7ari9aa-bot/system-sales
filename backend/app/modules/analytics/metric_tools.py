@@ -66,7 +66,9 @@ VIEW_PERMISSIONS: dict[str, str | None] = {
 
 #: Per-metric gate for ``get_metric``: money and margin are finance, stock
 #: shape is inventory, the chat funnel is conversations, order counts are
-#: orders. A metric absent here needs no extra permission.
+#: orders. A metric absent here FAILS CLOSED (the caller requires
+#: ``finance:read``) until it is classified here — a newly registered money
+#: metric must never ship ungated because this table was not updated.
 METRIC_PERMISSIONS: dict[str, str] = {
     "net_sales": "finance:read",
     "net_sales_trend": "finance:read",

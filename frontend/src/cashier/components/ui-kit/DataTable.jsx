@@ -81,6 +81,7 @@ export default function DataTable({
                   {columns.map((col) => (
                     <TableHead
                       key={col.key}
+                      aria-sort={sort?.key === col.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                       className={cn(
                         "h-8 whitespace-nowrap px-2.5 text-[11px] font-semibold text-muted-foreground",
                         col.align === "center" && "text-center",
@@ -94,7 +95,7 @@ export default function DataTable({
                         <button
                           type="button"
                           onClick={() => toggleSort(col.key)}
-                          className="inline-flex items-center gap-1 transition-colors hover:text-foreground"
+                          className="inline-flex min-h-8 items-center gap-1 transition-colors hover:text-foreground"
                         >
                           {col.header}
                           {sort?.key === col.key ? (
@@ -127,7 +128,7 @@ export default function DataTable({
                       <TableCell
                         key={col.key}
                         className={cn(
-                          "whitespace-nowrap px-2.5 py-1.5 text-[13px]",
+                          col.wrap ? "whitespace-normal px-2.5 py-1.5 text-[13px]" : "whitespace-nowrap px-2.5 py-1.5 text-[13px]",
                           col.align === "center" && "text-center",
                           col.align === "end" && "text-left",
                           col.className,
@@ -148,13 +149,13 @@ export default function DataTable({
               {footerNote ? ` • ${footerNote}` : ""}
             </p>
             <div className="flex items-center gap-1">
-              <Button variant="outline" size="sm" className="h-8" disabled={current === 1} onClick={() => setPage(current - 1)}>
+              <Button variant="outline" size="sm" className="h-9" disabled={current === 1} onClick={() => setPage(current - 1)}>
                 {t("cashier.shared.prev", "السابق")}
               </Button>
               <span className="num px-2 text-xs font-medium text-muted-foreground">
                 {t("cashier.shared.pageOf", { current, total: totalPages, _fallback: "صفحة {current} من {total}" })}
               </span>
-              <Button variant="outline" size="sm" className="h-8" disabled={current === totalPages} onClick={() => setPage(current + 1)}>
+              <Button variant="outline" size="sm" className="h-9" disabled={current === totalPages} onClick={() => setPage(current + 1)}>
                 {t("cashier.shared.next", "التالي")}
               </Button>
             </div>

@@ -55,7 +55,8 @@ const FALLBACK = {
 
 // شارة حالة موحّدة لكل مستندات وأصناف النظام.
 export default function StatusBadge({ kind = "invoice", value, label, className }) {
-  const entry = MAPS[kind]?.[value] ?? FALLBACK[value] ?? { label: label ?? value ?? "—", tone: "neutral" };
+  const base = MAPS[kind]?.[value] ?? FALLBACK[value] ?? { label: value ?? "—", tone: "neutral" };
+  const entry = label ? { ...base, label } : base;
   return (
     <span
       className={cn(

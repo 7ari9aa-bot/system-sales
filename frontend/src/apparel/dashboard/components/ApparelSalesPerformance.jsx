@@ -1,15 +1,13 @@
-import React from "react";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import React, { Suspense, lazy } from "react";
+
+// recharts lives in its own chunk (SalesAreaChart): it was ~85% of the
+// Home route chunk and blocked the KPI paint on first load.
+const SalesAreaChart = lazy(
+  () => import("@/components/dashboard/sections/SalesAreaChart"),
+);
 import { SectionCard, Skeleton } from "@/components/dashboard/ui";
-import { formatCurrency } from "@/lib/dashboardData";
+import { Link } from "react-router-dom";
+import { bucketSources, formatCurrency, sourceLabel } from "@/lib/dashboardData";
 import useSalesStats from "@/hooks/useSalesStats";
 import { useI18n } from "@/lib/i18n";
 
@@ -22,14 +20,8 @@ function ChartTooltip({ active = false, payload = null, isRtl = false }) {
         {payload.map((p) => (
           <div key={p.dataKey} className="flex items-center gap-2 text-[12px]">
             <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
-            <span className="text-muted-foreground">
-              {p.dataKey === "revenue"
-                ? (isRtl ? "مبيعات الملابس" : "Apparel Revenue")
-                : (isRtl ? "عدد الطلبات" : "Orders")}
-            </span>
-            <span className="font-semibold tabular-nums ml-auto">
-              {p.dataKey === "revenue" ? formatCurrency(p.value) : p.value}
-            </span>
+            <span className="text-muted-foreground">{isRtl ? "صافي المبيعات" : "Net sales"}</span>
+            <span className="font-semibold tabular-nums ml-auto">{formatCurrency(p.value)}</span>
           </div>
         ))}
       </div>
@@ -44,7 +36,8 @@ export default function ApparelSalesPerformance() {
   const data = live?.trend || [];
   const netSales = live?.netSales ?? null;
   const orders = live?.orders ?? null;
-  const sources = (live?.sources ?? []).slice(0, 4);
+  const sources = bucketSources(live?.sources ?? []);
+  const allZero = data.length > 0 && data.every((d) => !(Number(d.revenue) > 0));
   const chartPending = !live || (data.length === 0 && live.overviewLoading);
   const chartUnavailable = Boolean(
     live?.dashboardError || live?.overviewError || (data.length === 0 && !chartPending)
@@ -53,7 +46,7 @@ export default function ApparelSalesPerformance() {
 
   return (
     <SectionCard
-      title={isRtl ? "أداء مبيعات الملابس والمواسم" : "Apparel Sales & Seasonal Trend"}
+      title={isRtl ? "أداء المبيعات (آخر 30 يوم)" : "Sales performance (last 30 days)"}
       action={isRtl ? "التحليلات المفصلة" : "Detailed Analytics"}
       actionTo="/analytics"
       className="h-full"
@@ -61,12 +54,12 @@ export default function ApparelSalesPerformance() {
     >
       <div className="flex items-center justify-between gap-3 mb-3">
         <span className="text-[12.5px] font-medium text-muted-foreground">
-          {isRtl ? "صافي إيرادات الملابس" : "Net Apparel Revenue"}
+          {isRtl ? "صافي المبيعات اليومي" : "Daily net sales"}
         </span>
         <div className="flex items-center gap-4 text-right">
           <div>
             <div className="text-[11px] text-muted-foreground">
-              {isRtl ? "إجمالي الإيرادات" : "Total Revenue"}
+              {isRtl ? "صافي المبيعات (30 يوم)" : "Net sales (30 days)"}
             </div>
             <div className="font-display text-[18px] font-semibold tabular-nums leading-none">
               {netSales == null ? "—" : formatCurrency(netSales, true)}
@@ -77,9 +70,9 @@ export default function ApparelSalesPerformance() {
               {isRtl ? "متوسط قيمة الطلب" : "Avg Order"}
             </div>
             <div className="font-display text-[18px] font-semibold tabular-nums leading-none">
-              {netSales == null || orders == null
+              {netSales == null || !orders
                 ? "—"
-                : formatCurrency(orders ? Math.round(netSales / orders) : 0)}
+                : formatCurrency(Math.round(netSales / orders))}
             </div>
           </div>
         </div>
@@ -106,58 +99,37 @@ export default function ApparelSalesPerformance() {
               {isRtl ? "إعادة المحاولة" : "Retry"}
             </button>
           </div>
-        ) : data.length === 0 ? (
+        ) : data.length === 0 || allZero ? (
           <div className="grid h-[150px] place-items-center text-center text-xs text-muted-foreground">
-            <span>
-              {isRtl
-                ? "لا توجد حركات بيع مسجلة لهذا النطاق الزمني."
-                : "No sales registered for this period."}
+            <span className="grid gap-2">
+              <span>{isRtl ? "لسه مفيش مبيعات في آخر 30 يوم." : "No sales in the last 30 days yet."}</span>
+              <span className="flex justify-center gap-3">
+                <Link to="/cashier/products/new" className="font-medium text-primary hover:underline">{isRtl ? "أضف منتج" : "Add a product"}</Link>
+                <Link to="/cashier/pos" className="font-medium text-primary hover:underline">{isRtl ? "افتح الكاشير" : "Open the POS"}</Link>
+              </span>
             </span>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="apparelRevenueGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
-              <XAxis
-                dataKey="label"
-                axisLine={false}
-                tickLine={false}
-                tick={{ fontSize: 11, fill: "currentColor", opacity: 0.5 }}
-              />
-              <YAxis
-                hide
-                domain={["auto", "auto"]}
-              />
-              <Tooltip content={<ChartTooltip isRtl={isRtl} />} />
-              <Area
-                type="monotone"
-                dataKey="revenue"
-                stroke="#2563eb"
-                strokeWidth={2}
-                fillOpacity={1}
-                fill="url(#apparelRevenueGrad)"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          <Suspense fallback={<Skeleton className="h-full w-full" />}>
+            <SalesAreaChart
+              data={data}
+              gradientId="apparelRevenueGrad"
+              tooltip={<ChartTooltip isRtl={isRtl} />}
+            />
+          </Suspense>
         )}
       </div>
 
       {sources.length > 0 && (
         <div className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between gap-2 text-[11px] text-muted-foreground flex-wrap">
           <span className="font-medium text-foreground">
-            {isRtl ? "قنوات بيع الملابس:" : "Apparel Sales Channels:"}
+            {isRtl ? "المبيعات المنسوبة لمصادرها (آخر 30 يوم):" : "Attributed sales by source (last 30 days):"}
           </span>
           <div className="flex items-center gap-3 flex-wrap">
-            {sources.map((s) => (
+            {sources.map((s, i) => (
               <span key={s.channel || s.source} className="inline-flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                <span>{s.channel || s.source}</span>
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: ["#2563eb", "#059669", "#d97706", "#7c3aed"][i % 4] }} />
+                <span>{sourceLabel(s.channel || s.source, isRtl)}</span>
                 <span className="font-semibold text-foreground">{formatCurrency(s.revenue)}</span>
               </span>
             ))}

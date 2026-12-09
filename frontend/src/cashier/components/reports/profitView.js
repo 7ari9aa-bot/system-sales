@@ -11,6 +11,7 @@
  */
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { marginLabel } from "@/cashier/api/profitReport";
+import { localize } from "@/cashier/lib/reportText";
 
 /** Money for a cell. A loss keeps its minus sign and is never shown as a bare amount. */
 export function moneyCell(value) {
@@ -26,20 +27,20 @@ export const isLoss = (row) => Number(row?.profit) < 0;
  * readable label instead of an empty cell, and a missing colour/size is left out rather than
  * printed as a bare " / ".
  */
-export function variantLabel(row) {
+export function variantLabel(row, t) {
   const model = String(row?.model ?? "").trim();
   const parts = [row?.colour, row?.size].map((v) => String(v ?? "").trim()).filter(Boolean);
-  return { title: model || "بند بلا اسم", detail: parts.join(" / ") };
+  return { title: model || localize(t, "cashier.reports.unnamedItem", "بند بلا اسم"), detail: parts.join(" / ") };
 }
 
 /**
  * The units cell: sold, and returned when anything came back. A return is why a row's revenue is
  * lower than its sales, so it is shown next to the sold count instead of being folded in.
  */
-export function unitsText(row) {
+export function unitsText(row, t) {
   const sold = fmtInt(row?.unitsSold);
   const back = Number(row?.unitsReturned) || 0;
-  return back > 0 ? `${sold} (مرتجع ${fmtInt(back)})` : sold;
+  return back > 0 ? `${sold} ${localize(t, "cashier.reports.returnedParen", "(مرتجع {n})", { n: fmtInt(back) })}` : sold;
 }
 
 /** The row marker for a cost that is an estimate: a return gave back an averaged cost, not a booked one. */
@@ -53,23 +54,23 @@ export const estimateMark = (row) => (row?.costIsEstimate ? "≈" : "");
  * Tones: "main" (the model), "strong" (a figure that matters), "muted" (a secondary figure),
  * "loss" (red: a negative figure the shopkeeper must see as a loss), "" (plain).
  */
-export function profitColumns() {
+export function profitColumns(t) {
   return [
     {
       key: "variant",
-      header: "الصنف",
+      header: localize(t, "cashier.reports.col.item", "الصنف"),
       tone: () => "main",
-      text: (r) => variantLabel(r).title,
-      sub: (r) => variantLabel(r).detail,
+      text: (r) => variantLabel(r, t).title,
+      sub: (r) => variantLabel(r, t).detail,
     },
-    { key: "season", header: "الموسم", tone: () => "muted", text: (r) => r.season || "—" },
-    { key: "material", header: "الخامة", tone: () => "muted", text: (r) => r.material || "—" },
-    { key: "units", header: "القطع", align: "center", tone: () => "", text: (r) => unitsText(r) },
-    { key: "revenue", header: "الإيراد", align: "end", tone: () => "", text: (r) => moneyCell(r.revenue) },
-    { key: "cost", header: "التكلفة", align: "end", tone: () => "muted", text: (r) => moneyCell(r.cost) },
+    { key: "season", header: localize(t, "cashier.reports.col.season", "الموسم"), tone: () => "muted", text: (r) => r.season || "—" },
+    { key: "material", header: localize(t, "cashier.reports.col.material", "الخامة"), tone: () => "muted", text: (r) => r.material || "—" },
+    { key: "units", header: localize(t, "cashier.reports.col.pieces", "القطع"), align: "center", tone: () => "", text: (r) => unitsText(r, t) },
+    { key: "revenue", header: localize(t, "cashier.reports.col.revenue", "الإيراد"), align: "end", tone: () => "", text: (r) => moneyCell(r.revenue) },
+    { key: "cost", header: localize(t, "cashier.reports.col.cost", "التكلفة"), align: "end", tone: () => "muted", text: (r) => moneyCell(r.cost) },
     {
       key: "profit",
-      header: "الربح",
+      header: localize(t, "cashier.reports.col.profit", "الربح"),
       align: "end",
       tone: (r) => (isLoss(r) ? "loss" : "strong"),
       text: (r) => moneyCell(r.profit),
@@ -77,7 +78,7 @@ export function profitColumns() {
     },
     {
       key: "margin",
-      header: "الهامش",
+      header: localize(t, "cashier.reports.col.margin", "الهامش"),
       align: "center",
       tone: (r) => (isLoss(r) ? "loss" : ""),
       text: (r) => marginLabel(r.margin),
@@ -90,15 +91,15 @@ export function profitColumns() {
  * The count is the larger of the server's total and the sum over the rows: never added twice, and
  * never understated when the totals object is missing.
  */
-export function costWarning(totals, rows = []) {
+export function costWarning(totals, rows = [], t) {
   const fromTotals = Number(totals?.unitsWithoutCost) || 0;
   const fromRows = (rows ?? []).reduce((sum, r) => sum + (Number(r?.unitsWithoutCost) || 0), 0);
   const pieces = Math.max(fromTotals, fromRows);
   if (totals?.costIsComplete !== false && pieces === 0) return null;
   if (pieces > 0) {
-    return `ربح أعلى من الحقيقة: ${fmtInt(pieces)} قطعة اتباعت من غير تكلفة شراء مسجّلة، فتكلفتها محسوبة صفر. سجّل فواتير الشراء وهيتصحّح الرقم.`;
+    return localize(t, "cashier.reports.costWarning", "ربح أعلى من الحقيقة: {n} قطعة اتباعت من غير تكلفة شراء مسجّلة، فتكلفتها محسوبة صفر. سجّل فواتير الشراء وهيتصحّح الرقم.", { n: fmtInt(pieces) });
   }
-  return "ربح أعلى من الحقيقة: ليست كل القطع المباعة لها تكلفة شراء مسجّلة. سجّل فواتير الشراء وسيُصحَّح الرقم.";
+  return localize(t, "cashier.reports.costWarningSome", "ربح أعلى من الحقيقة: ليست كل القطع المباعة لها تكلفة شراء مسجّلة. سجّل فواتير الشراء وسيُصحَّح الرقم.");
 }
 
 /**
@@ -107,26 +108,18 @@ export function costWarning(totals, rows = []) {
  * estimate must never look like a booked one, so the shopkeeper is told, next to the table.
  * Null when nothing came back.
  */
-export function returnCostNotice(totals) {
+export function returnCostNotice(totals, t) {
   const pieces = Number(totals?.unitsReturned) || 0;
   if (pieces <= 0) return null;
   const shelved = Number(totals?.unitsReturnedToShelf) || 0;
   const gone = Math.max(0, pieces - shelved);
-  const byState = CONDITION_WORDS(totals?.returnedByCondition);
-  const base =
-    `تكلفة المرتجعات مقدّرة: ${fmtInt(pieces)} قطعة رجعت، وتكلفتها محسوبة بمتوسط تكلفة البيع، ` +
-    "لأن المخزن لا يسجّل تكلفة على المرتجع.";
-  // Which pieces gave cost back is not the same question as how many came back: a damaged or
-  // written-off piece is gone, so its cost stays a cost.
-  const split =
-    gone > 0
-      ? ` منها ${fmtInt(shelved)} رجعت للمخزن (رجّعت تكلفتها) و${fmtInt(gone)} اتشالت (تكلفتها فضلت على المحل).`
-      : "";
-  return base + split + (byState ? ` الحالات: ${byState}.` : "");
+  const byState = CONDITION_WORDS(totals?.returnedByCondition, t);
+  const baseText = localize(t, "cashier.reports.returnCostNotice", "تكلفة المرتجعات مقدّرة: {n} قطعة رجعت، وتكلفتها محسوبة بمتوسط تكلفة البيع، لأن المخزن لا يسجّل تكلفة على المرتجع.", { n: fmtInt(pieces) });
+  return baseText + (gone > 0 ? localize(t, "cashier.reports.returnCostSplit", " منها {shelved} رجعت للمخزن (رجّعت تكلفتها) و{gone} اتشالت (تكلفتها فضلت على المحل).", { shelved: fmtInt(shelved), gone: fmtInt(gone) }) : "") + (byState ? localize(t, "cashier.reports.returnConditions", " الحالات: {states}.", { states: byState }) : "");
 }
 
 /** "sellable 2، damaged 1" in the shop's words, for the note under the table. */
-function CONDITION_WORDS(byCondition) {
+function CONDITION_WORDS(byCondition, t) {
   const words = {
     sellable: "سليمة",
     quarantine: "تحت الفحص",
@@ -137,7 +130,7 @@ function CONDITION_WORDS(byCondition) {
   };
   return Object.entries(byCondition ?? {})
     .filter(([, units]) => Number(units) > 0)
-    .map(([state, units]) => `${words[state] ?? state} ${fmtInt(units)}`)
+    .map(([state, units]) => `${localize(t, `cashier.reports.condition.${state}`, words[state] ?? state)} ${fmtInt(units)}`)
     .join("، ");
 }
 
@@ -161,28 +154,27 @@ export function errorKind(error) {
  * nothing to say. The no-permission answer is not an error to retry — it names who can open the
  * report, because a cashier seeing "try again" would try forever.
  */
-export function profitErrorNotice(error) {
+export function profitErrorNotice(error, t) {
   if (!error) return null;
   const kind = errorKind(error);
   if (kind === "forbidden" || kind === "unauthorized") {
     return {
       kind,
       tone: "forbidden",
-      message:
-        "تقرير الربح يتضمن تكلفة الشراء وأرباح المتجر، فهو لصاحب المتجر، ولا يراه المدير إلا إذا سمح صاحب المتجر بذلك من إعدادات المستخدمين. اطلبه من صاحب المتجر إن كنت تحتاجه.",
+      message: localize(t, "cashier.reports.profitForbidden", "تقرير الربح يتضمن تكلفة الشراء وأرباح المتجر، فهو لصاحب المتجر، ولا يراه المدير إلا إذا سمح صاحب المتجر بذلك من إعدادات المستخدمين. اطلبه من صاحب المتجر إن كنت تحتاجه."),
     };
   }
   if (kind === "offline") {
-    return { kind, tone: "failed", message: "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة." };
+    return { kind, tone: "failed", message: localize(t, "cashier.reports.offline", "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة.") };
   }
-  return { kind, tone: "failed", message: "تعذّر تحميل تقرير الربح. حاول مرة أخرى." };
+  return { kind, tone: "failed", message: localize(t, "cashier.reports.profitLoadFailed", "تعذّر تحميل تقرير الربح. حاول مرة أخرى.") };
 }
 
 /** The totals row, keyed by the same column keys so ReportTable lays it out under the rows. */
-export function profitTotalsRow(totals) {
+export function profitTotalsRow(totals, t) {
   if (!totals) return null;
   return {
-    variant: "الإجمالي",
+    variant: localize(t, "cashier.reports.total", "الإجمالي"),
     season: "",
     material: "",
     units: fmtInt(totals.unitsSold),
@@ -194,10 +186,10 @@ export function profitTotalsRow(totals) {
 }
 
 /** The sentence under the table: what the figures are made of, so a number is never just a number. */
-export function profitFootnote(totals, rows = []) {
+export function profitFootnote(totals, rows = [], t) {
   const notes = [];
-  if (totals) notes.push("الإيراد بعد الخصومات والمرتجعات، والتكلفة من شرائح الشراء الفعلية (متوسط متحرك).");
+  if (totals) notes.push(localize(t, "cashier.reports.profitFootnote", "الإيراد بعد الخصومات والمرتجعات، والتكلفة من شرائح الشراء الفعلية (متوسط متحرك)."));
   const estimated = (rows ?? []).filter((r) => r?.costIsEstimate).length;
-  if (estimated > 0) notes.push(`≈ ${fmtInt(estimated)} صنف أُعيد بتكلفة تقديرية: المرتجع الذي عاد إلى المخزن يأخذ متوسط تكلفة البيع.`);
+  if (estimated > 0) notes.push(localize(t, "cashier.reports.profitFootnoteEst", "≈ {n} صنف أُعيد بتكلفة تقديرية: المرتجع الذي عاد إلى المخزن يأخذ متوسط تكلفة البيع.", { n: fmtInt(estimated) }));
   return notes.join(" ");
 }

@@ -6,6 +6,9 @@ import {
   deadStockHeader,
   deadStockTotalsRow,
 } from "@/cashier/components/reports/deadStockView";
+import { useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
+
 
 const SUB = "mt-0.5 block text-[11px] text-[#7A766C]";
 
@@ -15,8 +18,9 @@ const SUB = "mt-0.5 block text-[11px] text-[#7A766C]";
  * محتاج ينتبه له.
  */
 export default function DeadStockSection({ days = null, rows = [], totals = null }) {
+  const t = useOptionalT();
   const list = rows ?? [];
-  const columns = deadStockColumns().map((c) => ({
+  const columns = deadStockColumns(t).map((c) => ({
     key: c.key,
     header: c.header,
     align: c.align,
@@ -27,8 +31,8 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
       </span>
     ),
   }));
-  const warning = costGapWarning(totals);
-  const header = deadStockHeader(days);
+  const warning = costGapWarning(totals, t);
+  const header = deadStockHeader(days, t);
 
   return (
     <div>
@@ -43,22 +47,20 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
       {list.length === 0 ? (
         <div className="border border-[#DED8CD] bg-white">
           <div className="border-b border-[#DED8CD] px-3.5 py-2">
-            <h2 className="font-heading text-[13px] font-bold text-[#33322E]">المخزون الراكد</h2>
+            <h2 className="font-heading text-[13px] font-bold text-[#33322E]">{localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}</h2>
           </div>
           <p className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]" role="status">
-            {days
-              ? `لا يوجد مقاس له رصيد ولم يُبع منذ ${days} يوماً. وهذه المدة من إعدادات المتجر.`
-              : "لا يوجد مخزون راكد حالياً."}
+            {days ? localize(t, "cashier.reports.deadEmptyDays", "لا يوجد مقاس له رصيد ولم يُبع منذ {n} يوماً. وهذه المدة من إعدادات المتجر.", { n: days }) : localize(t, "cashier.reports.deadEmpty", "لا يوجد مخزون راكد حالياً.")}
           </p>
         </div>
       ) : (
         <ReportTable
-          title="المخزون الراكد"
-          description={header || "مقاسات فيها رصيد ولم تُبع منذ فترة"}
+          title={localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}
+          description={header || localize(t, "cashier.reports.deadDescFallback", "مقاسات فيها رصيد ولم تُبع منذ فترة")}
           columns={columns}
           rows={list}
-          totals={deadStockTotalsRow(totals)}
-          footnote="المدة من إعدادات المتجر، والقيمة بسعر الشراء. وما لم يُبع قط يُحتسب من أول مرة دخل المخزن."
+          totals={deadStockTotalsRow(totals, t)}
+          footnote={localize(t, "cashier.reports.deadFootnote", "المدة من إعدادات المتجر، والقيمة بسعر الشراء. وما لم يُبع قط يُحتسب من أول مرة دخل المخزن.")}
         />
       )}
     </div>

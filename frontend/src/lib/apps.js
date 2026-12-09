@@ -56,11 +56,11 @@ export function normaliseVerticalId(raw) {
  *  Restaurant/pharmacy are coming-soon until they pass the §5 launch
  *  checklist. The shape is exactly the endpoint's shape. */
 export const FALLBACK_VERTICALS = Object.freeze([
-  { id: "apparel", name_ar: "ملابس", tagline_ar: "بيع ملابس بمقاسات وألوان", description_ar: "اختره إذا كنت تبيع ملابس وتحتاج إلى مقاسات وألوان لكل قطعة.", icon: "shirt", colour_primary: "#7c5cbf", available: true, coming_soon: false },
-  { id: "retail", name_ar: "تجارة عامة", tagline_ar: "بيع منتجات متنوعة بدون مقاسات", description_ar: "اختره إذا كنت تبيع منتجات متنوعة لا تحتاج إلى مقاسات وألوان.", icon: "shopping-bag", colour_primary: "#0e7490", available: true, coming_soon: false },
-  { id: "shoes", name_ar: "أحذية", tagline_ar: "بيع أحذية بمقاسات أوروبية وأمريكية", description_ar: "اختره إذا كنت تبيع أحذية وتحتاج إلى مقاساتها المختلفة.", icon: "footprints", colour_primary: "#b45309", available: false, coming_soon: true },
-  { id: "restaurant", name_ar: "مطعم", tagline_ar: "قوائم وطاولات ومطبخ", description_ar: "اختره إذا كنت تدير مطعمًا بقوائم طعام وطاولات ومطبخ.", icon: "utensils", colour_primary: "#c2410c", available: false, coming_soon: true },
-  { id: "pharmacy", name_ar: "صيدلية", tagline_ar: "أدوية بدفعات وتواريخ انتهاء", description_ar: "اختره إذا كنت تدير صيدلية وتحتاج إلى دفعات وتواريخ انتهاء.", icon: "pill", colour_primary: "#15803d", available: false, coming_soon: true },
+  { id: "apparel", name_ar: "ملابس", name_en: "Apparel", tagline_ar: "بيع ملابس بمقاسات وألوان", tagline_en: "Sell clothing by size and colour", description_ar: "اختره إذا كنت تبيع ملابس وتحتاج إلى مقاسات وألوان لكل قطعة.", description_en: "Choose this if you sell clothing and need sizes and colours for every piece.", icon: "shirt", colour_primary: "#7c5cbf", available: true, coming_soon: false },
+  { id: "retail", name_ar: "تجارة عامة", name_en: "Retail", tagline_ar: "بيع منتجات متنوعة بدون مقاسات", tagline_en: "Sell varied products without sizes", description_ar: "اختره إذا كنت تبيع منتجات متنوعة لا تحتاج إلى مقاسات وألوان.", description_en: "Choose this if you sell varied products that need no sizes or colours.", icon: "shopping-bag", colour_primary: "#0e7490", available: true, coming_soon: false },
+  { id: "shoes", name_ar: "أحذية", name_en: "Shoes", tagline_ar: "بيع أحذية بمقاسات أوروبية وأمريكية", tagline_en: "Sell shoes in EU, US and UK sizes", description_ar: "اختره إذا كنت تبيع أحذية وتحتاج إلى مقاساتها المختلفة.", description_en: "Choose this if you sell shoes and need their size systems.", icon: "footprints", colour_primary: "#b45309", available: false, coming_soon: true },
+  { id: "restaurant", name_ar: "مطعم", name_en: "Restaurant", tagline_ar: "قوائم وطاولات ومطبخ", tagline_en: "Menus, tables and kitchen", description_ar: "اختره إذا كنت تدير مطعمًا بقوائم طعام وطاولات ومطبخ.", description_en: "Choose this if you run a restaurant with menus, tables and a kitchen.", icon: "utensils", colour_primary: "#c2410c", available: false, coming_soon: true },
+  { id: "pharmacy", name_ar: "صيدلية", name_en: "Pharmacy", tagline_ar: "أدوية بدفعات وتواريخ انتهاء", tagline_en: "Drugs with batches and expiry dates", description_ar: "اختره إذا كنت تدير صيدلية وتحتاج إلى دفعات وتواريخ انتهاء.", description_en: "Choose this if you run a pharmacy and need batches and expiry dates.", icon: "pill", colour_primary: "#15803d", available: false, coming_soon: true },
 ]);
 
 export function isVerticalAvailable(vertical) {
@@ -74,13 +74,33 @@ function isVerticalList(value) {
 /** The choice cards for signup step 2 / + new app. Never throws: a signup
  *  page must not die because the verticals endpoint is not deployed yet. */
 export async function fetchVerticals() {
+  return (await fetchVerticalsResult()).verticals;
+}
+
+/** Same fetch, but the caller learns whether the cards came from the server
+ *  or the built-in fallback — the fallback's availability can diverge from
+ *  the server's, so the wizard must say so and offer a retry instead of
+ *  silently presenting it as live data (deep-audit A09). */
+export async function fetchVerticalsResult() {
   try {
     const data = await publicApi(APPS_API.verticals);
-    if (isVerticalList(data)) return data;
+    if (isVerticalList(data)) return { verticals: data, source: "server" };
   } catch {
-    /* the built-in cards below are the fallback, not an error screen */
+    /* fall through to the built-in cards, labelled as such */
   }
-  return FALLBACK_VERTICALS;
+  return { verticals: FALLBACK_VERTICALS, source: "fallback" };
+}
+
+/** The vertical's display name/description in the page language. */
+export function verticalName(vertical, locale) {
+  if (!vertical) return "";
+  return locale === "en" ? vertical.name_en || vertical.name_ar : vertical.name_ar;
+}
+export function verticalDescription(vertical, locale) {
+  if (!vertical) return "";
+  return locale === "en"
+    ? vertical.description_en || vertical.description_ar || vertical.tagline_ar
+    : vertical.description_ar || vertical.tagline_ar;
 }
 
 function readStorage(key) {
@@ -184,10 +204,15 @@ export function postLoginDestination(user, returnTo) {
  *  relabelled apparel. */
 export function resolveActiveSector(user, storedSector) {
   const app = activeApp(user);
+  // No stored-sector fallback (deep-audit A38): localStorage survives logout,
+  // so a second account on the same browser inherited the first account's
+  // vertical. The sector comes from the account's own apps/tenant or it is
+  // "general" — and while the user is still loading the dashboard shows a
+  // skeleton instead of guessing apparel (pages/Home.jsx).
+  void storedSector;
   const raw =
     app?.vertical ||
     (Array.isArray(user?.tenants) && user.tenants.length === 1 ? user.tenants[0]?.sector : null) ||
-    storedSector ||
     "general";
   const sector = normaliseVerticalId(raw);
   return {

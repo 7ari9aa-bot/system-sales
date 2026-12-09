@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ChevronRight, Download, ImageDown, MessageCircle } from "lucide-react";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
@@ -23,9 +23,13 @@ export default function AnalyticsDetail() {
   const { metricId } = useParams();
   const config = DETAIL_METRICS.find((m) => m.slug === metricId);
   const { period, custom, setPeriod } = usePeriodState();
-  const { status, data, retry, lang } = useAnalytics(period, custom);
+  const { status, data, retry, lang, stale } = useAnalytics(period, custom);
   const [breakdownId, setBreakdownId] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
+  // A day/breakdown picked under one metric+period is meaningless under
+  // another; reset instead of showing stale detail under new data.
+  useEffect(() => { setBreakdownId(null); setSelectedDay(null); },
+    [metricId, period, custom.since, custom.until]);
   const chartRef = useRef(null);
 
   const env = data?.env || {};
@@ -70,13 +74,13 @@ export default function AnalyticsDetail() {
       product: { id: "product", rows: rowsOf(env.best_sellers?.rows, (r) => ({
         label: r.title, barValue: r.units, valueText: fmtCount(r.units),
         sub: `${fmtMoney(r.net_revenue)}${r.category ? ` · ${r.category}` : ""}` })) },
-      profitable: { id: "product", rows: rowsOf(env.most_profitable?.rows, (r) => ({
+      profitable: { id: "profitable", rows: rowsOf(env.most_profitable?.rows, (r) => ({
         label: r.title, barValue: r.gross_profit, valueText: fmtMoney(r.gross_profit),
         sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
       reason: { id: "reason", rows: rowsOf(env.return_rate?.by_reason, (r) => ({
         label: r.reason, barValue: r.units, valueText: fmtMoney(r.refund),
         sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
-      returnedProduct: { id: "product", rows: rowsOf(env.return_rate?.rows, (r) => ({
+      returnedProduct: { id: "returnedProduct", rows: rowsOf(env.return_rate?.rows, (r) => ({
         label: r.product_title, barValue: r.returned_units, valueText: fmtMoney(r.refund),
         sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.returned_units) })}` })) },
       size: { id: "size", rows: rowsOf(env.size_curve?.by_size, (r) => ({
@@ -99,9 +103,9 @@ export default function AnalyticsDetail() {
         label: t(`analytics.module.ageing.${b.band}`, b.band), barValue: b.value_at_cost,
         valueText: fmtMoney(b.value_at_cost),
         shareText: t("analytics.module.pieces", { n: fmtCount(b.units) }) })) },
-      deadProduct: { id: "product", rows: rowsOf(env.dead_stock?.rows, (r) => ({
+      deadProduct: { id: "deadProduct", rows: rowsOf(env.dead_stock?.rows, (r) => ({
         label: r.product_title, barValue: r.value_at_cost, valueText: fmtMoney(r.value_at_cost),
-        sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.on_hand) })}${r.age_days != null ? ` · ${r.age_days}d` : ""}` })) },
+        sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.on_hand) })}${r.age_days != null ? ` · ${t("time.daysShort", { n: fmtCount(r.age_days) })}` : ""}` })) },
       day: { id: "day", rows: rowsOf(trend, (r) => ({
         label: dayLabel(r.date), barValue: r.net, valueText: fmtMoney(r.net),
         sub: t("analytics.module.orders", { n: fmtCount(r.orders) }) })) },
@@ -128,7 +132,8 @@ export default function AnalyticsDetail() {
             prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
           breakdowns: [breakdowns.channel, breakdowns.branch, breakdowns.category, breakdowns.day],
           related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
-            ["orders-aov", t("analytics.kpi.aov"), fmtMoney(env.aov?.value)],
+            ["channels", t("analytics.module.channels"),
+              channelLabel(env.channel_sales?.rows?.[0]?.channel || "—", lang)],
             ["returns", t("analytics.kpi.returns"), (tier === "sparse" || tier === "empty" ? fmtMoney(env.return_rate?.refunded) : fmtPct(env.return_rate?.value))]]) };
       case "profit": {
         const coverage = num(e.coverage);
@@ -196,7 +201,11 @@ export default function AnalyticsDetail() {
         return { ...base, headline: fmtMoney(e.value),
           bridge: [...(e.ageing_bands || []).filter((b) => b.band !== "30_59" && b.units > 0)
               .map((b) => [t(`analytics.module.ageing.${b.band}`, b.band), fmtMoney(b.value_at_cost)]),
-            [t("analytics.module.locked", { value: "" }).trim(), fmtMoney(e.value), true]],
+            [t("analytics.module.locked", { value: "" }).trim(), fmtMoney(e.value), true],
+            // 30–59 is shown as a memo, explicitly outside the headline
+            // total, so the bridge parts visibly sum to it (E-35).
+            ...((e.ageing_bands || []).filter((b) => b.band === "30_59" && b.units > 0)
+              .map((b) => [`${t("analytics.module.ageing.30_59", b.band)} · ${t("analytics.module.ageingNotCounted", "مش محسوب في الإجمالي")}`, fmtMoney(b.value_at_cost)]))],
           headlineSub: t("analytics.module.pieces", { n: fmtCount(e.n) }),
           chart: { points: (e.ageing_bands || []).map((b) => ({
               label: t(`analytics.module.ageing.${b.band}`, b.band), value: b.value_at_cost, orders: b.units })),
@@ -206,7 +215,9 @@ export default function AnalyticsDetail() {
             ["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
             ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
       case "size-colour":
-        return { ...base, headline: fmtPct(env.sell_through?.value),
+        // Headline is sell-through, so definition/n/warnings are its too —
+        // not size_curve's (E-35).
+        return { ...base, env: env.sell_through || e, headline: fmtPct(env.sell_through?.value),
           bridge: [[t("analytics.module.soldOf", { sold: fmtCount(env.sell_through?.n),
               total: fmtCount((env.sell_through?.n || 0) +
                 (env.sell_through?.rows || []).reduce((sum, r) => sum + (r.on_hand || 0), 0)) }),
@@ -223,7 +234,7 @@ export default function AnalyticsDetail() {
       case "busy-hours":
         return { ...base, headline: fmtCount(e.n),
           headlineSub: t("analytics.module.receipts", { n: fmtCount(e.n) }),
-          breakdowns: [breakdowns.team, breakdowns.branch],
+          breakdowns: [breakdowns.team, breakdowns.branch].filter((b) => b.rows.length),
           related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
             ["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
             ["channels", t("analytics.module.channels"),
@@ -238,39 +249,60 @@ export default function AnalyticsDetail() {
 
   const title = t(`analytics.detail.question.${config.slug}`, config.slug);
   const active = view?.breakdowns.find((b) => b.id === breakdownId) || view?.breakdowns[0];
-  const basis = view?.env?.basis_label || view?.env?.basis_ar || "";
-  const definition = view?.env?.definition_ar || "";
+  const basis = lang === "en"
+    ? (view?.env?.basis_en || view?.env?.basis_ar || "")
+    : (view?.env?.basis_label || view?.env?.basis_ar || "");
+  const definition = lang === "en"
+    ? (view?.env?.definition_en || view?.env?.definition_ar || "")
+    : (view?.env?.definition_ar || "");
 
   const exportCsv = () => {
     if (!active) return;
+    const rows = active.matrix
+      ? (env.sell_through?.rows || []).map((r) => [
+          `${r.product_title} · ${r.size || "—"} · ${r.colour || "—"}`,
+          fmtPct(r.sell_through_pct), "",
+          t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
+            total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) })])
+      : active.rows.map((r) => [r.label, r.valueText, r.shareText || "", r.sub || ""]);
     downloadText(`fihrist-${config.slug}-${period}.csv`, buildCsv({
       title, periodLabel: periodLabel(period, t), basis,
       headers: [t("analytics.detail.table.name"), t("analytics.detail.table.value"),
         t("analytics.detail.table.share"), t("analytics.detail.table.n")],
-      rows: active.rows.map((r) => [r.label, r.valueText, r.shareText || "", r.sub || ""]),
+      rows,
     }));
   };
 
   const exportImage = () => {
     if (!view) return;
     const pts = view.chart.points.filter((p) => num(p.value) != null);
+    const esc = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
     const max = Math.max(...pts.map((p) => num(p.value)), 1);
+    const min = Math.min(...pts.map((p) => num(p.value)), 0);
+    const span = max - min || 1;
     const W = 960, H = 540, base = H - 90;
-    const bw = Math.min(64, (W - 80) / Math.max(pts.length, 1) - 6);
+    const slot = (W - 80) / Math.max(pts.length, 1);
+    const bw = Math.max(2, Math.min(64, slot - 6));
+    const zeroY = 110 + (max / span) * 340;
     const bars = pts.map((p, i) => {
-      const h = (num(p.value) / max) * 340;
-      const x = 40 + i * ((W - 80) / Math.max(pts.length, 1));
-      return `<rect x="${x}" y="${base - h}" width="${bw}" height="${h}" rx="4" fill="#2563eb"/>` +
-        `<text x="${x + bw / 2}" y="${base - h - 6}" font-size="15" text-anchor="middle" fill="#111">${view.chart.format(p.value)}</text>` +
-        `<text x="${x + bw / 2}" y="${base + 22}" font-size="13" text-anchor="middle" fill="#555">${p.label}</text>`;
+      const v = num(p.value);
+      const h = Math.max(2, (Math.abs(v) / span) * 340);
+      const x = 40 + i * slot;
+      const y = v >= 0 ? zeroY - h : zeroY;
+      return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${v < 0 ? "#dc2626" : "#0f766e"}"/>` +
+        `<text x="${x + bw / 2}" y="${v >= 0 ? y - 6 : y + h + 18}" font-size="15" text-anchor="middle" fill="#111">${esc(view.chart.format(p.value))}</text>` +
+        `<text x="${x + bw / 2}" y="${base + 22}" font-size="13" text-anchor="middle" fill="#555">${esc(p.label)}</text>`;
     }).join("");
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
       `<rect width="${W}" height="${H}" fill="#ffffff"/>` +
-      `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="#111">${title}</text>` +
-      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${periodLabel(period, t)} · ${basis}</text>` +
+      `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="#111">${esc(title)}</text>` +
+      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${esc(periodLabel(period, t))} · ${esc(basis)}</text>` +
+      `<line x1="40" x2="${W - 40}" y1="${zeroY}" y2="${zeroY}" stroke="#ccc"/>` +
       bars + `</svg>`;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const img = new Image();
+    img.onerror = () => URL.revokeObjectURL(url);
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = W; canvas.height = H;
@@ -288,38 +320,48 @@ export default function AnalyticsDetail() {
   };
 
   return (
-    <div className="animate-fade-in space-y-3 text-foreground">
-      <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 text-[13px]">
+    <div className="animate-fade-in -mx-4 -mt-5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
+      <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 px-4 pt-4 text-[13px] lg:px-6">
         <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
           {t("analytics.detail.back")}
         </Link>
         <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         <span className="text-muted-foreground">{title}</span>
       </nav>
-      <h1 className="text-[20px] font-bold leading-snug">{title}</h1>
-      <PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} />
+      <h1 className="px-4 text-[20px] font-bold leading-snug lg:px-6">{title}</h1>
+      <div className="px-4 lg:px-6"><PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} /></div>
 
-      {status === "error" ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-[13px] text-muted-foreground">
+      {status === "error" && !data ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 border-y border-border bg-card p-4 text-[13px] text-muted-foreground">
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
           </button>
         </div>
       ) : !data || !view ? (
-        <div className="space-y-3" aria-busy="true">
-          <div className="h-[84px] animate-pulse rounded-xl border border-border bg-card" />
-          <div className="h-[360px] animate-pulse rounded-xl border border-border bg-card" />
+        <div className="grid gap-px border-y border-border bg-border" aria-busy="true">
+          <div className="h-[84px] animate-pulse bg-card" />
+          <div className="h-[360px] animate-pulse bg-card" />
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
-        <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
-          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-4">
-            <div className="p-3 max-md:col-span-2">
+        <>
+        {stale || status === "error" ? (
+          <p role="alert" className="border-y border-border bg-card px-3.5 py-2 text-[12.5px]">
+            {t("analytics.stalePeriod")}{" "}
+            <button type="button" onClick={retry} className="font-semibold text-primary underline">
+              {t("common.retry", "Retry")}
+            </button>
+          </p>
+        ) : null}
+        <div className={cn("grid gap-px border-y border-border bg-border", status === "loading" && "opacity-60")}>
+          <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
+            <div className="bg-card p-3 max-md:col-span-2">
               <span className="block truncate text-[12px] font-semibold text-muted-foreground">
                 {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
               </span>
-              <span className="block truncate text-[24px] font-bold leading-tight tabular-nums">
+              <span title={typeof view.headline === "string" ? view.headline : undefined}
+                className="block truncate text-[24px] font-bold leading-tight tabular-nums">
                 {view.headline}
               </span>
               {view.headlineSub ? (
@@ -329,14 +371,16 @@ export default function AnalyticsDetail() {
             </div>
             {view.related.map((r, i) => (
               <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
-                className="border-s border-border p-3 hover:bg-surface">
+                className="bg-card p-3 hover:bg-surface">
                 <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
                 <span className="block truncate text-[18px] font-bold tabular-nums">{r.value}</span>
               </Link>
             ))}
           </div>
 
-          <Module title={`${title} — ${periodLabel(period, t)}`}>
+          <Module title={config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) < 30
+          ? `${t("analytics.card.net_sales.title")} — ${periodLabel(period, t)}`
+          : `${title} — ${periodLabel(period, t)}`}>
             <div ref={chartRef}>
               {config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) >= 30 ? (
                 <Heatmap rows={env.busy_hours.rows} lang={lang} t={t} />
@@ -415,8 +459,8 @@ export default function AnalyticsDetail() {
               </ul>
             ) : null}
             <div className="space-y-1 text-[12.5px] leading-relaxed text-muted-foreground">
-              {definition ? <p>{definition}</p> : null}
-              {basis ? <p className="font-medium text-foreground">{basis}</p> : null}
+              {definition ? <p dir="auto" className="text-start">{definition}</p> : null}
+              {basis ? <p dir="auto" className="text-start font-medium text-foreground">{basis}</p> : null}
               <p className="tabular-nums">
                 {t("analytics.basedOn", { n: fmtCount(view.env?.n) })}
                 {view.env?.coverage != null
@@ -430,7 +474,7 @@ export default function AnalyticsDetail() {
             </div>
           </Module>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 bg-card p-3">
             <Link to={`/sales-assistant?q=${encodeURIComponent(t(config.ask, title))}`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
@@ -448,6 +492,7 @@ export default function AnalyticsDetail() {
             </button>
           </div>
         </div>
+        </>
       )}
     </div>
   );

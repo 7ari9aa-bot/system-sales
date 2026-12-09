@@ -140,6 +140,30 @@ async def test_public_post_support_kind(db: AsyncSession, app_sessions_on_test_c
     assert stored.topic == "billing"
 
 
+async def test_public_post_waitlist_kind(db: AsyncSession, app_sessions_on_test_connection):
+    """Deep-audit A43: the AE/QA + sector waitlists post kind=waitlist with a
+    specific topic; the row must be stored, not discarded or coerced."""
+    app = create_app()
+    response = await _post(
+        app,
+        {
+            **PAYLOAD,
+            "kind": "waitlist",
+            "topic": "waitlist_restaurant",
+            "country": "AE",
+            "message": "Waitlist: restaurant\nWhatsApp: +971 501234567",
+        },
+    )
+    assert response.status_code == 201, response.text
+    lead_id = uuid.UUID(response.json()["id"])
+    await bind_tenant(db, uuid.uuid4())
+    await db.execute(sa_text("SELECT set_config('app.is_platform_admin', 'true', true)"))
+    stored = (await db.execute(select(ContactLead).where(ContactLead.id == lead_id))).scalar_one()
+    assert stored.kind == "waitlist"
+    assert stored.topic == "waitlist_restaurant"
+    assert stored.country == "AE"
+
+
 async def test_public_post_refuses_bad_kind_and_bad_email(app_sessions_on_test_connection):
     app = create_app()
     response = await _post(app, {**PAYLOAD, "kind": "carrier_pigeon"})

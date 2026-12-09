@@ -52,7 +52,7 @@ describe("Analytics overview — approved dense prototype", () => {
     // returns/%, dead/moving, best channel/share.
     for (const s of ["الفترة اللي فاتت EGP 0", "متوسط فاتورة EGP 225", "130", "هامش 28.9% بعد المرتجعات",
       "110", "19.6% من المبيعات", "34,140", "0.9% بس بيتحرك", "أفضل قناة", "المحل",
-      "100% من الصافي"]) {
+      "100% من صافي قيمة البضاعة"]) {
       expect(text).toContain(s);
     }
     // 9 cards, prototype spans: net 6, profit/orders 3, rest 4.
@@ -64,12 +64,12 @@ describe("Analytics overview — approved dense prototype", () => {
     for (const c of cards.slice(3)) expect(c.className).toContain("lg:col-span-4");
     for (const title of CARD_TITLES) expect(text).toContain(title);
     // Net breakdown + basis note; discounts memo row.
-    for (const s of ["بعد الخصومات والمرتجعات", "إجمالي قبل المرتجعات", "560", "خصومات", "صافي"]) {
+    for (const s of ["بعد الخصومات والمرتجعات", "إجمالي بعد الخصم وقبل المرتجعات", "560", "خصومات", "صافي"]) {
       expect(text).toContain(s);
     }
     // Profit/orders rows.
     for (const s of ["هامش الربح", "تغطية التكلفة", "100% من القطع", "ربح كل فاتورة", "65",
-      "متوسط الفاتورة (صافي)", "قطع في الطلب", "1.5", "فواتير كاشير", "أونلاين"]) {
+      "متوسط الفاتورة (صافي)", "قطع في الطلب", "1.5", "فواتير كاشير", "طلبات غير الكاشير"]) {
       expect(text).toContain(s);
     }
     // Channels incl. zero canonical channels.
@@ -82,7 +82,7 @@ describe("Analytics overview — approved dense prototype", () => {
     }
     // Sell-through + dead rows + weeks.
     for (const s of ["هودي بيج شتوي", "20%", "قميص كتان أبيض", "سديري شبك رصاصي", "15,400",
-      "+10 أرصدة راكدة", "18,740", "أسابيع تغطية", "أكتر من سنة"]) {
+      "+10 أرصدة راكدة", "18,740", "أطول تغطية مخزون", "أكتر من سنة"]) {
       expect(text).toContain(s);
     }
     // Size/colour chips, winner M.

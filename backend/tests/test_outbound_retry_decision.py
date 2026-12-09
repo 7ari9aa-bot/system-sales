@@ -82,7 +82,14 @@ def test_a_code_nested_in_a_larger_body_is_found() -> None:
 
 
 def test_the_budget_is_three_retries_then_final() -> None:
-    assert [next_retry_delay(n) for n in (1, 2, 3)] == list(RETRY_DELAYS_SECONDS)
+    # Equal jitter: half the cap fixed, half random — a batch refused
+    # together must not retry in the same second together.
+    import random
+
+    for n, cap in enumerate(RETRY_DELAYS_SECONDS, start=1):
+        delays = {next_retry_delay(n, rng=random.Random(seed)) for seed in range(20)}
+        assert all(cap // 2 <= d <= cap for d in delays)
+        assert len(delays) > 1, "delays must spread, not land on one instant"
     assert next_retry_delay(4) is None
     assert next_retry_delay(99) is None
 

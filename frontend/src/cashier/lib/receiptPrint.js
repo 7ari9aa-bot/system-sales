@@ -62,6 +62,10 @@ export function printableReceipt(receipt, { fallbackName = "" } = {}) {
     })),
     total: receipt.total,
     discount: receipt.discount,
+    // What the customer handed over and what came back: paper must let them
+    // verify the change. A cancelled invoice says so on paper too.
+    ...(receipt.hasPayment ? { paid: receipt.paid, change: receipt.change } : {}),
+    ...(receipt.status === "cancelled" ? { cancelled: true } : {}),
     // The tax line, when there is tax and the owner shows tax detail.
     ...(shop.showTaxDetail && (receipt.taxTotal > 0 || receipt.taxIncluded > 0)
       ? { tax: receipt.taxTotal > 0 ? receipt.taxTotal : receipt.taxIncluded }

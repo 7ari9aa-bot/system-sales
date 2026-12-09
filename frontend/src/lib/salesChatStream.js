@@ -70,6 +70,7 @@ export async function streamSalesChatMessage({
   threadId,
   content,
   idempotencyKey,
+  photoId,
   onDelta,
   onDone,
   signal,
@@ -86,7 +87,7 @@ export async function streamSalesChatMessage({
       ...(csrfToken() ? { "X-CSRF-Token": csrfToken() } : {}),
       ...scopeHeaders(),
     },
-    body: JSON.stringify({ content, idempotency_key: idempotencyKey }),
+    body: JSON.stringify({ content, idempotency_key: idempotencyKey, ...(photoId ? { photo_id: photoId } : {}) }),
   });
 
   const type = response.headers?.get?.("content-type") ?? "";

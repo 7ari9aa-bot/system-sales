@@ -1,9 +1,9 @@
 /**
  * Advanced — barcode (الباركود وأجهزة الكاشير).
  *
- * Only what the backend reads: auto-generating a barcode for a new product.
- * (print.barcode_format had no consumer — no label printing reads it — so
- * its control was removed rather than sold as working.)
+ * Barcode format (print.barcode_format — read by label printing via
+ * useBarcodeFormat/BarcodeBars and by the receipt) and auto-generating
+ * a barcode for a new product.
  * (catalog.barcode_auto_generate — it generates the code; it does not
  * print a label). Label size, show-price-on-label and auto-print-label
  * have NO registry key or endpoint, so they are NOT rendered: a control
@@ -23,7 +23,15 @@ import { useRegistryAutosave } from "./useRegistryAutosave";
 import { RegistersDevicesPanel } from "./RegistersDevicesPanel";
 import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
 
-const BARCODE_KEYS = ["catalog.barcode_auto_generate"];
+const BARCODE_KEYS = ["print.barcode_format", "catalog.barcode_auto_generate"];
+
+/** The registry's allowed values for print.barcode_format, in order. */
+export const BARCODE_FORMATS = Object.freeze([
+  { value: "code128", labelAr: "Code-128", labelEn: "Code-128" },
+  { value: "ean13", labelAr: "EAN-13", labelEn: "EAN-13" },
+  { value: "upc_a", labelAr: "UPC-A", labelEn: "UPC-A" },
+  { value: "qr", labelAr: "QR", labelEn: "QR" },
+]);
 
 
 export function AdvancedBarcodeSettings() {
@@ -46,6 +54,22 @@ export function AdvancedBarcodeSettings() {
     <SettingsShell title={t("rd.barcode.title")} subtitle={t("rd.barcode.desc")}>
       <SectionRail title={t("rd.adv.barcodeTitle")} desc={t("rd.adv.barcodeDesc")}>
       <div>
+        <SettingRow label={t("rd.barcode.format")} desc={t("rd.barcode.format.desc")}>
+          <select
+            aria-label={t("rd.barcode.format")}
+            data-testid="rd-barcode-format"
+            value={store.values["print.barcode_format"] || "code128"}
+            disabled={store.loading || !store.loaded}
+            onChange={(event) => void saveKey("print.barcode_format", event.target.value)}
+            className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
+          >
+            {BARCODE_FORMATS.map((format) => (
+              <option key={format.value} value={format.value}>
+                {format.labelAr}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
         <SettingRow
           label={t("rd.barcode.autoGenerate")}
           desc={t("rd.barcode.autoGenerate.desc")}

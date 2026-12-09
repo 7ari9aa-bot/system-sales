@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from "react";
+import { getAuthLocale, setAuthLocale } from "@/lib/authLocale";
 
 /**
  * Dictionaries load per language (site-speed round, 2026-12-08).
@@ -44,11 +45,25 @@ const STORAGE_KEY = "salesos.lang";
 
 export function initialLang() {
   if (typeof window === "undefined") return "en";
+  // One locale store: a language chosen on the auth/marketing pages is the
+  // dashboard's language too (deep-audit A15). Only a browser that never
+  // chose anywhere keeps the old English dashboard default.
   try {
-    return localStorage.getItem(STORAGE_KEY) || "en";
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored === "ar" || stored === "en") return stored;
+    if (localStorage.getItem("fh_locale") || localStorage.getItem("fihrist.locale")) {
+      return getAuthLocale();
+    }
   } catch {
-    return "en";
+    /* storage unavailable: fall through to the browser language */
   }
+  // First visit (nothing stored): an Arabic browser gets the Arabic UI —
+  // and /dict-preload.js applies the SAME rule, so the preloaded
+  // dictionary is always the one first render waits for. The old
+  // default-"en" on both sides preloaded the English dictionary for
+  // Arabic first visits and then rendered English at them.
+  const nav = typeof navigator !== "undefined" ? navigator.language || "" : "";
+  return nav.toLowerCase().startsWith("ar") ? "ar" : "en";
 }
 
 const I18nContext = createContext(null);
@@ -103,7 +118,7 @@ export function I18nProvider({ children, forceLang }) {
 
   useEffect(() => {
     if (forceLang) return;
-    localStorage.setItem(STORAGE_KEY, lang);
+    setAuthLocale(lang);
     document.documentElement.setAttribute("data-lang", lang);
     // The document language follows the UI language too: native date/time
     // inputs render in it, and screen readers announce content in it.

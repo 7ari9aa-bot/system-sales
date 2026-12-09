@@ -22,6 +22,7 @@ import { receiptFromApi } from "@/cashier/api/receiptAdapter";
 import { filterRows, totalsOf } from "@/cashier/api/salesLog";
 import { fmtDateTime, fmtInt, fmtMoney, INVOICE_STATUS } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
+import { useT } from "@/lib/i18n";
 
 
 // الفلاتر الافتراضية: آخر أسبوع. «مسح الفلاتر» يرجع لهذه القيم.
@@ -33,6 +34,7 @@ const BTN_PRIMARY =
   "h-10 gap-2 rounded-[10px] border border-[#A94C08] bg-[#A94C08] px-[18px] text-[13px] font-bold text-white shadow-none transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#A94C08] hover:bg-[#8F4006] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)]";
 
 export default function SalesLogPage() {
+  const { t } = useT();
   const navigate = useNavigate();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [logInvoice, setLogInvoice] = useState(null);
@@ -130,7 +132,12 @@ export default function SalesLogPage() {
     {
       key: "number",
       header: "رقم الفاتورة",
-      render: (inv) => <span className="num font-bold text-[#d9600a]">{inv.number}</span>,
+      render: (inv) => (
+        <span className={`num font-bold ${inv.status === "cancelled" ? "text-[#9a8f7d] line-through" : "text-[#d9600a]"}`}>
+          {inv.number}
+          {inv.isExchange ? <span className="ms-1.5 rounded bg-[#efe6d8] px-1.5 py-0.5 text-[10px] font-bold text-[#6b6358] no-underline">{t("cashier.sales.exchangeBadge", "استبدال")}</span> : null}
+        </span>
+      ),
     },
     {
       key: "date",
@@ -261,10 +268,16 @@ export default function SalesLogPage() {
             { label: "المرتجعات", value: fmtMoney(totals.returned) },
             { label: "صافي المبيعات بعد المرتجعات", value: fmtMoney(totals.net) },
             { label: "عدد القطع (صافي بعد المرتجعات)", value: fmtInt(totals.piecesNet) },
+            ...(totals.voidedCount > 0
+              ? [{ label: t("cashier.sales.voidedChip", { n: fmtInt(totals.voidedCount), _fallback: "ملغاة ({n}) — خارج المبيعات" }), value: fmtMoney(totals.voided) }]
+              : []),
+            ...(totals.exchangeCount > 0
+              ? [{ label: t("cashier.sales.exchangeChip", { n: fmtInt(totals.exchangeCount), _fallback: "منها استبدال ({n})" }), value: fmtMoney(totals.exchangeTotal) }]
+              : []),
           ].map((chip) => (
             <div
               key={chip.label}
-              className="min-w-[170px] rounded-xl border border-[#eadfce] bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
+              className="min-w-36 flex-1 rounded-xl sm:min-w-[170px] sm:flex-none border border-[#eadfce] bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
             >
               <small className="block text-[11px] font-semibold text-[#7a6f61]">{chip.label}</small>
               {statsPending ? (
@@ -299,14 +312,18 @@ export default function SalesLogPage() {
                 { header: "المرتجعات", key: "returnedTotal" },
                 { header: "الصافي بعد المرتجعات", key: "netTotal" },
                 { header: "الحالة", value: (inv) => INVOICE_STATUS[inv.status]?.label ?? inv.status },
+                { header: "استبدال", value: (inv) => (inv.isExchange ? "نعم" : "") },
+                { header: "محسوبة في المبيعات", value: (inv) => (inv.status === "cancelled" ? "لا — ملغاة" : "نعم") },
               ],
               rows,
             );
-            toast.success(`تم تصدير ${rows.length} فاتورة`);
+            toast.success(
+              `تم تصدير ${rows.length} فاتورة (المعروضة بعد الفلاتر${allMode ? " من كل الورديات" : " من الوردية المختارة"}) كملف CSV يفتح في Excel`,
+            );
           }}
         >
           <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-          <span className="!text-[#33322E] font-medium">تصدير ملف Excel</span>
+          <span className="!text-[#33322E] font-medium">{t("cashier.sales.exportCsv", "تصدير CSV (يفتح في Excel)")}</span>
         </Button>
       </div>
 
@@ -325,7 +342,12 @@ export default function SalesLogPage() {
             </option>
           ))}
         </select>
-        {salesQuery.isError ? <span role="alert" className="font-semibold text-rose-600">تعذّر تحميل الفواتير</span> : null}
+        {salesQuery.isError ? (
+          <span role="alert" className="flex items-center gap-2 font-semibold text-rose-600">
+            {t("cashier.sales.loadFailed", "تعذّر تحميل الفواتير")}
+            <Button variant="outline" size="sm" onClick={() => salesQuery.refetch()}>إعادة المحاولة</Button>
+          </span>
+        ) : null}
       </div>
 
       <SalesLogFilters
