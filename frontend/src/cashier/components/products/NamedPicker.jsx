@@ -43,8 +43,8 @@ export default function NamedPicker({ items, value, onChange, onCreate, loading,
 
   if (adding) {
     return (
-      <div className="flex flex-col gap-1.5">
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-col gap-[3px]">
+        <div className="flex flex-wrap gap-[3px]">
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={placeholder} className={`${INPUT} min-w-0 flex-1 basis-32`}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }} />
           <Button type="button" onClick={submit} disabled={busy || !name.trim()}>{busy ? "…" : "حفظ"}</Button>
@@ -56,7 +56,7 @@ export default function NamedPicker({ items, value, onChange, onCreate, loading,
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-[3px]">
       <Select value={value || NONE} onValueChange={(v) => onChange(v === NONE ? "" : v)} disabled={loading}>
         <SelectTrigger className={`${SELECT_TRIGGER} min-w-0 flex-1 basis-32`}>
           <SelectValue placeholder={loading ? "جارٍ التحميل…" : noneLabel} />

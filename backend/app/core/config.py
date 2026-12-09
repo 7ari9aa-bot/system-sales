@@ -149,10 +149,8 @@ class Settings(BaseSettings):
     # fleet times out at 30 s with no database error anywhere. The invariant is
     # pinned by tests/test_db_pool_invariant.py; overriding these in a deploy
     # must keep it true.
-    # 16 + 10 = 26: POOLS now holds ten streams, so the
+    # 16 + 10 = 26: POOLS now holds ten streams (automation added), so the
     # 2 x (pools + relay) floor is 22 and the 4-headroom lands on 26.
-    # (14 + 10 = 24 silently fell below the invariant when the tenth
-    # pool landed — test_db_pool_invariant was red on main, review2.)
     db_pool_size: int = 16
     db_max_overflow: int = 10
     # Explicit, not SQLAlchemy's silent 30s default (loading-review2): a

@@ -46,7 +46,7 @@ export default function ProfitFilters({ values, onChange, brands = [], seasons =
       activeCount={[brand, season, material].filter(Boolean).length}
       onReset={() => onChange({ brand: "", season: "", material: "" })}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-3">
         <Pick
           label={localize(t, "cashier.reports.filter.brand", "العلامة التجارية")}
           allLabel={localize(t, "cashier.reports.filter.allBrands", "كل العلامات")}

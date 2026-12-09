@@ -1288,14 +1288,14 @@ class PosService(PosReceiptReads):
         shop's hierarchy (tenant, branch, the profile's warehouse, the profile), so an owner can
         set one rule for the whole shop or one branch without editing every till.
         """
-        if profile is None:
-            return None
-        if profile.max_discount_pct is not None:
+        if profile is not None and profile.max_discount_pct is not None:
             return Decimal(profile.max_discount_pct)
         from app.modules.settings.service import SettingsService
 
         resolved = await SettingsService(session, tenant_id).value(
-            "pos.max_discount_pct", scope="pos_profile", scope_id=profile.id
+            "pos.max_discount_pct",
+            scope="pos_profile" if profile is not None else "tenant",
+            scope_id=profile.id if profile is not None else None,
         )
         return None if resolved is None else Decimal(str(resolved))
 
@@ -3752,7 +3752,7 @@ class PosService(PosReceiptReads):
             sold_net_subtotal=sold_net,
         )
         value = {
-            v: min(w, Decimal(str(sold[v]["line_net"]))) if sold[v]["line_net"] else w
+            v: min(w, Decimal(str(sold[v]["line_net"] or 0)))
             for v, w in zip(variants, whole, strict=True)
         }
         booked: dict = {}

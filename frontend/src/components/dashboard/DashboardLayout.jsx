@@ -67,11 +67,11 @@ export default function DashboardLayout() {
     <SalesStatsProvider enabled={isDashboardHome || pathname === "/setup"}>
     <div data-dashboard-theme-scope className="min-h-screen bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
-      <div className={cn("transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
+      <div className={cn("flex min-h-dvh flex-col transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
         {isDashboardHome ? (
           <Header onMenu={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
         ) : (
-          <div className="flex h-12 items-center gap-2 px-4 sm:px-6 lg:hidden">
+          <div className="flex h-12 items-center gap-[3px] px-4 sm:px-6 lg:hidden">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -93,35 +93,28 @@ export default function DashboardLayout() {
         <main className={cn(
           "w-full min-w-0",
           (isInbox || isAssistant) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
-          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden px-2 py-2 sm:px-3 lg:h-dvh",
-          // Voice-circle safe gutter (live-review rounds 2-3): the main
-          // column reserves the physical-right 96px strip the idle
-          // circle docks in (SAFE_GUTTER in FloatingVoiceCall.jsx), both
-          // languages — same rule as the settings shell. Round 2 gated
-          // it at >=1280px, so a narrower window (or browser zoom on a
-          // wide monitor) put the circle over the dashboard's
-          // bottom-right "Print Size Barcode Labels" button; the gutter
-          // now starts where the sidebar layout does (lg, 1024px).
-          // Bottom padding (144px > the circle's 140px top edge) lets
-          // the last row scroll clear at every width. Full-height work
-          // surfaces (inbox/assistant/cashier) keep their edge-to-edge
-          // geometry; the circle's bottom-24 dock sits above their bars.
-          !isFullHeight && "px-4 pt-5 pb-36 sm:px-6 lg:px-8 lg:pt-6 lg:pr-24"
+          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-[3px] lg:h-dvh",
+          // No-gaps density shell (HAMED): content fills the column
+          // edge to edge with a 3px separator frame only — no side
+          // gutter, no bottom void, no centred max-width column.
+          // Pages therefore need no negative-margin escapes. The idle
+          // voice circle overlays the bottom corner (dismissible)
+          // instead of reserving a permanent 96px/144px void.
+          !isFullHeight && "flex flex-1 flex-col p-[3px]"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
               downloads, instead of the root full-screen fallback. */}
           <Suspense fallback={isFullHeight ? <RouteSkeleton pathname={pathname} /> : (
-            <div className="mx-auto w-full max-w-[1440px]">
+            <div className="w-full">
               <RouteSkeleton pathname={pathname} />
             </div>
           )}>
-            {/* A40: cap + centre the content column; at 1920 the cards and
-                chart stretched to ~1576px. Full-height surfaces stay
-                edge-to-edge. The skeleton sits in the same capped column
-                so chunk-wait geometry equals final geometry. */}
+            {/* Content fills the full column width (no cap/centring);
+                the skeleton sits in the same full-width column so
+                chunk-wait geometry equals final geometry. */}
             {isFullHeight ? <Outlet /> : (
-              <div className="mx-auto w-full max-w-[1440px]">
+              <div className="flex w-full min-w-0 flex-1 flex-col [&>*]:min-h-0 [&>*]:flex-1">
                 <Outlet />
               </div>
             )}

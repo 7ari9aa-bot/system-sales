@@ -48,7 +48,7 @@ export function formatMoneyMinor(minor, sign = currencySign()) {
   const negative = text.startsWith("-");
   const [whole, frac] = (negative ? text.slice(1) : text).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${negative ? "-" : ""}${grouped}.${frac} ${sign}`;
+  return `\u2068${negative ? "-" : ""}${grouped}.${frac} ${sign}\u2069`;
 }
 
 /** A money string off the wire -> display text; anything unreadable is a

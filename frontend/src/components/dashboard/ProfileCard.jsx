@@ -55,7 +55,8 @@ import {
  * is what makes it fit, not a scrollbar.
  *
  * Every tile is a real destination that exists in App.jsx:
- * account /settings/account, notifications /settings/notifications,
+ * account /settings/account, notifications /notifications (the full
+ * page — sounds/delivery switches stay in /settings/notifications),
  * agent /settings/agents, invite /settings/staff, support mailto
  * (the Header's support address), shortcuts dialog (below, also on
  * "?"), billing /settings/advanced/billing, all settings /settings
@@ -286,7 +287,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       icon: Bell,
       label: t("settings.redesign.nav.notifications", "التنبيهات"),
       badge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : String(unreadCount)) : null,
-      path: "/settings/notifications", onSelect: go("/settings/notifications"),
+      path: "/notifications", onSelect: go("/notifications"),
     },
     gates.agent && {
       id: "agent",
@@ -335,8 +336,8 @@ export default function ProfileCard({ collapsed = false, onClose }) {
             className={cn(
               "flex w-full items-center rounded-xl transition-all cursor-pointer select-none",
               collapsed
-                ? "gap-2.5 px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50 lg:justify-center lg:p-1.5 lg:border-0 lg:bg-transparent"
-                : "gap-2.5 px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50",
+                ? "gap-[3px] px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50 lg:justify-center lg:p-1.5 lg:border-0 lg:bg-transparent"
+                : "gap-[3px] px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50",
             )}
           >
             <AccountAvatar user={user} className="h-[38px] w-[38px] text-[14px]" />
@@ -370,7 +371,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
           className="w-[336px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#e3dbcd] bg-white p-0 text-[#1c2321] shadow-2xl dark:border-[#343b38] dark:bg-[#222725] dark:text-[#edf2f0] max-[760px]:w-[calc(100vw-16px)] animate-in fade-in-50 zoom-in-95"
         >
           {/* 1) Identity */}
-          <div className="relative flex items-center gap-2.5 px-[11px] pt-1.5 pb-1">
+          <div className="relative flex items-center gap-[3px] px-[11px] pt-1.5 pb-1">
             <span className="relative shrink-0">
               <button
                 type="button"
@@ -408,7 +409,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
               ) : null}
             </span>
             <div className="min-w-0 flex-1 pe-8">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-[3px]">
                 <span className="truncate text-[14px] font-bold leading-5" dir="auto">
                   {displayName}
                 </span>
@@ -481,7 +482,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                   key={tile.id}
                   {...(tile.path ? prefetchHandlers(tile.path) : {})}
                   onSelect={tile.onSelect}
-                  className="w-full flex-nowrap min-h-[29px] gap-1.5 rounded-[9px] border border-[#e3dbcd] px-2 py-0 text-[12px] font-semibold text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:border-[#343b38] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+                  className="w-full flex-nowrap min-h-[29px] gap-[3px] rounded-[9px] border border-[#e3dbcd] px-2 py-0 text-[12px] font-semibold text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:border-[#343b38] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
                 >
                   <tile.icon className="shrink-0 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{tile.label}</span>
@@ -502,7 +503,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
               <DropdownMenuItem
                 {...prefetchHandlers("/settings/advanced/billing")}
                 onSelect={go("/settings/advanced/billing")}
-                className="mt-1 w-full flex-nowrap items-center min-h-[31px] gap-2 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+                className="mt-1 w-full flex-nowrap items-center min-h-[31px] gap-[3px] rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
               >
                 <Wallet className="shrink-0 self-center text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
                 <span className="min-w-0 flex-1 self-center">
@@ -522,7 +523,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
             <DropdownMenuItem
               {...prefetchHandlers("/settings")}
               onSelect={go("/settings")}
-              className="w-full flex-nowrap items-center min-h-[31px] gap-2 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+              className="w-full flex-nowrap items-center min-h-[31px] gap-[3px] rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
             >
               <Settings className="shrink-0 self-center text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
               <span className="min-w-0 flex-1 self-center">
@@ -550,8 +551,8 @@ export default function ProfileCard({ collapsed = false, onClose }) {
 
           {/* 4) Preferences — the existing theme/language behaviour */}
           <div className={cn(HAIRLINE, SECTION)}>
-            <div className="flex min-h-[29px] items-center gap-1.5 px-1">
-              <span className="flex w-[70px] shrink-0 items-center gap-1.5 text-[12px] font-semibold">
+            <div className="flex min-h-[29px] items-center gap-[3px] px-1">
+              <span className="flex w-[70px] shrink-0 items-center gap-[3px] text-[12px] font-semibold">
                 {theme === "dark" ? (
                   <Moon className="h-4 w-4 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
                 ) : (
@@ -569,8 +570,8 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                 }))}
               />
             </div>
-            <div className="flex min-h-[29px] items-center gap-1.5 px-1">
-              <span className="flex w-[70px] shrink-0 items-center gap-1.5 text-[12px] font-semibold">
+            <div className="flex min-h-[29px] items-center gap-[3px] px-1">
+              <span className="flex w-[70px] shrink-0 items-center gap-[3px] text-[12px] font-semibold">
                 <Languages className="h-4 w-4 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
                 {t("account.card.language", "اللغة")}
               </span>
@@ -594,7 +595,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                 event.preventDefault();
                 void handleLogout();
               }}
-              className="w-full flex-nowrap min-h-[31px] gap-2 rounded-[9px] px-2 py-0 text-[13px] font-bold text-[#cf3f3f] focus:bg-[#fbeeee] focus:text-[#cf3f3f] dark:text-[#ff7a6e] dark:focus:bg-[#3a2320] dark:focus:text-[#ff7a6e] [&>svg]:h-4 [&>svg]:w-4"
+              className="w-full flex-nowrap min-h-[31px] gap-[3px] rounded-[9px] px-2 py-0 text-[13px] font-bold text-[#cf3f3f] focus:bg-[#fbeeee] focus:text-[#cf3f3f] dark:text-[#ff7a6e] dark:focus:bg-[#3a2320] dark:focus:text-[#ff7a6e] [&>svg]:h-4 [&>svg]:w-4"
             >
               {loggingOut ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />
@@ -612,9 +613,9 @@ export default function ProfileCard({ collapsed = false, onClose }) {
           <DialogHeader>
             <DialogTitle>{t("help.shortcuts.title")}</DialogTitle>
           </DialogHeader>
-          <ul className="space-y-2">
+          <ul className="space-y-[3px]">
             {PROFILE_SHORTCUTS.map((shortcut) => (
-              <li key={shortcut.labelKey} className="flex items-center justify-between gap-4 text-[13px]">
+              <li key={shortcut.labelKey} className="flex items-center justify-between gap-[3px] text-[13px]">
                 <span>{t(shortcut.labelKey)}</span>
                 <kbd
                   dir="ltr"

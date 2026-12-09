@@ -71,6 +71,7 @@ function productionLikeRouting() {
 const ROUTE_CHUNKS = [
   ["/dashboard", "/src/pages/Home.jsx"],
   ["/customers", "/src/pages/Customers.jsx"],
+  ["/notifications", "/src/pages/Notifications.jsx"],
   ["/cashier", "/src/cashier/CashierApp.jsx"],
   ["/inbox", "/src/pages/Inbox.jsx"],
   ["/sales-assistant", "/src/pages/SalesAssistant.jsx"],
@@ -81,7 +82,7 @@ const ROUTE_CHUNKS = [
 // Marketing pages render through the Fihrist chunk; anything that is not
 // an app/auth screen preloads it.
 const MARKETING_CHUNK = "/src/pages/Fihrist.jsx";
-const APP_PATH = /^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
+const APP_PATH = /^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
 
 function dictPreload() {
   return {

@@ -8,25 +8,25 @@ afterEach(() => setShopCurrency(undefined));
 // "−0.00 ج.م" in red for a day whose returns were a few piastres (or a rounded exchange line).
 describe("an amount taken out of the drawer", () => {
   it("carries the minus sign when there is something to take", () => {
-    expect(fmtMoneyDeduction(10)).toBe("−10.00 ج.م");
-    expect(fmtMoneyDeduction(0.01)).toBe("−0.01 ج.م");
-    expect(fmtMoneyDeduction(1234.5)).toBe("−1,234.50 ج.م");
+    expect(fmtMoneyDeduction(10)).toBe("\u2068−10.00 ج.م\u2069");
+    expect(fmtMoneyDeduction(0.01)).toBe("\u2068−0.01 ج.م\u2069");
+    expect(fmtMoneyDeduction(1234.5)).toBe("\u2068−1,234.50 ج.م\u2069");
   });
 
   it("rounds to nothing without a minus, whatever sign it arrives with", () => {
     for (const v of [0, -0, 0.004, -0.004, -0.0049, "0", "0.001", -1e-9]) {
-      expect(fmtMoneyDeduction(v), String(v)).toBe("0.00 ج.م");
+      expect(fmtMoneyDeduction(v), String(v)).toBe("\u20680.00 ج.م\u2069");
     }
   });
 
   it("never prints a double minus when the server already sent a negative", () => {
-    expect(fmtMoneyDeduction(-10)).toBe("−10.00 ج.م");
-    expect(fmtMoneyDeduction(-0.01)).toBe("−0.01 ج.م");
+    expect(fmtMoneyDeduction(-10)).toBe("\u2068−10.00 ج.م\u2069");
+    expect(fmtMoneyDeduction(-0.01)).toBe("\u2068−0.01 ج.م\u2069");
   });
 
   it("follows the shop's own currency sign", () => {
     setShopCurrency("SAR");
-    expect(fmtMoneyDeduction(5)).toMatch(/^−5\.00 /);
+    expect(fmtMoneyDeduction(5)).toMatch(/^\u2068−5\.00 /);
     expect(fmtMoneyDeduction(5)).not.toMatch(/ج\.م/);
   });
 });

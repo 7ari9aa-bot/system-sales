@@ -7,7 +7,7 @@ import { cn } from "@/cashier/lib/utils";
 
 const HCELL = "border border-slate-700 bg-slate-800 px-2 py-1.5 text-[12px] text-slate-50";
 const CELL = "border border-border px-2 py-0.5";
-const MIN_ROWS = 3;
+const MIN_ROWS = 10; // density contract: exactly 10 numbered rows visible, scroll beyond
 
 // جدول المنتجات البديلة: خانة المسح/البحث داخل الصف الأخير، مع نتائج مطابقة أسفل الجدول.
 export default function ExchangeNewItemsTable({
@@ -25,19 +25,20 @@ export default function ExchangeNewItemsTable({
   movedPieces = 0,
   minRows = MIN_ROWS,
 }) {
-  const rows = Array.from({ length: Math.max(minRows, lines.length + 1) }, (_, index) => lines[index] ?? null);
+  void minRows; // visible-row contract is fixed at MIN_ROWS (10)
+  const rows = Array.from({ length: Math.max(MIN_ROWS, lines.length + 1) }, (_, index) => lines[index] ?? null);
   const showMatches = term.trim().length > 0 && matches.length > 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border border-border bg-card">
+      <div className="flex flex-wrap items-center justify-between gap-[3px] border-b border-border bg-muted/40 px-2.5 py-1.5">
         <p className="font-heading text-[13px] font-bold">القطع البديلة</p>
         <p className="text-[11px] text-muted-foreground">
           {movedPieces > 0 ? `القطع المُحوَّلة من الفاتورة: ${fmtInt(movedPieces)}` : "امسح باركود القطعة الجديدة أو ابحث بالاسم"}
         </p>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto scroll-slim">
+      <div className="min-h-0 flex-1 overflow-auto scroll-slim" style={{ maxHeight: (MIN_ROWS + 2) * 32 }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[40px]" />
@@ -70,7 +71,7 @@ export default function ExchangeNewItemsTable({
               if (!line) {
                 const isEntryRow = index === lines.length;
                 return (
-                  <tr key={`empty-${index}`} className={cn("h-8", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>
+                  <tr key={`empty-${index}`} data-filler-row="true" className={cn("h-8", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>
                     <td className={cn(CELL, "num text-center text-xs text-muted-foreground/70")}>{index + 1}</td>
                     <td className={cn(CELL, "p-0.5")} colSpan={isEntryRow ? 2 : 1}>
                       {isEntryRow ? (
@@ -91,7 +92,7 @@ export default function ExchangeNewItemsTable({
                       ) : null}
                     </td>
                     {Array.from({ length: isEntryRow ? 6 : 7 }, (_, blank) => (
-                      <td key={`blank-${blank}`} className={CELL} />
+                      <td key={`blank-${blank}`} className={cn(CELL, "text-center text-muted-foreground/70")}>—</td>
                     ))}
                   </tr>
                 );
@@ -136,8 +137,8 @@ export default function ExchangeNewItemsTable({
             })}
           </tbody>
 
-          <tfoot>
-            <tr className="font-bold">
+          <tfoot className="sticky bottom-0 z-10">
+            <tr className="h-8 font-bold">
               <td colSpan={5} className={cn(HCELL, "text-start")}>
                 إجمالي قيمة البدائل
               </td>
@@ -153,7 +154,7 @@ export default function ExchangeNewItemsTable({
       {(showMatches || error) && (
         <div className="border-t border-border bg-muted/30 px-2 py-1.5">
           {error && (
-            <p className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-rose-600">
+            <p className="mb-1 flex items-center gap-[3px] text-[11px] font-semibold text-rose-600">
               <TriangleAlert className="h-3.5 w-3.5" />
               {error}
             </p>
@@ -165,7 +166,7 @@ export default function ExchangeNewItemsTable({
                   <button
                     type="button"
                     onClick={() => onPick(v)}
-                    className="flex w-full items-center justify-between gap-2 rounded-md border border-border px-2 py-1 text-start transition-colors hover:border-primary hover:bg-accent"
+                    className="flex w-full items-center justify-between gap-[3px] rounded-md border border-border px-2 py-1 text-start transition-colors hover:border-primary hover:bg-accent"
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-[12px] font-medium">{v.productName}</span>

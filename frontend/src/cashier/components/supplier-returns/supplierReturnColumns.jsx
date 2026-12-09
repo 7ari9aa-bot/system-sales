@@ -104,7 +104,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       align: "center",
       render: (r) =>
         r.status === "review" ? (
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-[3px]">
             <Button className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين")} aria-label={t("sret.acceptLabel", { number: r.number, _fallback: "قبول مرتجع {number}" })} onClick={() => onAccept(r)}>
               <Check />
               قبول

@@ -38,7 +38,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
         type="button"
         aria-pressed={active}
         onClick={onOpen}
-        className={cn("flex min-h-[72px] min-w-0 flex-1 gap-3 px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]", lang === "ar" ? "text-right" : "text-left")}
+        className={cn("flex min-h-[72px] min-w-0 flex-1 gap-[3px] px-3 py-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]", lang === "ar" ? "text-right" : "text-left")}
       >
         <div className="shrink-0">
           {ConversationAvatar ? (
@@ -48,7 +48,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
           )}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-[3px]">
             <span dir="auto" className={cn("truncate text-[17px] leading-[21px] text-[color:var(--wa-text)]", unread && "font-semibold")}>{row.customer}</span>
             <span dir="ltr" className={cn("shrink-0 text-[12px]", unread && !muted ? "font-medium text-[#1fa855]" : "text-[color:var(--wa-text-secondary)]")}>
               {listTimestamp(row.lastAt, lang)}
@@ -58,7 +58,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
             {mine && <MessageStatus status={row.lastStatus} lang={lang} className="shrink-0" />}
             {KindGlyph && <KindGlyph size={16} className="shrink-0 text-[color:var(--wa-text-secondary)]" aria-hidden="true" />}
             <p dir="auto" className={cn("min-w-0 flex-1 truncate text-[14px] leading-[20px]", unread ? "text-[color:var(--wa-text)]" : "text-[color:var(--wa-text-secondary)]")}>{row.preview}</p>
-            <span className="flex shrink-0 items-center gap-1.5 text-[color:var(--wa-text-secondary)]">
+            <span className="flex shrink-0 items-center gap-[3px] text-[color:var(--wa-text-secondary)]">
               {muted && <MuteIcon size={15} role="img" aria-hidden={false} aria-label={w.muted} />}
               {pinned && <PushPinIcon size={15} role="img" aria-hidden={false} aria-label={w.pinned} />}
               {unread && (

@@ -25,11 +25,12 @@
  *   backend — none is faked; quick replies keep their honest note.
  */
 import React from "react";
-import { Link } from "react-router-dom";
-import { Copy, Facebook, Globe, Instagram, LinkIcon, Loader2, MessageCircle, MessagesSquare, Send, ShieldCheck, Unplug } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { Copy, Facebook, Globe, Instagram, LinkIcon, Loader2, Lock, MessageCircle, MessagesSquare, Send, ShieldCheck, Unplug } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { useRealChannels } from "@/hooks/useRealData";
+import { channelPlanGate } from "@/lib/planGate";
 import { useChannelConnect } from "@/pages/settings/channels/useChannelConnect";
 import {
   ATTENTION_STATES,
@@ -155,7 +156,7 @@ function lines(text, max) {
     .slice(0, max);
 }
 
-export function ChannelsSettings({ openChannel } = {}) {
+export function ChannelsSettings({ openChannel, subscription: subscriptionProp = null } = {}) {
   const t = useT();
   const { lang } = useI18n();
   const isAr = lang === "ar";
@@ -191,6 +192,17 @@ export function ChannelsSettings({ openChannel } = {}) {
   // Which credential field is shown in plain text ("" = all masked). A long
   // token pasted blind is the top cause of a failed manual connect.
   const [shownSecret, setShownSecret] = React.useState("");
+  const navigate = useNavigate();
+  // Plan gating: locked channels show lock + required plan name/colour and
+  // their connect button redirects to plans/billing (HAMED 2026-12-09).
+  const [subscription, setSubscription] = React.useState(subscriptionProp);
+  React.useEffect(() => {
+    let alive = true;
+    api("/billing/subscription")
+      .then((res) => { if (alive) setSubscription(res); })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
 
   // Manual Meta connect (folded advanced).
   const [manualChannel, setManualChannel] = React.useState("facebook");
@@ -559,7 +571,22 @@ export function ChannelsSettings({ openChannel } = {}) {
               const TileIcon = CHANNEL_TILE_ICONS[channel.id] || Globe;
               const manageOpen = manageId === channel.id;
               const hasManage = Boolean(isConnected || channel.publicKey || (channel.integrationId && channel.status !== "disconnected"));
-              const connectButton = oneClick ? (
+              const gate = channelPlanGate(subscription, channel.id, lang);
+              const planLocked = gate.locked && !channel.integrationId && !channel.connected;
+              const connectButton = planLocked ? (
+                <SettingsButton
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  data-testid={`rd-connect-${channel.id}`}
+                  data-plan-locked={gate.requiredPlan?.code || ""}
+                  onClick={() => navigate(gate.billingUrl)}
+                  style={{ background: gate.color.bg, color: gate.color.fg, border: `1px solid ${gate.color.border}` }}
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  {t("channels.connect")}
+                </SettingsButton>
+              ) : oneClick ? (
                 <SettingsButton
                   type="button"
                   variant="primary"
@@ -629,9 +656,21 @@ export function ChannelsSettings({ openChannel } = {}) {
                       )}
                       <FacebookRelinkNotice channel={channel} />
                     </div>
-                    <span className={`rs-pill ${needsRelink ? "rs-pill-amber" : isConnected ? "rs-pill-green" : needsAttention || needsVerification ? "rs-pill-amber" : "rs-pill-grey"}`}>
-                      {needsRelink ? t("channels.needsPermissions") : status}
-                    </span>
+                    {planLocked ? (
+                      <span
+                        className="rs-pill"
+                        data-testid={`rd-plan-lock-${channel.id}`}
+                        title={t("channels.planLockedHint")}
+                        style={{ background: gate.color.bg, color: gate.color.fg, border: `1px solid ${gate.color.border}`, gap: 4 }}
+                      >
+                        <Lock className="h-3 w-3" aria-hidden="true" />
+                        {t("channels.planLocked", { plan: gate.label })}
+                      </span>
+                    ) : (
+                      <span className={`rs-pill ${needsRelink ? "rs-pill-amber" : isConnected ? "rs-pill-green" : needsAttention || needsVerification ? "rs-pill-amber" : "rs-pill-grey"}`}>
+                        {needsRelink ? t("channels.needsPermissions") : status}
+                      </span>
+                    )}
                     {terminal ? (
                       <span className="text-[12px] text-muted-foreground">{t("channels.terminal")}</span>
                     ) : hasManage ? (
@@ -693,12 +732,12 @@ export function ChannelsSettings({ openChannel } = {}) {
                       {t("rd.channels.webchat.widgetNote")}
                     </p>
                   )}
-                  {channel.id === "whatsapp" && !isConnected && (
+                  {channel.id === "whatsapp" && !isConnected && !planLocked && (
                     <p className="rs-channel-panel text-[12px] leading-5 text-[var(--st-text-muted)]" data-testid="whatsapp-coexistence-note">
                       {t("channels.whatsapp.coexistence")}
                     </p>
                   )}
-                  {channel.id === "instagram" && !isConnected && (
+                  {channel.id === "instagram" && !isConnected && !planLocked && (
                     <fieldset className="rs-channel-panel flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--st-text-muted)]" data-testid="instagram-method">
                       <legend className="sr-only">{t("channels.instagram.method")}</legend>
                       <label className="flex items-center gap-1.5">
@@ -933,6 +972,17 @@ export function ChannelsSettings({ openChannel } = {}) {
                 ))}
               </select>
             </Field>
+            {channelPlanGate(subscription, manualChannel, lang).locked && (
+              <SettingsNotice tone="info">
+                <span className="flex items-center gap-2">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t("channels.planLocked", { plan: channelPlanGate(subscription, manualChannel, lang).label })}{" "}
+                  <Link className="font-semibold underline" to={channelPlanGate(subscription, manualChannel, lang).billingUrl}>
+                    {t("channels.connect")}
+                  </Link>
+                </span>
+              </SettingsNotice>
+            )}
             {(CONNECTION_FIELDS[manualChannel] || []).map((field) => (
               <Field key={field.name} label={isAr ? field.label[0] : field.label[1]} htmlFor={`manual-${field.name}`}>
                 <div className="flex gap-2">

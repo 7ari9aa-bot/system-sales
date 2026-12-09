@@ -43,6 +43,13 @@ FACEBOOK_PRIVATE_REPLY_SCOPES = ("pages_messaging",)
 FACEBOOK_SCOPES = FACEBOOK_MANAGEMENT_SCOPES
 
 
+def missing_messenger_scopes(granted: object) -> list[str]:
+    """Messenger permissions still lacking — unticking pages_messaging or
+    pages_manage_metadata must refuse the link, not show connected and fail later."""
+    have = {str(x) for x in granted} if isinstance(granted, (list, tuple, set)) else set()
+    return [s for s in MESSENGER_SCOPES.split(",") if s not in have]
+
+
 def missing_facebook_scopes(granted: object) -> list[str]:
     """The Page permissions a Facebook connection still lacks, in the order we ask for them.
 

@@ -125,7 +125,7 @@ export default function ActivityLogPage() {
       ) : null}
 
       {feed.isError ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-[6px] border border-[#E4B9B0] bg-[#FBF1EF] px-3 py-2 text-xs text-[#B3402E]">
+        <div role="alert" className="flex items-center justify-between gap-[3px] rounded-[6px] border border-[#E4B9B0] bg-[#FBF1EF] px-3 py-2 text-xs text-[#B3402E]">
           <span>{L("loadFailed", "تعذّر تحميل السجل. تأكد من الاتصال ثم حاول مرة أخرى.")}</span>
           <Button variant="outline" size="sm" onClick={() => feed.refetch()}>
             {L("retry", "إعادة المحاولة")}
@@ -134,7 +134,7 @@ export default function ActivityLogPage() {
       ) : null}
 
       {summary.isError ? (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-[6px] border border-[#E4B9B0] bg-[#FBF1EF] px-3 py-2 text-xs text-[#B3402E]">
+        <div role="alert" className="flex items-center justify-between gap-[3px] rounded-[6px] border border-[#E4B9B0] bg-[#FBF1EF] px-3 py-2 text-xs text-[#B3402E]">
           <span>{L("summaryFailed", "تعذّر تحميل ملخص السجل، فالأرقام أسفل الجدول غير متاحة.")}</span>
           <Button variant="outline" size="sm" onClick={() => summary.refetch()}>
             {L("retry", "إعادة المحاولة")}
@@ -161,7 +161,7 @@ export default function ActivityLogPage() {
           )
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-[3px] text-[12px] text-[#7A766C]">
             <span>
               {L("shown", "{n} عملية معروضة • مرتبة من الأحدث للأقدم", { n: fmtInt(rows.length) })}
               {feed.hasNextPage ? L("more", " • يوجد المزيد") : ""}

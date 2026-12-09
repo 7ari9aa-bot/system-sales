@@ -36,9 +36,9 @@ export default function Home() {
   // of the apparel dashboard for a non-apparel account (A38).
   if (isLoadingAuth || !user) {
     return (
-      <div className="space-y-4" role="status" aria-busy="true" aria-label="Loading dashboard">
+      <div className="space-y-[3px]" role="status" aria-busy="true" aria-label="Loading dashboard">
         <Skeleton className="h-7 w-56" />
-        <div className="grid grid-cols-2 gap-3.5 md:grid-cols-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-[3px] md:grid-cols-3 xl:grid-cols-5">
           {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28" />)}
         </div>
         <Skeleton className="h-64" />
@@ -52,7 +52,7 @@ export default function Home() {
 
   // Fallback لأي قطاع مستقبلي
   return (
-    <div className="animate-fade-in -mx-4 -mt-5 grid gap-px border-b border-border bg-border sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
+    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-px border border-border bg-border">
       <h1 className="sr-only">Dashboard — last 30 days</h1>
       <BusinessPulse />
       <NeedsAttention />

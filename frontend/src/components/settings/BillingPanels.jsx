@@ -268,12 +268,13 @@ export function SubscriptionPanel() {
  * `billing_manager` role does not exist yet — Phase 3 creates it — so the
  * gate is the owner role alone, and anyone else sees why, not a dead button.
  */
-export function PlanChangeRequest({ planName, user }) {
+export function PlanChangeRequest({ planName, user, initialRequestedPlan = "" }) {
   const t = useT();
   const { lang } = useI18n();
   const { access } = useSettingsAccess();
   const [requestType, setRequestType] = React.useState("change_plan");
-  const [requestedPlan, setRequestedPlan] = React.useState("");
+  const [requestedPlan, setRequestedPlan] = React.useState(initialRequestedPlan);
+  React.useEffect(() => { if (initialRequestedPlan) setRequestedPlan(initialRequestedPlan); }, [initialRequestedPlan]);
   const [email, setEmail] = React.useState(user?.email || "");
   // Prefill from the account once it loads (the field used to sit empty
   // next to a known account email); never overwrite what the owner typed.

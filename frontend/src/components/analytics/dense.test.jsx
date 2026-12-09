@@ -41,7 +41,7 @@ describe("Delta", () => {
   it("full shows arrow, %, absolute and baseline words", () => {
     const { container } = render(
       <Delta current={1180} previous={1000} orders={100} prevOrders={90} t={t} />);
-    expect(container.textContent).toContain("+18%");
+    expect(container.textContent).toContain("+\u206618%\u2069");
     expect(container.textContent).toContain("عن الفترة اللي فاتت");
   });
 

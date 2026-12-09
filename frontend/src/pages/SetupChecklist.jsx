@@ -55,18 +55,18 @@ export default function SetupChecklist() {
     returnTo === "/dashboard" ? to : `${to}${to.includes("?") ? "&" : "?"}returnTo=${encodeURIComponent(returnTo)}`;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8">
+    <div className="w-full px-[3px] py-[3px]">
       <h1 className="text-xl font-bold" dir="auto">{tx(c("جهّز متجرك", "Set up your shop"), locale)}</h1>
       <p className="mt-1 text-sm text-muted-foreground" dir="auto">
         {tx(c("حسابك جاهز. خمس خطوات قصيرة — حوالي 18 دقيقة — وتكون جاهزاً للبيع. تقدر تعملها بأي ترتيب، أو تتخطاها وترجع لها من الإعدادات.", "Your account is ready. Five short steps — about 18 minutes — in any order, or skip and come back from Settings."), locale)}
       </p>
-      <p className="mt-3 text-[12.5px] font-medium text-muted-foreground" role="status" dir="auto">
+      <p className="mt-[3px] text-[12.5px] font-medium text-muted-foreground" role="status" dir="auto">
         {tx(c(`أنجزت ${doneCount} من ${STEPS.length} خطوات`, `${doneCount} of ${STEPS.length} steps done`), locale)}
       </p>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={STEPS.length} aria-label={tx(c("تقدم التجهيز", "Setup progress"), locale)}>
+      <div className="mt-[3px] h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={STEPS.length} aria-label={tx(c("تقدم التجهيز", "Setup progress"), locale)}>
         <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${(doneCount / STEPS.length) * 100}%` }} />
       </div>
-      <div className="mt-6 grid gap-2.5 lg:grid-cols-2">
+      <div className="mt-[3px] grid gap-[3px] lg:grid-cols-2">
         {STEPS.map((step) => {
           const Icon = step.icon;
           const isDone = done[step.id];
@@ -75,7 +75,7 @@ export default function SetupChecklist() {
               key={step.id}
               to={withReturn(step.to)}
               aria-label={`${tx(step.title, locale)}${isDone ? tx(c(" — تم", " — done"), locale) : ""}`}
-              className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary hover:bg-primary/5"
+              className="flex items-center gap-[3px] rounded-2xl border border-border bg-card px-4 py-3.5 transition-colors hover:border-primary hover:bg-primary/5"
             >
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${isDone ? "bg-emerald-500/10 text-emerald-600" : "bg-primary/10 text-primary"}`} aria-hidden="true">
                 {isDone ? <CheckCircle2 className="h-5 w-5" /> : <Icon className="h-5 w-5" />}
@@ -92,7 +92,7 @@ export default function SetupChecklist() {
           );
         })}
       </div>
-      <div className="mt-6 flex flex-col gap-2.5 sm:flex-row">
+      <div className="mt-[3px] flex flex-col gap-[3px] sm:flex-row">
         <button
           type="button"
           onClick={() => navigate(returnTo)}

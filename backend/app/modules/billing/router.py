@@ -18,7 +18,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from app.modules.billing.service import BillingService, BillingSnapshotService
+from app.modules.billing.service import BillingService, BillingSnapshotService, EntitlementService
 from app.modules.errors import ValidationError
 from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permission
 from app.modules.platform.service import WebhookService
@@ -230,6 +230,9 @@ async def get_subscription(ctx: TenantCtxDep):
         # no stored row reads as False (BillingService.auto_renew_enabled).
         # Trials never auto-renew — the panel says so from the status, not from this flag.
         "auto_renew": await BillingService.auto_renew_enabled(ctx.session, ctx.tenant_id),
+        # Lowest plan opening each channel, so the channels page can lock
+        # an excluded channel with that plan's name instead of an error.
+        "channel_plans": await EntitlementService.channel_plans(ctx.session),
         "plan": (
             {
                 "code": plan.code,
@@ -237,6 +240,7 @@ async def get_subscription(ctx: TenantCtxDep):
                 "price": str(plan.price),
                 "currency": plan.currency,
                 "interval": plan.interval,
+                "features": plan.features or {},
             }
             if plan is not None
             else None

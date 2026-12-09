@@ -217,6 +217,12 @@ async def update_saved_view(ctx: TenantCtxDep, view_id: uuid.UUID, body: SavedVi
         view.name = body.name
     if body.definition is not None:
         view.definition = body.definition
+    if (
+        body.visibility == "workspace"
+        and view.visibility != "workspace"
+        and "settings:write" not in ctx.permission_codes
+    ):
+        raise PermissionDeniedError("making a view workspace-visible requires settings:write")
     if body.visibility is not None:
         view.visibility = body.visibility
     await ctx.session.flush()

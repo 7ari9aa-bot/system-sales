@@ -138,7 +138,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
           <button
             type="button"
             onClick={() => setIsAddingColor((prev) => !prev)}
-            className="flex h-[46px] items-center gap-1.5 rounded-[11px] border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd]"
+            className="flex h-[46px] items-center gap-[3px] rounded-[11px] border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd]"
           >
             <Plus className="h-4 w-4" />
             إضافة لون مخصص
@@ -147,8 +147,8 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
 
         {isAddingColor && (
           <div className="mt-2.5 rounded-2xl border border-[#f5a766] bg-[#fffaf5] p-4 text-sm shadow-sm animate-up">
-            <div className="flex items-center justify-between gap-2 border-b border-[#fed7aa] pb-2">
-              <span className="font-bold text-[#9a3412] flex items-center gap-1.5">
+            <div className="flex items-center justify-between gap-[3px] border-b border-[#fed7aa] pb-2">
+              <span className="font-bold text-[#9a3412] flex items-center gap-[3px]">
                 <Palette className="h-4 w-4" /> إضافة لون جديد للمتجر وحفظه
               </span>
               <button
@@ -160,7 +160,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               </button>
             </div>
 
-            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="mt-3 grid gap-[3px] sm:grid-cols-2">
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-[#7c2d12]">اسم اللون (كما يظهر للعميل)</span>
                 <input
@@ -176,7 +176,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
 
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-[#7c2d12]">درجة اللون</span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-[3px]">
                   <input
                     type="color"
                     value={newColorHex}
@@ -184,7 +184,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                     className="h-10 w-12 cursor-pointer rounded-lg border border-[#fed7aa] bg-white p-0.5"
                     title="اختر الدرجة بالظبط"
                   />
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-[3px]">
                     {quickSwatches.map((qs) => (
                       <button
                         key={qs.name}
@@ -203,7 +203,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               </div>
             </div>
 
-            <div className="mt-3.5 flex justify-end gap-2">
+            <div className="mt-3.5 flex justify-end gap-[3px]">
               <button
                 type="button"
                 onClick={() => setIsAddingColor(false)}
@@ -215,7 +215,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                 type="button"
                 onClick={handleSaveCustomColor}
                 disabled={!newColorName.trim()}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-[3px] rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
               >
                 <Check className="h-4 w-4" /> حفظ واستخدام هذا اللون
               </button>
@@ -245,7 +245,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
             </button>
           ))}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-[3px]">
           <input
             type="text"
             value={newSize}
@@ -259,7 +259,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
             type="button"
             onClick={addCustomSize}
             disabled={!newSize.trim()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd] disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-[3px] rounded-lg border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd] disabled:opacity-50"
           >
             <Plus className="h-4 w-4" />
             إضافة مقاس
@@ -271,7 +271,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
           تركيبة، فالبنطلون يتباع بطولين والمقاس واللون نفسهما. بدون اسم
           للمحور لا تُولَّد قيم ثالثة. */}
       <FormField label="محور ثالث (اختياري — مثال: الطول، القصّة، العبوة)">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-[3px]">
           <input
             type="text"
             value={thirdAxis}
@@ -305,7 +305,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               setNewThirdValue("");
             }}
             disabled={!thirdAxis.trim() || !newThirdValue.trim()}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-[3px] rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
           >
             <Plus className="h-4 w-4" /> إضافة قيمة
           </button>

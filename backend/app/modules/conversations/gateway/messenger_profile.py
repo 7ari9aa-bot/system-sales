@@ -21,7 +21,7 @@ from app.core.errors import ExternalProviderError, ValidationError
 
 logger = logging.getLogger(__name__)
 
-_API_VERSION = "v23.0"
+_API_VERSION = "v27.0"
 
 #: Locales Meta accepts for the greeting; `default` covers every locale not listed.
 DEFAULT_LOCALE = "default"

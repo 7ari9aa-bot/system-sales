@@ -30,7 +30,7 @@ export default function SupplierReturnFilters({ term, onTerm, supplierId, onSupp
   );
   return (
     <FilterPanel className={FILTER_PANEL} headerClassName={FILTER_PANEL_HEADER} contentClassName={FILTER_PANEL_CONTENT} activeCount={activeCount} onReset={onReset}>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid gap-[3px] sm:grid-cols-4">
       <div>
         <Label className={FIELD_LABEL}>بحث برقم المرتجع أو المورد أو الصنف</Label>
         <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="SR-2026-0001، شركة النيل..." className={FIELD} />
