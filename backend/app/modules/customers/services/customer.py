@@ -17,6 +17,8 @@ from app.core.contact_norm import (
     normalize_email,
     normalize_phone,
     phone_candidates,
+    phone_search_candidates,
+    phone_search_digits,
 )
 from app.core.sql import LIKE_ESCAPE, like_pattern
 from app.modules.customers.models import (
@@ -153,9 +155,14 @@ class CustomerService:
             term = search.strip()
             # M12: contact values are stored canonical, so a search typed in a
             # local spelling must be canonicalized too — otherwise the row
-            # exists and the merchant is told it does not.
+            # exists and the merchant is told it does not. A search does not
+            # know which market the number was typed in, so it tries every
+            # market's canonical form (a Saudi «0512…» is not an Egyptian
+            # number) plus the national digits both stored forms contain.
             patterns = {like_pattern(term)}
-            patterns |= {like_pattern(v) for v in phone_candidates(term)}
+            patterns |= {like_pattern(v) for v in phone_search_candidates(term)}
+            if national := phone_search_digits(term):
+                patterns.add(like_pattern(national))
             patterns |= {like_pattern(v) for v in email_candidates(term)}
             clauses = []
             for column in (Customer.name, Customer.phone, Customer.email):
@@ -168,7 +175,7 @@ class CustomerService:
             # account the client opens next goes to that row. Ranking the exact
             # candidates first makes the right row the FIRST item without
             # dropping the fuzzy matches a name search still needs.
-            exact_phone = phone_candidates(term)
+            exact_phone = phone_search_candidates(term)
             if exact_phone:
                 stmt = stmt.order_by(case((Customer.phone.in_(exact_phone), 0), else_=1))
             stmt = stmt.where(or_(*clauses))

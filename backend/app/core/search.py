@@ -14,6 +14,7 @@ from typing import Protocol
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.contact_norm import phone_search_candidates, phone_search_digits
 from app.core.sql import like_pattern
 
 
@@ -89,13 +90,22 @@ class PostgresSearch:
         is_postgres = dialect_name == "postgresql"
 
         if "customer" in wanted:
+            # Phones are stored canonical (+20…/+966…) and typed local
+            # (010…/0512…): the raw term alone never substring-matches the
+            # stored form. The same search normalisation every other
+            # surface uses (contact_norm) supplies the forms to try.
+            phone_patterns = {like_pattern(v) for v in phone_search_candidates(term)}
+            if national := phone_search_digits(term):
+                phone_patterns.add(like_pattern(national))
+            phone_binds = {f"pq{i}": p for i, p in enumerate(sorted(phone_patterns))}
+            phone_sql = "".join(rf" OR phone ILIKE :{name} ESCAPE '\'" for name in phone_binds)
             if is_postgres:
                 sql = (
                     "SELECT id, name, email, phone FROM customers "
                     "WHERE tenant_id = :t AND deleted_at IS NULL AND ("
                     "search_ts @@ websearch_to_tsquery('simple', :raw_q) "
                     r"OR name ILIKE :q ESCAPE '\' OR email ILIKE :q ESCAPE '\'"
-                    r" OR phone ILIKE :q ESCAPE '\') "
+                    r" OR phone ILIKE :q ESCAPE '\'" + phone_sql + ") "
                     "ORDER BY ts_rank("
                     "search_ts, websearch_to_tsquery('simple', :raw_q)"
                     ") DESC, name LIMIT :limit"
@@ -105,13 +115,19 @@ class PostgresSearch:
                     "SELECT id, name, email, phone FROM customers "
                     "WHERE tenant_id = :t AND deleted_at IS NULL AND ("
                     r"name ILIKE :q ESCAPE '\' OR email ILIKE :q ESCAPE '\'"
-                    r" OR phone ILIKE :q ESCAPE '\') "
+                    r" OR phone ILIKE :q ESCAPE '\'" + phone_sql + ") "
                     "ORDER BY name LIMIT :limit"
                 )
             rows = (
                 await session.execute(
                     text(sql),
-                    {"t": tenant_id, "q": pattern, "raw_q": term, "limit": limit},
+                    {
+                        "t": tenant_id,
+                        "q": pattern,
+                        "raw_q": term,
+                        "limit": limit,
+                        **phone_binds,
+                    },
                 )
             ).all()
             for r in rows:
