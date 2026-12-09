@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 784,
-    "sha256": "0bf3ff9309e7e12814cf0a402a1b8e1c117289e011777fe6c41c3760a425e57c",
-    "typed_operations": 438
+    "operations": 785,
+    "sha256": "4556c137193182b3726c45bd497cc488d73ebfe77251c1fedd7da7797bb3dd6c",
+    "typed_operations": 439
   },
   "spec": {
     "components": {
@@ -17,7 +17,7 @@
             },
             "password": {
               "maxLength": 128,
-              "minLength": 8,
+              "minLength": 12,
               "title": "Password",
               "type": "string"
             },
@@ -5565,7 +5565,8 @@
             "kind": {
               "enum": [
                 "contact_sales",
-                "support"
+                "support",
+                "waitlist"
               ],
               "title": "Kind",
               "type": "string"
@@ -13492,6 +13493,67 @@
           "title": "InvitationOut",
           "type": "object"
         },
+        "InvitationPreviewOut": {
+          "properties": {
+            "email": {
+              "title": "Email",
+              "type": "string"
+            },
+            "expires_at": {
+              "format": "date-time",
+              "title": "Expires At",
+              "type": "string"
+            },
+            "inviter_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Inviter Name"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            },
+            "workspace_name": {
+              "title": "Workspace Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workspace_name",
+            "email",
+            "expires_at"
+          ],
+          "title": "InvitationPreviewOut",
+          "type": "object"
+        },
+        "InvitationPreviewRequest": {
+          "properties": {
+            "token": {
+              "maxLength": 64,
+              "minLength": 16,
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token"
+          ],
+          "title": "InvitationPreviewRequest",
+          "type": "object"
+        },
         "InviteRequest": {
           "properties": {
             "email": {
@@ -18068,7 +18130,7 @@
           "properties": {
             "password": {
               "maxLength": 128,
-              "minLength": 8,
+              "minLength": 12,
               "title": "Password",
               "type": "string"
             },
@@ -30165,6 +30227,10 @@
               "title": "Description Ar",
               "type": "string"
             },
+            "description_en": {
+              "title": "Description En",
+              "type": "string"
+            },
             "icon": {
               "title": "Icon",
               "type": "string"
@@ -30177,8 +30243,16 @@
               "title": "Name Ar",
               "type": "string"
             },
+            "name_en": {
+              "title": "Name En",
+              "type": "string"
+            },
             "tagline_ar": {
               "title": "Tagline Ar",
+              "type": "string"
+            },
+            "tagline_en": {
+              "title": "Tagline En",
               "type": "string"
             }
           },
@@ -30187,6 +30261,9 @@
             "name_ar",
             "tagline_ar",
             "description_ar",
+            "name_en",
+            "tagline_en",
+            "description_en",
             "icon",
             "colour_primary",
             "available",
@@ -72870,6 +72947,48 @@
           ]
         }
       },
+      "/api/v1/invitations/preview": {
+        "post": {
+          "description": "Public: what the accept page shows before asking for a password —\nworkspace, invited address, role, inviter (deep-audit A17). The token\nis the credential, exactly as on accept; nothing is consumed.",
+          "operationId": "preview_invitation_api_v1_invitations_preview_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreviewRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvitationPreviewOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Preview Invitation",
+          "tags": [
+            "auth"
+          ]
+        }
+      },
       "/api/v1/invitations/{invitation_id}": {
         "delete": {
           "operationId": "revoke_invitation_api_v1_invitations__invitation_id__delete",
@@ -82925,7 +83044,7 @@
       },
       "/api/v1/platform/diagnostics": {
         "get": {
-          "description": "Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem.",
+          "description": "Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem.\n\nSettings-gated like the audit/outbox reads beside it: the report carries\nthe migration head, environment state and GLOBAL outbox/DLQ counts\n(outbox_events is a system table with no tenant column), so any-member\naccess leaked platform internals to every cashier account.",
           "operationId": "system_diagnostics_api_v1_platform_diagnostics_get",
           "parameters": [
             {
@@ -83023,7 +83142,7 @@
       },
       "/api/v1/platform/diagnostics/remediate": {
         "post": {
-          "description": "Instant auto-remediation for common silent failures (stuck events, workers).",
+          "description": "Instant auto-remediation for common silent failures (stuck events, workers).\n\nA write against the GLOBAL outbox (no tenant column), so it carries the\nsame settings:write gate as the DR restore writes — never any-member.",
           "operationId": "remediate_system_issues_api_v1_platform_diagnostics_remediate_post",
           "parameters": [
             {

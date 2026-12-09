@@ -18,16 +18,25 @@ import { Link } from "react-router-dom";
 import { resolveLocalizedPath } from "@/lib/public-seo-routes.mjs";
 
 const POPULAR_LINKS = [
-  { href: "/product", ar: "المنصة", en: "Platform" },
-  { href: "/features", ar: "الميزات", en: "Features" },
-  { href: "/pricing", ar: "الأسعار", en: "Pricing" },
-  { href: "/assistant", ar: "المساعد", en: "Assistant" },
-  { href: "/support", ar: "الدعم", en: "Support" },
-  { href: "/contact-sales", ar: "تواصل مع المبيعات", en: "Contact sales" },
-  { href: "/login", ar: "تسجيل الدخول", en: "Log in" },
-  { href: "/register", ar: "أنشئ حسابًا", en: "Create an account" },
-  { href: "/download", ar: "تحميل التطبيق", en: "Download the app" },
-  { href: "/blog", ar: "المدونة", en: "Blog" },
+  { href: "/product", ar: "المنصة", en: "Platform", kw: "product pos cashier كاشير" },
+  { href: "/features", ar: "الميزات", en: "Features", kw: "features inventory مخزون" },
+  { href: "/apps", ar: "التطبيقات", en: "Applications", kw: "apps apparel restaurant pharmacy ملابس مطاعم صيدليات" },
+  { href: "/conversations", ar: "المحادثات", en: "Conversations", kw: "whatsapp messenger instagram inbox واتساب محادثات" },
+  { href: "/assistant", ar: "المساعد", en: "Assistant", kw: "ai assistant ذكاء مساعد" },
+  { href: "/automation", ar: "الأتمتة والمتابعة", en: "Automation", kw: "automation follow-up متابعة تذكير" },
+  { href: "/pricing", ar: "الأسعار", en: "Pricing", kw: "pricing plans price أسعار باقات" },
+  { href: "/solutions", ar: "الحلول", en: "Solutions", kw: "solutions returns orders مرتجعات طلبات" },
+  { href: "/security", ar: "الأمان", en: "Security", kw: "security permissions أمان صلاحيات" },
+  { href: "/support", ar: "الدعم", en: "Support", kw: "support help دعم مساعدة" },
+  { href: "/contact-sales", ar: "تواصل مع المبيعات", en: "Contact sales", kw: "contact sales مبيعات تواصل" },
+  { href: "/download", ar: "تحميل التطبيق", en: "Download the app", kw: "download app android desktop تحميل تطبيق" },
+  { href: "/blog", ar: "المدونة", en: "Blog", kw: "blog articles مدونة مقالات" },
+  { href: "/privacy", ar: "الخصوصية", en: "Privacy", kw: "privacy data خصوصية بيانات" },
+  { href: "/terms", ar: "الشروط", en: "Terms", kw: "terms شروط" },
+  // Auth routes are NOT market-prefixed (deep-audit A47): prefixing them
+  // produced /eg/ar/login, which 404s again.
+  { href: "/login", ar: "تسجيل الدخول", en: "Log in", kw: "login sign in دخول", bare: true },
+  { href: "/register", ar: "أنشئ حسابًا", en: "Create an account", kw: "register signup حساب تسجيل", bare: true },
 ];
 
 export default function PageNotFound() {
@@ -55,11 +64,11 @@ export default function PageNotFound() {
   const q = query.trim().toLowerCase();
   const links = q
     ? POPULAR_LINKS.filter(
-        (l) => l.ar.includes(q) || l.en.toLowerCase().includes(q) || l.href.includes(q)
+        (l) => l.ar.includes(q) || l.en.toLowerCase().includes(q) || l.href.includes(q) || (l.kw || "").includes(q)
       )
     : POPULAR_LINKS;
   return (
-    <div className="min-h-screen bg-[#0A0B0C] text-white">
+    <div className="min-h-screen bg-[#0A0B0C] text-white" lang={resolved.locale} dir={isEn ? "ltr" : "rtl"}>
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <Link to={homeHref} className="text-lg font-bold tracking-tight">
           FIHRIST <span className="text-[#A8D8C0]">فهرست</span>
@@ -70,7 +79,7 @@ export default function PageNotFound() {
       </header>
       <main className="mx-auto max-w-6xl px-6 py-16 text-center">
         <div className="font-display text-[64px] font-bold leading-none tracking-tight">404</div>
-        <p className="mt-3 text-[16px] text-[#C6D9D4]">{title}</p>
+        <h1 className="mt-3 text-[16px] font-medium text-[#C6D9D4]">{title}</h1>
         <div className="mx-auto mt-6 max-w-md">
           <label htmlFor="notfound-search" className="sr-only">
             {isEn ? "Search the site" : "ابحث في الموقع"}
@@ -103,7 +112,7 @@ export default function PageNotFound() {
               {links.map((link) => (
                 <Link
                   key={link.href}
-                  to={`${prefix}${link.href}`}
+                  to={link.bare ? link.href : `${prefix}${link.href}`}
                   className="rounded-full border border-white/20 px-4 py-2 text-sm text-white hover:border-white/50"
                 >
                   {pick(link)}

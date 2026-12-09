@@ -84,7 +84,7 @@ export default function MembersSettings({ view = "all" }) {
         method: "POST",
         body: { email: email.trim(), role_code: roleCode },
       });
-      const inviteUrl = `${window.location.origin}/accept-invitation?token=${encodeURIComponent(invitation.token)}`;
+      const inviteUrl = `${window.location.origin}/accept-invitation#token=${encodeURIComponent(invitation.token)}`;
       setCreatedInvite({ email: invitation.email, inviteUrl });
       // Show the row at once, from the create response itself: the refetch
       // below reconciles with the server, but the table must not wait on it

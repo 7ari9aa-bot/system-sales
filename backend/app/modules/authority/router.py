@@ -18,11 +18,12 @@ from app.modules.authority import schemas
 from app.modules.authority.executor import AtomicExecutionService
 from app.modules.authority.models import AutonomyBudget, CapabilityGrant
 from app.modules.authority.service import AuthorityService
-from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permission
+from app.modules.identity.deps import TenantContext, require_permission
 
 router = APIRouter(prefix="/authority", tags=["authority"])
 
 WriteCtx = Annotated[TenantContext, Depends(require_permission("settings:write"))]
+ReadCtx = Annotated[TenantContext, Depends(require_permission("settings:read"))]
 PageLimit = Annotated[int, Query(ge=1, le=schemas.PAGE_LIMIT_MAX)]
 PageOffset = Annotated[int, Query(ge=0)]
 
@@ -60,7 +61,7 @@ async def issue_grant(
     summary="List CapabilityGrants for tenant",
 )
 async def list_grants(
-    ctx: TenantCtxDep,
+    ctx: ReadCtx,
     tool_name: Annotated[str | None, Query()] = None,
     grant_status: Annotated[str | None, Query(alias="status")] = None,
     limit: PageLimit = schemas.PAGE_LIMIT_DEFAULT,
@@ -88,7 +89,7 @@ async def list_grants(
     summary="Get a CapabilityGrant by ID",
 )
 async def get_grant(
-    ctx: TenantCtxDep,
+    ctx: ReadCtx,
     grant_id: uuid.UUID,
 ) -> CapabilityGrant:
     return await AuthorityService.get_grant(ctx.session, ctx.tenant_id, grant_id)
@@ -151,7 +152,7 @@ async def mint_lease(
     summary="List AuthorityLeases for tenant",
 )
 async def list_leases(
-    ctx: TenantCtxDep,
+    ctx: ReadCtx,
     state: Annotated[str | None, Query()] = None,
     limit: PageLimit = schemas.PAGE_LIMIT_DEFAULT,
     offset: PageOffset = 0,
@@ -239,7 +240,7 @@ async def create_budget(
     summary="List AutonomyBudgets for tenant",
 )
 async def list_budgets(
-    ctx: TenantCtxDep,
+    ctx: ReadCtx,
     limit: PageLimit = schemas.PAGE_LIMIT_DEFAULT,
     offset: PageOffset = 0,
 ) -> list[schemas.AutonomyBudgetOut]:
@@ -255,7 +256,7 @@ async def list_budgets(
     summary="Get an AutonomyBudget by ID",
 )
 async def get_budget(
-    ctx: TenantCtxDep,
+    ctx: ReadCtx,
     budget_id: uuid.UUID,
 ) -> schemas.AutonomyBudgetOut:
     budget = await AuthorityService.get_budget(ctx.session, ctx.tenant_id, budget_id)

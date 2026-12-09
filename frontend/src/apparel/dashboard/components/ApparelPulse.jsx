@@ -59,14 +59,14 @@ export default function ApparelPulse() {
 
       {/* Net Apparel Sales */}
       <KpiCard
-        label={isRtl ? "صافي مبيعات الملابس" : "Apparel Net Sales"}
+        label={isRtl ? "صافي المبيعات (آخر 30 يوم)" : "Net sales (last 30 days)"}
         value={netSales == null ? "—" : formatCurrency(netSales)}
         sub={
           refunded > 0 && grossSales != null
             ? (isRtl
                 ? `قبل المرتجعات ${formatCurrency(grossSales)} · مرتجعات ${formatCurrency(refunded)}`
                 : `Gross ${formatCurrency(grossSales)} · refunded ${formatCurrency(refunded)}`)
-            : orders == null ? undefined : (isRtl ? `${orders} فاتورة بيع مسجلة` : `${orders} recorded sale invoices`)
+            : orders == null ? undefined : (isRtl ? `${orders} طلب في آخر 30 يوم` : `${orders} orders in the last 30 days`)
         }
         delta={live.netSalesDelta}
         to="/cashier/pos"
@@ -75,9 +75,9 @@ export default function ApparelPulse() {
 
       {/* Garments & Variant Orders */}
       <KpiCard
-        label={isRtl ? "فواتير البيع المسجلة" : "Recorded Sale Invoices"}
+        label={isRtl ? "الطلبات (آخر 30 يوم)" : "Orders (last 30 days)"}
         value={orders == null ? "—" : formatCount(orders)}
-        sub={isRtl ? "عدد الفواتير قبل خصم المرتجعات — كاشير وأونلاين" : "Invoice count before returns — POS & online"}
+        sub={isRtl ? "كل قنوات البيع" : "All sales channels"}
         delta={live.ordersDelta}
         to="/cashier/sales"
         accent={{ icon: <Shirt />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}
@@ -85,25 +85,25 @@ export default function ApparelPulse() {
 
       {/* Fashion Store Customers */}
       <KpiCard
-        label={isRtl ? "زبائن متجر الملابس" : "Fashion Clients"}
+        label={isRtl ? "كل العملاء" : "All customers"}
         value={customers == null ? "—" : formatCount(customers)}
-        sub={isRtl ? "ملفات وقياسات الزبائن" : "Client Profiles & Sizes"}
+        sub={isRtl ? "إجمالي العملاء المسجلين" : "Total registered customers"}
         to="/customers"
         accent={{ icon: <Users />, bg: "bg-emerald-500/10", color: "text-emerald-600 dark:text-emerald-400" }}
       />
 
       {/* AI Fashion Assistant Sales */}
       <KpiCard
-        label={isRtl ? "مبيعات مساعد الأزياء الذكي" : "AI Fashion Sales"}
+        label={isRtl ? "طلبات قناة الذكاء" : "AI-channel orders"}
         value={aiOrders == null ? "—" : formatCount(aiOrders)}
-        sub={isRtl ? "استفسارات مقاسات وتنسيق" : "Size & Fitting Queries"}
+        sub={isRtl ? "في آخر 30 يوم" : "In the last 30 days"}
         to="/sales-assistant"
         accent={{ icon: <Sparkles />, bg: "bg-amber-500/10", color: "text-amber-600 dark:text-amber-400" }}
       />
 
       {/* AI Compute Spend */}
       <KpiCard className="col-span-2 xl:col-span-1"
-        label={isRtl ? "استهلاك الذكاء الاصطناعي" : "AI Usage"}
+        label={isRtl ? "تكلفة الذكاء الاصطناعي" : "AI cost"}
         value={aiCost == null ? "—" : formatCurrency(Number(aiCost), false, "USD")}
         sub={isRtl ? "خلال هذا الشهر" : "This Month"}
         to="/usage"
