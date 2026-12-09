@@ -33,6 +33,8 @@ import {
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useOptionalT } from "@/lib/i18n";
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/eb4cf191f_generated_image.png";
+const HERO_ALT = "صناديق بضاعة جديدة تصل إلى مخزن البوتيك";
 
 
 const EXPORT_COLUMNS = [
@@ -142,6 +144,8 @@ export default function PurchasesPage() {
     <LedgerPage
       hero={
         <PageHero
+          image={HERO_IMAGE}
+          imageAlt={HERO_ALT}
           title="جدول فواتير التوريد"
           description="البضاعة الداخلة للمحل: البنود والقطع، تكلفة كل فاتورة، وما سُدَّد وما تبقّى للموردين"
         >

@@ -1,12 +1,18 @@
-// شريط عنوان الشاشة المضغوط (قاعدة بلا فراغات): عنوان ووصف سطر واحد وأزرار،
-// بلا صورة مخزون 150px قبل أي بيانات وبلا اعتماد على صورة خارجية.
-export default function PageHero({ title, description, children }) {
+import { Image } from "@/cashier/components/ui/image";
+
+// شريط عنوان الشاشة: صورة خلفية مع تظليل داكن، عنوان ووصف، وأزرار الإجراءات.
+// الصورة منطقة مستقلة أعلى المحتوى (طلب HAMED) لا تتداخل مع الجداول أو الحسابات.
+// على الشاشات الصغيرة يترتب المحتوى عموديًا حتى لا تُقتطع الأزرار.
+export default function PageHero({ image, imageAlt, title, description, children }) {
   return (
-    <header className="border-b border-border bg-[#33322E] print:hidden">
-      <div className="flex flex-col justify-center gap-2 px-3 py-2.5 sm:px-4 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
+    <header className="relative min-h-[150px] shrink-0 overflow-hidden border-b border-border bg-[#33322E] print:hidden">
+      {image ? <Image src={image} alt={imageAlt} fittingType="fill" className="absolute inset-0 h-full w-full object-cover" /> : null}
+      <div className="absolute inset-0 bg-black/60" />
+      <div className="absolute inset-0 bg-[linear-gradient(270deg,rgba(35,32,28,0.92)_0%,rgba(35,32,28,0.85)_50%,rgba(35,32,28,0.75)_100%)]" />
+      <div className="relative z-10 flex min-h-[150px] flex-col justify-center gap-3 px-5 py-4 sm:px-7 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
         <div className="min-w-0">
-          <h1 className="font-heading text-[16px] font-bold leading-snug text-white">{title}</h1>
-          {description && <p className="mt-0.5 max-w-[720px] truncate text-[12px] leading-relaxed text-[#F3EFE6]">{description}</p>}
+          <h1 className="font-heading text-[17px] font-bold leading-snug text-white drop-shadow-xs sm:text-[19px]">{title}</h1>
+          {description && <p className="mt-1.5 max-w-[580px] text-[12.5px] leading-relaxed text-[#F3EFE6] drop-shadow-xs">{description}</p>}
         </div>
         {children && <div className="flex flex-wrap items-center gap-2 lg:shrink-0">{children}</div>}
       </div>

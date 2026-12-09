@@ -18,8 +18,8 @@ export const FIELD_LABEL = "mb-1 block text-[11px] font-normal text-muted-foregr
 
 export const FIELD_HINT = "mt-1 block text-[10.5px] text-muted-foreground";
 
-// لوحة الفلاتر: متصلة بالجدول من أعلى (بلا خط سفلي ولا زوايا سفلية).
-export const FILTER_PANEL = "mt-0.5 rounded-t-lg rounded-b-none border-border border-b-0 bg-card !shadow-none";
+// لوحة الفلاتر: منطقة مستقلة بحدّ كامل منفصلة عن الجدول أسفلها.
+export const FILTER_PANEL = "rounded-lg border border-border bg-card !shadow-none";
 
 export const FILTER_PANEL_HEADER = "px-3.5 py-2.5 [&_button]:text-[12px]";
 
@@ -40,9 +40,9 @@ export const CELL_ACCENT = "num font-semibold text-primary";
 
 export const CELL_EMPTY = "num text-muted-foreground";
 
-// لوحة الجدول: كتلة واحدة بلا زوايا أو ظل، رأس داكن، وصفوف بخط شعري.
+// لوحة الجدول: منطقة مستقلة بحدّ كامل وزوايا، رأس داكن، وصفوف بخط شعري.
 export const LEDGER =
-  "ledger-rows overflow-hidden rounded-none border border-border border-b-0 bg-card !shadow-none [&_thead_tr]:border-b-0 [&_thead_tr]:bg-[#33322E] [&_thead_tr:hover]:bg-[#33322E] [&_thead_th_button]:text-[#F7F5F0] [&_thead_th_button:hover]:text-white [&_tbody_tr]:border-b [&_tbody_tr]:border-border [&_tbody_tr:hover]:bg-[#FCF9F3]";
+  "ledger-rows overflow-hidden rounded-lg border border-border bg-card !shadow-none [&_thead_tr]:border-b-0 [&_thead_tr]:bg-[#33322E] [&_thead_tr:hover]:bg-[#33322E] [&_thead_th_button]:text-[#F7F5F0] [&_thead_th_button:hover]:text-white [&_tbody_tr]:border-b [&_tbody_tr]:border-border [&_tbody_tr:hover]:bg-[#FCF9F3]";
 
 // شريط أعلى الجدول (ملخّص الأرقام) وشريطه السفلي (الترقيم) — يُمرَّران لـ DataTable.
 export const LEDGER_TOOLBAR = "border-b-0 px-3.5 py-2";

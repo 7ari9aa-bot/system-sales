@@ -19,6 +19,8 @@ import { EXPENSE_METHODS, expenseErrorMessage, filterExpenses, summarize } from 
 import { useCreateExpenseCategory, useExpenseCategories, useExpenseUsers, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
 import { useWorkingSession } from "@/cashier/api/useShifts";
 import { INVENTORY_WRITE, ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/2115fad41_generated_image.png";
+const HERO_ALT = "درج نقدية مفتوح على منضدة المحل مع فواتير";
 
 
 
@@ -117,7 +119,7 @@ export default function ExpensesPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
+        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
           <Button
             className={BTN}
             onClick={() => {
