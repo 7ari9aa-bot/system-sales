@@ -6,7 +6,7 @@ import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 import { lineRestock } from "@/cashier/api/returnPlan";
 import { useOptionalT } from "@/lib/i18n";
-import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_SCROLL_MAX_HEIGHT_PX } from "./returnTableLayout";
+import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
 
 const HCELL = "border border-slate-700 bg-slate-800 px-1.5 py-1.5 text-[12px] text-slate-50";
 const CELL = "border border-border px-1.5 py-0.5";
@@ -19,8 +19,8 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
   const pickedCount = lines.filter((l) => l.returnQty > 0).length;
 
   return (
-    <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-none border border-border bg-card">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-[3px] border-b border-border bg-muted/40 px-2.5 py-1.5">
+    <div className="flex shrink-0 flex-col overflow-hidden rounded-none border border-border bg-card" style={{ height: RETURN_TABLE_HEIGHT_PX }}>
+      <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-[3px] overflow-hidden border-b border-border bg-muted/40 px-2.5">
         <p className="font-heading text-[13px] font-bold">
           {t("cashier.returns.originalInvoice", "الفاتورة الأصلية")}
           {invoice ? <span className="num ms-1.5 text-muted-foreground">{invoice.number}</span> : null}
@@ -35,7 +35,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
       {/* The scroll viewport caps at 10 body rows (see returnTableLayout.js): extra rows scroll
           inside while the header and the totals footer stay pinned. The table keeps a
           min-width so a narrow screen scrolls it sideways instead of truncating headers. */}
-      <div className="min-h-0 flex-1 overflow-auto scroll-slim" style={{ maxHeight: RETURN_TABLE_SCROLL_MAX_HEIGHT_PX }}>
+      <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full min-w-[720px] table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
