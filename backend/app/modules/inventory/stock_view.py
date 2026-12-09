@@ -238,8 +238,14 @@ class VoidGateway:
         warehouse_id: UUID,
         lines: list[tuple[UUID, int]],
         actor_user_id: UUID | None = None,
+        lot_by_variant: dict[UUID, UUID] | None = None,
     ) -> None:
-        """(variant_id, quantity) pairs back on the shelf, each at the cost the sale booked."""
+        """(variant_id, quantity) pairs back on the shelf, each at the cost the sale booked.
+
+        ``lot_by_variant`` names the batch a variant's units came from, so the
+        restored layer rejoins that lot (expiry reads layers) instead of
+        becoming anonymous stock.
+        """
         from app.modules.inventory.models import InventoryMovement
         from app.modules.inventory.service import InventoryService
         from app.modules.inventory.services.valuation import ValuationService
@@ -301,4 +307,5 @@ class VoidGateway:
                 unit_cost=unit_cost,
                 source_type="void",
                 source_id=order_id,
+                lot_id=(lot_by_variant or {}).get(variant_id),
             )

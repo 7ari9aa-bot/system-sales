@@ -413,6 +413,11 @@ class OrderService:
         terminal slip the cashier compares against is the day's takings. Filtering on ``captured``
         alone made a refunded sale vanish from the drawer expectation and from the per-method
         reconciliation, which is the exact disagreement this figure exists to catch.
+
+        Exchange-credit slices are NOT collected money: the capture happened on
+        the original invoice (counted there, on its day), and counting the
+        credit again on the replacement would inflate the terminal/drawer
+        expectation by value no tender took today.
         """
         if not order_ids:
             return {}
@@ -423,6 +428,7 @@ class OrderService:
                     OrderPayment.tenant_id == tenant_id,
                     OrderPayment.order_id.in_(order_ids),
                     OrderPayment.status.in_(COLLECTED_PAYMENT_STATUSES),
+                    OrderPayment.provider.is_distinct_from("exchange_credit"),
                 )
                 .group_by(OrderPayment.method)
             )
@@ -533,6 +539,105 @@ class OrderService:
         return _TaxPlan(total=sum(taxes, zero), rates=rates, taxes=taxes)
 
     @staticmethod
+    def _line_traceability(item: dict, quantity: int) -> tuple[list[str], UUID | None]:
+        """The serial codes / lot a cart line names, cleaned or refused.
+
+        These used to be accepted by the API and silently dropped, so the
+        sale line could never say which units left. A named serial must be a
+        real, distinct code and a line cannot name more serials than units;
+        a named lot must parse as an id (existence is checked against the
+        tenant's lots in ``create_order``).
+        """
+        raw_codes = item.get("serial_codes")
+        codes: list[str] = []
+        if raw_codes is not None:
+            if not isinstance(raw_codes, (list, tuple)):
+                raise ValidationError("serial_codes must be a list of serial codes")
+            for raw in raw_codes:
+                code = str(raw or "").strip()
+                if not code or len(code) > 63:
+                    raise ValidationError("each serial code must be 1-63 characters")
+                if code in codes:
+                    raise ValidationError(f"serial code {code!r} is named twice on one line")
+                codes.append(code)
+            if len(codes) > quantity:
+                raise ValidationError(
+                    f"a line of {quantity} unit(s) cannot name {len(codes)} serial codes"
+                )
+        raw_lot = item.get("lot_id")
+        lot_id: UUID | None = None
+        if raw_lot not in (None, ""):
+            try:
+                lot_id = UUID(str(raw_lot))
+            except (TypeError, ValueError):
+                raise ValidationError("lot_id must be a lot id") from None
+        return codes, lot_id
+
+    @staticmethod
+    async def _validate_traceability(
+        session: AsyncSession,
+        tenant_id: UUID,
+        prepared: list,
+        traceability: list[tuple[list[str], UUID | None]],
+    ) -> None:
+        """Named serials/lots must be THIS tenant's, for THIS variant, still sellable.
+
+        A serial already ``sold`` cannot be sold again — that is exactly the
+        double-sale the dropped codes allowed. Only ``in_stock`` may sell: a
+        ``returned`` unit must be restocked back to ``in_stock`` first (the
+        checkout list only offers ``in_stock``), so a quarantined or
+        not-restocked return cannot be re-sold by naming its serial. Unknown
+        codes are refused rather than stored as fiction.
+        """
+        # Raw SQL read-model (the conversations/customers pattern in this
+        # file): orders does not import inventory's tables for two lookups.
+        seen: set[tuple[UUID, str]] = set()
+        for (variant, _qty, _price, _pct), (codes, lot_id) in zip(
+            prepared, traceability, strict=True
+        ):
+            for code in codes:
+                if (variant.id, code) in seen:
+                    raise ValidationError(
+                        f"serial code {code!r} is named on two lines of one order"
+                    )
+                seen.add((variant.id, code))
+            if codes:
+                rows = dict(
+                    (
+                        await session.execute(
+                            text(
+                                "SELECT serial_code, status FROM inventory_serials "
+                                "WHERE tenant_id = :tid AND variant_id = :vid "
+                                "AND serial_code = ANY(:codes)"
+                            ),
+                            {"tid": tenant_id, "vid": variant.id, "codes": codes},
+                        )
+                    ).all()
+                )
+                for code in codes:
+                    status = rows.get(code)
+                    if status is None:
+                        raise ValidationError(
+                            f"serial code {code!r} is not registered for this variant"
+                        )
+                    if status != "in_stock":
+                        raise ConflictError(
+                            f"serial code {code!r} is {status} and cannot be sold again"
+                        )
+            if lot_id is not None:
+                known = (
+                    await session.execute(
+                        text(
+                            "SELECT id FROM inventory_lots WHERE tenant_id = :tid "
+                            "AND id = :lid AND variant_id = :vid"
+                        ),
+                        {"tid": tenant_id, "lid": lot_id, "vid": variant.id},
+                    )
+                ).scalar_one_or_none()
+                if known is None:
+                    raise ValidationError("lot_id is not a lot of this variant in this shop")
+
+    @staticmethod
     async def create_order(
         session: AsyncSession,
         tenant_id: UUID,
@@ -640,6 +745,7 @@ class OrderService:
         )
 
         prepared: list[tuple[Any, int, Decimal]] = []
+        traceability: list[tuple[list[str], UUID | None]] = []
         for item, variant_id, parse_error in zip(items, line_ids, parse_errors, strict=True):
             if parse_error is not None:
                 raise ValidationError("each item needs a valid variant_id") from parse_error
@@ -667,6 +773,9 @@ class OrderService:
                 if discount_pct < 0 or discount_pct > 100:
                     raise ValidationError("discount_pct must be between 0 and 100")
             prepared.append((variant, quantity, to_money(unit_price, "unit_price"), discount_pct))
+            traceability.append(OrderService._line_traceability(item, quantity))
+
+        await OrderService._validate_traceability(session, tenant_id, prepared, traceability)
 
         # A variant being active is not the whole question: the product above
         # it decides whether anything is being offered at all (§M4). Checked on
@@ -838,6 +947,7 @@ class OrderService:
 
         # Line snapshots (title/sku frozen at purchase time).
         for position, (variant, quantity, price, pct) in enumerate(prepared):
+            serial_codes, lot_id = traceability[position]
             product = products.get(variant.product_id)
             line_gross = to_money(price * quantity, "line gross")
             line_discount = to_money(line_gross * pct / Decimal("100"), "line discount")
@@ -858,6 +968,8 @@ class OrderService:
                     total=to_money(line_gross - line_discount, "line total"),
                     tax_rate=tax_plan.rates[position],
                     tax_included=tax_plan.taxes[position],
+                    serial_codes=serial_codes or None,
+                    lot_id=lot_id,
                 )
             )
 

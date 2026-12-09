@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 790,
-    "sha256": "ae6478e9eca67534143dd005cff76bb05d88b8014150f75f008ba78119b47f85",
+    "sha256": "b387c1500983b5900ac6c44fce523357ab1b48d93c924a1e18cbd4fa14822752",
     "typed_operations": 441
   },
   "spec": {
@@ -4395,11 +4395,38 @@
               ],
               "title": "Discount Pct"
             },
+            "lot_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Id"
+            },
             "quantity": {
               "maximum": 100000.0,
               "minimum": 1.0,
               "title": "Quantity",
               "type": "integer"
+            },
+            "serial_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100000,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Serial Codes"
             },
             "variant_id": {
               "format": "uuid",
@@ -10739,6 +10766,18 @@
               ],
               "title": "Discount Pct"
             },
+            "lot_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Id"
+            },
             "quantity": {
               "maximum": 100000.0,
               "minimum": 1.0,
@@ -10767,6 +10806,21 @@
                 }
               ],
               "title": "Restock"
+            },
+            "serial_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100000,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Serial Codes"
             },
             "variant_id": {
               "format": "uuid",
@@ -22424,6 +22478,18 @@
               ],
               "title": "Condition"
             },
+            "lot_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Id"
+            },
             "quantity": {
               "maximum": 100000.0,
               "minimum": 1.0,
@@ -22452,6 +22518,21 @@
                 }
               ],
               "title": "Restock"
+            },
+            "serial_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100000,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Serial Codes"
             },
             "variant_id": {
               "format": "uuid",

@@ -1445,8 +1445,10 @@ async def test_a_cheaper_exchange_refunds_its_difference_on_the_customer_too(db,
     assert Decimal(result["settled_amount"]) == Decimal("80.00")
 
     payments = await _payment_rows(db, tenant_ctx, sold["order_id"])
-    assert [p.status for p in payments] == ["partially_refunded"]
-    # 200 collected - 80 given back = 120 kept.
+    # The whole 200 came off the original tender: 120 as exchange credit
+    # paying the replacement, 80 refunded as the excess. The tender is fully
+    # refunded; the customer's worth is the 120 replacement they kept.
+    assert [p.status for p in payments] == ["refunded"]
     assert await _customer_worth(db, tenant_ctx, customer.id) == Decimal("120.00")
 
 

@@ -1813,6 +1813,8 @@ class PosService(PosReceiptReads):
                 actor_user_id=actor_user_id,
                 force_stock_deduction=True,
             )
+        # The named serial units leave with the goods, in this transaction.
+        await PosService._mark_sold_serials(session, tenant_id, items)
         on_account_amount = Decimal("0.00")
         deposit_used = Decimal("0.00")
         if account_sale:
@@ -3825,7 +3827,7 @@ class PosService(PosReceiptReads):
         1. the **goods** — each line capped at sold-minus-already-returned and valued at the
            ORIGINAL line's unit price minus its discount share, on a return receipt (``POS-RET-``)
            that every later return caps against. ``restock`` puts the returned quantities back on
-           the register's shelf.
+           the original sale's warehouse shelf.
         2. the **money** — the return value is refunded across the tenders the sale actually
            collected, per ``app.modules.pos.refund``: cash first, then the rest in the order they
            were taken, each tender never giving back more than it holds. Every slice writes a
@@ -4028,6 +4030,9 @@ class PosService(PosReceiptReads):
         priced = await PosService._cap_to_unreturned_value(
             session, tenant_id, order, sold, requested, priced, sold_net
         )
+        traceability = await PosService._return_traceability(
+            session, tenant_id, order_id, lines, requested
+        )
         refund_lines = [
             {
                 "variant_id": variant_id,
@@ -4036,6 +4041,8 @@ class PosService(PosReceiptReads):
                 "refund_total": total,
                 "reason": reasons.get(variant_id),
                 "condition": conditions.get(variant_id, "sellable"),
+                "serial_codes": traceability[variant_id]["serial_codes"],
+                "lot_id": traceability[variant_id]["lot_id"],
             }
             for variant_id, total in zip(requested, priced, strict=True)
         ]
@@ -4061,8 +4068,14 @@ class PosService(PosReceiptReads):
         restocked = False
         if shelved:
             register = await PosService._get_register(session, tenant_id, pos_session.register_id)
+            # Back to the warehouse the sale drew from, not this register's:
+            # the goods rejoin the stock they left.
+            warehouse_id = await PosService._original_warehouse(
+                session, tenant_id, order, register.warehouse_id
+            )
             for entry in refund_lines:
                 if not shelf.get(entry["variant_id"]):
+                    await PosService._settle_unrestocked_serials(session, tenant_id, entry)
                     continue
                 # The CONDITION decides the destination, not the fact that a return happened. A
                 # torn dress must not go back on the sellable shelf, and goods on their way to the
@@ -4071,12 +4084,15 @@ class PosService(PosReceiptReads):
                     session,
                     tenant_id,
                     entry,
-                    register.warehouse_id,
+                    warehouse_id,
                     order_id=order_id,
                     actor_user_id=actor_user_id,
                 ):
                     restocked = True
             restocked = True
+        else:
+            for entry in refund_lines:
+                await PosService._settle_unrestocked_serials(session, tenant_id, entry)
 
         return_receipt = await PosService._issue_receipt(
             session,
@@ -4101,6 +4117,8 @@ class PosService(PosReceiptReads):
                     refund_total=entry["refund_total"],
                     reason=entry["reason"],
                     condition=entry["condition"],
+                    serial_codes=entry.get("serial_codes") or None,
+                    lot_id=entry.get("lot_id"),
                 )
             )
         await session.flush()
@@ -4189,6 +4207,8 @@ class PosService(PosReceiptReads):
                     "quantity": entry["quantity"],
                     "refund_total": str(entry["refund_total"]),
                     "restocked": bool(shelf.get(entry["variant_id"])),
+                    "serial_codes": list(entry.get("serial_codes") or []),
+                    "lot_id": str(entry["lot_id"]) if entry.get("lot_id") else None,
                 }
                 for entry in refund_lines
             ],
@@ -4252,6 +4272,197 @@ class PosService(PosReceiptReads):
         return conditions
 
     @staticmethod
+    async def _original_warehouse(
+        session: AsyncSession, tenant_id: UUID, order: object, fallback: UUID
+    ) -> UUID:
+        """The warehouse the ORIGINAL sale drew from (``order.extra.warehouse_id``).
+
+        Returned goods rejoin the stock they left, not whichever register
+        happens to take the return: restocking the register's warehouse
+        inflated one branch and left the selling branch short, and the void
+        cost lookup (keyed by the sale movement's warehouse) found nothing.
+        A missing/foreign id (a legacy order) falls back to the register.
+        """
+        raw = (getattr(order, "extra", None) or {}).get("warehouse_id")
+        if not raw:
+            return fallback
+        try:
+            warehouse_id = UUID(str(raw))
+        except (TypeError, ValueError):
+            return fallback
+        known = (
+            await session.execute(
+                sa_text("SELECT id FROM warehouses WHERE tenant_id = :tid AND id = :wid"),
+                {"tid": tenant_id, "wid": warehouse_id},
+            )
+        ).scalar_one_or_none()
+        return known or fallback
+
+    @staticmethod
+    async def _return_traceability(
+        session: AsyncSession,
+        tenant_id: UUID,
+        order_id: UUID,
+        lines: list[dict],
+        requested: dict[UUID, int],
+    ) -> dict[UUID, dict]:
+        """Serial codes / lot per returned variant: named, inherited, or honestly empty.
+
+        Named codes must be units THIS sale sold (when the sale recorded
+        them) and must not have come back already — the same serial returning
+        twice is the double-restock the quantity cap alone cannot see when
+        lines merge per variant. When the cashier names none and the sale's
+        remaining serials exactly match the returned quantity, those are the
+        units by elimination; a partial return of a serial-tracked sale
+        without codes stays empty rather than guessing which units came back.
+        The lot inherits when the sale's lines for the variant name one lot.
+        """
+        provided_codes: dict[UUID, list[str]] = {}
+        provided_lots: dict[UUID, set[UUID]] = {}
+        for line in lines:
+            try:
+                variant_id = UUID(str(line["variant_id"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            raw_codes = line.get("serial_codes")
+            if raw_codes is not None:
+                if not isinstance(raw_codes, (list, tuple)):
+                    raise ValidationError("serial_codes must be a list of serial codes")
+                bucket = provided_codes.setdefault(variant_id, [])
+                for raw in raw_codes:
+                    code = str(raw or "").strip()
+                    if not code or len(code) > 63:
+                        raise ValidationError("each serial code must be 1-63 characters")
+                    if code in bucket:
+                        raise ValidationError(f"serial code {code!r} is named twice")
+                    bucket.append(code)
+            raw_lot = line.get("lot_id")
+            if raw_lot not in (None, ""):
+                try:
+                    provided_lots.setdefault(variant_id, set()).add(UUID(str(raw_lot)))
+                except (TypeError, ValueError):
+                    raise ValidationError("lot_id must be a lot id") from None
+
+        # Raw SQL read-model over the sale lines (the §137 pattern this file
+        # already uses for orders aggregates).
+        item_rows = (
+            await session.execute(
+                sa_text(
+                    "SELECT variant_id, serial_codes, lot_id FROM order_items "
+                    "WHERE tenant_id = :tid AND order_id = :oid "
+                    "AND variant_id = ANY(:vids)"
+                ),
+                {"tid": tenant_id, "oid": order_id, "vids": list(requested)},
+            )
+        ).all()
+        sold_codes: dict[UUID, list[str]] = {}
+        sold_lots: dict[UUID, set[UUID]] = {}
+        for variant_id, serial_codes, lot_id in item_rows:
+            for code in serial_codes or []:
+                sold_codes.setdefault(variant_id, []).append(str(code))
+            if lot_id is not None:
+                sold_lots.setdefault(variant_id, set()).add(lot_id)
+        already_codes: dict[UUID, set[str]] = {}
+        for variant_id, codes in (
+            await session.execute(
+                select(PosReturnLine.variant_id, PosReturnLine.serial_codes).where(
+                    PosReturnLine.tenant_id == tenant_id,
+                    PosReturnLine.order_id == order_id,
+                    PosReturnLine.variant_id.in_(list(requested)),
+                )
+            )
+        ).all():
+            already_codes.setdefault(variant_id, set()).update(str(c) for c in codes or [])
+
+        out: dict[UUID, dict] = {}
+        for variant_id, quantity in requested.items():
+            codes = provided_codes.get(variant_id, [])
+            if len(codes) > quantity:
+                raise ValidationError(
+                    f"returning {quantity} unit(s) cannot name {len(codes)} serial codes"
+                )
+            sold = sold_codes.get(variant_id, [])
+            already = already_codes.get(variant_id, set())
+            if codes:
+                if sold and not set(codes) <= set(sold):
+                    raise ValidationError("a returned serial code was never sold on this order")
+                if set(codes) & already:
+                    raise ConflictError("a returned serial code already came back")
+                if not sold:
+                    registered = set(
+                        (
+                            await session.execute(
+                                sa_text(
+                                    "SELECT serial_code FROM inventory_serials "
+                                    "WHERE tenant_id = :tid AND variant_id = :vid "
+                                    "AND serial_code = ANY(:codes)"
+                                ),
+                                {"tid": tenant_id, "vid": variant_id, "codes": codes},
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    if registered != set(codes):
+                        raise ValidationError(
+                            "a returned serial code is not registered for this variant"
+                        )
+            else:
+                remaining = [c for c in sold if c not in already]
+                codes = remaining if len(remaining) == quantity else []
+            lots = provided_lots.get(variant_id, set())
+            if len(lots) > 1:
+                raise ValidationError("one returned variant cannot name two lots")
+            lot_id = next(iter(lots), None)
+            original_lots = sold_lots.get(variant_id, set())
+            if lot_id is not None and original_lots and lot_id not in original_lots:
+                raise ValidationError("the returned lot is not a lot this sale sold from")
+            if lot_id is None and len(original_lots) == 1:
+                lot_id = next(iter(original_lots))
+            out[variant_id] = {"serial_codes": codes, "lot_id": lot_id}
+        return out
+
+    @staticmethod
+    async def _set_serial_status(
+        session: AsyncSession,
+        tenant_id: UUID,
+        variant_id: UUID,
+        codes: list[str],
+        status: str,
+    ) -> None:
+        """Move named serial units to ``status`` in the caller's transaction."""
+        if not codes:
+            return
+        await session.execute(
+            sa_text(
+                "UPDATE inventory_serials SET status = :status "
+                "WHERE tenant_id = :tid AND variant_id = :vid "
+                "AND serial_code = ANY(:codes)"
+            ),
+            {"status": status, "tid": tenant_id, "vid": variant_id, "codes": codes},
+        )
+        await session.flush()
+
+    @staticmethod
+    async def _mark_sold_serials(session: AsyncSession, tenant_id: UUID, lines: list[dict]) -> None:
+        """A completed counter sale takes its named serials off the shelf.
+
+        The till used to do this in a second request after the sale; a
+        dropped connection left the serial ``in_stock`` and sellable again.
+        Same transaction as the sale now — the frontend's mark-sold call
+        stays a harmless no-op reaffirmation.
+        """
+        for line in lines:
+            codes = [str(c).strip() for c in line.get("serial_codes") or [] if str(c).strip()]
+            if not codes:
+                continue
+            try:
+                variant_id = UUID(str(line["variant_id"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+            await PosService._set_serial_status(session, tenant_id, variant_id, codes, "sold")
+
+    @staticmethod
     async def _restock_returned(
         session: AsyncSession,
         tenant_id: UUID,
@@ -4275,7 +4486,17 @@ class PosService(PosReceiptReads):
         from app.modules.inventory.services.balances import BalanceServiceMixin
 
         condition = entry.get("condition") or "sellable"
+        codes = list(entry.get("serial_codes") or [])
         if condition in {"writeoff", "supplier"}:
+            # Not stock, but the serial's story still ends here: writeoff is
+            # damaged, a supplier return is returned — neither is sellable.
+            await PosService._set_serial_status(
+                session,
+                tenant_id,
+                entry["variant_id"],
+                codes,
+                "damaged" if condition == "writeoff" else "returned",
+            )
             return False
         await InventoryService.move(
             session,
@@ -4294,7 +4515,108 @@ class PosService(PosReceiptReads):
                 session, tenant_id, entry["variant_id"], warehouse_id
             )
             balance.quarantined = int(balance.quarantined or 0) + int(entry["quantity"])
+        # The serial follows the goods: sellable is back on the rail
+        # (``in_stock``, the only state checkout offers), quarantine/damage
+        # park it unsellable with the units.
+        await PosService._set_serial_status(
+            session,
+            tenant_id,
+            entry["variant_id"],
+            codes,
+            {"sellable": "in_stock", "quarantine": "quarantined", "damaged": "damaged"}[condition],
+        )
+        lot_id = entry.get("lot_id")
+        if lot_id is not None:
+            await PosService._restore_lot_layer(
+                session,
+                tenant_id,
+                entry,
+                warehouse_id,
+                order_id=order_id,
+                valuation=InventoryService.ValuationService,
+            )
         return True
+
+    @staticmethod
+    async def _restore_lot_layer(
+        session: AsyncSession,
+        tenant_id: UUID,
+        entry: dict,
+        warehouse_id: UUID,
+        *,
+        order_id: UUID,
+        valuation: object,
+    ) -> None:
+        """Put returned batch units back into their lot's cost layer.
+
+        A lot's remaining quantity IS its layers' remaining quantity, and the
+        expiry rule reads those layers: restocking the balance without a
+        layer left the returned batch invisible to expiry — sellable forever,
+        even after its date. Cost comes from the lot, else the sale
+        movement's booked cost; unknown cost creates no layer rather than a
+        layer valued at an invented zero.
+        """
+        lot_row = (
+            await session.execute(
+                sa_text(
+                    "SELECT id, unit_cost FROM inventory_lots WHERE tenant_id = :tid AND id = :lid"
+                ),
+                {"tid": tenant_id, "lid": entry["lot_id"]},
+            )
+        ).one_or_none()
+        if lot_row is None:
+            return
+        lot_id, unit_cost = lot_row
+        if unit_cost is None:
+            sold_qty, sold_cost = (
+                await session.execute(
+                    sa_text(
+                        "SELECT SUM(quantity), SUM(cost_value) FROM inventory_movements "
+                        "WHERE tenant_id = :tid AND variant_id = :vid "
+                        "AND reference_type = 'order' AND reference_id = :oid "
+                        "AND direction = 'out' AND reason = 'sale'"
+                    ),
+                    {"tid": tenant_id, "vid": entry["variant_id"], "oid": order_id},
+                )
+            ).one()
+            if sold_qty and sold_cost is not None:
+                unit_cost = (Decimal(str(sold_cost)) / Decimal(int(sold_qty))).quantize(
+                    Decimal("0.0001")
+                )
+        if unit_cost is None:
+            return
+        await valuation.create_cost_layer(
+            session,
+            tenant_id,
+            variant_id=entry["variant_id"],
+            warehouse_id=warehouse_id,
+            quantity=int(entry["quantity"]),
+            unit_cost=unit_cost,
+            source_type="return",
+            source_id=order_id,
+            lot_id=lot_id,
+        )
+
+    @staticmethod
+    async def _settle_unrestocked_serials(
+        session: AsyncSession, tenant_id: UUID, entry: dict
+    ) -> None:
+        """A return the cashier did not restock: serials are ``returned``, not sellable."""
+        condition = entry.get("condition") or "sellable"
+        status = {
+            "sellable": "returned",
+            "quarantine": "quarantined",
+            "damaged": "damaged",
+            "writeoff": "damaged",
+            "supplier": "returned",
+        }[condition]
+        await PosService._set_serial_status(
+            session,
+            tenant_id,
+            entry["variant_id"],
+            list(entry.get("serial_codes") or []),
+            status,
+        )
 
     # ---------------------------------------------------------- void a sale ----
 
@@ -4407,16 +4729,32 @@ class PosService(PosReceiptReads):
             .scalars()
             .all()
         )
-        # Back on the shelf, each piece at the cost the sale booked for it. Inventory owns both
-        # rules (the movement and the restored cost layer), so the till asks its gateway.
+        # Back on the shelf it left — the original sale's warehouse, not this
+        # register's — each piece at the cost the sale booked for it.
+        # Inventory owns both rules (the movement and the restored cost
+        # layer), so the till asks its gateway.
+        warehouse_id = await PosService._original_warehouse(
+            session, tenant_id, order, register.warehouse_id
+        )
         await VoidGateway.restore_sold_stock(
             session,
             tenant_id,
             order_id=order_id,
-            warehouse_id=register.warehouse_id,
+            warehouse_id=warehouse_id,
             lines=[(item.variant_id, int(item.quantity)) for item in items],
             actor_user_id=actor_user_id,
+            lot_by_variant={
+                item.variant_id: item.lot_id for item in items if item.lot_id is not None
+            },
         )
+        for item in items:
+            await PosService._set_serial_status(
+                session,
+                tenant_id,
+                item.variant_id,
+                [str(c) for c in item.serial_codes or []],
+                "in_stock",
+            )
 
         # The order is no longer a sale: every report that reads order status must drop it, and a
         # second void must find it already reversed.
@@ -4591,6 +4929,7 @@ class PosService(PosReceiptReads):
         reason: str | None = None,
         actor_user_id: UUID | None = None,
         references: dict[str, str] | None = None,
+        exchange_credit_order: object | None = None,
     ) -> dict:
         """Give the money back, across the tenders the sale collected.
 
@@ -4615,8 +4954,19 @@ class PosService(PosReceiptReads):
         collected. Both cases are reported, never silently dropped: ``mode`` says which happened.
         A shop that refunds cash only (``pos.refund_cash_only``) never writes a non-cash slice at
         all; that value comes back in ``terminal_only`` for the cashier to reverse by hand.
+
+        ``exchange_credit_order`` is the exchange's internal leg: the slices are
+        ``processed`` Refund rows on the original invoice paired with
+        exchange-credit payments (same method, ``provider="exchange_credit"``)
+        on the replacement — the money changes invoice, it never leaves the
+        shop, so no drawer row and no terminal reversal. Value the original
+        sale never collected becomes a ``manual`` credit payment and the
+        customer's account debt is NOT reversed: it now stands against the
+        replacement goods. Without this leg the replacement invoice carried a
+        phantom balance equal to the return credit.
         """
         from app.modules.orders.models import Refund
+        from app.modules.orders.service import OrderService
 
         value = to_money(amount, "refund_total")
         record_only = {
@@ -4634,12 +4984,33 @@ class PosService(PosReceiptReads):
             return record_only
         tenders, _payments = await PosService._refundable_tenders(session, tenant_id, order.id)
         if not tenders:
+            if exchange_credit_order is not None:
+                # Nothing was collected, so the whole credit is the manual
+                # leg; the account debt stands against the replacement.
+                if value > ZERO:
+                    await OrderService.add_payment(
+                        session,
+                        tenant_id,
+                        exchange_credit_order.id,
+                        method="manual",
+                        amount=value,
+                        provider="exchange_credit",
+                        actor_user_id=actor_user_id,
+                        force_stock_deduction=True,
+                    )
+                return {
+                    **record_only,
+                    "mode": "exchange_credit",
+                    "refunded": value,
+                    "uncollected": ZERO,
+                    "by_method": {"manual": value} if value > ZERO else {},
+                }
             # A sale that collected nothing has no tender to give back to — a full credit sale, or
             # one covered entirely by a deposit. The goods coming back still cancel what that
             # invoice owes, so the ledger follows the goods even though no money moves.
             await PosService._reverse_uncollected(session, tenant_id, order, value, actor_user_id)
             return {**record_only, "mode": "nothing_collected"}
-        cash_only = bool(
+        cash_only = exchange_credit_order is None and bool(
             await PosService._setting(session, tenant_id, "pos.refund_cash_only", pos_session)
         )
         terminal_only: list[dict] = []
@@ -4740,8 +5111,13 @@ class PosService(PosReceiptReads):
         written: list[Refund] = []
         for slice_ in plan.slices:
             # Cash is done the moment it is handed over. Anything else waits for the terminal's
-            # own confirmation, which is the reference below.
-            confirmed = slice_.method == CASH or slice_.method in references
+            # own confirmation, which is the reference below. An exchange-credit
+            # slice is internal — done now, whatever the tender was.
+            confirmed = (
+                exchange_credit_order is not None
+                or slice_.method == CASH
+                or slice_.method in references
+            )
             row = Refund(
                 tenant_id=tenant_id,
                 payment_id=slice_.payment_id,
@@ -4754,7 +5130,7 @@ class PosService(PosReceiptReads):
             )
             session.add(row)
             written.append(row)
-        if plan.cash > 0:
+        if plan.cash > 0 and exchange_credit_order is None:
             session.add(
                 PosCashMovement(
                     tenant_id=tenant_id,
@@ -4775,14 +5151,13 @@ class PosService(PosReceiptReads):
         # sale still reading "captured" on the order and the customer still worth money the shop
         # had already given back — so lifetime value, segments and the payment's own state
         # disagreed with the refunds that caused them.
-        await PosService._reverse_uncollected(
-            session, tenant_id, order, plan.uncollected, actor_user_id
-        )
+        if exchange_credit_order is None:
+            await PosService._reverse_uncollected(
+                session, tenant_id, order, plan.uncollected, actor_user_id
+            )
 
         touched = [slice_.payment_id for slice_ in plan.slices if slice_.payment_id is not None]
         if touched:
-            from app.modules.orders.service import OrderService
-
             await OrderService.apply_refunded_payment_states(session, tenant_id, order, touched)
 
         # What the terminal still has to confirm, one entry per pending slice. The method lives on
@@ -4814,6 +5189,43 @@ class PosService(PosReceiptReads):
             settled_by_method[slice_.method] = settled_by_method.get(slice_.method, ZERO) + (
                 to_money(row.amount, slice_.method)
             )
+        if exchange_credit_order is not None:
+            # The paired leg: each slice pays the replacement on the same
+            # method it was refunded from; the uncollected part is manual.
+            for slice_ in plan.slices:
+                await OrderService.add_payment(
+                    session,
+                    tenant_id,
+                    exchange_credit_order.id,
+                    method=slice_.method,
+                    amount=slice_.amount,
+                    provider="exchange_credit",
+                    actor_user_id=actor_user_id,
+                    force_stock_deduction=True,
+                )
+            if plan.uncollected > ZERO:
+                await OrderService.add_payment(
+                    session,
+                    tenant_id,
+                    exchange_credit_order.id,
+                    method="manual",
+                    amount=plan.uncollected,
+                    provider="exchange_credit",
+                    actor_user_id=actor_user_id,
+                    force_stock_deduction=True,
+                )
+                settled_by_method["manual"] = (
+                    settled_by_method.get("manual", ZERO) + plan.uncollected
+                )
+            return {
+                "mode": "exchange_credit",
+                "refunded": value,
+                "uncollected": ZERO,
+                "by_method": settled_by_method,
+                "slices": list(plan.slices),
+                "awaiting_confirmation": [],
+                "terminal_only": [],
+            }
         return {
             "mode": "tender",
             "refunded": settled_total,
@@ -5221,13 +5633,21 @@ class PosService(PosReceiptReads):
         ladder. Both commit together under two receipts, paired by the return receipt id, and the
         exchange keeps the original order's customer.
 
+        The returned goods restock FIRST (into the original sale's warehouse),
+        so a same-item swap at zero stock works off the unit just handed back.
+        The return credit then PAYS the replacement up to its total
+        (an internal refund slice on the original
+        invoice, an exchange-credit payment on the new one), so the new
+        invoice never carries a phantom balance for value already paid.
+
         The money then moves, on the net:
 
         * **replacement costs more** — the difference is COLLECTED on the new order through the
           till's tender rules (``payments``), and the cash part goes into the drawer.
-        * **replacement costs less** — the difference is REFUNDED across the tenders the original
-          sale collected (``app.modules.pos.refund``), and the cash part comes out of the drawer.
-        * **the same** — nothing moves, and the result says so (``settlement: exchange_only``)
+        * **replacement costs less** — the excess credit is REFUNDED across the tenders the
+          original sale collected (``app.modules.pos.refund``), and the cash part comes out of
+          the drawer.
+        * **the same** — no tender moves, and the result says so (``settlement: exchange_only``)
           instead of leaving the cashier to guess.
 
         A till with ``pos.take_payments`` off moves no money and says ``record_only``. Whatever the
@@ -5412,6 +5832,9 @@ class PosService(PosReceiptReads):
         priced = await PosService._cap_to_unreturned_value(
             session, tenant_id, order, sold, requested, priced, sold_net
         )
+        traceability = await PosService._return_traceability(
+            session, tenant_id, order_id, return_lines, requested
+        )
         return_entries = [
             {
                 "variant_id": variant_id,
@@ -5420,6 +5843,8 @@ class PosService(PosReceiptReads):
                 "refund_total": total,
                 "reason": reasons.get(variant_id),
                 "condition": conditions.get(variant_id, "sellable"),
+                "serial_codes": traceability[variant_id]["serial_codes"],
+                "lot_id": traceability[variant_id]["lot_id"],
             }
             for variant_id, total in zip(requested, priced, strict=True)
         ]
@@ -5469,8 +5894,29 @@ class PosService(PosReceiptReads):
                 "collect the difference before completing the exchange"
             )
 
-        # ---------- commit: order, payments, receipts ------------------------
+        # ---------- commit: restock, order, payments, receipts --------------
         register = await PosService._get_register(session, tenant_id, pos_session.register_id)
+        # The returned goods go back FIRST, into the warehouse the original
+        # sale drew from, in this same transaction. Restocking after the
+        # replacement was reserved made a same-item exchange at zero stock
+        # impossible: the unit in the customer's hand was the only one, and
+        # the reserve refused before it ever reached the shelf. A refused
+        # replacement rolls the restock back with everything else.
+        warehouse_id = await PosService._original_warehouse(
+            session, tenant_id, order, register.warehouse_id
+        )
+        for entry in return_entries:
+            if shelf.get(entry["variant_id"]):
+                await PosService._restock_returned(
+                    session,
+                    tenant_id,
+                    entry,
+                    warehouse_id,
+                    order_id=order_id,
+                    actor_user_id=actor_user_id,
+                )
+            else:
+                await PosService._settle_unrestocked_serials(session, tenant_id, entry)
         new_order = await OrderService.create_order(
             session,
             tenant_id,
@@ -5488,6 +5934,25 @@ class PosService(PosReceiptReads):
             actor_user_id=actor_user_id,
             force_stock_deduction=True,
         )
+        await PosService._mark_sold_serials(session, tenant_id, new_lines)
+        # The return credit pays the replacement up to its total; only the
+        # difference then moves as tender/refund below. A record-only till
+        # writes no payments at all (its sales never did), so no credit row
+        # either — the invoices and the return receipt carry the value.
+        credit_applied = ZERO
+        if take_payments:
+            credit_applied = min(return_total, new_grand_total)
+            if credit_applied > ZERO:
+                await PosService._settle_refund(
+                    session,
+                    tenant_id,
+                    pos_session,
+                    order,
+                    credit_applied,
+                    reason="POS exchange: return credit applied to replacement",
+                    actor_user_id=actor_user_id,
+                    exchange_credit_order=new_order,
+                )
 
         # ---------- the money half: the net between the two invoice values ----------
         settlement: dict = {
@@ -5574,19 +6039,6 @@ class PosService(PosReceiptReads):
             settlement["mode"] = "record_only"
             settlement["uncollected"] = str(max(net, to_money(0, "uncollected")))
 
-        if shelved:
-            for entry in return_entries:
-                if not shelf.get(entry["variant_id"]):
-                    continue
-                await PosService._restock_returned(
-                    session,
-                    tenant_id,
-                    entry,
-                    register.warehouse_id,
-                    order_id=order_id,
-                    actor_user_id=actor_user_id,
-                )
-
         return_receipt = await PosService._issue_receipt(
             session,
             tenant_id,
@@ -5610,6 +6062,8 @@ class PosService(PosReceiptReads):
                     refund_total=entry["refund_total"],
                     reason=entry["reason"],
                     condition=entry["condition"],
+                    serial_codes=entry.get("serial_codes") or None,
+                    lot_id=entry.get("lot_id"),
                 )
             )
         new_receipt = await PosService._issue_receipt(
@@ -5640,6 +6094,7 @@ class PosService(PosReceiptReads):
                 "new_receipt_id": str(new_receipt.id),
                 "return_total": str(return_total),
                 "new_total": str(new_grand_total),
+                "credit_applied": str(credit_applied),
                 "net": str(net),
                 "settlement": settlement["direction"],
                 "settled_amount": str(settlement["amount"]),
@@ -5656,6 +6111,10 @@ class PosService(PosReceiptReads):
             "new_receipt_number": new_receipt.number,
             "return_total": str(return_total),
             "new_total": str(new_grand_total),
+            # How much of the replacement the return credit paid (the rest is
+            # the tendered/refunded difference, or uncollected record-only).
+            "credit_applied": str(credit_applied),
+            "new_order_id": new_order.id,
             "net": str(net),
             # The money: ``collected`` (the replacement cost more and the difference was taken),
             # ``refunded`` (it cost less and the difference went back), ``exchange_only`` (equal,

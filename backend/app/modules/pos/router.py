@@ -316,6 +316,11 @@ class CartLine(BaseModel):
     variant_id: UUID
     quantity: StrictInt = Field(ge=1, le=100000)
     discount_pct: str | int | float | None = None
+    # Traceability the cashier picked in the traceability dialog. These were
+    # sent by the till and dropped here (extra="ignore"), so the sale line
+    # never recorded which serial units / batch left the shelf.
+    serial_codes: list[str] | None = Field(default=None, max_length=100000)
+    lot_id: UUID | None = None
 
     @field_validator("discount_pct")
     @classmethod
@@ -451,6 +456,10 @@ class ReturnLine(BaseModel):
     # `writeoff` (destroyed, not stock), `supplier` (going back to the supplier, not stock).
     # None = sellable.
     condition: str | None = Field(default=None, max_length=15)
+    # Which serial units / batch came back. Optional: when the sale line
+    # recorded them and the return is unambiguous, the service inherits them.
+    serial_codes: list[str] | None = Field(default=None, max_length=100000)
+    lot_id: UUID | None = None
 
 
 class RefundLine(BaseModel):
@@ -496,6 +505,10 @@ class ExchangeLine(BaseModel):
     # service prices it and holds it to the discount ceiling; without the
     # field here pydantic stripped it and the replacement sold full price.
     discount_pct: str | float | int | None = None
+    # Traceability, both sides: the serials/batch coming back, and the
+    # serials/batch the replacement takes.
+    serial_codes: list[str] | None = Field(default=None, max_length=100000)
+    lot_id: UUID | None = None
 
 
 class ExchangeRequest(BaseModel):
@@ -1221,6 +1234,8 @@ async def return_sale(
                 "reason": line.reason,
                 "restock": line.restock,
                 "condition": line.condition,
+                **({"serial_codes": line.serial_codes} if line.serial_codes else {}),
+                **({"lot_id": str(line.lot_id)} if line.lot_id else {}),
             }
             for line in body.lines
         ],
@@ -1256,6 +1271,8 @@ async def exchange(
                 "reason": line.reason,
                 "restock": line.restock,
                 "condition": line.condition,
+                **({"serial_codes": line.serial_codes} if line.serial_codes else {}),
+                **({"lot_id": str(line.lot_id)} if line.lot_id else {}),
             }
             for line in body.return_lines
         ],
@@ -1264,6 +1281,8 @@ async def exchange(
                 "variant_id": str(line.variant_id),
                 "quantity": line.quantity,
                 **({"discount_pct": line.discount_pct} if line.discount_pct is not None else {}),
+                **({"serial_codes": line.serial_codes} if line.serial_codes else {}),
+                **({"lot_id": str(line.lot_id)} if line.lot_id else {}),
             }
             for line in body.new_lines
         ],
@@ -1279,6 +1298,7 @@ async def exchange(
         **result,
         "return_receipt_id": str(result["return_receipt_id"]),
         "new_receipt_id": str(result["new_receipt_id"]),
+        "new_order_id": str(result["new_order_id"]),
     }
 
 

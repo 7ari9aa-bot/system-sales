@@ -118,6 +118,16 @@ class OrderItem(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, Base
     # rewrite a receipt that was already issued, so the line carries its own copy.
     tax_rate: Mapped[float] = mapped_column(Numeric(6, 4), server_default="0")
     tax_included: Mapped[float] = mapped_column(MONEY, server_default="0")
+    # Traceability frozen on the line: the serial units this line sold and the
+    # batch they came from. The till already sent both and the API dropped
+    # them, so a return could never prove WHICH units came back. NULL/empty =
+    # not captured (every line before this column, untracked variants).
+    serial_codes: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    lot_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("inventory_lots.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     __table_args__ = (Index("ix_order_items_tenant_order", "tenant_id", "order_id"),)
 
@@ -165,6 +175,10 @@ class OrderPayment(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixi
         UUID(as_uuid=True), ForeignKey("orders.id", ondelete="CASCADE")
     )
     # allowed: cash | card | wallet | bank_transfer | cod | manual
+    # An exchange-credit slice keeps the ORIGINAL tender's method (so a later
+    # return of the replacement refunds the way the money first arrived) and
+    # names itself in ``provider`` = "exchange_credit": it is value moved
+    # between invoices, not money collected that day.
     method: Mapped[str] = mapped_column(String(31))
     # allowed: pending | authorized | captured | failed | unknown | refunded
     #        | partially_refunded

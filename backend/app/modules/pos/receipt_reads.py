@@ -132,6 +132,8 @@ class PosReceiptReads:
                     "unit_price": str(row.unit_price),
                     "total": str(row.refund_total),
                     "returned_qty": row.quantity,
+                    "serial_codes": list(row.serial_codes or []),
+                    "lot_id": str(row.lot_id) if row.lot_id else None,
                 }
                 for row in return_rows
             ]
@@ -150,6 +152,8 @@ class PosReceiptReads:
                     ),
                     "total": str(line.total),
                     "returned_qty": int(returned_by_variant.get(line.variant_id, 0)),
+                    "serial_codes": list(line.serial_codes or []),
+                    "lot_id": str(line.lot_id) if line.lot_id else None,
                 }
                 for line in lines
             ]
@@ -256,7 +260,15 @@ class PosReceiptReads:
             },
             "lines": lines_payload,
             "tenders": [
-                {"method": t.method, "amount": str(t.amount), "status": t.status} for t in tenders
+                {
+                    "method": t.method,
+                    "amount": str(t.amount),
+                    "status": t.status,
+                    # "exchange_credit" = value moved from the returned
+                    # invoice, not money taken on this tender today.
+                    "provider": t.provider,
+                }
+                for t in tenders
             ],
             "shop": shop,
         }
@@ -451,6 +463,8 @@ class PosReceiptReads:
                         "discount_pct": str(
                             Decimal(str(item.discount_pct or 0)).quantize(Decimal("0.01"))
                         ),
+                        "serial_codes": list(item.serial_codes or []),
+                        "lot_id": str(item.lot_id) if item.lot_id else None,
                         "_variant_id": item.variant_id,
                     }
                 )
@@ -523,6 +537,8 @@ class PosReceiptReads:
                             "quantity": int(row.quantity),
                             "unit_price": str(row.unit_price),
                             "total": str(row.refund_total),
+                            "serial_codes": list(row.serial_codes or []),
+                            "lot_id": str(row.lot_id) if row.lot_id else None,
                         }
                     )
             for order_id, method in (
