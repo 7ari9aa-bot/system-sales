@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import case, delete, func, or_, select, tuple_
+from sqlalchemy import and_, case, delete, func, or_, select, tuple_
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,6 +43,34 @@ from ._common import (
     _now,
     _open_contact_issues,
 )
+
+
+# ONE definition of "top customer" (B-28): net lifetime value at or above this
+# amount, in the store currency. The list, the segment filter, the summary
+# aggregate and the drawer badge all read this same threshold; the drawer used
+# to add "or >= 3 orders", so the same person was VIP in one place and not the
+# other. A per-currency threshold is an owner decision (audit D-5) — until then
+# the number is stated once, here, instead of copied into three screens.
+VIP_LIFETIME_VALUE_THRESHOLD = 1000
+
+CUSTOMER_SEGMENTS = ("all", "vip", "active", "blocked", "has_phone")
+CUSTOMER_SORTS = ("newest", "ltv_desc", "name_asc")
+
+
+def _segment_clause(segment: str | None):
+    """SQL predicate for one list segment, or None for the whole book."""
+    if segment in (None, "", "all"):
+        return None
+    if segment == "vip":
+        return Customer.lifetime_value >= VIP_LIFETIME_VALUE_THRESHOLD
+    if segment == "active":
+        # "Active" means exactly "not blocked" — the label the UI shows.
+        return Customer.is_blocked.is_(False)
+    if segment == "blocked":
+        return Customer.is_blocked.is_(True)
+    if segment == "has_phone":
+        return and_(Customer.phone.is_not(None), Customer.phone != "")
+    raise ValidationError(f"unknown customer segment: {segment!r}")
 
 
 class CustomerService:
@@ -126,10 +154,13 @@ class CustomerService:
         *,
         search: str | None = None,
         tag: str | None = None,
+        segment: str | None = None,
+        sort: str = "newest",
         limit: int = 50,
         offset: int = 0,
         before_created_at: datetime | None = None,
         before_id: UUID | None = None,
+        before_value: str | None = None,
     ) -> list[Customer]:
         """Tenant-scoped listing with optional name/phone/email search.
 
@@ -137,7 +168,15 @@ class CustomerService:
         narrows to customers carrying that tag. Pass before_created_at +
         before_id for stable keyset pages.
 
-        P7 — ONE sort key for every page: ``(created_at DESC, id DESC)``. The
+        B-04 — segment and sort are SQL predicates/orderings over the WHOLE
+        book, never a browser pass over the first page: a blocked customer
+        past page one used to read as "none", and "highest spenders" only
+        ranked the newest 150. Each sort pages on its own keyset pair —
+        ``(created_at, id)`` newest, ``(lifetime_value, id)`` ltv_desc,
+        ``(name, id)`` name_asc — carried in the opaque cursor.
+
+        P7 — ONE sort key for every page of the default sort:
+        ``(created_at DESC, id DESC)``. The
         cursor is a ``(created_at, id)`` position (``core/pagination.py``), so
         the keyset predicate below only means anything while the ORDER BY breaks
         its tie on ``id`` too. This used to order the uncursed page by ``name``,
@@ -147,10 +186,15 @@ class CustomerService:
         unique and the tie does happen in practice — a CSV import or a webhook
         burst stamps rows in one transaction.
         """
+        if sort not in CUSTOMER_SORTS:
+            raise ValidationError(f"unknown customer sort: {sort!r}")
         stmt = select(Customer).where(
             Customer.tenant_id == tenant_id,
             Customer.deleted_at.is_(None),
         )
+        segment_clause = _segment_clause(segment)
+        if segment_clause is not None:
+            stmt = stmt.where(segment_clause)
         if search:
             term = search.strip()
             # M12: contact values are stored canonical, so a search typed in a
@@ -190,13 +234,72 @@ class CustomerService:
                 )
                 .exists()
             )
-        if before_created_at is not None and before_id is not None:
+        if before_id is not None and sort == "ltv_desc" and before_value is not None:
+            from decimal import Decimal, InvalidOperation
+
+            try:
+                boundary = Decimal(before_value)
+            except InvalidOperation as exc:
+                raise ValidationError("invalid customer cursor") from exc
+            stmt = stmt.where(
+                tuple_(Customer.lifetime_value, Customer.id) < tuple_(boundary, before_id)
+            )
+        elif before_id is not None and sort == "name_asc" and before_value is not None:
+            stmt = stmt.where(tuple_(Customer.name, Customer.id) > tuple_(before_value, before_id))
+        elif before_created_at is not None and before_id is not None:
             stmt = stmt.where(
                 tuple_(Customer.created_at, Customer.id) < tuple_(before_created_at, before_id)
             )
-        stmt = stmt.order_by(Customer.created_at.desc(), Customer.id.desc())
+        if sort == "ltv_desc":
+            stmt = stmt.order_by(Customer.lifetime_value.desc(), Customer.id.desc())
+        elif sort == "name_asc":
+            stmt = stmt.order_by(Customer.name.asc(), Customer.id.asc())
+        else:
+            stmt = stmt.order_by(Customer.created_at.desc(), Customer.id.desc())
         stmt = stmt.limit(limit).offset(offset)
         return list((await session.execute(stmt)).scalars().all())
+
+    @staticmethod
+    async def summary_stats(session: AsyncSession, tenant_id: UUID) -> dict:
+        """Whole-book headline numbers for the customers page (B-04).
+
+        Computed in SQL over every live customer of the tenant — the page
+        used to sum the first 150 loaded rows and label the result a total,
+        and a search silently re-based the "totals" on the search subset.
+        These aggregates never depend on the loaded page or the search box.
+        Money leaves as ``str(Decimal)`` like every other money field.
+        """
+        row = (
+            await session.execute(
+                select(
+                    func.count(Customer.id),
+                    func.count(Customer.id).filter(Customer.is_blocked.is_(False)),
+                    func.count(Customer.id).filter(Customer.is_blocked.is_(True)),
+                    func.count(Customer.id).filter(
+                        Customer.lifetime_value >= VIP_LIFETIME_VALUE_THRESHOLD
+                    ),
+                    func.count(Customer.id).filter(
+                        and_(Customer.phone.is_not(None), Customer.phone != "")
+                    ),
+                    func.coalesce(func.sum(Customer.lifetime_value), 0),
+                ).where(
+                    Customer.tenant_id == tenant_id,
+                    Customer.deleted_at.is_(None),
+                )
+            )
+        ).one()
+        total, active, blocked, vip, has_phone, total_ltv = row
+        avg_ltv = (total_ltv / total) if total else total_ltv
+        return {
+            "total": int(total or 0),
+            "active": int(active or 0),
+            "blocked": int(blocked or 0),
+            "vip": int(vip or 0),
+            "has_phone": int(has_phone or 0),
+            "total_lifetime_value": str(total_ltv),
+            "average_lifetime_value": str(avg_ltv),
+            "vip_threshold": str(VIP_LIFETIME_VALUE_THRESHOLD),
+        }
 
     @staticmethod
     async def contact_data_quality_report(

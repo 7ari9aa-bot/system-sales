@@ -144,3 +144,31 @@ export function approvalActionLabel(t, action) {
   if (!action) return "";
   return translate(t, `ai.approvals.action.${action}`, humanizeKey(action));
 }
+
+// B-43: the approval action arrives as an English machine sentence/tool
+// name ("Apply a 10% discount", "apply_discount"). Show the owner a plain
+// Arabic sentence for the known action families; unknown actions are
+// humanised, never printed raw.
+const ACTION_FAMILIES = [
+  [/discount/i, "تطبيق خصم", "Apply a discount"],
+  [/refund/i, "تنفيذ استرداد مبلغ", "Issue a refund"],
+  [/cancel.*order|order.*cancel/i, "إلغاء طلب", "Cancel an order"],
+  [/delete|remove/i, "حذف بيانات", "Delete data"],
+  [/send.*message|message.*send|reply/i, "إرسال رسالة للعميل", "Send a customer message"],
+  [/price/i, "تعديل سعر", "Change a price"],
+  [/payment|charge/i, "تنفيذ عملية دفع", "Run a payment"],
+  [/order/i, "تنفيذ إجراء على طلب", "Act on an order"],
+];
+
+export function approvalActionLabel(action, lang = "ar") {
+  const raw = String(action || "").trim();
+  if (!raw) return lang === "ar" ? "إجراء يحتاج موافقتك" : "An action needs your approval";
+  for (const [pattern, ar, en] of ACTION_FAMILIES) {
+    if (pattern.test(raw)) {
+      const percent = raw.match(/(\d+(?:\.\d+)?)\s*%/);
+      const base = lang === "ar" ? ar : en;
+      return percent ? `${base} ${percent[1]}%` : base;
+    }
+  }
+  return humanizeKey(raw.replace(/\s+/g, "_"));
+}

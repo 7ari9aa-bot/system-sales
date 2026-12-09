@@ -57,7 +57,7 @@ export default function InstagramUserPage() {
         <section aria-label={isArabic ? "عند المتجر" : "At the shop"} className="border-t py-6" style={{ borderColor: IG.border }}>
           <h2 className="mb-3 text-[12px] font-semibold uppercase tracking-[1px]" style={{ color: IG.secondary }}>{isArabic ? "عند المتجر" : "At the shop"}</h2>
           <dl className="grid grid-cols-2 gap-4 text-[14px] md:grid-cols-4">
-            <div><dt style={{ color: IG.secondary }}>{isArabic ? "إجمالي المشتريات" : "Lifetime value"}</dt><dd className="mt-1 font-semibold">{money}</dd></div>
+            <div><dt style={{ color: IG.secondary }}>{isArabic ? "صافي الإنفاق (بعد المرتجعات)" : "Net spend (after returns)"}</dt><dd className="mt-1 font-semibold">{money}</dd></div>
             <div><dt style={{ color: IG.secondary }}>{isArabic ? "عميل منذ" : "Customer since"}</dt><dd className="mt-1 font-semibold">{customer.created_at ? new Date(customer.created_at).toLocaleDateString(isArabic ? "ar-EG" : "en-GB") : "—"}</dd></div>
             {customer.phone && <div><dt style={{ color: IG.secondary }}>{isArabic ? "الهاتف" : "Phone"}</dt><dd dir="ltr" className="mt-1 font-semibold">{customer.phone}</dd></div>}
             {customer.email && <div><dt style={{ color: IG.secondary }}>{isArabic ? "البريد" : "Email"}</dt><dd dir="ltr" className="mt-1 truncate font-semibold">{customer.email}</dd></div>}

@@ -190,6 +190,9 @@ async def inbox_query(
     channel: str | None = None,
     customer_id: uuid.UUID | None = None,
     archived: bool = False,
+    search: str | None = None,
+    unread_only: bool = False,
+    waiting_only: bool = False,
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ):
@@ -212,14 +215,28 @@ async def inbox_query(
         channels=await _allowed_channels(ctx),
         customer_id=customer_id,
         archived=archived,
+        search=search,
+        unread_only=unread_only,
+        waiting_only=waiting_only,
         limit=limit + 1,
         before_at=before_at,
         before_id=before_id,
     )
     page, next_cursor = _inbox_page(rows, limit)
+    # Whole-inbox per-channel counts ride along (B-05): badges/filter counts
+    # must not be sums of this page. Only on the first page — a cursor page
+    # does not need them and polling refreshes them with the first page.
+    counts = (
+        await InboxQuery.counts(
+            ctx.session, ctx.tenant_id, channels=await _allowed_channels(ctx)
+        )
+        if cursor is None
+        else None
+    )
     return {
         "items": [_redact_inbox_item(i, permission_codes=ctx.permission_codes) for i in page],
         "next_cursor": next_cursor,
+        "counts": counts,
     }
 
 
