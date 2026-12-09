@@ -6,6 +6,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 
 vi.setConfig({ testTimeout: 20000 });
+import { ThemeProvider } from "@/lib/themeContext";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 
 const switchApp = vi.fn();
@@ -57,14 +58,14 @@ const twoAppUser = {
 describe("ChooseApp — the one-click choice screen (new device only)", () => {
   const renderChoose = (entry = "/choose-app?returnTo=%2Finbox") =>
     render(
-      <MemoryRouter initialEntries={[entry]}>
+      <ThemeProvider><MemoryRouter initialEntries={[entry]}>
         <Routes>
           <Route path="/choose-app" element={<ChooseApp />} />
           <Route path="/inbox" element={<div>inbox page</div>} />
           <Route path="/dashboard" element={<div>dashboard page</div>} />
           <Route path="/apps/new" element={<div>new app page</div>} />
         </Routes>
-      </MemoryRouter>,
+      </MemoryRouter></ThemeProvider>,
     );
 
   beforeEach(() => {
@@ -104,7 +105,7 @@ describe("AppSwitcher — inside the profile card, never a logout", () => {
   // a section of the profile/account menu, not a standalone sidebar pill.
   const renderSwitcher = () =>
     render(
-      <MemoryRouter initialEntries={["/dashboard"]}>
+      <ThemeProvider><MemoryRouter initialEntries={["/dashboard"]}>
         <I18nProvider forceLang="ar">
           <Routes>
             <Route
@@ -120,7 +121,7 @@ describe("AppSwitcher — inside the profile card, never a logout", () => {
             <Route path="/apps/new" element={<div>new app page</div>} />
           </Routes>
         </I18nProvider>
-      </MemoryRouter>,
+      </MemoryRouter></ThemeProvider>,
     );
 
   beforeEach(() => {
@@ -192,12 +193,12 @@ describe("NewApp — + new app runs signup steps 2–3 only", () => {
 
   function renderNew() {
     render(
-      <MemoryRouter initialEntries={["/apps/new"]}>
+      <ThemeProvider><MemoryRouter initialEntries={["/apps/new"]}>
         <Routes>
           <Route path="/apps/new" element={<NewApp />} />
           <Route path="/dashboard" element={<div>dashboard page</div>} />
         </Routes>
-      </MemoryRouter>,
+      </MemoryRouter></ThemeProvider>,
     );
   }
 

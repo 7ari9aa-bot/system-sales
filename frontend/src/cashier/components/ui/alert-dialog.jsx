@@ -2,6 +2,7 @@ import * as React from "react"
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog"
 
 import { cn } from "@/cashier/lib/utils"
+import { useCashierPortalContainer } from "@/cashier/lib/cashierPortal"
 import { buttonVariants } from "@/cashier/components/ui/button"
 
 const AlertDialog = AlertDialogPrimitive.Root
@@ -21,8 +22,10 @@ const AlertDialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
 ))
 AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName
 
-const AlertDialogContent = React.forwardRef(({ className, ...props }, ref) => (
-  <AlertDialogPortal>
+const AlertDialogContent = React.forwardRef(({ className, ...props }, ref) => {
+  const container = useCashierPortalContainer()
+  return (
+  <AlertDialogPortal container={container}>
     <AlertDialogOverlay />
     <AlertDialogPrimitive.Content
       ref={ref}
@@ -32,7 +35,8 @@ const AlertDialogContent = React.forwardRef(({ className, ...props }, ref) => (
       )}
       {...props} />
   </AlertDialogPortal>
-))
+  )
+})
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
 
 const AlertDialogHeader = ({

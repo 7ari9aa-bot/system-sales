@@ -74,11 +74,11 @@ export default function NeedsAttention() {
   return (
     <SectionCard title={t("home.needsAttention.title")} testid="needs-attention">
       {!live && approvals == null ? (
-        <div className="space-y-3 py-2">
+        <div className="space-y-[3px] py-2">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-center gap-3.5">
+            <div key={i} className="flex items-center gap-[3px]">
               <Skeleton className="h-9 w-9 rounded-lg" />
-              <div className="flex-1 space-y-1.5">
+              <div className="flex-1 space-y-[3px]">
                 <Skeleton className="h-3.5 w-2/5" />
                 <Skeleton className="h-3 w-3/5" />
               </div>
@@ -88,21 +88,21 @@ export default function NeedsAttention() {
       ) : !live || approvals == null ? (
         <div role="status" className="py-3 text-center text-[12.5px] text-muted-foreground">{t("common.loading", "Loading current signals…")}</div>
       ) : items.length === 0 && loadError ? (
-        <div role="alert" className="flex flex-col items-center gap-2 py-3 text-center text-[12.5px] text-muted-foreground">
+        <div role="alert" className="flex flex-col items-center gap-[3px] py-3 text-center text-[12.5px] text-muted-foreground">
           <span>{t("home.attention.loadError", "Some attention items could not be loaded.")}</span>
           <button type="button" onClick={retryUnavailable} className="text-primary hover:underline">{t("common.retry", "Retry")}</button>
         </div>
       ) : items.length === 0 ? (
-        <div role="status" className="flex min-h-12 items-center gap-3 rounded-xl bg-success/5 px-3 py-2.5">
+        <div role="status" className="flex min-h-12 items-center gap-[3px] rounded-xl bg-success/5 px-3 py-2.5">
           <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
-          <div className="min-w-0 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-2">
+          <div className="min-w-0 flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-[3px]">
             <p className="font-display text-[13.5px] font-semibold">{t("home.allCaughtUp")}</p>
             <p className="text-[12px] text-muted-foreground">{t("home.allCaughtUpDesc")}</p>
           </div>
         </div>
       ) : (
         <>
-        {loadError && <p role="status" className="mb-2 flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+        {loadError && <p role="status" className="mb-2 flex items-center justify-between gap-[3px] text-[11.5px] text-muted-foreground">
           <span>{t("home.attention.loadError", "Some attention items could not be loaded.")}</span>
           <button type="button" onClick={retryUnavailable} className="shrink-0 text-primary hover:underline">{t("common.retry", "Retry")}</button>
         </p>}
@@ -113,7 +113,7 @@ export default function NeedsAttention() {
               <li key={item.id} data-testid={`attention-${item.type}`}>
                 <Link
                   to={item.to}
-                  className="group flex items-center gap-3.5 py-3 first:pt-1 last:pb-1 -mx-1 px-1 rounded-lg hover:bg-surface/60 transition-colors"
+                  className="group flex items-center gap-[3px] py-3 first:pt-1 last:pb-1 -mx-1 px-1 rounded-lg hover:bg-surface/60 transition-colors"
                 >
                   <span className={cn("h-9 w-9 shrink-0 rounded-lg grid place-items-center", toneRing[item.tone])}>
                     <Icon className="h-[18px] w-[18px]" />

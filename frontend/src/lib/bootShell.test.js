@@ -32,7 +32,10 @@ describe("boot shell", () => {
 
   it("every inline script is CSP-allowed by its sha256 hash", () => {
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-    expect(scripts.length).toBeGreaterThanOrEqual(2);
+    // One inline script since loading-review2 removed the dead market
+    // redirect (the server 307 owns `/` before any HTML is served).
+    expect(scripts.length).toBeGreaterThanOrEqual(1);
+    expect(html).not.toContain("fihrist:country");
     for (const body of scripts) {
       const hash = createHash("sha256").update(body).digest("base64");
       expect(vercel).toContain(`'sha256-${hash}'`);

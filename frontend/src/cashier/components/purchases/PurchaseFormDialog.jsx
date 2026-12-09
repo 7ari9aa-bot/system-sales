@@ -10,6 +10,7 @@ import { addLine, buildPurchaseOrder, linesTotal, parseCost, piecesOf } from "@/
 import { shopToday } from "@/cashier/lib/period";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import SizeCurveModal from "./SizeCurveModal";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 const blank = () => ({ supplierId: "", date: shopToday(), lines: [], note: "", receiveNow: true });
 
@@ -95,7 +96,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
 
   return (
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
-      <DialogContent dir="rtl" className="max-w-3xl">
+      <DialogContent dir="rtl" className="max-h-[92vh] max-w-3xl overflow-y-auto scroll-slim">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تسجيل توريد جديد</DialogTitle>
           <DialogDescription>
@@ -103,7 +104,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-[3px] sm:grid-cols-3">
           <div className="sm:col-span-2">
             <Label className="mb-1.5 block text-xs text-muted-foreground">المورد</Label>
             <Select value={form.supplierId || "none"} onValueChange={(v) => set("supplierId", v === "none" ? "" : v)}>
@@ -128,14 +129,14 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
               type="button"
               variant="outline"
               size="sm"
-              className="text-xs min-h-9 gap-1.5 border-primary/30 text-primary hover:bg-primary/5 font-semibold"
+              className="text-xs min-h-9 gap-[3px] border-primary/30 text-primary hover:bg-primary/5 font-semibold"
               onClick={() => setCurveOpen(true)}
             >
               <Layers className="h-3.5 w-3.5" />
               <span>إدخال سيريا / دستة مقاسات</span>
             </Button>
           </div>
-          <div className="grid gap-2 sm:grid-cols-[1fr_90px_120px_auto]">
+          <div className="grid gap-[3px] sm:grid-cols-[1fr_90px_120px_auto]">
             <div className="relative">
               <Input
                 value={picked ? [picked.productName, picked.color, picked.size].filter(Boolean).join(" · ") : term}
@@ -171,35 +172,37 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
           {costPreview && <p className="num mt-1 text-[11px] text-muted-foreground">سعر الوحدة: {fmtMoney(costPreview)}</p>}
         </div>
 
-        <div className="max-h-[28vh] overflow-y-auto scroll-slim rounded-xl border border-border">
-          {form.lines.length === 0 ? (
-            <p className="px-3 py-6 text-center text-sm text-muted-foreground">لا توجد بنود بعد. ابحث عن صنف وأضفه.</p>
-          ) : (
+        {form.lines.length === 0 && (
+          <p className="text-center text-sm text-muted-foreground">لا توجد بنود بعد. ابحث عن صنف وأضفه.</p>
+        )}
+        <div className="overflow-auto scroll-slim rounded-none border border-border" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-muted/70 backdrop-blur">
                 <tr className="text-xs text-muted-foreground">
-                  <th className="px-3 py-2 text-start font-semibold">الصنف</th>
-                  <th className="px-3 py-2 text-center font-semibold">الكمية</th>
-                  <th className="px-3 py-2 text-start font-semibold">سعر الوحدة</th>
-                  <th className="px-3 py-2 text-start font-semibold">الإجمالي</th>
+                  <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+                  <th className="h-8 px-2.5 py-0 text-start font-semibold">الصنف</th>
+                  <th className="h-8 px-2.5 py-0 text-center font-semibold">الكمية</th>
+                  <th className="h-8 px-2.5 py-0 text-start font-semibold">سعر الوحدة</th>
+                  <th className="h-8 px-2.5 py-0 text-start font-semibold">الإجمالي</th>
                   <th className="w-10" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {form.lines.map((l) => (
+                {form.lines.map((l, index) => (
                   <tr key={l.variantId}>
-                    <td className="px-3 py-2 font-medium">{l.label}</td>
-                    <td className="num px-3 py-2 text-center">{fmtInt(l.qty)}</td>
-                    <td className="num px-3 py-2">{fmtMoney(l.unitCost)}</td>
-                    <td className="num px-3 py-2 font-semibold">{fmtMoney(l.total)}</td>
+                    <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                    <td className="h-[34px] px-2.5 py-0 font-medium">{l.label}</td>
+                    <td className="num h-[34px] px-2.5 py-0 text-center">{fmtInt(l.qty)}</td>
+                    <td className="num h-[34px] px-2.5 py-0">{fmtMoney(l.unitCost)}</td>
+                    <td className="num h-[34px] px-2.5 py-0 font-semibold">{fmtMoney(l.total)}</td>
                     <td className="px-2">
                       <Button type="button" variant="ghost" aria-label="حذف البند" onClick={() => set("lines", form.lines.filter((x) => x.variantId !== l.variantId))}><Trash2 /></Button>
                     </td>
                   </tr>
                 ))}
+                <TableFillerRows rowCount={form.lines.length} columns={5} ariaHidden />
               </tbody>
             </table>
-          )}
         </div>
 
         <div>
@@ -209,11 +212,11 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
 
         {shown && <p role="alert" className="rounded-md border border-[#F1C7C3] bg-[#FDECEA] px-3 py-2 text-xs font-semibold text-[#B3261E]">{shown}</p>}
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-[3px]">
           <p className="num text-sm">
             {fmtInt(piecesOf(form.lines))} قطعة • الإجمالي <span className="font-heading text-base font-bold">{fmtMoney(total)}</span>
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-[3px]">
             <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>رجوع</Button>
             <Button className="font-bold" disabled={pending || form.lines.length === 0} onClick={submit}>
               <Save />

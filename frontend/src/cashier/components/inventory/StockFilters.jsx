@@ -6,8 +6,8 @@ import FilterPanel from "@/cashier/components/ui-kit/FilterPanel";
 import { INVENTORY_STATUS } from "@/cashier/lib/format";
 
 const FIELD =
-  "h-10 rounded-[10px] border-[#C7C2B8] bg-[#FBFAF7] px-3 text-[13px] text-[#3B3A36] transition-[border-color,box-shadow] duration-200 hover:border-[#A94C08] focus-visible:border-[#A94C08] focus-visible:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
-const FIELD_LABEL = "mb-1.5 block text-[11px] font-medium text-[#7A766C]";
+  "h-10 rounded-[10px] border-border bg-[#FBFAF7] px-3 text-[13px] text-foreground transition-[border-color,box-shadow] duration-200 hover:border-primary focus-visible:border-primary focus-visible:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+const FIELD_LABEL = "mb-1.5 block text-[11px] font-medium text-muted-foreground";
 
 /** One pick-one filter: "all" is the empty value, so choosing it clears the filter. */
 function Pick({ label, allLabel, value, onChange, options }) {
@@ -44,15 +44,15 @@ export default function StockFilters({ values, onChange, categories = [], brands
   const showBranch = warehouses.length > 1;
   return (
     <FilterPanel
-      className="animate-inv-rise rounded-[14px] border-[#E3DED4] bg-white [animation-delay:.2s]"
+      className="animate-inv-rise rounded-[14px] border-border bg-card [animation-delay:.2s]"
       activeCount={[category, brand, season, material, size, color, status, showBranch && warehouse].filter(Boolean).length + (term ? 1 : 0)}
       onReset={() => onChange({ term: "", category: "", brand: "", season: "", material: "", size: "", color: "", status: "", warehouse: "" })}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <Label className={FIELD_LABEL}>بحث بالمنتج أو الكود أو الباركود</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9A958A]" />
+            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={term} onChange={(e) => set("term")(e.target.value)} placeholder="اكتب اسم المنتج أو الكود أو الباركود…" className={`pe-10 ${FIELD}`} />
           </div>
         </div>

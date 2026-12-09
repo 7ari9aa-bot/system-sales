@@ -351,7 +351,9 @@ class SupplierService:
             "credit_returns": credit,
             "cash_returns": cash,
             # What the shop still owes. Negative = the supplier owes the shop (overpaid / credit).
-            "balance": (total - paid - credit - cash).quantize(_CENT),
+            # Cash refund is an asset received, not a debt reduction: subtracting it
+            # AND putting it in the drawer double-counted the return.
+            "balance": (total - paid - credit).quantize(_CENT),
         }
 
 
@@ -934,7 +936,11 @@ class SupplierPaymentService:
         note: str | None = None,
         created_by: UUID | None = None,
     ) -> SupplierPayment:
-        await SupplierService.get(session, tenant_id, supplier_id)
+        supplier = await SupplierService.get(session, tenant_id, supplier_id)
+        if supplier.status != "active":
+            raise ConflictError("an inactive supplier cannot be paid")
+        if paid_on is not None and paid_on > datetime.now(UTC).date():
+            raise ValidationError("paid_on cannot be in the future")
         if method not in PAYMENT_METHODS:
             raise ValidationError(f"method must be one of {sorted(PAYMENT_METHODS)}")
         value = exact_money(amount)
@@ -954,12 +960,33 @@ class SupplierPaymentService:
             await session.execute(
                 select(PurchaseOrder.id).where(PurchaseOrder.id == order.id).with_for_update()
             )
-            owed = await SupplierService.received_value(
-                session, tenant_id, order
-            ) - await PurchaseService.paid_for(session, tenant_id, order.id)
+            credit_returns = Decimal(
+                (
+                    await session.execute(
+                        select(func.coalesce(func.sum(SupplierReturn.total), 0)).where(
+                            SupplierReturn.tenant_id == tenant_id,
+                            SupplierReturn.purchase_order_id == order.id,
+                            SupplierReturn.status == "accepted",
+                            SupplierReturn.settlement == "credit",
+                        )
+                    )
+                ).scalar_one()
+            )
+            owed = (
+                await SupplierService.received_value(session, tenant_id, order)
+                - await PurchaseService.paid_for(session, tenant_id, order.id)
+                - credit_returns
+            )
             if value > owed:
                 raise ConflictError(
                     f"the payment ({value}) is more than what is still owed on the order ({owed})"
+                )
+
+        if purchase_order_id is None:
+            statement = await SupplierService.statement(session, tenant_id, supplier_id)
+            if value > statement["balance"]:
+                raise ConflictError(
+                    f"the payment ({value}) is more than the supplier balance ({statement['balance']})"
                 )
 
         # Paying a supplier in cash out of the till must leave the drawer ledger in the SAME

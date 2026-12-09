@@ -19,8 +19,8 @@ export default function InventoryReportSection({ rows }) {
     { key: "items", header: localize(t, "cashier.reports.col.itemCount", "عدد الأصناف"), align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.items)}</span> },
     { key: "variants", header: localize(t, "cashier.reports.col.colourSize", "لون / مقاس"), align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.variants)}</span> },
     { key: "pieces", header: localize(t, "cashier.reports.col.piecesAvailable", "القطع المتوفرة"), align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.pieces)}</span> },
-    { key: "cost", header: localize(t, "cashier.reports.col.costValue", "قيمة التكلفة"), align: "end", render: (r) => <span className={`${CELL_NUM} text-[#7A766C]`}>{fmtMoney(r.cost)}</span> },
-    { key: "unknown", header: localize(t, "cashier.reports.col.unknownCost", "تكلفة مجهولة"), align: "center", render: (r) => <span className={`${CELL_NUM} ${r.unknownCost ? "font-semibold text-amber-600" : "text-[#7A766C]"}`}>{r.unknownCost ? fmtInt(r.unknownCost) : "—"}</span> },
+    { key: "cost", header: localize(t, "cashier.reports.col.costValue", "قيمة التكلفة"), align: "end", render: (r) => <span className={`${CELL_NUM} text-muted-foreground`}>{fmtMoney(r.cost)}</span> },
+    { key: "unknown", header: localize(t, "cashier.reports.col.unknownCost", "تكلفة مجهولة"), align: "center", render: (r) => <span className={`${CELL_NUM} ${r.unknownCost ? "font-semibold text-amber-600" : "text-muted-foreground"}`}>{r.unknownCost ? fmtInt(r.unknownCost) : "—"}</span> },
     { key: "retail", header: localize(t, "cashier.reports.col.retailValue", "قيمة البيع المتوقعة"), align: "end", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtMoney(r.retail)}</span> },
     { key: "margin", header: localize(t, "cashier.reports.col.margin", "هامش الربح"), align: "center", render: (r) => <span className={CELL_NUM}>{margin(r.margin)}</span> },
   ];

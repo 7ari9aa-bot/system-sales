@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Badge, SectionCard } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 /**
  * Owner console, "Websites" section: manages the Fihrist Sites platform.
@@ -24,7 +25,7 @@ const PANELS = [
 const BASE = "/owner/sites-platform";
 const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px]";
 const BTN =
-  "inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50";
+  "inline-flex items-center gap-[3px] rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50";
 
 function when(value) {
   if (!value) return "—";
@@ -148,30 +149,50 @@ export default function OwnerSitesPlatform() {
     act(`sync:${link.site_id}`, () => patch(`fihrist-links/${link.site_id}`, { sync_enabled: !link.sync_enabled }), link.sync_enabled ? L("توقفت المزامنة.", "Sync paused.") : L("فُعّلت المزامنة.", "Sync resumed."));
   }
 
-  const th = "py-2.5 text-start font-medium";
-  const td = "py-2.5 pe-3 align-top";
+  const th = "h-8 px-2.5 py-0 text-start font-medium";
+  const td = "h-[34px] px-2.5 py-0 align-middle";
 
+  // Density contract: 10 numbered rows visible (numbered filler with "—"
+  // when short/empty), internal scroll beyond 10. Numbering is injected
+  // here so every panel table shares it; filler is aria-hidden because
+  // several panels edit inline.
   function table(head, body) {
+    const numbered = React.Children.map(body, (row, index) =>
+      React.cloneElement(row, {}, [
+        <td key="density-num" className="num h-[34px] w-10 px-2.5 py-0 text-center text-xs text-muted-foreground">
+          {index + 1}
+        </td>,
+        ...React.Children.toArray(row.props.children),
+      ])
+    );
     return (
-      <div className="overflow-x-auto">
-        <table className="w-full text-[12.5px]">
-          <thead>
-            <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
-              {head.map((h) => (
-                <th key={h} className={th}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>{body}</tbody>
-        </table>
-      </div>
+      <>
+        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+          <table className="w-full text-[12.5px]">
+            <thead className="sticky top-0 z-10 bg-card">
+              <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-medium">م</th>
+                {head.map((h, index) => (
+                  <th key={`${h}-${index}`} className={th}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {numbered}
+              <TableFillerRows rowCount={rows.length} columns={head.length} ariaHidden />
+            </tbody>
+          </table>
+        </div>
+        {rows.length === 0 && empty}
+      </>
     );
   }
 
-  const empty = <p className="py-6 text-center text-[13px] text-muted-foreground">{L("لا توجد بيانات.", "Nothing here yet.")}</p>;
+  const empty = <p className="py-1.5 text-center text-[13px] text-muted-foreground">{L("لا توجد بيانات.", "Nothing here yet.")}</p>;
 
   function render() {
-    if (rows.length === 0) return empty;
+    // Legal pages are an editor card list, not a data table: no filler.
+    if (rows.length === 0 && panel === "legal") return empty;
     if (panel === "purchases")
       return table(
         [L("الموقع", "Site"), L("التصميم", "Design"), L("المبلغ", "Amount"), L("الحالة", "Status"), L("مرجع الدفع", "Payment ref"), L("التاريخ", "Date")],
@@ -268,36 +289,36 @@ export default function OwnerSitesPlatform() {
       );
     if (panel === "legal")
       return (
-        <div className="space-y-3">
+        <div className="space-y-[3px]">
           {rows.map((p) => (
             <div key={p.slug} className="rounded-xl border border-border p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-[3px]">
                 <div>
                   <span className="font-medium">{p.title}</span>{" "}
                   <Badge tone={p.is_draft ? "warning" : "success"}>{p.is_draft ? L("مسودة", "Draft") : L("منشورة", "Published")}</Badge>
                   <div className="mt-0.5 text-[11px] text-muted-foreground">{(p.sections || []).length} {L("أقسام", "sections")} · {when(p.updated_at)}</div>
                 </div>
                 {edit?.slug !== p.slug && (
-                  <div className="flex gap-2">
+                  <div className="flex gap-[3px]">
                     <button type="button" className={BTN} onClick={() => setEdit({ slug: p.slug, title: p.title, summary: p.summary || "", sections: (p.sections || []).map((s) => ({ title: s.title || "", body: s.body || "" })) })}>{L("تعديل", "Edit")}</button>
                     <button type="button" className={BTN} disabled={busy === `pub:${p.slug}`} onClick={() => publishLegal(p, p.is_draft)}>{p.is_draft ? L("نشر", "Publish") : L("إرجاع لمسودة", "Unpublish")}</button>
                   </div>
                 )}
               </div>
               {edit?.slug === p.slug && (
-                <div className="mt-3 space-y-2">
+                <div className="mt-[3px] space-y-[3px]">
                   <input className={INPUT} value={edit.title} maxLength={120} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder={L("العنوان", "Title")} />
                   <input className={INPUT} value={edit.summary} maxLength={400} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} placeholder={L("ملخص", "Summary")} />
                   {edit.sections.map((s, i) => (
                     <div key={i} className="rounded-lg border border-border/70 p-2">
-                      <div className="flex gap-2">
+                      <div className="flex gap-[3px]">
                         <input className={INPUT} value={s.title} maxLength={160} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} placeholder={L("عنوان القسم", "Section title")} />
                         <button type="button" className={BTN} aria-label={L("حذف القسم", "Remove section")} disabled={edit.sections.length <= 1} onClick={() => setEdit({ ...edit, sections: edit.sections.filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4" /></button>
                       </div>
                       <textarea className={cn(INPUT, "mt-2 min-h-[90px]")} value={s.body} maxLength={6000} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)) })} placeholder={L("نص القسم", "Section text")} />
                     </div>
                   ))}
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap gap-[3px]">
                     <button type="button" className={BTN} disabled={edit.sections.length >= 40} onClick={() => setEdit({ ...edit, sections: [...edit.sections, { title: "", body: "" }] })}><Plus className="h-4 w-4" />{L("قسم جديد", "Add section")}</button>
                     <button type="button" className={BTN} disabled={busy === `legal:${p.slug}`} onClick={() => saveLegal(p)}>{L("حفظ كمسودة", "Save as draft")}</button>
                     <button type="button" className={BTN} onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</button>
@@ -338,7 +359,7 @@ export default function OwnerSitesPlatform() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-1.5">
+      <div className="mb-[3px] flex flex-wrap items-center gap-[3px]">
         {PANELS.map((item) => (
           <button
             key={item.id}

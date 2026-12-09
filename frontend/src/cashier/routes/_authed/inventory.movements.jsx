@@ -75,13 +75,13 @@ export default function MovementsPage() {
               toast.success(`تم تصدير ${rows.length} حركة بنجاح`);
             }}
           >
-            <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير CSV")}</span>
+            <Download className="h-4 w-4 shrink-0 !text-foreground" />
+            <span className="!text-foreground font-medium">{t("pur.exportCsv", "تصدير CSV")}</span>
           </Button>
           <Button asChild className={BTN}>
             <Link to="/cashier/inventory">
-              <ArrowLeftRight className="h-4 w-4 shrink-0 !text-[#33322E]" />
-              <span className="!text-[#33322E] font-medium">العودة لشاشة المخزون</span>
+              <ArrowLeftRight className="h-4 w-4 shrink-0 !text-foreground" />
+              <span className="!text-foreground font-medium">العودة لشاشة المخزون</span>
             </Link>
           </Button>
         </PageHero>
@@ -117,7 +117,7 @@ export default function MovementsPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={rows}
-        pageSize={12}
+        pageSize={10}
         loading={isPending}
         loadingLabel="جارٍ تحميل الحركات…"
         emptyTitle={loadError ? t("mov.loadError", "تعذّر تحميل الحركات") : "لا توجد حركات مطابقة"}
@@ -138,8 +138,8 @@ export default function MovementsPage() {
           </Button>
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
+          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {fmtInt(rows.length)} حركة • داخل {fmtInt(totals.in)} • خارج {fmtInt(totals.out)} • صافي {fmtInt(totals.in - totals.out)} قطعة
             </span>

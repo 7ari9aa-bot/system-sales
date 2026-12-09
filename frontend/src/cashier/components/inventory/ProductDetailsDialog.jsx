@@ -25,10 +25,10 @@ export function editProductPath(product) {
 
 // Orange like "بدء جرد": the way to correct a product must be seen, not hunted for.
 const EDIT_BTN =
-  "h-auto gap-2 rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
+  "h-auto gap-[3px] rounded-[10px] border !bg-[#A94C08] px-4 py-2 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary hover:border-[#8F4006]";
 
 const ARCHIVE_BTN =
-  "h-auto gap-2 rounded-[10px] border border-[#C6432F] bg-white px-3 py-2 text-[13px] font-semibold text-[#C6432F] transition-colors duration-200 hover:bg-[#C6432F] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6432F]";
+  "h-auto gap-[3px] rounded-[10px] border border-[#C6432F] px-3 py-2 text-[13px] font-semibold text-[#C6432F] transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6432F] bg-card hover:bg-[#C6432F] hover:text-white";
 
 const CONFIRM_BTN =
   "h-auto rounded-[10px] border border-[#C6432F] !bg-[#C6432F] px-3 py-2 text-[13px] font-semibold !text-white transition-colors duration-200 hover:!bg-[#A93726] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6432F]";
@@ -68,13 +68,13 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-3xl border-[#E3DED4]">
+      <DialogContent dir="rtl" className="max-w-3xl border-border">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{product.name}</DialogTitle>
-          <DialogDescription className="num text-[12px] text-[#7A766C]">
+          <DialogDescription className="num text-[12px] text-muted-foreground">
             {[product.sku, product.category, product.brand].filter(Boolean).join(" • ")}
           </DialogDescription>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-[3px]">
             {editTo && (
               <Button asChild variant="ghost" className={EDIT_BTN}>
                 <Link to={editTo}>
@@ -98,7 +98,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
             )}
           </div>
           {!canWrite && (
-            <p className="m-0 mt-1 text-[12px] font-semibold text-[#9A958A]" data-testid="archive-readonly">
+            <p className="m-0 mt-1 text-[12px] font-semibold text-muted-foreground" data-testid="archive-readonly">
               الأرشفة للعرض فقط: تتطلب صلاحية «products:write» من صاحب المحل.
             </p>
           )}
@@ -108,7 +108,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                 هل تريد بالتأكيد أرشفة «{product.name}»؟ سيتم إخفاؤه من الكتالوج ونقاط البيع، مع الاحتفاظ بكافة مبيعاته وحركاته السابقة.
               </p>
               {error && <p className="m-0 mt-1 font-semibold">{error}</p>}
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex gap-[3px]">
                 <Button
                   type="button"
                   className={CONFIRM_BTN}
@@ -125,15 +125,15 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           )}
         </DialogHeader>
 
-        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#E3DED4] bg-[#F4F1EC] p-3">
+        <div className="grid grid-cols-3 gap-[3px] rounded-2xl border p-3 border-border bg-muted">
           {[
             ["سعر البيع", fmtMoneyShort(product.price)],
             ["الرصيد الإجمالي", fmtInt(product.stock)],
             ["عدد التركيبات (لون × مقاس)", fmtInt(product.variantsCount)],
           ].map(([label, value]) => (
-            <span key={label} className="flex flex-col gap-0.5 text-[10px] text-[#9A958A]">
+            <span key={label} className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               {label}
-              <b className="num text-[14px] font-semibold text-[#3B3A36]">{value}</b>
+              <b className="num text-[14px] font-semibold text-foreground">{value}</b>
             </span>
           ))}
         </div>
@@ -147,10 +147,10 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
         ) : (
           /* الجدول عريض بطبيعته (620px): على الموبايل بيبقى تمرير أفقي مالوش آخر، والتعديل السريع
              فوقه بيعرض نفس الأرقام قابلة للتغيير، فالجدول بيتعرض من md وطالع. */
-          <div className="hidden max-h-[52vh] overflow-y-auto scroll-slim rounded-2xl border border-[#E3DED4] md:block">
+          <div className="hidden max-h-[52vh] overflow-y-auto scroll-slim rounded-2xl border border-border md:block">
             <Table className="min-w-[620px]">
               <TableHeader>
-                <TableRow className="bg-[#F4F1EC] hover:bg-[#F4F1EC]">
+                <TableRow className="bg-muted hover:bg-muted">
                   <TableHead>اللون والمقاس</TableHead>
                   <TableHead>الباركود</TableHead>
                   <TableHead className="text-center">حد التنبيه (إعادة الطلب)</TableHead>
@@ -163,7 +163,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                 {variants.map((v) => (
                   <TableRow key={v.id}>
                     <TableCell>
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-[3px]">
                         <ColorSwatch color={v.color} hex={colorHex(v.color)} />
                         <span className="text-xs">مقاس {v.size}</span>
                       </span>
@@ -180,7 +180,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                       {fmtInt(v.available ?? v.stock)}
                       {/* المحجوز مش متاح للبيع، فبيتقال جنب الرقم بدل ما يتشال منه بصمت. */}
                       {Number(v.reserved) > 0 && (
-                        <span className="ms-1 block text-[10px] font-normal text-[#9A958A]">
+                        <span className="ms-1 block text-[10px] font-normal text-muted-foreground">
                           {fmtInt(v.reserved)} محجوز من {fmtInt(v.stock)}
                         </span>
                       )}
@@ -190,7 +190,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                     </TableCell>
                     {onMovements && (
                       <TableCell className="text-center">
-                        <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => onMovements(v)}>
+                        <Button variant="ghost" size="sm" className="h-8 gap-[3px] text-xs" onClick={() => onMovements(v)}>
                           <History className="h-3.5 w-3.5" />
                           الحركات
                         </Button>

@@ -14,7 +14,7 @@ export default function expenseColumns({ onVoid, canVoid = true, t = (k, f) => (
       className: TD,
       render: (e) => (
         <span>
-          <span className={`block num text-[12px] font-semibold ${e.voided ? "text-[#9A968B] line-through" : "text-[#33322E]"}`}>{e.number}</span>
+          <span className={`block num text-[12px] font-semibold ${e.voided ? "text-muted-foreground line-through" : "text-foreground"}`}>{e.number}</span>
           <span className={`mt-0.5 block num ${CELL_SUB}`}>{fmtDateLong(e.date)}</span>
         </span>
       ),
@@ -48,12 +48,7 @@ export default function expenseColumns({ onVoid, canVoid = true, t = (k, f) => (
       headerClassName: TH,
       className: TD,
       sortable: false,
-      align: "center",
-      render: (e) =>
-        e.voided ? (
-          <span className={`${CELL_SUB} font-semibold`}>ملغي</span>
-        ) : (
-          <Button className={`${BTN} min-h-9 text-[#B3261E] hover:bg-[#FDECEA] hover:text-[#B3261E]`} disabled={!canVoid} title={canVoid ? undefined : t("exp.voidNeedsPermission", "إلغاء مصروف يتطلب صلاحية «inventory:write» من صاحب المحل.")} aria-label={t("exp.voidLabel", { number: e.number, _fallback: "إلغاء المصروف {number}" })} onClick={() => onVoid(e)}>
+      align: "center", render: (e) => e.voided ? ( <span className={`${CELL_SUB} font-semibold`}>ملغي</span> ) : ( <Button className={`${BTN} min-h-9 text-[#B3261E] hover:bg-[#FDECEA] hover:text-[#B3261E]`} disabled={!canVoid} title={canVoid ? undefined : t("exp.voidNeedsPermission", "إلغاء مصروف يتطلب صلاحية «inventory:write» من صاحب المحل.")} aria-label={t("exp.voidLabel", { number: e.number, _fallback: "إلغاء المصروف {number}" })} onClick={() => onVoid(e)}>
             إلغاء
           </Button>
         ),

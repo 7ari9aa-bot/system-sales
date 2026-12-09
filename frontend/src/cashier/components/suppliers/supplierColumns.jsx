@@ -19,7 +19,7 @@ export default function supplierColumns({ onHistory, onEdit, canWrite = true, t 
       className: TD,
       render: (s) => (
         <span>
-          <span className="block max-w-[220px] truncate text-[12px] font-semibold text-[#33322E]" title={s.name}>{s.name}</span>
+          <span className="block max-w-[220px] truncate text-[12px] font-semibold text-foreground" title={s.name}>{s.name}</span>
           <span className={`mt-0.5 block max-w-[220px] truncate ${CELL_SUB}`} title={s.company}>{s.company}</span>
         </span>
       ),
@@ -52,7 +52,7 @@ export default function supplierColumns({ onHistory, onEdit, canWrite = true, t 
       header: "آخر توريد",
       headerClassName: TH,
       className: TD,
-      render: (s) => <span className={`${CELL_NUM} text-[#7A766C]`}>{fmtDateLong(s.lastDeal)}</span>,
+      render: (s) => <span className={`${CELL_NUM} text-muted-foreground`}>{fmtDateLong(s.lastDeal)}</span>,
     },
     {
       key: "total",
@@ -95,7 +95,7 @@ export default function supplierColumns({ onHistory, onEdit, canWrite = true, t 
       sortable: false,
       align: "center",
       render: (s) => (
-        <span className="inline-flex items-center gap-1.5">
+        <span className="inline-flex items-center gap-[3px]">
           <SupplierHistoryButton onClick={() => onHistory(s)} />
           {/* التعديل كان ميتًا: الحوار والهوك موجودين وزر يفتحهم مفيش (D-03). */}
           <Button

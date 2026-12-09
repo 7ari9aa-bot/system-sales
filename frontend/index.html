@@ -3,21 +3,6 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- `/` redirects to the visitor market before first paint (src/lib/markets.js). -->
-    <script>
-      (function () {
-        if (window.location.pathname !== '/') return;
-        try {
-          var stored = window.sessionStorage.getItem('fihrist:country');
-          var market = stored === 'eg' || stored === 'sa' || stored === 'ae' || stored === 'qa' ? stored : 'eg';
-          var live = { eg: true };
-          if (!live[market]) market = 'eg';
-          window.location.replace('/' + market + '/ar');
-        } catch (error) {
-          window.location.replace('/eg/ar');
-        }
-      })();
-    </script>
     <!-- Boot shell: paints before the bundle/dictionary/auth waterfall.
          Inline style+script only (CSP sha256 in vercel.mjs, guarded by
          bootShell.test.js); fonts + entry CSS load async (media=print);
@@ -45,7 +30,7 @@
       #boot-rail{display:none;width:248px;flex:none;background:var(--boot-rail);padding:20px 16px;box-sizing:border-box}
       html.boot-collapsed #boot-rail{width:68px}
       @media(min-width:1024px){html.boot-app #boot-rail{display:block}}
-      #boot-main{flex:1;min-width:0;padding:24px;box-sizing:border-box}
+      #boot-main{flex:1;min-width:0;padding:3px;box-sizing:border-box}
       html.boot-auth #boot-main,html.boot-marketing #boot-main{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px}
       .boot-bar{background:var(--boot-bar);border-radius:8px;animation:boot-pulse 1.2s ease-in-out infinite}
       .boot-logo{width:96px;height:22px;margin-bottom:28px;background:transparent;animation:none;color:hsl(0 0% 32%);font-size:15px;font-weight:700;letter-spacing:.14em;line-height:22px;overflow:hidden;white-space:nowrap}
@@ -104,7 +89,7 @@
       html.boot-done::before,html.boot-done::after{display:none}
       @media(prefers-reduced-motion:reduce){html.boot-app::after,html.boot-auth::after,html.boot-marketing::after{animation:none}}
     </style>
-    <script>(function(){try{var p=window.location.pathname;var app=/^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(p);var auth=/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(p);var el=document.documentElement;el.classList.add(app?'boot-app':auth?'boot-auth':'boot-marketing');if(p==='/analytics')el.classList.add('boot-analytics');if(p==='/dashboard')el.classList.add('boot-dashboard');if(app||auth){var theme=window.localStorage.getItem('salesos.theme')||'system';var dark=theme==='dark'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);el.classList.toggle('dark',dark);el.setAttribute('data-theme',theme);var bl=window.localStorage.getItem('salesos.lang');if(bl!=='ar'&&bl!=='en'){var alt=window.localStorage.getItem('fh_locale')||window.localStorage.getItem('fihrist.locale');bl=alt?(alt.toLowerCase().indexOf('en')===0?'en':'ar'):((navigator.language||'').toLowerCase().indexOf('ar')===0?'ar':'en');}el.setAttribute('lang',bl);el.setAttribute('dir','ltr');if(window.localStorage.getItem('fihrist:collapsed')==='1')el.classList.add('boot-collapsed');}var f=document.createElement('link');f.rel='stylesheet';f.media='print';f.onload=function(){f.media='all'};f.href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';document.head.appendChild(f);var recover=function(){try{if(!navigator.onLine)return;var k='fihrist:boot-retry',last=+window.sessionStorage.getItem(k)||0;if(Date.now()-last<60000)return;window.sessionStorage.setItem(k,String(Date.now()));var go=function(){window.location.reload()};fetch(window.location.pathname,{cache:'no-store',credentials:'same-origin'}).then(go,go)}catch(e){}};window.addEventListener('error',function(e){var t=e.target;if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK')&&String(t.src||t.href||'').indexOf('/assets/')>-1)recover()},true);window.addEventListener('vite:preloadError',function(e){e.preventDefault();recover()});if((app||auth)&&'serviceWorker' in navigator&&!/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)){navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(function(){});}setTimeout(function(){if(document.getElementById('boot-shell')&&!document.documentElement.classList.contains('boot-done'))recover()},20000);}catch(e){}})();</script>
+    <script>(function(){try{var p=window.location.pathname;var app=/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(p);var auth=/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(p);var el=document.documentElement;el.classList.add(app?'boot-app':auth?'boot-auth':'boot-marketing');if(p==='/analytics')el.classList.add('boot-analytics');if(p==='/dashboard')el.classList.add('boot-dashboard');if(app||auth){var theme=window.localStorage.getItem('salesos.theme')||'system';var dark=theme==='dark'||(theme==='system'&&window.matchMedia('(prefers-color-scheme: dark)').matches);el.classList.toggle('dark',dark);el.setAttribute('data-theme',theme);var bl=window.localStorage.getItem('salesos.lang');if(bl!=='ar'&&bl!=='en'){var alt=window.localStorage.getItem('fh_locale')||window.localStorage.getItem('fihrist.locale');bl=alt?(alt.toLowerCase().indexOf('en')===0?'en':'ar'):((navigator.language||'').toLowerCase().indexOf('ar')===0?'ar':'en');}el.setAttribute('lang',bl);el.setAttribute('dir','ltr');if(window.localStorage.getItem('fihrist:collapsed')==='1')el.classList.add('boot-collapsed');}var f=document.createElement('link');f.rel='stylesheet';f.media='print';f.onload=function(){f.media='all'};f.href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap';document.head.appendChild(f);var recover=function(){try{if(!navigator.onLine)return;var k='fihrist:boot-retry',last=+window.sessionStorage.getItem(k)||0;if(Date.now()-last<60000)return;window.sessionStorage.setItem(k,String(Date.now()));var go=function(){window.location.reload()};fetch(window.location.pathname,{cache:'no-store',credentials:'same-origin'}).then(go,go)}catch(e){}};window.addEventListener('error',function(e){var t=e.target;if(t&&(t.tagName==='SCRIPT'||t.tagName==='LINK')&&String(t.src||t.href||'').indexOf('/assets/')>-1)recover()},true);window.addEventListener('vite:preloadError',function(e){e.preventDefault();recover()});if((app||auth)&&'serviceWorker' in navigator&&!/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)){navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'}).catch(function(){});}setTimeout(function(){if(document.getElementById('boot-shell')&&!document.documentElement.classList.contains('boot-done'))recover()},20000);}catch(e){}})();</script>
     <meta name="theme-color" content="#08090A" />
     <meta name="robots" content="index, follow, max-image-preview:large" />
     <meta name="description" content="FIHRIST نظام تشغيل مبيعات عربي يجمع محادثات واتساب وماسنجر وإنستغرام والبريد في مكان واحد، ويربط كل عميل بطلبه ومالكه وخطوته التالية." />

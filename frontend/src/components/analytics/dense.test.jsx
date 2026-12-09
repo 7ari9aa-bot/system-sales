@@ -2,7 +2,7 @@
 import React from "react";
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { ColumnChart, Delta, buildCsv, tierOf } from "./dense";
+import { ColumnChart, Delta, RankedRows, buildCsv, fmtMoney, fmtPct, tierOf } from "./dense";
 
 afterEach(cleanup);
 const t = (key, opts) => {
@@ -92,5 +92,28 @@ describe("buildCsv", () => {
     expect(csv).toContain("آخر ٧ أيام");
     expect(csv).toContain("بعد المرتجعات");
     expect(csv).toContain("واتساب");
+  });
+});
+
+describe("bidi-isolated money/percent (review2)", () => {
+  it("wraps money and percent in LRI…PDI so Arabic text cannot reorder them", () => {
+    expect(fmtPct(19.6)).toBe("\u206619.6%\u2069");
+    const money = fmtMoney(450);
+    expect(/^[\u2066\u2068]/.test(money)).toBe(true);
+    expect(money.endsWith("\u2069")).toBe(true);
+    expect(money).toContain("450");
+    expect(fmtMoney(null)).toBe("—");
+    expect(fmtPct(null)).toBe("—");
+  });
+
+  it("ranked rows are numbered", () => {
+    const { container } = render(
+      <RankedRows rows={[
+        { label: "واتساب", barValue: 10, valueText: fmtMoney(10) },
+        { label: "المحل", barValue: 5, valueText: fmtMoney(5) },
+      ]} emptyText="فاضي" />);
+    const items = container.querySelectorAll("li");
+    expect(items[0].textContent).toContain("1");
+    expect(items[1].textContent).toContain("2");
   });
 });

@@ -43,11 +43,11 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir={dir} className="max-w-3xl rounded-lg border-[#DED8CD] bg-white p-4 text-[#33322E]">
+      <DialogContent dir={dir} className="max-w-3xl rounded-lg border-border bg-card p-4 text-foreground">
         <style dangerouslySetInnerHTML={{ __html: labelPrintStyles(paper) }} />
         <DialogHeader>
           <DialogTitle className="font-heading text-[15px] font-semibold">معاينة ملصقات الباركود</DialogTitle>
-          <DialogDescription className="num text-[12px] text-[#7A766C]">
+          <DialogDescription className="num text-[12px] text-muted-foreground">
             {fmtInt(rows.length)} صنفًا • {fmtInt(labels.length)} ملصقًا — اضبط المقاس ثم اطبع الملصقات
           </DialogDescription>
         </DialogHeader>
@@ -66,17 +66,17 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
             </SelectContent>
           </Select>
 
-          <label className="flex min-h-9 items-center gap-1.5">
+          <label className="flex min-h-9 items-center gap-[3px]">
             <Switch checked={showShop} onCheckedChange={setShowShop} className={SWITCH} />
             اسم المحل
           </label>
 
-          <label className="flex min-h-9 items-center gap-1.5">
+          <label className="flex min-h-9 items-center gap-[3px]">
             <Switch checked={showPrice} onCheckedChange={setShowPrice} className={SWITCH} />
             السعر
           </label>
 
-          {format !== "auto" && <span className="text-[#7A766C]">صيغة الباركود: {FORMAT_LABEL[format]}</span>}
+          {format !== "auto" && <span className="text-muted-foreground">صيغة الباركود: {FORMAT_LABEL[format]}</span>}
         </div>
 
         {fallbackCount > 0 && (
@@ -86,14 +86,14 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
         )}
 
         <div className="max-h-[52vh] overflow-y-auto scroll-slim">
-          <div className={cn("grid gap-2 rounded-lg border border-dashed border-[#DED8CD] bg-[#F7F5F0] p-2.5", PAPER_GRID[paper] ?? PAPER_GRID["38x25"])}>
+          <div className={cn("grid gap-[3px] rounded-lg border p-2.5 border-dashed border-border bg-muted", PAPER_GRID[paper] ?? PAPER_GRID["38x25"])}>
             {visible.map((label) => (
               <LabelCard key={label.key} label={label} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
             ))}
           </div>
 
           {labels.length > visible.length && (
-            <p className="num mt-3 text-center text-[11px] text-[#7A766C]">
+            <p className="num mt-3 text-center text-[11px] text-muted-foreground">
               المعاينة تعرض أول {fmtInt(visible.length)} ملصقًا، وستُطبع جميع الملصقات ({fmtInt(labels.length)}).
             </p>
           )}
@@ -103,7 +103,7 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
           <LabelPrintArea labels={labels} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
         )}
 
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex gap-[3px]">
           <Button variant="outline" className={cn(BTN, "min-h-10 flex-1 justify-center")} onClick={() => onOpenChange(false)}>
             إغلاق
           </Button>

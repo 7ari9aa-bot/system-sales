@@ -1,18 +1,13 @@
-import { Suspense, lazy } from 'react';
-const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
-import { QueryClientProvider } from '@tanstack/react-query'
-import { queryClientInstance } from '@/lib/query-client'
+import { Suspense, lazy, useEffect, useState } from 'react';
+import { isMarketingPath, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from '@/lib/routeKind';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
 const PageNotFound = lazy(() => import('./lib/PageNotFound'));
-import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { LanguageProvider } from '@/lib/marketing-i18n';
 const ScrollToTop = lazy(() => import('./components/ScrollToTop'));
-import DashboardLayout from '@/components/dashboard/DashboardLayout';
-import { ThemeProvider } from '@/lib/themeContext';
-import { I18nProvider } from '@/lib/i18n';
-import { RegionalProvider } from '@/lib/regional';
+const DashboardLayout = lazy(() => import('@/components/dashboard/DashboardLayout'));
+const AppProviders = lazy(() => import('@/components/AppProviders'));
 import { CountryProvider } from '@/lib/CountryContext';
-import ProtectedRoute from '@/components/ProtectedRoute';
+const ProtectedRoute = lazy(() => import('@/components/ProtectedRoute'));
 import AppShellSkeleton from '@/components/AppShellSkeleton';
 const VisitorTracker = lazy(() => import('@/components/VisitorTracker'));
 import { ALL_LOCALIZED_ROUTES } from '@/lib/public-seo-routes.mjs';
@@ -38,6 +33,7 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
+const Notifications = lazy(() => import('@/pages/Notifications'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
 // إدخال منتج من الموبايل: صفحة واحدة بعرض الموبايل بدل نموذج الديسكتوب الطويل.
 const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
@@ -47,6 +43,7 @@ const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
 const CASHIER_PREVIEW = import.meta.env.VITE_CASHIER_PREVIEW === '1';
 const SalesAssistant = lazy(() => import('@/pages/SalesAssistant'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
+const PlansSettings = lazy(() => import('@/pages/settings/redesign/PlansSettings.jsx'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
@@ -57,7 +54,6 @@ const Websites = lazy(() => import('@/pages/Websites'));
 // refresh; in-app navigation suspends at the same fallback.
 const SettingsRedesignLayout = lazy(() => import('@/components/settings/redesign/SettingsRedesignLayout'));
 import { redesignLazyPages } from '@/components/settings/redesign/settingsRedesignRoutes';
-import VoiceProvider from '@/voice/VoiceProvider';
 const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
 const ChooseApp = lazy(() => import('@/pages/ChooseApp'));
 const NewApp = lazy(() => import('@/pages/NewApp'));
@@ -168,6 +164,9 @@ const DashboardRoutes = () => (
           <Route path="*" element={<Navigate to="/facebook/posts" replace />} />
         </Route>
         <Route path="/customers" element={<Customers />} />
+        {/* Full notifications page: bell + profile card are entry only;
+            sounds/delivery switches stay in /settings/notifications. */}
+        <Route path="/notifications" element={<Notifications />} />
         {/* المنتجات والمخزون انتقلوا للكاشير: الروابط القديمة تحوّل للصفحات الجديدة. */}
         <Route path="/products" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/products/new" element={<Navigate to="/cashier/products/new" replace />} />
@@ -189,6 +188,7 @@ const DashboardRoutes = () => (
             /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
         <Route path="/sales-assistant" element={<SalesAssistant />} />
         <Route path="/analytics/:metricId?" element={<Analytics />} />
+        <Route path="/plans" element={<Navigate to="/settings/plans" replace />} />
         <Route path="/owner" element={<OwnerConsole />} />
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
@@ -225,6 +225,8 @@ const DashboardRoutes = () => (
           <Route path="/settings/advanced/einvoice" element={<redesignLazyPages.advanced.einvoice />} />
           <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
+          <Route path="/settings/plans" element={<PlansSettings />} />
+          <Route path="/settings/billing/plans" element={<Navigate to="/settings/plans" replace />} />
           <Route path="/settings/advanced/activity" element={<redesignLazyPages.advanced.activity />} />
           {/* Old → new redirects. */}
           <Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />
@@ -308,28 +310,35 @@ function App() {
   // useNavigate جواها، وuseNavigate بتشتغل بس جوه سياق Router.
   return (
     <Router>
-      <AuthProvider>
-        <ThemeProvider>
-          <I18nProvider>
-            <RegionalProvider>
-              <QueryClientProvider client={queryClientInstance}>
-                {/* The voice call lives at the app root, outside any page, so it
-                    survives route changes: the floating pill and the call itself
-                    keep running while the owner works elsewhere in the dashboard. */}
-                <VoiceProvider>
-                  <ScrollToTop />
-                  <Suspense fallback={<BootFallback />}>
-                    <PathRouter />
-                  </Suspense>
-                  <Suspense fallback={null}><Toaster /></Suspense>
-                </VoiceProvider>
-              </QueryClientProvider>
-            </RegionalProvider>
-          </I18nProvider>
-        </ThemeProvider>
-      </AuthProvider>
+      <AppShell />
     </Router>
   )
+}
+
+function AppShell() {
+  const { pathname } = useLocation();
+  // Dashboard providers (auth/theme/i18n/regional/query/voice/toaster) are
+  // a lazy chunk mounted only once a non-marketing route is seen, then kept
+  // mounted so session and any live voice call survive navigation. A
+  // marketing visitor never downloads them.
+  const [appChrome, setAppChrome] = useState(() => !isMarketingPath(pathname));
+  useEffect(() => {
+    if (!isMarketingPath(pathname)) setAppChrome(true);
+  }, [pathname]);
+  const chrome = (
+    <>
+      <ScrollToTop />
+      <Suspense fallback={<BootFallback />}>
+        <PathRouter />
+      </Suspense>
+    </>
+  );
+  if (!appChrome) return chrome;
+  return (
+    <Suspense fallback={<BootFallback />}>
+      <AppProviders>{chrome}</AppProviders>
+    </Suspense>
+  );
 }
 
 /** Root Suspense fallback, shaped like the screen that is coming: the app
@@ -338,7 +347,7 @@ function App() {
  * flash on the homepage were both this one-size fallback. */
 function BootFallback() {
   const { pathname } = useLocation();
-  if (/^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
+  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
     return <AppShellSkeleton />;
   }
   if (/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(pathname)) {
@@ -346,7 +355,7 @@ function BootFallback() {
   }
   return (
     <div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]">
-      <div className="flex flex-col items-center gap-4">
+      <div className="flex flex-col items-center gap-[3px]">
         <div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" />
         <div className="h-3 w-40 animate-pulse rounded-full bg-white/20" />
         <div className="h-3 w-28 animate-pulse rounded-full bg-white/10" />
@@ -362,17 +371,10 @@ function PathRouter() {
   const location = useLocation();
   const path = location.pathname;
   const under = (base) => path === base || path.startsWith(`${base}/`);
-  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/pos', '/cashier',
-    '/sales-assistant', '/marketing', '/analytics', '/owner', '/usage', '/website', '/settings',
-    '/choose-app', '/apps/new', '/setup'].some(under)) {
+  if (DASHBOARD_ROUTE_PREFIXES.some(under)) {
     return <DashboardRoutes />;
   }
-  // retired paths fall through to DashboardRoutes on purpose, so the
-  // <Navigate to="/pos"> redirect inside it still runs instead of the 404.
-  if (path === '/orders' || path.startsWith('/orders/')) {
-    return <DashboardRoutes />;
-  }
-  if (['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/accept-invitation', '/confirm-email-change'].some(under)) {
+  if (AUTH_ROUTE_PREFIXES.some(under)) {
     return <AuthRoutes />;
   }
   return <MarketingRoutes />;

@@ -15,18 +15,19 @@ const CELL = "border border-border px-1.5 py-0.5";
 export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRemove, onCondition, minRows = RETURNS_VISIBLE_ROWS }) {
   const t = useOptionalT();
   const lang = useOptionalLang();
-  const rows = Array.from({ length: Math.max(minRows, lines.length) }, (_, index) => lines[index] ?? null);
+  void minRows; // visible-row contract is fixed at RETURNS_VISIBLE_ROWS (10)
+  const rows = Array.from({ length: Math.max(RETURNS_VISIBLE_ROWS, lines.length) }, (_, index) => lines[index] ?? null);
 
   return (
-    <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-lg border border-border bg-card">
-      <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
+    <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-none border border-border bg-card">
+      <div className="flex min-h-10 flex-wrap items-center justify-between gap-[3px] border-b border-border bg-muted/40 px-2.5 py-1.5">
         <p className="font-heading text-[13px] font-bold">{t("cashier.returns.itemsTitle", "أصناف المرتجع")}</p>
         <p className="text-[11px] text-muted-foreground">
           {lines.length > 0 ? t("cashier.returns.movedPieces", { n: fmtInt(totals.pieces), _fallback: "القطع المنقولة من الفاتورة: {n}" }) : t("cashier.returns.moveHint", "انقل القطع من جدول الفاتورة بزر الإرجاع")}
         </p>
       </div>
 
-      {/* The scroll viewport caps at 6 body rows (see returnTableLayout.js): extra rows scroll
+      {/* The scroll viewport caps at 10 body rows (see returnTableLayout.js): extra rows scroll
           inside while the header and the totals footer stay pinned. The table keeps a
           min-width so a narrow screen scrolls it sideways instead of truncating headers. */}
       <div className="min-h-0 flex-1 overflow-auto scroll-slim" style={{ maxHeight: RETURN_TABLE_SCROLL_MAX_HEIGHT_PX }}>
@@ -62,13 +63,13 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
           <tbody>
             {rows.map((line, index) => {
               if (!line) {
-                // Scaffolding, not a line: it holds the table at 6 rows but carries no
-                // number, so an empty table never reads as ten items.
+                // Numbered filler slot: holds the table at 10 rows, "—" everywhere
+                // else so it never reads as a real line.
                 return (
-                  <tr key={`empty-${index}`} className={cn("h-8", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>
-                    <td className={CELL} />
+                  <tr key={`empty-${index}`} data-filler-row="true" className={cn("h-8 text-muted-foreground/70", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>
+                    <td className={cn(CELL, "num text-center text-xs")}>{index + 1}</td>
                     {Array.from({ length: 9 }, (_, blank) => (
-                      <td key={`blank-${blank}`} className={CELL} />
+                      <td key={`blank-${blank}`} className={cn(CELL, "text-center")}>—</td>
                     ))}
                   </tr>
                 );

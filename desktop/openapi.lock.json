@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 790,
-    "sha256": "740ee751fbc59657fab1bfdd619c8a52e166182ec00f0273f14966611d0a2579",
-    "typed_operations": 441
+    "operations": 791,
+    "sha256": "3d0ce15a479ec376eec35ae2919fc7693b908b82bbbfae42d12c6e47f69ca14d",
+    "typed_operations": 442
   },
   "spec": {
     "components": {
@@ -22729,7 +22729,7 @@
           "type": "object"
         },
         "RevenueSummaryOut": {
-          "description": "``GET /analytics/revenue/summary`` — gross and net for one window.\n\nShape honesty (§167/ADR-053): ``net_revenue`` is ``gross_revenue -\nrefunded_amount`` floored at zero, and whatever could not be subtracted in\nthis window comes back as ``refund_excess`` rather than disappearing. No key\nis ever named plain ``revenue``. The averages are money too, so they are\nstrings beside the count that is an integer.",
+          "description": "``GET /analytics/revenue/summary`` — gross and net for one window.\n\nShape honesty (§167/ADR-053): ``net_revenue`` is ``gross_revenue -\nrefunded_amount`` exactly (negative on a returns-heavy window), and the\npart of the refunds beyond the window's gross also comes back as\n``refund_excess``. No key\nis ever named plain ``revenue``. The averages are money too, so they are\nstrings beside the count that is an integer.",
           "properties": {
             "currency": {
               "title": "Currency",
@@ -98691,6 +98691,68 @@
           "summary": "Get Public Market",
           "tags": [
             "markets"
+          ]
+        }
+      },
+      "/api/v1/public/observability/summary": {
+        "get": {
+          "description": "Platform-admin error dashboard: counts, top crashing routes, alert state.",
+          "operationId": "observability_summary_api_v1_public_observability_summary_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "hours",
+              "required": false,
+              "schema": {
+                "default": 24,
+                "title": "Hours",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response Observability Summary Api V1 Public Observability Summary Get",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Observability Summary",
+          "tags": [
+            "public"
           ]
         }
       },

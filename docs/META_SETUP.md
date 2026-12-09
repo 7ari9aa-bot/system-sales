@@ -42,7 +42,7 @@ https://<api-host>/api/v1/integrations/meta/oauth/callback
 
 الرابط: `https://<api-host>/api/v1/webhooks/meta/page`
 
-الحقول: `messages` و`messaging_postbacks` و`messaging_referrals` و`message_deliveries` و`message_reads` و`message_reactions` و`message_echoes` و`messaging_handovers` و`feed` و`mention`.
+الحقول (كلها): `messages` و`messaging_postbacks` و`messaging_referrals` و`message_deliveries` و`message_reads` و`message_reactions` و`feed` و`message_echoes` و`messaging_handovers` و`message_edits` و`messaging_policy_enforcement` و`standby` و`mention`.
 
 الخادم يقسّم كل رسالة واردة بنفسه: ما كان تحت `messaging` (محادثات خاصة) يذهب إلى ماسنجر، وما كان تحت `changes` (منشورات وتعليقات وإشارات) يذهب إلى فيسبوك. فلا يهم أي القناتين مربوطة؛ يكفي رابط واحد، ولا يُسجَّل رابط ثانٍ على الكائن نفسه.
 
@@ -54,7 +54,7 @@ https://<api-host>/api/v1/integrations/meta/oauth/callback
 
 الرابط: `https://<api-host>/api/v1/webhooks/instagram`
 
-الحقول: `messages` و`messaging_postbacks` و`message_reactions` و`messaging_seen` و`comments` و`mentions` و`live_comments`.
+الحقول (كلها): `messages` و`messaging_postbacks` و`messaging_seen` و`message_reactions` و`message_edit` و`comments` و`mentions` و`live_comments` و`story_insights`.
 
 مهم: اشتراك الصفحة المرتبطة (`/{page-id}/subscribed_apps`) **لا يضبط** Webhooks إنستجرام ولا يقبل حقولها. حقول إنستجرام تُختار من لوحة التطبيق على كائن Instagram نفسه، والخادم يشترك فقط في اشتراك الصفحة المرتبطة بالحساب.
 
@@ -66,7 +66,7 @@ https://<api-host>/api/v1/integrations/meta/oauth/callback
 
 الرابط: `https://<api-host>/api/v1/webhooks/whatsapp`
 
-الحقل: `messages` (ويشمل حالات التسليم والفشل)، ويُستحسن إضافة حقول حالة الحساب والرقم والقوالب.
+الحقول (كلها): `messages` و`account_update` و`phone_number_quality_update` و`message_template_status_update` و`history` و`smb_app_state_sync` و`smb_message_echoes`.
 
 يُضبط من لوحة التطبيق: WhatsApp ثم Configuration، مرة واحدة للتطبيق كله. اشتراك التطبيق في حساب واتساب للأعمال (`/{waba-id}/subscribed_apps`) يفعله الخادم عند الربط ويزيله عند الفصل، لكنه **لا يغني** عن ضبط الرابط في اللوحة.
 
@@ -208,7 +208,7 @@ Meta gives an app **one callback URL per object type**, not one per channel. So 
 
 URL: `https://<api-host>/api/v1/webhooks/meta/page`
 
-Fields: `messages`, `messaging_postbacks`, `messaging_referrals`, `message_deliveries`, `message_reads`, `message_reactions`, `message_echoes`, `messaging_handovers`, `feed`, `mention`.
+Fields (all): `messages`, `messaging_postbacks`, `messaging_referrals`, `message_deliveries`, `message_reads`, `message_reactions`, `feed`, `message_echoes`, `messaging_handovers`, `message_edits`, `messaging_policy_enforcement`, `standby`, `mention`.
 
 The server sorts each delivery itself: whatever sits under `messaging` (private chat) goes to Messenger, whatever sits under `changes` (posts, comments, mentions) goes to Facebook. It does not matter which of the two channels is connected; one URL covers both and a second URL is never registered on the same object.
 
@@ -220,7 +220,7 @@ The older `/api/v1/webhooks/messenger` and `/api/v1/webhooks/facebook` URLs stil
 
 URL: `https://<api-host>/api/v1/webhooks/instagram`
 
-Fields: `messages`, `messaging_postbacks`, `message_reactions`, `messaging_seen`, `comments`, `mentions`, `live_comments`.
+Fields (all): `messages`, `messaging_postbacks`, `messaging_seen`, `message_reactions`, `message_edit`, `comments`, `mentions`, `live_comments`, `story_insights`.
 
 Important: subscribing the linked Page (`/{page-id}/subscribed_apps`) does **not** configure Instagram webhooks and does not accept their fields. Instagram's fields are picked in the app dashboard on the Instagram object itself; the server only subscribes the Page that the account is linked to.
 
@@ -232,7 +232,7 @@ Signature: `INSTAGRAM_APP_SECRET`. Handshake: `INSTAGRAM_VERIFY_TOKEN`.
 
 URL: `https://<api-host>/api/v1/webhooks/whatsapp`
 
-Field: `messages` (it carries delivery and failure statuses); adding the account, number and template update fields is recommended.
+Fields (all): `messages`, `account_update`, `phone_number_quality_update`, `message_template_status_update`, `history`, `smb_app_state_sync`, `smb_message_echoes`.
 
 Set in the app dashboard: WhatsApp → Configuration, once for the whole app. Subscribing the app to the business account (`/{waba-id}/subscribed_apps`) is done by the server on connect and removed on disconnect, but it **does not replace** setting the URL in the dashboard.
 

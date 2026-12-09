@@ -156,7 +156,7 @@ export default function MemoryPanel({ onClose = null }) {
       aria-label={t("memory.title")}
       className="flex h-full min-h-0 w-full flex-col overflow-hidden border-border bg-card max-lg:rounded-xl max-lg:border max-lg:shadow-sm lg:border-s"
     >
-      <header className="flex items-start gap-2.5 border-b border-border px-4 py-3">
+      <header className="flex items-start gap-[3px] border-b border-border px-4 py-3">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
           <Brain className="h-4 w-4" />
         </span>
@@ -188,7 +188,7 @@ export default function MemoryPanel({ onClose = null }) {
         </p>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col">
-          <label className="flex cursor-pointer items-center justify-between gap-3 border-b border-border px-4 py-2.5 text-[12.5px] select-none">
+          <label className="flex cursor-pointer items-center justify-between gap-[3px] border-b border-border px-4 py-2.5 text-[12.5px] select-none">
             <span>{enabled ? t("memory.enabled") : t("memory.disabled")}</span>
             <input
               type="checkbox"
@@ -205,11 +205,11 @@ export default function MemoryPanel({ onClose = null }) {
               aria-label={t("memory.suggestions.title")}
               className="border-b border-border bg-primary/5 px-4 py-3"
             >
-              <h3 className="flex items-center gap-1.5 text-[12.5px] font-semibold">
+              <h3 className="flex items-center gap-[3px] text-[12.5px] font-semibold">
                 <Lightbulb className="h-3.5 w-3.5 text-primary" />
                 {t("memory.suggestions.title")}
               </h3>
-              <ul className="mt-2 space-y-2.5">
+              <ul className="mt-2 space-y-[3px]">
                 {offered.map((item) => (
                   <li key={item.period} data-testid="habit-suggestion">
                     <p className="text-[13px] leading-6">{item.text}</p>
@@ -221,7 +221,7 @@ export default function MemoryPanel({ onClose = null }) {
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    <div className="mt-1.5 flex gap-2">
+                    <div className="mt-1.5 flex gap-[3px]">
                       <button
                         type="button"
                         disabled={busy}
@@ -254,7 +254,7 @@ export default function MemoryPanel({ onClose = null }) {
             </p>
           ) : null}
 
-          <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3">
+          <ul className="min-h-0 flex-1 space-y-[3px] overflow-y-auto p-3">
             {notes.length === 0 ? (
               <li className="px-2 py-8 text-center text-[12.5px] leading-6 text-muted-foreground">
                 {t("memory.empty")}
@@ -266,7 +266,7 @@ export default function MemoryPanel({ onClose = null }) {
                   className="rounded-xl border border-border bg-surface/40 p-3"
                 >
                   {editing?.id === note.id ? (
-                    <div className="space-y-2">
+                    <div className="space-y-[3px]">
                       <textarea
                         value={editing.text}
                         onChange={(e) =>
@@ -275,7 +275,7 @@ export default function MemoryPanel({ onClose = null }) {
                         rows={3}
                         className="w-full resize-none rounded-lg border border-border bg-card p-2 text-[13px] outline-none focus:border-primary/40"
                       />
-                      <div className="flex gap-2">
+                      <div className="flex gap-[3px]">
                         <button
                           type="button"
                           onClick={submitEdit}
@@ -302,7 +302,7 @@ export default function MemoryPanel({ onClose = null }) {
                       <p className="whitespace-pre-wrap break-words text-[13px] leading-6">
                         {note.content}
                       </p>
-                      <div className="mt-2 flex items-center justify-between gap-2">
+                      <div className="mt-2 flex items-center justify-between gap-[3px]">
                         <span className="text-[11px] text-muted-foreground">
                           {sourceLabel(note.source, isAr)}
                         </span>
@@ -335,7 +335,7 @@ export default function MemoryPanel({ onClose = null }) {
             )}
           </ul>
 
-          <div className="space-y-2 border-t border-border p-3">
+          <div className="space-y-[3px] border-t border-border p-3">
             {full ? (
               <p className="text-[12px] text-muted-foreground">
                 {t("memory.full")}
@@ -349,7 +349,7 @@ export default function MemoryPanel({ onClose = null }) {
               disabled={!enabled || full}
               className="w-full resize-none rounded-lg border border-border bg-card p-2 text-[13px] outline-none focus:border-primary/40 disabled:opacity-60"
             />
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-[3px]">
               <span
                 className={`text-[11px] ${state.over ? "text-destructive" : "text-muted-foreground"}`}
               >
@@ -371,9 +371,9 @@ export default function MemoryPanel({ onClose = null }) {
 
             {notes.length > 0 ? (
               confirmClear ? (
-                <div className="flex items-center justify-between gap-2 rounded-lg bg-destructive/10 p-2 text-[12px]">
+                <div className="flex items-center justify-between gap-[3px] rounded-lg bg-destructive/10 p-2 text-[12px]">
                   <span>{t("memory.clearConfirm")}</span>
-                  <span className="flex gap-1.5">
+                  <span className="flex gap-[3px]">
                     <button
                       type="button"
                       onClick={() => clear.mutate()}

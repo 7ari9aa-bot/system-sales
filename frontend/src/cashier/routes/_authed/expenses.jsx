@@ -125,8 +125,8 @@ export default function ExpensesPage() {
               toast.success(`تم تصدير ${filtered.length} مصروفًا`);
             }}
           >
-            <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير القائمة</span>
+            <Download className="h-4 w-4 shrink-0 !text-foreground" />
+            <span className="!text-foreground font-medium">تصدير القائمة</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
@@ -160,7 +160,7 @@ export default function ExpensesPage() {
       ) : null}
 
       {!categoriesQ.isLoading && !categoriesQ.error && categories.length === 0 ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-3 flex flex-wrap items-center gap-[3px] rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <span className="font-semibold">{t("exp.noCategoriesStopped", "لا توجد تصنيفات مصروفات بعد، فتسجيل مصروف متوقف.")}</span>
           {canVoid ? (
             <>
@@ -170,7 +170,7 @@ export default function ExpensesPage() {
                 placeholder={t("exp.categoryNamePlaceholder", "اسم التصنيف (كهرباء، إيجار…)")}
                 aria-label={t("exp.newCategoryLabel", "اسم تصنيف المصروف الجديد")}
                 maxLength={80}
-                className="h-9 min-w-[200px] flex-1 rounded-md border border-amber-300 bg-white px-3 text-sm text-[#33322E]"
+                className="h-9 min-w-[200px] flex-1 rounded-md border border-amber-300 bg-card px-3 text-sm text-foreground"
               />
               <Button
                 className={BTN_PRIMARY}
@@ -222,7 +222,7 @@ export default function ExpensesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={filtered}
-        pageSize={25}
+        pageSize={10}
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
         emptyTitle={loadError ? t("exp.loadError", "تعذّر تحميل المصروفات") : rows.length === 0 ? t("exp.empty", "لا توجد مصروفات بعد") : "لا توجد مصروفات مطابقة"}
@@ -236,7 +236,7 @@ export default function ExpensesPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
             <span>
               {fmtInt(filtered.length)} مصروفًا • الإجمالي {fmtMoney(shownTotal)}
             </span>

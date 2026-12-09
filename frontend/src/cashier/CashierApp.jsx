@@ -1,9 +1,11 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster } from "@/cashier/components/ui/sonner";
 import PageSkeleton from "@/cashier/components/ui-kit/PageSkeleton";
 import "./cashier.css";
 import { useOptionalLang } from "@/lib/i18n";
+import { useTheme } from "@/lib/themeContext";
+import { CashierPortalProvider } from "@/cashier/lib/cashierPortal";
 
 // كل صفحات الكاشير تُحمَّل عند الطلب حتى لا تثقل باقي النظام.
 const Page0 = lazy(() => import("./routes/_authed/activity-log.jsx"));
@@ -36,14 +38,25 @@ function CashierLayout() {
   const { pathname } = useLocation();
   const dir = useOptionalLang() === "ar" ? "rtl" : "ltr";
   const fixed = WORK_SURFACE.test(pathname);
+  // الكاشير بيتبع ثيم النظام المحسوم: داكن → cashier-dark (توكنز cashier.css)،
+  // وأصناف Tailwind `dark:` تفضل مقفولة جوه الجزيرة (index.css custom variant).
+  const { resolvedTheme } = useTheme();
+  const dark = resolvedTheme === "dark";
+  // جذر الكاشير هو حاوية بوابات Radix عشان الحوارات والقوائم تفضل جوه الجزيرة.
+  const [rootEl, setRootEl] = useState(null);
+  const className = ["cashier-root", fixed && "cashier-fixed", dark && "cashier-dark"]
+    .filter(Boolean)
+    .join(" ");
   // الهيكل (السايدبار والتنقل) جاي من DashboardLayout في النظام الرئيسي؛ هنا بس الثيم المعزول.
   return (
-    <div className={fixed ? "cashier-root cashier-fixed" : "cashier-root"} dir={dir}>
-      <Suspense fallback={<PageSkeleton />}>
-        <Outlet />
-      </Suspense>
-      {/* Every toast() in the cashier (sale done, stock warnings, errors) needs this host; the main app mounts a different toaster. */}
-      <Toaster position="top-center" dir={dir} />
+    <div ref={setRootEl} className={className} dir={dir}>
+      <CashierPortalProvider container={rootEl}>
+        <Suspense fallback={<PageSkeleton />}>
+          <Outlet />
+        </Suspense>
+        {/* Every toast() in the cashier (sale done, stock warnings, errors) needs this host; the main app mounts a different toaster. */}
+        <Toaster position="top-center" dir={dir} />
+      </CashierPortalProvider>
     </div>
   );
 }

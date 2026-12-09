@@ -32,7 +32,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       className: TD,
       render: (r) => (
         <span>
-          <span className="num block text-[12px] font-semibold text-[#33322E]">{r.number}</span>
+          <span className="num block text-[12px] font-semibold text-foreground">{r.number}</span>
           <span className={`mt-0.5 block ${CELL_SUB}`}>{fmtDateLong(r.date)}</span>
         </span>
       ),
@@ -44,7 +44,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       className: TD,
       render: (r) => (
         <span>
-          <span className="block max-w-[190px] truncate text-[12px] font-semibold text-[#33322E]">{r.supplierName}</span>
+          <span className="block max-w-[190px] truncate text-[12px] font-semibold text-foreground">{r.supplierName}</span>
           <span className={`mt-0.5 block ${CELL_SUB}`}>{r.orderId ? `فاتورة ${r.poNumber}` : "بدون فاتورة"}</span>
         </span>
       ),
@@ -59,7 +59,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
         const first = r.items[0];
         return (
           <span>
-            <span className="block max-w-[210px] truncate text-[12px] font-semibold text-[#33322E]">{first?.name ?? "—"}</span>
+            <span className="block max-w-[210px] truncate text-[12px] font-semibold text-foreground">{first?.name ?? "—"}</span>
             <span className={`mt-0.5 block ${CELL_SUB}`}>
               {[first?.color, first?.size].filter(Boolean).join(" / ")}
               {r.items.length > 1 ? ` • و${fmtInt(r.items.length - 1)} صنف آخر` : ""}
@@ -85,7 +85,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       sortValue: (r) => toMinor(r.amount),
       // Only an ACCEPTED return is money; one still under review is a claim, shown muted.
       render: (r) => (
-        <span className={`num font-semibold ${r.status === "accepted" ? "text-[#A94C08]" : "text-[#9A968B]"}`}>{fmtMoney(r.amount)}</span>
+        <span className={`num font-semibold ${r.status === "accepted" ? "text-primary" : "text-muted-foreground"}`}>{fmtMoney(r.amount)}</span>
       ),
     },
     { key: "stockEffect", header: "أثر المخزون", headerClassName: TH, className: TD, sortable: false, align: "center", render: stockEffect },
@@ -104,7 +104,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       align: "center",
       render: (r) =>
         r.status === "review" ? (
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-[3px]">
             <Button className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين")} aria-label={t("sret.acceptLabel", { number: r.number, _fallback: "قبول مرتجع {number}" })} onClick={() => onAccept(r)}>
               <Check />
               قبول

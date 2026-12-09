@@ -10,7 +10,7 @@ export default function ReturnReasonSelect({ reasons, value, onChange }) {
   const lang = useOptionalLang();
   if (!reasons?.length) return null;
   return (
-    <label className="flex items-center gap-2 text-[12px] font-semibold text-foreground/80">
+    <label className="flex items-center gap-[3px] text-[12px] font-semibold text-foreground/80">
       {t("cashier.returns.reason", "سبب المرتجع")}
       <select
         value={value ?? ""}

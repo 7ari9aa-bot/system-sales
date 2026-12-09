@@ -1,0 +1,14 @@
+/* Per-channel replica palettes, light + dark (each platform's own dark mode).
+   FB/IG theme objects and lib/channels.js point at these vars, like WhatsApp. */
+:root{
+  --fb-bg:#f2f4f7;--fb-card:#ffffff;--fb-text:#050505;--fb-text2:#65676b;--fb-border:#ced0d4;--fb-divider:#e4e6eb;--fb-hover:#f2f2f2;--fb-blue-soft:#e7f3ff;--fb-bubble:#f0f2f5;
+  --ig-bg:#ffffff;--ig-text:#0c1014;--ig-secondary:#6a717a;--ig-border:#dbdfe4;--ig-hover:#f3f5f7;--ig-button:#f0f2f5;--ig-button-hover:#dbdfe4;--ig-bubble-in:#f3f5f7;--ig-link:#00376b;
+  --ms-bg:#ffffff;--ms-text:#050505;--ms-bubble-in:#f0f0f0;--ms-divider:#e4e6eb;--ms-secondary:#65676b;
+  --tg-bg:#a9cf9a;--tg-panel:#ffffff;--tg-text:#111111;--tg-bubble-out:#efffe6;--tg-bubble-in:#ffffff;--tg-divider:#e6e8ea;--tg-secondary:#5b7a99;
+}
+:root.dark{
+  --fb-bg:#18191a;--fb-card:#242526;--fb-text:#e4e6eb;--fb-text2:#b0b3b8;--fb-border:#3e4042;--fb-divider:#3e4042;--fb-hover:#3a3b3c;--fb-blue-soft:#263951;--fb-bubble:#3a3b3c;
+  --ig-bg:#000000;--ig-text:#f5f5f5;--ig-secondary:#a8a8a8;--ig-border:#262626;--ig-hover:#1a1a1a;--ig-button:#262626;--ig-button-hover:#363636;--ig-bubble-in:#25292e;--ig-link:#e0f1ff;
+  --ms-bg:#1c1c1c;--ms-text:#e4e6eb;--ms-bubble-in:#2e2e2e;--ms-divider:#3e4042;--ms-secondary:#b0b3b8;
+  --tg-bg:#0e1621;--tg-panel:#17212b;--tg-text:#f5f5f5;--tg-bubble-out:#2b5278;--tg-bubble-in:#182533;--tg-divider:#242f3d;--tg-secondary:#7f91a4;
+}

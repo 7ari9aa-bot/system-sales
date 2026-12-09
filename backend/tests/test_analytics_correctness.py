@@ -57,16 +57,21 @@ def test_net_of_a_partial_refund_keeps_the_remainder() -> None:
     )
 
 
-def test_net_of_never_goes_negative_and_reports_the_excess() -> None:
-    """A refund that leaves in a window with no matching gross must not turn
-    that window's *revenue* negative — the part that could not be subtracted
-    is reported separately instead of vanishing."""
+def test_net_of_goes_negative_and_reports_the_excess() -> None:
+    """Review2: a returns-heavy window is negative information (Shopify/
+    Square ladder). Flooring at zero broke the gross-minus-refunded bridge
+    every surface prints; the excess is still reported separately."""
     from app.modules.analytics.service import net_of
 
     assert net_of(Decimal("0.00"), Decimal("60.00")) == (
-        Decimal("0.00"),
+        Decimal("-60.00"),
         Decimal("60.00"),
     )
+    # The bridge sums exactly, in both directions.
+    gross, refunded = Decimal("450.00"), Decimal("560.00")
+    net, excess = net_of(gross, refunded)
+    assert gross - refunded == net == Decimal("-110.00")
+    assert excess == Decimal("110.00")
 
 
 def test_net_of_quantizes_to_money_scale() -> None:

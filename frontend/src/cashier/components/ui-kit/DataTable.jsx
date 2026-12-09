@@ -1,18 +1,29 @@
 import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from "lucide-react";
 import { useState } from "react";
-import { Button } from "@/cashier/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/cashier/components/ui/table";
 import { cn } from "@/cashier/lib/utils";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { useOptionalT } from "@/lib/i18n";
 
-// جدول احترافي قابل للفرز والصفحات مع حالة فارغة واضحة.
-// columns: [{ key, header, render?, sortValue?, align?, className?, headerClassName? }]
+// Density contract (all cashier tables): exactly 10 numbered rows visible by
+// default — real rows first, then numbered filler slots carrying "—" so an
+// empty/short table keeps its height without inventing data. More than 10
+// rows scroll inside the table (no pagination); header stays pinned.
+// Row height 34px, header 32px, square panel.
+export const TABLE_VISIBLE_ROWS = 10;
+export const TABLE_ROW_HEIGHT_PX = 34;
+export const TABLE_SCROLL_MAX_HEIGHT_PX = 32 + TABLE_VISIBLE_ROWS * TABLE_ROW_HEIGHT_PX;
+
+const HEAD_CELL = "h-8 whitespace-nowrap px-2.5 text-[11px] font-semibold text-muted-foreground";
+const BODY_CELL = "h-[34px] px-2.5 py-0 text-[13px]";
+
+// columns: [{ key, header, render?, sortValue?, align?, className?, headerClassName?, wrap?, sortable? }]
+// pageSize is accepted for caller compatibility; the visible-row contract is
+// fixed at 10 regardless of the value passed.
 export default function DataTable({
   columns,
   rows,
   rowKey = (row) => row.id,
-  pageSize = 8,
+  pageSize = TABLE_VISIBLE_ROWS,
   initialSort = null,
   emptyTitle,
   emptyDescription,
@@ -27,17 +38,16 @@ export default function DataTable({
   toolbarClassName,
   footerClassName,
 }) {
+  void pageSize;
   const t = useOptionalT();
   const shownLoadingLabel = loadingLabel ?? t("common.loading", "جارٍ تحميل البيانات…");
   const shownEmptyTitle = emptyTitle ?? t("cashier.shared.noResults", "لا توجد نتائج مطابقة");
   const shownEmptyDescription = emptyDescription ?? t("cashier.shared.noResultsHint", "حاول تغيير الفلاتر أو البحث بكلمة أخرى.");
   const [sort, setSort] = useState(initialSort ? { key: initialSort, dir: "asc" } : null);
-  const [page, setPage] = useState(1);
 
-  const sortableColumns = columns.filter((c) => c.sortValue || c.key);
   const sorted = [...rows];
   if (sort) {
-    const col = sortableColumns.find((c) => c.key === sort.key);
+    const col = columns.find((c) => c.key === sort.key);
     if (col) {
       sorted.sort((a, b) => {
         const va = col.sortValue ? col.sortValue(a) : a[col.key];
@@ -49,11 +59,9 @@ export default function DataTable({
       });
     }
   }
-
-  const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
-  const current = Math.min(page, totalPages);
-  const start = (current - 1) * pageSize;
-  const visible = sorted.slice(start, start + pageSize);
+  const fillerCount = Math.max(0, TABLE_VISIBLE_ROWS - sorted.length);
+  const isLoading = loading && rows.length === 0;
+  const isEmpty = !loading && rows.length === 0;
 
   function toggleSort(key) {
     setSort((prev) => {
@@ -63,143 +71,129 @@ export default function DataTable({
   }
 
   return (
-    <div className={cn("overflow-hidden rounded-xl border border-border bg-card card-soft", className)}>
-      {toolbar && <div className={cn("border-b border-border px-3 py-2", toolbarClassName)}>{toolbar}</div>}
+    <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border border-border bg-card", className)}>
+      {toolbar && <div className={cn("border-b border-border px-2.5 py-1.5", toolbarClassName)}>{toolbar}</div>}
 
-      {rows.length === 0 ? (
-        loading ? (
-          <LoadingRows columns={columns} count={Math.min(pageSize, 6)} label={shownLoadingLabel} />
-        ) : (
-          <EmptyState icon={Inbox} title={shownEmptyTitle} description={shownEmptyDescription} action={emptyAction} />
-        )
-      ) : (
-        <>
-          <div className="overflow-x-auto scroll-slim">
-            <Table className="min-w-full">
-              <TableHeader>
-                <TableRow className="bg-muted/50 hover:bg-muted/50">
-                  {columns.map((col) => (
-                    <TableHead
-                      key={col.key}
-                      aria-sort={sort?.key === col.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
-                      className={cn(
-                        "h-8 whitespace-nowrap px-2.5 text-[11px] font-semibold text-muted-foreground",
-                        col.align === "center" && "text-center",
-                        col.align === "end" && "text-left",
-                        col.headerClassName,
-                      )}
+      <div
+        className="min-h-0 flex-1 overflow-auto scroll-slim"
+        style={{ maxHeight: sorted.length > TABLE_VISIBLE_ROWS ? TABLE_SCROLL_MAX_HEIGHT_PX : undefined }}
+        data-testid={isLoading ? "data-table-loading" : undefined}
+        role={isLoading ? "status" : undefined}
+        aria-busy={isLoading || undefined}
+        aria-live={isLoading ? "polite" : undefined}
+      >
+        {isLoading && <span className="sr-only">{shownLoadingLabel}</span>}
+        <table className={cn("w-full min-w-full border-collapse", sorted.length <= TABLE_VISIBLE_ROWS && "h-full")}>
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-muted">
+              <th scope="col" className={cn(HEAD_CELL, "num w-10 text-center")}>م</th>
+              {columns.map((col) => (
+                <th
+                  key={col.key}
+                  scope="col"
+                  aria-sort={sort?.key === col.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+                  className={cn(
+                    HEAD_CELL,
+                    col.align === "center" && "text-center",
+                    col.align === "end" && "text-left",
+                    col.headerClassName,
+                  )}
+                >
+                  {col.sortable === false || isLoading ? (
+                    col.header
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => toggleSort(col.key)}
+                      className="inline-flex h-8 items-center gap-1 transition-colors hover:text-foreground"
                     >
-                      {col.sortable === false ? (
-                        col.header
+                      {col.header}
+                      {sort?.key === col.key ? (
+                        sort.dir === "asc" ? <ArrowUp className="h-3 w-3" /> : <ArrowDown className="h-3 w-3" />
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => toggleSort(col.key)}
-                          className="inline-flex min-h-8 items-center gap-1 transition-colors hover:text-foreground"
-                        >
-                          {col.header}
-                          {sort?.key === col.key ? (
-                            sort.dir === "asc" ? (
-                              <ArrowUp className="h-3 w-3" />
-                            ) : (
-                              <ArrowDown className="h-3 w-3" />
-                            )
-                          ) : (
-                            <ArrowUpDown className="h-3 w-3 opacity-40" />
-                          )}
-                        </button>
+                        <ArrowUpDown className="h-3 w-3 opacity-40" />
                       )}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {visible.map((row) => (
-                  <TableRow
+                    </button>
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {isLoading
+              ? Array.from({ length: TABLE_VISIBLE_ROWS }).map((_, rowIndex) => (
+                  <tr key={rowIndex} className="border-b border-border/70">
+                    <td className={cn(BODY_CELL, "num text-center text-xs text-muted-foreground")}>{rowIndex + 1}</td>
+                    {columns.map((col, colIndex) => (
+                      <td key={col.key} className={BODY_CELL}>
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "block h-3 animate-pulse rounded-none bg-muted",
+                            (rowIndex + colIndex) % 3 === 0 ? "w-1/2" : (rowIndex + colIndex) % 3 === 1 ? "w-3/4" : "w-2/3",
+                          )}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : sorted.map((row, index) => (
+                  <tr
                     key={rowKey(row)}
                     onClick={onRowClick ? () => onRowClick(row) : undefined}
                     className={cn(
-                      "border-border/70 transition-colors hover:bg-accent/40",
+                      "border-b border-border/70 transition-colors hover:bg-accent/40",
                       onRowClick && "cursor-pointer",
                       typeof rowClassName === "function" ? rowClassName(row) : rowClassName,
                     )}
                   >
+                    <td className={cn(BODY_CELL, "num text-center text-xs text-muted-foreground")}>{index + 1}</td>
                     {columns.map((col) => (
-                      <TableCell
+                      <td
                         key={col.key}
                         className={cn(
-                          col.wrap ? "whitespace-normal px-2.5 py-1.5 text-[13px]" : "whitespace-nowrap px-2.5 py-1.5 text-[13px]",
+                          BODY_CELL,
+                          col.wrap ? "whitespace-normal" : "whitespace-nowrap",
                           col.align === "center" && "text-center",
                           col.align === "end" && "text-left",
                           col.className,
                         )}
                       >
                         {col.render ? col.render(row) : row[col.key]}
-                      </TableCell>
+                      </td>
                     ))}
-                  </TableRow>
+                  </tr>
                 ))}
-              </TableBody>
-            </Table>
-          </div>
+            {!isLoading &&
+              Array.from({ length: fillerCount }).map((_, i) => {
+                const index = sorted.length + i;
+                return (
+                  <tr key={`filler-${index}`} data-filler-row="true" className="border-b border-border/70 text-muted-foreground/70">
+                    <td className={cn(BODY_CELL, "num text-center text-xs")}>{index + 1}</td>
+                    {columns.map((col) => (
+                      <td key={col.key} className={cn(BODY_CELL, "text-center")}>—</td>
+                    ))}
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+      </div>
 
-          <div className={cn("flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2", footerClassName)}>
-            <p className="num text-[11px] text-muted-foreground">
-              {t("cashier.shared.showing", { from: start + 1, to: Math.min(start + pageSize, sorted.length), total: sorted.length, _fallback: "عرض {from}–{to} من {total} نتيجة" })}
-              {footerNote ? ` • ${footerNote}` : ""}
-            </p>
-            <div className="flex items-center gap-1">
-              <Button variant="outline" size="sm" className="h-9" disabled={current === 1} onClick={() => setPage(current - 1)}>
-                {t("cashier.shared.prev", "السابق")}
-              </Button>
-              <span className="num px-2 text-xs font-medium text-muted-foreground">
-                {t("cashier.shared.pageOf", { current, total: totalPages, _fallback: "صفحة {current} من {total}" })}
-              </span>
-              <Button variant="outline" size="sm" className="h-9" disabled={current === totalPages} onClick={() => setPage(current + 1)}>
-                {t("cashier.shared.next", "التالي")}
-              </Button>
-            </div>
-          </div>
-        </>
+      {isEmpty && (
+        <EmptyState compact icon={Inbox} title={shownEmptyTitle} description={shownEmptyDescription} action={emptyAction} />
       )}
-    </div>
-  );
-}
 
-// شكل هيكلي أثناء التحميل: رأس الجدول الحقيقي وصفوف وامضة، بدل سطر "جارٍ التحميل" العاري.
-function LoadingRows({ columns, count, label }) {
-  return (
-    <div role="status" aria-busy="true" aria-live="polite" data-testid="data-table-loading">
-      <span className="sr-only">{label}</span>
-      <div className="overflow-x-auto scroll-slim">
-        <Table className="min-w-full">
-          <TableHeader>
-            <TableRow className="bg-muted/50 hover:bg-muted/50">
-              {columns.map((col) => (
-                <TableHead key={col.key} className="h-8 whitespace-nowrap px-2.5 text-[11px] font-semibold text-muted-foreground">
-                  {col.header}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {Array.from({ length: count }).map((_, rowIndex) => (
-              <TableRow key={rowIndex} className="border-border/70 hover:bg-transparent">
-                {columns.map((col, colIndex) => (
-                  <TableCell key={col.key} className="whitespace-nowrap px-2.5 py-1.5">
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        "block h-3 animate-pulse rounded bg-muted",
-                        (rowIndex + colIndex) % 3 === 0 ? "w-1/2" : (rowIndex + colIndex) % 3 === 1 ? "w-3/4" : "w-2/3",
-                      )}
-                    />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <div className={cn("flex flex-wrap items-center justify-between gap-2 border-t border-border px-2.5 py-1.5", footerClassName)}>
+        <p className="num text-[11px] text-muted-foreground">
+          {t("cashier.shared.showing", {
+            from: sorted.length === 0 ? 0 : 1,
+            to: Math.min(TABLE_VISIBLE_ROWS, sorted.length),
+            total: sorted.length,
+            _fallback: "عرض {from}–{to} من {total} نتيجة",
+          })}
+          {footerNote ? ` • ${footerNote}` : ""}
+        </p>
       </div>
     </div>
   );

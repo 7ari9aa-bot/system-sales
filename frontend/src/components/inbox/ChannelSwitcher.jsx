@@ -13,7 +13,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
   const { lang } = useI18n();
   const navigate = useNavigate();
   return (
-    <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden py-2">
+    <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-[3px] overflow-y-auto overflow-x-hidden py-2">
       {channels.map((ch) => {
         const Icon = ICONS[ch.icon] || MessageCircle;
         const isWhatsAppChannel = ch.id === "whatsapp";
@@ -35,7 +35,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
               locked
                 ? "text-muted-foreground/60 hover:bg-surface"
                 : isActive
-                  ? "text-white shadow-sm"
+                  ? ch.id === "webchat" ? "text-primary-foreground shadow-sm" : "text-white shadow-sm"
                   : "text-muted-foreground hover:bg-surface hover:text-foreground"
             )}
             style={isActive && !locked ? { background: ch.accent } : undefined}

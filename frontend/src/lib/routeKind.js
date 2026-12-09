@@ -1,0 +1,24 @@
+// Single source of truth for which top-level surface a pathname belongs to.
+// App.jsx routes by it, main.jsx decides whether first render must wait for
+// the dashboard dictionary, and vite.config.js builds the dict-preload
+// app-path test from the same lists — three copies of this list is how the
+// marketing landing ended up downloading (and awaiting) the dashboard
+// dictionary it never renders with.
+export const DASHBOARD_ROUTE_PREFIXES = [
+  '/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/notifications', '/products',
+  '/inventory', '/pos', '/cashier', '/sales-assistant', '/marketing',
+  '/analytics', '/owner', '/usage', '/website', '/settings', '/choose-app',
+  '/apps/new', '/setup', '/orders', '/plans',
+];
+export const AUTH_ROUTE_PREFIXES = [
+  '/login', '/register', '/forgot-password', '/reset-password',
+  '/verify-email', '/accept-invitation', '/confirm-email-change',
+];
+
+const under = (path, base) => path === base || path.startsWith(`${base}/`);
+
+/** Marketing = everything that is not a dashboard or auth screen. */
+export function isMarketingPath(pathname) {
+  const path = pathname || '/';
+  return ![...DASHBOARD_ROUTE_PREFIXES, ...AUTH_ROUTE_PREFIXES].some((base) => under(path, base));
+}

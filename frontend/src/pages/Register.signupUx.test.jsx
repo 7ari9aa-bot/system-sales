@@ -25,16 +25,17 @@ const store = () => {
 }
 
 const { AuthProvider } = await import("@/lib/AuthContext");
+const { ThemeProvider } = await import("@/lib/themeContext");
 const { default: Register } = await import("./Register");
 const { default: VerticalCardGrid } = await import("@/components/auth/VerticalCardGrid");
 
 function renderRegister() {
   return renderToString(
-    <MemoryRouter initialEntries={["/register"]}>
+    <ThemeProvider><MemoryRouter initialEntries={["/register"]}>
       <AuthProvider>
         <Register />
       </AuthProvider>
-    </MemoryRouter>,
+    </MemoryRouter></ThemeProvider>,
   );
 }
 

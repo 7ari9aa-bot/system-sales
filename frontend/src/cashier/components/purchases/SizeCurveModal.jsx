@@ -131,7 +131,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent dir="rtl" className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2 font-heading text-base">
+          <DialogTitle className="flex items-center gap-[3px] font-heading text-base">
             <Layers className="h-5 w-5 text-primary" />
             <span>إدخال سيريا / دستة مقاسات للموديل</span>
           </DialogTitle>
@@ -140,7 +140,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
+        <div className="space-y-[3px]">
           {/* اختيار الموديل */}
           <div>
             <Label className="mb-1.5 block text-xs font-semibold">اختر الموديل</Label>
@@ -175,7 +175,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
           {activeModel && (
             <>
               {/* اللون إن وجد */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-[3px]">
                 <div>
                   <Label className="mb-1.5 block text-xs font-semibold">اللون المطلوب</Label>
                   <Select value={selectedColor} onValueChange={setSelectedColor}>
@@ -211,7 +211,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
                 <Label className="mb-2 block text-xs font-bold text-muted-foreground">
                   توزيعة القطع للمقاس في السيريا الواحدة
                 </Label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-6 gap-[3px]">
                   {availableSizes.map((size) => (
                     <div key={size} className="space-y-1 text-center">
                       <span className="block text-xs font-bold text-foreground">{size}</span>
@@ -267,7 +267,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
             </p>
           )}
 
-          <div className="flex justify-end gap-2 pt-2">
+          <div className="flex justify-end gap-[3px] pt-2">
             <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
               إلغاء
             </Button>

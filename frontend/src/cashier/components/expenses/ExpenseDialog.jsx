@@ -51,7 +51,7 @@ export default function ExpenseDialog({ open, onOpenChange, categories, methods,
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-[3px] sm:grid-cols-2">
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">التصنيف</Label>
             <Select value={form.categoryId || "none"} onValueChange={(v) => set("categoryId", v === "none" ? "" : v)}>
@@ -128,11 +128,11 @@ export default function ExpenseDialog({ open, onOpenChange, categories, methods,
           </p>
         )}
 
-        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+        <DialogFooter className="flex-wrap gap-[3px] sm:justify-between">
           <p className="num text-xs text-muted-foreground">
             المبلغ: <span className="font-bold text-foreground">{amount ? fmtMoney(amount) : "—"}</span>
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-[3px]">
             <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
               رجوع
             </Button>

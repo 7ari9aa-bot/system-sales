@@ -10,7 +10,7 @@ import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
 
-const SUB = "mt-0.5 block text-[11px] text-[#7A766C]";
+const SUB = "mt-0.5 block text-[11px] text-muted-foreground";
 
 /**
  * المخزون الراكد: مقاسات فيها رصيد وما اتباعتش المدة اللي صاحب المتجر حدّدها. القيمة بالتكلفة،
@@ -45,11 +45,11 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
         </p>
       )}
       {list.length === 0 ? (
-        <div className="border border-[#DED8CD] bg-white">
-          <div className="border-b border-[#DED8CD] px-3.5 py-2">
-            <h2 className="font-heading text-[13px] font-bold text-[#33322E]">{localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}</h2>
+        <div className="border border-border bg-card">
+          <div className="border-b border-border px-3.5 py-2">
+            <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}</h2>
           </div>
-          <p className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]" role="status">
+          <p className="p-[3px] text-[12px] text-center text-muted-foreground" role="status">
             {days ? localize(t, "cashier.reports.deadEmptyDays", "لا يوجد مقاس له رصيد ولم يُبع منذ {n} يوماً. وهذه المدة من إعدادات المتجر.", { n: days }) : localize(t, "cashier.reports.deadEmpty", "لا يوجد مخزون راكد حالياً.")}
           </p>
         </div>

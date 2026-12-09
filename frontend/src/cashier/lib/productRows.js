@@ -15,7 +15,7 @@ const money = (value) => {
 export const PRODUCT_STATUS = {
   active: { label: "متاح للبيع", labelKey: "catalog.status.active", tone: "bg-[#eaf7ee] text-[#1e7a3c] border-[#bfe6cb]" },
   draft: { label: "مسودة", labelKey: "catalog.status.draft", tone: "bg-[#fdf3e4] text-[#96631a] border-[#f2ddb6]" },
-  archived: { label: "مؤرشف", labelKey: "catalog.status.archived", tone: "bg-[#f1efec] text-[#6b6358] border-[#ddd7cf]" },
+  archived: { label: "مؤرشف", labelKey: "catalog.status.archived", tone: "bg-[#f1efec] text-muted-foreground border-border" },
 };
 
 export function toProductRow(product = {}) {

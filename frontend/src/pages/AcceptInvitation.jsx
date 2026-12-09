@@ -115,7 +115,7 @@ export default function AcceptInvitation() {
       {!token || previewFailed ? (
         <div className="auth-error" role="alert">{tx.invalid}</div>
       ) : accepted ? (
-        <div className="space-y-4">
+        <div className="space-y-[3px]">
           <div className="rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-[13px] text-foreground" role="status">{tx.success}</div>
           <Link to="/login" className="auth-btn-primary flex items-center justify-center">{tx.login}</Link>
         </div>
@@ -133,8 +133,8 @@ export default function AcceptInvitation() {
             </p>
           )}
           {error && <div className="auth-error" role="alert">{error}</div>}
-          <form onSubmit={submit} className="space-y-4">
-            <div className="space-y-2">
+          <form onSubmit={submit} className="space-y-[3px]">
+            <div className="space-y-[3px]">
               <Label htmlFor="invite-name">{tx.name}</Label>
               <div className="relative">
                 <UserRound className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -142,7 +142,7 @@ export default function AcceptInvitation() {
               </div>
               <p className="text-[11px] text-muted-foreground">{tx.nameHint}</p>
             </div>
-            <div className="space-y-2">
+            <div className="space-y-[3px]">
               <Label htmlFor="invite-password">{tx.password}</Label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" aria-hidden="true" />

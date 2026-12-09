@@ -163,7 +163,13 @@ async def test_dead_stock_totals_cover_every_balance(db: AsyncSession, tenant_ct
         db.add_all(
             [
                 InventoryBalance(
-                    tenant_id=tid, warehouse_id=warehouse.id, variant_id=variant.id, on_hand=1
+                    tenant_id=tid,
+                    warehouse_id=warehouse.id,
+                    variant_id=variant.id,
+                    on_hand=1,
+                    # Stocked long ago: ageing starts at first stocked, so a
+                    # balance created today is new stock, not dead (review2).
+                    created_at=datetime.now(UTC) - timedelta(days=100),
                 ),
                 VariantCost(tenant_id=tid, variant_id=variant.id, avg_cost=Decimal("10")),
             ]

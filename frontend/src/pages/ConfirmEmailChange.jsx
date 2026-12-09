@@ -187,8 +187,8 @@ export default function ConfirmEmailChange() {
               </div>
             )}
 
-            <form onSubmit={handleConfirm} className="space-y-4">
-              <div className="space-y-2">
+            <form onSubmit={handleConfirm} className="space-y-[3px]">
+              <div className="space-y-[3px]">
                 <Label htmlFor="email-change-address" dir="auto">{tx(sideLabel, locale)}</Label>
                 <Input
                   id="email-change-address"
@@ -208,7 +208,7 @@ export default function ConfirmEmailChange() {
                   placeholder="name@example.com"
                 />
               </div>
-              <div className="space-y-2">
+              <div className="space-y-[3px]">
                 <Label dir="auto">{tx(c("كود التأكيد", "Verification code"), locale)}</Label>
                 <CodeBoxes
                   value={code}
@@ -237,7 +237,7 @@ export default function ConfirmEmailChange() {
               </Button>
             </form>
 
-            <div className="mt-4 space-y-3">
+            <div className="mt-4 space-y-[3px]">
               {resendNotice && <p className="text-[12.5px] text-muted-foreground" role="status" dir="auto">{resendNotice}</p>}
               {resendError && <div className="auth-error" role="alert" dir="auto">{resendError}</div>}
               <Button

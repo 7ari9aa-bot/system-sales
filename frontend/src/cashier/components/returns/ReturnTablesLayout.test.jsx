@@ -27,9 +27,9 @@ const footerSpan = (html) => {
   return spans.reduce((s, v) => s + v, 0) + (cells - spans.length);
 };
 
-// The returns page shows both tables at the same size: a fixed 6-row viewport with the totals
+// The returns page shows both tables at the same size: a fixed 10-row viewport with the totals
 // row pinned to the bottom, so extra rows scroll under it instead of pushing it away.
-describe("return tables share one 6-row layout", () => {
+describe("return tables share one 10-row layout", () => {
   it("the original table shows exactly the shared row count when empty", () => {
     const h = wrap(<ReturnOriginalTable invoice={null} lines={[]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />);
     expect(rowCount(h)).toBe(RETURNS_VISIBLE_ROWS);
@@ -99,8 +99,8 @@ describe("return tables share one 6-row layout", () => {
     }
   });
 
-  it("never scaffolds a huge empty grid: at most 6 filler rows (finding 12)", () => {
-    expect(RETURNS_VISIBLE_ROWS).toBeLessThanOrEqual(6);
+  it("shows exactly 10 numbered rows by default (density contract)", () => {
+    expect(RETURNS_VISIBLE_ROWS).toBe(10);
   });
 
   it("gives the name and size columns room and scrolls sideways instead of truncating headers", () => {
@@ -116,19 +116,18 @@ describe("return tables share one 6-row layout", () => {
     }
   });
 
-  it("filler rows keep the table's height but carry no number", () => {
-    // Eleven numbered empty rows before any invoice loads read as eleven items. A filler
-    // row is scaffolding, not a line: only real lines are numbered.
+  it("filler rows are numbered slots carrying —, never fake lines", () => {
+    // Density contract: exactly 10 numbered rows visible incl. empty; filler
+    // slots carry "—" in every other cell so they cannot read as real items.
     const firstCells = (h) =>
       [...section(h, "tbody").matchAll(/<tr[^>]*>\s*<td[^>]*>([^<]*)<\/td>/g)].map((m) => m[1].trim());
     const emptyOriginal = wrap(<ReturnOriginalTable invoice={null} lines={[]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />);
-    expect(firstCells(emptyOriginal)).toHaveLength(RETURNS_VISIBLE_ROWS);
-    expect(firstCells(emptyOriginal).every((c) => c === "")).toBe(true);
+    expect(firstCells(emptyOriginal)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    expect(emptyOriginal).toContain("—");
     const oneLine = wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />);
-    expect(firstCells(oneLine)[0]).toBe("1");
-    expect(firstCells(oneLine).slice(1).every((c) => c === "")).toBe(true);
+    expect(firstCells(oneLine)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
     const emptyItems = wrap(<ReturnItemsTable lines={[]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />);
-    expect(firstCells(emptyItems).every((c) => c === "")).toBe(true);
+    expect(firstCells(emptyItems)).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
   });
 });
 

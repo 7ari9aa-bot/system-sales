@@ -29,7 +29,7 @@ export default function TokenIndicator() {
     <div className="relative" ref={ref}>
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 h-9 px-2.5 rounded-lg border border-border text-[12.5px] font-medium hover:bg-surface transition-colors"
+        className="flex items-center gap-[3px] h-9 px-2.5 rounded-lg border border-border text-[12.5px] font-medium hover:bg-surface transition-colors"
         title={t("ai.stat.tokens")}
       >
         <Sparkles className="h-3.5 w-3.5 text-accent" />
@@ -44,7 +44,7 @@ export default function TokenIndicator() {
           <div className="flex items-center justify-between mb-1">
             <span className="text-[12.5px] font-semibold">{t("ai.usage.title")}</span>
           </div>
-          {usage?.error && <div role="status" className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          {usage?.error && <div role="status" className="mb-2 flex items-center justify-between gap-[3px] text-[11px] text-muted-foreground">
             <span>{usage.error}</span>
             <button type="button" onClick={usage.retry} className="shrink-0 text-primary hover:underline">{t("common.retry", "Retry")}</button>
           </div>}
