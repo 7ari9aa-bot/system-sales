@@ -9,7 +9,7 @@ import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
 
-const SUB = "mt-0.5 block text-[11px] text-[#7A766C]";
+const SUB = "mt-0.5 block text-[11px] text-muted-foreground";
 const BAR_TRACK = "mt-1 block h-1.5 w-full min-w-[56px] bg-[#EFEBE3]";
 const BAR_FILL = "block h-full bg-[#33322E]";
 
@@ -41,11 +41,11 @@ export default function SellThroughSection({ rows = [], totals = null }) {
 
   if (list.length === 0) {
     return (
-      <div className="border border-[#DED8CD] bg-white">
-        <div className="border-b border-[#DED8CD] px-3.5 py-2">
-          <h2 className="font-heading text-[13px] font-bold text-[#33322E]">{localize(t, "cashier.reports.sellTitle", "التصريف حسب الصنف")}</h2>
+      <div className="border border-border bg-card">
+        <div className="border-b border-border px-3.5 py-2">
+          <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.sellTitle", "التصريف حسب الصنف")}</h2>
         </div>
-        <p className="p-[3px] text-center text-[12px] text-[#7A766C]" role="status">
+        <p className="p-[3px] text-[12px] text-center text-muted-foreground" role="status">
           {localize(t, "cashier.reports.sellEmpty", "لا توجد مبيعات ولا رصيد في هذه الفترة بالفلتر المختار. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
         </p>
       </div>

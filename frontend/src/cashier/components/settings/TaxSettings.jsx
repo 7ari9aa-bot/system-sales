@@ -38,7 +38,7 @@ export function StatusPanel({ status, enabled, confirmed, onEnabled, onConfirmed
         <div className="min-w-0">
           <p className="text-[14px] font-bold">{p.title}</p>
           {p.body && <p className="mt-0.5 text-[12.5px]">{p.body}</p>}
-          {note && <p data-testid="tax-unsaved" className="mt-1 rounded-md bg-white/70 px-2 py-1 text-[12.5px] font-semibold">{note}</p>}
+          {note && <p data-testid="tax-unsaved" className="mt-1 rounded-md bg-card/70 px-2 py-1 text-[12.5px] font-semibold">{note}</p>}
           {status.reasons?.length > 0 && (
             <ul className="mt-1 list-disc space-y-0.5 pe-4 text-[12.5px]">
               {status.reasons.map((r) => <li key={r}>{r}</li>)}

@@ -15,7 +15,7 @@ export default function exchangeLogColumns() {
       className: TD,
       render: (r) => (
         <span>
-          <span className="block num text-[12px] font-semibold text-[#33322E]">{r.number}</span>
+          <span className="block num text-[12px] font-semibold text-foreground">{r.number}</span>
           <span className={`mt-0.5 block num ${CELL_SUB}`}>{fmtDateTime(r.date)} • {r.returnReceiptNumber}</span>
         </span>
       ),
@@ -27,11 +27,11 @@ export default function exchangeLogColumns() {
       className: TD,
       render: (r) => (
         r.invoiceId ? (
-          <Link to={`/cashier/sales/${r.invoiceId}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-[#A94C08] hover:underline">
+          <Link to={`/cashier/sales/${r.invoiceId}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-primary hover:underline">
             {r.invoiceNumber}
           </Link>
         ) : (
-          <span className="num text-[12px] text-[#7A766C]">{r.invoiceNumber}</span>
+          <span className="num text-[12px] text-muted-foreground">{r.invoiceNumber}</span>
         )
       ),
     },
@@ -47,7 +47,7 @@ export default function exchangeLogColumns() {
       align: "end",
       render: (r) => {
         const { difference } = settlementOf(r);
-        const tone = difference > 0 ? "text-emerald-600" : difference < 0 ? "text-rose-600" : "text-[#33322E]";
+        const tone = difference > 0 ? "text-emerald-600" : difference < 0 ? "text-rose-600" : "text-foreground";
         const sign = difference > 0 ? `+${fmtMoney(difference)}` : difference < 0 ? `-${fmtMoney(Math.abs(difference))}` : fmtMoney(0);
         return <span className={`num font-bold ${tone}`}>{sign}</span>;
       },

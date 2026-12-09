@@ -35,7 +35,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
               locked
                 ? "text-muted-foreground/60 hover:bg-surface"
                 : isActive
-                  ? "text-white shadow-sm"
+                  ? ch.id === "webchat" ? "text-primary-foreground shadow-sm" : "text-white shadow-sm"
                   : "text-muted-foreground hover:bg-surface hover:text-foreground"
             )}
             style={isActive && !locked ? { background: ch.accent } : undefined}

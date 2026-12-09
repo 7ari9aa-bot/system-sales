@@ -9,7 +9,7 @@ import { cn } from "@/cashier/lib/utils";
 const VISIBLE_ROWS = 10;
 const SCROLL_MAX_HEIGHT_PX = 32 + VISIBLE_ROWS * 34;
 
-const TH = "h-8 whitespace-nowrap bg-[#F6F0E6] px-2.5 py-0 text-right align-middle text-[11px] font-bold text-[#6b6358]";
+const TH = "h-8 whitespace-nowrap bg-[#F6F0E6] px-2.5 py-0 text-right align-middle text-[11px] font-bold text-muted-foreground";
 const TD = "num h-[34px] whitespace-nowrap border-t border-[#efe7da] px-2.5 py-0 text-[13px]";
 
 // جدول سجل المبيعات: رأس رملي، صفوف بخطوط رفيعة، وشريط برتقالي على حافة الصف عند المرور.
@@ -54,7 +54,7 @@ export default function SalesLogTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-none border border-t-2 border-[#efe7da] border-t-[#F97316] bg-white">
+    <div className="overflow-hidden rounded-none border border-t-2 border-[#efe7da] border-t-[#F97316] bg-card">
       <div
         className="overflow-auto scroll-slim"
         style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}
@@ -102,7 +102,7 @@ export default function SalesLogTable({
             {isLoading
               ? Array.from({ length: VISIBLE_ROWS }).map((_, rowIndex) => (
                   <tr key={rowIndex}>
-                    <td className={cn(TD, "text-center text-xs text-[#7a6f61]")}>{rowIndex + 1}</td>
+                    <td className={cn(TD, "text-center text-xs text-muted-foreground")}>{rowIndex + 1}</td>
                     {columns.map((col, colIndex) => (
                       <td key={col.key} className={TD}>
                         <span
@@ -122,7 +122,7 @@ export default function SalesLogTable({
                     onClick={() => onRowClick?.(row)}
                     className="group cursor-pointer transition-colors hover:bg-[#FFF7EE]"
                   >
-                    <td className={cn(TD, "text-center text-xs text-[#7a6f61]")}>{index + 1}</td>
+                    <td className={cn(TD, "text-center text-xs text-muted-foreground")}>{index + 1}</td>
                     {columns.map((col, colIndex) => (
                       <td
                         key={col.key}
@@ -143,7 +143,7 @@ export default function SalesLogTable({
               Array.from({ length: fillerCount }).map((_, i) => {
                 const index = sorted.length + i;
                 return (
-                  <tr key={`filler-${index}`} data-filler-row="true" className="text-[#7a6f61]/70">
+                  <tr key={`filler-${index}`} data-filler-row="true" className="text-muted-foreground/70">
                     <td className={cn(TD, "text-center text-xs")}>{index + 1}</td>
                     {columns.map((col) => (
                       <td key={col.key} className={cn(TD, "text-center")}>—</td>
@@ -157,8 +157,8 @@ export default function SalesLogTable({
 
       {isEmpty && <EmptyState compact icon={Inbox} title={emptyTitle} description={emptyDescription} action={emptyAction} />}
 
-      <div className="border-t border-[#efe7da] bg-[#FFFDFA] px-2.5 py-1.5">
-        <p className="num text-[11px] text-[#7a6f61]">
+      <div className="border-t border-[#efe7da] bg-card px-2.5 py-1.5">
+        <p className="num text-[11px] text-muted-foreground">
           عرض {sorted.length === 0 ? 0 : 1}–{Math.min(VISIBLE_ROWS, sorted.length)} من {sorted.length} نتيجة
         </p>
       </div>

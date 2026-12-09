@@ -29,6 +29,8 @@ const PharmaciesAppPage = lazyPage(() => import('@/pages/fhrist/PharmaciesAppPag
 const InteractiveBackground = React.lazy(() => import('@/components/InteractiveBackground'))
 const Spotlight = React.lazy(() => import('@/components/Spotlight'))
 import HeroRelationCanvas from '@/components/HeroRelationCanvas'
+import { getTokens } from '@/lib/api'
+import { useTheme } from '@/lib/themeContext'
 const SolutionPage = lazyPage(() => import('@/pages/fhrist/Solutions'))
 const SolutionsIndex = lazyPage(() => import('@/pages/fhrist/Solutions').then((m) => ({ default: m.SolutionsIndex })))
 const BlogPost = lazyPage(() => import('@/pages/fhrist/Blog'))
@@ -271,15 +273,27 @@ function App() {
     const { basePath, country } = resolveLocalizedPath(window.location.pathname)
     window.location.assign(`${localizePath(basePath, next, country ?? undefined)}${window.location.search}${window.location.hash}`)
   }
-  const [theme, setTheme] = useState(() => {
+  // One theme system for the whole product: marketing reads the same
+  // salesos.theme preference as the dashboard/auth (via ThemeProvider,
+  // which resolves 'system' against the OS and follows OS/storage changes).
+  // The old marketing-only fh_theme key is migrated once below and removed;
+  // nothing is written on mount, so an OS preference is never frozen into an
+  // explicit choice the user did not make.
+  const { theme: themePreference, resolvedTheme: theme, setTheme } = useTheme()
+
+  useEffect(() => {
     try {
-      const saved = window.localStorage.getItem('fh_theme')
-      if (saved === 'dark' || saved === 'light') return saved
-      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-    } catch {
-      return 'light'
-    }
-  })
+      const legacy = window.localStorage.getItem('fh_theme')
+      if (!legacy) return
+      window.localStorage.removeItem('fh_theme')
+      // An explicit dashboard choice wins; only a still-'system' preference
+      // (no explicit choice yet) adopts the old marketing toggle.
+      if ((legacy === 'dark' || legacy === 'light') && themePreference === 'system') {
+        setTheme(legacy)
+      }
+    } catch {}
+    // Run once on mount: themePreference is the value at first render.
+  }, [setTheme])
   const [page, setPage] = useState(pageFromPath())
 
   useEffect(() => {
@@ -293,7 +307,6 @@ function App() {
     document.documentElement.dir = 'ltr' // constant marketing frame (product decision); lang still tracks locale
     try {
       window.localStorage.setItem('fh_locale', locale)
-      window.localStorage.setItem('fh_theme', theme)
     } catch {}
 
     const title = tx(metaFor(page, 'title') || pageMeta.home, locale)
@@ -350,7 +363,7 @@ function App() {
     if (page === 'solutions') return <SolutionsIndex locale={locale}/>
     if (page.startsWith('solution:')) return <SolutionPage slug={page.slice('solution:'.length)} locale={locale}/>
     return page === 'home' || !PageComponent ? <Home locale={locale}/> : <PageComponent locale={locale}/>
-  }, [locale, page, PageComponent]); return <div className={`app ${theme === 'dark' ? 'theme-dark' : ''}`} data-theme={theme} data-lang={locale}><MarketAutoSwitch/><React.Suspense fallback={null}><InteractiveBackground/><Spotlight/></React.Suspense><Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={() => setTheme((value) => value === 'light' ? 'dark' : 'light')}/><main className="route-shell" key={page}><React.Suspense fallback={<div className="route-loading" role="status" aria-label={locale === 'ar' ? 'جارٍ التحميل' : 'Loading'} />}>{content}</React.Suspense></main><footer className="site-footer"><div className="container footer-center"><div className="footer-brand-large"><img src="/fihrist-mark.svg" alt="" /><span>FIHRIST</span></div><p className="footer-tagline">{tx(c('نظام مبيعات يربط المحادثات بالمنتجات والطلبات والمبيعات والمخزون والمتابعة والرؤية.', 'A sales system connecting conversations with products, orders, sales, inventory, follow-up, and insight.'), locale)}</p><nav className="footer-nav-links"><a href="/product">{tx(c('المنصة','Platform'), locale)}</a><a href="/features">{tx(c('الميزات','Features'), locale)}</a><a href="/apps">{tx(c('التطبيقات','Applications'), locale)}</a><a href="/download">{tx(c('تنزيل البرامج','Download POS'), locale)}</a><a href="/conversations">{tx(c('المحادثات','Conversations'), locale)}</a><a href="/automation">{tx(c('التذكيرات والمتابعة','Reminders & follow-up'), locale)}</a><a href="/security">{tx(c('الأمان','Security'), locale)}</a><a href="/privacy">{tx(c('الخصوصية','Privacy'), locale)}</a><a href="/terms">{tx(c('الشروط','Terms'), locale)}</a><a href="/data-deletion">{tx(c('حذف البيانات','Data deletion'), locale)}</a><a href="/blog">{tx(c('المدونة','Blog'), locale)}</a><a href="/support">{tx(c('الدعم','Support'), locale)}</a><a href="/contact-sales">{tx(c('المبيعات','Sales'), locale)}</a></nav><nav className="footer-nav-links footer-solutions" aria-label={tx(c('الحلول','Solutions'), locale)}>{Object.entries(SOLUTIONS_META).map(([slug, page]) => <a key={slug} href={`/solutions/${slug}`}>{tx(page.kicker, locale)}</a>)}</nav><div className="footer-bottom"><span>© 2026 FIHRIST</span><span><a href="mailto:support@fihrist.world">support@fihrist.world</a></span><span>{tx(c('الواجهة المعروضة مثال توضيحي لمسار العمل.', 'The interface shown is an illustrative view of the workflow.'), locale)}</span></div></div></footer></div> }
+  }, [locale, page, PageComponent]); return <div className={`app ${theme === 'dark' ? 'theme-dark' : ''}`} data-theme={theme} data-lang={locale}><MarketAutoSwitch/><React.Suspense fallback={null}><InteractiveBackground/><Spotlight/></React.Suspense><Header locale={locale} setLocale={setLocale} theme={theme} toggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}/><main className="route-shell" key={page}><React.Suspense fallback={<div className="route-loading" role="status" aria-label={locale === 'ar' ? 'جارٍ التحميل' : 'Loading'} />}>{content}</React.Suspense></main><footer className="site-footer"><div className="container footer-center"><div className="footer-brand-large"><img src="/fihrist-mark.svg" alt="" /><span>FIHRIST</span></div><p className="footer-tagline">{tx(c('نظام مبيعات يربط المحادثات بالمنتجات والطلبات والمبيعات والمخزون والمتابعة والرؤية.', 'A sales system connecting conversations with products, orders, sales, inventory, follow-up, and insight.'), locale)}</p><nav className="footer-nav-links"><a href="/product">{tx(c('المنصة','Platform'), locale)}</a><a href="/features">{tx(c('الميزات','Features'), locale)}</a><a href="/apps">{tx(c('التطبيقات','Applications'), locale)}</a><a href="/download">{tx(c('تنزيل البرامج','Download POS'), locale)}</a><a href="/conversations">{tx(c('المحادثات','Conversations'), locale)}</a><a href="/automation">{tx(c('التذكيرات والمتابعة','Reminders & follow-up'), locale)}</a><a href="/security">{tx(c('الأمان','Security'), locale)}</a><a href="/privacy">{tx(c('الخصوصية','Privacy'), locale)}</a><a href="/terms">{tx(c('الشروط','Terms'), locale)}</a><a href="/data-deletion">{tx(c('حذف البيانات','Data deletion'), locale)}</a><a href="/blog">{tx(c('المدونة','Blog'), locale)}</a><a href="/support">{tx(c('الدعم','Support'), locale)}</a><a href="/contact-sales">{tx(c('المبيعات','Sales'), locale)}</a></nav><nav className="footer-nav-links footer-solutions" aria-label={tx(c('الحلول','Solutions'), locale)}>{Object.entries(SOLUTIONS_META).map(([slug, page]) => <a key={slug} href={`/solutions/${slug}`}>{tx(page.kicker, locale)}</a>)}</nav><div className="footer-bottom"><span>© 2026 FIHRIST</span><span><a href="mailto:support@fihrist.world">support@fihrist.world</a></span><span>{tx(c('الواجهة المعروضة مثال توضيحي لمسار العمل.', 'The interface shown is an illustrative view of the workflow.'), locale)}</span></div></div></footer></div> }
 
 function ChannelChips({ locale }) {
   return <div className="channel-chips"><span>{tx(c('القنوات','Channels'), locale)}</span>{['WhatsApp','Messenger','Instagram','Facebook','Telegram','Web chat'].map((n) => <b key={n}><i/>{n}</b>)}</div>

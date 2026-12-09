@@ -52,12 +52,12 @@ export default function UploadStep({ busy, error, onFile }) {
           if (!busy) take(e.dataTransfer.files?.[0]);
         }}
         className={cn(
-          "flex cursor-pointer flex-col items-center justify-center gap-[3px] rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors",
-          over ? "border-[#A94C08] bg-[#FDF3EA]" : "border-[#C7C2B8] bg-[#FBFAF7] hover:border-[#A94C08]",
+          "flex cursor-pointer flex-col items-center justify-center gap-[3px] rounded-xl border-2 px-6 py-12 transition-colors border-dashed text-center",
+          over ? "border-primary bg-[#FDF3EA]" : "border-border bg-[#FBFAF7] hover:border-primary",
           busy && "pointer-events-none opacity-70",
         )}
       >
-        {busy ? <Loader2 className="h-8 w-8 animate-spin text-[#A94C08]" aria-hidden="true" /> : <UploadCloud className="h-8 w-8 text-[#A94C08]" aria-hidden="true" />}
+        {busy ? <Loader2 className="h-8 w-8 animate-spin text-primary" aria-hidden="true" /> : <UploadCloud className="h-8 w-8 text-primary" aria-hidden="true" />}
         <p className="font-heading text-[14px] font-semibold">{busy ? "جارٍ رفع الملف وقراءته…" : "اسحب الملف هنا أو اضغط للاختيار"}</p>
         <p className="max-w-md text-[12px] leading-relaxed text-muted-foreground">
           الملف يمكن أن يحتوي على ورقة <b>المنتجات</b> وورقة <b>الأصناف</b> (اللون والمقاس) وورقة <b>رصيد أول المدة</b> وورقة <b>Images</b> (روابط صور المنتجات، تُنزَّل وتُحفظ في متجرك). ملف CSV يُقرأ كقائمة منتجات.
@@ -81,7 +81,7 @@ export default function UploadStep({ busy, error, onFile }) {
         </p>
       )}
 
-      <div className="mt-4 flex items-start gap-[3px] rounded-lg bg-[#F4F1EC] px-3 py-2.5 text-[12px] leading-relaxed text-[#7A766C]">
+      <div className="mt-4 flex items-start gap-[3px] rounded-lg px-3 py-2.5 text-[12px] leading-relaxed bg-muted text-muted-foreground">
         <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
         <span>
           لن يتغيّر شيء في متجرك قبل أن تراجع النتيجة وتضغط «ابدأ الاستيراد». الأعمدة تُربط تلقائيًا ويمكنك تعديلها في الخطوة التالية.
@@ -90,7 +90,7 @@ export default function UploadStep({ busy, error, onFile }) {
           </Button>
         </span>
       </div>
-      <div className="mt-3 flex flex-wrap items-center gap-[3px] text-[12px] text-[#7A766C]">
+      <div className="mt-3 flex flex-wrap items-center gap-[3px] text-[12px] text-muted-foreground">
         <Button type="button" variant="outline" size="sm" onClick={getTemplate} disabled={busy || fetching}>
           {fetching ? <Loader2 className="me-1 h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="me-1 h-4 w-4" aria-hidden="true" />}
           تنزيل قالب ملف Excel جاهز

@@ -138,7 +138,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
           <button
             type="button"
             onClick={() => setIsAddingColor((prev) => !prev)}
-            className="flex h-[46px] items-center gap-[3px] rounded-[11px] border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd]"
+            className="flex h-[46px] items-center gap-[3px] rounded-[11px] border border-[#C2410C] px-3 text-[13px] font-bold text-[#C2410C] transition-colors border-dashed bg-primary-soft hover:bg-[#ffeedd]"
           >
             <Plus className="h-4 w-4" />
             إضافة لون مخصص
@@ -169,7 +169,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                   value={newColorName}
                   onChange={(e) => setNewColorName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSaveCustomColor(); } }}
-                  className="h-10 rounded-lg border border-[#fed7aa] bg-white px-3 text-sm focus:border-[#C2410C] focus:outline-none"
+                  className="h-10 rounded-lg border border-[#fed7aa] bg-card px-3 text-sm focus:border-[#C2410C] focus:outline-none"
                   autoFocus
                 />
               </label>
@@ -181,7 +181,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                     type="color"
                     value={newColorHex}
                     onChange={(e) => setNewColorHex(e.target.value)}
-                    className="h-10 w-12 cursor-pointer rounded-lg border border-[#fed7aa] bg-white p-0.5"
+                    className="h-10 w-12 cursor-pointer rounded-lg border border-[#fed7aa] bg-card p-0.5"
                     title="اختر الدرجة بالظبط"
                   />
                   <div className="flex flex-wrap gap-[3px]">
@@ -207,7 +207,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               <button
                 type="button"
                 onClick={() => setIsAddingColor(false)}
-                className="h-9 rounded-lg border border-[#fed7aa] bg-white px-3.5 text-xs font-semibold text-[#7c2d12] hover:bg-orange-50"
+                className="h-9 rounded-lg border border-[#fed7aa] bg-card px-3.5 text-xs font-semibold text-[#7c2d12] hover:bg-orange-50"
               >
                 إلغاء
               </button>
@@ -253,13 +253,13 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomSize(); } }}
             placeholder="مقاس مخصص — مثال: 32 أو 34 أو XXL"
             aria-label="مقاس مخصص"
-            className="num h-10 w-56 rounded-lg border border-[#ddd7cf] bg-white px-3 text-sm focus:border-[#C2410C] focus:outline-none"
+            className="num h-10 w-56 rounded-lg border border-border bg-card px-3 text-sm focus:border-[#C2410C] focus:outline-none"
           />
           <button
             type="button"
             onClick={addCustomSize}
             disabled={!newSize.trim()}
-            className="inline-flex min-h-10 items-center gap-[3px] rounded-lg border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd] disabled:opacity-50"
+            className="inline-flex min-h-10 items-center gap-[3px] rounded-lg border border-[#C2410C] px-3 text-[13px] font-bold text-[#C2410C] transition-colors disabled:opacity-50 border-dashed bg-primary-soft hover:bg-[#ffeedd]"
           >
             <Plus className="h-4 w-4" />
             إضافة مقاس

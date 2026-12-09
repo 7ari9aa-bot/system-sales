@@ -124,7 +124,7 @@ export default function InboxWorkspace({ embedded = false }) {
       >
         <div className={cn(
           "bg-card border flex-col min-h-0 overflow-hidden",
-          isWhatsApp ? "rounded-none border-0 bg-[var(--wa-bg-panel)]" : isTelegram ? "rounded-none border-0 border-r border-[#e4e9ec] bg-white" : isInstagram ? "rounded-none border-0 border-r border-[#dbdbdb] bg-white" : isMessenger ? "rounded-none border-0 border-r border-[#e4e6eb] bg-white" : "rounded-2xl border-border",
+          isWhatsApp ? "rounded-none border-0 bg-[var(--wa-bg-panel)]" : isTelegram ? "rounded-none border-0 border-r border-[color:var(--tg-divider)] bg-[var(--tg-panel)]" : isInstagram ? "rounded-none border-0 border-r border-[color:var(--ig-border)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-r border-[color:var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border",
           mobileChatOpen ? "hidden lg:flex" : "flex"
         )}>
           {isWhatsApp ? (
@@ -288,7 +288,7 @@ export default function InboxWorkspace({ embedded = false }) {
                   ) : isMessenger ? (
                     <ConversationAvatar conversation={conversation} className="h-11 w-11 text-[12px]" />
                   ) : (
-                    <div className={cn("rounded-full grid place-items-center text-[12px] font-semibold text-white", isWhatsApp ? "h-12 w-12 text-[#54656f]" : "h-11 w-11")} style={{ background: conversation.color, color: isWhatsApp ? "#54656f" : "#fff" }}>
+                    <div className={cn("rounded-full grid place-items-center text-[12px] font-semibold text-white", isWhatsApp ? "h-12 w-12 text-[#54656f]" : "h-11 w-11")} style={{ background: conversation.color, color: isWhatsApp ? "#54656f" : channel === "webchat" ? "hsl(var(--primary-foreground))" : "#fff" }}>
                       {conversation.initials}
                     </div>
                   )}

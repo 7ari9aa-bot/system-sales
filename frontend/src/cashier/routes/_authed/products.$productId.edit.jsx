@@ -12,7 +12,7 @@ export default function ProductEditPage() {
   const { data: product, isPending, isError, error, refetch } = useProductForEdit(productId);
 
   if (isPending) {
-    return <p className="py-16 text-center text-[13px] text-[#7A766C]">جاري تحميل المنتج…</p>;
+    return <p className="py-16 text-center text-[13px] text-muted-foreground">جاري تحميل المنتج…</p>;
   }
 
   // A failed load is not a missing product: only a 404 means that. A 503 after a deploy, a dropped
@@ -28,7 +28,7 @@ export default function ProductEditPage() {
           description={refused ? "اطلب من صاحب المتجر صلاحية تعديل المنتجات." : "المنتج موجود ولم يُحذف. أعد المحاولة بعد لحظات."}
           action={
             refused ? undefined : (
-              <Button onClick={() => refetch()} className="h-auto gap-[3px] rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006]">
+              <Button onClick={() => refetch()} className="h-auto gap-[3px] rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006] border-primary">
                 إعادة المحاولة
               </Button>
             )

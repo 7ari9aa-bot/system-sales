@@ -20,13 +20,13 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
     <section className="animate-inv-rise flex flex-col gap-[3px] [animation-delay:.3s]">
       <div>
         <h2 className="text-[15px] font-semibold">المنتجات ضمن جدول المخزون</h2>
-        <p className="mt-1 text-[11px] text-[#7A766C]">
+        <p className="mt-1 text-[11px] text-muted-foreground">
           {fmtInt(products.length)} منتجًا • {fmtInt(rows.length)} متغيرًا حسب الفلاتر الحالية
         </p>
       </div>
 
       {products.length === 0 ? (
-        <div className="rounded-2xl border border-[#E3DED4] bg-white">
+        <div className="rounded-2xl border border-border bg-card">
           <EmptyState
             icon={Inbox}
             title="لا توجد أصناف مطابقة"
