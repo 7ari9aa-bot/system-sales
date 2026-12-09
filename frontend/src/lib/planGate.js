@@ -48,6 +48,6 @@ export function channelPlanGate(subscription, channelId, locale = "ar") {
     requiredPlan,
     label: requiredPlan ? planDisplayName(requiredPlan.code, locale) : "",
     color: planColor(requiredPlan?.code),
-    billingUrl: `/settings/advanced/billing${requiredPlan?.code ? `?plan=${encodeURIComponent(requiredPlan.code)}&channel=${encodeURIComponent(channelId)}` : ""}`,
+    billingUrl: `/settings/plans${requiredPlan?.code ? `?plan=${encodeURIComponent(requiredPlan.code)}&channel=${encodeURIComponent(channelId)}` : ""}`,
   };
 }

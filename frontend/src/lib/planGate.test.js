@@ -29,7 +29,7 @@ describe("planGate", () => {
     expect(gate.locked).toBe(true);
     expect(gate.label).toBe("الاحترافية");
     expect(gate.color).toEqual(PLAN_COLORS.pro);
-    expect(gate.billingUrl).toBe("/settings/advanced/billing?plan=pro&channel=facebook");
+    expect(gate.billingUrl).toBe("/settings/plans?plan=pro&channel=facebook");
     const basic = channelPlanGate(starter, "telegram", "ar");
     expect(basic.label).toBe("الأساسية");
     expect(basic.color).not.toEqual(gate.color);
