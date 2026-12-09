@@ -55,7 +55,7 @@ function greeting(t) {
   return t("header.greeting.evening");
 }
 
-export default function Header({ onMenu }) {
+export default function Header({ onMenu, menuOpen = false }) {
   const navigate = useNavigate();
   const t = useT();
   const { lang } = useI18n();
@@ -222,7 +222,9 @@ export default function Header({ onMenu }) {
         <button
           onClick={onMenu}
           aria-label={t("nav.openMenu")}
-          className="lg:hidden h-9 w-9 grid place-items-center rounded-lg hover:bg-surface text-muted-foreground"
+          aria-expanded={menuOpen}
+          aria-controls="main-sidebar"
+          className="lg:hidden h-11 w-11 grid place-items-center rounded-lg hover:bg-surface text-muted-foreground"
         >
           <Menu className="h-5 w-5" />
         </button>

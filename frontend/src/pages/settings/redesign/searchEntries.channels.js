@@ -255,18 +255,10 @@ export const channelsSearchEntries = [
   },
   // ——— Advanced: barcode (/settings/advanced/barcode) ———
   {
-    id: "rd-barcode-format",
-    label: "صيغة الباركود",
-    helper: "صيغة الباركود المطبوع على الملصقات",
-    synonyms: ["باركود", "barcode", "بار كود", "ملصق", "label", "صيغة الباركود"],
-    route: "/settings/advanced/barcode",
-    controlId: "rd-barcode-format",
-  },
-  {
     id: "rd-barcode-auto-generate",
     label: "توليد الباركود تلقائياً",
     helper: "توليد باركود تلقائي لكل صنف جديد",
-    synonyms: ["توليد باركود", "auto generate barcode", "باركود تلقائي", "صنف جديد"],
+    synonyms: ["باركود", "barcode", "توليد باركود", "auto generate barcode", "باركود تلقائي", "صنف جديد"],
     route: "/settings/advanced/barcode",
     controlId: "rd-barcode-auto_generate",
   },

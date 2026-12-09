@@ -185,7 +185,11 @@ export function AccountSettings() {
 
   async function saveContact(field) {
     if (savingField) return;
-    const body = field === "phone" ? { phone } : {};
+    if (field === "phone" && phone.trim() && !/^[+0-9][0-9\s-]{6,19}$/.test(phone.trim())) {
+      setFieldError(t("rd.account.phone.invalid", "اكتب رقم تليفون صحيح."));
+      return;
+    }
+    const body = field === "phone" ? { phone: phone.trim() } : {};
     setSavingField(field);
     setFieldError("");
     setFieldNotice("");
@@ -304,6 +308,7 @@ export function AccountSettings() {
 
   async function revokeOtherDevices() {
     if (devicesBusy) return;
+    if (!window.confirm(t("rd.account.devices.revokeOthersConfirm", "هتسجّل خروج كل الأجهزة التانية. تكمل؟"))) return;
     setDevicesBusy(true);
     setDevicesError("");
     setDevicesNotice("");
@@ -320,6 +325,7 @@ export function AccountSettings() {
 
   async function revokeEveryDevice() {
     if (devicesBusy) return;
+    if (!window.confirm(t("rd.account.devices.revokeAllConfirm", "هتسجّل خروج كل الأجهزة بما فيها الجهاز ده. تكمل؟"))) return;
     setDevicesBusy(true);
     setDevicesError("");
     setDevicesNotice("");
@@ -410,7 +416,7 @@ export function AccountSettings() {
                 size="sm"
                 className="text-destructive hover:text-destructive"
                 disabled={avatar.busy}
-                onClick={() => void avatar.remove()}
+                onClick={() => { if (window.confirm(t("rd.account.avatar.removeConfirm", "تشيل صورة الحساب؟"))) void avatar.remove(); }}
               >
                 <Trash2 className="h-4 w-4" />
                 {t("account.avatar.remove")}
@@ -527,9 +533,9 @@ export function AccountSettings() {
           <form onSubmit={submitPassword} data-testid="rd-password-form">
             <SettingRow label={t("login.password.title")} desc={t("login.password.desc")}>
               <div className="flex w-full flex-col gap-2 sm:w-[min(420px,46vw)]">
-                <SettingsTextInput type="password" autoComplete="current-password" required value={current} onChange={(event) => setCurrent(event.target.value)} data-testid="rd-password-current" width="full" placeholder={t("login.password.current")} />
-                <SettingsTextInput type="password" autoComplete="new-password" required minLength={8} value={next} onChange={(event) => setNext(event.target.value)} data-testid="rd-password-new" width="full" placeholder={t("login.password.new")} />
-                <SettingsTextInput type="password" autoComplete="new-password" required value={confirm} onChange={(event) => setConfirm(event.target.value)} data-testid="rd-password-confirm" width="full" placeholder={t("login.password.confirm")} />
+                <SettingsTextInput type="password" autoComplete="current-password" required value={current} onChange={(event) => setCurrent(event.target.value)} data-testid="rd-password-current" aria-label={t("login.password.current")} width="full" placeholder={t("login.password.current")} />
+                <SettingsTextInput type="password" autoComplete="new-password" required minLength={8} value={next} onChange={(event) => setNext(event.target.value)} data-testid="rd-password-new" aria-label={t("login.password.new")} width="full" placeholder={t("login.password.new")} />
+                <SettingsTextInput type="password" autoComplete="new-password" required value={confirm} onChange={(event) => setConfirm(event.target.value)} data-testid="rd-password-confirm" aria-label={t("login.password.confirm")} width="full" placeholder={t("login.password.confirm")} />
                 {pwMismatch && (
                   <span className="text-[11.5px] text-destructive" data-testid="password-mismatch">{t("login.password.mismatch")}</span>
                 )}
@@ -576,6 +582,9 @@ export function AccountSettings() {
               <div className="text-[12px]">
                 <div className="font-medium">{t("security.twoStep.addKey")}</div>
                 <div className="mt-2 break-all font-mono text-[12px]" dir="ltr">{secret.secret}</div>
+                <SettingsButton type="button" variant="secondary" size="sm" className="mt-2" onClick={() => void navigator.clipboard?.writeText(secret.secret)}>
+                  {t("rd.account.mfa.copySecret", "انسخ المفتاح")}
+                </SettingsButton>
                 <a className="mt-2 inline-block break-all text-primary underline" href={secret.otpauth_url}>{t("security.twoStep.openLink")}</a>
               </div>
               <form onSubmit={confirmEnrollment} className="space-y-3">
@@ -597,6 +606,19 @@ export function AccountSettings() {
                   <div className="grid grid-cols-2 gap-2 font-mono text-[12px]" dir="ltr">
                     {backupCodes.map((c) => <span key={c}>{c}</span>)}
                   </div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void navigator.clipboard?.writeText(backupCodes.join("\n"))}>
+                      {t("rd.account.mfa.copyCodes", "انسخ الأكواد")}
+                    </SettingsButton>
+                    <SettingsButton type="button" variant="secondary" size="sm" onClick={() => {
+                      const url = URL.createObjectURL(new Blob([backupCodes.join("\n")], { type: "text/plain" }));
+                      const a = document.createElement("a"); a.href = url; a.download = "fihrist-backup-codes.txt"; a.click();
+                      URL.revokeObjectURL(url);
+                    }}>
+                      {t("rd.account.mfa.downloadCodes", "نزّل الأكواد")}
+                    </SettingsButton>
+                  </div>
+                  <p className="mt-2 text-[12px] text-muted-foreground">{t("rd.account.mfa.saveCodesNote", "احفظ الأكواد دي في مكان آمن — مش هتظهر تاني.")}</p>
                 </>
               ) : <p className="text-[12px] text-muted-foreground">{t("security.twoStep.noRecoveryCodes")}</p>}
               <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode("disable"); setUseBackupCode(false); setMfaError(""); }} className="mt-3">
@@ -646,12 +668,15 @@ export function AccountSettings() {
               aria-label={t("rd.account.screenLock")}
               data-testid="rd-screen-lock"
               value={String(lockValue)}
-              disabled={lock.loading || Boolean(lock.savingKey)}
+              disabled={lock.loading || !lock.loaded || Boolean(lock.savingKey)}
               onChange={(event) => void lock.saveKey("team.session_timeout_minutes", Number(event.target.value)).catch(() => {})}
               // The failure is rendered below from lock.error — the catch only
               // keeps the rejected promise from going unhandled.
               className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
             >
+              {SCREEN_LOCK_OPTIONS.some((o) => o.minutes === lockValue) ? null : (
+                <option value={String(lockValue)}>{t("rd.account.screenLock.minutes", { n: lockValue })}</option>
+              )}
               {SCREEN_LOCK_OPTIONS.map((opt) => (
                 <option key={opt.minutes} value={String(opt.minutes)}>
                   {opt.minutes === 0 ? t("rd.account.screenLock.never") : t("rd.account.screenLock.minutes", { n: opt.minutes })}
@@ -676,7 +701,6 @@ export function AccountSettings() {
               testId="rd-security-policies"
               fields={[
                 { key: "security.require_strong_passwords", type: "bool", default: true, label: t("rd.account.policy.strongPasswords"), desc: t("rd.account.policy.strongPasswords.desc") },
-                { key: "security.api_key_rotation_days", type: "number", default: 90, min: 0, max: 365, unit: t("rd.account.unit.days"), label: t("rd.account.policy.apiRotation"), desc: t("rd.account.policy.apiRotation.desc") },
                 { key: "security.audit_retention_days", type: "number", default: 365, min: 0, max: 2555, unit: t("rd.account.unit.days"), label: t("rd.account.policy.auditRetention"), desc: t("rd.account.policy.auditRetention.desc") },
                 { key: "security.ip_allowlist", type: "list", default: [], label: t("rd.account.policy.ipAllowlist"), desc: t("rd.account.policy.ipAllowlist.desc") },
               ]}
@@ -712,6 +736,16 @@ export function AccountSettings() {
               <Link to={`/confirm-email-change?email=${encodeURIComponent(emailSentTo)}`} className="font-medium text-primary hover:underline">
                 {t("rd.account.emailChange.confirm")}
               </Link>
+              <div className="mt-2 flex flex-wrap gap-3">
+                <button type="button" className="font-medium text-primary hover:underline"
+                  onClick={() => { setNewEmail(emailSentTo); setEmailSentTo(""); setEmailFormOpen(true); }}>
+                  {t("rd.account.emailChange.resend", "ابعت الكود تاني")}
+                </button>
+                <button type="button" className="text-muted-foreground hover:underline"
+                  onClick={() => { setEmailSentTo(""); setNewEmail(""); setEmailFormOpen(false); }}>
+                  {t("rd.account.emailChange.cancel", "إلغاء تغيير الإيميل")}
+                </button>
+              </div>
             </div>
           ) : !emailFormOpen ? (
             // Collapsed until asked: an always-visible email+password form
@@ -778,10 +812,10 @@ export function CustomerPrivacySummary() {
       if (!alive) return;
       if (consents === null && requests === null) setState({ error: true });
       else setState({
-        consents: Array.isArray(consents) ? consents.length : 0,
+        consents: Array.isArray(consents) ? consents.length : null,
         pending: Array.isArray(requests)
           ? requests.filter((r) => r.status === "pending" || r.status === "in_progress").length
-          : 0,
+          : null,
       });
     });
     return () => { alive = false; };
@@ -794,11 +828,11 @@ export function CustomerPrivacySummary() {
     <div data-testid="rd-customer-privacy">
       <div className="rs-dense-row grid items-center gap-x-6 border-b border-border px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
         <span className="text-[14px] font-medium">{t("rd.account.privacy.consents")}</span>
-        <span className="text-[13px] text-muted-foreground">{state.consents}</span>
+        <span className="text-[13px] text-muted-foreground">{state.consents ?? "—"}</span>
       </div>
       <div className="rs-dense-row grid items-center gap-x-6 px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
         <span className="text-[14px] font-medium">{t("rd.account.privacy.pendingRequests")}</span>
-        <span className="text-[13px] text-muted-foreground">{state.pending}</span>
+        <span className="text-[13px] text-muted-foreground">{state.pending ?? "—"}</span>
       </div>
       <p className="px-4 pb-3 text-[12.5px] leading-relaxed text-muted-foreground">
         {t("rd.account.privacy.note")}

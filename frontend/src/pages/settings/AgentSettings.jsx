@@ -222,14 +222,14 @@ export default function AgentSettings() {
   return (
     <div data-testid="agent-settings" className="w-full space-y-4 pb-10">
       <header>
-        <Link to="/settings/account" data-testid="agents-back-to-settings" className="mb-2 inline-block text-[12.5px] font-medium text-primary hover:underline">
-          ← {t("rd.agents.backToSettings", "Back to settings")}
+        <Link to="/settings/shop" data-testid="agents-back-to-settings" className="mb-2 inline-block text-[12.5px] font-medium text-primary hover:underline">
+          {t("rd.agents.backToSettings", "Back to settings")}
         </Link>
         <h1 className="flex items-center gap-2 text-[19px] font-semibold">
           <Sparkles className="h-5 w-5 text-primary" />
           {t("settings.redesign.nav.agent")}
         </h1>
-        <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{t("settings.agents.desc")} {t("agentSettings.instantSave")}</p>
+        <p className="mt-1 text-[13px] leading-6 text-muted-foreground">{t("settings.agents.desc")} {t("rd.agents.savePublishNote", "الحفظ مسودة — النشر هو اللي بيخلي التغيير يشتغل على العملاء.")}</p>
       </header>
 
       {agents === null ? (

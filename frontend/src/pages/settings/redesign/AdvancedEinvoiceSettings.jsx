@@ -101,7 +101,9 @@ export function AdvancedEinvoiceSettings() {
         if (alive) setVatStatus(profile?.vat_status || "not_registered");
       })
       .catch(() => {
-        if (alive) setVatStatus("not_registered");
+        // Unknown, not "not registered": showing off + letting a toggle
+        // write would overwrite the real VAT status.
+        if (alive) { setVatStatus("unknown"); setError(t("rd.einvoice.vatLoadError", "تعذّر تحميل حالة التسجيل الضريبي.")); }
       });
     return () => {
       alive = false;
@@ -143,6 +145,7 @@ export function AdvancedEinvoiceSettings() {
   function saveWarnHours() {
     const parsed = Number.parseInt(warnDraft, 10);
     if (!Number.isFinite(parsed) || parsed < 1 || parsed > 96) {
+      setError(t("rd.einvoice.warnHoursRange", "ساعات التنبيه لازم تكون من 1 إلى 96."));
       setWarnDraft(String(warnValue));
       return;
     }
@@ -166,7 +169,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.einvoice.connect")}
             data-testid="rd-einvoice-connect"
             checked={Boolean(store.values["einvoice.eta_enabled"] ?? false)}
-            disabled={store.loading || Boolean(store.savingKey)}
+            disabled={store.loading || !store.loaded || Boolean(store.savingKey)}
             onCheckedChange={(value) => void saveKey("einvoice.eta_enabled", value)}
           />
         </SettingRow>
@@ -179,7 +182,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.einvoice.vat")}
             data-testid="rd-einvoice-vat"
             checked={vatStatus === "registered"}
-            disabled={vatStatus === null || vatBusy}
+            disabled={vatStatus === null || vatStatus === "unknown" || vatBusy}
             onCheckedChange={(value) => void toggleVat(value)}
           />
         </SettingRow>
@@ -194,13 +197,17 @@ export function AdvancedEinvoiceSettings() {
       </FoldedSection>
 
       <SectionRail title={t("rd.einvoice.defaults.title")} desc={t("rd.adv.einvoiceDefaultsDesc")}>
+      {!store.values["einvoice.eta_enabled"] && store.loaded ? (
+        <p className="px-4 pt-2 text-[12.5px] text-muted-foreground">{t("rd.einvoice.defaultsOffNote", "الافتراضيات دي بتشتغل لما تفعّل الفاتورة الإلكترونية فوق.")}</p>
+      ) : null}
+      <fieldset disabled={store.loaded && !store.values["einvoice.eta_enabled"]} className="min-w-0 border-0 p-0 m-0">
       <div>
         <SettingRow label={t("rd.einvoice.pricesIncludeVat")} desc={t("rd.einvoice.pricesIncludeVat.desc")}>
           <Switch
             aria-label={t("rd.einvoice.pricesIncludeVat")}
             data-testid="rd-einvoice-prices_include_vat"
             checked={Boolean(store.values["einvoice.prices_include_vat"] ?? true)}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onCheckedChange={(value) => void saveKey("einvoice.prices_include_vat", value)}
           />
         </SettingRow>
@@ -209,7 +216,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.einvoice.vatCategory")}
             data-testid="rd-einvoice-vat_category"
             value={store.values["einvoice.vat_category"] || "taxable"}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onChange={(event) => void saveKey("einvoice.vat_category", event.target.value)}
             className={selectClass}
           >
@@ -223,7 +230,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.einvoice.defaultPayment")}
             data-testid="rd-einvoice-default_payment_method"
             value={store.values["einvoice.default_payment_method"] || "C"}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onChange={(event) => void saveKey("einvoice.default_payment_method", event.target.value)}
             className={selectClass}
           >
@@ -237,7 +244,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.einvoice.splitPayment")}
             data-testid="rd-einvoice-split_payment_rule"
             value={store.values["einvoice.split_payment_rule"] || "largest"}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onChange={(event) => void saveKey("einvoice.split_payment_rule", event.target.value)}
             className={selectClass}
           >
@@ -251,7 +258,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.einvoice.unitCode")}
             data-testid="rd-einvoice-unit_code"
             value={unitValue}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onChange={(event) => void saveKey("einvoice.unit_code", event.target.value)}
             className={selectClass}
           >
@@ -268,7 +275,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.einvoice.deliveryMode")}
             data-testid="rd-einvoice-delivery_mode"
             value={store.values["einvoice.delivery_mode"] || "FC"}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onChange={(event) => void saveKey("einvoice.delivery_mode", event.target.value)}
             className={selectClass}
           >
@@ -282,7 +289,7 @@ export function AdvancedEinvoiceSettings() {
             aria-label={t("rd.adv.einvoiceConfirmLabel")}
             data-testid="rd-einvoice-settings_confirmed"
             checked={Boolean(store.values["einvoice.settings_confirmed"] ?? false)}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onCheckedChange={(value) => void saveKey("einvoice.settings_confirmed", value)}
           />
         </SettingRow>
@@ -295,7 +302,7 @@ export function AdvancedEinvoiceSettings() {
               aria-label={t("rd.einvoice.warnHours")}
               data-testid="rd-einvoice-warn_hours"
               value={warnDraft}
-              disabled={store.loading}
+              disabled={store.loading || !store.loaded}
               onChange={(event) => setWarnDraft(event.target.value)}
               onBlur={saveWarnHours}
               dir="ltr"
@@ -305,6 +312,7 @@ export function AdvancedEinvoiceSettings() {
           </span>
         </SettingRow>
       </div>
+      </fieldset>
       </SectionRail>
 
       <FoldedSection title={t("rd.adv.einvoiceReceiptsTitle")} desc={t("rd.adv.einvoiceReceiptsDesc")}>
@@ -320,6 +328,7 @@ export function AdvancedEinvoiceSettings() {
       </FoldedSection>
 
       <div className="space-y-2">
+        {store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفول لحد ما تتحمّل.")}</SettingsNotice>}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>

@@ -172,8 +172,11 @@ export function saveToastForNotice(notice, isAr) {
   }
 }
 
-export default function SettingsSection({ section }) {
-  const { page } = useParams();
+export default function SettingsSection({ section, page: pageProp }) {
+  const { page: pageParam } = useParams();
+  // Literal routes (einvoice/receipts) have no :page param — the prop is
+  // the page. Without it the receipts panel never rendered (audit F P1-4).
+  const page = pageProp ?? pageParam;
   const { lang } = useI18n();
   const t = useT();
   const isAr = lang === "ar";

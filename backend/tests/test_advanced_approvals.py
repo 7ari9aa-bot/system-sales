@@ -169,8 +169,20 @@ class TestChangeRequestFlow:
         assert req.status == "pending_approval"
         assert req.submitted_by == user.id
 
-    async def test_self_approval_forbidden(self, db) -> None:
+    async def test_sole_owner_may_self_approve(self, db) -> None:
+        # No second admin exists: the guard must not deadlock the shop.
         user, tenant = await _create_tenant(db, "self")
+        svc = SettingsService(db, tenant.id)
+        req = await svc.create_change_request(
+            {"security.require_strong_passwords": False},
+            user_id=user.id,
+        )
+        approved = await svc.approve_change_request(req.id, reviewer_id=user.id)
+        assert approved.status == "applied"
+
+    async def test_self_approval_forbidden_with_second_admin(self, db) -> None:
+        user, tenant = await _create_tenant(db, "self2")
+        await _create_second_admin(db, tenant, "rev2")
         svc = SettingsService(db, tenant.id)
         req = await svc.create_change_request(
             {"security.require_strong_passwords": False},
@@ -218,7 +230,10 @@ class TestChangeRequestFlow:
         assert row.value is False
 
     async def test_self_rejection_forbidden(self, db) -> None:
+        # With a second admin the four-eyes rule holds for rejection too;
+        # a sole owner may withdraw their own request (no deadlock).
         user, tenant = await _create_tenant(db, "srej")
+        await _create_second_admin(db, tenant, "srejrev")
         svc = SettingsService(db, tenant.id)
         req = await svc.create_change_request(
             {"security.require_strong_passwords": False},

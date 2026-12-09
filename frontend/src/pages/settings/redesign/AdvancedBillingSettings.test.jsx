@@ -98,7 +98,7 @@ describe("AdvancedBillingSettings (redesign)", () => {
     expect(html).toContain("سياسات التجديد");
     expect(html).not.toContain('data-testid="rd-billing-plan-change"');
     expect(html).not.toContain('data-testid="rd-billing-policies"');
-    expect(html).toContain('data-testid="rd-fiscal-month"');
+    expect(html).not.toContain('data-testid="rd-fiscal-month"'); // dead key, removed
   });
 
   test("the form is honest: it creates a request for the team, it does not change the plan", () => {

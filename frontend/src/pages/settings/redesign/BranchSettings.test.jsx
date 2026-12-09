@@ -143,8 +143,8 @@ describe("BranchSettings", () => {
   it("opening Saturday without times errors by name and sends nothing (silent-loss guard)", async () => {
     setupApi();
     renderPage();
-    const satClosed = await screen.findByLabelText(/مغلق/, { selector: "#branch-hours-sat-closed" }).catch(() => null);
-    const checkbox = satClosed || document.getElementById("branch-hours-sat-closed");
+    const satClosed = await screen.findByLabelText(/مغلق/, { selector: "#branch-hours-sat-open" }).catch(() => null);
+    const checkbox = satClosed || document.getElementById("branch-hours-sat-open");
     fireEvent.click(checkbox);
     fireEvent.click(screen.getByText("حفظ ساعات الفرع"));
     expect(await screen.findByText(/يوم السبت مفتوح من غير مواعيد/)).toBeTruthy();

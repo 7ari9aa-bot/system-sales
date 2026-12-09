@@ -117,6 +117,8 @@ describe("loadShopBranches", () => {
       if (path === "/hierarchy/workspaces") return { items: [{ id: "w1", name: "المحل" }] };
       throw new Error("down");
     });
-    await expect(loadShopBranches(api)).resolves.toEqual([]);
+    const rows = await loadShopBranches(api);
+    expect([...rows]).toEqual([]);
+    expect(rows.partialError?.message).toBe("down");
   });
 });
