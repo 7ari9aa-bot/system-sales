@@ -65,6 +65,11 @@ describe("MetricCard", () => {
     expect(container.querySelector("[role=img]")).toBeNull(); // no chart, icons aside
   });
 
+  it("Arabic card is RTL so the title aligns with the body", () => {
+    const { container } = renderCard(base);
+    expect(container.querySelector("section").getAttribute("dir")).toBe("rtl");
+  });
+
   it("coverage and warnings render inline (low cost coverage)", () => {
     const { container } = renderCard({
       ...base, id: "gross_profit", coverage: 62,

@@ -63,7 +63,8 @@ function LineChart({ points, formatValue }) {
           <circle key={i} cx={x} cy={y} r={i === xy.length - 1 ? 3.5 : 2} fill="currentColor" />
         ))}
       </svg>
-      <div className="flex justify-between text-[11px] text-muted-foreground">
+      {/* Axis labels stay LTR to match the line's time direction. */}
+      <div dir="ltr" className="flex justify-between text-[11px] text-muted-foreground">
         <span className="max-w-[45%] truncate">{first.label}</span>
         <span className="max-w-[45%] truncate">{last.label}</span>
       </div>

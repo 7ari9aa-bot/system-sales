@@ -311,3 +311,37 @@ async def test_cards_payload_covers_p0(db: AsyncSession, tenant_ctx) -> None:
     assert by_period["period"]["days"] == 7
     catalog = await cards_router.metric_catalog(SimpleNamespace(tenant_id=tid, session=db))
     assert {item["id"] for item in catalog["items"]} >= P0
+
+
+async def test_cards_sparse_two_invoices_show_real_numbers(db: AsyncSession, tenant_ctx) -> None:
+    """Live regression (2026-12-09): a shop with 2 invoices saw all 7 cards
+    as «لسه مفيش بيانات كفاية». Small-n must show the real number with its
+    caveat; insufficient is only for uncomputable numbers."""
+    from types import SimpleNamespace
+
+    from app.modules.analytics.routers import cards as cards_router
+
+    tid = tenant_ctx.tenant_id
+    await _seed_shop(db, tid, with_cost=True)
+    await _seed_shop(db, tid, with_cost=True)  # second invoice, same shape
+    payload = await cards_router.analytics_cards(
+        SimpleNamespace(tenant_id=tid, session=db), period="30d"
+    )
+    items = {item["id"]: item for item in payload["items"]}
+    assert items["net_sales"]["status"] == "ok"
+    assert items["net_sales"]["value"] == "400.00"
+    assert items["orders_aov"]["status"] == "ok"
+    assert items["orders_aov"]["value"] == 2
+    assert items["orders_aov"]["secondary_value"] == "200.00"  # AOV shows, caveated
+    assert any("تقريبي" in w for w in items["orders_aov"]["warnings"])
+    assert sum(p["value"] for p in items["orders_aov"]["series"]) == 2
+    assert items["gross_profit"]["status"] == "ok"
+    assert items["gross_profit"]["value"] == "160.00"
+    assert items["returns"]["status"] == "ok"  # 0 returned of 4 sold is real
+    assert items["returns"]["value"] == "0.0"
+    assert items["channel_split"]["status"] == "ok"
+    assert items["channel_split"]["value"] == "100.0"
+    assert items["sell_through"]["status"] == "ok"
+    assert items["size_colour_mover"]["status"] == "ok"
+    assert payload["cards"]["aov"]["status"] == "ok"
+    assert payload["cards"]["return_rate"]["status"] == "ok"

@@ -18,7 +18,7 @@ const { default: Analytics } = await import("./Analytics");
 
 const RICH = normalizeCardsResponse({
   freshness: "2026-12-09T08:30:00Z",
-  cards: [
+  items: [
     { id: "net_sales", value: 98400, unit: "currency", n: 412, comparison: { delta_pct: 13.1 },
       definition: "بعد الخصومات والمرتجعات", freshness: "2026-12-09T08:30:00Z",
       series: [{ label: "أسبوع ١", value: 21000 }, { label: "أسبوع ٤", value: 27000 }] },
@@ -47,7 +47,7 @@ describe("Analytics cards page", () => {
   it("loading shows skeletons, never a fake zero", () => {
     fetchMock.mockImplementation(() => new Promise(() => {}));
     const { container } = renderPage();
-    expect(container.querySelector("[aria-busy=true]").querySelectorAll(".animate-pulse")).toHaveLength(6);
+    expect(container.querySelector("[aria-busy=true]").querySelectorAll(".animate-pulse")).toHaveLength(7);
     expect(container.textContent).not.toContain("0 ج.م");
   });
 

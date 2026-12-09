@@ -50,7 +50,7 @@ function Delta({ comparison, unit, lang, t }) {
   );
 }
 
-export default function MetricCard({ metric, chart, periodLabel }) {
+export default function MetricCard({ metric, chart, periodLabel, className }) {
   const t = useOptionalT();
   const lang = useOptionalLang();
   const [showDefinition, setShowDefinition] = useState(false);
@@ -62,8 +62,8 @@ export default function MetricCard({ metric, chart, periodLabel }) {
   )}`;
 
   return (
-    <section aria-label={title}
-      className="flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 shadow-2xs">
+    <section aria-label={title} dir={lang === "ar" ? "rtl" : "ltr"}
+      className={cn("flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-start shadow-2xs", className)}>
       <header className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 text-[13px] font-semibold text-muted-foreground">{title}</h3>
         {metric.definition ? (
@@ -83,10 +83,18 @@ export default function MetricCard({ metric, chart, periodLabel }) {
       ) : null}
 
       {insufficient ? (
-        <div role="status" className="space-y-1.5">
+        <div role="status" className="flex flex-1 flex-col justify-center space-y-1.5">
           <p className="text-[15px] font-bold leading-snug">
             {metric.insufficient?.reason || t("analytics.insufficient.title", "لسه مفيش بيانات كفاية للرقم ده.")}
           </p>
+          {metric.secondaryValue != null ? (
+            <p className="text-[13px] font-semibold tabular-nums">
+              {t(`analytics.card.${metric.id}.secondary`, {
+                value: formatMetricValue(metric.secondaryValue, metric.secondaryUnit || metric.unit, lang),
+                _fallback: formatMetricValue(metric.secondaryValue, metric.secondaryUnit || metric.unit, lang),
+              })}
+            </p>
+          ) : null}
           <p className="text-[12.5px] leading-relaxed text-muted-foreground">
             {metric.insufficient?.teach || t(`analytics.card.${metric.id}.teach`, "")}
           </p>
@@ -115,7 +123,7 @@ export default function MetricCard({ metric, chart, periodLabel }) {
               <Delta comparison={metric.comparison} unit={metric.unit} lang={lang} t={t} />
             </span>
           </div>
-          <ChartCard embedded spec={{
+          <ChartCard embedded className="flex flex-1 flex-col justify-center" spec={{
             type: chart,
             points: metric.points,
             formatValue: (v) => formatMetricValue(v, metric.pointsUnit || metric.unit, lang),
