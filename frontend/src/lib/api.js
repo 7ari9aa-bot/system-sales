@@ -584,21 +584,41 @@ export function consumePrimedSessionCheck() {
 }
 
 export function prefetchDashboard() {
-  const paths = [
-    "/analytics/dashboard",
-    OVERVIEW_PATH,
-    "/ai/usage/summary",
-    "/ai/approvals?status=PENDING",
-    "/ai/agents",
-    // NOTE: `/analytics/summary` was prefetched here but nothing reads it —
-    // no page, hook or component fetches that path — so it was a request
-    // whose response nobody ever used. Dropped, not moved.
-  ];
-  for (const p of paths) {
-    // الـprefetch خلفي بحت: فشله مينفعش يكسر التحميل الأولي للبيانات،
-    // بس لازم يتشاف — التبليغ بيمر على الحارس بتهدئة لكل مسار.
-    apiCached(p).catch((err) => reportBackgroundFailure(p, err));
+  // Above-the-fold reads start now; the AI reads (usage/approvals/agents)
+  // feed below-the-fold cards and the needs-attention strip, so they wait
+  // for idle instead of competing with the KPI reads through the proxy.
+  // Their hooks fetch on mount regardless (same apiCached keys), so this
+  // only stops the prefetch itself from adding pressure at boot.
+  const critical = ["/analytics/dashboard", OVERVIEW_PATH];
+  const deferred = ["/ai/usage/summary", "/ai/approvals?status=PENDING", "/ai/agents"];
+  // NOTE: `/analytics/summary` was prefetched here but nothing reads it —
+  // no page, hook or component fetches that path — so it was a request
+  // whose response nobody ever used. Dropped, not moved.
+  const warm = (paths) => {
+    for (const p of paths) {
+      // الـprefetch خلفي بحت: فشله مينفعش يكسر التحميل الأولي للبيانات،
+      // بس لازم يتشاف — التبليغ بيمر على الحارس بتهدئة لكل مسار.
+      apiCached(p).catch((err) => reportBackgroundFailure(p, err));
+    }
+  };
+  warm(critical);
+  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+    window.requestIdleCallback(() => warm(deferred), { timeout: 3000 });
+  } else if (typeof window !== "undefined") {
+    window.setTimeout(() => warm(deferred), 1200);
   }
+}
+
+/**
+ * Warm the analytics cards payload (same apiCached key fetchAnalytics
+ * reads) so the data request overlaps the chunk download / navigation
+ * instead of starting only after entry -> dictionary -> auth -> chunk
+ * -> mount. Period mirrors usePeriodState's default/URL value.
+ */
+export function prefetchAnalytics(period = "7d") {
+  const safe = ["today", "7d", "30d", "90d", "month"].includes(period) ? period : "7d";
+  const path = `/analytics/cards?period=${safe}`;
+  apiCached(path).catch((err) => reportBackgroundFailure(path, err));
 }
 
 export function apiCached(path, { ttlMs = DEFAULT_TTL_MS } = {}) {

@@ -197,8 +197,9 @@ const SalesStatsContext = createContext(null);
 /** One shared instance for the whole dashboard shell (deep-audit A39):
  *  every card used to own a hook instance, so a retry in one card left the
  *  others showing their error and the same banner rendered three times. */
-export function SalesStatsProvider({ children }) {
-  const value = useSalesStatsInternal(true);
+export function SalesStatsProvider({ children, enabled = true }) {
+  const internal = useSalesStatsInternal(enabled);
+  const value = enabled ? internal : null;
   return React.createElement(SalesStatsContext.Provider, { value }, children);
 }
 

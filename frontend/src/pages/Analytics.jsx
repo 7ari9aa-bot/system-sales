@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { channelLabel, fmtCount, fmtMoney, fmtPct, num, tierOf } from "@/components/analytics/dense";
 import { PeriodBar, periodLabel, useAnalytics, usePeriodState } from "./analyticsShared";
+import { AnalyticsSkeleton } from "@/components/PageSkeletons";
 
 /**
  * صفحة التحليلات — النموذج التفاعلي المعتمد (2026-12-09) حرفيًا:
@@ -278,20 +279,12 @@ function AnalyticsOverview() {
           </button>
         </div>
       ) : !data ? (
-        <div aria-busy="true">
-          <div className="grid grid-cols-3 gap-px border-y border-border bg-border lg:grid-cols-12">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-20 animate-pulse bg-card lg:col-span-2" />
-            ))}
-          </div>
-          <div className="grid gap-px border-b border-border bg-border lg:grid-cols-12">
-            <div className="h-60 animate-pulse bg-card lg:col-span-6" />
-            <div className="h-60 animate-pulse bg-card lg:col-span-3" />
-            <div className="h-60 animate-pulse bg-card lg:col-span-3" />
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-60 animate-pulse bg-card lg:col-span-4" />
-            ))}
-          </div>
+        // Same skeleton the route Suspense fallback showed while this
+        // chunk downloaded (PageSkeletons): 6 KPI + all 9 cards at final
+        // spans with grey bars — one loading stage, no empty-white-card
+        // stage and no second jump when the data lands.
+        <div>
+          <AnalyticsSkeleton chrome={false} />
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (

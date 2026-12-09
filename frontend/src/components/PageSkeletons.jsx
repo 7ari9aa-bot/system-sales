@@ -1,0 +1,175 @@
+import React from "react";
+
+/**
+ * Page-matched loading skeletons (loading-root round, 2026-12-09).
+ *
+ * One geometry per top route, shared by every loading layer so a load is
+ * ONE stage, never generic-cards -> page-skeleton -> content:
+ *  - DashboardLayout's route Suspense fallback (chunk downloading),
+ *  - AppShellSkeleton's content area (session check on hard refresh,
+ *    `boot` tone: explicit bsk-* palette, it renders outside the
+ *    dashboard theme scope where bg-card/bg-muted are white/transparent),
+ *  - the page's own data-loading state (Analytics).
+ *
+ * Geometry mirrors the final pages edge-to-edge (hairline gap-px grids,
+ * no floating cards): analytics = title row + 6 KPI cells + 9 cards at
+ * final spans (6/3/3, 4/4/4, 4/4/4); dashboard = 5 KPI cells +
+ * needs-attention strip + chart/inventory 2/1 grid. Cells are white
+ * panels with grey pulsing bars inside — an empty white cell reads as a
+ * broken card, bars read as loading.
+ */
+
+function tone(boot) {
+  return boot
+    ? { cell: "bsk-card", bar: "bsk-bar", line: "bsk-line", page: "bsk-bg" }
+    : { cell: "bg-card", bar: "bg-muted", line: "bg-border", page: "bg-background" };
+}
+
+function Bar({ t, className }) {
+  return <div aria-hidden="true" className={`animate-pulse rounded ${t.bar} ${className}`} />;
+}
+
+function CardSkeleton({ t, span, height }) {
+  return (
+    <div aria-hidden="true" className={`flex min-w-0 flex-col gap-2 px-3.5 py-3 ${t.cell} ${span} ${height}`}>
+      <Bar t={t} className="h-3.5 w-2/5" />
+      <Bar t={t} className="h-7 w-1/3" />
+      <Bar t={t} className="h-3 w-full" />
+      <Bar t={t} className="h-3 w-5/6" />
+      <Bar t={t} className="h-3 w-4/6" />
+      <div className="mt-auto">
+        <Bar t={t} className="h-3 w-1/2" />
+      </div>
+    </div>
+  );
+}
+
+const ANALYTICS_CARD_ROWS = [
+  ["sm:col-span-2 lg:col-span-6", "lg:col-span-3", "lg:col-span-3"],
+  ["lg:col-span-4", "lg:col-span-4", "lg:col-span-4"],
+  ["lg:col-span-4", "lg:col-span-4", "lg:col-span-4"],
+];
+
+/**
+ * Analytics overview skeleton. `chrome` adds the page wrapper + title row
+ * (route/boot layers, where the page itself has not mounted); the page's
+ * own loading state already renders those, so it uses chrome={false} and
+ * only the KPI/card grids swap in — same cells either way.
+ */
+export function AnalyticsSkeleton({ boot = false, chrome = true }) {
+  const t = tone(boot);
+  const grids = (
+    <>
+      <div className={`grid grid-cols-3 gap-px border-y ${boot ? "border-transparent" : "border-border"} ${t.line} lg:grid-cols-12`}>
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <div key={i} aria-hidden="true" className={`min-w-0 px-3 py-2.5 lg:col-span-2 ${t.cell}`}>
+            <Bar t={t} className="h-3 w-3/5" />
+            <Bar t={t} className="mt-1.5 h-5 w-4/5" />
+            <Bar t={t} className="mt-1.5 h-3 w-2/3" />
+          </div>
+        ))}
+      </div>
+      <div className={`grid gap-px border-b ${boot ? "border-transparent" : "border-border"} ${t.line} sm:grid-cols-2 lg:grid-cols-12`}>
+        {ANALYTICS_CARD_ROWS.flatMap((row, r) =>
+          row.map((span, i) => (
+            <CardSkeleton key={`${r}-${i}`} t={t} span={span} height={["min-h-[376px]", "min-h-[309px]", "min-h-[347px]"][r]} />
+          )),
+        )}
+      </div>
+    </>
+  );
+  if (!chrome) return <div aria-busy="true">{grids}</div>;
+  return (
+    <div
+      aria-busy="true"
+      data-testid="analytics-skeleton"
+      className={`-mx-4 -mt-5 pb-36 pt-3.5 sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6 ${boot ? "" : t.page}`}
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5">
+        <Bar t={t} className="h-7 w-36" />
+        <Bar t={t} className="ms-auto h-8 w-64 max-w-full rounded-full" />
+      </div>
+      {grids}
+    </div>
+  );
+}
+
+function KpiSkeletonCell({ t, className = "" }) {
+  return (
+    <div aria-hidden="true" className={`p-4 ${t.cell} ${className}`}>
+      <div className="flex items-center justify-between">
+        <Bar t={t} className="h-3.5 w-20" />
+        <Bar t={t} className="h-7 w-7 rounded-lg" />
+      </div>
+      <Bar t={t} className="mt-3 h-6 w-28 max-w-full" />
+      <Bar t={t} className="mt-3 h-3 w-16" />
+    </div>
+  );
+}
+
+/** Dashboard home skeleton: 5 KPI + attention strip + chart/inventory. */
+export function DashboardSkeleton({ boot = false }) {
+  const t = tone(boot);
+  return (
+    <div
+      aria-busy="true"
+      data-testid="dashboard-skeleton"
+      className={`-mx-4 -mt-5 grid gap-px border-b ${boot ? "border-transparent" : "border-border"} ${t.line} sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6`}
+    >
+      <div className={`grid grid-cols-2 gap-px ${t.line} xl:grid-cols-5`}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <KpiSkeletonCell key={i} t={t} className={i === 4 ? "col-span-2 xl:col-span-1" : ""} />
+        ))}
+      </div>
+      <div aria-hidden="true" className={`px-4 py-3.5 ${t.cell}`}>
+        <Bar t={t} className="h-4 w-56 max-w-[60%]" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="mt-3 flex items-center gap-3.5">
+            <Bar t={t} className="h-9 w-9 shrink-0 rounded-lg" />
+            <div className="min-w-0 flex-1">
+              <Bar t={t} className="h-4 w-1/3" />
+              <Bar t={t} className="mt-1.5 h-3 w-2/3" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className={`grid grid-cols-1 gap-px ${t.line} xl:grid-cols-3`}>
+        <div aria-hidden="true" className={`min-h-0 px-4 py-3.5 xl:col-span-2 ${t.cell}`}>
+          <Bar t={t} className="h-4 w-48 max-w-[60%]" />
+          <Bar t={t} className="mt-4 h-[200px] w-full rounded-xl" />
+        </div>
+        <div aria-hidden="true" className={`min-h-0 px-4 py-3.5 xl:col-span-1 ${t.cell}`}>
+          <Bar t={t} className="h-4 w-40 max-w-[60%]" />
+          {[0, 1, 2, 3].map((i) => (
+            <Bar key={i} t={t} className="mt-4 h-4 w-full" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Generic fallback for routes without a page-matched skeleton yet. */
+export function GenericSkeleton({ boot = false }) {
+  const t = tone(boot);
+  return (
+    <div aria-busy="true" className="space-y-4 p-1">
+      <Bar t={t} className="h-7 w-48 rounded-lg" />
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} aria-hidden="true" className={`h-28 animate-pulse rounded-xl ${boot ? t.cell : t.bar}`} />
+        ))}
+      </div>
+      <div aria-hidden="true" className={`h-64 animate-pulse rounded-xl ${boot ? t.cell : t.bar}`} />
+    </div>
+  );
+}
+
+/** The skeleton for a pathname: page-matched where one exists. */
+export function RoutePageSkeleton({ pathname, boot = false }) {
+  if (pathname === "/analytics" || pathname?.startsWith("/analytics/")) {
+    return <AnalyticsSkeleton boot={boot} />;
+  }
+  if (pathname === "/dashboard") return <DashboardSkeleton boot={boot} />;
+  return <GenericSkeleton boot={boot} />;
+}
