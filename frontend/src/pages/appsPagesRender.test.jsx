@@ -178,6 +178,16 @@ describe("Register — the 5-step signup", () => {
     expect(await screen.findByText("verify page")).toBeTruthy();
   }, 20000);
 
+  it("Google sign-up is offered on step 1 and skips the password fields", async () => {
+    renderRegister();
+    const google = (await screen.findByText("التسجيل بجوجل")).closest("button");
+    expect(google).toBeTruthy();
+    fireEvent.click(google);
+    // Straight to choosing the app — no email/password asked on this path.
+    expect(await screen.findByText("ملابس")).toBeTruthy();
+    expect(screen.queryByLabelText("كلمة المرور")).toBeNull();
+  });
+
   it("the Google button carries the chosen app, plan and country", async () => {
     renderRegister();
     fireEvent.change(await screen.findByLabelText(/البريد الإلكتروني/), { target: { value: "a@b.c" } });

@@ -140,10 +140,12 @@ describe("Google sign-in clears the stored workspace scope only after it is prov
 
   it("Register asks for the store name, then navigates without clearing scope", () => {
     const source = squash(readFileSync(pages.Register, "utf8"));
-    const anchor = source.match(/<a\s[^>]*href=\{googleAuthorizeUrl\(.*?\)\}[^>]*>/);
-    expect(anchor, "no Google authorize anchor found").not.toBeNull();
-    expect(anchor[0]).toContain("onClick={handleGoogleSignup}");
-    // The wizard signs up with Google on the LAST step, once the shop name
+    // A BUTTON, not an anchor: no href to copy/middle-click past the
+    // terms + shop-name gate. Offered on step 1 (entry) and finished
+    // on the last step via handleGoogleSignup.
+    expect(source).toContain("onClick={handleGoogleSignup}");
+    expect(source).toContain("setViaGoogle(true); setStep(2);");
+    // The wizard finishes Google signup on the LAST step, once the shop name
     // exists, and the chosen app + plan + country travel in the OAuth state
     // (the old step-1 call carried only the name and lost the sector).
     expect(source).toContain("googleAuthorizeUrl(setupDestination, undefined, shopData.shopName");
