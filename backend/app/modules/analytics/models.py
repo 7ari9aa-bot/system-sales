@@ -9,9 +9,10 @@ readable together with the graded claims it was built from.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import ForeignKey, Index, Numeric, String, Text
+from sqlalchemy import Date, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -76,3 +77,82 @@ class AnalysisFinding(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin
             "evidence_id",
         ),
     )
+
+
+class AnalyticsDailySales(TenantMixin, Base):
+    """Daily sales rollup: one row per tenant/day/channel (idempotent rebuild)."""
+
+    __tablename__ = "analytics_daily_sales"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    channel: Mapped[str] = mapped_column(String(31), nullable=False, server_default="unrecorded")
+    orders_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    units: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    net_item_revenue: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, server_default="0"
+    )
+    discount_total: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, server_default="0"
+    )
+
+    __table_args__ = (
+        Index("ix_analytics_daily_sales_tenant_day", "tenant_id", "day", "channel", unique=True),
+    )
+
+
+class AnalyticsDailyVariant(TenantMixin, Base):
+    """Daily variant rollup: sold/returned/revenue/cost per variant per day."""
+
+    __tablename__ = "analytics_daily_variant"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    variant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    units_sold: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    units_returned: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    net_revenue: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, server_default="0")
+    cost: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, server_default="0")
+    units_without_cost: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+
+    __table_args__ = (
+        Index(
+            "ix_analytics_daily_variant_tenant_day", "tenant_id", "day", "variant_id", unique=True
+        ),
+    )
+
+
+class AnalyticsInventorySnapshot(TenantMixin, Base):
+    """End-of-day inventory snapshot per variant/warehouse, valued at cost."""
+
+    __tablename__ = "analytics_inventory_snapshot_daily"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    variant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    on_hand: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    value_at_cost: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+
+    __table_args__ = (
+        Index(
+            "ix_analytics_inventory_snapshot_tenant_day",
+            "tenant_id",
+            "day",
+            "variant_id",
+            "warehouse_id",
+            unique=True,
+        ),
+    )
+
+
+class AnalyticsRollupWatermark(Base):
+    """How far each tenant's rollups are finalised (freshness + resume point)."""
+
+    __tablename__ = "analytics_rollup_watermarks"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), primary_key=True
+    )
+    rolled_through: Mapped[date | None] = mapped_column(Date, nullable=True)
+    snapshot_through: Mapped[date | None] = mapped_column(Date, nullable=True)

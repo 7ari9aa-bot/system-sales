@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 781,
-    "sha256": "b0563e441b9210389226703825d13a8f89305f2b1654c4798b589a8b51f06986",
-    "typed_operations": 435
+    "operations": 784,
+    "sha256": "529e50a8d2ac0222340fdd331bfd167432d6dcae700fec92940897c726b1836b",
+    "typed_operations": 438
   },
   "spec": {
     "components": {
@@ -1851,6 +1851,39 @@
             "findings"
           ],
           "title": "AnalysisStoredOut",
+          "type": "object"
+        },
+        "AnalyticsCardsOut": {
+          "additionalProperties": true,
+          "description": "One payload for the cards page: every P0 card, same envelope.",
+          "properties": {
+            "cards": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/MetricEnvelopeOut"
+              },
+              "title": "Cards",
+              "type": "object"
+            },
+            "items": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "period": {
+              "additionalProperties": true,
+              "title": "Period",
+              "type": "object"
+            }
+          },
+          "required": [
+            "period",
+            "cards"
+          ],
+          "title": "AnalyticsCardsOut",
           "type": "object"
         },
         "AnalyticsOverviewOut": {
@@ -15448,6 +15481,108 @@
           "title": "MetaOAuthStartOut",
           "type": "object"
         },
+        "MetricCatalogEntryOut": {
+          "additionalProperties": true,
+          "properties": {
+            "available": {
+              "title": "Available",
+              "type": "boolean"
+            },
+            "definition_ar": {
+              "title": "Definition Ar",
+              "type": "string"
+            },
+            "dimensions": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Dimensions",
+              "type": "array"
+            },
+            "formula": {
+              "title": "Formula",
+              "type": "string"
+            },
+            "freshness": {
+              "title": "Freshness",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "min_n": {
+              "title": "Min N",
+              "type": "integer"
+            },
+            "name_ar": {
+              "title": "Name Ar",
+              "type": "string"
+            },
+            "unavailable_reason_ar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unavailable Reason Ar"
+            },
+            "unit": {
+              "title": "Unit",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "string"
+            },
+            "warnings": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Warnings",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "name_ar",
+            "definition_ar",
+            "formula",
+            "unit",
+            "dimensions",
+            "min_n",
+            "freshness",
+            "available",
+            "version"
+          ],
+          "title": "MetricCatalogEntryOut",
+          "type": "object"
+        },
+        "MetricCatalogOut": {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/MetricCatalogEntryOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "registry_version": {
+              "title": "Registry Version",
+              "type": "string"
+            }
+          },
+          "required": [
+            "registry_version",
+            "items"
+          ],
+          "title": "MetricCatalogOut",
+          "type": "object"
+        },
         "MetricDefinitionListOut": {
           "description": "The whole registry in one call: finite, never paged, ``next_cursor`` null.",
           "properties": {
@@ -15623,6 +15758,105 @@
             "drifted"
           ],
           "title": "MetricDefinitionsOut",
+          "type": "object"
+        },
+        "MetricEnvelopeOut": {
+          "additionalProperties": true,
+          "description": "The honesty envelope every governed metric answers with (registry v2).\n\n``value`` is null exactly when the data cannot support the number;\n``status`` then says insufficient_data/unavailable and ``warnings``\nexplains in plain Arabic. Money values are Decimal strings, pct\nvalues one-decimal strings, counts integers.",
+          "properties": {
+            "coverage": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coverage"
+            },
+            "definition_ar": {
+              "title": "Definition Ar",
+              "type": "string"
+            },
+            "freshness": {
+              "additionalProperties": true,
+              "title": "Freshness",
+              "type": "object"
+            },
+            "metric_id": {
+              "title": "Metric Id",
+              "type": "string"
+            },
+            "n": {
+              "default": 0,
+              "title": "N",
+              "type": "integer"
+            },
+            "name_ar": {
+              "title": "Name Ar",
+              "type": "string"
+            },
+            "period": {
+              "additionalProperties": true,
+              "title": "Period",
+              "type": "object"
+            },
+            "registry_version": {
+              "title": "Registry Version",
+              "type": "string"
+            },
+            "rows": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Rows",
+              "type": "array"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "unit": {
+              "title": "Unit",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Value"
+            },
+            "warnings": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Warnings",
+              "type": "array"
+            }
+          },
+          "required": [
+            "metric_id",
+            "name_ar",
+            "definition_ar",
+            "unit",
+            "status",
+            "period",
+            "freshness",
+            "registry_version"
+          ],
+          "title": "MetricEnvelopeOut",
           "type": "object"
         },
         "MetricFact": {
@@ -39984,6 +40218,234 @@
           ]
         }
       },
+      "/api/v1/analytics/cards": {
+        "get": {
+          "description": "All P0 cards for the window, from the single metric service.\n\n``cards`` is the envelope dict keyed by metric id; ``items`` is the\nsame numbers in the cards-page shape (7 cards, page order).",
+          "operationId": "analytics_cards_api_v1_analytics_cards_get",
+          "parameters": [
+            {
+              "description": "Window length in days, ending now",
+              "in": "query",
+              "name": "days",
+              "required": false,
+              "schema": {
+                "default": 30,
+                "description": "Window length in days, ending now",
+                "maximum": 366,
+                "minimum": 1,
+                "title": "Days",
+                "type": "integer"
+              }
+            },
+            {
+              "description": "7d|30d|90d|month (cards page)",
+              "in": "query",
+              "name": "period",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "7d|30d|90d|month (cards page)",
+                "title": "Period"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AnalyticsCardsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Analytics Cards",
+          "tags": [
+            "analytics"
+          ]
+        }
+      },
+      "/api/v1/analytics/catalog": {
+        "get": {
+          "description": "The governed metric registry: Arabic name/definition/formula/min-n.",
+          "operationId": "metric_catalog_api_v1_analytics_catalog_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MetricCatalogOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Metric Catalog",
+          "tags": [
+            "analytics"
+          ]
+        }
+      },
       "/api/v1/analytics/daily-orders": {
         "get": {
           "description": "Daily buckets on the MERCHANT's day, with gross/net money named apart.",
@@ -40502,6 +40964,174 @@
             }
           },
           "summary": "Stock Health",
+          "tags": [
+            "analytics"
+          ]
+        }
+      },
+      "/api/v1/analytics/metric/{metric_id}": {
+        "get": {
+          "description": "One governed metric by registry id (drill-downs, assistant parity).",
+          "operationId": "one_metric_api_v1_analytics_metric__metric_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "metric_id",
+              "required": true,
+              "schema": {
+                "title": "Metric Id",
+                "type": "string"
+              }
+            },
+            {
+              "description": "Window length in days, ending now",
+              "in": "query",
+              "name": "days",
+              "required": false,
+              "schema": {
+                "default": 30,
+                "description": "Window length in days, ending now",
+                "maximum": 366,
+                "minimum": 1,
+                "title": "Days",
+                "type": "integer"
+              }
+            },
+            {
+              "description": "gross_margin: category|product",
+              "in": "query",
+              "name": "group_by",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "gross_margin: category|product",
+                "title": "Group By"
+              }
+            },
+            {
+              "in": "query",
+              "name": "product_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Product Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 10,
+                "maximum": 200,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/MetricEnvelopeOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "One Metric",
           "tags": [
             "analytics"
           ]

@@ -67,6 +67,11 @@ class Order(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, Base
     # The id an outside storefront (Fihrist Sites) gave this order. With the channel it makes a
     # retried POST land on the order it already created instead of booking a second one.
     external_ref: Mapped[str | None] = mapped_column(String(80))
+    # Chat->order attribution (analytics phase 0): the conversation this order
+    # came from, when the creating surface knows it. Plain UUID, no FK — orders
+    # must not import conversations' ORM. NULL = not captured (all legacy rows),
+    # and the chat funnel reports that coverage instead of guessing.
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     # §143: tombstone — soft-delete columns (privacy/GDPR deletion).
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
@@ -84,6 +89,7 @@ class Order(TenantMixin, TimestampMixin, WorkspaceScopeMixin, VersionMixin, Base
         ),
         Index("ix_orders_tenant_status_placed", "tenant_id", "status", "placed_at"),
         Index("ix_orders_tenant_customer", "tenant_id", "customer_id"),
+        Index("ix_orders_tenant_conversation", "tenant_id", "conversation_id"),
     )
 
 
