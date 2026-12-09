@@ -1,9 +1,8 @@
-// Table density contract (HAMED, no-gaps round): every data table shows
-// exactly 10 numbered rows by default — real rows first, then numbered
-// filler slots carrying "—" so an empty/short table keeps its height
-// without inventing data. More than 10 rows scroll inside the table
-// (capped at ~10 rows, header pinned where the table supports it).
-// Receipt print/preview, chat markdown and the analytics heatmap are exempt.
+// 10-row scope (HAMED correction): ONLY the drawn tables — sales log,
+// returns, exchange and the POS invoice table — show 10 numbered rows by
+// default. Every other table/list in the system is normal: real rows only,
+// no filler. Filler helpers below are therefore opt-in via `minRows`;
+// the default is 0 (no filler).
 export const TABLE_VISIBLE_ROWS = 10;
 export const TABLE_ROW_HEIGHT_PX = 34;
 export const TABLE_HEADER_HEIGHT_PX = 32;
@@ -14,8 +13,8 @@ export const TABLE_SCROLL_MAX_HEIGHT_WITH_FOOTER_PX = TABLE_SCROLL_MAX_HEIGHT_PX
 // Headerless lists: 10 rows, no header.
 export const LIST_SCROLL_MAX_HEIGHT_PX = TABLE_VISIBLE_ROWS * TABLE_ROW_HEIGHT_PX;
 
-export function tableFillerCount(rowCount) {
-  return Math.max(0, TABLE_VISIBLE_ROWS - rowCount);
+export function tableFillerCount(rowCount, minRows = 0) {
+  return Math.max(0, minRows - rowCount);
 }
 
 /**
@@ -32,10 +31,11 @@ export function TableFillerRows({
   numberCellClassName = "num h-[34px] w-10 px-2.5 py-0 text-center text-xs",
   rowClassName = "border-b border-border/70 text-muted-foreground/70",
   ariaHidden = false,
+  minRows = 0,
   startIndex = rowCount,
   columnClassNames = [],
 }) {
-  return Array.from({ length: tableFillerCount(rowCount) }).map((_, i) => {
+  return Array.from({ length: tableFillerCount(rowCount, minRows) }).map((_, i) => {
     const index = Math.max(0, startIndex) + i;
     return (
       <tr
@@ -56,17 +56,18 @@ export function TableFillerRows({
 }
 
 /**
- * Numbered filler rows for list-shaped data surfaces (no <table>): same
- * contract — 10 numbered rows visible, filler carries "—".
+ * Numbered filler rows for list-shaped surfaces (no <table>). Opt-in only
+ * via `minRows`; normal lists pass nothing and get no filler.
  */
 export function ListFillerRows({
   rowCount,
   rowClassName = "flex h-[34px] items-center gap-2 px-2.5 text-[13px] text-muted-foreground/70",
   numberClassName = "num w-8 shrink-0 text-center text-xs",
   asListItem = false,
+  minRows = 0,
 }) {
   const Tag = asListItem ? "li" : "div";
-  return Array.from({ length: tableFillerCount(rowCount) }).map((_, i) => {
+  return Array.from({ length: tableFillerCount(rowCount, minRows) }).map((_, i) => {
     const index = rowCount + i;
     return (
       <Tag key={`filler-${index}`} data-filler-row="true" aria-hidden="true" className={rowClassName}>

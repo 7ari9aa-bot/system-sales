@@ -83,6 +83,7 @@ export default function ReturnsLogPage() {
         columns={columns}
         rows={rows}
         pageSize={10}
+        minRows={10}
         loading={isLoading}
         loadingLabel={t("cashier.returns.log.loading", "جارٍ تحميل المرتجعات…")}
         emptyTitle={isError ? t("cashier.returns.log.loadFailed", "تعذّر تحميل المرتجعات") : all.length === 0 && !isLoading ? t("cashier.returns.log.noneYet", "لا توجد مرتجعات بعد") : t("cashier.returns.log.empty", "لا توجد عمليات مرتجع مطابقة")}

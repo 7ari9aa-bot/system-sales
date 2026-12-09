@@ -54,11 +54,11 @@ describe("the tracking screen", () => {
   });
 });
 
-describe("ReceiptTracking density contract", () => {
-  it("shows exactly 10 numbered filler rows when empty, capped for scroll", () => {
+describe("ReceiptTracking normal list (not a drawn table)", () => {
+  it("shows no filler rows when empty", () => {
     const html = draw([]);
-    expect((html.match(/data-filler-row/g) || []).length).toBe(10);
-    expect(html).toContain("max-height:340px");
+    expect((html.match(/data-filler-row/g) || []).length).toBe(0);
+    expect(html).not.toContain("max-height:340px");
     expect(html).toContain("لا توجد إيصالات هنا");
   });
 });

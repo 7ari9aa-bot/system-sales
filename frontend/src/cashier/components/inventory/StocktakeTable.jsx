@@ -16,7 +16,7 @@ import { useApproveStocktake, useCancelStocktake, useSaveCounts } from "@/cashie
 import { fmtInt } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { cn } from "@/cashier/lib/utils";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TableFillerRows } from "@/lib/tableDensity";
 
 const SIGNED = (n) => (n > 0 ? `+${fmtInt(n)}` : fmtInt(n));
 
@@ -246,7 +246,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
           </div>
         )}
 
-        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+        <div className="overflow-auto scroll-slim">
           <table className="w-full min-w-[820px] text-sm">
             <thead className="sticky top-0 z-10">
               <tr className="bg-muted text-xs text-muted-foreground">

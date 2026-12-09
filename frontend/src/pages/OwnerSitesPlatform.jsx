@@ -4,7 +4,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Badge, SectionCard } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TableFillerRows } from "@/lib/tableDensity";
 
 /**
  * Owner console, "Websites" section: manages the Fihrist Sites platform.
@@ -152,10 +152,7 @@ export default function OwnerSitesPlatform() {
   const th = "h-8 px-2.5 py-0 text-start font-medium";
   const td = "h-[34px] px-2.5 py-0 align-middle";
 
-  // Density contract: 10 numbered rows visible (numbered filler with "—"
-  // when short/empty), internal scroll beyond 10. Numbering is injected
-  // here so every panel table shares it; filler is aria-hidden because
-  // several panels edit inline.
+  // Normal panel tables: numbered real rows only, no filler.
   function table(head, body) {
     const numbered = React.Children.map(body, (row, index) =>
       React.cloneElement(row, {}, [
@@ -167,7 +164,7 @@ export default function OwnerSitesPlatform() {
     );
     return (
       <>
-        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+        <div className="overflow-auto scroll-slim">
           <table className="w-full text-[12.5px]">
             <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">

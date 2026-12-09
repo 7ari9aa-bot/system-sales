@@ -22,7 +22,7 @@ import { newProductHref } from "@/products/intake/intakeDraft";
 import { fmtInt, fmtNumber } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TableFillerRows } from "@/lib/tableDensity";
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
@@ -417,7 +417,7 @@ export default function ProductsCatalogPage() {
             </div>
           ) : (
             <>
-            <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+            <div className="overflow-auto scroll-slim">
               <table className="w-full min-w-[900px] border-collapse">
                 <thead className="sticky top-0 z-10 border-b border-border bg-background">
                   <tr>

@@ -209,7 +209,7 @@ export default function InvoiceDetailPage() {
                       <td className="num h-[34px] px-2.5 py-0 font-bold">{fmtMoney(it.total)}</td>
                     </tr>
                   ))}
-                  <TableFillerRows rowCount={invoice.items.length} columns={6} />
+                  <TableFillerRows rowCount={invoice.items.length} columns={6} minRows={10} />
                 </tbody>
               </table>
             </div>

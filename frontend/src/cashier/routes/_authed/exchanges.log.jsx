@@ -86,6 +86,7 @@ export default function ExchangesLogPage() {
         columns={columns}
         rows={rows}
         pageSize={10}
+        minRows={10}
         loading={isLoading}
         loadingLabel="جارٍ تحميل سجل الاستبدال…"
         emptyTitle={isError ? t("cashier.exchanges.log.loadFailed", "تعذّر تحميل سجل الاستبدال") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYet", "لا توجد عمليات استبدال بعد") : t("cashier.exchanges.log.noneMatch", "لا توجد عمليات استبدال مطابقة")}

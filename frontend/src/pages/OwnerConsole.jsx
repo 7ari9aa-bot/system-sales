@@ -15,7 +15,7 @@ import { api } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { Badge, KpiCard, PageHeader, SectionCard } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TableFillerRows } from "@/lib/tableDensity";
 
 const OwnerSitesPlatform = lazy(() => import("@/pages/OwnerSitesPlatform"));
 
@@ -320,7 +320,7 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
   return (
     <div className="space-y-[3px]">
       <SectionCard title={L("المستأجرون", "Tenants")}>
-        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+        <div className="overflow-auto scroll-slim">
           <table className="w-full text-[12.5px]">
             <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
@@ -382,7 +382,7 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
               </span>
             ))}
           </div>
-          <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+          <div className="overflow-auto scroll-slim">
             <table className="w-full text-[12px]">
               <thead className="sticky top-0 z-10 bg-card">
                 <tr className="border-b border-border text-[10.5px] uppercase tracking-wide text-muted-foreground">
@@ -484,7 +484,7 @@ function VisitorsTab({ L, data, summary }) {
         </SectionCard>
       )}
       <SectionCard title={L("أحداث الزوار", "Visitor events")}>
-        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+        <div className="overflow-auto scroll-slim">
           <table className="w-full text-[12px]">
             <thead className="sticky top-0 z-10 bg-card">
               <tr className="border-b border-border text-[10.5px] uppercase tracking-wide text-muted-foreground">

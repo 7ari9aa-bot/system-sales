@@ -7,12 +7,14 @@ import {
   tableFillerCount,
 } from "./tableDensity";
 
-describe("table density contract helper", () => {
-  it("fills up to exactly 10 rows and never beyond", () => {
-    expect(tableFillerCount(0)).toBe(10);
-    expect(tableFillerCount(3)).toBe(7);
-    expect(tableFillerCount(10)).toBe(0);
-    expect(tableFillerCount(25)).toBe(0);
+describe("10-row scope helper (opt-in drawn tables only)", () => {
+  it("no filler by default; fills to minRows only when opted in", () => {
+    expect(tableFillerCount(0)).toBe(0);
+    expect(tableFillerCount(3)).toBe(0);
+    expect(tableFillerCount(0, 10)).toBe(10);
+    expect(tableFillerCount(3, 10)).toBe(7);
+    expect(tableFillerCount(10, 10)).toBe(0);
+    expect(tableFillerCount(25, 10)).toBe(0);
     expect(TABLE_SCROLL_MAX_HEIGHT_PX).toBe(372);
   });
 
@@ -20,7 +22,7 @@ describe("table density contract helper", () => {
     const html = renderToStaticMarkup(
       <table>
         <tbody>
-          <TableFillerRows rowCount={8} columns={2} />
+          <TableFillerRows rowCount={8} columns={2} minRows={10} />
         </tbody>
       </table>,
     );
@@ -34,12 +36,13 @@ describe("table density contract helper", () => {
     const table = renderToStaticMarkup(
       <table>
         <tbody>
-          <TableFillerRows rowCount={9} columns={1} ariaHidden />
+          <TableFillerRows rowCount={9} columns={1} ariaHidden minRows={10} />
         </tbody>
       </table>,
     );
     expect(table).toContain('aria-hidden="true"');
-    const list = renderToStaticMarkup(<ListFillerRows rowCount={0} />);
+    expect(renderToStaticMarkup(<ListFillerRows rowCount={0} />)).toBe("");
+    const list = renderToStaticMarkup(<ListFillerRows rowCount={0} minRows={10} />);
     expect((list.match(/data-filler-row/g) || []).length).toBe(10);
     expect(list).toContain(">10<");
   });
