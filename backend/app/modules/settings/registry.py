@@ -1858,7 +1858,7 @@ _reg(
         type=SettingType.ENUM,
         default="code128",
         scopes=(Scope.TENANT,),
-        allowed_values=("code128", "ean13", "upc_a", "qr"),
+        allowed_values=("code128", "ean13", "upc_a"),  # qr removed: no renderer honoured it
         label_ar="صيغة الباركود",
         label_en="Barcode Format",
         description_ar="صيغة الباركود المطبوع على الإيصال والملصقات.",

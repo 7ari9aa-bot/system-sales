@@ -29,7 +29,8 @@ export const BARCODE_FORMATS = Object.freeze([
   { value: "code128", labelAr: "Code-128", labelEn: "Code-128" },
   { value: "ean13", labelAr: "EAN-13", labelEn: "EAN-13" },
   { value: "upc_a", labelAr: "UPC-A", labelEn: "UPC-A" },
-  { value: "qr", labelAr: "QR", labelEn: "QR" },
+  // QR is not offered: no QR encoder exists in the label/receipt renderer,
+  // so offering it was a control that changed nothing.
 ]);
 
 export function AdvancedBarcodeSettings() {

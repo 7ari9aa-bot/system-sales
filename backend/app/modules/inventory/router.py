@@ -49,13 +49,28 @@ router = APIRouter(
 )
 
 
+def _may_see_cost(ctx: TenantContext) -> bool:
+    """Cost/valuation money gate (INV-06): owner money-read or the manager
+    inventory-write grant. Frontline staff/cashier hold inventory:read for
+    stock counts; that must not open purchase costs or stock valuation."""
+    return bool({"purchasing:read", "finance:read", "inventory:write"} & set(ctx.permission_codes))
+
+
+def _require_cost(ctx: TenantContext) -> None:
+    if not _may_see_cost(ctx):
+        from app.core.errors import PermissionDeniedError
+
+        raise PermissionDeniedError("missing permission: purchasing:read")
+
+
 class MovementRequest(BaseModel):
     variant_id: uuid.UUID
     warehouse_id: uuid.UUID
     # `hold`/`release` are deliberately absent: they pair with the reservation
     # machinery, and a hand-written one would fake a hold nothing can release.
     direction: str = Field(pattern=MOVEMENT_DIRECTION_PATTERN)
-    quantity: int = Field(gt=0)
+    # 0 only for adjust (counted zero); enforced in the route (INV-18).
+    quantity: int = Field(ge=0)
     # Closed vocabulary (M9) — was free text, so the ledger could not be
     # grouped, filtered or reconciled. Default kept for existing callers.
     reason: str = Field(default="adjustment", pattern=MOVEMENT_REASON_PATTERN)
@@ -165,6 +180,8 @@ async def record_movement(
     it needs the write permission instead of merely being logged in. Reservations
     move `reserved` through `InventoryService.reserve`/`release` on the order
     path, never through this route."""
+    if body.quantity == 0 and body.direction != "adjust":
+        raise ValidationError("quantity must be greater than zero")
     movement = await InventoryService.move(
         ctx.session,
         ctx.tenant_id,
@@ -945,6 +962,7 @@ class LandedCostCreateRequest(BaseModel):
 
 @router.get("/valuation")
 async def get_valuation(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None):
+    _require_cost(ctx)
     res = await ValuationService.calculate_valuation(
         ctx.session, ctx.tenant_id, warehouse_id=warehouse_id
     )
@@ -964,7 +982,9 @@ async def get_valuation(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = None
 
 class SetUnitCostRequest(BaseModel):
     variant_id: uuid.UUID
-    unit_cost: Decimal = Field(ge=0)
+    # Zero is "unknown", never a price (INV-17): recording 0 permanently
+    # priced the variant as free stock.
+    unit_cost: Decimal = Field(gt=0)
 
 
 @router.post("/costs/set")
@@ -1155,7 +1175,9 @@ async def list_variant_lots(variant_id: uuid.UUID, ctx: TenantCtxDep):
             "lot_code": lot.lot_code,
             "expires_at": lot.expires_at.isoformat() if lot.expires_at else None,
             "supplier_id": str(lot.supplier_id) if lot.supplier_id else None,
-            "unit_cost": str(lot.unit_cost) if lot.unit_cost is not None else None,
+            "unit_cost": str(lot.unit_cost)
+            if lot.unit_cost is not None and _may_see_cost(ctx)
+            else None,
         }
         for lot in rows
     ]
@@ -1245,7 +1267,9 @@ async def get_stock_summary(ctx: TenantCtxDep, warehouse_id: uuid.UUID | None = 
         "reserved": res["reserved"],
         "quarantined": res["quarantined"],
         "in_transit": res["in_transit"],
-        "total_valuation": f"{res['total_valuation']:.4f}",
+        # Null, not zero, for a caller without the money gate: counts stay
+        # readable, the valuation does not leak (INV-06).
+        "total_valuation": f"{res['total_valuation']:.4f}" if _may_see_cost(ctx) else None,
     }
 
 
@@ -1431,7 +1455,9 @@ async def get_checkout_traceability(
                 "id": str(lot_item.id),
                 "lot_code": lot_item.lot_code,
                 "expires_at": lot_item.expires_at.isoformat() if lot_item.expires_at else None,
-                "unit_cost": str(lot_item.unit_cost) if lot_item.unit_cost is not None else None,
+                "unit_cost": str(lot_item.unit_cost)
+                if lot_item.unit_cost is not None and _may_see_cost(ctx)
+                else None,
             }
             for lot_item in lots_rows
         ]

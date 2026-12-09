@@ -22,7 +22,7 @@ function stockEffect(r) {
 }
 
 // أعمدة جدول مرتجعات الموردين: الأصناف، أثرها على المخزون، التسوية، وقرار المورد.
-export default function supplierReturnColumns({ onAccept, onReject, busyId }) {
+export default function supplierReturnColumns({ onAccept, onReject, busyId, canWrite = true }) {
   return [
     {
       key: "number",
@@ -104,11 +104,11 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId }) {
       render: (r) =>
         r.status === "review" ? (
           <span className="inline-flex items-center gap-1.5">
-            <Button className="h-7 px-2 text-[11px]" disabled={busyId === r.id} onClick={() => onAccept(r)}>
+            <Button className="h-8 px-2 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين"} onClick={() => onAccept(r)}>
               <Check />
               قبول
             </Button>
-            <Button variant="outline" className="h-7 px-2 text-[11px]" disabled={busyId === r.id} onClick={() => onReject(r)}>
+            <Button variant="outline" className="h-8 px-2 text-[11px]" disabled={busyId === r.id || !canWrite} onClick={() => onReject(r)}>
               <X />
               رفض
             </Button>

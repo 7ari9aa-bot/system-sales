@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 784,
-    "sha256": "49a30f72b9a0521e8af3559d917b2f86e3d9ba31a039a5e48dab97d2ad383cf4",
-    "typed_operations": 438
+    "operations": 786,
+    "sha256": "c0082a4e5c49a626fbd49d452cddcfa123c99a6cecea3e5fab6dc9290ba5da3d",
+    "typed_operations": 440
   },
   "spec": {
     "components": {
@@ -16717,13 +16717,13 @@
               "type": "string"
             },
             "quantity": {
-              "exclusiveMinimum": 0.0,
+              "minimum": 0.0,
               "title": "Quantity",
               "type": "integer"
             },
             "reason": {
               "default": "adjustment",
-              "pattern": "^(?:adjustment|damage|purchase|return|return_reversal|sale|transfer_in|transfer_out)$",
+              "pattern": "^(?:adjustment|damage)$",
               "title": "Reason",
               "type": "string"
             },
@@ -18402,6 +18402,36 @@
             "provider_status"
           ],
           "title": "PaymentReconciliationRequest",
+          "type": "object"
+        },
+        "PaymentReverseIn": {
+          "properties": {
+            "note": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "session_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          },
+          "title": "PaymentReverseIn",
           "type": "object"
         },
         "PaymentRowOut": {
@@ -24601,7 +24631,7 @@
             "unit_cost": {
               "anyOf": [
                 {
-                  "minimum": 0.0,
+                  "exclusiveMinimum": 0.0,
                   "type": "number"
                 },
                 {
@@ -25256,6 +25286,11 @@
           "properties": {
             "balance": {
               "title": "Balance",
+              "type": "string"
+            },
+            "cash_returns": {
+              "default": "0.00",
+              "title": "Cash Returns",
               "type": "string"
             },
             "credit_returns": {
@@ -30223,6 +30258,18 @@
               "minLength": 1,
               "title": "Reason",
               "type": "string"
+            },
+            "session_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
             }
           },
           "required": [
@@ -98193,6 +98240,113 @@
           ]
         }
       },
+      "/api/v1/purchase-orders/{order_id}/approve": {
+        "post": {
+          "operationId": "approve_purchase_order_api_v1_purchase_orders__order_id__approve_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "order_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Order Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PoOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Approve Purchase Order",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
       "/api/v1/purchase-orders/{order_id}/cancel": {
         "post": {
           "operationId": "cancel_purchase_order_api_v1_purchase_orders__order_id__cancel_post",
@@ -107064,6 +107218,123 @@
             }
           },
           "summary": "Create Supplier Payment",
+          "tags": [
+            "purchasing"
+          ]
+        }
+      },
+      "/api/v1/supplier-payments/{payment_id}/reverse": {
+        "post": {
+          "operationId": "reverse_supplier_payment_api_v1_supplier_payments__payment_id__reverse_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "payment_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Payment Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentReverseIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PaymentOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Reverse Supplier Payment",
           "tags": [
             "purchasing"
           ]

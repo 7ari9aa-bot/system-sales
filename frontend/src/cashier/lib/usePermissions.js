@@ -21,6 +21,8 @@ export const CUSTOMERS_WRITE = "customers:write";
 // المصروفات بتتكتب على `orders:write` (expenses/router.py)، والموردين على `inventory:write`
 // (purchasing/router.py) — الأسماء دي من الخادم نفسه، مش اختراع للواجهة.
 export const ORDERS_WRITE = "orders:write";
+// تخفيض الموسم على `pos:override` في الخادم (core/profit_report.py ProfitGate).
+export const POS_OVERRIDE = "pos:override";
 
 /**
  * May this member perform `code`? Pure, so the rule is testable without a browser.

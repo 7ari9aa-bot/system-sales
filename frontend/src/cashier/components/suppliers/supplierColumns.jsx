@@ -1,3 +1,4 @@
+import { Pencil } from "lucide-react";
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import SupplierHistoryButton from "@/cashier/components/suppliers/SupplierHistoryButton";
 import { CELL_ACCENT, CELL_EMPTY, CELL_MAIN, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
@@ -6,7 +7,7 @@ import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 
 // أعمدة جدول الموردين. الرصيد جاي من الخادم محسوب من المستندات وبعد خصم المرتجعات المقبولة، فبيتعرض زي ما هو.
 // (خصم المرتجعات هنا مرة تانية كان هيخصمها مرتين.)
-export default function supplierColumns({ onHistory }) {
+export default function supplierColumns({ onHistory, onEdit, canWrite = true }) {
   return [
     {
       key: "name",
@@ -90,7 +91,22 @@ export default function supplierColumns({ onHistory }) {
       className: TD,
       sortable: false,
       align: "center",
-      render: (s) => <SupplierHistoryButton onClick={() => onHistory(s)} />,
+      render: (s) => (
+        <span className="inline-flex items-center gap-1.5">
+          <SupplierHistoryButton onClick={() => onHistory(s)} />
+          <button
+            type="button"
+            disabled={!canWrite}
+            title={canWrite ? "تعديل بيانات المورد" : "اطلب من صاحب المحل يفتح لك صلاحية تعديل الموردين"}
+            data-testid={canWrite ? `supplier-edit-${s.id}` : undefined}
+            onClick={() => onEdit?.(s)}
+            className="inline-flex h-8 items-center gap-1 rounded-md border border-[#DED8CD] bg-white px-2 text-[12px] font-semibold text-[#33322E] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+            تعديل
+          </button>
+        </span>
+      ),
     },
   ];
 }

@@ -121,8 +121,19 @@ export function getBarcodeDisplayText(code) {
  * - قابل للمسح الفيزيائي بقارئ الباركود (Laser / CCD / Mobile Camera).
  * - دقة متجهة فائقة على الطابعات الحرارية (Thermal Label Printers) وطابعات الليزر.
  */
-export default function BarcodeBars({ code, className, quietZone = 10 }) {
-  const ean = useMemo(() => encodeEan13(code, { quietZone }), [code, quietZone]);
+export default function BarcodeBars({ code, className, quietZone = 10, format }) {
+  // print.barcode_format is honoured here (it was read by nothing on labels):
+  // code128 forces Code 128 even for 13-digit codes; ean13/upc_a use the
+  // EAN-13 encoder (UPC-A is EAN-13 with a leading zero) when the code can
+  // be one, and fall back to Code 128 for codes that cannot — a label must
+  // always scan. QR has no encoder in the app and is no longer offered.
+  const digits = String(code ?? "").replace(/\D/g, "");
+  const upcCode =
+    format === "upc_a" && digits.length === 12 ? `0${digits}` : code;
+  const ean = useMemo(
+    () => (format === "code128" ? null : encodeEan13(upcCode, { quietZone })),
+    [format, upcCode, quietZone],
+  );
   const isEan = Boolean(ean);
   const encoded = useMemo(() => {
     return isEan ? ean : encodeCode128B(code, { quietZone });

@@ -48,6 +48,8 @@ class ExpenseRequest(BaseModel):
 
 class VoidRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=255)
+    # The open shift the cash returns to when the original shift is closed.
+    session_id: uuid.UUID | None = None
 
 
 class CategoryOut(BaseModel):
@@ -233,5 +235,6 @@ async def void_expense(expense_id: uuid.UUID, body: VoidRequest, ctx: VoidCtx):
         expense_id,
         reason=body.reason,
         voided_by=ctx.user.id,
+        session_id=body.session_id,
     )
     return _expense(row)

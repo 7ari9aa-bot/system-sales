@@ -1,7 +1,10 @@
 """PURCHASING routes: suppliers, purchase orders, supplier payments, supplier returns, costs.
 
-Reading needs `inventory:read`. Everything that creates stock, spends money or decides a return
-needs `inventory:write` (manager / owner, not the frontline `staff` role).
+Reading needs the money gate (`purchasing:read` or `inventory:write`): supplier
+balances, order costs and variant costs are the shop's money, and the frontline
+`staff`/`cashier` roles hold `inventory:read` for stock counts — that must not
+open the purchasing ledger (INV-06). Everything that creates stock, spends
+money or decides a return needs `inventory:write` (manager / owner).
 Amounts travel as STRINGS ("45.50"): a JSON float would already be wrong on the wire.
 """
 
@@ -15,6 +18,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
+from app.core.errors import PermissionDeniedError
 from app.modules.applications.dependencies import workspace_gate
 from app.modules.identity.deps import TenantContext, get_tenant_ctx, require_permission
 from app.modules.purchasing.catalog_lookup import variant_labels
@@ -35,7 +39,14 @@ async def _purchasing_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
 
 router = APIRouter(tags=["purchasing"], dependencies=[Depends(_purchasing_gate)])
 
-ReadCtx = Annotated[TenantContext, Depends(require_permission("inventory:read"))]
+
+async def _money_read_ctx(ctx: TenantContext = Depends(get_tenant_ctx)) -> TenantContext:
+    if not ({"purchasing:read", "inventory:write"} & set(ctx.permission_codes)):
+        raise PermissionDeniedError("missing permission: purchasing:read")
+    return ctx
+
+
+ReadCtx = Annotated[TenantContext, Depends(_money_read_ctx)]
 WriteCtx = Annotated[TenantContext, Depends(require_permission("inventory:write"))]
 
 METHOD = "^(cash|card|wallet|bank_transfer)$"
@@ -80,6 +91,7 @@ class StatementOut(BaseModel):
     items_count: int
     paid: str
     credit_returns: str
+    cash_returns: str = "0.00"
     # What the shop still owes (negative: the supplier owes the shop).
     balance: str
 
@@ -105,6 +117,7 @@ def _statement(st: dict) -> StatementOut:
         items_count=st["items_count"],
         paid=_m(st["paid"]),
         credit_returns=_m(st["credit_returns"]),
+        cash_returns=_m(st.get("cash_returns", 0)),
         balance=_m(st["balance"]),
     )
 
@@ -192,7 +205,7 @@ class PoOut(BaseModel):
     supplier_id: str
     warehouse_id: str
     order_date: str
-    status: str  # draft | received | cancelled
+    status: str  # draft | approved | partially_received | received | cancelled
     total: str
     paid: str
     # Derived from the payments, never stored: unpaid | partial | paid
@@ -208,6 +221,7 @@ async def _po_out(ctx, order) -> PoOut:
     lines = await PurchaseService._lines_in(ctx.session, ctx.tenant_id, order.id)
     paid = await PurchaseService.paid_for(ctx.session, ctx.tenant_id, order.id)
     total = Decimal(order.total)
+    received_value = await SupplierService.received_value(ctx.session, ctx.tenant_id, order)
     labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
     return PoOut(
         id=str(order.id),
@@ -218,8 +232,12 @@ async def _po_out(ctx, order) -> PoOut:
         status=order.status,
         total=_m(total),
         paid=_m(paid),
-        payment_status=PurchaseService.payment_state(total, paid),
-        balance=_m(total - paid) if order.status == "received" else _m(Decimal("0")),
+        payment_status=PurchaseService.payment_state(received_value, paid)
+        if order.status in ("received", "partially_received")
+        else "unpaid",
+        balance=_m(received_value - paid)
+        if order.status in ("received", "partially_received")
+        else _m(Decimal("0")),
         note=order.note,
         received_at=order.received_at.isoformat() if order.received_at else None,
         created_by_user_id=_id(order.created_by_user_id),
@@ -279,6 +297,14 @@ async def create_purchase_order(body: PoIn, ctx: WriteCtx):
 @router.get("/purchase-orders/{order_id}", response_model=PoOut)
 async def get_purchase_order(order_id: uuid.UUID, ctx: ReadCtx):
     return await _po_out(ctx, await PurchaseService.get(ctx.session, ctx.tenant_id, order_id))
+
+
+@router.post("/purchase-orders/{order_id}/approve", response_model=PoOut)
+async def approve_purchase_order(order_id: uuid.UUID, ctx: WriteCtx):
+    return await _po_out(
+        ctx,
+        await PurchaseService.approve(ctx.session, ctx.tenant_id, order_id, ctx.user.id),
+    )
 
 
 @router.post("/purchase-orders/{order_id}/receive", response_model=PoOut)
@@ -430,6 +456,33 @@ class PaymentOut(BaseModel):
 async def create_supplier_payment(body: PaymentIn, ctx: WriteCtx):
     p = await SupplierPaymentService.create(
         ctx.session, ctx.tenant_id, created_by=ctx.user.id, **body.model_dump()
+    )
+    return PaymentOut(
+        id=str(p.id),
+        supplier_id=str(p.supplier_id),
+        purchase_order_id=_id(p.purchase_order_id),
+        amount=_m(p.amount),
+        method=p.method,
+        paid_on=p.paid_on.isoformat(),
+        session_id=_id(p.session_id),
+        note=p.note,
+    )
+
+
+class PaymentReverseIn(BaseModel):
+    session_id: uuid.UUID | None = None
+    note: str | None = Field(default=None, max_length=255)
+
+
+@router.post("/supplier-payments/{payment_id}/reverse", status_code=201, response_model=PaymentOut)
+async def reverse_supplier_payment(payment_id: uuid.UUID, body: PaymentReverseIn, ctx: WriteCtx):
+    p = await SupplierPaymentService.reverse(
+        ctx.session,
+        ctx.tenant_id,
+        payment_id,
+        session_id=body.session_id,
+        created_by=ctx.user.id,
+        note=body.note,
     )
     return PaymentOut(
         id=str(p.id),

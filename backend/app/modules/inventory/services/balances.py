@@ -6,7 +6,6 @@ from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.errors import NotFoundError
@@ -148,34 +147,29 @@ class BalanceServiceMixin:
             return warehouse
 
         # No warehouse yet — create "Main" (race-safe: converge on one row).
+        # ON CONFLICT DO NOTHING waits out a competing bootstrap transaction:
+        # if it commits, its row is the one read below; if it rolls back, this
+        # insert lands. NEVER roll back here (INV-05): the session belongs to
+        # the caller, and rolling it back discarded every prior write in the
+        # caller's transaction (e.g. the purchase order being created).
         await session.execute(
             pg_insert(Warehouse)
             .values(tenant_id=tenant_id, name="Main", code="MAIN")
             .on_conflict_do_nothing(index_elements=["tenant_id", "code"])
         )
-        # Retry the read: a competing bootstrap may still be uncommitted.
-        for _attempt in range(3):
-            try:
-                return (
-                    await session.execute(
-                        select(Warehouse).where(
-                            Warehouse.tenant_id == tenant_id,
-                            Warehouse.code == "MAIN",
-                        )
-                    )
-                ).scalar_one()
-            except NoResultFound:
-                await session.rollback()
-                continue
-        # Last-resort: try one more time without rollback
-        return (
+        warehouse = (
             await session.execute(
                 select(Warehouse).where(
                     Warehouse.tenant_id == tenant_id,
                     Warehouse.code == "MAIN",
                 )
             )
-        ).scalar_one()
+        ).scalar_one_or_none()
+        if warehouse is None:
+            from app.modules.errors import ConflictError
+
+            raise ConflictError("default warehouse is being created; retry")
+        return warehouse
 
     @staticmethod
     def _catalog():

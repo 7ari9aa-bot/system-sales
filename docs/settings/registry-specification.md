@@ -155,7 +155,7 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `print.footer_text` | string | `""` | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 | `print.copies` | number | 1 | TENANT, REGISTER | normal | validated | 1 | 5 | ✅ | — | all |
 | `print.show_tax_detail` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
-| `print.barcode_format` | enum | `code128` | TENANT | normal | validated | — | — | ✅ | code128, ean13, upc_a, qr | all |
+| `print.barcode_format` | enum | `code128` | TENANT | normal | validated | — | — | ✅ | code128, ean13, upc_a | all |
 | `print.invoice_prefix` | string | `POS` | TENANT, BRANCH | normal | validated | — | — | ✅ | — | all |
 
 ## Notifications (12 settings)
@@ -169,11 +169,11 @@ All overrides are stored in the `tenant_settings` table (tenant-scoped, RLS-prot
 | `notifications.digest_mode` | enum | `realtime` | TENANT | normal | validated | — | — | ✅ | realtime, hourly, daily | all |
 | `notifications.email_enabled` | bool | false | TENANT | normal | validated | — | — | ✅ | — | all |
 | `notifications.push_enabled` | bool | true | TENANT | normal | validated | — | — | ✅ | — | all |
-| `notifications.sound.whatsapp` | string | `whatsapp-bubble` | TENANT, USER | normal | validated | — | — | — | — | all |
-| `notifications.sound.messenger` | string | `messenger-ding` | TENANT, USER | normal | validated | — | — | — | — | all |
-| `notifications.sound.instagram` | string | `instagram-ping` | TENANT, USER | normal | validated | — | — | — | — | all |
-| `notifications.sound.enabled` | bool | true | TENANT, USER | normal | validated | — | — | — | — | all |
-| `notifications.sound.repeat_urgent` | bool | false | TENANT, USER | normal | validated | — | — | — | — | all |
+| `notifications.sound.whatsapp` | string | `whatsapp-bubble` | TENANT, USER | normal | validated | — | — | ✅ | — | all |
+| `notifications.sound.messenger` | string | `messenger-ding` | TENANT, USER | normal | validated | — | — | ✅ | — | all |
+| `notifications.sound.instagram` | string | `instagram-ping` | TENANT, USER | normal | validated | — | — | ✅ | — | all |
+| `notifications.sound.enabled` | bool | true | TENANT, USER | normal | validated | — | — | ✅ | — | all |
+| `notifications.sound.repeat_urgent` | bool | false | TENANT, USER | normal | validated | — | — | ✅ | — | all |
 
 ## Customer AI Agent (7 settings)
 

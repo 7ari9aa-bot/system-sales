@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -18,11 +17,9 @@ import { useAuth } from "@/lib/AuthContext";
 import { EXPENSE_METHODS, expenseErrorMessage, filterExpenses, summarize } from "@/cashier/api/expensesAdapter";
 import { useExpenseCategories, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
 import { useWorkingSession } from "@/cashier/api/useShifts";
-import { ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { INVENTORY_WRITE, ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/2115fad41_generated_image.png";
-const HERO_ALT = "درج نقدية مفتوح على منضدة المحل مع فواتير";
 
 const EXPORT_COLUMNS = [
   { header: "رقم المصروف", key: "number" },
@@ -87,10 +84,12 @@ export default function ExpensesPage() {
   // تقرا نفس الكود: الموظف اللي معاه قراءة بس مايتفتح له حوار ياخد 403 في الآخر.
   const access = usePermissions();
   const canWrite = mayWrite(access, ORDERS_WRITE);
+  // الإلغاء على inventory:write في الخادم (VoidCtx)، مش orders:write.
+  const canVoid = mayWrite(access, INVENTORY_WRITE);
   const columns = expenseColumns({
     onVoid: (expense) => {
-      if (!canWrite) {
-        toast.error("إلغاء مصروف يتطلب صلاحية «orders:write» من صاحب المحل.");
+      if (!canVoid) {
+        toast.error("اطلب من صاحب المحل يفتح لك صلاحية إلغاء المصروفات.");
         return;
       }
       voidMut.reset();
@@ -101,7 +100,7 @@ export default function ExpensesPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
+        <PageHero title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
           <Button
             className={BTN}
             onClick={() => {
@@ -115,7 +114,15 @@ export default function ExpensesPage() {
           <Button
             className={BTN_PRIMARY}
             disabled={categoriesQ.isLoading || categories.length === 0 || !canWrite}
-            title={canWrite ? undefined : "تسجيل مصروف يتطلب صلاحية «orders:write» من صاحب المحل."}
+            title={
+              !canWrite
+                ? "اطلب من صاحب المحل يفتح لك صلاحية تسجيل المصروفات"
+                : categoriesQ.isLoading
+                  ? "جارٍ تحميل تصنيفات المصروفات…"
+                  : categories.length === 0
+                    ? "لا توجد تصنيفات مصروفات بعد — حدّث الصفحة، ولو استمرت اطلب من صاحب المحل مراجعة التصنيفات"
+                    : undefined
+            }
             data-testid={canWrite ? undefined : "expense-create-readonly"}
             onClick={() => {
               post.reset();
@@ -157,14 +164,17 @@ export default function ExpensesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={filtered}
-        pageSize={8}
+        pageSize={25}
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
-        emptyTitle="لا توجد مصروفات مطابقة"
-        emptyDescription="حاول تغيير التصنيف أو طريقة الدفع أو كلمة البحث."
+        emptyTitle={rows.length === 0 ? "لا توجد مصروفات بعد" : "لا توجد مصروفات مطابقة"}
+        emptyDescription={
+          rows.length === 0
+            ? "اضغط «تسجيل مصروف» لتسجيل أول مصروف للمحل."
+            : "حاول تغيير التصنيف أو طريقة الدفع أو كلمة البحث."
+        }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(filtered.length)} مصروفًا • الإجمالي {fmtMoney(shownTotal)}
             </span>

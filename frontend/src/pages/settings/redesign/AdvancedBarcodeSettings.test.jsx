@@ -50,8 +50,8 @@ const render = () =>
   );
 
 describe("barcode formats", () => {
-  test("the four real formats, matching the registry's allowed values", () => {
-    expect(BARCODE_FORMATS.map((f) => f.value)).toEqual(["code128", "ean13", "upc_a", "qr"]);
+  test("the three real formats, matching the registry's allowed values (QR removed: no renderer honoured it)", () => {
+    expect(BARCODE_FORMATS.map((f) => f.value)).toEqual(["code128", "ean13", "upc_a"]);
   });
 });
 

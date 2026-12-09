@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -31,9 +30,8 @@ import {
 } from "@/cashier/api/usePurchasing";
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
+import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/933844b43_generated_image.png";
-const HERO_ALT = "صندوق مرتجع مغلق على منضدة المخزن";
 
 const EXPORT_COLUMNS = [
   { header: "رقم المرتجع", key: "number" },
@@ -82,7 +80,14 @@ export default function SupplierReturnsPage() {
   const decision = accept.isPending ? accept.variables?.id : reject.isPending ? reject.variables?.id : null;
   const decisionError = [accept.error, reject.error].find(Boolean);
 
+  const access = usePermissions();
+  const canWrite = mayWrite(access, INVENTORY_WRITE);
+
   function submit(payload) {
+    if (!canWrite) {
+      toast.error("اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين.");
+      return;
+    }
     create.mutate(
       { slot: "create", payload },
       {
@@ -95,6 +100,10 @@ export default function SupplierReturnsPage() {
   }
 
   function decide(ret, accepted) {
+    if (!canWrite) {
+      toast.error("اطلب من صاحب المحل يفتح لك صلاحية قبول أو رفض مرتجعات الموردين.");
+      return;
+    }
     const slot = `${accepted ? "accept" : "reject"}:${ret.id}`;
     if (!accepted) {
       reject.mutate({ slot, id: ret.id }, { onSuccess: () => toast.success(`تم رفض المرتجع ${ret.number}: البضاعة رجعت للمخزن`) });
@@ -118,7 +127,12 @@ export default function SupplierReturnsPage() {
     );
   }
 
-  const columns = supplierReturnColumns({ onAccept: (r) => decide(r, true), onReject: (r) => decide(r, false), busyId: decision });
+  const columns = supplierReturnColumns({
+    onAccept: (r) => decide(r, true),
+    onReject: (r) => decide(r, false),
+    busyId: decision,
+    canWrite,
+  });
   const shownAmount = sumMoney(rows.filter((r) => r.status === "accepted").map((r) => r.amount));
   const shownQty = rows.reduce((s, r) => s + r.qty, 0);
 
@@ -126,8 +140,6 @@ export default function SupplierReturnsPage() {
     <LedgerPage
       hero={
         <PageHero
-          image={HERO_IMAGE}
-          imageAlt={HERO_ALT}
           title="مرتجعات الموردين"
           description="البضاعة التي عادت إلى المورد تخرج من المخزن فوراً. والتسوية النقدية تدخل درج الوردية المفتوحة عند القبول، والآجلة تُسجَّل على حساب المورد."
         >
@@ -139,10 +151,13 @@ export default function SupplierReturnsPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير ملف Excel</span>
+            <span className="!text-[#33322E] font-medium">تصدير ملف CSV</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
+            disabled={!canWrite}
+            title={canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين"}
+            data-testid={canWrite ? undefined : "supplier-return-create-readonly"}
             onClick={() => {
               create.reset();
               setDialogOpen(true);
@@ -192,14 +207,13 @@ export default function SupplierReturnsPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={rows}
-        pageSize={8}
+        pageSize={25}
         loading={returns.isLoading}
         loadingLabel="جارٍ تحميل مرتجعات الموردين…"
         emptyTitle={records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
         emptyDescription="سجّل مرتجعًا جديدًا، أو غيّر الفلاتر."
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(rows.length)} مرتجعًا معروضًا • مقبول بقيمة {fmtMoney(shownAmount)} • {fmtInt(shownQty)} قطعة
             </span>
@@ -211,7 +225,7 @@ export default function SupplierReturnsPage() {
         stats={[
           { label: "عدد المرتجعات", value: fmtInt(summary.count), hint: `${fmtInt(summary.qty)} قطعة خرجت من المخزن` },
           { label: "خصم من الحساب", value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
-          { label: "تسوية نقدية مسجّلة", value: fmtMoney(summary.cash), hint: "سجل فقط، لا يدخل أي درج" },
+          { label: "تسوية نقدية", value: fmtMoney(summary.cash), hint: "دخلت درج الوردية عند القبول واتخصمت من المستحق للمورد" },
           { label: "بانتظار المورد", value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
         ]}
       />

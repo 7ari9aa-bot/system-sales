@@ -54,8 +54,25 @@ PHYSICAL_MOVEMENT_REASONS: frozenset[str] = frozenset(
 #: would fake goods leaving to a supplier that no document claims, or a starting position that
 #: no import recorded.
 SERVICE_ONLY_MOVEMENT_REASONS: frozenset[str] = frozenset(
-    {"supplier_return", "supplier_return_reversal", "opening_stock", "void"}
+    {
+        "supplier_return",
+        "supplier_return_reversal",
+        "opening_stock",
+        "void",
+        # INV-04: a hand-written movement naming one of these fakes a document
+        # that does not exist — stock indistinguishable from a real purchase
+        # or sale, with no cost/FIFO/supplier-balance effect. Only the domain
+        # services that own those documents may write them.
+        "purchase",
+        "sale",
+        "return",
+        "return_reversal",
+        "transfer_in",
+        "transfer_out",
+    }
 )
+#: The only reasons a person may type into POST /inventory/movements.
+MANUAL_MOVEMENT_REASONS: frozenset[str] = PHYSICAL_MOVEMENT_REASONS - SERVICE_ONLY_MOVEMENT_REASONS
 AVAILABILITY_MOVEMENT_REASONS: frozenset[str] = frozenset({"reservation", "reservation_release"})
 MOVEMENT_REASONS: frozenset[str] = PHYSICAL_MOVEMENT_REASONS | AVAILABILITY_MOVEMENT_REASONS
 #: `reference_type` of a durable reservation, so a release names what it freed.
@@ -78,10 +95,25 @@ def _now() -> datetime:
 
 
 def _positive_int(quantity: object, field: str = "quantity") -> int:
+    # Strict (INV-18): int(1.9) silently truncated to 1 and int(True) to 1 —
+    # a typed quantity must be the quantity that moves.
+    if isinstance(quantity, bool):
+        raise ValueError(f"{field} must be an integer")
+    if isinstance(quantity, float):
+        if not quantity.is_integer():
+            raise ValueError(f"{field} must be an integer")
+        quantity = int(quantity)
+    if isinstance(quantity, str):
+        text = quantity.strip()
+        if not text.lstrip("-").isdigit():
+            raise ValueError(f"{field} must be an integer")
+        quantity = int(text)
     try:
         value = int(quantity)  # type: ignore[arg-type]
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{field} must be an integer") from exc
+    if str(value) != str(quantity).strip() and not isinstance(quantity, int):
+        raise ValueError(f"{field} must be an integer")
     if value <= 0:
         raise ValueError(f"{field} must be greater than zero")
     return value

@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LabelFilters from "@/cashier/components/labels/LabelFilters";
 import LabelPreviewDialog from "@/cashier/components/labels/LabelPreviewDialog";
@@ -148,18 +147,13 @@ export default function LabelsPage() {
           footerClassName={LEDGER_FOOTER}
           columns={columns}
           rows={filtered}
-          pageSize={8}
+          pageSize={25}
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
           emptyTitle="لا توجد منتجات مطابقة"
           emptyDescription={stock.isPending ? "" : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
             <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-              <Image
-                src={TOOLBAR_IMAGE}
-                alt="رف تيشيرتات مطوي بالمقاسات"
-                className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]"
-              />
               <span>
                 {fmtInt(filtered.length)} منتجًا معروضًا • {fmtInt(selected.length)} منتجًا مختارًا • {fmtInt(totalLabels)} ملصقًا في أمر الطباعة
               </span>

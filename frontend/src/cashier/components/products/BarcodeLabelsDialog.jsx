@@ -5,11 +5,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
 import BarcodeBars, { getBarcodeDisplayText } from "@/cashier/components/ui-kit/BarcodeBars";
 import { useShopName } from "@/cashier/lib/useShopName";
+import { useBarcodeFormat } from "@/cashier/lib/useBarcodeFormat";
 import { fmtMoney } from "@/cashier/lib/format";
 
 // معاينة ملصقات الباركود بمقاسات ورق قياسية (طابعات حرارية 38×25 مم، 50×30 مم، وطابعات عادية A4).
 export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], productName = "المنتج" }) {
   const shopName = useShopName();
+  const barcodeFormat = useBarcodeFormat();
   const [labelSize, setLabelSize] = useState("38x25");
 
   function handlePrint() {
@@ -106,7 +108,7 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
                   </div>
 
                   <div className="my-1 flex items-center justify-center">
-                    <BarcodeBars code={code} className="h-7 w-full max-w-[140px]" />
+                    <BarcodeBars code={code} format={barcodeFormat} className="h-7 w-full max-w-[140px]" />
                   </div>
 
                   <p className="num text-center text-[9px] font-mono tracking-wider text-black">

@@ -7,6 +7,7 @@ import { Switch } from "@/cashier/components/ui/switch";
 import BarcodeBars from "@/cashier/components/ui-kit/BarcodeBars";
 import { BTN, BTN_PRIMARY, FIELD_SELECT, SWITCH } from "@/cashier/components/labels/labelStyles";
 import { useShopName } from "@/cashier/lib/useShopName";
+import { useBarcodeFormat } from "@/cashier/lib/useBarcodeFormat";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 
@@ -27,6 +28,7 @@ const MAX_PREVIEW = 60;
 // معاينة وطباعة ملصقات الباركود: المقاس، محتوى الملصق، ثم الطباعة.
 export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
   const shopName = useShopName();
+  const barcodeFormat = useBarcodeFormat();
   const [paper, setPaper] = useState("38x25");
   const [showShop, setShowShop] = useState(true);
   const [showPrice, setShowPrice] = useState(true);
@@ -79,7 +81,7 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
                   {label.color} / {label.size}
                 </p>
                 <div className="my-1.5 flex justify-center">
-                  <BarcodeBars code={label.barcode} />
+                  <BarcodeBars code={label.barcode} format={barcodeFormat} />
                 </div>
                 <p className="num text-center text-[10px] tracking-[1px]">{label.barcode}</p>
                 {showPrice && <p className="num mt-0.5 text-center text-[11px] font-bold">{fmtMoney(label.sellPrice)}</p>}
