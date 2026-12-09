@@ -102,10 +102,11 @@ describe("product editor photo retry and cancel", () => {
 });
 
 describe("no-gaps ledger shell", () => {
-  it("PageHero is a compact header with no stock photo", () => {
+  it("PageHero keeps its header image as a separate strip above content", () => {
     const hero = read("cashier/components/ui-kit/PageHero.jsx");
-    expect(hero).not.toContain("min-h-[150px]");
-    expect(hero).not.toContain("<img");
-    expect(read("cashier/components/ui-kit/LedgerPage.jsx")).toContain("px-2 sm:px-3");
+    expect(hero).toContain("min-h-[150px]");
+    expect(hero).toContain("<Image");
+    expect(hero).toContain("print:hidden");
+    expect(read("cashier/components/ui-kit/LedgerPage.jsx")).toContain("gap-[3px]");
   });
 });
