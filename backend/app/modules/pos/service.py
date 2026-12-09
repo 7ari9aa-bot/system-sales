@@ -5374,6 +5374,8 @@ class PosService(PosReceiptReads):
             new_lines,
             channel="pos",
             warehouse_id=register.warehouse_id,
+            # …and its conversation, when the original order came from a chat.
+            conversation_id=order.conversation_id,
         )
         await OrderService.confirm_sale(
             session, tenant_id, new_order.id, actor_user_id=actor_user_id

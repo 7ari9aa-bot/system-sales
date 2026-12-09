@@ -104,10 +104,11 @@ async def test_si_tools_registered_in_the_platform_registry():
     # registered but missing from SI_TOOLS is refused by the agent without any error.
     si_tools = sorted(n for n in TOOLS if n.startswith("si_"))
     assert si_tools == sorted(SI_TOOLS)
-    # Seventeen domain tools split from the three mega-tools: every tool is paid for in tokens on
-    # every turn and is one more choice for the model. Adding or dropping one is a decision, so it
-    # must show up here instead of drifting.
-    assert len(si_tools) == 17
+    # Seventeen domain tools split from the three mega-tools, plus si_analytics
+    # (the eight governed metric reads as views of one tool): every tool is paid
+    # for in tokens on every turn and is one more choice for the model. Adding
+    # or dropping one is a decision, so it must show up here instead of drifting.
+    assert len(si_tools) == 18
 
 
 async def test_orchestrator_rejects_a_free_number_and_rewrites_or_fails(

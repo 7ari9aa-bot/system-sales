@@ -370,6 +370,7 @@ class MetricEnvelopeOut(BaseModel):
     metric_id: str
     name_ar: str
     definition_ar: str
+    basis_ar: str = ""
     unit: str
     status: str
     value: str | int | None = None
@@ -388,6 +389,7 @@ class MetricCatalogEntryOut(BaseModel):
     id: str
     name_ar: str
     definition_ar: str
+    basis_ar: str = ""
     formula: str
     unit: str
     dimensions: list[str]

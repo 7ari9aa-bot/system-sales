@@ -36,7 +36,7 @@ export function callButtonLabel({ calling, expanded }, t) {
   return t("salesAssistant.callStart");
 }
 
-export default function Composer({ value, onChange, onSend, disabled, error, threadId }) {
+export default function Composer({ value, onChange, onSend, disabled, error, threadId, focusNonce = 0 }) {
   const { t, lang } = useI18n();
   const voice = useVoice();
   const ref = React.useRef(null);
@@ -52,6 +52,12 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
   const supported = isVoiceSupported();
   const calling = voice.calling;
   const callError = voice.callError;
+
+  // A question handed over from elsewhere («اسأل عن ده» on an analytics card)
+  // lands prefilled and focused, ready to edit or send — never auto-sent.
+  React.useEffect(() => {
+    if (focusNonce > 0) ref.current?.focus();
+  }, [focusNonce]);
 
   // auto-grow: the textarea tracks its content height up to a ceiling
   React.useEffect(() => {
@@ -186,6 +192,8 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
         ) : null}
         <textarea
           ref={ref}
+          dir="auto"
+          data-testid="assistant-composer-input"
           rows={1}
           value={value}
           disabled={disabled}

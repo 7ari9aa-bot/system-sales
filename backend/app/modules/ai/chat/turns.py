@@ -238,6 +238,12 @@ def build_structured_blocks(result) -> list[dict]:
                 "window": window,
             }
         )
+    # Chart blocks the metric reads earned, server-built from the measured
+    # rows (never model-authored). Voice turns store through this same
+    # builder, so a spoken analytics answer carries the same chart.
+    for chart in getattr(result, "chart_blocks", None) or []:
+        if isinstance(chart, dict) and chart.get("points"):
+            blocks.append({"type": "chart", **{k: v for k, v in chart.items() if k != "type"}})
     if result.findings and show_cards:
         blocks.append(
             {

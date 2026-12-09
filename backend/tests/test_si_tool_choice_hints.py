@@ -109,11 +109,12 @@ def test_the_hints_stay_short_per_read_because_every_tool_is_paid_for_on_every_m
     The split deliberately spends more schema than the three mega-tools did (measured:
     ~2.4k tokens for three compressed descriptions against ~5.9k for seventeen documented
     ones, prompt-cached and permission-hidden per asker) because per-read examples and
-    boundaries are what make tool choice reliable. The guard is therefore per-read: 37
-    leaf reads at under 700 characters each, and no single description past 180 words.
+    boundaries are what make tool choice reliable. The guard is therefore per-read: 45
+    leaf reads (37 domain + 8 governed metric views) at under 700 characters
+    each, and no single description past 180 words.
     """
     reads = read_count()
-    assert reads == 37, f"the leaf reads changed count: {reads}"
+    assert reads == 45, f"the leaf reads changed count: {reads}"
     chars = hint_chars()
     per_read = chars / reads
     assert per_read < 700, (

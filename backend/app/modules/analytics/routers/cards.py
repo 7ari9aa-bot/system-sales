@@ -132,6 +132,8 @@ def _fe_card(card_id: str, env: dict, **overrides: Any) -> dict:
         "n": env.get("n"),
         "coverage": env.get("coverage"),
         "definition": env.get("definition_ar"),
+        "basis_ar": env.get("basis_ar") or "",
+        "basis_label": env.get("basis_label") or env.get("basis_ar") or "",
         "freshness": (env.get("freshness") or {}).get("as_of"),
         "warnings": env.get("warnings") or [],
         "status": "ok" if env.get("status") == "ok" else "insufficient",
@@ -176,8 +178,11 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
         }
         for b in sorted(by_product.values(), key=lambda b: -b["sold"])[:10]
     ]
-    refund_total = sum(Decimal(r["refund"]) for r in returns.get("by_reason", []))
+    refund_total = Decimal(str(returns.get("refunded") or 0)) or sum(
+        Decimal(r["refund"]) for r in returns.get("by_reason", [])
+    )
     sizes = curve.get("by_size") or []
+    colours = curve.get("by_colour") or []
     return [
         _fe_card(
             "net_sales",
@@ -244,5 +249,13 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
             value=sizes[0]["units_sold"] if sizes else None,
             unit="count",
             rows=[{"label": r["label"], "value": r["units_sold"]} for r in sizes],
+            size_rows=[
+                {"label": r["label"], "value": r["units_sold"], "on_hand": r["on_hand"]}
+                for r in sizes
+            ],
+            colour_rows=[
+                {"label": r["label"], "value": r["units_sold"], "on_hand": r["on_hand"]}
+                for r in colours
+            ],
         ),
     ]

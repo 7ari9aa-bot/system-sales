@@ -147,3 +147,15 @@ def free_numerals(
     for token in allowlist:
         cleaned = cleaned.replace(token, "")
     return [run for run in NUMERAL_RE.findall(cleaned) if run not in (".", ",", "%")]
+
+
+def check_grounding(answer_text: str, tool_payloads: list) -> dict:
+    """The metric tools' numeric grounding checker, re-exported here.
+
+    ``response.py`` already imports this module for the number gate; the
+    checker itself lives with the metric tools it verifies. One import
+    site, no new cross-module edge.
+    """
+    from app.modules.analytics.metric_tools import check_grounding as _check
+
+    return _check(answer_text, tool_payloads)

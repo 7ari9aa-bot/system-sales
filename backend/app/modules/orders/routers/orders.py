@@ -44,6 +44,9 @@ class CreateOrderRequest(BaseModel):
     customer_id: uuid.UUID
     items: list[OrderItemRequest] = Field(min_length=1)
     channel: str = "dashboard"
+    # Set when the order is created from a conversation (inbox): the chat
+    # funnel attributes it instead of reporting it unlinked.
+    conversation_id: uuid.UUID | None = None
     shipping_address: dict | None = None
     # §47: the money components of the order. Each is optional (absent = zero),
     # and `grand_total` is computed from them rather than copied from the
@@ -177,6 +180,7 @@ async def create_order(
         body.customer_id,
         [{"variant_id": i.variant_id, "quantity": i.quantity} for i in body.items],
         channel=body.channel,
+        conversation_id=body.conversation_id,
         shipping_address=body.shipping_address,
         currency=ctx.currency,
         discount_total=body.discount_total,

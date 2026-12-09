@@ -73,16 +73,16 @@ export default function Analytics() {
           </button>
         </div>
       ) : state.status === "loading" && !state.data ? (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4" aria-busy="true">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4" aria-busy="true">
           {[0, 1, 2, 3, 4, 5, 6].map((i) => (
             <div key={i} aria-hidden="true"
-              className={cn("h-[240px] animate-pulse rounded-2xl border border-border bg-card",
+              className={cn("h-[200px] animate-pulse rounded-2xl border border-border bg-card",
                 i === 0 && "md:col-span-2")} />
           ))}
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
-        <div className={cn("grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4",
+        <div className={cn("grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4",
           state.status === "loading" && "opacity-60")}>
           {state.data.cards.map(({ metric, chart }) => (
             <MetricCard key={metric.id} metric={metric} chart={chart} periodLabel={periodLabel}

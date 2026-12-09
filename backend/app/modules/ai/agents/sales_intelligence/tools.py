@@ -140,9 +140,14 @@ def _metric_registry():
     Every metric-name guard and the unsupported-request wrapper need these, and each import
     of another module's name is counted by the module-boundary guard, so they share this one.
     """
-    from app.modules.analytics import compiler, semantic
+    from app.modules.analytics import compiler, metric_tools, semantic
 
-    return semantic.all_metrics, compiler.computable_metric_names, compiler.UnsupportedFilter
+    return (
+        semantic.all_metrics,
+        compiler.computable_metric_names,
+        compiler.UnsupportedFilter,
+        metric_tools,
+    )
 
 
 def _known_metric(name: str) -> None:
@@ -153,7 +158,7 @@ def _known_metric(name: str) -> None:
     KeyError becomes "the tool failed unexpectedly" and the model repeats the same guess until
     its tool budget is gone. Naming the registry lets it correct itself on the next call.
     """
-    all_metrics, _, _ = _metric_registry()
+    all_metrics, _, _, _ = _metric_registry()
     available = all_metrics()
     if name not in available:
         raise ValidationError(
@@ -171,7 +176,7 @@ def _computable_metric(name: str) -> None:
     would send the model straight into the second refusal, so every message here names only
     what can actually be computed, and says why a derived metric is not on the list.
     """
-    all_metrics, computable_metric_names, _ = _metric_registry()
+    all_metrics, computable_metric_names, _, _ = _metric_registry()
     computable = ", ".join(sorted(computable_metric_names()))
     registered = all_metrics()
     if name not in registered:
@@ -189,7 +194,7 @@ def _money_metrics() -> frozenset[str]:
     A hand-written list would drift the moment a metric is added, so the answer comes from the
     registry the compiler already reads: ``semantic_type`` is what makes a metric money.
     """
-    all_metrics, _, _ = _metric_registry()
+    all_metrics, _, _, _ = _metric_registry()
     return frozenset(
         name
         for name, definition in all_metrics().items()
@@ -6119,6 +6124,350 @@ async def _purchasing_tool(
     )
 
 
+class AnalyticsArgs(BaseModel):
+    """Governed analytics: one of the eight metric reads, flat typed args."""
+
+    view: Literal[
+        "list_metrics",
+        "get_metric",
+        "compare_periods",
+        "top_products",
+        "variant_performance",
+        "dead_stock",
+        "return_analysis",
+        "channel_funnel",
+    ]
+    # get_metric only, and required there: the exact registry id.
+    metric_id: str | None = None
+    days: int | None = Field(default=None, ge=1, le=366)
+    limit: int | None = Field(default=None, ge=1, le=50)
+    product_id: uuid.UUID | None = None
+    days_without_sale: int | None = Field(default=None, ge=7, le=365)
+    group_by: Literal["category", "product"] | None = None
+
+    @model_validator(mode="after")
+    def _arguments_match_the_view(self) -> AnalyticsArgs:
+        if self.view == "get_metric" and not (self.metric_id or "").strip():
+            raise ValueError("view=get_metric needs metric_id: the exact registry id")
+        if self.view != "get_metric" and self.metric_id is not None:
+            raise ValueError("metric_id only applies to view=get_metric")
+        if self.group_by is not None and self.view != "get_metric":
+            raise ValueError("group_by only applies to view=get_metric")
+        if self.product_id is not None and self.view not in ("get_metric", "variant_performance"):
+            raise ValueError("product_id only applies to view=get_metric or variant_performance")
+        if self.days_without_sale is not None and self.view != "dead_stock":
+            raise ValueError("days_without_sale only applies to view=dead_stock")
+        if self.limit is not None and self.view not in ("get_metric", "top_products"):
+            raise ValueError("limit only applies to view=get_metric or top_products")
+        if self.view == "list_metrics" and self.days is not None:
+            raise ValueError("view=list_metrics measures nothing and takes no days")
+        if self.view == "dead_stock" and self.days is not None:
+            raise ValueError("view=dead_stock takes days_without_sale, not days")
+        return self
+
+
+# Extra envelope numbers that are measurements in their own right (the
+# headline value and n ride separately). Money keys keep their unit so the
+# card and the gate read them as money; the rest are counts.
+_ANALYTICS_EXTRA_MONEY = frozenset(
+    {"gross", "refunded", "current_net", "gross_profit", "net_revenue"}
+)
+_ANALYTICS_EXTRA_COUNTS = frozenset(
+    {"units", "previous_orders", "returned_units", "chats", "linked_orders", "orders", "days"}
+)
+# Row fields worth registering as facts, with the unit each is measured in.
+_ANALYTICS_ROW_FIELDS = {
+    "units": "count",
+    "units_sold": "count",
+    "on_hand": "count",
+    "returned_units": "count",
+    "orders": "count",
+    "receipts": "count",
+    "net_revenue": "money",
+    "gross_profit": "money",
+    "value_at_cost": "money",
+    "refund": "money",
+    "net": "money",
+    "sales": "money",
+    "sell_through_pct": "pct",
+    "margin_pct": "pct",
+    "share_pct": "pct",
+    "weeks_of_supply": "weeks",
+}
+_ANALYTICS_ROW_LABELS = (
+    "title",
+    "product_title",
+    "label",
+    "channel",
+    "reason",
+    "branch_name",
+    "date",
+)
+_ANALYTICS_FACT_ROW_CAP = 12
+
+
+def _analytics_envelopes(result: dict) -> list[dict]:
+    if isinstance(result.get("metric_id"), str):
+        return [result]
+    return [v for v in result.values() if isinstance(v, dict) and "metric_id" in v]
+
+
+def _analytics_numbers(envelope: dict) -> list[tuple[str, object, str, dict]]:
+    """The measured numbers of one envelope, as typed-fact tuples.
+
+    Negative measurements (a falling delta, a negative margin) are refused
+    by the evidence store by design; they reach the gate through the
+    comparisons bucket and the summary instead, never as facts.
+    """
+    metric_id = str(envelope["metric_id"])
+    numbers: list[tuple[str, object, str, dict]] = []
+    if envelope.get("value") is not None:
+        numbers.append((metric_id, envelope["value"], str(envelope.get("unit") or "count"), {}))
+    numbers.append((f"{metric_id}_n", envelope.get("n") or 0, "count", {}))
+    if envelope.get("coverage") is not None:
+        numbers.append((f"{metric_id}_coverage", envelope["coverage"], "pct", {}))
+    for key in sorted(_ANALYTICS_EXTRA_MONEY):
+        if envelope.get(key) is not None:
+            numbers.append((f"{metric_id}_{key}", envelope[key], "money", {}))
+    for key in sorted(_ANALYTICS_EXTRA_COUNTS):
+        if envelope.get(key) is not None:
+            numbers.append((f"{metric_id}_{key}", envelope[key], "count", {}))
+    row_groups = [envelope.get("rows") or []]
+    for extra_key in ("by_reason", "by_size", "by_colour"):
+        if envelope.get(extra_key):
+            row_groups.append(envelope[extra_key])
+    for rows in row_groups:
+        for row in rows[:_ANALYTICS_FACT_ROW_CAP]:
+            if not isinstance(row, dict):
+                continue
+            label = next(
+                (str(row[k]) for k in _ANALYTICS_ROW_LABELS if row.get(k) not in (None, "")),
+                "",
+            )
+            for field_name, unit in _ANALYTICS_ROW_FIELDS.items():
+                if row.get(field_name) is not None:
+                    numbers.append(
+                        (
+                            f"{metric_id}_{field_name}",
+                            row[field_name],
+                            unit,
+                            {"name": label} if label else {},
+                        )
+                    )
+    return numbers
+
+
+def _strip_analytics_money(result: dict) -> None:
+    """Drop profit/revenue row fields an asker without finance may not read.
+
+    The view itself was allowed (units, sell-through); the money columns
+    inside its rows were not. Removing the keys, not zeroing them: a zero
+    would be a figure the shop never measured.
+    """
+    for envelope in _analytics_envelopes(result):
+        for key in ("gross_profit", "net_revenue"):
+            envelope.pop(key, None)
+        for rows_key in ("rows", "by_reason", "by_size", "by_colour"):
+            for row in envelope.get(rows_key) or []:
+                if isinstance(row, dict):
+                    row.pop("gross_profit", None)
+                    row.pop("net_revenue", None)
+
+
+async def _analytics(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    view: str,
+    metric_id: str | None = None,
+    days: int | None = None,
+    limit: int | None = None,
+    product_id: uuid.UUID | None = None,
+    days_without_sale: int | None = None,
+    group_by: str | None = None,
+    context: dict | None = None,
+) -> dict:
+    """The governed metric reads, adapted to the assistant's evidence shape.
+
+    One tool, eight views (``metric_tools.TOOL_DEFINITIONS``): the reads
+    overlap domain tools the model already chooses between, so they ride
+    as views of one analytics tool instead of eight near-duplicates. The
+    window is resolved in the shop's timezone like every other read, both
+    periods come back labelled in Arabic with dates, every measured
+    number is registered as a typed fact, and a chart spec rides along
+    when the rows support one — chat and voice store the same turn row,
+    so both render the same blocks.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    _, _, _, metric_tools = _metric_registry()
+    if view not in metric_tools.VIEW_NAMES:
+        raise ValidationError(
+            f"view must be one of: {', '.join(metric_tools.VIEW_NAMES)} (got {view!r})"
+        )
+    # The permission of the read asked for, checked here like the money
+    # guard on si_sales_metrics: the tool covers several permissions, so
+    # it cannot declare one ``requires`` and hide wholesale.
+    needed = metric_tools.VIEW_PERMISSIONS.get(view)
+    if view == "get_metric":
+        needed = metric_tools.METRIC_PERMISSIONS.get(str(metric_id))
+    if needed is not None and needed not in held():
+        raise ValidationError(
+            f"reading {view} needs the {needed} permission, which the owner does not hold"
+        )
+    window_days = days or 30
+    period = await _resolve_window(session, tenant_id, window_days)
+    result = await metric_tools.dispatch(
+        session,
+        tenant_id,
+        view,
+        {
+            "metric_id": metric_id,
+            "days": window_days,
+            "limit": limit or 10,
+            "product_id": str(product_id) if product_id else None,
+            "days_without_sale": days_without_sale or 60,
+            "group_by": group_by or "category",
+        },
+        since=period.start,
+        until=period.end,
+    )
+    labels = metric_tools.period_labels(period.start, period.end)
+    if view == "list_metrics":
+        return {
+            "capability": "analytics_list_metrics",
+            "status": "ok",
+            "summary": result,
+            "limitations": [
+                "definitions only: nothing was measured, so quote no figure, "
+                "period or date from this result"
+            ],
+            "facts": [],
+        }
+    limitations: list[str] = []
+    if "finance:read" not in held():
+        if isinstance(result.get("most_profitable"), dict):
+            # Units ranking stands; the profit ranking is finance.
+            result = {k: v for k, v in result.items() if k != "most_profitable"}
+            limitations.append(
+                "the most-profitable ranking needs the finance:read permission "
+                "and was left out; do not rank products by profit"
+            )
+        _strip_analytics_money(result)
+    envelopes = _analytics_envelopes(result)
+    for envelope in envelopes:
+        if isinstance(envelope.get("rows"), list) and len(envelope["rows"]) > 25:
+            envelope["rows"] = envelope["rows"][:25]
+    store = _evidence_store()
+    facts: list[dict] = []
+    comparisons: list[dict] = []
+    for envelope in envelopes:
+        env_period = envelope.get("period") or {}
+        env_since = (
+            datetime.fromisoformat(env_period["since"]) if env_period.get("since") else period.start
+        )
+        env_until = (
+            datetime.fromisoformat(env_period["until"]) if env_period.get("until") else period.end
+        )
+        current = AnalysisPeriod(
+            start=env_since,
+            end=env_until,
+            timezone=period.timezone,
+            attribution_basis=period.attribution_basis,
+            maturity_policy=period.maturity_policy,
+            maturity_status=period.maturity_status,
+            data_as_of=period.data_as_of,
+        )
+        headline_metric = str(envelope["metric_id"])
+        for fact in _typed_facts(store, current, f"analytics_{view}", _analytics_numbers(envelope)):
+            if fact["metric"] == headline_metric and not fact.get("filters"):
+                fact["headline"] = True
+            facts.append(fact)
+        # The other side of a comparison is measured over ITS window: its
+        # fact carries the comparison bounds, so the answer may name both
+        # periods and the gate can prove both dates.
+        if envelope.get("previous_net") is not None:
+            previous = AnalysisPeriod(
+                start=env_since - (env_until - env_since),
+                end=env_since,
+                timezone=period.timezone,
+                attribution_basis=period.attribution_basis,
+                maturity_policy=period.maturity_policy,
+                maturity_status=period.maturity_status,
+                data_as_of=period.data_as_of,
+            )
+            previous_facts = _typed_facts(
+                store,
+                previous,
+                f"analytics_{view}",
+                [(f"{headline_metric}_previous_net", envelope["previous_net"], "money", {})],
+            )
+            facts.extend(previous_facts)
+            current_fact = next(
+                (
+                    f
+                    for f in facts
+                    if f["metric"] == f"{headline_metric}_current_net" and not f.get("filters")
+                ),
+                None,
+            )
+            if current_fact is not None and previous_facts:
+                comparisons.append(
+                    {
+                        "label": (
+                            f"{labels['current']['label_ar']} مقارنة "
+                            f"بـ{labels['comparison']['label_ar']}"
+                        ),
+                        "left_fact_id": current_fact["id"],
+                        "right_fact_id": previous_facts[0]["id"],
+                        "delta": str(envelope.get("delta")),
+                        "delta_pct": (
+                            str(envelope["value"]) if envelope.get("value") is not None else None
+                        ),
+                    }
+                )
+        limitations.extend(str(w) for w in envelope.get("warnings") or [])
+    limitations.append(
+        "state the period exactly as period.label_ar names it, name the comparison "
+        "period (comparison_period.label_ar) whenever you compare, and give n; "
+        "an insufficient_data or unavailable status is the answer, never a number"
+    )
+    status = (
+        "ok"
+        if any(e.get("status") == "ok" for e in envelopes)
+        else (envelopes[0].get("status") if envelopes else "no_data")
+    )
+    payload: dict = {
+        "capability": f"analytics_{view}",
+        "status": status,
+        "summary": {
+            "view": view,
+            "period": labels["current"],
+            "comparison_period": labels["comparison"],
+            "metrics": [
+                {
+                    "metric_id": e.get("metric_id"),
+                    "name_ar": e.get("name_ar"),
+                    "status": e.get("status"),
+                    "value": e.get("value"),
+                    "unit": e.get("unit"),
+                    "n": e.get("n"),
+                    "coverage": e.get("coverage"),
+                }
+                for e in envelopes
+            ],
+        },
+        "result": result,
+        "limitations": limitations,
+        "facts": facts,
+        "comparisons": comparisons,
+    }
+    chart = metric_tools.chart_for(view, result)
+    if chart is not None:
+        payload["chart"] = chart
+    return payload
+
+
 # (name, the mega-tools it was split from, the permission that hides it, capability text)
 # The parents column is the migration's contract: a child is on only when every parent was
 # on, and the parents' policies carry to it, so nothing a shop turned off turns on.
@@ -6144,6 +6493,12 @@ SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
         "Who contacted the shop, and who spent the most",
     ),
     ("si_data_status", ("si_metric",), None, "What the shop has recorded at all"),
+    (
+        "si_analytics",
+        ("si_metric",),
+        None,
+        "Governed analytics: compare periods, margin, sell-through, returns, channels",
+    ),
     (
         "si_best_sellers",
         ("si_shop",),
@@ -6228,7 +6583,7 @@ def _explain_unsupported(handler):
     """
     import functools
 
-    _, _, UnsupportedFilter = _metric_registry()  # noqa: N806 - it is a class
+    _, _, UnsupportedFilter, _ = _metric_registry()  # noqa: N806 - it is a class
 
     @functools.wraps(handler)
     async def wrapped(*args, **kwargs):
@@ -6410,7 +6765,7 @@ def _split_table() -> str:
     """
     from app.modules.analytics import compiler
 
-    registry, names, _ = _metric_registry()
+    registry, names, _, _ = _metric_registry()
     reg = registry() if callable(registry) else registry
     parts = []
     per_metric: dict[str, list[str]] = {}
@@ -6425,7 +6780,7 @@ def _split_table() -> str:
 
 def register_si_tools() -> None:
     """Idempotent registration into the platform registry."""
-    _, computable_metric_names, _ = _metric_registry()
+    _, computable_metric_names, _, _ = _metric_registry()
     # Read from the registry the tools validate against, so the model is never told to ask for
     # a metric that does not exist (the old text said "revenue", and every model believed it).
     metrics = ",".join(sorted(computable_metric_names()))
@@ -6511,6 +6866,30 @@ def register_si_tools() -> None:
             ),
             args_schema=DataStatusArgs,
             handler=_data_status_tool,
+            tags=["sales-intelligence"],
+        ),
+        ToolSpec(
+            name="si_analytics",
+            description=(
+                "Governed analytics over the last N days (1-366, default 30), one view per "
+                "call. view=compare_periods is net sales against the equal window before "
+                "it, both periods labelled with dates — the first read for «ليه المبيعات "
+                "نزلت؟». view=get_metric computes one named metric by metric_id (net_sales, "
+                "gross_margin, sell_through, size_curve, return_rate, channel_sales, "
+                "chat_funnel, busy_hours and the rest; group_by splits margin by category "
+                "or product). view=top_products ranks best sellers and most profitable "
+                "separately; view=variant_performance is sell-through and the size curve; "
+                "view=dead_stock is unsold stock at cost (days_without_sale); "
+                "view=return_analysis is the return rate by variant and recorded reason; "
+                "view=channel_funnel is sales per channel plus chats-to-orders coverage; "
+                "view=list_metrics lists what can be measured. Use it for trend, why, "
+                "margin, rate and shape questions; one plain figure, one order, one "
+                "product or stock left is its domain tool instead. Every result states "
+                "its period, comparison period and n — repeat them in the answer, and "
+                "relay insufficient_data honestly. Read-only."
+            ),
+            args_schema=AnalyticsArgs,
+            handler=_analytics,
             tags=["sales-intelligence"],
         ),
         ToolSpec(

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 784,
-    "sha256": "529e50a8d2ac0222340fdd331bfd167432d6dcae700fec92940897c726b1836b",
+    "sha256": "1d1edbcceda3487f2d8da7ce38b55a1ecea48e59346c8f5f9050590fe49299a7",
     "typed_operations": 438
   },
   "spec": {
@@ -4979,6 +4979,129 @@
           "title": "ChannelType",
           "type": "string"
         },
+        "ChartBlock": {
+          "description": "The canonical chart block the frontend renders (ChartCard spec).\n\nFlat by contract with the frontend worker: chart_type picks the\ngeometry, headline/n/coverage/basis_label/warnings ride beside the\npoints so the card never has to guess what basis a number is on.",
+          "properties": {
+            "basis_label": {
+              "default": "",
+              "title": "Basis Label",
+              "type": "string"
+            },
+            "chart_type": {
+              "enum": [
+                "line",
+                "bar",
+                "size-strip",
+                "donut"
+              ],
+              "title": "Chart Type",
+              "type": "string"
+            },
+            "coverage": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Coverage"
+            },
+            "headline": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Headline"
+            },
+            "n": {
+              "default": 0,
+              "title": "N",
+              "type": "integer"
+            },
+            "points": {
+              "items": {
+                "$ref": "#/components/schemas/ChartPoint"
+              },
+              "title": "Points",
+              "type": "array"
+            },
+            "subtitle": {
+              "title": "Subtitle",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "type": {
+              "const": "chart",
+              "title": "Type",
+              "type": "string"
+            },
+            "unit": {
+              "enum": [
+                "currency",
+                "percent",
+                "count"
+              ],
+              "title": "Unit",
+              "type": "string"
+            },
+            "warnings": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Warnings",
+              "type": "array"
+            }
+          },
+          "required": [
+            "type",
+            "chart_type",
+            "title",
+            "subtitle",
+            "unit",
+            "points"
+          ],
+          "title": "ChartBlock",
+          "type": "object"
+        },
+        "ChartPoint": {
+          "properties": {
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "share": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Share"
+            },
+            "value": {
+              "title": "Value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "value"
+          ],
+          "title": "ChartPoint",
+          "type": "object"
+        },
         "ChosenRetentionPolicyOut": {
           "description": "The row a retention write just recorded.",
           "properties": {
@@ -6185,6 +6308,18 @@
               "default": "dashboard",
               "title": "Channel",
               "type": "string"
+            },
+            "conversation_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Conversation Id"
             },
             "customer_id": {
               "format": "uuid",
@@ -15279,6 +15414,7 @@
                   "items": {
                     "discriminator": {
                       "mapping": {
+                        "chart": "#/components/schemas/ChartBlock",
                         "findings": "#/components/schemas/FindingsBlock",
                         "kpi": "#/components/schemas/KpiBlock",
                         "notice": "#/components/schemas/NoticeBlock",
@@ -15293,6 +15429,9 @@
                       },
                       {
                         "$ref": "#/components/schemas/KpiBlock"
+                      },
+                      {
+                        "$ref": "#/components/schemas/ChartBlock"
                       },
                       {
                         "$ref": "#/components/schemas/FindingsBlock"
@@ -15487,6 +15626,11 @@
             "available": {
               "title": "Available",
               "type": "boolean"
+            },
+            "basis_ar": {
+              "default": "",
+              "title": "Basis Ar",
+              "type": "string"
             },
             "definition_ar": {
               "title": "Definition Ar",
@@ -15764,6 +15908,11 @@
           "additionalProperties": true,
           "description": "The honesty envelope every governed metric answers with (registry v2).\n\n``value`` is null exactly when the data cannot support the number;\n``status`` then says insufficient_data/unavailable and ``warnings``\nexplains in plain Arabic. Money values are Decimal strings, pct\nvalues one-decimal strings, counts integers.",
           "properties": {
+            "basis_ar": {
+              "default": "",
+              "title": "Basis Ar",
+              "type": "string"
+            },
             "coverage": {
               "anyOf": [
                 {

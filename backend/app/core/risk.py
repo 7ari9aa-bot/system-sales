@@ -101,6 +101,7 @@ _REGISTRY: dict[str, RiskLevel] = {
     "si_sales_analysis": RiskLevel.LOW,
     "si_audience": RiskLevel.LOW,
     "si_data_status": RiskLevel.LOW,
+    "si_analytics": RiskLevel.LOW,
     "si_best_sellers": RiskLevel.LOW,
     "si_inventory": RiskLevel.LOW,
     "si_order_lookup": RiskLevel.LOW,

@@ -369,7 +369,13 @@ export function parseTranscriptFrame(data) {
   // server's saved turn) is what lands in the thread. A frame with no status is
   // a completed turn, the only kind the server sent before partials existed.
   const status = payload.status === "partial" ? "partial" : "final";
-  return { role, text, status };
+  // The turn's render blocks (chart/kpi/…) ride the final frame: voice and
+  // chat are one system, so the chart the stored turn will carry is shown on
+  // the call screen while the headline is spoken. Blocks are passed through
+  // untouched — the block vocabulary is validated by its renderer, and a
+  // malformed entry renders nothing there.
+  const blocks = status === "final" ? payload.blocks?.filter((b) => b && typeof b === "object") : null;
+  return { role, text, status, ...(blocks?.length ? { blocks } : {}) };
 }
 
 /** إطار التركيز البصري اللي السيرفر بيبعته: «ورّي المالك العنصر ده».

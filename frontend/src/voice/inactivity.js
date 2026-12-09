@@ -35,7 +35,8 @@ export const LIVE_TRANSCRIPT_MAX = 100;
 export function appendLiveLine(lines, line, limit = LIVE_TRANSCRIPT_MAX) {
   if (!line || typeof line.text !== "string" || !line.text.trim()) return lines;
   const role = line.role === "assistant" ? "assistant" : "user";
-  const next = [...(Array.isArray(lines) ? lines : []), { role, text: line.text.trim() }];
+  const entry = { role, text: line.text.trim(), ...(line.blocks?.length ? { blocks: line.blocks } : {}) };
+  const next = [...(Array.isArray(lines) ? lines : []), entry];
   return next.slice(-Math.max(1, limit));
 }
 
