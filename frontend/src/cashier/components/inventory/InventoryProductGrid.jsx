@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Inbox } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
@@ -6,8 +7,14 @@ import { fmtInt } from "@/cashier/lib/format";
 import { groupVariantsByProduct } from "@/cashier/lib/inventoryGroups";
 
 // شبكة بطاقات المنتجات المعروضة حسب فلاتر المخزون الحالية.
+const PAGE = 60;
+
 export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
   const products = groupVariantsByProduct(rows);
+  // Rendering every card of a big catalogue janks low-end phones (D-15):
+  // show a page at a time, with the rest one tap away.
+  const [shown, setShown] = useState(PAGE);
+  const visible = products.slice(0, shown);
 
   return (
     <section className="animate-inv-rise flex flex-col gap-3 [animation-delay:.3s]">
@@ -32,11 +39,18 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
           />
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} onOpen={(product) => onOpen(product.id)} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
+            {visible.map((p) => (
+              <ProductCard key={p.id} product={p} onOpen={(product) => onOpen(product.id)} />
+            ))}
+          </div>
+          {products.length > visible.length && (
+            <Button variant="outline" className="min-h-10 self-center" onClick={() => setShown((n) => n + PAGE)}>
+              عرض المزيد ({fmtInt(products.length - visible.length)} منتج متبقٍ)
+            </Button>
+          )}
+        </>
       )}
     </section>
   );

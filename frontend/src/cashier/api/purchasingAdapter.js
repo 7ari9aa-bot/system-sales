@@ -12,6 +12,7 @@
  * a cash payment needs an open shift, a payment cannot exceed what is still owed.
  */
 import { isWireMoney, mulMoney, sumMoney, toMinor, toWire } from "./money";
+import { foldedIncludes } from "@/cashier/lib/searchText";
 
 export const PAYMENT_METHODS = ["cash", "card", "wallet", "bank_transfer"];
 export const RETURN_SETTLEMENTS = ["credit", "cash", "replace"];
@@ -189,6 +190,8 @@ export function supplierFromApi(s) {
     agent: s.contact_name ?? "",
     phone: s.phone ?? "",
     city: s.city ?? "",
+    address: s.address ?? "",
+    notes: s.notes ?? "",
     status: s.status,
     // All derived by the backend from documents, never stored: nothing here can drift.
     total: st?.total_supplied ?? "0.00",
@@ -300,9 +303,9 @@ export function returnsSummary(rows) {
 }
 
 export function filterOrders(rows, { term = "", supplierId = "", receipt = "", payment = "" } = {}) {
-  const t = term.trim().toLowerCase();
+  const t = term.trim();
   return rows.filter((r) => {
-    if (t && !(r.number.toLowerCase().includes(t) || r.supplierName.toLowerCase().includes(t))) return false;
+    if (t && !(foldedIncludes(r.number, t) || foldedIncludes(r.supplierName, t))) return false;
     if (supplierId && r.supplierId !== supplierId) return false;
     if (receipt && r.receipt !== receipt) return false;
     if (payment && r.payment !== payment) return false;

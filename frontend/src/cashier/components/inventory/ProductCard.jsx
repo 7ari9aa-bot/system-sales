@@ -18,14 +18,14 @@ export default function ProductCard({ product, onOpen }) {
         <Image src={product.image} alt={product.name} className="aspect-[4/3] w-full bg-[#EDE9E0] object-cover" />
       ) : (
         // No product photo is stored yet: show a plain placeholder, never somebody else's picture.
-        <div aria-hidden="true" className="flex aspect-[4/3] w-full items-center justify-center bg-[#EDE9E0] text-4xl font-bold text-[#B8B2A4]">
+        <div aria-hidden="true" className="flex h-24 w-full items-center justify-center bg-[#EDE9E0] text-4xl font-bold text-[#B8B2A4] sm:h-28">
           {String(product.name ?? "").trim().charAt(0)}
         </div>
       )}
 
       <div className="flex flex-col gap-2.5 p-3.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[15px] font-semibold leading-snug">{product.name}</span>
+          <span className="line-clamp-2 text-[15px] font-semibold leading-snug" title={product.name}>{product.name}</span>
           <span
             className={cn(
               "shrink-0 whitespace-nowrap rounded-full border border-[#C7C2B8] bg-[#F4F1EC] px-2.5 py-[3px] text-[11px] font-semibold",

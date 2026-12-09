@@ -67,9 +67,11 @@ export function fmtMoneyOrDash(value) {
   return value === null || value === undefined ? "—" : fmtMoney(value);
 }
 
+/** Whole-pounds money for stat cards: still money, so it still carries the
+ *  currency sign (deep-audit D-27: "485,000" with no sign read as a count). */
 export function fmtMoneyShort(value) {
   const n = Number(value) || 0;
-  return groupedNumber(n, 0);
+  return `${groupedNumber(n, 0)} ${currencySign()}`;
 }
 
 export function fmtNumber(value, digits = 2) {
