@@ -30,8 +30,8 @@ VERSIONS = Path(__file__).resolve().parents[1] / "migrations" / "versions"
 # The guard follows the LATEST prompt migration, not the first one: a prompt edit ships as its own
 # migration, so pinning the original here compared today's text with a text production left behind
 # two migrations ago (it went red the moment the Scope paragraph shipped, and stayed red).
-PATH = VERSIONS / "fe2026120906_si_prompt_trimmed_no_tool_names.py"
-PREVIOUS = VERSIONS / "fe2026120905_si_prompt_analytics_first.py"
+PATH = VERSIONS / "fe2026120907_si_prompt_period_memory.py"
+PREVIOUS = VERSIONS / "fe2026120906_si_prompt_trimmed_no_tool_names.py"
 
 
 def _load(path: Path = PATH):
@@ -52,8 +52,8 @@ class _BindOp:
 
 def test_the_migration_sits_on_the_current_head() -> None:
     module = _load()
-    assert module.revision == "fe2026120906"
-    assert module.down_revision == "fe2026120905"
+    assert module.revision == "fe2026120907"
+    assert module.down_revision == "fe2026120906"
 
 
 def test_the_text_it_replaces_is_exactly_what_the_previous_migration_put_in_production() -> None:

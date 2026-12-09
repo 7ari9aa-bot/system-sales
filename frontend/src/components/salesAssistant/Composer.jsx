@@ -153,7 +153,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
   };
 
   return (
-    <div data-testid="assistant-composer" className="mx-auto w-full max-w-4xl shrink-0 bg-background px-4 pb-6 pt-2 sm:px-6">
+    <div data-testid="assistant-composer" className="w-full shrink-0 border-t border-border bg-background px-3 pb-3 pt-2">
       {error ? (
         <p data-testid="assistant-send-error" role="alert" className="mb-2 px-3 text-center text-[12.5px] text-destructive">
           {error}
@@ -171,12 +171,12 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
       ) : null}
       <div
         data-testid="assistant-composer-field"
-        className={`rounded-3xl border bg-card px-4 pb-2 pt-3 shadow-[0_4px_18px_-8px_rgba(0,0,0,0.18)] transition-all ${
+        className={`border bg-card px-3 pb-2 pt-2 transition-colors ${
           disabled
             ? "border-border opacity-70"
             : listening
               ? "border-primary/50 ring-4 ring-primary/10"
-              : "border-border focus-within:border-foreground/25 focus-within:shadow-[0_6px_24px_-8px_rgba(0,0,0,0.24)]"
+              : "border-border focus-within:border-foreground/25"
         }`}
       >
         {callError ? (

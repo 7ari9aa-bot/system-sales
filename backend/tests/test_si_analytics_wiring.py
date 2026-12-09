@@ -61,7 +61,7 @@ def test_tool_descriptions_and_no_tenant_parameter() -> None:
     spec = TOOLS["si_analytics"]
     assert 80 <= len(spec.description.split()) <= 180
     assert "tenant" not in spec.args_schema.model_fields
-    assert len(si_tools.SI_TOOLS) == 18
+    assert len(si_tools.SI_TOOLS) == 19
 
 
 def test_every_metric_carries_an_arabic_basis_label() -> None:
