@@ -5,8 +5,9 @@ the store owner signs in with THEIR Meta account, and the number lands
 connected in our system. These tests pin the server half of that contract:
 
 * both routes are mounted and reachable;
-* the start route fails LOUDLY when the console setup is missing (an
-  operator must hear which env var), and never leaks the app secret;
+* the start route fails LOUDLY in the server log when the console setup is
+  missing (an operator must hear which env var), while the owner-facing
+  message carries no env names/docs paths and never leaks the app secret;
 * the completion payload is validated before any provider call;
 * the WABA subscription is not optional — an unsubscribed WABA receives
   nothing, so a refused subscription must fail the connect.
@@ -33,8 +34,10 @@ def test_both_routes_are_mounted() -> None:
     assert _COMPLETE in paths
 
 
-def test_start_refuses_loudly_when_unconfigured(monkeypatch) -> None:
-    """The operator must hear WHICH var is missing, not Meta's cryptic error."""
+def test_start_refuses_loudly_when_unconfigured(monkeypatch, caplog) -> None:
+    """The operator hears WHICH var is missing in the server log; the shop
+    owner only reads that the connect is unavailable — env names and docs
+    paths must never reach the banner (live-review internal-text leak)."""
     monkeypatch.setattr(
         signup,
         "get_settings",
@@ -44,8 +47,11 @@ def test_start_refuses_loudly_when_unconfigured(monkeypatch) -> None:
             {"meta_app_id": "app", "meta_app_secret": "secret", "meta_whatsapp_config_id": ""},
         )(),
     )
-    with pytest.raises(ValidationError, match="META_WHATSAPP_CONFIG_ID"):
+    with caplog.at_level("ERROR"), pytest.raises(ValidationError) as exc_info:
         signup._whatsapp_config()
+    assert "META_WHATSAPP_CONFIG_ID" in caplog.text
+    assert "META_" not in str(exc_info.value)
+    assert "docs/" not in str(exc_info.value)
 
 
 def test_completion_payload_is_validated_before_any_provider_call() -> None:

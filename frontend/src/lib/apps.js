@@ -83,7 +83,10 @@ export async function fetchVerticals() {
  *  silently presenting it as live data (deep-audit A09). */
 export async function fetchVerticalsResult() {
   try {
-    const data = await publicApi(APPS_API.verticals);
+    // publicApi defaults to POST (its auth callers); the verticals list is a
+    // GET-only route, so omitting the method answered 405 on every register
+    // page load and the wizard always fell back to the built-in cards.
+    const data = await publicApi(APPS_API.verticals, { method: "GET" });
     if (isVerticalList(data)) return { verticals: data, source: "server" };
   } catch {
     /* fall through to the built-in cards, labelled as such */

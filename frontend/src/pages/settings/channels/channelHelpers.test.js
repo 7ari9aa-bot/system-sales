@@ -106,4 +106,19 @@ describe("friendlyChannelError (Arabic owner wording)", () => {
     expect(friendlyChannelError("القناة مقفولة من المسؤول", true)).toBe("القناة مقفولة من المسؤول");
     expect(friendlyChannelError("Messenger is not connected", false)).toContain("not connected");
   });
+  test("internal config diagnostics never reach the banner, either language", () => {
+    const leaks = [
+      "WhatsApp connect is not configured on the server: set META_WHATSAPP_CONFIG_ID (see docs/META_SETUP.md).",
+      "Meta OAuth is not configured on this server — set META_APP_ID, META_APP_SECRET and either META_OAUTH_REDIRECT_URI or API_PUBLIC_BASE_URL (see docs/META_SETUP.md).",
+      "Invalid Scopes: instagram_basic",
+      "redirect_uri mismatch",
+    ];
+    for (const raw of leaks) {
+      for (const isAr of [true, false]) {
+        const shown = friendlyChannelError(raw, isAr);
+        expect(shown).not.toMatch(/META_|INSTAGRAM_APP|API_PUBLIC|docs\/|instagram_basic|redirect_uri/);
+        expect(shown.length).toBeGreaterThan(10);
+      }
+    }
+  });
 });

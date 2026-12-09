@@ -149,6 +149,25 @@ export function isMetaSignupMessage(event) {
   return self === null || source !== self;
 }
 
+/** Server-configuration diagnostics (env var names, internal docs paths,
+ *  console setup instructions) are operator text. They reached the owner's
+ *  banner verbatim ("set META_WHATSAPP_CONFIG_ID (see docs/META_SETUP.md)"),
+ *  so any error carrying them becomes one plain unavailable sentence here,
+ *  at the display boundary, whatever server version sent it. */
+export function isInternalConfigError(detail) {
+  // Case-sensitive on purpose: the lowercase meta_unavailable/meta_exchange_failed
+  // markers are a deliberate contract with friendlyMetaError, not a leak.
+  return /META_[A-Z_]+|INSTAGRAM_APP_|API_PUBLIC_BASE_URL|docs\/META_SETUP|[Nn]ot (?:fully )?configured on this server|[Vv]alid OAuth Redirect|instagram_basic|developers\.facebook\.com/.test(
+    String(detail || "")
+  );
+}
+
+export function channelUnavailableError(isAr) {
+  return isAr
+    ? "ربط القناة غير متاح حاليًا — دي مش مشكلة في حسابك. حاول مرة أخرى لاحقًا، وإن تكررت تواصل مع الدعم."
+    : "Channel connection is not available right now — this is not your account. Try again later, and contact support if it repeats.";
+}
+
 /** Map channel connect or OAuth error strings to actionable sentences.
  *
  * Settings-quality D23: the owner must never read raw backend English
@@ -158,6 +177,7 @@ export function isMetaSignupMessage(event) {
  * The 24-hour-window and token-expiry wordings match friendlySendError. */
 export function friendlyChannelError(raw, isAr) {
   const detail = String(raw || "");
+  if (isInternalConfigError(detail)) return channelUnavailableError(isAr);
   if (/is not connected|not connected|no .* integration/i.test(detail)) {
     return isAr
       ? "القناة دي مش مربوطة لسه — اربطها الأول من الزر اللي فوق، وبعدين ارجع عدّل هنا."
@@ -240,6 +260,7 @@ export function whatsappConnectedNotice(result, isAr) {
 /** Map the marker the OAuth callback appended onto a sentence the operator can act on. */
 export function friendlyMetaError(raw, isAr) {
   const detail = String(raw || "");
+  if (isInternalConfigError(detail)) return channelUnavailableError(isAr);
   if (/invalid platform app/i.test(detail)) {
     return isAr
       ? "إعداد تطبيق Meta عندنا غير مكتمل لهذه القناة (منتج/صلاحيات إنستجرام أو بيانات التطبيق). دي مش مشكلة في حسابك — أعد المحاولة لاحقًا، وإن تكررت تواصل مع الدعم واذكر اسم القناة."
@@ -248,10 +269,8 @@ export function friendlyMetaError(raw, isAr) {
   if (detail.includes("plan does not include") || detail.includes("لا تشمل قناة")) {
     return friendlyChannelError(detail, isAr);
   }
-  if (detail.includes("Invalid Scopes") || detail.includes("instagram_basic")) {
-    return isAr
-      ? "تطبيق Meta ينقصه صلاحيات إنستجرام: يرجى إضافة منتج Instagram Graph API وصلاحيات instagram_basic وinstagram_manage_messages في لوحة مطوري Meta (developers.facebook.com)."
-      : "The Meta app is missing Instagram permissions: add Instagram Graph API and permissions (instagram_basic, instagram_manage_messages) in Meta Developer Console.";
+  if (detail.includes("Invalid Scopes")) {
+    return channelUnavailableError(isAr);
   }
   if (detail.includes("No messaging-capable page") || detail.includes("لم يتم العثور على أي صفحة")) {
     return isAr
@@ -269,9 +288,7 @@ export function friendlyMetaError(raw, isAr) {
       : "Meta did not grant the permissions: either the consent was cancelled, or the app is in development mode and your account is not a tester or admin of it. Add the account in the Meta Developer Console, then retry.";
   }
   if (detail.includes("redirect_uri")) {
-    return isAr
-      ? "رابط العودة غير مسجّل في تطبيق فيسبوك: أضف الرابط الظاهر في رسالة الخطأ إلى Valid OAuth Redirect URIs (التفاصيل في docs/META_SETUP.md)."
-      : "The redirect URI is not whitelisted on the Meta app: add the exact URL from the error to Valid OAuth Redirect URIs (see docs/META_SETUP.md).";
+    return channelUnavailableError(isAr);
   }
   if (detail === "invalid_state") {
     return isAr
@@ -424,6 +441,15 @@ export const SIGNUP_REPORT_WAIT_MS = 4 * 60 * 1000;
 /** The whole signup window, from opening it to the report. Longer than the code's wait on purpose. */
 export const SIGNUP_WINDOW_MS = 10 * 60 * 1000;
 
+/**
+ * How long the authorization code may still take AFTER the signup window has
+ * reported FINISH. The report clears the whole-window timer, so without this
+ * bound a login callback that never fires after FINISH left the connect
+ * hanging forever with the button stuck on "connecting" (live review). The
+ * callback normally lands within seconds of the report.
+ */
+export const SIGNUP_CODE_WAIT_AFTER_FINISH_MS = 60 * 1000;
+
 /** What the owner is told when the code outlived the wait for the signup report. */
 export function signupCodeExpiredError(isAr) {
   return new Error(
@@ -475,8 +501,8 @@ export function whatsappLoginOutcome(response, isAr) {
   if (code) return { code };
   return {
     error: new Error(isAr
-      ? "لم يكتمل الربط في نافذة فيسبوك. إن توقفت النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك مسجّل Tester/Admin على تطبيق ميتا (التطبيق يعمل حاليًا في وضع التطوير، فلا يربط إلا حسابات الاختبار) وليس عطلًا هنا، وتفاصيله في docs/META_SETUP.md. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
-      : "The Facebook window closed before the connect finished. If it stopped on \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (it currently runs in development mode, so only test accounts can connect); see docs/META_SETUP.md. If it said \"App not active\", the app is switched off. Otherwise try again."),
+      ? "لم يكتمل الربط في نافذة فيسبوك. إن توقفت النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك مسجّل Tester/Admin على تطبيق ميتا (التطبيق يعمل حاليًا في وضع التطوير، فلا يربط إلا حسابات الاختبار) وليس عطلًا هنا. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
+      : "The Facebook window closed before the connect finished. If it stopped on \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (it currently runs in development mode, so only test accounts can connect). If it said \"App not active\", the app is switched off. Otherwise try again."),
   };
 }
 
@@ -488,8 +514,8 @@ export const CONNECTING_HINT_AFTER_MS = 45_000;
 export function connectingHint(elapsedMs, channelId, isAr) {
   if (channelId !== "whatsapp" || elapsedMs < CONNECTING_HINT_AFTER_MS) return "";
   return isAr
-    ? "لو توقفت نافذة فيسبوك عند رسالة من ميتا مثل «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك Tester/Admin على تطبيق ميتا (وضع التطوير: حسابات الاختبار فقط) وليس عطلًا هنا. أغلق النافذة وراجع docs/META_SETUP.md، وانسخ Session ID من أسفلها لدعم ميتا."
-    : "If the Facebook window stopped on a message from Meta such as \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (development mode: test accounts only). Close the window, see docs/META_SETUP.md, and copy the Session ID at its bottom for Meta Support.";
+    ? "لو توقفت نافذة فيسبوك عند رسالة من ميتا مثل «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك Tester/Admin على تطبيق ميتا (وضع التطوير: حسابات الاختبار فقط) وليس عطلًا هنا. أغلق النافذة وأعد المحاولة، وإن تكررت تواصل مع الدعم."
+    : "If the Facebook window stopped on a message from Meta such as \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (development mode: test accounts only). Close the window and retry; contact support if it repeats.";
 }
 
 export function openCenteredPopup(url, name, w = 600, h = 700) {
