@@ -373,32 +373,32 @@ function AnalyticsOverview() {
             </div>
           ))}
 
-          {section(t("analytics.section.products"), (
-            <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
-              <Module title={t("analytics.module.bestSellers")} detailHref={detailHref("products")}
+          {/* Products + inventory pack as one masonry: in separate grid
+              rows the row height is the tallest card, so a 1-row card
+              strands 100px+ of empty column under it (live 2026-12-09,
+              measured strandedBelow 102-136px while inside-card
+              whitespace was 13px). Columns fill vertically instead. */}
+          {section(t("analytics.section.productsInventory"), (
+            <div className="gap-3 md:columns-2 xl:columns-3">
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.bestSellers")} detailHref={detailHref("products")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={productRows(env.best_sellers?.rows, "units", fmtCount)}
                   emptyText={t("analytics.module.empty")} />
               </Module>
               {env.most_profitable?.rows?.length ? (
-              <Module title={t("analytics.module.mostProfitable")} detailHref={detailHref("products")}
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.mostProfitable")} detailHref={detailHref("products")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={productRows(env.most_profitable?.rows, "gross_profit", fmtMoney)}
                   emptyText={t("analytics.module.empty")} />
               </Module>
               ) : null}
               {sizeRows.length ? (
-              <Module title={t("analytics.module.sizeColour")} detailHref={detailHref("size-colour")}
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.sizeColour")} detailHref={detailHref("size-colour")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={sizeRows} emptyText={t("analytics.module.empty")} />
               </Module>
               ) : null}
-            </div>
-          ))}
-
-          {section(t("analytics.section.inventory"), (
-            <div className="grid items-start gap-3 md:grid-cols-2">
-              <Module title={t("analytics.module.deadStock")} detailHref={detailHref("dead-stock")}
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.deadStock")} detailHref={detailHref("dead-stock")}
                 detailLabel={t("analytics.module.details")}>
                 <p className="mb-1 text-[15px] font-bold tabular-nums">
                   {t("analytics.module.locked", { value: fmtMoney(dead.value) })}
@@ -409,7 +409,7 @@ function AnalyticsOverview() {
                 <RankedRows rows={ageingRows} emptyText={t("analytics.module.empty")} />
               </Module>
               {sellRows.length ? (
-              <Module title={t("analytics.module.sellThrough")} detailHref={detailHref("size-colour")}
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.sellThrough")} detailHref={detailHref("size-colour")}
                 detailLabel={t("analytics.module.details")}>
                 <p className="mb-1 text-[11.5px] text-muted-foreground">{t("analytics.module.sellThroughNote")}</p>
                 <RankedRows rows={sellRows} emptyText={t("analytics.module.empty")} />
