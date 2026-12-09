@@ -3,6 +3,7 @@ import { Clock, ArrowRight,
   LayoutGrid, ChefHat, QrCode, Bike, Calculator
 } from 'lucide-react'
 import { c, tx, Reveal, SectionIntro } from '@/components/fihrist/Shared'
+import { WaitlistLanding } from '@/components/fihrist/WaitlistLanding'
 
 export default function RestaurantsAppPage({ locale }) {
   const isAr = locale === 'ar'
@@ -80,7 +81,7 @@ export default function RestaurantsAppPage({ locale }) {
 
             <div className="flex flex-wrap items-center justify-center gap-4">
               <a
-                href="/register?sector=restaurants"
+                href="#waitlist"
                 className="inline-flex items-center justify-center gap-2 px-8 py-3.5 rounded-xl bg-amber-600 text-white font-bold text-base hover:bg-amber-700 transition shadow-md"
               >
                 <span>{tx(c('التسجيل المبكر والانضمام لقائمة الانتظار', 'Join Early Access Waitlist'), locale)}</span>
@@ -133,6 +134,7 @@ export default function RestaurantsAppPage({ locale }) {
           </div>
         </div>
       </section>
+      <WaitlistLanding sector="restaurant" embedded />
     </div>
   )
 }
