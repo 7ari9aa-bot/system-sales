@@ -34,7 +34,7 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function ExchangesLogPage() {
-  const { t } = useT();
+  const t = useT();
   const [term, setTerm] = useState("");
   const [settlement, setSettlement] = useState("");
 
