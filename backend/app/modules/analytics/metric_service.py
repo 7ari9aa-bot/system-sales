@@ -97,15 +97,27 @@ def envelope(
     return out
 
 
-def _unavailable(metric_id: str, since: datetime, until: datetime) -> dict:
+def unavailable_envelope(
+    metric_id: str, since: datetime, until: datetime, *, reason_ar: str = ""
+) -> dict:
+    """The honest unavailable envelope: same shape, no invented number.
+
+    Used for registered-unavailable metrics and for a metric job that
+    timed out / failed inside the cards fan-out, so the page renders
+    that one card as unavailable instead of failing whole.
+    """
     spec = registry.get_spec(metric_id)
     return envelope(
         metric_id,
         since=since,
         until=until,
         status="unavailable",
-        warnings=[spec.unavailable_reason_ar or "المقياس ده مش متاح لسه."],
+        warnings=[reason_ar or spec.unavailable_reason_ar or "المقياس ده مش متاح لسه."],
     )
+
+
+def _unavailable(metric_id: str, since: datetime, until: datetime) -> dict:
+    return unavailable_envelope(metric_id, since, until)
 
 
 async def _rows(session: AsyncSession, sql: str, params: dict) -> list[dict]:

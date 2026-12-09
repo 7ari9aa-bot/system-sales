@@ -92,9 +92,11 @@ export function createVercelConfig({
     .filter(Boolean)
     .join(" ");
 
-  // The two sha256 hashes allow index.html's inline scripts (market
-  // redirect + boot shell) under CSP — without them the browser refused
-  // both. bootShell.test.js recomputes them from index.html.
+  // The sha256 hash allows index.html's inline boot-shell script under
+  // CSP — without it the browser refuses it. (The old inline market
+  // redirect was dead code: `/` is answered by the redirect below
+  // before any HTML, so it never ran — removed loading-review2.)
+  // bootShell.test.js recomputes the hash from index.html.
   return {
     headers: [
       {
@@ -102,7 +104,7 @@ export function createVercelConfig({
         headers: [
           {
             key: "Content-Security-Policy",
-            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-63rjJOdJEkR/OEDdDJWYG/BctLNgPRclp7k6cUT2JqE=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
+            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-63rjJOdJEkR/OEDdDJWYG/BctLNgPRclp7k6cUT2JqE=' 'sha256-zGjcAL0IlgoFgm0/kb40CZkXf/qtaefLfOI5fuAJbZA=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
           },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
@@ -167,6 +169,20 @@ export function createVercelConfig({
           { key: "Cache-Control", value: "public, max-age=0, stale-while-revalidate=86400" },
         ],
       },
+      // The root 307 was uncacheable (loading-review2): every visit to
+      // `/` paid a full round trip for a redirect that only changes
+      // when geo detection lands. Shared caches may hold it a day and
+      // serve stale while revalidating; browsers revalidate (max-age=0)
+      // so a market change is never pinned on a device.
+      {
+        source: "/",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=0, s-maxage=86400, stale-while-revalidate=86400",
+          },
+        ],
+      },
       // The boot-shell service worker must never be served stale: a
       // cached worker would keep serving an old shell strategy past a
       // deploy that changes it. Browsers cap SW script cache at 24h,
@@ -204,6 +220,19 @@ export function createVercelConfig({
       // Not permanent: this is the seam where geo detection will land, and a
       // 308 would be cached in browsers past that change.
       { source: "/", destination: "/eg/ar", permanent: false },
+      // Trailing-slash app URLs 404'd (loading-review2): the rewrites
+      // match /dashboard and /dashboard/:path* but a bare /dashboard/
+      // fell through to the static 404. Canonicalise to no-slash.
+      {
+        source: `/:prefix(${APP_PATH_PREFIXES.join("|")})/`,
+        destination: "/:prefix",
+        permanent: false,
+      },
+      {
+        source: `/:prefix(${APP_PATH_PREFIXES.join("|")})/:rest+/`,
+        destination: "/:prefix/:rest+",
+        permanent: false,
+      },
       ...legacyPublicRedirects().map((r) => ({ ...r, permanent: true })),
     ],
     // Unknown paths get the static 404 page with a real 404 status.
