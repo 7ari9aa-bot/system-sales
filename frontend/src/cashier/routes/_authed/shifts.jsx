@@ -35,7 +35,7 @@ function messageOf(err) {
 }
 
 export default function ShiftsPage() {
-  const { t } = useT();
+  const t = useT();
   const { user } = useAuth?.() ?? {};
   const startChoice = useOpenChoice(true); // which registers are free right now: gates the Start Day button
   const members = useTenantUsers(); // names for the days other people started; may be hidden from a cashier

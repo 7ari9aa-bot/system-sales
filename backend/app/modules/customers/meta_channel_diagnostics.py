@@ -25,7 +25,7 @@ import httpx
 from app.modules.customers import capability_states
 from app.modules.customers.meta_oauth import _GRAPH, subscribed_fields
 from app.modules.customers.meta_scopes import (
-    FACEBOOK_PAGE_SCOPES,
+    FACEBOOK_MANAGEMENT_SCOPES,
     MESSENGER_SCOPES,
 )
 
@@ -133,7 +133,6 @@ INSTAGRAM_LOGIN_REQUIRED_SCOPES = (
     "instagram_business_manage_messages",
     "instagram_business_manage_comments",
     "instagram_business_content_publish",
-    "instagram_business_manage_insights",
 )
 
 #: Past this long without any webhook a connected channel is worth a second look. A quiet shop is
@@ -246,17 +245,30 @@ def _required_scopes(provider: str, config: dict | None = None) -> tuple[str, ..
     # Facebook Management never sends or receives a message, so it must not demand the Messenger
     # permission: asking for `pages_messaging` made a healthy Facebook-only Page look broken.
     if provider == "facebook":
-        return tuple(FACEBOOK_PAGE_SCOPES)
+        # Base scopes included: missing pages_manage_metadata breaks the
+        # webhook subscription while diagnostics used to read healthy.
+        return tuple(FACEBOOK_MANAGEMENT_SCOPES.split(","))
     if provider == "instagram":
         if _is_instagram_login(config):
             # The Instagram Login family. No Page permission is part of this grant.
-            return tuple(INSTAGRAM_LOGIN_REQUIRED_SCOPES)
+            # Insights only when the app actually has that permission (flag), or
+            # diagnostics warn forever about a scope we never asked for.
+            from app.core.config import get_settings
+
+            scopes = tuple(INSTAGRAM_LOGIN_REQUIRED_SCOPES)
+            if getattr(get_settings(), "meta_instagram_insights_enabled", False):
+                scopes += ("instagram_business_manage_insights",)
+            return scopes
         from app.modules.customers.meta_scopes import instagram_required_scopes
 
         return instagram_required_scopes() + ("pages_messaging",)
     if provider == "messenger":
         return tuple(MESSENGER_SCOPES.split(","))
-    return ()  # WhatsApp access is by business account, not by Page permission
+    if provider == "whatsapp":
+        from app.modules.customers.meta_whatsapp_signup import WHATSAPP_REQUIRED_SCOPES
+
+        return tuple(WHATSAPP_REQUIRED_SCOPES)
+    return ()
 
 
 def _parse_time(value: object) -> datetime | None:

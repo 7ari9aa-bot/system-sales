@@ -15,7 +15,7 @@ import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity"
 
 
 export default function InvoiceDetailPage() {
-  const { t } = useT();
+  const t = useT();
   const { invoiceId } = useParams();
   const navigate = useNavigate();
   const [params] = useSearchParams();

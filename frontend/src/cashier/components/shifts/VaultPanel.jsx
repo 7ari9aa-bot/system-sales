@@ -15,7 +15,7 @@ const REASON_KEY = { cash_drop: 1, pay_in: 1, pay_out: 1 };
  * cannot prove.
  */
 export default function VaultPanel() {
-  const { t } = useT();
+  const t = useT();
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["cashier", "vault-ledger"],
     queryFn: () => posApi.vaultLedger(50, 0),
