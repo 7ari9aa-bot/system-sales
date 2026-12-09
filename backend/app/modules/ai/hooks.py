@@ -34,17 +34,21 @@ HISTORY_MESSAGES = 10
 def agent_answers_on(agent_channels: list | None, channel: str | None) -> bool:
     """Does this agent reply on ``channel``? Pure, so it is unit-testable.
 
-    ``None``/empty on the agent row means ALL channels (the page defaults to
-    all, and a list the owner never touched must not mute the agent).
+    ``None`` on the agent row means ALL channels (never configured; the page
+    defaults to all and an untouched row must not mute the agent), as does an
+    explicit ``"*"``. An EMPTY list is the owner unchecking every channel:
+    it means NONE — it must never silently re-enable every channel.
     Channel names are matched case-insensitively; anything unrecognised on
     the agent row was refused at write time (``personality.validate_channels``),
     so a non-empty list that misses the channel is a deliberate opt-out.
     """
-    if not agent_channels:
+    if agent_channels is None:
         return True
     allowed = {str(c).strip().lower() for c in agent_channels if str(c).strip()}
-    if not allowed:
+    if "*" in allowed:
         return True
+    if not allowed:
+        return False
     return (channel or "").strip().lower() in allowed
 
 
@@ -420,7 +424,7 @@ async def _do_auto_reply(
 
     conversation = await ConversationService.get(session, tenant_id, conversation_id)
     # Agent Settings channels: the owner chooses which channels the reply agent
-    # answers on. NULL/empty on the agent row means ALL channels (the page
+    # answers on. NULL means ALL channels, empty means none (the page
     # defaults to all). A channel the owner switched off simply waits for a
     # human — like the disabled-agent gate above, no handover row is created.
     if not agent_answers_on(getattr(agent, "channels", None), conversation.channel):

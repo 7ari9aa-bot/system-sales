@@ -49,6 +49,9 @@ class AssistantTurnInput:
     #: ``image_url`` content parts beside ``visual_context`` — numbers
     #: are easy by voice, a model's photo is shown, not described.
     visual_image_urls: tuple[str, ...] = ()
+    #: The focused card's measured numbers, typed server-side. They join the
+    #: number gate as measured facts for this turn (voice and chat alike).
+    visual_numbers: tuple[str, ...] = ()
     #: Where the owner is standing in the app (a route like
     #: ``/settings/receipt``), when the carrier knows it. A ranking hint
     #: for system-knowledge retrieval, never an authority.

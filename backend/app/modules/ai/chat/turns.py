@@ -341,15 +341,19 @@ async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[di
                         AIChatMessage.thread_id == thread.id,
                         AIChatMessage.sequence_no > thread.summary_through_seq,
                         AIChatMessage.sequence_no <= through_seq,
+                        AIChatMessage.status == "completed",
                     )
-                    .order_by(AIChatMessage.sequence_no.asc())
+                    # LATEST rows after the summary, not the oldest: the old
+                    # asc+limit dropped the recent turns exactly when the
+                    # thread was long enough to compact.
+                    .order_by(AIChatMessage.sequence_no.desc())
                     .limit(HISTORY_MESSAGE_LIMIT)
                 )
             )
             .scalars()
             .all()
         )
-        return [summary_marker] + [_as_history_line(m.role, m.content) for m in rows]
+        return [summary_marker] + [_as_history_line(m.role, m.content) for m in reversed(rows)]
     rows = (
         (
             await session.execute(
@@ -358,6 +362,7 @@ async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[di
                     AIChatMessage.tenant_id == ctx.tenant_id,
                     AIChatMessage.thread_id == thread.id,
                     AIChatMessage.sequence_no <= through_seq,
+                    AIChatMessage.status == "completed",
                 )
                 .order_by(AIChatMessage.sequence_no.desc())
                 .limit(HISTORY_MESSAGE_LIMIT)
@@ -369,11 +374,19 @@ async def _bounded_history(session, ctx, thread, *, through_seq: int) -> list[di
     return [_as_history_line(m.role, m.content) for m in reversed(rows)]
 
 
+SUMMARY_MAX_CHARS = 4000
+SUMMARY_MAX_LINES = 40
+
+
 async def _maybe_compact(session, ctx, thread, *, through_seq: int) -> None:
     """Deterministic compaction — NO model call. One line per compacted turn,
-    built from the stored structured blocks (metric + window + outcome), so
-    the summary can never invent a number the tools did not measure."""
-    if through_seq - thread.summary_through_seq <= HISTORY_MESSAGE_LIMIT:
+    built from the stored question (truncated) and structured blocks (metric
+    + outcome), so the summary can never invent a number the tools did not
+    measure. Only the span BEFORE the latest history window is compacted:
+    the recent turns stay as real rows, and the summary is capped (latest
+    lines win) instead of growing unboundedly every compaction."""
+    compact_through = through_seq - HISTORY_MESSAGE_LIMIT
+    if compact_through <= thread.summary_through_seq:
         return
     rows = (
         (
@@ -383,8 +396,8 @@ async def _maybe_compact(session, ctx, thread, *, through_seq: int) -> None:
                     AIChatMessage.tenant_id == ctx.tenant_id,
                     AIChatMessage.thread_id == thread.id,
                     AIChatMessage.sequence_no > thread.summary_through_seq,
-                    AIChatMessage.sequence_no <= through_seq,
-                    AIChatMessage.role == "assistant",
+                    AIChatMessage.sequence_no <= compact_through,
+                    AIChatMessage.status == "completed",
                 )
                 .order_by(AIChatMessage.sequence_no.asc())
             )
@@ -393,7 +406,16 @@ async def _maybe_compact(session, ctx, thread, *, through_seq: int) -> None:
         .all()
     )
     lines: list[str] = []
+    if thread.context_summary:
+        lines.extend(thread.context_summary.splitlines())
     for row in rows:
+        if row.status != "completed":
+            continue
+        if row.role == "user":
+            intent = " ".join((row.content or "").split())[:120]
+            if intent:
+                lines.append(f"turn {row.sequence_no}: owner asked: {intent}")
+            continue
         metrics = [
             b.get("metric", "")
             for b in (row.structured_content or [])
@@ -401,25 +423,13 @@ async def _maybe_compact(session, ctx, thread, *, through_seq: int) -> None:
         ]
         tail = f" — {', '.join(m for m in metrics if m)}" if metrics else ""
         lines.append(f"turn {row.sequence_no - 1}: {row.status}{tail}")
-    thread.context_summary = "\n".join(lines)
-    thread.summary_through_seq = through_seq
-
-
-async def _memory_reply(session, ctx, text: str) -> str | None:
-    """If the owner typed a memory command, carry it out on THEIR notes and return the reply.
-
-    None means this is an ordinary question for the model. The model never sees a memory command
-    and never saves a note: the assistant reads, and a memory is a write, so only the owner's own
-    sentence, recognised here, can change it. An unknown asker gets None (no user, no notes)."""
-    from app.modules.ai.owner_memory import OwnerMemoryService
-    from app.modules.ai.owner_memory_chat import run_memory_command
-    from app.modules.ai.owner_memory_command import parse_memory_command
-
-    command = parse_memory_command(text)
-    user_id = getattr(getattr(ctx, "user", None), "id", None)
-    if command is None or user_id is None:
-        return None
-    return await run_memory_command(OwnerMemoryService(session, ctx.tenant_id, user_id), command)
+    lines = lines[-SUMMARY_MAX_LINES:]
+    summary = "\n".join(lines)
+    while len(summary) > SUMMARY_MAX_CHARS and len(lines) > 1:
+        lines.pop(0)
+        summary = "\n".join(lines)
+    thread.context_summary = summary
+    thread.summary_through_seq = compact_through
 
 
 def _owner_facing_failure(exc: BaseException) -> ConflictError:
@@ -452,6 +462,7 @@ async def run_chat_turn(
     on_delta=None,
     visual_context: str | None = None,
     visual_image_urls: tuple[str, ...] = (),
+    visual_numbers: tuple[str, ...] = (),
     current_path: str | None = None,
 ) -> AIChatMessage:
     """Execute one assistant turn against the SI agent and persist the answer.
@@ -540,26 +551,6 @@ async def run_chat_turn(
     # Prior turns ONLY: the question itself rides the runner's user_message,
     # so including the current user row here put it in the prompt TWICE — the
     # same echo the customer agent's history mapping had to un-deliver.
-    try:
-        memory_reply = await _memory_reply(session, ctx, user_row.content)
-    except Exception as exc:  # noqa: BLE001 — the row must land `failed`, retry is available
-        await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
-        raise ConflictError("assistant turn failed; retry is available") from exc
-    if memory_reply is not None:
-        # A memory command is answered here, with no model call and no analysis: nothing to
-        # cite, so the row carries plain text only.
-        try:
-            assistant.content = memory_reply
-            assistant.structured_content = [{"type": "text", "body": memory_reply}]
-            assistant.status = "completed"
-            if thread.title == "" and user_row.sequence_no == 1:
-                thread.title = "الذاكرة"
-            await session.commit()
-        except Exception as exc:  # noqa: BLE001
-            await _mark_turn_failed(session, ctx.tenant_id, thread, assistant_id)
-            raise ConflictError("assistant turn failed; retry is available") from exc
-        return assistant
-
     phases["before_model"] = int((time.perf_counter() - _mark) * 1000)
     _mark = time.perf_counter()
     history = await _bounded_history(session, ctx, thread, through_seq=user_row.sequence_no - 1)
@@ -595,6 +586,7 @@ async def run_chat_turn(
                 # WHOSE notes to show. The asker's own, from the session, never a client id.
                 user_id=getattr(getattr(ctx, "user", None), "id", None),
                 current_path=current_path,
+                visual_numbers=visual_numbers,
                 # The answer round writes into this sink as it is generated, so a caller that
                 # is holding a connection open can show the words instead of a spinner. The
                 # stored answer is still the authority: whatever the numbers gate changes is

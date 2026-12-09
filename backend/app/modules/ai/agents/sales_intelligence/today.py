@@ -1,13 +1,15 @@
 """What day it is, for the owner assistant: facts the model cannot work out for itself.
 
-The tools read a trailing ``days`` window that ENDS YESTERDAY in the shop's time zone (today is not
-complete, so it is never part of a window). An owner says "this month", "yesterday", "last month".
-Turning that into a ``days`` count is date arithmetic with an off-by-one at every edge (on the 15th
-"this month" is 14 days; on the 1st it is none), and a model asked to do it guesses or falls back to
-30. This module does the arithmetic once, in code, from the real clock in the shop's zone.
+ONE period semantics, everywhere (prompt, tool descriptions, ``_period_window``):
+a trailing ``days=N`` window is N shop days ENDING NOW, today included up to this
+moment (``days=1`` is today so far, never yesterday). A named calendar span that
+does not end now — yesterday, last month — is expressed with explicit
+``start_date``/``end_date`` (inclusive) on the tools that accept them; a trailing
+count cannot isolate it. This module does that arithmetic once, in code, from the
+real clock in the shop's zone, so the model never guesses a day count.
 
-It returns FACTS for the model (a date, day names, day counts), never words for the owner, so it
-does not create a prepared reply: the model still writes every answer, in the shop's dialect.
+It returns FACTS for the model (dates and day counts), never words for the owner,
+so it does not create a prepared reply: the model still writes every answer.
 """
 
 from __future__ import annotations
@@ -46,26 +48,27 @@ def today_context(now: datetime, zone: ZoneInfo | None = None) -> str:
     first_last = _first_of_last_month(today)
     last_month_end = first_this - timedelta(days=1)
 
-    # A window of N days covers yesterday and the N-1 days before it, so "since date D" is
-    # (today - D) days: D = the first of the month on the 15th gives 14, the days 1..14.
-    this_month_days = (today - first_this).days
-    last_month_back = (today - first_last).days
+    # days=N ends now with today included, so "this month" (1st..today so far) is
+    # today.day days — on the 1st that is days=1, the partial first day itself.
+    this_month_days = today.day
 
     rows = [
         f"النهارده عند صاحب المحل: {today.isoformat()} ({_DAYS_AR[today.weekday()]}). "
         f"أمس: {yesterday.isoformat()}."
     ]
-    if this_month_days >= 1:
-        rows.append(f"هذا الشهر (من {first_this.isoformat()} لحد أمس): days={this_month_days}.")
-    else:
-        rows.append(
-            "هذا الشهر: لسه ما فيش يوم مكتمل فيه (النهارده أول يوم)، فقول كده بدل ما تستخدم "
-            "آخر 30 يوم على إنها الشهر ده."
-        )
+    rows.append(
+        f"أمس لوحده: start_date={yesterday.isoformat()} وend_date={yesterday.isoformat()} "
+        "(days=1 هي النهارده لحد دلوقتي، مش أمس)."
+    )
+    rows.append(
+        f"هذا الشهر (من {first_this.isoformat()} لحد دلوقتي، النهارده جزئي): "
+        f"days={this_month_days}، أو start_date={first_this.isoformat()} "
+        f"وend_date={today.isoformat()}."
+    )
     rows.append(
         f"الشهر اللي فات ({first_last.isoformat()} لحد {last_month_end.isoformat()}): "
-        f"days={last_month_back}، واطلبه بـstart_date={first_last.isoformat()} "
-        f"وend_date={last_month_end.isoformat()} (days متدحرجة مش شهر تقويمي)."
+        f"start_date={first_last.isoformat()} وend_date={last_month_end.isoformat()} "
+        "(days متدحرجة لحد دلوقتي مش شهر تقويمي)."
     )
     return "\n".join(rows)
 

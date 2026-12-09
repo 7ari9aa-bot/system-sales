@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.core.db import bind_tenant
+from app.core.errors import ConflictError
 from app.modules.ai.agents.sales_intelligence.agent import (
     AnalysisOut as SalesAnalysisOut,
 )
@@ -349,6 +350,11 @@ async def send_sales_chat_message(
             reply = await chat_service.get_assistant_reply_for(
                 session, ctx, thread, user_seq=user_row.sequence_no
             )
+            if chat_service.replay_in_progress(reply):
+                raise ConflictError(
+                    "this turn is still generating; retry the same key shortly",
+                    details={"reason": "turn_in_progress"},
+                )
             if reply is not None and not await chat_service.replay_is_retryable(
                 session, ctx, thread, user_row=user_row, reply=reply
             ):
@@ -456,6 +462,11 @@ async def stream_sales_chat_message(
                     # A failed turn replayed under its key is a retry (see the
                     # JSON route): fall through and re-run it instead of
                     # streaming the failed row back as a done frame.
+                    if chat_service.replay_in_progress(reply):
+                        raise ConflictError(
+                            "this turn is still generating; retry the same key shortly",
+                            details={"reason": "turn_in_progress"},
+                        )
                     if reply is not None and not await chat_service.replay_is_retryable(
                         session, ctx, thread, user_row=user_row, reply=reply
                     ):

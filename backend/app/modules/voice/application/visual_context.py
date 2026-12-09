@@ -51,7 +51,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import text
 
@@ -94,6 +94,10 @@ _DECK_PERMISSION = {
     "suppliers": "purchasing:read",
     # Customer photos are inbox content: the same gate the inbox reads use.
     "customer_photos": "conversations:read",
+    # Product cards carry price + stock + sold: the product tool's gate.
+    "products": "products:read",
+    # Report cards are net-sales money: the finance gate, like every money read.
+    "reports": "finance:read",
 }
 
 _DECK_LABELS = {
@@ -144,6 +148,12 @@ class ResolvedVisualContext:
 
     text: str
     image_urls: tuple[str, ...] = ()
+    #: The card's measured numbers, typed and server-read (price, stock,
+    #: report value, screen position/count). They join the answer's number
+    #: gate as measured facts — quoting the card in front of the owner must
+    #: not be rejected, and no digit is ever harvested from card TEXT
+    #: (titles, customer words) to get there.
+    numbers: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         seen: list[str] = []
@@ -161,6 +171,7 @@ class _Card:
     image_urls: tuple[str, ...] = ()
     #: The card's own name (products), for labelling its picture.
     title: str = ""
+    numbers: tuple[str, ...] = ()
 
 
 #: What the model is told whenever a picture rides along: the image IS the
@@ -304,7 +315,8 @@ def _clean(value: object, limit: int = 120) -> str:
 
 
 def _money(value: object) -> str:
-    return str(Decimal(str(value or 0)).quantize(Decimal("0.01")))
+    # One rounding mode for money everywhere: HALF_UP (analytics rendering's).
+    return str(Decimal(str(value or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 async def resolve_visual_context(
@@ -346,7 +358,9 @@ async def resolve_visual_context(
             )
         )
     gate = _DECK_PERMISSION.get(ref.deck)
-    if gate and permission_codes is not None and gate not in permission_codes:
+    # Fail closed: unknown permissions (None) pass NOTHING gated. The owner
+    # upload deck ("photo") is the asker's own picture and stays ungated.
+    if gate and gate not in (permission_codes or ()):
         return None
     try:
         resolver = _RESOLVERS[ref.deck]
@@ -372,11 +386,17 @@ async def resolve_visual_context(
             )
             parts.append("متخترعش كارت مش ظاهر على الشاشة.")
             return ResolvedVisualContext(text=" ".join(parts))
+        numbers: list[str] = []
+        if ref.count is not None:
+            numbers.append(str(ref.count))
+        if ref.position is not None:
+            numbers.append(str(ref.position))
         focused = await resolver(session, tenant_id, ref.item_id)
         if focused is None:
             parts.append("الكارت المركّز مش متاح أو مش من منتجات/بيانات المحل ده.")
             parts.append("متخترعش بيانات عنه.")
             return ResolvedVisualContext(text=" ".join(parts))
+        numbers.extend(focused.numbers)
         parts.append(f"الكارت اللي في النص والمركّز عليه: {focused.text}")
         for side, neighbour_id in (("شمالها", ref.left_id), ("يمينها", ref.right_id)):
             if neighbour_id is None:
@@ -385,13 +405,14 @@ async def resolve_visual_context(
             # a vision payload each for a card nobody asked about.
             brief = await resolver(session, tenant_id, neighbour_id, brief=True)
             if brief is not None:
+                numbers.extend(brief.numbers)
                 parts.append(f"والكارت اللي على {side}: {brief.text}")
         image_urls = focused.image_urls
         if ref.deck in ("customer_photos", "photo") and image_urls:
             # One query photo, labelled first; candidates follow it.
             image_urls = image_urls[:1]
             if photo_matcher is not None:
-                match_text, candidate_urls = await _match_photo(
+                match_text, candidate_urls, candidate_numbers = await _match_photo(
                     session,
                     tenant_id,
                     deck=ref.deck,
@@ -399,6 +420,7 @@ async def resolve_visual_context(
                     photo_matcher=photo_matcher,
                 )
                 parts.append(match_text)
+                numbers.extend(candidate_numbers)
                 image_urls = image_urls + candidate_urls
         if image_urls:
             parts.append(_IMAGE_INSTRUCTION)
@@ -407,7 +429,9 @@ async def resolve_visual_context(
             "فالمقصود الكارت المركّز، ولو قال «اللي جنبها» فالمقصود الكارت "
             "اللي على شمالها أو يمينها حسب ما يقول. متخترعش كارت مش ظاهر."
         )
-        return ResolvedVisualContext(text=" ".join(parts), image_urls=image_urls)
+        return ResolvedVisualContext(
+            text=" ".join(parts), image_urls=image_urls, numbers=tuple(dict.fromkeys(numbers))
+        )
     except Exception:  # noqa: BLE001 — context must never cost the answer
         logger.warning("voice.visual_context_failed deck=%s", ref.deck, exc_info=True)
         return None
@@ -415,7 +439,7 @@ async def resolve_visual_context(
 
 async def _match_photo(
     session, tenant_id: uuid.UUID, *, deck: str, query_url: str, photo_matcher
-) -> tuple[str, tuple[str, ...]]:
+) -> tuple[str, tuple[str, ...], tuple[str, ...]]:
     """Match the focused photo to catalog candidates, labelled in order.
 
     Image 1 is the query photo (already attached by the caller); each
@@ -439,12 +463,14 @@ async def _match_photo(
             f"{query_label} مقدرناش نطابق الصورة بمنتجات المحل دلوقتي، فمتجزمش "
             "إنها منتج معين من عندك؛ اوصف اللي شايفه واسأل صاحب المحل لو محتاج تأكيد.",
             (),
+            (),
         )
     confidence = str(getattr(match, "confidence", "") or "low").lower()
     if confidence not in _MATCH_CONFIDENCE:
         confidence = "low"
     lines: list[str] = []
     candidate_urls: list[str] = []
+    candidate_numbers: list[str] = []
     seen: set[str] = set()
     for candidate in list(getattr(match, "candidates", ()) or ())[:MAX_MATCH_CANDIDATES]:
         raw_id = str(getattr(candidate, "product_id", "") or "")
@@ -458,6 +484,7 @@ async def _match_photo(
         card = await _product_context(session, tenant_id, product_id, as_candidate=True)
         if card is None:
             continue  # not this shop's product (or gone): never claimed
+        candidate_numbers.extend(card.numbers)
         if (
             card.image_urls
             and card.image_urls[0] not in candidate_urls
@@ -479,10 +506,12 @@ async def _match_photo(
             f"{query_label} المطابقة البصرية ملقيتش منتج شبه الصورة دي في المحل، "
             "فقول كده بصراحة ومتخترعش منتج.",
             (),
+            (),
         )
     return (
         " ".join([query_label, *lines, _MATCH_CONFIDENCE[confidence]]),
         tuple(candidate_urls),
+        tuple(candidate_numbers),
     )
 
 
@@ -540,12 +569,28 @@ async def _product_context(
         if row.price_min == row.price_max
         else f"{_money(row.price_min)} إلى {_money(row.price_max)}"
     )
+    numbers = tuple(
+        dict.fromkeys(
+            n
+            for n in (
+                _money(row.price_min) if row.price_min is not None else None,
+                _money(row.price_max) if row.price_max is not None else None,
+                str(int(row.stock or 0)),
+                str(int(row.sold_30d or 0)),
+                str(int(row.sold_total or 0)),
+                str(int(row.variants or 0)),
+                "30",
+            )
+            if n is not None
+        )
+    )
     if brief:
         return _Card(
             text=(
                 f"«{_clean(row.title)}»، سعره {price}، المتاح منه {int(row.stock or 0)} قطعة، "
                 f"اتباع منه {int(row.sold_30d or 0)} قطعة في آخر ٣٠ يوم."
-            )
+            ),
+            numbers=numbers,
         )
     # The focused product's own photo rides to the brain: a model's picture
     # is the thing words describe badly. Resolved from the tenant-scoped
@@ -570,6 +615,7 @@ async def _product_context(
             ),
             image_urls=image_urls,
             title=str(row.title or ""),
+            numbers=numbers,
         )
     photo_note = (
         f" والصورة رقم ١ المرفقة هي صورة المنتج «{_clean(row.title)}» (معرّفه {item_id})."
@@ -588,6 +634,7 @@ async def _product_context(
         ),
         image_urls=image_urls,
         title=str(row.title or ""),
+        numbers=numbers,
     )
 
 
@@ -616,7 +663,8 @@ async def _expense_context(
             text=(
                 f"«{_clean(row.description)}»، مبلغه {_money(row.amount)}، "
                 f"بنده «{_clean(row.category)}»، تاريخه {row.expense_date}."
-            )
+            ),
+            numbers=(_money(row.amount),),
         )
     return _Card(
         text=(
@@ -625,7 +673,8 @@ async def _expense_context(
             f"بنده «{_clean(row.category)}»، تاريخه {row.expense_date}، "
             f"طريقة دفعه {row.payment_method}، وحالته {row.status}. "
             "لو سأل عن «ده» فالمقصود المصروف ده."
-        )
+        ),
+        numbers=(_money(row.amount),),
     )
 
 
@@ -663,13 +712,17 @@ async def _supplier_context(
     owed_text = f"المستحق له {_money(owed)}" if owed >= 0 else f"هو المدين للمحل بـ{_money(-owed)}"
     company = f"، شركته «{_clean(row.company)}»" if row.company else ""
     if brief:
-        return _Card(text=f"«{_clean(row.name)}»{company}، {owed_text}.")
+        return _Card(
+            text=f"«{_clean(row.name)}»{company}، {owed_text}.",
+            numbers=(_money(abs(owed)), str(int(row.orders_count or 0))),
+        )
     return _Card(
         text=(
             f"المورد المعروض قدام صاحب المحل دلوقتي: «{_clean(row.name)}»{company}، "
             f"{owed_text}، وعدد طلبات الشراء المستلمة منه {int(row.orders_count or 0)}، "
             f"وحالته {row.status}. لو سأل عن «ده» فالمقصود المورد ده."
-        )
+        ),
+        numbers=(_money(abs(owed)), str(int(row.orders_count or 0))),
     )
 
 
@@ -732,13 +785,14 @@ async def _report_context(
     }
     label = _REPORT_LABELS[item_id]
     if brief:
-        return _Card(text=f"«{label}» وقيمته {values[item_id]}.")
+        return _Card(text=f"«{label}» وقيمته {values[item_id]}.", numbers=(values[item_id], "30"))
     return _Card(
         text=(
             f"كارت التقرير المعروض قدام صاحب المحل دلوقتي: «{label}» وقيمته "
             f"{values[item_id]}. لو سأل عن «الرقم ده» فالمقصود الكارت ده، "
             "وتقدر تتأكد بأدواتك قبل أي تفصيل."
-        )
+        ),
+        numbers=(values[item_id], "30"),
     )
 
 
