@@ -20,9 +20,13 @@ export default function DashboardLayout() {
   // The assistant is a full-screen chat workspace (like ChatGPT): the page never scrolls, the thread
   // sidebar and the conversation each scroll on their own, edge to edge.
   const isAssistant = pathname === "/sales-assistant";
-  // The till screens (sell / return / exchange) are fixed-height work surfaces: the page itself
+  // The till screens (sell / exchange) are fixed-height work surfaces: the page itself
   // never scrolls, only the tables inside it do. They get the same full-viewport shell as the inbox.
-  const isCashierWorkSurface = /^\/cashier\/(pos|returns|exchanges)\/?$/.test(pathname);
+  // Returns is deliberately NOT one: its two tables are one fixed size with all 10 rows
+  // visible, and the totals below them flow below in normal page flow (HAMED) — the page
+  // scrolls rather than a table shrinking and hiding rows in its own scroll.
+  const isCashierWorkSurface = /^\/cashier\/(pos|exchanges)\/?$/.test(pathname);
+  const isReturns = /^\/cashier\/returns\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
@@ -87,7 +91,7 @@ export default function DashboardLayout() {
         )}
         {/* The platform's live announcement — never on the full-height work
             surfaces, where a shifting banner moves a fixed-height table. */}
-        {!isFullHeight && <AnnouncementBanner />}
+        {!isFullHeight && !isReturns && <AnnouncementBanner />}
         {/* First-run "what kind of shop is this?". Renders nothing unless the server says this owner is due. */}
         <ActivitySetupGate />
         <main className={cn(
