@@ -54,7 +54,7 @@ describe("Analytics overview redesign", () => {
     }
     expect(container.textContent).toContain("عن الفترة اللي فاتت");
     // Dense sections + two product lists + ageing
-    for (const title of ["المبيعات", "المنتجات", "المخزون", "الأكثر مبيعًا",
+    for (const title of ["المبيعات", "المنتجات والمخزون", "الأكثر مبيعًا",
       "الأكثر ربحًا", "البضاعة الراكدة", "القنوات", "ساعات الزحمة"]) {
       expect(screen.getAllByText(title).length).toBeGreaterThan(0);
     }
@@ -83,16 +83,23 @@ describe("Analytics overview redesign", () => {
     // Return rate % suppressed at sparse tier; numerator/denominator shown
     expect(container.textContent).toContain("2 من 3 قطعة");
     expect(container.textContent).not.toContain("19.6%");
-    // Sections size to content: grid rows align to start, never CSS
-    // columns (column-major balancing) or stretched equal-height cards.
-    expect(container.innerHTML).not.toContain("columns-");
+    // Products + inventory pack as ONE masonry (density-3): separate
+    // grid rows sized to the tallest card stranded 100px+ of empty
+    // column under short cards live, even with items-start/self-start
+    // (inside-card whitespace was 13px — the waste was below the card).
     const card = (title) => [...container.querySelectorAll("h3")]
       .find((el) => el.textContent === title).closest("section");
     const best = card("الأكثر مبيعًا");
     const size = card("المقاسات والألوان");
-    expect(best.className).toContain("self-start");
-    expect(best.parentElement.className).toContain("items-start");
+    const dead = card("البضاعة الراكدة");
+    expect(best.parentElement.className).toContain("md:columns-2");
+    expect(best.parentElement.className).toContain("xl:columns-3");
     expect(size.parentElement).toBe(best.parentElement);
+    expect(dead.parentElement).toBe(best.parentElement);
+    for (const c of [best, size, dead]) {
+      expect(c.className).toContain("break-inside-avoid");
+      expect(c.className).toContain("mb-3");
+    }
     // All 7 chart days labelled on the axis.
     for (const label of ["الخميس 3", "الأربع 9"]) {
       expect(container.textContent).toContain(label);
