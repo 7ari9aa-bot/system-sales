@@ -32,6 +32,21 @@ function FieldError({ id, message }) {
   );
 }
 
+/** Google "G" button, shared by step 1 (start) and step 4 (finish). */
+function GoogleButton({ onClick, label }) {
+  return (
+    <button type="button" onClick={onClick} className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0" aria-hidden="true">
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+      </svg>
+      {label}
+    </button>
+  );
+}
+
 // Plan codes the pricing page links with (/register?plan=<code>). Display
 // data (names/prices/limits/descriptions) comes from the public catalogue
 // via lib/planCatalogue — never a second hardcoded copy here. Unknown
@@ -74,8 +89,14 @@ export default function Register() {
     return draft.step >= 1 && draft.step <= 4 ? draft.step : 1;
   });
 
-  // Step 1 — who are you (email + password; Google is on the last step,
-  // once the shop name it must carry already exists).
+  // Step 1 — who are you. Google is offered HERE, first screen (Slack/
+  // Stripe pattern: social option visible at entry, never buried at the
+  // end of a wizard); choosing it skips the password fields and walks
+  // the same app/shop/plan steps, because a new Google account still
+  // needs a shop name + terms before the OAuth round trip (the backend
+  // refuses to name a store after the email). viaGoogle remembers the
+  // chosen path across refresh (draft) so step 4 finishes with Google.
+  const [viaGoogle, setViaGoogle] = useState(Boolean(draft.viaGoogle));
   const [fullName, setFullName] = useState(draft.fullName || "");
   const [email, setEmail] = useState(draft.email || "");
   const [password, setPassword] = useState("");
@@ -163,13 +184,13 @@ export default function Register() {
     try {
       window.sessionStorage.setItem(
         DRAFT_KEY,
-        JSON.stringify({ step, fullName, email, vertical, shopData, plan }),
+        JSON.stringify({ step, fullName, email, vertical, shopData, plan, viaGoogle }),
       );
     } catch { /* private mode: the wizard still works in-memory */ }
     const url = new URL(window.location.href);
     url.hash = `step=${step}`;
     window.history.replaceState(window.history.state, "", url);
-  }, [step, fullName, email, vertical, shopData, plan]);
+  }, [step, fullName, email, vertical, shopData, plan, viaGoogle]);
 
   const selectedVertical = verticals.find((v) => v.id === vertical) || null;
   // After the code is verified the owner lands on the setup checklist
@@ -209,6 +230,7 @@ export default function Register() {
   };
 
   const nextFromIdentity = () => {
+    setViaGoogle(false);
     setError("");
     const errors = validateIdentityStep({ email, password, confirmPassword }, locale);
     setFieldErrors(errors);
@@ -306,6 +328,18 @@ export default function Register() {
       )}
 
       {step === 1 && (
+        <>
+        <GoogleButton
+          label={tx(c("التسجيل بجوجل", "Sign up with Google"), locale)}
+          onClick={() => { setError(""); setViaGoogle(true); setStep(2); }}
+        />
+        <p className="mt-1.5 text-[11px] text-center text-muted-foreground" dir="auto">
+          {tx(c("هنسألك عن تطبيقك واسم محلك وباقتك، وبعدها تكمل بجوجل من غير كلمة مرور.", "We'll ask for your app, shop name and plan, then you finish with Google — no password."), locale)}
+        </p>
+        <div className="relative my-3">
+          <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
+          <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو بالبريد الإلكتروني", "or with email"), locale)}</span></div>
+        </div>
         <form noValidate onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
           <div className="space-y-1.5">
             <Label htmlFor="full-name" dir="auto" className="text-xs font-semibold">{tx(c("اسمك (اختياري)", "Your name (optional)"), locale)}</Label>
@@ -354,6 +388,7 @@ export default function Register() {
             {tx(c("التالي", "Continue"), locale)}
           </Button>
         </form>
+        </>
       )}
 
       {step === 2 && (
@@ -447,6 +482,7 @@ export default function Register() {
               <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
             </Button>
+            {!viaGoogle && (
             <Button type="submit" className="auth-btn-primary flex-1 h-11 text-sm font-bold" disabled={loading || (turnstileEnabled() && !captchaToken)}>
               {loading ? (
                 <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{tx(c("جارٍ إنشاء الحساب وتفعيل النظام...", "Creating account & activating app..."), locale)}</>
@@ -457,26 +493,20 @@ export default function Register() {
                 </span>
               )}
             </Button>
+            )}
           </div>
 
+          {!viaGoogle && (
           <div className="relative my-3">
             <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
             <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
           </div>
+          )}
 
-          <button
-            type="button"
+          <GoogleButton
+            label={tx(c("التسجيل السريع بجوجل", "Sign up with Google"), locale)}
             onClick={handleGoogleSignup}
-            className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0" aria-hidden="true">
-              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-            </svg>
-            {tx(c("التسجيل السريع بجوجل", "Sign up with Google"), locale)}
-          </button>
+          />
           <p className="text-[11px] text-center text-muted-foreground" dir="auto">
             {tx(c("التسجيل بجوجل ينشئ حسابك بنفس التطبيق والباقة المختارين أعلاه.", "Signing up with Google creates your account with the app and plan chosen above."), locale)}
           </p>
