@@ -10,9 +10,11 @@ import OperationsLogDialog from "@/cashier/components/sales/OperationsLogDialog"
 import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import { useInvoice } from "@/cashier/api/usePosSale";
 import { fmtDateTime, fmtInt, fmtMoney, PAYMENT_METHODS } from "@/cashier/lib/format";
+import { useT } from "@/lib/i18n";
 
 
 export default function InvoiceDetailPage() {
+  const { t } = useT();
   const { invoiceId } = useParams();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -33,7 +35,7 @@ export default function InvoiceDetailPage() {
           <EmptyState
             icon={SearchX}
             title="لم يتم العثور على الفاتورة"
-            description={isError ? "تعذّر تحميل الفاتورة. تأكد من الاتصال ثم أعد المحاولة." : "الفاتورة غير موجودة. عد إلى سجل المبيعات واختر فاتورة من القائمة."}
+            description={isError ? t("cashier.sales.detail.loadFailed", "تعذّر تحميل الفاتورة. تأكد من الاتصال ثم أعد المحاولة.") : t("cashier.sales.detail.notFound", "الفاتورة غير موجودة. عد إلى سجل المبيعات واختر فاتورة من القائمة.")}
             action={
               isError ? (
                 <Button variant="outline" onClick={() => refetch()}>
@@ -41,7 +43,7 @@ export default function InvoiceDetailPage() {
                 </Button>
               ) : (
                 <Button asChild variant="outline">
-                  <Link to="/cashier/sales">العودة إلى سجل المبيعات</Link>
+                  <Link to="/cashier/sales">{t("cashier.sales.detail.backToLog", "العودة إلى سجل المبيعات")}</Link>
                 </Button>
               )
             }
@@ -166,7 +168,7 @@ export default function InvoiceDetailPage() {
               )}
               {invoice.status === "cancelled" && (
                 <li className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-700">
-                  فاتورة ملغاة — البيع لم يتم ولا تُحسب في المبيعات.
+                  {t("cashier.sales.detail.voidedBanner", "فاتورة ملغاة — البيع لم يتم ولا تُحسب في المبيعات.")}
                 </li>
               )}
               {returnedAmount > 0 && (

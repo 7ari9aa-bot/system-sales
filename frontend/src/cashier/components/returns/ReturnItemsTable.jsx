@@ -30,18 +30,18 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
           inside while the header and the totals footer stay pinned. The table keeps a
           min-width so a narrow screen scrolls it sideways instead of truncating headers. */}
       <div className="min-h-0 flex-1 overflow-auto scroll-slim" style={{ maxHeight: RETURN_TABLE_SCROLL_MAX_HEIGHT_PX }}>
-        <table className="w-full min-w-[680px] table-fixed border-collapse text-[13px]">
+        <table className="w-full min-w-[784px] table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
-            <col className="w-[96px]" />
-            <col className="w-[180px]" />
-            <col className="w-[64px]" />
             <col className="w-[72px]" />
+            <col className="w-[180px]" />
+            <col className="w-[60px]" />
+            <col className="w-[64px]" />
             <col className="w-[92px]" />
             <col className="w-[80px]" />
-            <col className="w-[104px]" />
-            <col className="w-[96px]" />
-            <col className="w-[44px]" />
+            <col className="w-[84px]" />
+            <col className="w-[84px]" />
+            <col className="w-[36px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">

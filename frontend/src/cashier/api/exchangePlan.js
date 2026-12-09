@@ -13,7 +13,7 @@
 import { fromMinor, toMinor } from "./money";
 import { buildTender } from "./tenderPlan";
 import { estimateRefundMinor, wireLine } from "./returnPlan";
-import { fmtMoney } from "@/cashier/lib/format";
+import { fmtMoney, uiDir } from "@/cashier/lib/format";
 
 /** difference = replacement total - estimated return value (cents). Replacement total is the backend quote. */
 export function differenceMinor(saleDetail, returnLines, newTotal) {
@@ -74,8 +74,8 @@ export function exchangeRequest(
  * difference it computed itself: only the server knows which tenders the original sale collected
  * and how much of each was still refundable.
  */
-export function settlementSummary(result, lang = "ar") {
-  const en = lang === "en";
+export function settlementSummary(result, lang) {
+  const en = (lang ?? (uiDir() === "ltr" ? "en" : "ar")) === "en";
   const money = (v) => fmtMoney(Number(v) || 0);
   const amount = Number(result?.settled_amount ?? 0);
   const byMethod = result?.settled_by_method ?? {};

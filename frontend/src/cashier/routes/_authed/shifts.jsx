@@ -21,6 +21,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { closeBody, countsDrawer } from "@/cashier/api/closePlan";
 import { useTenantUsers } from "@/cashier/api/useTenantUsers";
 import { fmtInt, fmtMoney, fmtMoneyOrDash, fmtTime } from "@/cashier/lib/format";
+import { useT } from "@/lib/i18n";
 
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/6e1281bb6_generated_image.png";
@@ -34,6 +35,7 @@ function messageOf(err) {
 }
 
 export default function ShiftsPage() {
+  const { t } = useT();
   const { user } = useAuth?.() ?? {};
   const startChoice = useOpenChoice(true); // which registers are free right now: gates the Start Day button
   const members = useTenantUsers(); // names for the days other people started; may be hidden from a cashier
@@ -116,7 +118,7 @@ export default function ShiftsPage() {
               <span className="!text-white font-semibold">ابدأ اليوم</span>
             </Button>
             {!canStartAnotherDay(startChoice.data) ? (
-              <span className="text-[11px] font-semibold text-[#F3EFE6]">كل الأجهزة عليها يوم مفتوح — أغلق يومًا أولًا لبدء يوم جديد</span>
+              <span className="text-[11px] font-semibold text-[#F3EFE6]">{t("cashier.shifts.allBusy", "كل الأجهزة عليها يوم مفتوح — أغلق يومًا أولًا لبدء يوم جديد")}</span>
             ) : null}
           </span>
         </PageHero>
@@ -150,8 +152,8 @@ export default function ShiftsPage() {
         pageSize={8}
         loading={isLoading}
         loadingLabel="جارٍ تحميل الورديات…"
-        emptyTitle={rows.length === 0 && !isLoading ? "لم تبدأ أي وردية بعد" : "لا توجد ورديات مطابقة"}
-        emptyDescription={rows.length === 0 && !isLoading ? "ابدأ اليوم من الزر أعلاه لبدء البيع وتسجيل أول وردية." : "حاول تغيير الموظف أو حالة الوردية."}
+        emptyTitle={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYet", "لم تبدأ أي وردية بعد") : t("cashier.shifts.noneMatch", "لا توجد ورديات مطابقة")}
+        emptyDescription={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYetHint", "ابدأ اليوم من الزر أعلاه لبدء البيع وتسجيل أول وردية.") : t("cashier.shifts.noneMatchHint", "حاول تغيير الموظف أو حالة الوردية.")}
         toolbar={
           <div className="num flex flex-wrap items-center gap-3 text-[12px] text-[#7A766C]">
             <span>
