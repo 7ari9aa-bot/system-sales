@@ -16,9 +16,9 @@ import { PAYMENT_METHODS, fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useAuth } from "@/lib/AuthContext";
 import { EXPENSE_METHODS, expenseErrorMessage, filterExpenses, summarize } from "@/cashier/api/expensesAdapter";
-import { useExpenseCategories, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
+import { useCreateExpenseCategory, useExpenseCategories, useExpenseUsers, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
 import { useWorkingSession } from "@/cashier/api/useShifts";
-import { ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { INVENTORY_WRITE, ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/2115fad41_generated_image.png";
@@ -38,10 +38,17 @@ const EXPORT_COLUMNS = [
 
 export default function ExpensesPage() {
   const { user } = useAuth?.() ?? {};
-  const users = user?.id ? { [user.id]: user.full_name || user.email } : {};
+  const members = useExpenseUsers();
+  const users = { ...(user?.id ? { [user.id]: user.full_name || user.email } : {}), ...(members.data ?? {}) };
   const categoriesQ = useExpenseCategories();
   const categories = categoriesQ.data ?? [];
-  const { data: rows = [], isLoading, error: loadError, refetch } = useExpenses({ categories, users });
+  const { data: rows = [], isLoading, error: loadError, refetch } = useExpenses({
+    categories,
+    users,
+    ready: !categoriesQ.isLoading,
+  });
+  const createCategory = useCreateExpenseCategory();
+  const [newCategory, setNewCategory] = useState("");
   const post = usePostExpense();
   // The OPEN till, so a cash expense can leave its drawer instead of being a record nobody reconciles.
   const { data: working } = useWorkingSession();
@@ -52,12 +59,16 @@ export default function ExpensesPage() {
   const [term, setTerm] = useState("");
   const [category, setCategory] = useState("");
   const [payment, setPayment] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [voiding, setVoiding] = useState(null);
 
-  const summary = summarize(rows);
-  const filtered = filterExpenses(rows, { term, category, payment });
-  const shownTotal = summarize(filtered).total;
+  const filtered = filterExpenses(rows, { term, category, payment, from, to });
+  // Stats describe the filtered set and say so (D-11): «الشهر ده» is the
+  // date range above, not an all-time total wearing a monthly label.
+  const summary = summarize(filtered);
+  const shownTotal = summary.total;
 
   function saveExpense(payload) {
     post.mutate(
@@ -87,10 +98,15 @@ export default function ExpensesPage() {
   // تقرا نفس الكود: الموظف اللي معاه قراءة بس مايتفتح له حوار ياخد 403 في الآخر.
   const access = usePermissions();
   const canWrite = mayWrite(access, ORDERS_WRITE);
+  // Voiding and category creation are inventory:write on the server
+  // (expenses/router.py VoidCtx), not orders:write — the screen used to
+  // gate the void on the wrong code and hand staff a 403 (D-06/D-16).
+  const canVoid = mayWrite(access, INVENTORY_WRITE);
   const columns = expenseColumns({
+    canVoid,
     onVoid: (expense) => {
-      if (!canWrite) {
-        toast.error("إلغاء مصروف يتطلب صلاحية «orders:write» من صاحب المحل.");
+      if (!canVoid) {
+        toast.error("إلغاء مصروف يتطلب صلاحية «inventory:write» من صاحب المحل.");
         return;
       }
       voidMut.reset();
@@ -115,7 +131,13 @@ export default function ExpensesPage() {
           <Button
             className={BTN_PRIMARY}
             disabled={categoriesQ.isLoading || categories.length === 0 || !canWrite}
-            title={canWrite ? undefined : "تسجيل مصروف يتطلب صلاحية «orders:write» من صاحب المحل."}
+            title={
+              !canWrite
+                ? "تسجيل مصروف يتطلب صلاحية «orders:write» من صاحب المحل."
+                : categories.length === 0 && !categoriesQ.isLoading
+                  ? "لا توجد تصنيفات مصروفات بعد — أضف تصنيفًا من الشريط اللي تحت."
+                  : undefined
+            }
             data-testid={canWrite ? undefined : "expense-create-readonly"}
             onClick={() => {
               post.reset();
@@ -135,6 +157,41 @@ export default function ExpensesPage() {
         </div>
       ) : null}
 
+      {!categoriesQ.isLoading && !categoriesQ.error && categories.length === 0 ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          <span className="font-semibold">لا توجد تصنيفات مصروفات بعد، فتسجيل مصروف متوقف.</span>
+          {canVoid ? (
+            <>
+              <input
+                value={newCategory}
+                onChange={(e) => setNewCategory(e.target.value)}
+                placeholder="اسم التصنيف (كهرباء، إيجار…)"
+                aria-label="اسم تصنيف المصروف الجديد"
+                maxLength={80}
+                className="h-9 min-w-[200px] flex-1 rounded-md border border-amber-300 bg-white px-3 text-sm text-[#33322E]"
+              />
+              <Button
+                className={BTN_PRIMARY}
+                disabled={!newCategory.trim() || createCategory.isPending}
+                onClick={() =>
+                  createCategory.mutate(newCategory.trim(), {
+                    onSuccess: () => {
+                      toast.success(`تمت إضافة تصنيف «${newCategory.trim()}»`);
+                      setNewCategory("");
+                    },
+                    onError: (e) => toast.error(expenseErrorMessage(e)),
+                  })
+                }
+              >
+                إضافة تصنيف
+              </Button>
+            </>
+          ) : (
+            <span>إضافة تصنيف تتطلب صلاحية «inventory:write» من صاحب المحل.</span>
+          )}
+        </div>
+      ) : null}
+
       <ExpenseFilters
         term={term}
         onTerm={setTerm}
@@ -142,12 +199,18 @@ export default function ExpensesPage() {
         onCategory={(value) => setCategory(value === "all" ? "" : value)}
         payment={payment}
         onPayment={(value) => setPayment(value === "all" ? "" : value)}
+        from={from}
+        onFrom={setFrom}
+        to={to}
+        onTo={setTo}
         categories={categories}
         methods={EXPENSE_METHODS}
         onReset={() => {
           setTerm("");
           setCategory("");
           setPayment("");
+          setFrom("");
+          setTo("");
         }}
       />
 
@@ -157,11 +220,19 @@ export default function ExpensesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={filtered}
-        pageSize={8}
+        pageSize={12}
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
-        emptyTitle="لا توجد مصروفات مطابقة"
-        emptyDescription="حاول تغيير التصنيف أو طريقة الدفع أو كلمة البحث."
+        emptyTitle={loadError ? "تعذّر تحميل المصروفات" : rows.length === 0 ? "لا توجد مصروفات بعد" : "لا توجد مصروفات مطابقة"}
+        emptyDescription={loadError ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "سجّل أول مصروف من زر «تسجيل مصروف»." : "حاول تغيير التصنيف أو طريقة الدفع أو نطاق التاريخ أو كلمة البحث."}
+        emptyAction={
+          !loadError && rows.length === 0 && canWrite && categories.length > 0 ? (
+            <Button className={BTN_PRIMARY} onClick={() => setDialogOpen(true)}>
+              <Plus />
+              تسجيل مصروف
+            </Button>
+          ) : null
+        }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
@@ -173,11 +244,12 @@ export default function ExpensesPage() {
       />
 
       <LedgerStats
+        loading={isLoading}
         stats={[
-          { label: "إجمالي المصروفات", value: fmtMoney(summary.total), hint: `${fmtInt(summary.count)} مصروفًا${summary.voidedCount ? ` • ${fmtInt(summary.voidedCount)} ملغي` : ""}`, accent: true },
-          { label: "مصروفات اليوم", value: fmtMoney(summary.today), hint: "مسجلة في تاريخ اليوم" },
-          { label: "مدفوع نقدًا", value: fmtMoney(summary.cash), hint: sessionId ? "منها ما خرج من درج الوردية المفتوحة" : "مسجّل فقط: لا توجد وردية مفتوحة" },
-          { label: "أكبر تصنيف", value: summary.top, hint: `${fmtMoney(summary.topAmount)} من إجمالي المصروفات` },
+          { label: "إجمالي المصروفات المعروضة", value: fmtMoney(summary.total), hint: `${fmtInt(summary.count)} مصروفًا${summary.voidedCount ? ` • ${fmtInt(summary.voidedCount)} ملغي` : ""} — حسب الفلاتر والتاريخ`, accent: true },
+          { label: "مصروفات اليوم", value: fmtMoney(summary.today), hint: "مسجلة في تاريخ اليوم (ضمن المعروض)" },
+          { label: "مدفوع نقدًا (المعروض)", value: fmtMoney(summary.cash), hint: sessionId ? "منها ما خرج من درج الوردية المفتوحة" : "مسجّل فقط: لا توجد وردية مفتوحة" },
+          { label: "أكبر تصنيف (المعروض)", value: summary.top, hint: `${fmtMoney(summary.topAmount)} من إجمالي المصروفات المعروضة` },
         ]}
       />
 

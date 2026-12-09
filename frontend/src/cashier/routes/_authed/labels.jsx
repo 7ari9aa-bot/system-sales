@@ -4,6 +4,8 @@ import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LabelFilters from "@/cashier/components/labels/LabelFilters";
 import LabelPreviewDialog from "@/cashier/components/labels/LabelPreviewDialog";
+import VariantQtyDialog from "@/cashier/components/labels/VariantQtyDialog";
+import { foldedIncludes } from "@/cashier/lib/searchText";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
 import LabelsHero from "@/cashier/components/labels/LabelsHero";
@@ -24,6 +26,7 @@ export default function LabelsPage() {
   const [counts, setCounts] = useState({});
   const [poNumber, setPoNumber] = useState("");
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [detailProduct, setDetailProduct] = useState(null);
 
   // Every active variant with its real barcode, price and stock. Search and category narrow it on screen.
   const stock = useStock({});
@@ -38,8 +41,8 @@ export default function LabelsPage() {
   const receivedOrders = (orders.data ?? []).filter((o) => o.receipt === "received");
 
   const filtered = products.filter((p) => {
-    const t = term.trim().toLowerCase();
-    if (t && !(p.name.toLowerCase().includes(t) || p.sku.toLowerCase().includes(t) || p.variants.some((v) => v.barcode.includes(t))))
+    const t = term.trim();
+    if (t && !(foldedIncludes(p.name, t) || foldedIncludes(p.sku, t) || p.variants.some((v) => foldedIncludes(v.barcode, t))))
       return false;
     if (category && p.category !== category) return false;
     return true;
@@ -114,7 +117,17 @@ export default function LabelsPage() {
     fillFromPurchase(value);
   }
 
-  const columns = labelColumns({ labelsOf, uniformQty, setProductQty });
+  const columns = labelColumns({ labelsOf, uniformQty, setProductQty, onDetail: setDetailProduct });
+
+  function setVariantQty(variantId, value) {
+    const qty = clampLabelQty(value);
+    setCounts((prev) => {
+      const next = { ...prev };
+      if (qty > 0) next[variantId] = qty;
+      else delete next[variantId];
+      return next;
+    });
+  }
 
   return (
     <LedgerPage hero={<LabelsHero totalLabels={totalLabels} onPreview={() => setPreviewOpen(true)} />}>
@@ -134,6 +147,7 @@ export default function LabelsPage() {
           poNumber={poNumber}
           onPo={handlePurchaseOrder}
           onQuickFill={fillFiltered}
+          filteredCount={filtered.length}
           onReset={() => {
             setTerm("");
             setCategory("");
@@ -148,11 +162,11 @@ export default function LabelsPage() {
           footerClassName={LEDGER_FOOTER}
           columns={columns}
           rows={filtered}
-          pageSize={8}
+          pageSize={12}
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
-          emptyTitle="لا توجد منتجات مطابقة"
-          emptyDescription={stock.isPending ? "" : "حاول تغيير التصنيف أو كلمة البحث."}
+          emptyTitle={stock.error ? "تعذّر تحميل المنتجات" : products.length === 0 ? "لا توجد منتجات بعد" : "لا توجد منتجات مطابقة"}
+          emptyDescription={stock.error ? "جرّب إعادة المحاولة فوق." : stock.isPending ? "" : products.length === 0 ? "أضف منتجات أولًا عشان تطبع ملصقاتها." : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
             <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
               <Image
@@ -167,7 +181,9 @@ export default function LabelsPage() {
           }
         />
 
+        {products.length > 0 && (
         <LedgerStats
+          loading={stock.isPending}
           stats={[
             { label: "منتجات متاحة", value: fmtInt(products.length), hint: "كل الأصناف في الكتالوج" },
             { label: "منتجات مختارة", value: fmtInt(selected.length), hint: poNumber || category || "كل التصنيفات" },
@@ -175,8 +191,15 @@ export default function LabelsPage() {
             { label: "إجمالي الملصقات", value: fmtInt(totalLabels), hint: "جاهزة للطباعة الآن", accent: true },
           ]}
         />
+        )}
 
         <LabelPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} rows={labelRows} />
+        <VariantQtyDialog
+          product={detailProduct ? (products.find((p) => p.id === detailProduct.id) ?? detailProduct) : null}
+          counts={counts}
+          onChange={setVariantQty}
+          onOpenChange={(open) => !open && setDetailProduct(null)}
+        />
     </LedgerPage>
   );
 }

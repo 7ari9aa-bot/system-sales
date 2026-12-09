@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/cashier/components/ui/button";
 import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
@@ -7,8 +8,23 @@ import { BTN, FIELD, FIELD_HINT, FIELD_LABEL, FIELD_SELECT, FILTER_PANEL, FILTER
 import { fmtDate } from "@/cashier/lib/format";
 
 // فلاتر شاشة الملصقات: بحث، تصنيف، سحب كميات فاتورة توريد، وتعبئة سريعة.
-export default function LabelFilters({ categories = [], orders = [], term, onTerm, category, onCategory, poNumber, onPo, onQuickFill, onReset }) {
+export default function LabelFilters({ categories = [], orders = [], term, onTerm, category, onCategory, poNumber, onPo, onQuickFill, onReset, filteredCount = 0 }) {
   const activeCount = [category, poNumber].filter(Boolean).length + (term ? 1 : 0);
+  // Quick-fill rewrites every filtered variant's count: arm first, confirm
+  // second, and disarm after a few seconds (deep-audit D-22).
+  const [armed, setArmed] = useState(null);
+  const armTimer = useRef(null);
+  useEffect(() => () => window.clearTimeout(armTimer.current), []);
+  const quickFill = (qty) => {
+    if (armed !== qty) {
+      setArmed(qty);
+      window.clearTimeout(armTimer.current);
+      armTimer.current = window.setTimeout(() => setArmed(null), 4000);
+      return;
+    }
+    setArmed(null);
+    onQuickFill(qty);
+  };
 
   return (
     <FilterPanel
@@ -67,14 +83,14 @@ export default function LabelFilters({ categories = [], orders = [], term, onTer
         <div>
           <Label className={FIELD_LABEL}>تعبئة سريعة للنتائج المعروضة</Label>
           <div className="flex flex-wrap gap-2">
-            <Button className={BTN} onClick={() => onQuickFill(3)}>
-              ٣ لكل متغير
+            <Button className={BTN} onClick={() => quickFill(3)}>
+              {armed === 3 ? `تأكيد: ٣ لكل متغير في ${filteredCount} منتج؟` : "٣ لكل متغير"}
             </Button>
-            <Button className={BTN} onClick={() => onQuickFill(5)}>
-              ٥ لكل متغير
+            <Button className={BTN} onClick={() => quickFill(5)}>
+              {armed === 5 ? `تأكيد: ٥ لكل متغير في ${filteredCount} منتج؟` : "٥ لكل متغير"}
             </Button>
-            <Button className={BTN} onClick={() => onQuickFill(0)}>
-              تفريغ الكميات
+            <Button className={BTN} onClick={() => quickFill(0)}>
+              {armed === 0 ? "تأكيد تفريغ الكميات؟" : "تفريغ الكميات"}
             </Button>
           </div>
         </div>

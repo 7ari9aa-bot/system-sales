@@ -30,7 +30,9 @@ describe("the expenses screen honours orders:write", () => {
   });
 
   it("refuses the void before it opens the dialog, not after the request", () => {
-    const guard = expenses.indexOf('if (!canWrite)');
+    // Voiding is inventory:write on the server (VoidCtx), not orders:write.
+    expect(expenses).toMatch(/canVoid = mayWrite\(access, INVENTORY_WRITE\)/);
+    const guard = expenses.indexOf('if (!canVoid)');
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(expenses.indexOf("setVoiding(expense)"));
   });
