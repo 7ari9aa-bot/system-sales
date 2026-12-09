@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ChevronRight, Download, ImageDown, MessageCircle } from "lucide-react";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
@@ -23,9 +23,13 @@ export default function AnalyticsDetail() {
   const { metricId } = useParams();
   const config = DETAIL_METRICS.find((m) => m.slug === metricId);
   const { period, custom, setPeriod } = usePeriodState();
-  const { status, data, retry, lang } = useAnalytics(period, custom);
+  const { status, data, retry, lang, stale } = useAnalytics(period, custom);
   const [breakdownId, setBreakdownId] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
+  // A day/breakdown picked under one metric+period is meaningless under
+  // another; reset instead of showing stale detail under new data.
+  useEffect(() => { setBreakdownId(null); setSelectedDay(null); },
+    [metricId, period, custom.since, custom.until]);
   const chartRef = useRef(null);
 
   const env = data?.env || {};
@@ -70,13 +74,13 @@ export default function AnalyticsDetail() {
       product: { id: "product", rows: rowsOf(env.best_sellers?.rows, (r) => ({
         label: r.title, barValue: r.units, valueText: fmtCount(r.units),
         sub: `${fmtMoney(r.net_revenue)}${r.category ? ` · ${r.category}` : ""}` })) },
-      profitable: { id: "product", rows: rowsOf(env.most_profitable?.rows, (r) => ({
+      profitable: { id: "profitable", rows: rowsOf(env.most_profitable?.rows, (r) => ({
         label: r.title, barValue: r.gross_profit, valueText: fmtMoney(r.gross_profit),
         sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
       reason: { id: "reason", rows: rowsOf(env.return_rate?.by_reason, (r) => ({
         label: r.reason, barValue: r.units, valueText: fmtMoney(r.refund),
         sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
-      returnedProduct: { id: "product", rows: rowsOf(env.return_rate?.rows, (r) => ({
+      returnedProduct: { id: "returnedProduct", rows: rowsOf(env.return_rate?.rows, (r) => ({
         label: r.product_title, barValue: r.returned_units, valueText: fmtMoney(r.refund),
         sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.returned_units) })}` })) },
       size: { id: "size", rows: rowsOf(env.size_curve?.by_size, (r) => ({
@@ -99,7 +103,7 @@ export default function AnalyticsDetail() {
         label: t(`analytics.module.ageing.${b.band}`, b.band), barValue: b.value_at_cost,
         valueText: fmtMoney(b.value_at_cost),
         shareText: t("analytics.module.pieces", { n: fmtCount(b.units) }) })) },
-      deadProduct: { id: "product", rows: rowsOf(env.dead_stock?.rows, (r) => ({
+      deadProduct: { id: "deadProduct", rows: rowsOf(env.dead_stock?.rows, (r) => ({
         label: r.product_title, barValue: r.value_at_cost, valueText: fmtMoney(r.value_at_cost),
         sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.on_hand) })}${r.age_days != null ? ` · ${r.age_days}d` : ""}` })) },
       day: { id: "day", rows: rowsOf(trend, (r) => ({
@@ -128,7 +132,8 @@ export default function AnalyticsDetail() {
             prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
           breakdowns: [breakdowns.channel, breakdowns.branch, breakdowns.category, breakdowns.day],
           related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
-            ["orders-aov", t("analytics.kpi.aov"), fmtMoney(env.aov?.value)],
+            ["channels", t("analytics.module.channels"),
+              channelLabel(env.channel_sales?.rows?.[0]?.channel || "—", lang)],
             ["returns", t("analytics.kpi.returns"), (tier === "sparse" || tier === "empty" ? fmtMoney(env.return_rate?.refunded) : fmtPct(env.return_rate?.value))]]) };
       case "profit": {
         const coverage = num(e.coverage);
@@ -223,7 +228,7 @@ export default function AnalyticsDetail() {
       case "busy-hours":
         return { ...base, headline: fmtCount(e.n),
           headlineSub: t("analytics.module.receipts", { n: fmtCount(e.n) }),
-          breakdowns: [breakdowns.team, breakdowns.branch],
+          breakdowns: [breakdowns.team, breakdowns.branch].filter((b) => b.rows.length),
           related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
             ["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
             ["channels", t("analytics.module.channels"),
@@ -243,34 +248,51 @@ export default function AnalyticsDetail() {
 
   const exportCsv = () => {
     if (!active) return;
+    const rows = active.matrix
+      ? (env.sell_through?.rows || []).map((r) => [
+          `${r.product_title} · ${r.size || "—"} · ${r.colour || "—"}`,
+          fmtPct(r.sell_through_pct), "",
+          t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
+            total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) })])
+      : active.rows.map((r) => [r.label, r.valueText, r.shareText || "", r.sub || ""]);
     downloadText(`fihrist-${config.slug}-${period}.csv`, buildCsv({
       title, periodLabel: periodLabel(period, t), basis,
       headers: [t("analytics.detail.table.name"), t("analytics.detail.table.value"),
         t("analytics.detail.table.share"), t("analytics.detail.table.n")],
-      rows: active.rows.map((r) => [r.label, r.valueText, r.shareText || "", r.sub || ""]),
+      rows,
     }));
   };
 
   const exportImage = () => {
     if (!view) return;
     const pts = view.chart.points.filter((p) => num(p.value) != null);
+    const esc = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;").replaceAll('"', "&quot;");
     const max = Math.max(...pts.map((p) => num(p.value)), 1);
+    const min = Math.min(...pts.map((p) => num(p.value)), 0);
+    const span = max - min || 1;
     const W = 960, H = 540, base = H - 90;
-    const bw = Math.min(64, (W - 80) / Math.max(pts.length, 1) - 6);
+    const slot = (W - 80) / Math.max(pts.length, 1);
+    const bw = Math.max(2, Math.min(64, slot - 6));
+    const zeroY = 110 + (max / span) * 340;
     const bars = pts.map((p, i) => {
-      const h = (num(p.value) / max) * 340;
-      const x = 40 + i * ((W - 80) / Math.max(pts.length, 1));
-      return `<rect x="${x}" y="${base - h}" width="${bw}" height="${h}" rx="4" fill="#2563eb"/>` +
-        `<text x="${x + bw / 2}" y="${base - h - 6}" font-size="15" text-anchor="middle" fill="#111">${view.chart.format(p.value)}</text>` +
-        `<text x="${x + bw / 2}" y="${base + 22}" font-size="13" text-anchor="middle" fill="#555">${p.label}</text>`;
+      const v = num(p.value);
+      const h = Math.max(2, (Math.abs(v) / span) * 340);
+      const x = 40 + i * slot;
+      const y = v >= 0 ? zeroY - h : zeroY;
+      return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="4" fill="${v < 0 ? "#dc2626" : "#0f766e"}"/>` +
+        `<text x="${x + bw / 2}" y="${v >= 0 ? y - 6 : y + h + 18}" font-size="15" text-anchor="middle" fill="#111">${esc(view.chart.format(p.value))}</text>` +
+        `<text x="${x + bw / 2}" y="${base + 22}" font-size="13" text-anchor="middle" fill="#555">${esc(p.label)}</text>`;
     }).join("");
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
       `<rect width="${W}" height="${H}" fill="#ffffff"/>` +
-      `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="#111">${title}</text>` +
-      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${periodLabel(period, t)} · ${basis}</text>` +
+      `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="#111">${esc(title)}</text>` +
+      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${esc(periodLabel(period, t))} · ${esc(basis)}</text>` +
+      `<line x1="40" x2="${W - 40}" y1="${zeroY}" y2="${zeroY}" stroke="#ccc"/>` +
       bars + `</svg>`;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
     const img = new Image();
+    img.onerror = () => URL.revokeObjectURL(url);
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = W; canvas.height = H;
@@ -299,7 +321,7 @@ export default function AnalyticsDetail() {
       <h1 className="text-[20px] font-bold leading-snug">{title}</h1>
       <PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} />
 
-      {status === "error" ? (
+      {status === "error" && !data ? (
         <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-[13px] text-muted-foreground">
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
@@ -314,12 +336,21 @@ export default function AnalyticsDetail() {
         </div>
       ) : (
         <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
+          {stale || status === "error" ? (
+            <p role="alert" className="rounded-xl border border-border bg-card px-3.5 py-2 text-[12.5px]">
+              {t("analytics.stalePeriod")}{" "}
+              <button type="button" onClick={retry} className="font-semibold text-primary underline">
+                {t("common.retry", "Retry")}
+              </button>
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-4">
             <div className="p-3 max-md:col-span-2">
               <span className="block truncate text-[12px] font-semibold text-muted-foreground">
                 {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
               </span>
-              <span className="block truncate text-[24px] font-bold leading-tight tabular-nums">
+              <span title={typeof view.headline === "string" ? view.headline : undefined}
+                className="block truncate text-[24px] font-bold leading-tight tabular-nums">
                 {view.headline}
               </span>
               {view.headlineSub ? (
@@ -336,7 +367,9 @@ export default function AnalyticsDetail() {
             ))}
           </div>
 
-          <Module title={`${title} — ${periodLabel(period, t)}`}>
+          <Module title={config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) < 30
+          ? `${t("analytics.card.net_sales.title")} — ${periodLabel(period, t)}`
+          : `${title} — ${periodLabel(period, t)}`}>
             <div ref={chartRef}>
               {config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) >= 30 ? (
                 <Heatmap rows={env.busy_hours.rows} lang={lang} t={t} />

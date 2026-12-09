@@ -81,15 +81,13 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
     setListening(false);
   }, []);
 
-  // leaving the page or being disabled (a turn started) must release the microphone
+  // Leaving the page releases the microphone. A running turn does NOT:
+  // dictating the next question while the assistant works is typing.
   React.useEffect(() => stopListening, [stopListening]);
-  React.useEffect(() => {
-    if (disabled) stopListening();
-  }, [disabled, stopListening]);
 
   const startListening = () => {
     const Ctor = speechRecognitionCtor();
-    if (!Ctor || disabled) return;
+    if (!Ctor) return;
     setVoiceError(null);
     const rec = new Ctor();
     rec.lang = recognitionLang(lang);
@@ -196,13 +194,13 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
           data-testid="assistant-composer-input"
           rows={1}
           value={value}
-          disabled={disabled}
+          aria-label={t("salesAssistant.composerPlaceholder")}
           onChange={(e) => {
             if (attachError) setAttachError(null);
             onChange(e.target.value);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent?.isComposing && e.keyCode !== 229) {
               e.preventDefault();
               submit();
             }
@@ -224,10 +222,9 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
             type="button"
             data-testid="assistant-attach"
             onClick={() => fileRef.current?.click()}
-            disabled={disabled}
             title={t("salesAssistant.attach.button")}
             aria-label={t("salesAssistant.attach.button")}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:opacity-40"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:opacity-40"
           >
             <Plus className="h-[18px] w-[18px]" />
           </button>
@@ -236,11 +233,10 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
               type="button"
               data-testid="assistant-call"
               onClick={() => voice.toggleCall(threadId, { expand: true })}
-              disabled={disabled}
               aria-pressed={calling}
               aria-label={callButtonLabel({ calling, expanded: voice.expanded }, t)}
               title={callButtonLabel({ calling, expanded: voice.expanded }, t)}
-              className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
+              className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
                 calling ? "bg-destructive/15 text-destructive" : "text-muted-foreground hover:bg-surface hover:text-foreground"
               }`}
             >
@@ -253,7 +249,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
                 onClick={() => voice.interrupt()}
                 aria-label={t("salesAssistant.callInterrupt")}
                 title={t("salesAssistant.callInterrupt")}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
               >
                 <VolumeX className="h-[18px] w-[18px]" />
               </button>
@@ -263,11 +259,10 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
                 type="button"
                 data-testid="assistant-mic"
                 onClick={toggleMic}
-                disabled={disabled}
                 aria-pressed={listening}
                 aria-label={listening ? t("salesAssistant.micStop") : t("salesAssistant.micStart")}
                 title={listening ? t("salesAssistant.micStop") : t("salesAssistant.micStart")}
-                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
+                className={`grid h-10 w-10 shrink-0 place-items-center rounded-full transition-colors disabled:opacity-40 ${
                   listening ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-surface hover:text-foreground"
                 }`}
               >
@@ -278,10 +273,10 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
               type="button"
               data-testid="assistant-send"
               onClick={submit}
-              disabled={disabled || !value.trim()}
+              disabled={disabled || !value.trim() || value.length > 4000}
               title={t("salesAssistant.send")}
               aria-label={t("salesAssistant.send")}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-95 disabled:opacity-30"
+              className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition-all hover:opacity-90 active:scale-95 disabled:opacity-30"
             >
               <ArrowUp className="h-[18px] w-[18px]" />
             </button>
@@ -290,6 +285,11 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
       </div>
       <p className="mt-2.5 px-1 text-center text-[11px] text-muted-foreground/70">
         {t("salesAssistant.composerHint")}
+        {value.length > 3500 ? (
+          <span className={value.length > 4000 ? "font-semibold text-destructive" : ""}>
+            {" "}· {value.length}/4000
+          </span>
+        ) : null}
       </p>
     </div>
   );

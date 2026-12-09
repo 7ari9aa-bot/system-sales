@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import Logo from "@/components/dashboard/Logo";
-import { I18nProvider } from "@/lib/i18n";
 import Composer from "@/components/salesAssistant/Composer";
 import { sendErrorMessageKey } from "@/lib/assistantSendError";
 import { memoryUpdatedOf } from "@/lib/agentSettings";
@@ -119,6 +118,11 @@ export default function SalesAssistant() {
   const queryClient = useQueryClient();
   const [activeId, setActiveId] = React.useState(null);
   const [search, setSearch] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  React.useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(id);
+  }, [search]);
   const [includeArchived, setIncludeArchived] = React.useState(false);
   const [drafts, setDrafts] = React.useState({});
   const [panelOpen, setPanelOpen] = React.useState(false);
@@ -162,10 +166,10 @@ export default function SalesAssistant() {
   }, [voice, queryClient]);
 
   const threadsQuery = useQuery({
-    queryKey: threadsKey({ search, includeArchived }),
+    queryKey: threadsKey({ search: debouncedSearch, includeArchived }),
     queryFn: () => {
       const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       if (includeArchived) params.set("include_archived", "true");
       const qs = params.toString();
       return api(`/ai/sales-chat/threads${qs ? `?${qs}` : ""}`);
@@ -300,19 +304,25 @@ export default function SalesAssistant() {
     refetchIntervalInBackground: false,
   });
 
+  const [threadError, setThreadError] = React.useState(null);
   const updateThread = useMutation({
     mutationFn: ({ id, ...body }) =>
       api(`/ai/sales-chat/threads/${id}`, { method: "PATCH", body }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"], exact: false }),
+    onSuccess: () => {
+      setThreadError(null);
+      queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"], exact: false });
+    },
+    onError: () => setThreadError(t("salesAssistant.threadActionFailed")),
   });
 
   const deleteThread = useMutation({
     mutationFn: ({ id }) => api(`/ai/sales-chat/threads/${id}`, { method: "DELETE" }),
     onSuccess: (_data, vars) => {
+      setThreadError(null);
       queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"], exact: false });
       if (vars.id === activeId) setActiveId(null);
     },
+    onError: () => setThreadError(t("salesAssistant.threadActionFailed")),
   });
 
   const threads = threadsQuery.data ?? [];
@@ -329,11 +339,15 @@ export default function SalesAssistant() {
       : [];
   const examples = isAr ? EXAMPLES_AR : EXAMPLES_EN;
 
-  // hold the scroll at the newest turn whenever the thread grows
+  // Follow the newest turn only when the owner is already near the
+  // bottom (or just switched threads) — never yank them out of history
+  // they scrolled up to read. Streaming growth follows the same rule.
+  const nearBottomRef = React.useRef(true);
+  React.useEffect(() => { nearBottomRef.current = true; }, [activeId]);
   React.useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, busyHere, activeId]);
+    if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, busyHere, activeId, streamingText]);
 
   const send = (content) => {
     setSendError(null);
@@ -371,7 +385,12 @@ export default function SalesAssistant() {
   React.useEffect(() => {
     const q = searchParams.get("q")?.trim();
     if (!q) return;
-    setDrafts((d) => ({ ...d, [activeIdRef.current ?? "new"]: q }));
+    setDrafts((d) => {
+      const key = activeIdRef.current ?? "new";
+      const existing = (d[key] ?? "").trim();
+      // Never overwrite a draft the owner already typed.
+      return existing && existing !== q ? d : { ...d, [key]: q };
+    });
     setComposerFocusNonce((n) => n + 1);
     const next = new URLSearchParams(searchParams);
     next.delete("q");
@@ -413,7 +432,12 @@ export default function SalesAssistant() {
         </h1>
       </div>
 
-      <div ref={scrollRef} data-testid="assistant-chat-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div ref={scrollRef} data-testid="assistant-chat-scroll"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+        }}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-2 sm:px-6">
         {!activeId ? (
           <div data-testid="assistant-empty" className="flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center animate-fade-in">
@@ -456,7 +480,21 @@ export default function SalesAssistant() {
           <p className="py-12 text-center text-[12.5px] text-muted-foreground">
             {t("salesAssistant.loading")}
           </p>
+        ) : messagesQuery.isError && !messages.length ? (
+          <div role="alert" className="py-12 text-center text-[13px]">
+            <p className="text-destructive">{t("salesAssistant.messagesFailed")}</p>
+            <button type="button" onClick={() => messagesQuery.refetch()}
+              className="mt-2 font-semibold text-primary underline">
+              {t("common.retry", "Retry")}
+            </button>
+          </div>
         ) : (
+          <>
+          {messages.length >= 100 ? (
+            <p role="status" className="py-2 text-center text-[12px] text-muted-foreground">
+              {t("salesAssistant.historyTruncated")}
+            </p>
+          ) : null}
           <MessageList
             messages={messages}
             outgoing={
@@ -482,6 +520,7 @@ export default function SalesAssistant() {
                   : null
             }
           />
+          </>
         )}
         </div>
       </div>
@@ -504,6 +543,20 @@ export default function SalesAssistant() {
 
   const sidebarBody = (
     <>
+      {threadsQuery.isError ? (
+        <div role="alert" className="border-b border-border px-4 py-2.5 text-[12px] text-destructive">
+          {t("salesAssistant.threadsFailed")}{" "}
+          <button type="button" onClick={() => threadsQuery.refetch()}
+            className="font-semibold text-primary underline">
+            {t("common.retry", "Retry")}
+          </button>
+        </div>
+      ) : null}
+      {threadError ? (
+        <p role="alert" className="border-b border-border px-4 py-2.5 text-[12px] text-destructive">
+          {threadError}
+        </p>
+      ) : null}
       <ThreadListPanel
         threads={threads}
         activeId={activeId}
@@ -544,7 +597,6 @@ export default function SalesAssistant() {
   );
 
   return (
-    <I18nProvider forceLang="ar">
       <div
       data-testid="assistant-workspace"
       className={`flex h-full min-h-0 w-full overflow-hidden bg-background ${dragging ? "select-none" : ""}`}
@@ -594,18 +646,21 @@ export default function SalesAssistant() {
       )}
 
         {panelOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true"
+            aria-label={t("salesAssistant.threads")}
+            onKeyDown={(e) => { if (e.key === "Escape") setPanelOpen(false); }}>
             <div
               className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
               onClick={() => setPanelOpen(false)}
               aria-hidden
             />
-            <div className="relative ml-auto flex h-full w-[86%] max-w-[340px] flex-col bg-card shadow-2xl animate-fade-in">
+            <div className="relative ms-auto flex h-full w-[86%] max-w-[340px] flex-col bg-card shadow-2xl animate-fade-in">
               <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
                 <span className="text-[13px] font-semibold">{t("salesAssistant.threads")}</span>
                 <button
                   type="button"
                   onClick={() => setPanelOpen(false)}
+                  aria-label={t("common.close", "Close")}
                   className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface"
                 >
                   <X className="h-4 w-4" />
@@ -618,6 +673,5 @@ export default function SalesAssistant() {
 
         {chatSurface}
     </div>
-      </I18nProvider>
   );
 }

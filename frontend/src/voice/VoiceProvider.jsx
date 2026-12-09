@@ -611,6 +611,8 @@ export default function VoiceProvider({ children }) {
         onClose={() => setExpanded(false)}
         onEndCall={endCall}
         onInterrupt={interrupt}
+        muted={muted}
+        onToggleMute={toggleMute}
         onVisualFocus={sendVisualFocus}
         visualFocusRequest={visualFocusRequest}
       />

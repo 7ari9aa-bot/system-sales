@@ -112,8 +112,8 @@ _SPECS: tuple[MetricSpec, ...] = (
         "هامش الربح",
         "من كل ١٠٠ جنيه قيمة بضاعة مباعة بعد المرتجعات، كام بيتبقى بعد تكلفة البضاعة، قبل "
         "الشحن والضريبة. بيتحسب بس لما التكلفة مسجلة.",
-        "(item net revenue - booked cost at sale) / item net revenue; refused when "
-        "cost coverage < 80% of units",
+        "(item revenue - all refunds - booked cost at sale + restocked return "
+        "cost) / (item revenue - all refunds); refused when cost coverage < 80%",
         "pct",
         ("product", "category", "channel"),
         min_n=10,
@@ -182,7 +182,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "قيمة المرتجعات على إجمالي المبيعات قبل المرتجعات، نفس نسبة الداشبورد، وبأسباب الرجوع "
         "زي ما اتسجلت. نسبة القطع لوحدها بتظهر كرقم إضافي.",
         "refunded value / gross revenue (dashboard basis); units rate rides as extra; "
-        "by variant and recorded reason from pos_return_lines",
+        "by variant/reason: till return lines + web restocks/refunds (reason unrecorded)",
         "pct",
         ("variant", "reason", "channel"),
         min_n=20,
@@ -207,7 +207,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "المبيعات حسب القناة",
         "قيمة البضاعة بعد المرتجعات من كل قناة: المحل، واتساب، ماسنجر، "
         "إنستجرام، الموقع، من غير شحن وضريبة.",
-        "item value net of till-return refunds, grouped by orders.channel, excl. "
+        "item value net of till + web refunds, grouped by orders.channel, excl. "
         "shipping/tax (null channel stated as unrecorded)",
         "money",
         ("channel",),
@@ -281,7 +281,7 @@ BASIS_AR: dict[str, str] = {
     "upt": "قطع مباعة قبل المرتجعات على عدد الطلبات",
     "gross_margin": "على قيمة البضاعة بعد المرتجعات، قبل الشحن والضريبة",
     "best_sellers": "القطع قبل المرتجعات، والقيمة بعد المرتجعات",
-    "most_profitable": "قيمة البضاعة بعد المرتجعات ناقص التكلفة",
+    "most_profitable": "قيمة البضاعة بعد المرتجعات ناقص التكلفة، وتكلفة الراجع للمخزن بتتخصم",
     "sell_through": "قطع اتباعت بعد خصم اللي رجع، على اللي اتباع واللي على الرف",
     "size_curve": "قطع اتباعت بعد خصم اللي رجع، لكل مقاس ولون",
     "dead_stock": "قيمتها بسعر التكلفة",

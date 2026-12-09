@@ -5,7 +5,7 @@
  */
 import React from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Mic, MicOff } from "lucide-react";
 
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import VoiceStage from "./agent/VoiceStage";
@@ -109,6 +109,8 @@ export default function VoiceScreen({
   // Without it the ✕ button only collapses, like before.
   onEndCall = null,
   onInterrupt = () => {},
+  muted = false,
+  onToggleMute = null,
   labels = {},
   meter = null,
   transcript = [],
@@ -158,13 +160,21 @@ export default function VoiceScreen({
     const layer = layerRef.current;
     if (!layer) return undefined;
     if (prefersReducedMotion()) return undefined;
+    let raf = 0;
     const onMove = (event) => {
-      const x = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      const y = (event.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      layer.style.transform = `perspective(900px) rotateY(${x * 3}deg) rotateX(${-y * 2}deg) translate3d(${x * -10}px, ${y * -6}px, 0)`;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const x = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        const y = (event.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+        layer.style.transform = `perspective(900px) rotateY(${x * 3}deg) rotateX(${-y * 2}deg) translate3d(${x * -10}px, ${y * -6}px, 0)`;
+      });
     };
     window.addEventListener("pointermove", onMove);
-    return () => window.removeEventListener("pointermove", onMove);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   // الفوكس محبوس جوّه الشاشة: المكالمة بتحجب الصفحة كلها، فتاب على عنصر تحتها
@@ -176,7 +186,7 @@ export default function VoiceScreen({
     const root = dialogRef.current;
     const focusables = () =>
       Array.from(
-        root?.querySelectorAll("button:not([disabled]), input:not([disabled])") ?? [],
+        root?.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href], select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])") ?? [],
       );
     focusables()[0]?.focus?.();
     const onKey = (event) => {
@@ -231,7 +241,11 @@ export default function VoiceScreen({
       role="dialog"
       aria-modal="true"
       aria-label={t("voice.dialog", "مكالمة صوتية")}
-      onClick={onGesture ?? undefined}
+      onClick={onGesture ? (e) => {
+        // Deck/control clicks are not screen gestures.
+        if (e.target.closest("button, input, a, select, textarea")) return;
+        onGesture(e);
+      } : undefined}
       dir={direction}
       style={{ backgroundImage: SCREEN_BACKGROUND }}
       className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden text-white"
@@ -330,14 +344,18 @@ export default function VoiceScreen({
             aria-atomic="true"
             className="text-lg font-semibold drop-shadow-[0_2px_18px_rgba(0,0,0,.8)]"
           >
-            {view.text}
+            {muted && state === "live"
+              ? t("voice.floating.muted", "الميكروفون مكتوم")
+              : view.text}
           </p>
-          <p
-            data-testid="voice-screen-timer"
-            className="mt-1 font-mono text-sm text-white/60"
-          >
-            {formatElapsed(elapsedShown)}
-          </p>
+          {state === "live" ? (
+            <p
+              data-testid="voice-screen-timer"
+              className="mt-1 font-mono text-sm text-white/60"
+            >
+              {formatElapsed(elapsedShown)}
+            </p>
+          ) : null}
           {note ? (
             <p
               data-testid="voice-screen-note"
@@ -361,6 +379,23 @@ export default function VoiceScreen({
           >
             <ChevronDown className="h-6 w-6" aria-hidden />
           </button>
+          {onToggleMute ? (
+            <button
+              type="button"
+              data-testid="voice-screen-mute"
+              onClick={onToggleMute}
+              aria-pressed={muted}
+              aria-label={muted ? t("voice.floating.unmute", "تشغيل الميكروفون") : t("voice.floating.mute", "كتم الميكروفون")}
+              title={muted ? t("voice.floating.unmute", "تشغيل الميكروفون") : t("voice.floating.mute", "كتم الميكروفون")}
+              className={`grid h-14 w-14 place-items-center rounded-full border backdrop-blur transition ${
+                muted
+                  ? "border-red-300/40 bg-red-500/25 text-red-100 hover:bg-red-500/35"
+                  : "border-white/15 bg-white/10 text-white/90 hover:bg-white/20"
+              }`}
+            >
+              {muted ? <MicOff className="h-6 w-6" aria-hidden /> : <Mic className="h-6 w-6" aria-hidden />}
+            </button>
+          ) : null}
           <button
             type="button"
             data-testid="voice-screen-interrupt"

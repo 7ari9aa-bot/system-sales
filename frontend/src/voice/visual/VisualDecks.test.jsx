@@ -140,6 +140,21 @@ describe("VisualDecks", () => {
     await screen.findByTestId("voice-visual-error");
   });
 
+  it("error deck recovers: retry refetches instead of caching the failure (E-05)", async () => {
+    let calls = 0;
+    const apiFn = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw new Error("down");
+      return [];
+    });
+    render(<VisualDecks apiFn={apiFn} />);
+    fireEvent.click(screen.getByTestId("voice-visual-products"));
+    await screen.findByTestId("voice-visual-error");
+    fireEvent.click(screen.getByTestId("voice-visual-retry"));
+    await screen.findByTestId("voice-visual-empty");
+    expect(calls).toBeGreaterThan(1);
+  });
+
   it("empty deck is a small card with a per-deck hint, not a blank slab", async () => {
     render(<VisualDecks apiFn={apiFor([])} />);
     fireEvent.click(screen.getByTestId("voice-visual-products"));

@@ -160,21 +160,48 @@ export default function VisualDecks({
     [t],
   );
 
+  const deckGenRef = React.useRef({});
   const ensureDeck = React.useCallback(
-    (deck) => {
+    (deck, { force = false } = {}) => {
       // "photo" is the owner's upload, held in cache by the upload flow;
       // there is no endpoint to load it from.
-      if (deck === "photo" || cacheRef.current[deck]) return;
-      setCache((current) =>
-        current[deck] ? current : { ...current, [deck]: { status: "loading", cards: [] } },
-      );
+      if (deck === "photo") return;
+      const entry = cacheRef.current[deck];
+      const now = Date.now();
+      if (!force && entry) {
+        if (entry.status === "ready" && now - (entry.fetchedAt ?? 0) < 60_000) return;
+        // A loading entry older than 30s is stuck, not loading: refetch.
+        if (entry.status === "loading" && now - (entry.startedAt ?? 0) < 30_000) return;
+        // error falls through: reopening/retrying must actually refetch.
+      }
+      const gen = (deckGenRef.current[deck] ?? 0) + 1;
+      deckGenRef.current[deck] = gen;
+      const keepCards = entry?.status === "ready" ? entry.cards : [];
+      setCache((current) => ({
+        ...current,
+        [deck]: keepCards.length
+          ? { ...current[deck], startedAt: now }
+          : { status: "loading", cards: [], startedAt: now },
+      }));
       loadDeck(deck, { apiFn, labels })
-        .then((cards) =>
-          setCache((current) => ({ ...current, [deck]: { status: "ready", cards } })),
-        )
-        .catch(() =>
-          setCache((current) => ({ ...current, [deck]: { status: "error", cards: [] } })),
-        );
+        .then((cards) => {
+          if (deckGenRef.current[deck] !== gen) return;
+          setCache((current) => ({
+            ...current,
+            [deck]: { status: "ready", cards, fetchedAt: Date.now() },
+          }));
+        })
+        .catch(() => {
+          if (deckGenRef.current[deck] !== gen) return;
+          // A failed refresh keeps the cards already on screen; only a
+          // deck with nothing to show becomes the error card.
+          setCache((current) => ({
+            ...current,
+            [deck]: keepCards.length
+              ? { ...current[deck], status: "ready" }
+              : { status: "error", cards: [] },
+          }));
+        });
     },
     [apiFn, labels],
   );
@@ -549,7 +576,7 @@ export default function VisualDecks({
       t("voice.visual.emptyPhotoHint", "دوس «صورة من عندي» وورّي المساعد الصورة."),
     ],
   };
-  const stateCard = (testid, icon, title, hint) => (
+  const stateCard = (testid, icon, title, hint, action = null) => (
     <div
       data-testid={testid}
       role="status"
@@ -563,6 +590,7 @@ export default function VisualDecks({
       </span>
       <span className="text-sm font-semibold text-white">{title}</span>
       {hint ? <span className="text-xs leading-relaxed text-white/60">{hint}</span> : null}
+      {action}
     </div>
   );
 
@@ -745,7 +773,15 @@ export default function VisualDecks({
                       "voice-visual-error",
                       <TriangleAlert className="h-5 w-5" aria-hidden />,
                       t("voice.visual.error", "معرفناش نجيب البيانات."),
-                      t("voice.visual.errorHint", "اقفل الكروت وافتحها تاني، أو اسأل المساعد بصوتك."),
+                      t("voice.visual.errorHint", "دوس إعادة المحاولة، أو اسأل المساعد بصوتك."),
+                      <button
+                        type="button"
+                        data-testid="voice-visual-retry"
+                        onClick={() => ensureDeck(openDeck, { force: true })}
+                        className={`mt-1 rounded-full px-4 py-1.5 text-xs font-semibold text-white ${GLASS} ${GLASS_HOVER}`}
+                      >
+                        {t("common.retry", "حاول تاني")}
+                      </button>,
                     )
                   : cards.length === 0
                     ? (() => {
@@ -816,7 +852,7 @@ export default function VisualDecks({
                                     {card.imageUrl ? (
                                       <img
                                         src={card.imageUrl}
-                                        alt=""
+                                        alt={card.title || ""}
                                         draggable={false}
                                         data-testid="voice-visual-card-image"
                                         className="absolute inset-0 h-full w-full object-contain object-center"

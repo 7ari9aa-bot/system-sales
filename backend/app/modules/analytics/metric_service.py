@@ -24,6 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics import registry
+from app.modules.analytics.services._common import _REFUND_STATUSES
 from app.modules.analytics.services.revenue import daily_revenue_series, revenue_summary
 
 _CENT = Decimal("0.01")
@@ -321,17 +322,67 @@ _ITEM_SALES_CTE = f"""
          GROUP BY i.variant_id, v.product_id, p.title, p.category_id, c.name,
                   v.title, size, colour
     ),
+    web_refunds AS (
+        -- Money given back outside the till (same guard as the revenue
+        -- readers: a till-sold order's card reversal is already counted by
+        -- its return lines, never twice).
+        SELECT p.order_id, SUM(f.amount) AS refund
+          FROM refunds f
+          JOIN order_payments p ON p.id = f.payment_id AND p.tenant_id = f.tenant_id
+         WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+           AND COALESCE(f.processed_at, f.created_at) >= :since
+           AND COALESCE(f.processed_at, f.created_at) < :until
+           AND NOT EXISTS (
+               SELECT 1 FROM pos_receipts pr
+                WHERE pr.tenant_id = p.tenant_id AND pr.order_id = p.order_id
+                  AND pr.kind = 'sale')
+         GROUP BY p.order_id
+    ),
     item_returns AS (
-        SELECT rl.variant_id, SUM(rl.refund_total) AS refund
-          FROM pos_return_lines rl
-          JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
-         WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
-           AND r.issued_at >= :since AND r.issued_at < :until
-         GROUP BY rl.variant_id
+        -- Till returns price their own lines. A web refund carries no
+        -- variant lines, so its amount is allocated across the order's
+        -- items by item value — the only honest split the data supports,
+        -- and the total still equals the refunded money exactly.
+        SELECT variant_id, SUM(refund) AS refund FROM (
+            SELECT rl.variant_id, rl.refund_total AS refund
+              FROM pos_return_lines rl
+              JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+             WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+               AND r.issued_at >= :since AND r.issued_at < :until
+            UNION ALL
+            SELECT i.variant_id,
+                   wr.refund * i.total / NULLIF(ot.item_total, 0) AS refund
+              FROM web_refunds wr
+              JOIN order_items i
+                ON i.order_id = wr.order_id AND i.tenant_id = :tenant_id
+              JOIN (SELECT order_id, SUM(total) AS item_total FROM order_items
+                     WHERE tenant_id = :tenant_id GROUP BY order_id) ot
+                ON ot.order_id = wr.order_id
+        ) allocated GROUP BY variant_id
+    ),
+    returned_cost AS (
+        -- Goods that physically came back restock through a `return`
+        -- movement (till and web alike; writeoff/supplier conditions never
+        -- restock, so their cost stays a real loss). Crediting that cost
+        -- back is what makes the margin truly after returns: without it a
+        -- returned piece cut profit by the refund AND its cost.
+        SELECT m.variant_id,
+               SUM((CASE WHEN m.reason = 'return' THEN m.quantity
+                         ELSE -m.quantity END)
+                   * COALESCE(vc.avg_cost, 0)) AS credit
+          FROM inventory_movements m
+          LEFT JOIN variant_costs vc
+            ON vc.tenant_id = m.tenant_id AND vc.variant_id = m.variant_id
+         WHERE m.tenant_id = :tenant_id
+           AND ((m.reason = 'return' AND m.direction = 'in')
+                OR (m.reason = 'return_reversal' AND m.direction = 'out'))
+           AND m.created_at >= :since AND m.created_at < :until
+         GROUP BY m.variant_id
     ),
     item_cost AS (
         SELECT m.variant_id,
-               SUM(COALESCE(m.cost_value, vc.avg_cost * m.quantity, 0)) AS cost,
+               SUM(COALESCE(m.cost_value, vc.avg_cost * m.quantity, 0))
+                 - COALESCE(MAX(rc.credit), 0) AS cost,
                SUM(CASE WHEN m.cost_value IS NULL AND vc.avg_cost IS NULL
                         THEN m.quantity ELSE 0 END) AS units_without_cost,
                SUM(CASE WHEN m.cost_value IS NULL AND vc.avg_cost IS NOT NULL
@@ -340,6 +391,7 @@ _ITEM_SALES_CTE = f"""
           JOIN orders o ON o.id = m.reference_id AND o.tenant_id = m.tenant_id
           LEFT JOIN variant_costs vc
             ON vc.tenant_id = m.tenant_id AND vc.variant_id = m.variant_id
+          LEFT JOIN returned_cost rc ON rc.variant_id = m.variant_id
          WHERE m.tenant_id = :tenant_id AND m.reason = 'sale' AND m.direction = 'out'
            AND m.reference_type = 'order' AND {_SALE_ORDER}
          GROUP BY m.variant_id
@@ -509,12 +561,29 @@ async def variant_performance(
              GROUP BY i.variant_id
         ),
         returned AS (
-            SELECT rl.variant_id, SUM(rl.quantity) AS units
-              FROM pos_return_lines rl
-              JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
-             WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
-               AND r.issued_at >= :since AND r.issued_at < :until
-             GROUP BY rl.variant_id
+            -- Till return lines plus web restocks (return movements on
+            -- orders never sold at the till), net of reversals. Till
+            -- restocks are already in the return lines, never twice.
+            SELECT variant_id, SUM(units) AS units FROM (
+                SELECT rl.variant_id, rl.quantity AS units
+                  FROM pos_return_lines rl
+                  JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                 WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+                   AND r.issued_at >= :since AND r.issued_at < :until
+                UNION ALL
+                SELECT m.variant_id,
+                       CASE WHEN m.reason = 'return' THEN m.quantity
+                            ELSE -m.quantity END AS units
+                  FROM inventory_movements m
+                 WHERE m.tenant_id = :tenant_id
+                   AND ((m.reason = 'return' AND m.direction = 'in')
+                        OR (m.reason = 'return_reversal' AND m.direction = 'out'))
+                   AND m.created_at >= :since AND m.created_at < :until
+                   AND NOT EXISTS (
+                       SELECT 1 FROM pos_receipts pr
+                        WHERE pr.tenant_id = m.tenant_id
+                          AND pr.order_id = m.reference_id AND pr.kind = 'sale')
+            ) all_returns GROUP BY variant_id
         ),
         stock AS (
             SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand
@@ -612,9 +681,7 @@ async def dead_stock(
     # Ageing bands need the 30-59 band too; the headline/rows stay on the
     # registered >=days definition so the number never silently changes.
     band_cutoff = now - timedelta(days=30)
-    rows = await _rows(
-        session,
-        """
+    base = """
         WITH stock AS (
             SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand
               FROM inventory_balances WHERE tenant_id = :tenant_id GROUP BY variant_id
@@ -625,50 +692,84 @@ async def dead_stock(
              WHERE i.tenant_id = :tenant_id AND o.status NOT IN ('cancelled', 'draft')
                AND o.deleted_at IS NULL
              GROUP BY i.variant_id
+        ),
+        dead AS (
+            SELECT st.variant_id, st.on_hand, vc.avg_cost, ls.last_sold_at,
+                   CASE WHEN ls.last_sold_at IS NULL THEN 'never_sold'
+                        WHEN ls.last_sold_at >= :cutoff60 THEN '30_59'
+                        WHEN ls.last_sold_at >= :cutoff90 THEN '60_89'
+                        ELSE '90_plus' END AS band
+              FROM stock st
+              LEFT JOIN variant_costs vc
+                ON vc.tenant_id = :tenant_id AND vc.variant_id = st.variant_id
+              LEFT JOIN last_sale ls ON ls.variant_id = st.variant_id
+             WHERE st.on_hand > 0
+               AND (ls.last_sold_at IS NULL OR ls.last_sold_at < :band_cutoff)
         )
-        SELECT v.id AS variant_id, p.title AS product_title, v.title AS variant_title,
-               st.on_hand, vc.avg_cost, ls.last_sold_at
-          FROM stock st
-          JOIN product_variants v ON v.id = st.variant_id AND v.tenant_id = :tenant_id
-          JOIN products p ON p.id = v.product_id AND p.tenant_id = :tenant_id
-          LEFT JOIN variant_costs vc
-            ON vc.tenant_id = :tenant_id AND vc.variant_id = st.variant_id
-          LEFT JOIN last_sale ls ON ls.variant_id = st.variant_id
-         WHERE st.on_hand > 0 AND (ls.last_sold_at IS NULL OR ls.last_sold_at < :cutoff)
-         ORDER BY st.on_hand * COALESCE(vc.avg_cost, 0) DESC LIMIT :limit
+    """
+    params = {
+        "tenant_id": str(tenant_id),
+        "band_cutoff": band_cutoff,
+        "cutoff60": now - timedelta(days=60),
+        "cutoff90": now - timedelta(days=90),
+        "headline_cutoff": cutoff,
+    }
+    # Totals and bands aggregate over EVERY dead balance in SQL. The old
+    # read capped at 500 rows and reported n from the 50 displayed rows,
+    # so the footer and "+N balances" understated the real scale.
+    agg = await _rows(
+        session,
+        base
+        + """
+        SELECT band, COUNT(*) AS balances, SUM(on_hand) AS units,
+               SUM(on_hand * COALESCE(avg_cost, 0)) AS value_at_cost,
+               SUM(CASE WHEN avg_cost IS NULL THEN on_hand ELSE 0 END) AS uncosted_units,
+               SUM(CASE WHEN last_sold_at IS NULL OR last_sold_at < :headline_cutoff
+                        THEN on_hand ELSE 0 END) AS headline_units,
+               SUM(CASE WHEN last_sold_at IS NULL OR last_sold_at < :headline_cutoff
+                        THEN on_hand * COALESCE(avg_cost, 0) ELSE 0 END) AS headline_value,
+               SUM(CASE WHEN (last_sold_at IS NULL OR last_sold_at < :headline_cutoff)
+                         AND avg_cost IS NULL THEN on_hand ELSE 0 END)
+                   AS headline_uncosted,
+               SUM(CASE WHEN last_sold_at IS NULL OR last_sold_at < :headline_cutoff
+                        THEN 1 ELSE 0 END) AS headline_balances
+          FROM dead GROUP BY band
         """,
-        {"tenant_id": str(tenant_id), "cutoff": band_cutoff, "limit": max(limit, 500)},
+        params,
     )
-    shaped, total_value, uncosted = [], ZERO, 0
     bands = {
         "30_59": {"units": 0, "value_at_cost": ZERO},
         "60_89": {"units": 0, "value_at_cost": ZERO},
         "90_plus": {"units": 0, "value_at_cost": ZERO},
         "never_sold": {"units": 0, "value_at_cost": ZERO},
     }
+    total_value, total_units, uncosted, total_balances = ZERO, 0, 0, 0
+    for r in agg:
+        bands[r["band"]]["units"] = int(r["units"] or 0)
+        bands[r["band"]]["value_at_cost"] = Decimal(str(r["value_at_cost"] or 0))
+        total_units += int(r["headline_units"] or 0)
+        total_value += Decimal(str(r["headline_value"] or 0))
+        uncosted += int(r["headline_uncosted"] or 0)
+        total_balances += int(r["headline_balances"] or 0)
+    rows = await _rows(
+        session,
+        base
+        + """
+        SELECT d.variant_id, p.title AS product_title, v.title AS variant_title,
+               d.on_hand, d.avg_cost, d.last_sold_at
+          FROM dead d
+          JOIN product_variants v ON v.id = d.variant_id AND v.tenant_id = :tenant_id
+          JOIN products p ON p.id = v.product_id AND p.tenant_id = :tenant_id
+         WHERE d.last_sold_at IS NULL OR d.last_sold_at < :headline_cutoff
+         ORDER BY d.on_hand * COALESCE(d.avg_cost, 0) DESC LIMIT :limit
+        """,
+        {**params, "limit": limit},
+    )
+    shaped = []
     for r in rows:
         on_hand = int(r["on_hand"] or 0)
         value = Decimal(str(r["avg_cost"] or 0)) * on_hand
         last = r["last_sold_at"]
-        age_days = (now - last).days if last else None
-        band = (
-            "never_sold"
-            if age_days is None
-            else "30_59"
-            if age_days < 60
-            else "60_89"
-            if age_days < 90
-            else "90_plus"
-        )
-        bands[band]["units"] += on_hand
-        bands[band]["value_at_cost"] += value
-        # Headline definition unchanged: no sale in >=days (never-sold counts,
-        # as registered); the 30-59 band is ageing context only.
-        if age_days is not None and age_days < days:
-            continue
-        if r["avg_cost"] is None:
-            uncosted += on_hand
-        total_value += value
         shaped.append(
             {
                 "variant_id": str(r["variant_id"]),
@@ -677,25 +778,25 @@ async def dead_stock(
                 "on_hand": on_hand,
                 "value_at_cost": _money(value) if r["avg_cost"] is not None else None,
                 "last_sold_at": last.isoformat() if last else None,
-                "age_days": age_days,
+                "age_days": (now - last).days if last else None,
             }
         )
-    shaped = shaped[:limit]
     return envelope(
         "dead_stock",
         since=cutoff,
         until=now,
         value=_money(total_value),
-        n=sum(r["on_hand"] for r in shaped),
+        n=total_units,
         rows=shaped,
-        coverage=_pct(
-            sum(r["on_hand"] for r in shaped) - uncosted, sum(r["on_hand"] for r in shaped)
-        ),
+        coverage=_pct(total_units - uncosted, total_units),
         warnings=(
             [f"{uncosted} قطعة راكدة تكلفتها مش مسجلة، فقيمتها مش في الإجمالي."] if uncosted else []
         ),
         extra={
             "days": days,
+            "total_balances": total_balances,
+            "rows_returned": len(shaped),
+            "truncated": total_balances > len(shaped),
             "ageing_bands": [
                 {"band": k, "units": v["units"], "value_at_cost": _money(v["value_at_cost"])}
                 for k, v in bands.items()
@@ -763,6 +864,44 @@ async def weeks_of_supply(
     )
 
 
+# Web returns carry no return lines: pieces come from restock movements on
+# orders never sold at the till (net of reversals), money from refunds
+# allocated across the order's items by value. Till returns keep their own
+# lines. One union, so "pieces returned" and the reason mix cover every
+# channel instead of silently describing the till only.
+_WEB_RETURN_PIECES = """
+    SELECT m.variant_id,
+           CASE WHEN m.reason = 'return' THEN m.quantity ELSE -m.quantity END AS units
+      FROM inventory_movements m
+     WHERE m.tenant_id = :tenant_id
+       AND ((m.reason = 'return' AND m.direction = 'in')
+            OR (m.reason = 'return_reversal' AND m.direction = 'out'))
+       AND m.created_at >= :since AND m.created_at < :until
+       AND NOT EXISTS (
+           SELECT 1 FROM pos_receipts pr
+            WHERE pr.tenant_id = m.tenant_id AND pr.order_id = m.reference_id
+              AND pr.kind = 'sale')
+"""
+_WEB_REFUND_ALLOC = f"""
+    SELECT i.variant_id,
+           SUM(f.amount) * i.total / NULLIF(ot.item_total, 0) AS refund
+      FROM refunds f
+      JOIN order_payments pay ON pay.id = f.payment_id AND pay.tenant_id = f.tenant_id
+      JOIN order_items i ON i.order_id = pay.order_id AND i.tenant_id = :tenant_id
+      JOIN (SELECT order_id, SUM(total) AS item_total FROM order_items
+             WHERE tenant_id = :tenant_id GROUP BY order_id) ot
+        ON ot.order_id = pay.order_id
+     WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+       AND COALESCE(f.processed_at, f.created_at) >= :since
+       AND COALESCE(f.processed_at, f.created_at) < :until
+       AND NOT EXISTS (
+           SELECT 1 FROM pos_receipts pr
+            WHERE pr.tenant_id = pay.tenant_id AND pr.order_id = pay.order_id
+              AND pr.kind = 'sale')
+     GROUP BY i.id, i.variant_id, i.total, ot.item_total
+"""
+
+
 async def return_analysis(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -781,33 +920,85 @@ async def return_analysis(
     sold = int(sold_rows[0]["units"] or 0)
     by_reason = await _rows(
         session,
-        """SELECT COALESCE(NULLIF(TRIM(rl.reason), ''), 'غير مسجل') AS reason,
-                  SUM(rl.quantity) AS units, SUM(rl.refund_total) AS refund
-             FROM pos_return_lines rl
-             JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
-            WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
-              AND r.issued_at >= :since AND r.issued_at < :until
-            GROUP BY reason ORDER BY units DESC""",
+        f"""SELECT reason, SUM(units) AS units, SUM(refund) AS refund FROM (
+                SELECT COALESCE(NULLIF(TRIM(rl.reason), ''), 'غير مسجل') AS reason,
+                       rl.quantity AS units, rl.refund_total AS refund
+                  FROM pos_return_lines rl
+                  JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                 WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+                   AND r.issued_at >= :since AND r.issued_at < :until
+                UNION ALL
+                SELECT 'غير مسجل', units, 0 FROM ({_WEB_RETURN_PIECES}) web_pieces
+                UNION ALL
+                SELECT 'غير مسجل', 0, refund FROM ({_WEB_REFUND_ALLOC}) web_money
+            ) all_returns GROUP BY reason ORDER BY units DESC""",
         _params(tenant_id, since, until),
     )
     by_variant = await _rows(
         session,
-        """SELECT rl.variant_id, p.title AS product_title, v.title AS variant_title,
-                  SUM(rl.quantity) AS units, SUM(rl.refund_total) AS refund
-             FROM pos_return_lines rl
-             JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
-             JOIN product_variants v ON v.id = rl.variant_id AND v.tenant_id = rl.tenant_id
-             JOIN products p ON p.id = v.product_id AND p.tenant_id = rl.tenant_id
-            WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
-              AND r.issued_at >= :since AND r.issued_at < :until
-            GROUP BY rl.variant_id, p.title, v.title ORDER BY units DESC LIMIT :limit""",
+        f"""SELECT variant_id, SUM(units) AS units, SUM(refund) AS refund FROM (
+                SELECT rl.variant_id, rl.quantity AS units, rl.refund_total AS refund
+                  FROM pos_return_lines rl
+                  JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                 WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+                   AND r.issued_at >= :since AND r.issued_at < :until
+                UNION ALL
+                SELECT variant_id, units, 0 FROM ({_WEB_RETURN_PIECES}) web_pieces
+                UNION ALL
+                SELECT variant_id, 0, refund FROM ({_WEB_REFUND_ALLOC}) web_money
+            ) all_returns GROUP BY variant_id
+            ORDER BY units DESC LIMIT :limit""",
         _params(tenant_id, since, until, limit=limit),
     )
-    returned = sum(int(r["units"] or 0) for r in by_reason)
+    titles = {}
+    if by_variant:
+        title_rows = await _rows(
+            session,
+            """SELECT v.id AS variant_id, p.title AS product_title, v.title AS variant_title
+                 FROM product_variants v
+                 JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id
+                WHERE v.tenant_id = :tenant_id AND v.id = ANY(CAST(:ids AS uuid[]))""",
+            {"tenant_id": str(tenant_id), "ids": [str(r["variant_id"]) for r in by_variant]},
+        )
+        titles = {str(r["variant_id"]): r for r in title_rows}
+    scope_rows = await _rows(
+        session,
+        f"""SELECT
+              (SELECT COALESCE(SUM(rl.quantity), 0) FROM pos_return_lines rl
+                 JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+                  AND r.issued_at >= :since AND r.issued_at < :until) AS pos_units,
+              (SELECT COALESCE(SUM(units), 0) FROM ({_WEB_RETURN_PIECES}) wp) AS web_units,
+              (SELECT COALESCE(SUM(f.amount), 0) FROM refunds f
+                 JOIN order_payments pay
+                   ON pay.id = f.payment_id AND pay.tenant_id = f.tenant_id
+                WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+                  AND COALESCE(f.processed_at, f.created_at) >= :since
+                  AND COALESCE(f.processed_at, f.created_at) < :until
+                  AND NOT EXISTS (
+                      SELECT 1 FROM pos_receipts pr
+                       WHERE pr.tenant_id = pay.tenant_id AND pr.order_id = pay.order_id
+                         AND pr.kind = 'sale')) AS web_refunded""",
+        _params(tenant_id, since, until),
+    )
+    pos_units = int(scope_rows[0]["pos_units"] or 0)
+    web_units = int(scope_rows[0]["web_units"] or 0)
+    web_refunded = Decimal(str(scope_rows[0]["web_refunded"] or 0))
+    returned = pos_units + web_units
     small = sold < 20
     summary = await revenue_summary(session, tenant_id, since=since, until=until)
     gross = Decimal(str(summary.get("gross_revenue") or summary.get("gross") or 0))
     refunded = Decimal(str(summary.get("refunded_amount") or summary.get("refunded") or 0))
+    warnings = (["القطع المباعة أقل من ٢٠، فالنسبة تقريبية."] if small else []) + [
+        "رفض الاستلام مش داخل في الرقم ده؛ هو مش مرتجع ولسه مش بيتسجل."
+    ]
+    if web_refunded > 0 and web_units == 0:
+        # Money went back with no restock recorded (e.g. a goodwill refund):
+        # the pieces count cannot see it, and must say so.
+        warnings.append(
+            "فيه مبالغ رجعت أونلاين من غير ما القطع تتسجل راجعة للمخزن، "
+            "فعدد القطع الراجعة ممكن يكون أقل من الحقيقي."
+        )
     return envelope(
         "return_rate",
         since=since,
@@ -817,13 +1008,12 @@ async def return_analysis(
         # Rate on few units shows WITH its n + caveat (research: never a
         # % on n=3 without the n) — refusal only when nothing was sold.
         status="ok" if sold else "insufficient_data",
-        warnings=(["القطع المباعة أقل من ٢٠، فالنسبة تقريبية."] if small else [])
-        + ["رفض الاستلام مش داخل في الرقم ده؛ هو مش مرتجع ولسه مش بيتسجل."],
+        warnings=warnings,
         rows=[
             {
                 "variant_id": str(r["variant_id"]),
-                "product_title": r["product_title"],
-                "variant_title": r["variant_title"],
+                "product_title": titles.get(str(r["variant_id"]), {}).get("product_title"),
+                "variant_title": titles.get(str(r["variant_id"]), {}).get("variant_title"),
                 "returned_units": int(r["units"] or 0),
                 "refund": _money(r["refund"]),
             }
@@ -831,6 +1021,9 @@ async def return_analysis(
         ],
         extra={
             "returned_units": returned,
+            "returned_units_pos": pos_units,
+            "returned_units_web": web_units,
+            "web_refunded": _money(web_refunded),
             "units_rate_pct": _pct(returned, sold),
             "gross": _money(gross),
             "refunded": _money(refunded),
@@ -861,18 +1054,38 @@ async def channel_sales(
                  WHERE {_SALE_ORDER}
                  GROUP BY channel
             ), returned AS (
-                SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded') AS channel,
-                       SUM(rl.refund_total) AS refund
-                  FROM pos_return_lines rl
-                  JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
-                  JOIN orders o ON o.id = r.order_id AND o.tenant_id = rl.tenant_id
-                 WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
-                   AND r.issued_at >= :since AND r.issued_at < :until
-                 GROUP BY channel
+                -- Till return lines AND web refunds, each on the channel of
+                -- the order the money came from (same till guard as the
+                -- revenue readers, so nothing subtracts twice).
+                SELECT channel, SUM(refund) AS refund FROM (
+                    SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded') AS channel,
+                           rl.refund_total AS refund
+                      FROM pos_return_lines rl
+                      JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                      JOIN orders o ON o.id = r.order_id AND o.tenant_id = rl.tenant_id
+                     WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+                       AND r.issued_at >= :since AND r.issued_at < :until
+                    UNION ALL
+                    SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded'),
+                           f.amount
+                      FROM refunds f
+                      JOIN order_payments pay
+                        ON pay.id = f.payment_id AND pay.tenant_id = f.tenant_id
+                      JOIN orders o ON o.id = pay.order_id AND o.tenant_id = f.tenant_id
+                     WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
+                       AND COALESCE(f.processed_at, f.created_at) >= :since
+                       AND COALESCE(f.processed_at, f.created_at) < :until
+                       AND NOT EXISTS (
+                           SELECT 1 FROM pos_receipts pr
+                            WHERE pr.tenant_id = pay.tenant_id
+                              AND pr.order_id = pay.order_id AND pr.kind = 'sale')
+                ) all_returns GROUP BY channel
             )
-            SELECT s.channel, s.orders, s.units,
-                   s.item_revenue - COALESCE(t.refund, 0) AS net_item_revenue
-              FROM sold s LEFT JOIN returned t ON t.channel = s.channel
+            SELECT COALESCE(s.channel, t.channel) AS channel,
+                   COALESCE(s.orders, 0) AS orders, COALESCE(s.units, 0) AS units,
+                   COALESCE(s.item_revenue, 0) - COALESCE(t.refund, 0) AS net_item_revenue,
+                   COALESCE(t.refund, 0) AS refunded
+              FROM sold s FULL OUTER JOIN returned t ON t.channel = s.channel
              ORDER BY net_item_revenue DESC""",
         _params(tenant_id, since, until),
     )
@@ -882,11 +1095,14 @@ async def channel_sales(
             "orders": int(r["orders"] or 0),
             "units": int(r["units"] or 0),
             "net_item_revenue": _money(r["net_item_revenue"]),
+            "refunded": _money(r["refunded"]),
         }
         for r in rows
     ]
     total = sum(Decimal(r["net_item_revenue"]) for r in shaped)
     for r in shaped:
+        # Share of net ITEM revenue (excl. shipping/tax) — the label says
+        # exactly that, never "% of net sales".
         r["share_pct"] = _pct(Decimal(r["net_item_revenue"]), total)
     return envelope(
         "channel_sales",

@@ -20,7 +20,6 @@ import {
 import { Badge } from "@/components/dashboard/ui";
 import { useI18n, useT } from "@/lib/i18n";
 import { labelLabel, metricLabel, noticeText, unitLabel, windowLabel } from "./kpiWords";
-import { chartBlocksOf } from "./chartBlock";
 
 // Lazy: chart code stays out of every bundle that merely imports the block
 // vocabulary (the voice screen is in the initial bundle; its margin is bytes).
@@ -73,7 +72,8 @@ function KpiCard({ block }) {
         {groupDigits(block.value)}
         {unit ? <span className="text-[12px] font-medium text-muted-foreground"> {unit}</span> : null}
       </div>
-      <div className="mt-1.5 text-[11.5px] text-muted-foreground leading-tight truncate">
+      <div title={metricLabel(block.metric, t, lang) || labelLabel(block.label, lang) || undefined}
+        className="mt-1.5 text-[11.5px] text-muted-foreground leading-tight truncate">
         {metricLabel(block.metric, t, lang) || labelLabel(block.label, lang) || t("kpi.metric.unnamed")}
       </div>
     </div>
@@ -105,16 +105,9 @@ function FindingsCard({ items }) {
               <p dir="auto" className="text-[13px] leading-6 break-words">{f.statement}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <Badge tone={CONFIDENCE_TONE[f.confidence] || "muted"}>
-                  {t("salesAssistant.confidence")}: {f.confidence}
+                  {t("salesAssistant.confidence")}:{" "}
+                  {t(`salesAssistant.confidence.${f.confidence}`, f.confidence)}
                 </Badge>
-                {(f.evidence_refs ?? []).slice(0, 4).map((ref) => (
-                  <span
-                    key={ref}
-                    className="rounded-md bg-surface px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground"
-                  >
-                    {ref}
-                  </span>
-                ))}
               </div>
             </div>
           </li>
@@ -127,40 +120,44 @@ function FindingsCard({ items }) {
 export default function BlockRenderer({ blocks }) {
   const t = useT();
   if (!Array.isArray(blocks) || blocks.length === 0) return null;
-  const kpis = blocks.filter((b) => b?.type === "kpi");
-  const findings = blocks.filter((b) => b?.type === "findings");
-  const charts = chartBlocksOf(blocks);
-  // "text" is the answer itself and MessageList already shows it as formatted text, so showing the
-  // block again printed every answer twice. "refs" are run ids for engineers, not for the owner.
-  const rest = blocks.filter(
-    (b) => !["kpi", "findings", "text", "refs", "chart", "metric_chart"].includes(b?.type),
-  );
-
+  // Server order is the answer's order: render blocks where they arrive,
+  // grouping only consecutive KPI cards into their grid.
+  const groups = [];
+  for (const b of blocks) {
+    if (!b || typeof b !== "object") continue;
+    // "text" is the answer itself (MessageList shows it formatted) and
+    // "refs" are run ids for engineers, not for the owner.
+    if (b.type === "text" || b.type === "refs") continue;
+    const last = groups[groups.length - 1];
+    if (b.type === "kpi" && last?.kind === "kpis") last.items.push(b);
+    else if (b.type === "kpi") groups.push({ kind: "kpis", items: [b] });
+    else groups.push({ kind: "block", block: b });
+  }
   return (
     <div className="space-y-2.5 min-w-0">
-      {kpis.length > 0 && (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {kpis.map((b, i) => <KpiCard key={`kpi-${i}`} block={b} />)}
-        </div>
-      )}
-      {rest.map((b, i) => {
-        if (!b || typeof b !== "object") return null;
+      {groups.map((group, gi) => {
+        if (group.kind === "kpis") {
+          return (
+            <div key={`kpis-${gi}`} className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {group.items.map((b, i) => <KpiCard key={`kpi-${i}`} block={b} />)}
+            </div>
+          );
+        }
+        const b = group.block;
         switch (b.type) {
-          case "text":
-            return (
-              <div
-                key={`t-${i}`}
-                className="text-[13.5px] leading-7 [&_strong]:font-semibold [&_code]:rounded-md [&_code]:bg-surface [&_code]:px-1 [&_code]:text-[12px] [&_ul]:list-disc [&_ul]:ps-5 [&_ol]:list-decimal [&_ol]:ps-5"
-              >
-                {b.body}
-              </div>
-            );
           case "findings":
-            return <FindingsCard key={`f-${i}`} items={b.items} />;
+            return <FindingsCard key={`f-${gi}`} items={b.items} />;
+          case "chart":
+          case "metric_chart":
+            return (
+              <React.Suspense key={`c-${gi}`} fallback={<div aria-hidden className="min-h-[120px]" />}>
+                <ChartBlocks blocks={[b]} />
+              </React.Suspense>
+            );
           case "notice":
             return (
               <div
-                key={`n-${i}`}
+                key={`n-${gi}`}
                 className={
                   b.severity === "warning"
                     ? "flex items-start gap-2 rounded-2xl bg-warning/10 text-warning px-3.5 py-2.5 text-[12.5px] leading-6"
@@ -175,32 +172,17 @@ export default function BlockRenderer({ blocks }) {
                 <span dir="auto" className="min-w-0 break-words">{noticeText(b.message, t) || b.message}</span>
               </div>
             );
-          case "refs":
-            return (
-              <div key={`r-${i}`} className="flex flex-wrap items-center gap-1.5">
-                {b.analysis_id && (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[11px] font-medium text-primary">
-                    <Sparkles className="h-3 w-3" />
-                    {t("salesAssistant.refAnalysis")}
-                  </span>
-                )}
-                {b.run_id && (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-surface px-2 py-1 text-[11px] font-medium text-muted-foreground">
-                    {t("salesAssistant.refRun")}
-                  </span>
-                )}
-              </div>
-            );
           default:
-            return null; // unknown type — never invent a renderer
+            // Unknown type: say so honestly instead of silently dropping
+            // part of the answer; never invent a renderer for it.
+            return (
+              <p key={`u-${gi}`} role="status"
+                className="rounded-2xl bg-surface px-3.5 py-2.5 text-[12.5px] text-muted-foreground">
+                {t("salesAssistant.unknownBlock")}
+              </p>
+            );
         }
       })}
-      {charts.length > 0 && (
-        <React.Suspense fallback={<div aria-hidden className="min-h-[120px]" />}>
-          <ChartBlocks blocks={charts} />
-        </React.Suspense>
-      )}
-      {findings.map((b, i) => <FindingsCard key={`f-wrap-${i}`} items={b.items} />)}
     </div>
   );
 }
