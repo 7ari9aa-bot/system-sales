@@ -83,6 +83,20 @@ describe("Analytics overview redesign", () => {
     // Return rate % suppressed at sparse tier; numerator/denominator shown
     expect(container.textContent).toContain("2 من 3 قطعة");
     expect(container.textContent).not.toContain("19.6%");
+    // Sections size to content: grid rows align to start, never CSS
+    // columns (column-major balancing) or stretched equal-height cards.
+    expect(container.innerHTML).not.toContain("columns-");
+    const card = (title) => [...container.querySelectorAll("h3")]
+      .find((el) => el.textContent === title).closest("section");
+    const best = card("الأكثر مبيعًا");
+    const size = card("المقاسات والألوان");
+    expect(best.className).toContain("self-start");
+    expect(best.parentElement.className).toContain("items-start");
+    expect(size.parentElement).toBe(best.parentElement);
+    // All 7 chart days labelled on the axis.
+    for (const label of ["الخميس 3", "الأربع 9"]) {
+      expect(container.textContent).toContain(label);
+    }
   });
 
   it("period lives in the URL and refetches", async () => {

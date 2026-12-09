@@ -345,7 +345,7 @@ export default function AnalyticsDetail() {
                   {t("analytics.chart.empty")}
                 </p>
               ) : (
-                <ColumnChart points={view.chart.points}
+                <ColumnChart lang={lang} points={view.chart.points}
                   prevValues={tier === "sparse" ? [] : view.chart.prev}
                   annotations={data.annotations} height={tier === "full" || tier === "growing" ? 260 : 200} format={view.chart.format} t={t}
                   selected={selectedDay} onSelect={setSelectedDay}

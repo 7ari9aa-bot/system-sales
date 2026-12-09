@@ -54,14 +54,30 @@ describe("Delta", () => {
 });
 
 describe("ColumnChart", () => {
-  it("time axis LTR with endpoint labels and dashed comparison", () => {
+  it("≤14 points: every day labelled under its bar, not endpoints only", () => {
+    const points = Array.from({ length: 7 }, (_, i) => ({
+      label: `يوم ${3 + i} ديسمبر`, date: `2026-12-0${3 + i}`,
+      value: i === 6 ? 450 : 0, orders: i === 6 ? 2 : 0 }));
     const { container } = render(
-      <ColumnChart t={t} height={200}
-        points={[{ label: "الأربع 3", date: "2026-12-03", value: 100, orders: 4 },
-                 { label: "الخميس 4", date: "2026-12-04", value: 200, orders: 8 }]}
-        prevValues={[80, 150]} />);
+      <ColumnChart t={t} height={140} lang="ar" points={points} prevValues={[]} />);
+    // 2026-12-03 is a Thursday; all 7 weekday+day labels present.
+    for (const label of ["الخميس 3", "الجمعة 4", "السبت 5", "الحد 6",
+      "الاتنين 7", "التلات 8", "الأربع 9"]) {
+      expect(container.textContent).toContain(label);
+    }
+    expect(container.textContent).not.toContain("الأقدم");
+  });
+
+  it(">14 points: endpoint labels + dashed comparison legend", () => {
+    const points = Array.from({ length: 30 }, (_, i) => ({
+      label: `نوفمبر ${i + 1}`, date: `2026-11-${String(i + 1).padStart(2, "0")}`,
+      value: 100 + i, orders: 4 }));
+    const { container } = render(
+      <ColumnChart t={t} height={200} lang="ar" points={points}
+        prevValues={points.map(() => 80)} />);
     expect(container.textContent).toContain("الأقدم");
     expect(container.textContent).toContain("الأحدث");
+    expect(container.textContent).toContain("الفترة اللي فاتت");
     expect(container.querySelector("polyline")).toBeTruthy();
   });
 });

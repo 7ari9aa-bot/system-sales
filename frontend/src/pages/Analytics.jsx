@@ -313,7 +313,7 @@ function AnalyticsOverview() {
               ) : (
                 <>
                   <ColumnChart points={chart.points} prevValues={tier === "sparse" ? [] : chart.prev}
-                    annotations={data.annotations} height={tier === "full" || tier === "growing" ? 196 : 140} format={chart.format} t={t}
+                    annotations={data.annotations} lang={lang} height={tier === "full" || tier === "growing" ? 196 : 140} format={chart.format} t={t}
                     selected={selectedDay} onSelect={setSelectedDay}
                     partialLast={period !== "custom"} />
                   {selectedDay != null && chart.points[selectedDay] ? (
@@ -345,8 +345,8 @@ function AnalyticsOverview() {
           </div>
 
           {section(t("analytics.section.sales"), (
-            <div className={cn("columns-1 gap-3 md:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid",
-              teamRows.length && "xl:columns-3")}>
+            <div className={cn("grid items-start gap-3 md:grid-cols-2",
+              teamRows.length && "xl:grid-cols-3")}>
               <Module title={t("analytics.module.branches")} detailHref={detailHref("net-sales")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={branchRows} emptyText={t("analytics.module.empty")} />
@@ -374,7 +374,7 @@ function AnalyticsOverview() {
           ))}
 
           {section(t("analytics.section.products"), (
-            <div className="columns-1 gap-3 md:columns-2 xl:columns-3 [&>*]:mb-3 [&>*]:break-inside-avoid">
+            <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
               <Module title={t("analytics.module.bestSellers")} detailHref={detailHref("products")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={productRows(env.best_sellers?.rows, "units", fmtCount)}
@@ -397,7 +397,7 @@ function AnalyticsOverview() {
           ))}
 
           {section(t("analytics.section.inventory"), (
-            <div className="columns-1 gap-3 md:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
+            <div className="grid items-start gap-3 md:grid-cols-2">
               <Module title={t("analytics.module.deadStock")} detailHref={detailHref("dead-stock")}
                 detailLabel={t("analytics.module.details")}>
                 <p className="mb-1 text-[15px] font-bold tabular-nums">
