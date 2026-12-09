@@ -54,8 +54,7 @@ import {
  * is what makes it fit, not a scrollbar.
  *
  * Every tile is a real destination that exists in App.jsx:
- * account /settings/account, notifications /notifications (the full
- * page — sounds/delivery switches stay in /settings/notifications),
+ * account /settings/account, notifications /settings/notifications,
  * agent /settings/agents, invite /settings/staff, support mailto
  * (the Header's support address), shortcuts dialog (below, also on
  * "?"), billing /settings/advanced/billing, all settings /settings
@@ -286,7 +285,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       icon: Bell,
       label: t("settings.redesign.nav.notifications", "التنبيهات"),
       badge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : String(unreadCount)) : null,
-      onSelect: go("/notifications"),
+      onSelect: go("/settings/notifications"),
     },
     gates.agent && {
       id: "agent",

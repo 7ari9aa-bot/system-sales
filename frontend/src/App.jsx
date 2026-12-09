@@ -38,7 +38,6 @@ const FacebookActivityPage = lazy(() => import('@/pages/facebook/FacebookActivit
 const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsightsPage'));
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
-const Notifications = lazy(() => import('@/pages/Notifications'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
 // إدخال منتج من الموبايل: صفحة واحدة بعرض الموبايل بدل نموذج الديسكتوب الطويل.
 const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
@@ -170,9 +169,6 @@ const DashboardRoutes = () => (
           <Route path="*" element={<Navigate to="/facebook/posts" replace />} />
         </Route>
         <Route path="/customers" element={<Customers />} />
-        {/* Full notifications page: bell + profile card are entry only;
-            sounds/delivery switches stay in /settings/notifications. */}
-        <Route path="/notifications" element={<Notifications />} />
         {/* المنتجات والمخزون انتقلوا للكاشير: الروابط القديمة تحوّل للصفحات الجديدة. */}
         <Route path="/products" element={<Navigate to="/cashier/inventory" replace />} />
         <Route path="/products/new" element={<Navigate to="/cashier/products/new" replace />} />
@@ -346,7 +342,7 @@ function App() {
  * flash on the homepage were both this one-size fallback. */
 function BootFallback() {
   const { pathname } = useLocation();
-  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
+  if (/^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
     return <AppShellSkeleton />;
   }
   if (/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(pathname)) {
@@ -370,7 +366,7 @@ function PathRouter() {
   const location = useLocation();
   const path = location.pathname;
   const under = (base) => path === base || path.startsWith(`${base}/`);
-  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/notifications', '/products', '/inventory', '/pos', '/cashier',
+  if (['/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products', '/inventory', '/pos', '/cashier',
     '/sales-assistant', '/marketing', '/analytics', '/owner', '/usage', '/website', '/settings',
     '/choose-app', '/apps/new', '/setup'].some(under)) {
     return <DashboardRoutes />;
