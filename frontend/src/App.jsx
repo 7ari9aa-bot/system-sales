@@ -50,7 +50,12 @@ const Analytics = lazy(() => import('@/pages/Analytics'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
-import SettingsRedesignLayout from '@/components/settings/redesign/SettingsRedesignLayout';
+// Lazy like every other route: the settings shell (sidebar, search,
+// access context, settings CSS) was the only eager layout besides the
+// dashboard, so every dashboard/analytics first load downloaded and
+// parsed it. The root Suspense covers its chunk on a /settings hard
+// refresh; in-app navigation suspends at the same fallback.
+const SettingsRedesignLayout = lazy(() => import('@/components/settings/redesign/SettingsRedesignLayout'));
 import { redesignLazyPages } from '@/components/settings/redesign/settingsRedesignRoutes';
 import VoiceProvider from '@/voice/VoiceProvider';
 const ChannelsSettings = lazy(() => import('@/pages/settings/ChannelsSettings'));

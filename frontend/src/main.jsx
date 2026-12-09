@@ -6,7 +6,7 @@ import Guardian from '@/components/Guardian'
 import { guardianReport } from '@/lib/guardian'
 import { initialLang, loadDictionary } from '@/lib/i18n'
 import { startErrorTelemetry } from '@/lib/errorTelemetry'
-import { getTokens, prefetchDashboard, primeSessionCheck } from '@/lib/api'
+import { getTokens, prefetchAnalytics, prefetchDashboard, primeSessionCheck } from '@/lib/api'
 import '@/index.css'
 import '@/components/inbox/whatsapp/whatsapp-theme.css'
 
@@ -54,6 +54,12 @@ if (asyncCss) asyncCss.media = 'all';
 
 primeSessionCheck()
 if (getTokens() && window.location.pathname === '/dashboard') prefetchDashboard()
+// Analytics hard load: start the cards request now, in parallel with the
+// dictionary parse and session check — it used to start only after the
+// page chunk mounted, serialising the whole waterfall before data.
+if (getTokens() && window.location.pathname === '/analytics') {
+  prefetchAnalytics(new URLSearchParams(window.location.search).get('period') || '7d')
+}
 
 loadDictionary(initialLang())
   .catch((e) => guardianReport({ kind: 'i18n', source: 'main', message: e?.message || String(e) }))

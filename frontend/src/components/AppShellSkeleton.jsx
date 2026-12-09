@@ -1,10 +1,14 @@
+import { RoutePageSkeleton } from "@/components/PageSkeletons";
+
 /**
- * The in-React twin of index.html's inline boot shell: same geometry
- * (248px rail on desktop, title, four cards, panel), so the handoff
- * boot shell -> session check -> real shell never flashes or shifts.
- * ProtectedRoute shows this while /auth/me is in flight instead of the
- * old white-screen spinner; the root Suspense shows it while a dashboard
- * chunk downloads on a hard refresh.
+ * The in-React twin of index.html's inline boot shell: same rail, and a
+ * content area shaped like the page that is actually coming
+ * (PageSkeletons, picked by pathname — analytics 6 KPI + 9 cards,
+ * dashboard 5 KPI + attention + chart grid), so the handoff boot shell
+ * -> session check -> real shell never flashes or shifts. ProtectedRoute
+ * shows this while /auth/me is in flight instead of the old white-screen
+ * spinner; the root Suspense shows it while a dashboard chunk downloads
+ * on a hard refresh.
  *
  * Colours are the boot shell's explicit palette, NOT theme tokens
  * (the background/muted/card/sidebar utilities): this skeleton renders
@@ -25,6 +29,7 @@ export default function AppShellSkeleton({ variant = "dashboard" }) {
     );
   }
   const collapsed = typeof window !== "undefined" && window.localStorage?.getItem("fihrist:collapsed") === "1";
+  const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   return (
     <div role="status" aria-label="جارٍ التحميل" data-testid="app-shell-skeleton" className="flex min-h-screen bsk-bg">
       <div
@@ -36,14 +41,10 @@ export default function AppShellSkeleton({ variant = "dashboard" }) {
           <div key={i} className="mb-[18px] h-3.5 animate-pulse rounded-lg bsk-bar" />
         ))}
       </div>
-      <div aria-hidden="true" className="min-w-0 flex-1 p-6">
-        <div className="mb-5 h-7 w-56 max-w-[60%] animate-pulse rounded-lg bsk-bar" />
-        <div className="mb-4 grid grid-cols-2 gap-4 xl:grid-cols-4">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="h-28 animate-pulse rounded-xl bsk-card" />
-          ))}
-        </div>
-        <div className="h-64 animate-pulse rounded-xl bsk-card" />
+      {/* Same padding as DashboardLayout's <main>, so the page-matched
+          skeleton's negative margins land exactly where the page will. */}
+      <div aria-hidden="true" className="min-w-0 flex-1 px-4 pb-36 pt-5 sm:px-6 lg:px-8 lg:pr-24 lg:pt-6">
+        <RoutePageSkeleton pathname={pathname} boot />
       </div>
     </div>
   );
