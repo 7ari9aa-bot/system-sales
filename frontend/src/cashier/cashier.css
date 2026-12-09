@@ -28,6 +28,15 @@
     --border: 28 16% 89%;
     --input: 28 16% 86%;
     --ring: 26 94% 51%;
+    /* توكنز كانت ناقصة فبتورّث قيم الداشبورد (في الداكن: فحم دافي) جوه جزيرة الكاشير */
+    --surface: 34 24% 95%;
+    --surface-subtle: 36 30% 98%;
+    --primary-soft: 30 100% 94%;
+    --accent-soft: 30 100% 96%;
+    --warning-soft: 40 100% 92%;
+    --success-soft: 158 45% 92%;
+    --pill: 24 14% 18%;
+    --pill-foreground: 36 30% 97%;
     --chart-1: 26 94% 51%;
     --chart-2: 205 86% 46%;
     --chart-3: 158 62% 36%;
@@ -58,10 +67,12 @@
 /* Work surfaces fill the fixed-height <main> exactly and never grow past it. */
 .cashier-root.cashier-fixed { height: 100%; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
 .cashier-root.cashier-fixed > * { min-height: 0; }
-/* الوضع الداكن في الكاشير اختياري بـclass صريح (cashier-dark) مش موروث من .dark:
-   الشاشة مبنية على لوحة فاتحة صلبة (كروت بيضاء ورقم #33322E) و27 صنف dark: مش مكمّلين،
-   فوراثة الثيم الداكن كانت بتعمل نص فاتح على كارت أبيض 1.09:1. */
+/* الوضع الداكن في الكاشير بـclass صريح (cashier-dark) بيحطه CashierApp لما الثيم
+   المحسوم (resolvedTheme) داكن — مش موروث من .dark مباشرة، عشان أصناف Tailwind
+   `dark:` تفضل مقفولة جوه الكاشير والتوكنز هي اللي تقلب. الأسطح والنصوص المحايدة
+   اتوكنت (bg-card/text-foreground/border-border) فمفيش نص فاتح على كارت أبيض. */
 .cashier-root.cashier-dark {
+    color-scheme: dark;
     --background: 24 14% 8%;
     --foreground: 30 20% 96%;
     --card: 24 12% 11%;
@@ -87,6 +98,19 @@
     --border: 24 10% 20%;
     --input: 24 10% 22%;
     --ring: 26 92% 55%;
+    --surface: 24 12% 11%;
+    --surface-subtle: 24 10% 14%;
+    --primary-soft: 26 40% 20%;
+    --accent-soft: 26 30% 20%;
+    --warning-soft: 38 45% 18%;
+    --success-soft: 158 30% 16%;
+    --pill: 26 92% 55%;
+    --pill-foreground: 24 20% 10%;
+    --chart-1: 26 92% 55%;
+    --chart-2: 205 76% 55%;
+    --chart-3: 158 50% 42%;
+    --chart-4: 274 55% 65%;
+    --chart-5: 42 88% 58%;
     --sidebar-background: 24 12% 10%;
     --sidebar-foreground: 30 14% 88%;
     --sidebar-primary: 26 92% 55%;

@@ -3,4 +3,4 @@ export { BTN, BTN_PRIMARY, FIELD, FIELD_HINT, FIELD_LABEL, FIELD_SELECT, LEDGER,
 
 // مفتاح تبديل صغير برتقالي بمقبض أبيض.
 export const SWITCH =
-  "h-4 w-7 shadow-none focus-visible:ring-2 focus-visible:ring-[#A94C08] focus-visible:ring-offset-0 data-[state=checked]:bg-[#A94C08] data-[state=unchecked]:bg-[#DED8CD] [&>span]:h-3 [&>span]:w-3 [&>span]:bg-white [&>span]:shadow-none [&>span]:data-[state=checked]:-translate-x-3";
+  "h-4 w-7 shadow-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0 data-[state=checked]:bg-[#A94C08] data-[state=unchecked]:bg-[#DED8CD] [&>span]:h-3 [&>span]:w-3 [&>span]:bg-white [&>span]:shadow-none [&>span]:data-[state=checked]:-translate-x-3";

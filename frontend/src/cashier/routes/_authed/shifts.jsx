@@ -109,8 +109,8 @@ export default function ShiftsPage() {
       hero={
         <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="سجل يوم العمل" description="بداية اليوم: الرصيد الذي سجّله أمين الصندوق. الرصيد الدفتري لنهاية اليوم = رصيد البداية + الفواتير (نقدي وبطاقة ومحفظة) − المرتجعات، ولا يشمل المصروفات أو حركات الدرج اليدوية. عدّ الدرج الفعلي يظهر عند إغلاق وردية تأخذ مدفوعات.">
           <Button className={BTN} disabled={!summary.open} title={summary.open ? "" : "لم يبدأ اليوم بعد"} onClick={() => setDetails(summary.open)}>
-            <Clock className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">اليوم الجاري</span>
+            <Clock className="h-4 w-4 shrink-0 !text-foreground" />
+            <span className="!text-foreground font-medium">اليوم الجاري</span>
           </Button>
           <span className="flex flex-col items-start gap-1">
             <Button className={BTN_PRIMARY} disabled={!canStartAnotherDay(startChoice.data)} title={canStartAnotherDay(startChoice.data) ? "" : "كل أجهزة الكاشير بدأ عليها يوم مفتوح"} onClick={() => setOpenDialog(true)}>
@@ -155,7 +155,7 @@ export default function ShiftsPage() {
         emptyTitle={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYet", "لم تبدأ أي وردية بعد") : t("cashier.shifts.noneMatch", "لا توجد ورديات مطابقة")}
         emptyDescription={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYetHint", "ابدأ اليوم من الزر أعلاه لبدء البيع وتسجيل أول وردية.") : t("cashier.shifts.noneMatchHint", "حاول تغيير الموظف أو حالة الوردية.")}
         toolbar={
-          <div className="num flex flex-wrap items-center gap-[3px] text-[12px] text-[#7A766C]">
+          <div className="num flex flex-wrap items-center gap-[3px] text-[12px] text-muted-foreground">
             <span>
               {fmtInt(filtered.length)} يوم • المبيعات {statsUnknown ? "—" : fmtMoney(filteredSummary.salesTotal)} • المرتجعات {statsUnknown ? "—" : fmtMoney(filteredSummary.returnsTotal)}{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
             </span>

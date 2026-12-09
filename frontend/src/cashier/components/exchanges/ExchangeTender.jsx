@@ -27,7 +27,7 @@ export default function ExchangeTender({ rules, due, lines, onChange }) {
       </p>
 
       {lines.map((l, i) => (
-        <div key={`${l.method}-${i}`} className="space-y-1 rounded-md border border-amber-200 bg-white p-2">
+        <div key={`${l.method}-${i}`} className="space-y-1 rounded-md border p-2 border-amber-200 bg-card">
           <div className="flex items-center gap-[3px]">
             <span className="w-14 text-[12px] font-semibold">{label(l.method)}</span>
             <Input

@@ -16,11 +16,11 @@ export default function LabelQtyInput({ value, mixed = false, label, onChange })
         placeholder={mixed ? "مختلط" : "0"}
         aria-label={label}
         className={cn(
-          "num h-9 w-16 rounded-none border-x-0 border-t-0 border-b border-b-[#DED8CD] bg-white text-center text-[13px] font-semibold text-[#33322E] shadow-none transition-[border-color,box-shadow] duration-200 [appearance:textfield] placeholder:font-normal placeholder:text-[#9C978B] hover:border-b-[#A94C08] focus-visible:border-b-2 focus-visible:border-b-[#A94C08] focus-visible:shadow-[0_2px_0_#A94C08] focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
-          filled && "animate-flash border-b-2 border-b-[#A94C08]",
+          "num h-9 w-16 rounded-none border-x-0 border-t-0 border-b border-b-border bg-card text-center text-[13px] font-semibold text-foreground shadow-none transition-[border-color,box-shadow] duration-200 [appearance:textfield] placeholder:font-normal placeholder:text-muted-foreground hover:border-b-primary focus-visible:border-b-2 focus-visible:border-b-primary focus-visible:shadow-[0_2px_0_#A94C08] focus-visible:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none",
+          filled && "animate-flash border-b-2 border-b-primary",
         )}
       />
-      {mixed && <span className="text-[10px] text-[#7A766C]">أعداد مختلفة لكل متغير</span>}
+      {mixed && <span className="text-[10px] text-muted-foreground">أعداد مختلفة لكل متغير</span>}
     </span>
   );
 }

@@ -30,9 +30,9 @@ import { useT } from "@/lib/i18n";
 const DEFAULT_FILTERS = { from: "", to: "", term: "", status: "" };
 
 const BTN =
-  "h-10 gap-[3px] rounded-[10px] border border-[#e3d6c2] bg-white px-[18px] text-[13px] font-bold text-[#0F172A] shadow-none transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#A94C08] hover:bg-[#FFF4E8] hover:text-[#0F172A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)]";
+  "h-10 gap-[3px] rounded-[10px] border border-[#e3d6c2] px-[18px] text-[13px] font-bold shadow-none transition-[background-color,box-shadow,border-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)] bg-card text-foreground hover:border-primary hover:bg-[#FFF4E8] hover:text-foreground";
 const BTN_PRIMARY =
-  "h-10 gap-[3px] rounded-[10px] border border-[#A94C08] bg-[#A94C08] px-[18px] text-[13px] font-bold text-white shadow-none transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#A94C08] hover:bg-[#8F4006] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)]";
+  "h-10 gap-[3px] rounded-[10px] border px-[18px] text-[13px] font-bold shadow-none transition-[background-color,box-shadow,border-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)] border-primary bg-[#A94C08] text-white hover:border-primary hover:bg-[#8F4006] hover:text-white";
 
 export default function SalesLogPage() {
   const t = useT();
@@ -145,14 +145,14 @@ export default function SalesLogPage() {
       render: (inv) => (
         <span className={`num font-bold ${inv.status === "cancelled" ? "text-[#9a8f7d] line-through" : "text-[#d9600a]"}`}>
           {inv.number}
-          {inv.isExchange ? <span className="ms-1.5 rounded bg-[#efe6d8] px-1.5 py-0.5 text-[10px] font-bold text-[#6b6358] no-underline">{t("cashier.sales.exchangeBadge", "استبدال")}</span> : null}
+          {inv.isExchange ? <span className="ms-1.5 rounded bg-[#efe6d8] px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground no-underline">{t("cashier.sales.exchangeBadge", "استبدال")}</span> : null}
         </span>
       ),
     },
     {
       key: "date",
       header: "التاريخ والوقت",
-      render: (inv) => <span className="num text-[12px] text-[#7a6f61]">{fmtDateTime(inv.date)}</span>,
+      render: (inv) => <span className="num text-[12px] text-muted-foreground">{fmtDateTime(inv.date)}</span>,
     },
     ...(allMode
       ? [
@@ -160,7 +160,7 @@ export default function SalesLogPage() {
             key: "shift",
             header: "الوردية",
             render: (inv) => (
-              <span className="num text-[12px] text-[#7a6f61]">{shiftById.get(inv.sessionId)?.number ?? "—"}</span>
+              <span className="num text-[12px] text-muted-foreground">{shiftById.get(inv.sessionId)?.number ?? "—"}</span>
             ),
           },
         ]
@@ -168,7 +168,7 @@ export default function SalesLogPage() {
     {
       key: "customer",
       header: "العميل",
-      render: (inv) => <span className="text-[12px] text-[#7a6f61]">{inv.customerName || "عميل نقدي"}</span>,
+      render: (inv) => <span className="text-[12px] text-muted-foreground">{inv.customerName || "عميل نقدي"}</span>,
     },
     {
       key: "pieces",
@@ -177,7 +177,7 @@ export default function SalesLogPage() {
       render: (inv) => (
         <span className="num">
           {fmtInt(inv.pieces)}
-          {inv.returnedTotal > 0 && <span className="block text-[11px] text-[#7a6f61]">صافي {fmtInt(inv.piecesNet ?? inv.pieces)}</span>}
+          {inv.returnedTotal > 0 && <span className="block text-[11px] text-muted-foreground">صافي {fmtInt(inv.piecesNet ?? inv.pieces)}</span>}
         </span>
       ),
     },
@@ -188,7 +188,7 @@ export default function SalesLogPage() {
         <span className="num font-bold">
           {fmtMoney(inv.total)}
           {inv.returnedTotal > 0 && (
-            <span className="block text-[11px] font-semibold text-[#7a6f61]">
+            <span className="block text-[11px] font-semibold text-muted-foreground">
               مرتجع {fmtMoney(inv.returnedTotal)} · صافي {fmtMoney(inv.netTotal ?? inv.total)}
             </span>
           )}
@@ -236,7 +236,7 @@ export default function SalesLogPage() {
   ];
 
   return (
-    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#FAF7F2] px-4 pb-12 pt-6 text-[#0F172A] sm:-mx-3 sm:px-8 lg:px-10 lg:pt-9">
+    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#FAF7F2] px-4 pb-12 pt-6 text-foreground sm:-mx-3 sm:px-8 lg:px-10 lg:pt-9">
       <PendingRefundsPanel
         sessionId={working.data?.session?.id ?? working.data?.id ?? null}
         readOnly={!hasOpenSession}
@@ -267,11 +267,11 @@ export default function SalesLogPage() {
       <div className="mb-[3px] flex flex-wrap items-end justify-between gap-[3px]">
         <div>
           <h1 className="text-[26px] font-extrabold leading-[1.2] tracking-[-.03em] sm:text-[32px]">سجل المبيعات</h1>
-          <p className="mt-1.5 text-[13px] text-[#6b6358]">
+          <p className="mt-1.5 text-[13px] text-muted-foreground">
             {allMode ? "فواتير كل الورديات مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل" : "فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل"}
           </p>
         </div>
-        <div className="flex flex-wrap border border-[#eadfce] bg-white">
+        <div className="flex flex-wrap border border-border bg-card">
           {[
             { label: "عدد الفواتير", value: `${fmtInt(rows.length)} فاتورة` },
             { label: "إجمالي المبيعات قبل المرتجعات (بعد الخصم)", value: fmtMoney(totals.total) },
@@ -287,9 +287,9 @@ export default function SalesLogPage() {
           ].map((chip) => (
             <div
               key={chip.label}
-              className="min-w-36 flex-1 border-s border-[#eadfce] px-4 py-2.5 first:border-s-0 sm:min-w-[170px]"
+              className="min-w-36 flex-1 border-s border-border px-4 py-2.5 first:border-s-0 sm:min-w-[170px]"
             >
-              <small className="block text-[11px] font-semibold text-[#7a6f61]">{chip.label}</small>
+              <small className="block text-[11px] font-semibold text-muted-foreground">{chip.label}</small>
               {statsPending ? (
                 <span role="status" aria-label="جارٍ تحميل إحصائيات المبيعات" className="mt-1 block h-6 w-24 animate-pulse rounded-md bg-[#efe6d8]" />
               ) : (
@@ -332,18 +332,18 @@ export default function SalesLogPage() {
             );
           }}
         >
-          <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-          <span className="!text-[#33322E] font-medium">{t("cashier.sales.exportCsv", "تصدير CSV (يفتح في Excel)")}</span>
+          <Download className="h-4 w-4 shrink-0 !text-foreground" />
+          <span className="!text-foreground font-medium">{t("cashier.sales.exportCsv", "تصدير CSV (يفتح في Excel)")}</span>
         </Button>
       </div>
 
       <div className="mb-[3px] flex flex-wrap items-center gap-[3px] text-[13px]">
-        <label htmlFor="sales-shift" className="font-semibold text-[#6b6358]">الوردية</label>
+        <label htmlFor="sales-shift" className="font-semibold text-muted-foreground">الوردية</label>
         <select
           id="sales-shift"
           value={allMode ? "all" : shiftId}
           onChange={(e) => setPickedShift(e.target.value)}
-          className="h-9 rounded-lg border border-[#e3d6c2] bg-white px-3 text-[13px]"
+          className="h-9 rounded-lg border border-[#e3d6c2] bg-card px-3 text-[13px]"
         >
           <option value="all">كل الورديات</option>
           {shifts.map((x) => (

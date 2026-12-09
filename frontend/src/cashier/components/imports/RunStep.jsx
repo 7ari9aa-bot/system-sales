@@ -23,7 +23,7 @@ export default function RunStep({ session, busy, error, onCancel, onDownload, on
         {running && (
           <div>
             <div className="mb-2 flex items-center gap-[3px] text-[13px]">
-              <Loader2 className="h-4 w-4 animate-spin text-[#A94C08]" aria-hidden="true" />
+              <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
               جارٍ الاستيراد، يمكنك ترك الصفحة وسيكمل في الخلفية
             </div>
             <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-2.5 overflow-hidden rounded-full bg-[#E9E5DC]">

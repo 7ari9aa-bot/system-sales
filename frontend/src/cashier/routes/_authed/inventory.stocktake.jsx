@@ -7,7 +7,7 @@ import { stocktakeErrorMessage } from "@/cashier/api/stocktakeAdapter";
 import { useOpenStocktake, useOpenStocktakeId, useStocktakeSheet } from "@/cashier/api/useStocktake";
 
 const Notice = ({ children, role }) => (
-  <div role={role} className="rounded-2xl border border-[#E3DED4] bg-white p-[3px] text-center text-[13px]">{children}</div>
+  <div role={role} className="rounded-2xl border p-[3px] text-[13px] border-border bg-card text-center">{children}</div>
 );
 
 export default function StocktakePage() {
@@ -41,7 +41,7 @@ export default function StocktakePage() {
     body = (
       <Notice>
         <ClipboardList className="mx-auto mb-[3px] h-8 w-8 text-muted-foreground" />
-        <p className="mb-1 font-semibold text-[15px] text-[#2A2622]">لا يوجد جرد مفتوح حالياً</p>
+        <p className="mb-1 font-semibold text-[15px] text-foreground">لا يوجد جرد مفتوح حالياً</p>
         <p className="mb-[3px] text-xs leading-relaxed text-muted-foreground">
           عند بدء الجرد، يسجل النظام الكميات الحالية كنقطة بداية. يمكنك متابعة البيع كالمعتاد أثناء العد دون أي قلق، ولن تتأثر حركة المبيعات.
         </p>
