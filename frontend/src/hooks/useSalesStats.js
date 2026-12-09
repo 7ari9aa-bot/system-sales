@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { OVERVIEW_PATH, apiCached, isWorkspaceUnavailableError, peekCache } from "@/lib/api";
 import { setRegionalConfig } from "@/lib/regional";
 
@@ -38,7 +38,7 @@ export function refundRatePct(gross, refunded) {
 /** أرقام المبيعات الحقيقية لآخر 30 يومًا من read models السيرفر:
  *  GET /analytics/dashboard للبيانات المساندة وGET /analytics/overview
  *  للمبيعات اليومية، محسوبة حسب المنطقة الزمنية لإعداد المتجر. */
-export default function useSalesStats() {
+function useSalesStatsInternal(enabled = true) {
   const [dash, setDash] = useState(() => peekCache("/analytics/dashboard") || null);
   const [overviewState, setOverviewState] = useState({ path: null, data: null });
   const [previous, setPrevious] = useState({ path: null, data: null });
@@ -69,10 +69,11 @@ export default function useSalesStats() {
   const retryOverview = useCallback(() => setOverviewAttempt((attempt) => attempt + 1), []);
 
   useEffect(() => {
-    if (currency) setRegionalConfig({ currency });
-  }, [currency]);
+    if (enabled && currency) setRegionalConfig({ currency });
+  }, [currency, enabled]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let alive = true;
     const cached = peekCache("/analytics/dashboard");
     if (cached) setDash(cached);
@@ -98,9 +99,10 @@ export default function useSalesStats() {
     return () => {
       alive = false;
     };
-  }, [dashboardAttempt]);
+  }, [dashboardAttempt, enabled]);
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let alive = true;
     const cached = peekCache(path);
     setOverviewState({ path, data: cached || null });
@@ -120,12 +122,12 @@ export default function useSalesStats() {
     return () => {
       alive = false;
     };
-  }, [path, overviewAttempt]);
+  }, [path, overviewAttempt, enabled]);
 
   const prevPath = useMemo(() => (overview ? previousWindow(overview) : null), [overview]);
 
   useEffect(() => {
-    if (!prevPath) {
+    if (!enabled || !prevPath) {
       setPrevious({ path: null, data: null });
       return undefined;
     }
@@ -138,7 +140,7 @@ export default function useSalesStats() {
     return () => {
       alive = false;
     };
-  }, [prevPath]);
+  }, [prevPath, enabled]);
 
   return useMemo(() => {
     if (workspaceUnavailable) {
@@ -188,4 +190,20 @@ export default function useSalesStats() {
       retryOverview,
     };
   }, [dash, overview, previous, prevPath, dashboardError, overviewError, workspaceUnavailable, retryDashboard, retryOverview]);
+}
+
+const SalesStatsContext = createContext(null);
+
+/** One shared instance for the whole dashboard shell (deep-audit A39):
+ *  every card used to own a hook instance, so a retry in one card left the
+ *  others showing their error and the same banner rendered three times. */
+export function SalesStatsProvider({ children }) {
+  const value = useSalesStatsInternal(true);
+  return React.createElement(SalesStatsContext.Provider, { value }, children);
+}
+
+export default function useSalesStats() {
+  const shared = useContext(SalesStatsContext);
+  const own = useSalesStatsInternal(!shared);
+  return shared ?? own;
 }

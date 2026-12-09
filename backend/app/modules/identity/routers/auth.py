@@ -522,6 +522,18 @@ async def revoke_one_session(
     return Response(status_code=204, headers={"Cache-Control": "no-store"})
 
 
+@router.post("/invitations/preview", response_model=schemas.InvitationPreviewOut)
+async def preview_invitation(
+    body: schemas.InvitationPreviewRequest, session: DbSession, response: Response
+):
+    """Public: what the accept page shows before asking for a password —
+    workspace, invited address, role, inviter (deep-audit A17). The token
+    is the credential, exactly as on accept; nothing is consumed."""
+    preview = await service.TenantService.preview_invitation(session, token=body.token)
+    response.headers["Cache-Control"] = "no-store"
+    return schemas.InvitationPreviewOut(**preview)
+
+
 @router.post("/invitations/accept", response_model=schemas.CurrentUser, status_code=201)
 async def accept_invitation(body: schemas.AcceptInvitationRequest, session: DbSession):
     """Public endpoint: redeem an invitation token (no auth — the token is the credential)."""

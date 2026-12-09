@@ -55,7 +55,7 @@ export default function ApplicationsHub({ locale }) {
         c('إدارة وتجميع طلبات التوصيل الداخلي والشركات الخارجية', 'Delivery order dispatcher & third-party aggregator routing'),
       ],
       detailLink: '/apps/restaurants',
-      registerLink: '/register?sector=restaurants',
+      registerLink: '/apps/restaurants#waitlist',
       ctaText: c('استعراض تفاصيل تطبيق المطاعم', 'Explore Restaurant Features'),
     },
     {
@@ -79,7 +79,7 @@ export default function ApplicationsHub({ locale }) {
         c('مطابقة كاملة لمتطلبات التأمين الصحي والفوترة الضريبية', 'Health insurance claims processing & tax compliance'),
       ],
       detailLink: '/apps/pharmacies',
-      registerLink: '/register?sector=pharmacies',
+      registerLink: '/apps/pharmacies#waitlist',
       ctaText: c('استعراض تفاصيل تطبيق الصيدليات', 'Explore Pharmacy Features'),
     },
   ]
@@ -192,7 +192,7 @@ export default function ApplicationsHub({ locale }) {
                               <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                             </a>
                             <a
-                              href={`/contact-sales?topic=${app.id}`}
+                              href={`${app.detailLink}#waitlist`}
                               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg border border-border text-muted-foreground font-medium text-sm hover:text-foreground transition"
                             >
                               <Clock className="w-4 h-4" />

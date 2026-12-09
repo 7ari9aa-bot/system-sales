@@ -40,6 +40,7 @@ export default function IntakeForm({
   const [error, setError] = useState('')
   const [captchaToken, setCaptchaToken] = useState(null)
   const [captchaReset, setCaptchaReset] = useState(0)
+  const [reference, setReference] = useState('')
 
   async function handleSubmit(event) {
     event.preventDefault()
@@ -50,7 +51,13 @@ export default function IntakeForm({
     // trip. The shared form carries this now that ContactSales delegates
     // its form here; the message and pattern are main's, kept verbatim.
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError(tx(c('أدخل بريدًا مهنيًا صحيحًا، مثل name@company.com.', 'Enter a valid work email, e.g. name@company.com.'), locale))
+      setError(kind === 'support'
+        ? tx(c('أدخل بريدًا صحيحًا نقدر نرد عليه، مثل name@example.com.', 'Enter a valid email we can reply to, e.g. name@example.com.'), locale)
+        : tx(c('أدخل بريدًا مهنيًا صحيحًا، مثل name@company.com.', 'Enter a valid work email, e.g. name@company.com.'), locale))
+      return
+    }
+    if (!message.trim()) {
+      setError(tx(c('اكتب رسالتك قبل الإرسال.', 'Write your message before sending.'), locale))
       return
     }
     if (turnstileEnabled() && !captchaToken) {
@@ -61,19 +68,20 @@ export default function IntakeForm({
     try {
       // publicApi: the unauthenticated client (no bearer, timeout + a real
       // error object) — the same one login/register use.
-      await publicApi('/public/contact-leads', {
+      const created = await publicApi('/public/contact-leads', {
         method: 'POST',
         body: {
           kind,
-          email,
+          email: email.trim(),
           name: name.trim() || undefined,
           topic,
-          message,
+          message: message.trim(),
           locale,
           source_url: typeof window !== 'undefined' ? window.location.href : undefined,
           captcha_token: captchaToken || undefined,
         },
       })
+      setReference(created?.id ? String(created.id).slice(0, 8) : '')
       setSent(true)
     } catch (e) {
       // LOW-1: the server answers in English (or with a raw code); the form
@@ -95,7 +103,8 @@ export default function IntakeForm({
         <span className="kicker">{tx(c('تم الاستلام', 'Received'), locale)}</span>
         <h2>{tx(successTitle, locale)}</h2>
         <p>{tx(successBody, locale)}</p>
-        <button className="btn btn-secondary" type="button" onClick={() => { setSent(false); setEmail(''); setName(''); setMessage(''); }}>{tx(againLabel, locale)}</button>
+        {reference && <p>{tx(c(`رقم المرجع: ${reference}`, `Reference: ${reference}`), locale)}</p>}
+        <button className="btn btn-secondary" type="button" onClick={() => { setSent(false); setEmail(''); setName(''); setMessage(''); setError(''); setReference(''); setCaptchaToken(null); setCaptchaReset((n) => n + 1); }}>{tx(againLabel, locale)}</button>
       </div>
     )
   }
@@ -103,10 +112,10 @@ export default function IntakeForm({
   return (
     <form className="contact-form" onSubmit={handleSubmit}>
       <label>{tx(emailLabel, locale)}
-        <input type="email" required placeholder="you@company.com" value={email} onChange={(event) => setEmail(event.target.value)} />
+        <input type="email" required autoComplete="email" maxLength={254} aria-describedby={error ? 'intake-error' : undefined} placeholder="you@company.com" value={email} onChange={(event) => setEmail(event.target.value)} />
       </label>
       <label>{tx(c('الاسم', 'Name'), locale)}
-        <input type="text" placeholder={tx(c('اختياري', 'Optional'), locale)} value={name} onChange={(event) => setName(event.target.value)} />
+        <input type="text" autoComplete="name" maxLength={255} placeholder={tx(c('اختياري', 'Optional'), locale)} value={name} onChange={(event) => setName(event.target.value)} />
       </label>
       <label>{tx(topicLabel, locale)}
         <select value={topic} onChange={(event) => setTopic(event.target.value)}>
@@ -114,11 +123,15 @@ export default function IntakeForm({
         </select>
       </label>
       <label>{tx(messageLabel, locale)}
-        <textarea rows={3} required placeholder={tx(messagePlaceholder, locale)} value={message} onChange={(event) => setMessage(event.target.value)} />
+        <textarea rows={3} required maxLength={4000} aria-describedby={error ? 'intake-error' : undefined} placeholder={tx(messagePlaceholder, locale)} value={message} onChange={(event) => setMessage(event.target.value)} />
+        <span className="form-hint">{message.length}/4000</span>
       </label>
       <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="contact-intake" />
-      {error && <p role="alert" className="form-error">{error}</p>}
-      <button className="btn btn-primary" type="submit" disabled={sending}>
+      {error && <p role="alert" id="intake-error" className="form-error">{error}</p>}
+      {turnstileEnabled() && !captchaToken && !sending && (
+        <p className="form-hint">{tx(c('أكمل التحقق الأمني عشان زر الإرسال يتفعّل.', 'Complete the security check to enable sending.'), locale)}</p>
+      )}
+      <button className="btn btn-primary" type="submit" disabled={sending || (turnstileEnabled() && !captchaToken)}>
         {sending ? tx(c('جارٍ الإرسال…', 'Sending…'), locale) : (<>{tx(submitLabel, locale)}<ArrowRight size={16} /></>)}
       </button>
     </form>
