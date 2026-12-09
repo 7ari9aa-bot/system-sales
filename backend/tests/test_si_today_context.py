@@ -252,17 +252,7 @@ def test_last_month_dates_are_right_for_every_month_of_the_year(month):
     last = f"{prev_year}-{prev_month:02d}-{last_day:02d}"
     assert first in line and last in line, f"expected {first}..{last} in: {line}"
 
-    from datetime import date
-
-    back = (date(*today) - date(prev_year, prev_month, 1)).days
-    assert (
-        f"days={back} " in line
-        or f"days={back}(" in line
-        or f"days={back}\u200f" in line
-        or (f"days={back}" in line)
-    )
-    for wrong in (back - 1, back + 1):
-        assert f"days={wrong} " not in line and f"days={wrong}(" not in line
+    assert "days=" not in line  # explicit dates only: a trailing count cannot isolate last month
 
 
 def test_leap_february_has_29_days():

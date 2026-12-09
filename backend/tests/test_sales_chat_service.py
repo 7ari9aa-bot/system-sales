@@ -214,7 +214,7 @@ async def test_delete_thread_is_soft():
 
 
 async def test_append_replays_idempotent_key_without_new_row():
-    existing = SimpleNamespace(id=uuid.uuid4(), sequence_no=3)
+    existing = SimpleNamespace(id=uuid.uuid4(), sequence_no=3, content="سؤال")
     session = _FakeSession([_FakeResult(existing)])
     row, created = await chat_service.append_user_message(
         session, _Ctx(), _Thread(), content="سؤال", idempotency_key="key-1"
@@ -550,9 +550,10 @@ async def test_run_chat_turn_conflicts_when_answer_already_exists():
 
 
 async def test_bounded_history_summary_marker_replaces_old_turns():
+    # the summary branch reads the LATEST window (desc), then reverses it
     rows = [
-        SimpleNamespace(role="user", content="سؤال قديم"),
         SimpleNamespace(role="assistant", content="جواب قديم"),
+        SimpleNamespace(role="user", content="سؤال قديم"),
     ]
     session = _FakeSession([_FakeResult(rows=rows)])
     thread = _Thread(summary_through_seq=2, context_summary="ملخص محسوب")
@@ -582,20 +583,29 @@ async def test_bounded_history_caps_at_limit_without_summary():
 async def test_maybe_compact_rebuilds_summary_deterministically():
     assistant_rows = [
         SimpleNamespace(
+            role="assistant",
+            content="جواب",
             sequence_no=2,
             status="completed",
             structured_content=[
                 {"type": "kpi", "metric": "revenue", "value": "1", "unit": "EGP", "window": "30d"}
             ],
         ),
-        SimpleNamespace(sequence_no=4, status="failed", structured_content=None),
+        SimpleNamespace(
+            role="assistant",
+            content="",
+            sequence_no=4,
+            status="failed",
+            structured_content=None,
+        ),
     ]
     session = _FakeSession([_FakeResult(rows=assistant_rows)])
     thread = _Thread(summary_through_seq=0)
-    await _maybe_compact(session, _Ctx(), thread, through_seq=14)
+    # only the span before the latest HISTORY_MESSAGE_LIMIT window compacts
+    await _maybe_compact(session, _Ctx(), thread, through_seq=14 + HISTORY_MESSAGE_LIMIT)
     assert thread.summary_through_seq == 14
     assert "turn 1: completed — revenue" in thread.context_summary
-    assert "turn 3: failed" in thread.context_summary
+    assert "failed" not in thread.context_summary  # failed turns are not history
 
 
 async def test_maybe_compact_skips_small_threads():

@@ -85,6 +85,9 @@ def test_the_migration_children_match_the_catalog():
     # si_analytics arrived later (fe2026120904, derived from si_sales_metrics);
     # the 0902 children are the catalog without it.
     catalog.pop("si_analytics")
+    # si_memory arrived later still (axis-assistant round, derived from si_shop);
+    # ensure_si_tools adds it at runtime, the 0902 children predate it.
+    catalog.pop("si_memory")
     assert module._CHILDREN == catalog
 
 

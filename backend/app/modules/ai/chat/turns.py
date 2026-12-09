@@ -409,6 +409,8 @@ async def _maybe_compact(session, ctx, thread, *, through_seq: int) -> None:
     if thread.context_summary:
         lines.extend(thread.context_summary.splitlines())
     for row in rows:
+        if row.status != "completed":
+            continue
         if row.role == "user":
             intent = " ".join((row.content or "").split())[:120]
             if intent:
