@@ -122,6 +122,10 @@ class StatusUpdate:
     error_code: int | None = None
     error_title: str | None = None
     error_details: str | None = None
+    #: WhatsApp pricing/conversation facts from the status webhook, persisted
+    #: on the message row (billable, pricing model/category, conversation id).
+    pricing: dict | None = None
+    conversation: dict | None = None
 
 
 @dataclass

@@ -44,7 +44,7 @@ export async function sendReply(conversationId, text, { api = defaultApi, intent
     // Instagram only: the heart sticker, or one of the shop's own posts, sent as a card.
     if (heart) body.instagram_heart = true;
     if (sharePostId) body.instagram_share_post_id = String(sharePostId);
-    if (quickReplies?.length) body.instagram_quick_replies = quickReplies;
+    if (quickReplies?.length) body.quick_replies = quickReplies;
     // WhatsApp only: buttons, a list or a link button. Its text lives inside it, so `text` stays empty.
     if (interactive) body.interactive = interactive;
     const sent = await api(`/conversations/${conversationId}/messages`, {

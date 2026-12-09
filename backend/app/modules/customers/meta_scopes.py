@@ -52,7 +52,11 @@ def missing_facebook_scopes(granted: object) -> list[str]:
     first post.
     """
     have = {str(x) for x in granted} if isinstance(granted, (list, tuple, set)) else set()
-    return [scope for scope in FACEBOOK_PAGE_SCOPES if scope not in have]
+    # ALL seven the dialog asks for, base included: unticking
+    # pages_manage_metadata broke the webhook subscription with a generic
+    # error, and unticking pages_read_engagement linked "successfully" and
+    # failed on the first post read.
+    return [scope for scope in FACEBOOK_MANAGEMENT_SCOPES.split(",") if scope not in have]
 
 
 def missing_private_reply_scopes(granted: object) -> list[str]:
@@ -75,14 +79,26 @@ INSTAGRAM_REQUIRED_SCOPES = (
     "instagram_manage_messages",
     "instagram_manage_comments",
     "instagram_content_publish",
-    "instagram_manage_insights",
 )
+
+#: Optional analytics scope, requested/required only when the Meta app has
+#: the Instagram product + this permission approved (settings flag). Asking
+#: for it earlier kills the whole dialog with "Invalid Scopes".
+INSTAGRAM_INSIGHTS_SCOPE = "instagram_manage_insights"
+
+
+def instagram_required_scopes() -> tuple[str, ...]:
+    from app.core.config import get_settings
+
+    if getattr(get_settings(), "meta_instagram_insights_enabled", False):
+        return INSTAGRAM_REQUIRED_SCOPES + (INSTAGRAM_INSIGHTS_SCOPE,)
+    return INSTAGRAM_REQUIRED_SCOPES
 
 
 def missing_instagram_scopes(granted: object) -> list[str]:
     """The Instagram permissions a connection lacks, in the order we ask for them."""
     have = {str(x) for x in granted} if isinstance(granted, (list, tuple, set)) else set()
-    return [scope for scope in INSTAGRAM_REQUIRED_SCOPES if scope not in have]
+    return [scope for scope in instagram_required_scopes() if scope not in have]
 
 
 def granted_scopes_from_permissions(payload: object) -> list[str]:

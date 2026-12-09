@@ -523,14 +523,16 @@ class FacebookPagesClient:
         text = text.strip()
         if not text:
             raise ValueError("a message cannot be empty")
+        if not str(comment_id).replace("_", "").isdigit():
+            raise ValueError("not a Facebook comment id")
         _, page_id = self._creds(credentials)
         body = await self._graph(
             "POST",
             f"{page_id}/messages",
             credentials,
             data={
-                "recipient": f'{{"comment_id":"{comment_id}"}}',
-                "message": f'{{"text":{_json(text)}}}',
+                "recipient": _json({"comment_id": str(comment_id)}),
+                "message": _json({"text": text}),
             },
             _client=_client,
         )

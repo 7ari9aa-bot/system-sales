@@ -66,6 +66,8 @@ CAPABILITY_FIELDS: dict[str, tuple[str, ...]] = {
             "message_reactions",
             "message_deliveries",
             "message_reads",
+            "messaging_policy_enforcement",
+            "standby",
         )
     ),
     "instagram": tuple(DASHBOARD_FIELDS["instagram"]),

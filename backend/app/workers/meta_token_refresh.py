@@ -100,6 +100,39 @@ async def _refresh_source_token(
     return token, expiry
 
 
+async def _refresh_instagram_login_token(
+    http: httpx.AsyncClient, token: str
+) -> tuple[str, str | None]:
+    """Instagram-Login long-lived token refresh: ig_refresh_token grant.
+
+    Meta: GET graph.instagram.com/refresh_access_token?grant_type=
+    ig_refresh_token&access_token=<long-lived>. The token must be >=24h old
+    and unexpired; the answer carries a fresh 60-day token.
+    """
+    response = await http.get(
+        "https://graph.instagram.com/refresh_access_token",
+        params={"grant_type": "ig_refresh_token", "access_token": token},
+    )
+    try:
+        payload = response.json()
+    except ValueError:
+        raise ValueError("Instagram returned an invalid token refresh response") from None
+    if not response.is_success or not isinstance(payload, dict) or payload.get("error"):
+        error = payload.get("error", {}) if isinstance(payload, dict) else {}
+        if _grant_is_dead(error, response.status_code):
+            raise MetaNeedsReauthorization("Instagram rejected the stored login grant")
+        if response.status_code == 429 or response.status_code >= 500:
+            raise httpx.RequestError(
+                "Instagram refresh temporarily unavailable", request=response.request
+            )
+        raise ValueError("Instagram token refresh failed")
+    new_token = payload.get("access_token")
+    if not isinstance(new_token, str) or not new_token:
+        raise ValueError("Instagram returned no token during refresh")
+    expiry = token_expiry(payload.get("expires_in")) or token_expiry(60 * 24 * 60 * 60)
+    return new_token, expiry
+
+
 async def _refresh_page_token(http: httpx.AsyncClient, *, source_token: str, page_id: str) -> str:
     response = await http.get(
         f"{_GRAPH}/me/accounts",
@@ -173,6 +206,44 @@ async def refresh_integration(session, integration: Integration, http: httpx.Asy
         credentials["_meta"] = metadata
     if not isinstance(metadata, dict) or not _due(credentials, now):
         return False
+
+    # Instagram Login: the credential itself refreshes via ig_refresh_token;
+    # there is no source token, no Page and no app secret in this grant.
+    if (
+        integration.provider == "instagram"
+        and str(credentials.get("login") or metadata.get("login") or "") == "instagram"
+    ):
+        current = credentials.get("api_key")
+        if not isinstance(current, str) or not current:
+            return False
+        try:
+            metadata["last_attempt_at"] = now.isoformat()
+            new_token, expiry = await _refresh_instagram_login_token(http, current)
+            credentials["api_key"] = new_token
+            metadata["expires_at"] = expiry
+            credentials["_meta"] = metadata
+            integration.credentials = encrypt_credentials_dict(credentials)
+            integration.config = mirror_token_expiry(integration.config, expiry)
+            await session.flush()
+            logger.info("meta_token_refresh.succeeded provider=instagram_login")
+            return True
+        except MetaNeedsReauthorization:
+            credentials["_meta"] = metadata
+            integration.credentials = encrypt_credentials_dict(credentials)
+            integration.config = _mirror_expiry(integration.config, metadata)
+            if integration.status == "active":
+                Integration.validate_transition("active", "reauth_required")
+                integration.status = "reauth_required"
+            await session.flush()
+            logger.warning("meta_token_refresh.reauthorization_required provider=instagram_login")
+            return False
+        except (httpx.RequestError, ValueError):
+            credentials["_meta"] = metadata
+            integration.credentials = encrypt_credentials_dict(credentials)
+            integration.config = _mirror_expiry(integration.config, metadata)
+            await session.flush()
+            logger.warning("meta_token_refresh.failed provider=instagram_login")
+            return False
 
     app_id = settings.meta_app_id.strip()
     app_secret = settings.meta_app_secret.strip()

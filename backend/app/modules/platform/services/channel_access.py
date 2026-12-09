@@ -40,7 +40,10 @@ def _display_name(integration: Integration | None) -> str | None:
 def _webhook_status(integration: Integration) -> str:
     provider = integration.provider
     if provider == "webchat":
-        return "ready" if integration.status in ("active", "connected") else "not_connected"
+        if integration.status not in ("active", "connected"):
+            return "not_connected"
+        health = integration.webhook_health or {}
+        return "receiving" if health.get("last_webhook_at") else "awaiting_first_event"
     if provider == "telegram":
         connection = (integration.config or {}).get("_connection") or {}
         if integration.status not in ("active", "connected"):

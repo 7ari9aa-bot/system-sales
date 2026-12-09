@@ -7,7 +7,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.core.errors import NotFoundError, PermissionDeniedError, ValidationError
 from app.core.pagination import decode_cursor, encode_cursor
@@ -25,14 +25,28 @@ class WebchatInbound(BaseModel):
     body: str = Field(min_length=1, max_length=4096)
     client_message_id: str | None = Field(default=None, max_length=64)
     visitor_name: str | None = Field(default=None, max_length=255)
-    # S2: the visitor identity is SERVER-ISSUED. The first message returns a
-    # `session_token`; every later message must present it. The client never
-    # chooses its own session key.
-    session_token: str | None = Field(default=None, max_length=4096)
+    # S2: identity is SERVER-ISSUED; the session_token is presented in the
+    # Authorization header ONLY (never body/query: logs + stored rows).
+
+    @field_validator("body")
+    @classmethod
+    def _body_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("message body cannot be blank")
+        return value
+
+
+def _bearer_token(request: Request) -> str | None:
+    header = request.headers.get("authorization") or ""
+    if header.lower().startswith("bearer "):
+        return header[7:].strip() or None
+    return (request.headers.get("x-session-token") or "").strip() or None
 
 
 @public_router.post("/webchat/{public_key}/messages", status_code=201)
-async def webchat_inbound(public_key: str, body: WebchatInbound, session: DbSession):
+async def webchat_inbound(
+    public_key: str, body: WebchatInbound, request: Request, session: DbSession
+):
     from app.core.db import bind_tenant
     from app.core.security import create_visitor_token, decode_visitor_token
 
@@ -43,13 +57,10 @@ async def webchat_inbound(public_key: str, body: WebchatInbound, session: DbSess
     if tenant_id is None:
         raise NotFoundError("unknown widget key")
 
-    # S2: a client-chosen session_key was the ONLY visitor identity, so anyone
-    # who guessed (or observed) one could read and post into that visitor's
-    # conversation. Identity now comes from a token we signed for THIS tenant
-    # and THIS widget; a first-time visitor is issued a fresh random key.
     session_key: str | None = None
-    if body.session_token:
-        claims = decode_visitor_token(body.session_token)
+    presented = _bearer_token(request)
+    if presented:
+        claims = decode_visitor_token(presented)
         if claims.get("tenant_id") != str(tenant_id):
             raise PermissionDeniedError("visitor session belongs to another tenant")
         if claims.get("widget") != public_key:
@@ -84,7 +95,6 @@ async def webchat_list_messages(
     public_key: str,
     request: Request,
     session: DbSession,
-    session_token: Annotated[str | None, Query(max_length=4096)] = None,
     cursor: Annotated[str | None, Query(max_length=512)] = None,
     after: Annotated[str | None, Query(max_length=512)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -100,13 +110,9 @@ async def webchat_list_messages(
     if tenant_id is None:
         raise NotFoundError("unknown widget key")
 
-    token = session_token or request.headers.get("x-session-token")
+    token = _bearer_token(request)
     if not token:
-        auth_header = request.headers.get("authorization")
-        if auth_header and auth_header.lower().startswith("bearer "):
-            token = auth_header[7:].strip()
-    if not token:
-        raise ValidationError("session_token required to fetch webchat messages")
+        raise ValidationError("session token required (Authorization: Bearer) to fetch messages")
 
     claims = decode_visitor_token(token)
     if claims.get("tenant_id") != str(tenant_id):

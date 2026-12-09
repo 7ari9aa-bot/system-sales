@@ -98,18 +98,21 @@ def test_a_business_login_config_replaces_the_scope_list_for_instagram_only():
     assert "pages_manage_posts" in facebook["scope"][0]
 
 
+ALL_SEVEN = NEEDED | set(PAGES_BASE_SCOPES.split(","))
+
+
 def test_a_connection_with_everything_granted_lacks_nothing():
-    assert missing_facebook_scopes(sorted(NEEDED)) == []
+    assert missing_facebook_scopes(sorted(ALL_SEVEN)) == []
 
 
 @pytest.mark.parametrize("granted", [None, [], "pages_manage_posts", {"a": 1}, 7])
 def test_a_connection_made_before_these_permissions_lacks_all_of_them(granted):
     # An older connection recorded no grant at all, so it must connect once more.
-    assert missing_facebook_scopes(granted) == list(FACEBOOK_PAGE_SCOPES)
+    assert set(missing_facebook_scopes(granted)) == ALL_SEVEN
 
 
 def test_one_unticked_permission_is_named():
-    granted = sorted(NEEDED - {"read_insights"})
+    granted = sorted(ALL_SEVEN - {"read_insights"})
     assert missing_facebook_scopes(granted) == ["read_insights"]
 
 
@@ -126,7 +129,7 @@ def test_only_granted_permissions_count_not_declined_or_expired_ones():
     }
     got = granted_scopes_from_permissions(answer)
     assert got == ["pages_manage_posts", "pages_read_user_content"]
-    assert missing_facebook_scopes(got) == ["pages_manage_engagement", "read_insights"]
+    assert set(missing_facebook_scopes(got)) == ALL_SEVEN - set(got)
 
 
 @pytest.mark.parametrize("bad", [None, {}, {"data": None}, {"error": {"code": 190}}, [], "x"])

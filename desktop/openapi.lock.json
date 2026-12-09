@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 785,
-    "sha256": "d3f48263248ac701e26667b4e5e27d3c7ba6b72ed28d74f1d5679036e70a2b0d",
+    "operations": 788,
+    "sha256": "03854d5a6587b0c13790e7a8b3e6ba49fd591effcf9b4cfe7531f04d9a503f08",
     "typed_operations": 439
   },
   "spec": {
@@ -15675,6 +15675,18 @@
                 }
               ],
               "title": "Idempotency Key"
+            },
+            "photo_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Photo Id"
             }
           },
           "required": [
@@ -15799,8 +15811,18 @@
               "title": "Basis Ar",
               "type": "string"
             },
+            "basis_en": {
+              "default": "",
+              "title": "Basis En",
+              "type": "string"
+            },
             "definition_ar": {
               "title": "Definition Ar",
+              "type": "string"
+            },
+            "definition_en": {
+              "default": "",
+              "title": "Definition En",
               "type": "string"
             },
             "dimensions": {
@@ -16080,6 +16102,11 @@
               "title": "Basis Ar",
               "type": "string"
             },
+            "basis_en": {
+              "default": "",
+              "title": "Basis En",
+              "type": "string"
+            },
             "coverage": {
               "anyOf": [
                 {
@@ -16093,6 +16120,11 @@
             },
             "definition_ar": {
               "title": "Definition Ar",
+              "type": "string"
+            },
+            "definition_en": {
+              "default": "",
+              "title": "Definition En",
               "type": "string"
             },
             "freshness": {
@@ -24315,6 +24347,21 @@
               ],
               "title": "Media Id"
             },
+            "quick_replies": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 13,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quick Replies"
+            },
             "reply_to_message_id": {
               "anyOf": [
                 {
@@ -30420,18 +30467,6 @@
               ],
               "title": "Client Message Id"
             },
-            "session_token": {
-              "anyOf": [
-                {
-                  "maxLength": 4096,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Session Token"
-            },
             "visitor_name": {
               "anyOf": [
                 {
@@ -31183,6 +31218,18 @@
               "default": "whatsapp",
               "title": "Provider",
               "type": "string"
+            },
+            "quality": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quality"
             },
             "ready": {
               "default": false,
@@ -32121,12 +32168,33 @@
         },
         "app__modules__activity__router__SummaryOut": {
           "properties": {
+            "actors": {
+              "default": 0,
+              "title": "Actors",
+              "type": "integer"
+            },
             "counts": {
               "additionalProperties": {
                 "type": "integer"
               },
               "title": "Counts",
               "type": "object"
+            },
+            "last_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last At"
+            },
+            "today": {
+              "default": 0,
+              "title": "Today",
+              "type": "integer"
             }
           },
           "required": [
@@ -33349,6 +33417,41 @@
           "operationId": "summary_api_v1_activity_summary_get",
           "parameters": [
             {
+              "description": "comma separated; default all",
+              "in": "query",
+              "name": "kinds",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "comma separated; default all",
+                "title": "Kinds"
+              }
+            },
+            {
+              "in": "query",
+              "name": "actor_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Actor Id"
+              }
+            },
+            {
               "in": "query",
               "name": "date_from",
               "required": false,
@@ -33380,6 +33483,23 @@
                   }
                 ],
                 "title": "Date To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "q",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Q"
               }
             },
             {
@@ -65976,6 +66096,112 @@
           ]
         }
       },
+      "/api/v1/integrations/{integration_id}/rotate-key": {
+        "post": {
+          "description": "Mint a fresh webchat public key; the old key stops resolving at once.\n\nVisitor session tokens are bound to the widget key, so rotation also\nends existing visitor sessions — that is the point when a key leaked.",
+          "operationId": "rotate_webchat_key_api_v1_integrations__integration_id__rotate_key_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "integration_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Integration Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Rotate Webchat Key",
+          "tags": [
+            "platform"
+          ]
+        }
+      },
       "/api/v1/integrations/{integration_id}/verify": {
         "post": {
           "description": "Recheck a saved connection without returning its encrypted credentials.",
@@ -86413,6 +86639,125 @@
           ]
         }
       },
+      "/api/v1/pos/cash-movements": {
+        "get": {
+          "description": "The vault ledger: manual movements of every shift + all-history totals.",
+          "operationId": "vault_ledger_api_v1_pos_cash_movements_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Vault Ledger",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
       "/api/v1/pos/held-carts/{held_cart_id}": {
         "delete": {
           "operationId": "release_held_cart_api_v1_pos_held_carts__held_cart_id__delete",
@@ -87959,6 +88304,125 @@
             }
           },
           "summary": "Revoke Profile User",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/receipts": {
+        "get": {
+          "description": "Every receipt of every shift, newest first — the logs' one paged read.",
+          "operationId": "list_all_receipts_api_v1_pos_receipts_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 200,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List All Receipts",
           "tags": [
             "pos"
           ]
@@ -91338,7 +91802,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/receipts": {
         "get": {
-          "description": "The shift's receipts with their return state — the refund picker.",
+          "description": "The shift's receipts with their return state — the refund picker (paged).",
           "operationId": "list_receipts_api_v1_pos_sessions__session_id__receipts_get",
           "parameters": [
             {
@@ -91349,6 +91813,29 @@
                 "format": "uuid",
                 "title": "Session Id",
                 "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
               }
             },
             {
@@ -115073,23 +115560,6 @@
               "schema": {
                 "title": "Public Key",
                 "type": "string"
-              }
-            },
-            {
-              "in": "query",
-              "name": "session_token",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "maxLength": 4096,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Session Token"
               }
             },
             {

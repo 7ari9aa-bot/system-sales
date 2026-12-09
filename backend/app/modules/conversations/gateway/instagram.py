@@ -80,6 +80,15 @@ class InstagramAdapter(ChannelAdapter):
     name = "instagram"  # ChannelAdapter registry key
     channel = "instagram"
 
+    def _host(self, credentials: ProviderCredentials) -> str:
+        """Graph host for THIS credential: Instagram-Login tokens live on
+        graph.instagram.com, Page tokens on graph.facebook.com. One helper so
+        send/sender-action/_graph can never disagree (the send path used the
+        Facebook host unconditionally and IG-Login DMs always failed)."""
+        if str(credentials.get("login") or "") == "instagram":
+            return f"https://graph.instagram.com/{INSTAGRAM_API_VERSION}"
+        return self._base
+
     def __init__(self, *, api_version: str = INSTAGRAM_API_VERSION):
         # All secrets live in settings, read per call — a constructor-injected
         # secret can only go stale (the removed per-instance `verify_webhook`
@@ -754,7 +763,7 @@ class InstagramAdapter(ChannelAdapter):
         account_id = credentials.get("account_id")
         if not token or not account_id:
             raise ExternalProviderError("instagram integration missing api_key or account_id")
-        url = f"{self._base}/{account_id}/messages"
+        url = f"{self._host(credentials)}/{account_id}/messages"
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
         body = self.build_sender_action(customer_ref, action)
 
@@ -784,7 +793,7 @@ class InstagramAdapter(ChannelAdapter):
         account_id = credentials.get("account_id")
         if not token or not account_id:
             raise ExternalProviderError("instagram integration missing api_key or account_id")
-        url = f"{self._base}/{account_id}/messages"
+        url = f"{self._host(credentials)}/{account_id}/messages"
         headers = {
             "Authorization": f"Bearer {token}",
             "Content-Type": "application/json",
@@ -856,11 +865,7 @@ class InstagramAdapter(ChannelAdapter):
         token, _ = self._creds(credentials)
         # A standalone Instagram Login credential belongs to graph.instagram.com: the Page-token
         # host does not accept it, and the Instagram host does not accept a Page token.
-        base = (
-            f"https://graph.instagram.com/{INSTAGRAM_API_VERSION}"
-            if str(credentials.get("login") or "") == "instagram"
-            else self._base
-        )
+        base = self._host(credentials)
         url = f"{base}/{path.lstrip('/')}"
         headers = {"Authorization": f"Bearer {token}"}
 

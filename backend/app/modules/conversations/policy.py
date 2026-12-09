@@ -8,7 +8,9 @@ The CHANNEL decides what we are allowed to send, not the composer:
 
 WhatsApp, Messenger and Instagram only permit a free-form reply inside a
 24-hour customer-service window that opens on the customer's LAST inbound
-message. Outside it, only a pre-approved template may be sent. Telegram,
+message. Outside it, WhatsApp may send a pre-approved template; Messenger
+and Instagram may not (their generic templates do not bypass the window) —
+only the human-agent and ad windows extend them. Telegram,
 webchat and email carry no such rule.
 
 This lives in the domain layer on purpose: the SAME decision must govern the
@@ -61,9 +63,13 @@ class ChannelMessagingPolicy:
 # anywhere else in the codebase is how these rules silently drift apart.
 CHANNEL_POLICIES: dict[str, ChannelMessagingPolicy] = {
     "whatsapp": ChannelMessagingPolicy("whatsapp", 24, True, "whatsapp"),
-    "messenger": ChannelMessagingPolicy("messenger", 24, True, "messenger", 168, 168),
-    "facebook": ChannelMessagingPolicy("facebook", 24, True, "messenger", 168, 168),
-    "instagram": ChannelMessagingPolicy("instagram", 24, True, "instagram", 168, 168),
+    # Messenger generic/button templates do NOT bypass the 24h window (only
+    # utility/marketing templates do, and that send path does not exist here),
+    # so claiming a template flow sent owners into a send Meta refuses.
+    # Outside 24h the honest paths are the HUMAN_AGENT window and the ad window.
+    "messenger": ChannelMessagingPolicy("messenger", 24, False, None, 168, 168),
+    "facebook": ChannelMessagingPolicy("facebook", 24, False, None, 168, 168),
+    "instagram": ChannelMessagingPolicy("instagram", 24, False, None, 168, 168),
     "telegram": ChannelMessagingPolicy("telegram", None, False, None),
     "webchat": ChannelMessagingPolicy("webchat", None, False, None),
     "email": ChannelMessagingPolicy("email", None, False, None),
