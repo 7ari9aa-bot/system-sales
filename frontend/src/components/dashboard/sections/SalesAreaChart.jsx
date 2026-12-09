@@ -17,6 +17,16 @@ import {
  * this; their headers/numbers render with the page and the chart fills
  * its fixed-height slot when the chunk lands.
  */
+/** Compact axis money: 950 / 12k / 1.3M — the old k-only format printed
+ *  e.g. "1250k", wider than the 44px Y axis, so tick labels overlapped
+ *  the plot area. */
+export function formatAxisValue(v) {
+  const n = Number(v) || 0;
+  if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M`;
+  if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(n % 1000 ? 1 : 0)}k`;
+  return `${n}`;
+}
+
 export default function SalesAreaChart({ data, gradientId, tooltip, primary = false }) {
   const color = primary ? "hsl(var(--primary))" : "#2563eb";
   return (
@@ -37,7 +47,8 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           dataKey="label"
           axisLine={false}
           tickLine={false}
-          minTickGap={28}
+          minTickGap={40}
+          tickMargin={8}
           interval="preserveStartEnd"
           tick={
             primary
@@ -55,7 +66,7 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           axisLine={false}
           tickLine={false}
           width={44}
-          tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `${v}`)}
+          tickFormatter={formatAxisValue}
         />
         <Tooltip
           content={tooltip}
@@ -66,8 +77,8 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           dataKey="revenue"
           stroke={color}
           strokeWidth={primary ? 2.5 : 2}
-          dot={primary ? false : undefined}
-          activeDot={primary ? { r: 4, strokeWidth: 0 } : undefined}
+          dot={false}
+          activeDot={{ r: 4, strokeWidth: 0 }}
           fillOpacity={1}
           fill={`url(#${gradientId})`}
         />

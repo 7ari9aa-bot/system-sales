@@ -69,7 +69,7 @@ describe("Analytics overview — approved dense prototype", () => {
     }
     // Profit/orders rows.
     for (const s of ["هامش الربح", "تغطية التكلفة", "\u2066100%\u2069 من القطع", "ربح كل فاتورة", "65",
-      "متوسط الفاتورة (صافي)", "قطع في الطلب", "1.5", "فواتير كاشير", "طلبات غير الكاشير"]) {
+      "متوسط الفاتورة (صافي)", "قطع في الطلب", "1.5", "طلبات المحل (كاشير)", "طلبات غير الكاشير"]) {
       expect(text).toContain(s);
     }
     // Channels incl. zero canonical channels.

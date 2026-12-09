@@ -193,7 +193,11 @@ function AnalyticsOverview() {
       sub: popPct != null && prevOrders >= 10
         ? `${popPct >= 0 ? "▲" : "▼"} ${fmtPct(Math.abs(popPct))} ${t("analytics.delta.vsPrevious")}`
         : t("analytics.ov.prevValue", { value: fmtMoney(prevNet) }),
-      cls: (popPct ?? (net ?? 0) - (prevNet ?? 0)) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400" },
+      // Colour only a real delta %: colouring the previous-period
+      // value itself read as a verdict the sparse data cannot support.
+      cls: popPct != null && prevOrders >= 10
+        ? (popPct >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")
+        : undefined },
     { slug: "orders-aov", label: t("analytics.kpi.orders"), value: fmtCount(orders),
       sub: t("analytics.ov.aovSub", { value: fmtMoney(env.aov?.value) }) },
     { slug: "profit", label: t("analytics.ov.profit"), value: profitSetup ? "—" : fmtMoney(profit),
@@ -214,8 +218,11 @@ function AnalyticsOverview() {
       sub: bestChannel && bestChannel.value > 0 && bestChannel.share != null ? t("analytics.ov.ofNet", { value: fmtPct(bestChannel.share) }) : null },
   ];
 
-  const startLabel = t("analytics.ov.fromPeriod", { period: periodLabel(period, t) });
-  const endLabel = t("analytics.period.today");
+  // Axis ends are the trend's real first/last merchant days: labelling
+  // a custom past range (or "today", one bar) as ending "today" put a
+  // date on the chart the data never claimed.
+  const startLabel = trend[0]?.date || t("analytics.ov.fromPeriod", { period: periodLabel(period, t) });
+  const endLabel = trend[trend.length - 1]?.date || t("analytics.period.today");
   const topCategory = !sparse && margin.rows?.length
     ? [...margin.rows].sort((a, b) => (num(b.margin_pct) ?? 0) - (num(a.margin_pct) ?? 0))[0] : null;
 
@@ -234,11 +241,17 @@ function AnalyticsOverview() {
   const deadRows = dead.rows || [];
   const deadRest = Math.max(0, (num(dead.value) ?? 0) - (num(deadRows[0]?.value_at_cost) ?? 0));
   const weeksRows = env.weeks_of_supply?.rows || [];
-  const weeksLabel = weeksRows.some((r) => r.state === "not_selling" && (r.on_hand || 0) > 0)
+  // "Longest cover" over EVERY stocked variant (backend totals), not
+  // the LIMIT-50 rows slice the card happens to carry.
+  const weeksEnv = env.weeks_of_supply || {};
+  const weeksLabel = weeksEnv.any_not_selling
+    ?? weeksRows.some((r) => r.state === "not_selling" && (r.on_hand || 0) > 0)
     ? t("analytics.ov.weeksOverYear")
-    : weeksRows.length
-      ? t("analytics.ov.weeks", { n: fmtCount(Math.max(...weeksRows.map((r) => num(r.weeks_of_supply) ?? 0))) })
-      : null;
+    : weeksEnv.max_weeks_of_supply != null
+      ? t("analytics.ov.weeks", { n: fmtCount(num(weeksEnv.max_weeks_of_supply)) })
+      : weeksRows.length
+        ? t("analytics.ov.weeks", { n: fmtCount(Math.max(...weeksRows.map((r) => num(r.weeks_of_supply) ?? 0))) })
+        : null;
 
   const sizes = [...(env.size_curve?.by_size || [])]
     .sort((a, b) => {
@@ -352,7 +365,7 @@ function AnalyticsOverview() {
             </Card>
 
             <Card span="lg:col-span-4" title={t("analytics.card.channel_split.title")}
-              note={t("analytics.ov.net")}
+              note={t("analytics.ov.channelBasis")}
               meaning={meaningFor("channels")}
               {...cardProps("channels", "analytics.card.channel_split.ask", orders)}>
               <div>
@@ -444,7 +457,7 @@ function AnalyticsOverview() {
               {!env.best_sellers?.rows?.length && !env.most_profitable?.rows?.length ? (
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
-              <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sellsMost")}</div>
+              <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sellsMost")} · {t("analytics.ov.bestBasis")}</div>
               <Rows rows={(env.best_sellers?.rows || []).slice(0, 3).map((r) => [
                 r.title, `${t("analytics.module.pieces", { n: fmtCount(r.units) })} · ${fmtMoney(r.net_revenue)}`])} />
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.earnsMost")}</div>

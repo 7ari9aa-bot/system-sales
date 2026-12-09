@@ -167,6 +167,8 @@ export default function AnalyticsDetail() {
         return { ...base, bridge: [...moneyBridge,
             [t("analytics.detail.bridge.returnedOf", {
               returned: fmtCount(e.returned_units), sold: fmtCount(e.n) }),
+             fmtCount(e.returned_units)],
+            [t("analytics.ov.returnsValue"),
              tier === "sparse" || tier === "empty" ? fmtMoney(e.refunded) : fmtPct(e.value), true]],
           equation: moneyEquation,
           headline: tier === "sparse" || tier === "empty"
@@ -181,8 +183,13 @@ export default function AnalyticsDetail() {
             ["size-colour", t("analytics.module.sizeColour"), fmtCount(env.size_curve?.n)],
             ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
       case "channels":
-        return { ...base, headline: fmtMoney(e.value), bridge: moneyBridge,
-          equation: moneyEquation,
+        // Headline is net ITEM value (excl. shipping/tax); the money
+        // bridge explains net SALES, a different number — showing it
+        // here made the parts contradict the headline above them.
+        return { ...base, headline: fmtMoney(e.value),
+          bridge: [[t("analytics.ov.channelBasis"), fmtMoney(e.value), true],
+            [t("analytics.detail.bridge.net"), fmtMoney(ns.value)]],
+          equation: null,
           headlineSub: env.channel_sales?.rows?.[0]
             ? `${channelLabel(env.channel_sales.rows[0].channel, lang)} ${fmtPct(env.channel_sales.rows[0].share_pct)}` : null,
           breakdowns: [breakdowns.channel],
@@ -218,15 +225,20 @@ export default function AnalyticsDetail() {
         // Headline is sell-through, so definition/n/warnings are its too —
         // not size_curve's (E-35).
         return { ...base, env: env.sell_through || e, headline: fmtPct(env.sell_through?.value),
+          // Denominator from the backend total: rows are a LIMIT-200
+          // slice, so summing their on_hand understated "of {total}"
+          // and disagreed with the % beside it past 200 variants.
           bridge: [[t("analytics.module.soldOf", { sold: fmtCount(env.sell_through?.n),
               total: fmtCount((env.sell_through?.n || 0) +
-                (env.sell_through?.rows || []).reduce((sum, r) => sum + (r.on_hand || 0), 0)) }),
+                (env.sell_through?.units_on_hand ??
+                  (env.sell_through?.rows || []).reduce((sum, r) => sum + (r.on_hand || 0), 0))) }),
             fmtPct(env.sell_through?.value), true]],
           equation: null,
           headlineSub: t("analytics.module.soldOf", {
             sold: fmtCount(env.sell_through?.n),
             total: fmtCount((env.sell_through?.n || 0) +
-              (env.sell_through?.rows || []).reduce((s, r) => s + (r.on_hand || 0), 0)) }),
+              (env.sell_through?.units_on_hand ??
+                (env.sell_through?.rows || []).reduce((s, r) => s + (r.on_hand || 0), 0))) }),
           breakdowns: [breakdowns.matrix, breakdowns.size, breakdowns.colour],
           related: related([["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
             ["dead-stock", t("analytics.module.deadStock"), fmtMoney(env.dead_stock?.value)],
@@ -378,7 +390,13 @@ export default function AnalyticsDetail() {
             ))}
           </div>
 
-          <Module title={config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) < 30
+          <Module title={(
+            // The default chart is the NET SALES trend; under profit /
+            // products / size-colour (and busy-hours below heatmap n)
+            // titling it with the page question labelled net-sales bars
+            // as profit/product/size numbers.
+            ["profit", "products", "size-colour"].includes(config.slug)
+            || (config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) < 30))
           ? `${t("analytics.card.net_sales.title")} — ${periodLabel(period, t)}`
           : `${title} — ${periodLabel(period, t)}`}>
             <div ref={chartRef}>
@@ -462,7 +480,14 @@ export default function AnalyticsDetail() {
               {definition ? <p dir="auto" className="text-start">{definition}</p> : null}
               {basis ? <p dir="auto" className="text-start font-medium text-foreground">{basis}</p> : null}
               <p className="tabular-nums">
-                {t("analytics.basedOn", { n: fmtCount(view.env?.n) })}
+                {/* n is units/receipts for these metrics, not orders:
+                    "from {n} orders" under a margin was a false unit. */}
+                {["gross_margin", "sell_through", "dead_stock", "return_rate", "best_sellers"]
+                  .includes(view.env?.metric_id)
+                  ? t("analytics.module.pieces", { n: fmtCount(view.env?.n) })
+                  : view.env?.metric_id === "busy_hours"
+                    ? t("analytics.module.receipts", { n: fmtCount(view.env?.n) })
+                    : t("analytics.basedOn", { n: fmtCount(view.env?.n) })}
                 {view.env?.coverage != null
                   ? ` · ${t("analytics.coverage", { pct: Math.round(num(view.env.coverage)) })}` : ""}
                 {` · ${periodLabel(period, t)}`}

@@ -1650,9 +1650,14 @@ async def _handle_daily_sales_summary(session, tenant_id, payload: dict) -> dict
     from app.modules.identity.models import Tenant
     from app.modules.notifications.service import NotificationService, format_money_ar
 
-    tenant_timezone = (
-        await session.execute(select(Tenant.timezone).where(Tenant.id == tenant_id))
-    ).scalar_one_or_none()
+    _tz_row = (
+        await session.execute(
+            select(Tenant.timezone, Tenant.country_code).where(Tenant.id == tenant_id)
+        )
+    ).first()
+    from app.core.shop_timezone import shop_timezone
+
+    tenant_timezone = shop_timezone(_tz_row[0], _tz_row[1]) if _tz_row else None
     today, start, end = daily_summary_window(datetime.now(UTC), tenant_timezone)
     rows = (
         await session.execute(

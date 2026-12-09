@@ -10,10 +10,12 @@ import { api } from "@/lib/api";
 import {
   META_OAUTH_CHANNELS,
   META_OAUTH_RESULT,
+  SIGNUP_CODE_WAIT_AFTER_FINISH_MS,
   SIGNUP_REPORT_WAIT_MS,
   SIGNUP_WINDOW_MS,
   WA_SIGNUP_EVENT,
   extractWhatsAppSignupIds,
+  friendlyChannelError,
   friendlyMetaError,
   isMetaOAuthPopupMessage,
   isMetaSignupMessage,
@@ -87,7 +89,7 @@ export function useChannelConnect({ isAr, reload }) {
       void reload().catch(() => {});
     } catch (chooseError) {
       // The ticket works once, so a refusal means pressing connect again; say so plainly.
-      setPageChoiceError(chooseError?.message || (isAr ? "تعذر ربط الصفحة. اضغط ربط من جديد." : "Could not connect that Page. Press connect again."));
+      setPageChoiceError(friendlyChannelError(chooseError?.message, isAr) || (isAr ? "تعذر ربط الصفحة. اضغط ربط من جديد." : "Could not connect that Page. Press connect again."));
     } finally {
       setPageChoiceBusy(false);
     }
@@ -108,7 +110,9 @@ export function useChannelConnect({ isAr, reload }) {
       .then(async (config) => {
         if (!config?.app_id || !config?.config_id) {
           throw new Error(
-            "WhatsApp connect is not configured on the server: set META_WHATSAPP_CONFIG_ID (see docs/META_SETUP.md)."
+            isAr
+              ? "ربط واتساب غير متاح حاليًا. حاول مرة أخرى لاحقًا أو تواصل مع الدعم."
+              : "WhatsApp connection is not available right now. Try again later or contact support."
           );
         }
         const fb = await loadFacebookSdk(config.app_id, config.graph_version || "v27.0", isAr);
@@ -122,7 +126,10 @@ export function useChannelConnect({ isAr, reload }) {
       .catch((prepareError) => {
         if (!mounted) return;
         whatsappSignupRef.current = null;
-        setWhatsappSdkError(prepareError?.message || "Could not prepare WhatsApp signup.");
+        setWhatsappSdkError(
+          friendlyChannelError(prepareError?.message, isAr) ||
+            (isAr ? "تعذر تجهيز ربط واتساب." : "Could not prepare WhatsApp signup.")
+        );
       })
       .finally(() => {
         if (mounted) setWhatsappSdkLoading(false);
@@ -256,6 +263,8 @@ export function useChannelConnect({ isAr, reload }) {
       let rejectCode;
       let rejectSession = () => {};
       let staleCodeTimer = null;
+      let codeWaitTimer = null;
+      let codeArrived = false;
       let signupReported = false;
       let cleanupSignup = () => {};
       const codePromise = new Promise((resolve, reject) => {
@@ -290,6 +299,7 @@ export function useChannelConnect({ isAr, reload }) {
             signupReported = true;
             cleanupSignup();
             resolve(payload.data || {});
+            armCodeWait();
           } else if (payload.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING") {
             // Same success event as FINISH, on a number that already runs the WhatsApp Business
             // app: Meta has just put it in coexistence mode. Treating this as a rejection was the
@@ -297,19 +307,39 @@ export function useChannelConnect({ isAr, reload }) {
             signupReported = true;
             cleanupSignup();
             resolve({ ...(payload.data || {}), coexistence: true });
+            armCodeWait();
           }
         }
 
         cleanupSignup = () => {
           window.clearTimeout(timer);
           if (staleCodeTimer) window.clearTimeout(staleCodeTimer);
+          if (codeWaitTimer) window.clearTimeout(codeWaitTimer);
           window.removeEventListener("message", onMessage);
         };
+        // The report just cleared the whole-window timer above. If the code
+        // has not arrived yet it now has a bounded wait of its own —
+        // otherwise a login callback that never fires after FINISH hangs
+        // the connect (and the button) forever.
+        function armCodeWait() {
+          if (codeArrived) return;
+          codeWaitTimer = window.setTimeout(() => {
+            rejectCode(
+              new Error(
+                isAr
+                  ? "انتهت مدة الربط قبل وصول تأكيد فيسبوك. أعد المحاولة."
+                  : "The signup timed out before Facebook confirmed. Try again."
+              )
+            );
+          }, SIGNUP_CODE_WAIT_AFTER_FINISH_MS);
+        }
         window.addEventListener("message", onMessage);
         fb.login(
           (response) => {
             const outcome = whatsappLoginOutcome(response, isAr);
             if (outcome.code) {
+              codeArrived = true;
+              if (codeWaitTimer) window.clearTimeout(codeWaitTimer);
               resolveCode(outcome.code);
               // The code is alive for about five minutes; from now the report has until then.
               // When the report came first there is nothing left to wait for, so no timer starts.
@@ -368,7 +398,7 @@ export function useChannelConnect({ isAr, reload }) {
       setMetaConnecting("");
       await reload().catch(() => {});
     } catch (connectError) {
-      setFormError(connectError?.message || (isAr ? "تعذر ربط واتساب." : "Could not connect WhatsApp."));
+      setFormError(friendlyChannelError(connectError?.message, isAr) || (isAr ? "تعذر ربط واتساب." : "Could not connect WhatsApp."));
       setMetaConnecting("");
     }
   }
@@ -431,13 +461,9 @@ export function useChannelConnect({ isAr, reload }) {
       }, 10 * 60 * 1000);
     } catch (connectError) {
       clearMetaConnectTimers(true);
-      const raw = connectError?.message || "";
       setFormError(
-        raw.includes("not configured") || raw.includes("META_")
-          ? (isAr
-            ? `ربط فيسبوك غير مُعد على الخادم: ${raw}`
-            : `Facebook connect is not configured on the server: ${raw}`)
-          : (raw || (isAr ? "تعذر بدء الربط." : "Could not start the connect."))
+        friendlyChannelError(connectError?.message, isAr) ||
+          (isAr ? "تعذر بدء الربط." : "Could not start the connect.")
       );
       setMetaConnecting("");
     }

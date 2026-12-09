@@ -874,13 +874,17 @@ async def dead_stock(
                    fs.first_stocked_at,
                    COALESCE(GREATEST(ls.last_sold_at, fs.first_stocked_at),
                             st.balance_since) AS age_ref,
-                   CASE WHEN ls.last_sold_at IS NULL THEN 'never_sold'
-                        WHEN GREATEST(ls.last_sold_at,
-                                      COALESCE(fs.first_stocked_at, ls.last_sold_at))
-                             >= :cutoff60 THEN '30_59'
-                        WHEN GREATEST(ls.last_sold_at,
-                                      COALESCE(fs.first_stocked_at, ls.last_sold_at))
-                             >= :cutoff90 THEN '60_89'
+                   -- Bands partition by AGE first: a never-sold piece
+                   -- stocked 40 days ago is in the 30-59 memo band, not
+                   -- in the headline. Labelling it never_sold put it in
+                   -- the detail bridge beside the >=60d total, so the
+                   -- parts summed to MORE than the headline they explain.
+                   CASE WHEN COALESCE(GREATEST(ls.last_sold_at, fs.first_stocked_at),
+                                      st.balance_since) >= :headline_cutoff
+                             THEN '30_59'
+                        WHEN ls.last_sold_at IS NULL THEN 'never_sold'
+                        WHEN COALESCE(GREATEST(ls.last_sold_at, fs.first_stocked_at),
+                                      st.balance_since) >= :cutoff90 THEN '60_89'
                         ELSE '90_plus' END AS band
               FROM stock st
               LEFT JOIN variant_costs vc
@@ -895,7 +899,6 @@ async def dead_stock(
     params = {
         "tenant_id": str(tenant_id),
         "band_cutoff": band_cutoff,
-        "cutoff60": now - timedelta(days=60),
         "cutoff90": now - timedelta(days=90),
         "headline_cutoff": cutoff,
     }
@@ -1046,15 +1049,28 @@ async def weeks_of_supply(
              GROUP BY i.variant_id
         ),
         stock AS (
-            SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand
+            SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand,
+                   MIN(created_at) AS balance_since
               FROM inventory_balances WHERE tenant_id = :tenant_id GROUP BY variant_id
+        ),
+        first_stocked AS (
+            SELECT variant_id, MIN(created_at) AS first_stocked_at
+              FROM inventory_movements
+             WHERE tenant_id = :tenant_id AND direction = 'in'
+               AND reason IN ('purchase', 'opening_stock', 'transfer_in')
+             GROUP BY variant_id
         )
         SELECT COUNT(*) AS variants, COALESCE(SUM(st.on_hand), 0) AS on_hand,
-               COALESCE(SUM(s.units), 0) AS units_56d
+               COALESCE(SUM(s.units), 0) AS units_56d,
+               MAX(st.on_hand * 8.0 / NULLIF(s.units, 0)) AS max_weeks,
+               BOOL_OR(COALESCE(s.units, 0) = 0
+                       AND COALESCE(fs.first_stocked_at, st.balance_since)
+                           < :new_stock_cutoff) AS any_not_selling
           FROM stock st LEFT JOIN sold s ON s.variant_id = st.variant_id
+          LEFT JOIN first_stocked fs ON fs.variant_id = st.variant_id
          WHERE st.on_hand > 0
         """,
-        _params(tenant_id, since, now),
+        _params(tenant_id, since, now, new_stock_cutoff=now - timedelta(days=14)),
     )
     shaped = []
     for r in rows:
@@ -1093,6 +1109,15 @@ async def weeks_of_supply(
             "rows_returned": len(shaped),
             "truncated": int(totals[0]["variants"] or 0) > len(shaped),
             "units_on_hand": int(totals[0]["on_hand"] or 0),
+            # The overview's "longest cover" reads these: rows are the
+            # LIMIT-50 slice by on_hand, so the true maximum (a small
+            # balance selling very slowly) is usually NOT in the slice.
+            "max_weeks_of_supply": (
+                str(Decimal(str(totals[0]["max_weeks"])).quantize(_TENTH, ROUND_HALF_UP))
+                if totals[0].get("max_weeks") is not None
+                else None
+            ),
+            "any_not_selling": bool(totals[0].get("any_not_selling")),
         },
     )
 

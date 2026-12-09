@@ -42,7 +42,7 @@ export default function ApparelSalesPerformance() {
   const chartUnavailable = Boolean(
     live?.dashboardError || live?.overviewError || (data.length === 0 && !chartPending)
   );
-  const chartHeight = chartUnavailable ? "min-h-16 py-2" : "h-[200px]";
+  const chartHeight = chartUnavailable ? "min-h-16 py-2" : "min-h-[200px] flex-1";
 
   return (
     <SectionCard
