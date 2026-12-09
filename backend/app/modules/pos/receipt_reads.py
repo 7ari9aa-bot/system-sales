@@ -210,6 +210,25 @@ class PosReceiptReads:
                 )
             ).scalar_one_or_none()
             customer_name = customer.name if customer is not None else None
+        # A credit sale's receipt must not hide the balance: paid-vs-total
+        # alone left the customer holding paper that never said what went on
+        # account or what they owe in total. The ledger owner derives both.
+        account = {"on_account": "0.00", "deposit_used": "0.00", "customer_balance": None}
+        if order is not None and order.customer_id is not None:
+            from app.modules.customer_accounts.service import CustomerAccountService
+
+            facts = await CustomerAccountService.order_account_facts(
+                session, tenant_id, order.customer_id, order.id
+            )
+            account = {
+                "on_account": str(facts["on_account"]),
+                "deposit_used": str(facts["deposit_used"]),
+                "customer_balance": (
+                    str(facts["customer_balance"])
+                    if facts["customer_balance"] is not None
+                    else None
+                ),
+            }
         return {
             "receipt": {
                 "id": receipt.id,
@@ -257,6 +276,7 @@ class PosReceiptReads:
                 "note": (order.extra or {}).get("note") if order else None,
                 "fully_returned": fully_returned if receipt.kind == "sale" else None,
                 "customer_name": customer_name,
+                "account": account,
             },
             "lines": lines_payload,
             "tenders": [

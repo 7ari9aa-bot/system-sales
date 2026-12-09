@@ -146,3 +146,34 @@ describe("receiptFromApi: what the owner set for the receipt", () => {
     }
   });
 });
+
+describe("a credit sale receipt carries the balance", () => {
+  const credit = {
+    ...api,
+    receipt: { ...api.receipt, tendered_amount: "30.00", change_amount: "0.00" },
+    order: {
+      ...api.order,
+      grand_total: "100.00",
+      account: { on_account: "70.00", deposit_used: "0.00", customer_balance: "170.00" },
+    },
+    tenders: [{ method: "cash", amount: "30.00", status: "captured" }],
+  };
+
+  it("exposes on-account, deposit and the customer's whole debt", () => {
+    expect(receiptFromApi(credit, ctx)).toMatchObject({
+      onAccount: 70,
+      depositUsed: 0,
+      customerBalance: 170,
+      paid: 30,
+      total: 100,
+    });
+  });
+
+  it("an older reply without the account block reads as no balance", () => {
+    expect(receiptFromApi(api, ctx)).toMatchObject({
+      onAccount: 0,
+      depositUsed: 0,
+      customerBalance: null,
+    });
+  });
+});

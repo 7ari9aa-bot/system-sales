@@ -74,3 +74,32 @@ describe("ReceiptPaper shows what the owner set", () => {
     expect(html).not.toContain("الرقم الضريبي");
   });
 });
+
+describe("ReceiptPaper shows a credit sale's balance", () => {
+  it("prints the part on account and the customer's whole debt", () => {
+    const html = draw({ total: 100, paid: 30, onAccount: 70, customerBalance: 170, depositUsed: 0 });
+    expect(html).toContain("الباقي على الحساب");
+    expect(html).toContain("70.00");
+    expect(html).toContain("إجمالي مديونية العميل");
+    expect(html).toContain("170.00");
+  });
+
+  it("prints a consumed deposit", () => {
+    const html = draw({ depositUsed: 40, onAccount: 0, customerBalance: null });
+    expect(html).toContain("من عربون العميل");
+    expect(html).toContain("40.00");
+  });
+
+  it("a plain paid receipt prints no balance lines", () => {
+    const html = draw({ onAccount: 0, depositUsed: 0, customerBalance: null });
+    expect(html).not.toContain("على الحساب");
+    expect(html).not.toContain("مديونية");
+  });
+
+  it("a voided credit sale prints no debt: the void cancelled it", () => {
+    const html = draw({ status: "cancelled", onAccount: 70, customerBalance: 0 });
+    expect(html).toContain("فاتورة ملغاة");
+    expect(html).not.toContain("الباقي على الحساب");
+    expect(html).not.toContain("مديونية");
+  });
+});

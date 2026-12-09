@@ -4643,7 +4643,8 @@ class PosService(PosReceiptReads):
         * needs a manager override (``shift_override``) and a reason;
         * puts every unit back on the shelf as its own ``void`` movement;
         * gives the money back across the tenders the sale collected, through the same
-          ``_settle_refund`` a return uses, so the drawer and the card reversals agree;
+          ``_settle_refund`` a return uses, so the drawer and the card reversals agree,
+          and cancels any part put on the customer's account, so no debt survives it;
         * issues a ``POS-VOID-`` receipt against the original order;
         * announces ``pos.sale.voided`` with the original and the actor.
 
@@ -4760,18 +4761,31 @@ class PosService(PosReceiptReads):
         # second void must find it already reversed.
         order.status = "cancelled"
 
-        # Give back exactly what the sale collected, on the tenders that collected it.
+        # Settle the WHOLE sale value, not only what was collected: the tenders
+        # give back what they took, and the part the sale never collected (put
+        # on the customer's account) comes back as ``uncollected``, which
+        # ``_settle_refund`` reverses off the customer's ledger. Settling only
+        # the collected part left a voided credit sale's debt still owed for
+        # goods that were back on the shelf.
         tenders, _payments = await PosService._refundable_tenders(session, tenant_id, order_id)
         collected = to_money(sum((tender.room for tender in tenders), Decimal("0")), "collected")
+        sale_total = to_money(order.grand_total, "grand_total")
         settlement = await PosService._settle_refund(
             session,
             tenant_id,
             pos_session,
             order,
-            collected,
+            sale_total,
             reason=f"void: {reason_text}",
             actor_user_id=actor_user_id,
         )
+        if settlement["mode"] == "record_only" and sale_total > collected:
+            # Payments recording was turned off after the credit sale: no money
+            # moves through the till, but the sale still never existed, so its
+            # on-account part still stops being owed.
+            await PosService._reverse_uncollected(
+                session, tenant_id, order, sale_total - collected, actor_user_id
+            )
 
         void_receipt = await PosService._issue_receipt(
             session,
@@ -5522,8 +5536,11 @@ class PosService(PosReceiptReads):
         only then does the refund become ``processed`` — and only then do the derived facts move
         (payment state, lifetime value), through the same rule the shared refund path uses.
 
-        Confirming the same refund twice is refused rather than silently accepted: the second
-        confirmation is a different reversal, and it must be a new refund.
+        Confirming is idempotent on the terminal reference, the way Stripe replays a
+        retried request: the same refund with the same reference again (a lost response,
+        a double tap) returns the same answer and moves nothing twice. The same refund
+        with a DIFFERENT reference is a different reversal claim and is refused — it
+        must be a new refund.
         """
         from app.modules.errors import ConflictError
         from app.modules.orders.models import Order, OrderPayment, Refund
@@ -5532,6 +5549,10 @@ class PosService(PosReceiptReads):
         reference = str(external_reference or "").strip()
         if not reference:
             raise ValidationError("a card or wallet reversal needs the terminal's reference")
+        if len(reference) > 64:
+            # The reference is the idempotency identity; truncating it would
+            # let two different reversals replay as one.
+            raise ValidationError("the terminal's reference must be at most 64 characters")
         row = (
             await session.execute(
                 select(Refund)
@@ -5541,7 +5562,11 @@ class PosService(PosReceiptReads):
         ).scalar_one_or_none()
         if row is None:
             raise ValidationError("no such refund")
-        if row.status != "pending":
+        # The row lock serialises a confirm racing itself: the loser waits,
+        # then sees ``processed`` with its own reference and replays below
+        # instead of erroring on work that already succeeded.
+        replay = row.status == "processed" and row.external_reference == reference
+        if row.status != "pending" and not replay:
             raise ConflictError(f"refund {refund_id} is already {row.status}")
         payment = (
             await session.execute(
@@ -5560,9 +5585,22 @@ class PosService(PosReceiptReads):
         if order is None:
             raise ValidationError("the refunded order no longer exists")
 
+        if replay:
+            # Already confirmed with this exact reference: answer as the first
+            # call did, without re-applying payment state or re-notifying.
+            return {
+                "refund_id": str(row.id),
+                "order_id": str(order.id),
+                "method": str(payment.method),
+                "amount": str(to_money(row.amount, "refund")),
+                "status": row.status,
+                "external_reference": row.external_reference,
+                "payment_status": payment.status,
+            }
+
         row.status = "processed"
         row.processed_at = datetime.now(UTC)
-        row.external_reference = reference[:64]
+        row.external_reference = reference
         await session.flush()
         await OrderService.apply_refunded_payment_states(session, tenant_id, order, [payment.id])
         await session.flush()
