@@ -198,7 +198,7 @@ function ReturnScreen({ session }) {
 
   useEffect(() => {
     function onKey(e) {
-      if (e.key === "F2" && canComplete) {
+      if (e.key === "F2" && canComplete && !cancelOpen) {
         e.preventDefault();
         confirmReturn();
       }

@@ -5,7 +5,7 @@ import { fmtMoney, uiDir } from "@/cashier/lib/format";
 import { Input } from "@/cashier/components/ui/input";
 import { buildTender, canSellOnAccount, changeDue, defaultTender, remainingToPay } from "@/cashier/api/tenderPlan";
 
-const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", wallet: "محفظة" };
+const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة" };
 const label = (m) => METHOD_LABEL[m] ?? m;
 
 /**

@@ -55,7 +55,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
   const settleMethods = Boolean(preview?.settle_payment_methods);
   const methods = methodsToCount(byMethod);
   const methodGaps = methodProblems({ byMethod, countedMethods, settle: settleMethods });
-  const methodLabel = (m) => ({ card: "البطاقة", wallet: "المحفظة", transfer: "التحويل", cash: "النقدية" }[m] ?? m);
+  const methodLabel = (m) => ({ card: "البطاقة", wallet: "المحفظة", transfer: "التحويل", bank_transfer: "التحويل البنكي", cash: "النقدية" }[m] ?? m);
 
   const ready = Boolean(preview) && !previewLoading;
   const money = (v) => (ready ? fmtMoney(Number(v ?? 0)) : "…");

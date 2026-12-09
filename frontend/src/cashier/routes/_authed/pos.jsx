@@ -312,6 +312,7 @@ function PosScreen({ user, session }) {
 
 
   async function confirmHold(label) {
+    if (holding) return;
     setHolding(true);
     setHeldError(null);
     try {
@@ -528,11 +529,11 @@ function PosScreen({ user, session }) {
 
   useEffect(() => {
     function onKey(e) {
-      if (e.key === "F2" && quoteReady) {
+      if (e.key === "F2" && quoteReady && !dialog) {
         e.preventDefault();
         setDialog("payment");
       }
-      if (e.key === "F4" && hasLines) {
+      if (e.key === "F4" && hasLines && !dialog) {
         e.preventDefault();
         setHeldError(null);
         setDialog("hold");
@@ -540,7 +541,7 @@ function PosScreen({ user, session }) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [quoteReady, hasLines]);
+  }, [quoteReady, hasLines, dialog]);
 
   // جسر الماسح من صدفة سطح المكتب: عندما لا يكون التركيز داخل حقل إدخال يصل الكود عبر حدث
   // "fihrist:scan" فيُدفَع لنفس طابور المعالجة. handleBarcode يتجدد كل رسمة، لذا يُمسك عبر
