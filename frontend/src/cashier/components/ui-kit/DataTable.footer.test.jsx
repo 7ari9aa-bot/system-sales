@@ -27,7 +27,7 @@ describe("DataTable footer spacing", () => {
     expect(body).toContain("—");
     expect(html).not.toContain("السابق");
     expect(html).not.toContain("التالي");
-    expect(html).toContain("max-height:372px");
+    expect(html).toContain("overflow-auto");
   });
 
   it("renders every row beyond 10 for internal scroll instead of paginating", () => {

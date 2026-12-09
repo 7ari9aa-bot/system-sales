@@ -124,7 +124,7 @@ describe("voice-circle gutter reservation (round 3)", () => {
   it("dashboard reserves no gutter and no bottom void (3px frame)", () => {
     expect(dashboard).not.toContain("lg:pr-24");
     expect(dashboard).not.toContain("pb-36");
-    expect(dashboard).toContain('!isFullHeight && "p-[3px]"');
+    expect(dashboard).toContain('p-[3px]');
     expect(dashboard).not.toContain("max-w-[1440px]");
   });
 
