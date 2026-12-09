@@ -35,6 +35,9 @@ def _customer_summary(customer, *, permission_codes: set[str] | None = None) -> 
         "email": customer.email,
         "lifetime_value": str(customer.lifetime_value),
         "is_blocked": bool(customer.is_blocked),
+        "created_at": customer.created_at.isoformat()
+        if getattr(customer, "created_at", None)
+        else None,
     }
     if permission_codes is None:
         return raw

@@ -90,7 +90,7 @@ export function listTimestamp(iso, lang = "ar", now = new Date()) {
   if (!iso) return "";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  const loc = lang === "ar" ? "ar-EG" : "en-GB";
+  const loc = lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
   const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOf(now) - startOf(date)) / 86400000);
   if (days <= 0) return date.toLocaleTimeString(loc, { hour: "2-digit", minute: "2-digit" });

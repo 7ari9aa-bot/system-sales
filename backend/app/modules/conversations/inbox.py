@@ -111,6 +111,9 @@ class InboxQuery:
         customer_id: UUID | None = None,
         archived: bool | None = False,
         pinned_only: bool = False,
+        search: str | None = None,
+        unread_only: bool = False,
+        waiting_only: bool = False,
         limit: int = 50,
         before_at: datetime | None = None,
         before_id: UUID | None = None,
@@ -156,6 +159,39 @@ class InboxQuery:
         if customer_id is not None:
             where.append("c.customer_id = :customer_id")
             params["customer_id"] = str(customer_id)
+        if unread_only:
+            where.append("(c.unread_count > 0 OR c.marked_unread)")
+        if waiting_only:
+            # The "waiting" view: open work that is neither resolved nor
+            # parked on an approval — the same definition counts() uses.
+            where.append("c.status NOT IN ('closed', 'waiting_approval', 'approval')")
+        if search and search.strip():
+            # B-05/B-18: search runs in SQL over the whole channel, not over
+            # the loaded page. Name, phone (digits or as typed), handle and
+            # the last message body all match; LIKE wildcards in the term are
+            # escaped so "%" cannot widen the search.
+            term = search.strip()
+            digits = "".join(ch for ch in term if ch.isdigit())
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            params["search_pattern"] = f"%{escaped}%"
+            clauses = [
+                "cust.name ILIKE :search_pattern ESCAPE '\\'",
+                "cust.phone ILIKE :search_pattern ESCAPE '\\'",
+                "EXISTS (SELECT 1 FROM customer_identities si"
+                " WHERE si.tenant_id = c.tenant_id AND si.customer_id = c.customer_id"
+                " AND si.channel = c.channel"
+                " AND si.extra->>'username' ILIKE :search_pattern ESCAPE '\\')",
+                "EXISTS (SELECT 1 FROM messages sm WHERE sm.tenant_id = c.tenant_id"
+                " AND sm.conversation_id = c.id"
+                " AND sm.body ILIKE :search_pattern ESCAPE '\\')",
+            ]
+            if digits:
+                params["search_digits"] = f"%{digits}%"
+                clauses.append(
+                    "regexp_replace(COALESCE(cust.phone, ''), '[^0-9]', '', 'g')"
+                    " LIKE :search_digits"
+                )
+            where.append("(" + " OR ".join(clauses) + ")")
         if unassigned:
             where.append("c.assignee_user_id IS NULL")
         elif assignee_user_id is not None:
@@ -261,6 +297,56 @@ class InboxQuery:
         rows = (await session.execute(sql, params)).all()
         reference = now or datetime.now(UTC)
         return [InboxQuery._to_item(row, reference=reference) for row in rows]
+
+    @staticmethod
+    async def counts(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        channels: list[str] | None = None,
+    ) -> dict[str, dict[str, int]]:
+        """Per-channel totals over the WHOLE inbox (B-05).
+
+        Rail unread badges and filter counts used to be sums of the first 50
+        loaded conversations across all channels, so a busy WhatsApp starved
+        every other channel's badge. One grouped statement answers total /
+        unread / waiting / approval per channel, respecting the caller's
+        channel allowlist and excluding archived chats.
+        """
+        where = ["c.tenant_id = :tenant_id", "c.archived_at IS NULL"]
+        params: dict[str, object] = {"tenant_id": str(tenant_id)}
+        if channels is not None:
+            if not channels:
+                where.append("FALSE")
+            else:
+                where.append("c.channel = ANY(CAST(:channels AS text[]))")
+                params["channels"] = list(channels)
+        sql = text(
+            f"""
+            SELECT c.channel,
+                   count(*) AS total,
+                   COALESCE(sum(c.unread_count), 0) AS unread,
+                   count(*) FILTER (
+                       WHERE c.status NOT IN ('closed', 'waiting_approval', 'approval')
+                   ) AS waiting,
+                   count(*) FILTER (
+                       WHERE c.status IN ('waiting_approval', 'approval')
+                   ) AS approvals
+              FROM conversations c
+             WHERE {" AND ".join(where)}
+             GROUP BY c.channel
+            """
+        )
+        rows = (await session.execute(sql, params)).all()
+        return {
+            row.channel: {
+                "total": int(row.total or 0),
+                "unread": int(row.unread or 0),
+                "waiting": int(row.waiting or 0),
+                "approvals": int(row.approvals or 0),
+            }
+            for row in rows
+        }
 
     @staticmethod
     def _to_item(row: Any, *, reference: datetime) -> dict[str, Any]:

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 785,
-    "sha256": "e7494b634e71491dc4d80629280f979f0a4d4b3a566aa4f551c4e802b48eb9aa",
+    "sha256": "d3f48263248ac701e26667b4e5e27d3c7ba6b72ed28d74f1d5679036e70a2b0d",
     "typed_operations": 439
   },
   "spec": {
@@ -7773,8 +7773,18 @@
                   "type": "null"
                 }
               ],
-              "description": "Opaque (created_at, id) keyset position; pass it back as `cursor`. The list sorts on that pair on EVERY page (P7).",
+              "description": "Opaque keyset position for the requested sort; pass it back as `cursor` with the same segment/sort/search.",
               "title": "Next Cursor"
+            },
+            "summary": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CustomerSummaryStats"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -7853,6 +7863,17 @@
         "CustomerSummary": {
           "description": "The one customer shape the list, the PATCH echo and the merge echo share.",
           "properties": {
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
             "email": {
               "anyOf": [
                 {
@@ -7901,6 +7922,55 @@
             "is_blocked"
           ],
           "title": "CustomerSummary",
+          "type": "object"
+        },
+        "CustomerSummaryStats": {
+          "description": "Whole-book aggregates (B-04) — never sums of the loaded page.",
+          "properties": {
+            "active": {
+              "title": "Active",
+              "type": "integer"
+            },
+            "average_lifetime_value": {
+              "title": "Average Lifetime Value",
+              "type": "string"
+            },
+            "blocked": {
+              "title": "Blocked",
+              "type": "integer"
+            },
+            "has_phone": {
+              "title": "Has Phone",
+              "type": "integer"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            },
+            "total_lifetime_value": {
+              "title": "Total Lifetime Value",
+              "type": "string"
+            },
+            "vip": {
+              "title": "Vip",
+              "type": "integer"
+            },
+            "vip_threshold": {
+              "title": "Vip Threshold",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total",
+            "active",
+            "blocked",
+            "vip",
+            "has_phone",
+            "total_lifetime_value",
+            "average_lifetime_value",
+            "vip_threshold"
+          ],
+          "title": "CustomerSummaryStats",
           "type": "object"
         },
         "CustomerUpdate": {
@@ -51153,6 +51223,7 @@
       },
       "/api/v1/customers": {
         "get": {
+          "description": "One page plus whole-book summary aggregates (B-04).\n\n``segment`` (all|vip|active|blocked|has_phone) and ``sort``\n(newest|ltv_desc|name_asc) run in SQL over the whole book; the summary\nis computed over every live customer regardless of page/search, so the\nheadline numbers are totals in fact, not sums of the loaded rows.",
           "operationId": "list_customers_api_v1_customers_get",
           "parameters": [
             {
@@ -51185,6 +51256,32 @@
                   }
                 ],
                 "title": "Tag"
+              }
+            },
+            {
+              "in": "query",
+              "name": "segment",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Segment"
+              }
+            },
+            {
+              "in": "query",
+              "name": "sort",
+              "required": false,
+              "schema": {
+                "default": "newest",
+                "title": "Sort",
+                "type": "string"
               }
             },
             {
@@ -64213,6 +64310,42 @@
               "schema": {
                 "default": false,
                 "title": "Archived",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "query",
+              "name": "unread_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Unread Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "waiting_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Waiting Only",
                 "type": "boolean"
               }
             },
@@ -83027,7 +83160,7 @@
       },
       "/api/v1/platform/diagnostics": {
         "get": {
-          "description": "Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem.",
+          "description": "Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem.\n\nSettings-gated like the audit/outbox reads beside it: the report carries\nthe migration head, environment state and GLOBAL outbox/DLQ counts\n(outbox_events is a system table with no tenant column), so any-member\naccess leaked platform internals to every cashier account.",
           "operationId": "system_diagnostics_api_v1_platform_diagnostics_get",
           "parameters": [
             {
@@ -83125,7 +83258,7 @@
       },
       "/api/v1/platform/diagnostics/remediate": {
         "post": {
-          "description": "Instant auto-remediation for common silent failures (stuck events, workers).",
+          "description": "Instant auto-remediation for common silent failures (stuck events, workers).\n\nA write against the GLOBAL outbox (no tenant column), so it carries the\nsame settings:write gate as the DR restore writes — never any-member.",
           "operationId": "remediate_system_issues_api_v1_platform_diagnostics_remediate_post",
           "parameters": [
             {

@@ -28,3 +28,29 @@ export function useFormatters() {
 
   return { ago, day };
 }
+// ONE inbox time formatter (B-19): list rows and bubbles share the locale
+// and numeral system (Latin digits in both languages, like the rest of the
+// app), and a list row older than today says أمس / weekday / date instead
+// of a bare clock time that reads as today.
+export function formatBubbleTime(iso, lang = "ar") {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export function formatListTime(iso, lang = "ar", now = new Date()) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const loc = lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
+  const startOf = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOf(now) - startOf(date)) / 86400000);
+  if (days <= 0) return formatBubbleTime(iso, lang);
+  if (days === 1) return lang === "ar" ? "أمس" : "Yesterday";
+  if (days < 7) return date.toLocaleDateString(loc, { weekday: "long" });
+  return date.toLocaleDateString(loc, { day: "2-digit", month: "2-digit", year: "numeric" });
+}

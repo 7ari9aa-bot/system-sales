@@ -1,7 +1,8 @@
 import React from "react";
 import { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, Facebook, Lock } from "lucide-react";
 import { CHANNELS } from "@/lib/channels";
-import { useT } from "@/lib/i18n";
+import { useT, useI18n } from "@/lib/i18n";
+import { useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 import { WhatsAppChannelBadge } from "@/components/inbox/whatsapp/icons";
 
@@ -9,6 +10,8 @@ const ICONS = { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, F
 
 export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS, unreadByChannel = {} }) {
   const t = useT();
+  const { lang } = useI18n();
+  const navigate = useNavigate();
   return (
     <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-1.5 overflow-y-auto overflow-x-hidden py-2">
       {channels.map((ch) => {
@@ -21,15 +24,16 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
           <button
             key={ch.id}
             type="button"
-            onClick={() => !locked && onSelect(ch.id)}
-            disabled={locked}
+            // B-13: a locked channel is a door, not a dead end — tapping it
+            // goes to the connect screen for that channel.
+            onClick={() => (locked ? navigate("/settings/channels") : onSelect(ch.id))}
             aria-pressed={isActive}
-            aria-label={locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
-            title={locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}
+            aria-label={`${locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}${unread > 0 ? (lang === "ar" ? ` — ${unread} غير مقروءة` : ` — ${unread} unread`) : ""}`}
+            title={locked ? (lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`) : ch.name}
             className={cn(
-              "group relative grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              "group relative grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               locked
-                ? "text-muted-foreground/60 cursor-not-allowed"
+                ? "text-muted-foreground/60 hover:bg-surface"
                 : isActive
                   ? "text-white shadow-sm"
                   : "text-muted-foreground hover:bg-surface hover:text-foreground"
@@ -44,8 +48,8 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
             )}
             {locked && <Lock aria-hidden="true" className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-background p-px opacity-75" />}
             {unread > 0 && (
-              <span aria-label={`${unread} unread`} className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-[#2aabee] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">
-                {unread}
+              <span aria-hidden="true" className="absolute right-0 top-0 min-w-[17px] rounded-full bg-[#2aabee] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">
+                {unread > 99 ? "99+" : unread}
               </span>
             )}
           </button>
