@@ -20,10 +20,8 @@ export const REDESIGN_REGISTRY_KEYS = Object.freeze([
   "notifications.order_received",
   "notifications.digest_mode",
   "notifications.email_enabled",
-  "notifications.push_enabled",
   "inventory.low_stock_threshold",
   "team.session_timeout_minutes",
-  "print.barcode_format",
   "catalog.barcode_auto_generate",
   "einvoice.eta_enabled",
   "einvoice.prices_include_vat",
@@ -90,6 +88,11 @@ export function useRegistryAutosave(keys) {
   const [error, setError] = React.useState("");
   const [savedKey, setSavedKey] = React.useState("");
   const [savingKey, setSavingKey] = React.useState("");
+  // Loaded means the server's real values are on screen. Until then (still
+  // loading, or the load FAILED) a save would write defaults/blanks over
+  // real values, so saveKey refuses — controls also disable on !loaded.
+  const [loaded, setLoaded] = React.useState(false);
+  const seqRef = React.useRef({});
 
   React.useEffect(() => {
     let alive = true;
@@ -98,6 +101,7 @@ export function useRegistryAutosave(keys) {
       .then((eff) => {
         if (alive) {
           setValues(effectiveValues(eff));
+          setLoaded(true);
           setLoading(false);
         }
       })
@@ -113,10 +117,15 @@ export function useRegistryAutosave(keys) {
   }, [keyList]);
 
   const saveKey = React.useCallback(async (key, value) => {
+    if (!loaded) throw new Error("settings-not-loaded");
+    const seq = (seqRef.current[key] = (seqRef.current[key] || 0) + 1);
     setSavingKey(key);
     setError("");
     try {
       await saveRegistryKey(api, key, value);
+      // A newer save of the same key superseded this one: its answer wins,
+      // an out-of-order response must not resurrect the older value.
+      if (seqRef.current[key] !== seq) return;
       setValues((prev) => ({ ...prev, [key]: value }));
       setSavedKey(key);
       // Visible from any scroll position — the page-top notice alone
@@ -127,13 +136,13 @@ export function useRegistryAutosave(keys) {
       notifySaveError(saveErrorMessage(err, lang));
       throw err;
     } finally {
-      setSavingKey("");
+      if (seqRef.current[key] === seq) setSavingKey("");
     }
-  }, [notifySaved, notifySaveError, lang]);
+  }, [notifySaved, notifySaveError, lang, loaded]);
 
   const setLocal = React.useCallback((key, value) => {
     setValues((prev) => ({ ...prev, [key]: value }));
   }, []);
 
-  return { values, loading, error, savedKey, savingKey, saveKey, setLocal };
+  return { values, loading, loaded, error, savedKey, savingKey, saveKey, setLocal };
 }

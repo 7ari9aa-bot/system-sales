@@ -20,10 +20,10 @@ script or format the model naturally writes.
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from app.modules.analytics.contracts import AnswerDraft, Finding
-from app.modules.analytics.numbers import NUMERAL_RE, check_grounding, free_numerals
+from app.modules.analytics.numbers import NUMERAL_RE, free_numerals
 from app.modules.analytics.validators import validate_response
 
 # ٠-٩ → 0-9 and the Arabic decimal separator → a dot, so the same number in
@@ -356,6 +356,19 @@ def _strip_list_markers(text: str) -> str:
     return "\n".join(out)
 
 
+#: An internal snake_case name in the answer is a defect the MODEL fixes on
+#: rewrite — the old post-gate regex rewrite (plain_words) silently changed
+#: validated text and deleted legit bracketed codes. URLs/emails are masked
+#: first so an underscore inside one is never flagged.
+_SNAKE_IDENT = re.compile(r"(?<![A-Za-z0-9_@/.:-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![A-Za-z0-9_@/])")
+_URL_OR_MAIL = re.compile(r"https?://\S+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b")
+
+
+def _internal_identifiers(text: str) -> list[str]:
+    masked = _URL_OR_MAIL.sub(" ", text)
+    return sorted(set(_SNAKE_IDENT.findall(masked)))
+
+
 def validate_answer(
     text: str,
     allowed_numbers: set[str],
@@ -396,19 +409,14 @@ def validate_answer(
     for numeral in free_numerals(folded):
         if _is_free(numeral):
             problems.append(f"free number in answer: {numeral}")
-    if tool_payloads:
-        # Second deterministic pass, the metric tools' own checker over the
-        # raw tool payloads (rounding-tolerant), augmented with the derived
-        # numbers the gate already proved so arithmetic over two measured
-        # facts is not refused twice. Anything it flags that the free-number
-        # pass missed joins the same rewrite flow — one gate, two readers.
-        grounded = check_grounding(
-            folded, [*tool_payloads, {"derived_allowed": sorted(allowed_numbers)}]
-        )
-        for claim in grounded["ungrounded"]:
-            problem = f"free number in answer: {claim}"
-            if problem not in problems and _is_free(claim.strip(".,%")):
-                problems.append(problem)
+    # NOTE: tool_payloads is accepted for call-site compatibility and NOT
+    # harvested. The old second pass (check_grounding over raw payloads)
+    # re-admitted every digit run inside customer text, phone numbers and
+    # SKUs as a legal figure — the allowed set above, built only from typed
+    # measured facts, is the single authority.
+    _ = tool_payloads
+    for ident in _internal_identifiers(folded):
+        problems.append(f"internal identifier in answer: {ident}")
     problems.extend(item_figure_stated_as_total(folded, item_only or set()))
     problems.extend(stock_total_contradiction(folded, stock_totals or set()))
     for finding in findings:
@@ -482,86 +490,115 @@ def note_for_the_model(reason: str | None) -> str | None:
     return NOTE_FOR_THE_MODEL.get(reason) if reason else None
 
 
+_NUMERIC_STRING = re.compile(r"^-?\d+(?:\.\d+)?$")
+
+
+def _add_measured(allowed: set[str], value: object) -> None:
+    """One typed measured value -> its exact numeral. Nothing else.
+
+    A string counts only when the WHOLE string is a number (a fact value
+    serialised as text). A string that merely CONTAINS digits — customer
+    message text, a phone, a SKU, a product title — is data the model may
+    read, never a measurement it may quote as a figure.
+    """
+    if value is None or isinstance(value, bool):
+        return
+    if isinstance(value, (int, float, Decimal)):
+        allowed.add(format(Decimal(str(value)).normalize(), "f"))
+        allowed.add(str(value))
+    elif isinstance(value, str) and _NUMERIC_STRING.match(value.strip()):
+        allowed.add(value.strip())
+
+
 def allowed_numbers_from_facts(
     facts_payload: list[dict] | dict,
     findings: list[Finding] | None = None,
 ) -> set[str]:
-    """Every digit run the tools and findings produced — the answer's ONLY legal numbers.
+    """The answer's ONLY legal numbers: typed measured fact values.
 
-    Recursively scans the numeric payloads (fact values, deltas, breakdown
-    buckets, driver contributions, summaries, findings statements). Provenance
-    fields are excluded: a fact id, a period boundary or a computed-at stamp
-    is not a measurement, and letting their digit runs into the allowed set
-    is how a fabricated "16%" survives the gate on the back of a timestamp.
+    Evidence buckets contribute only their measured fields — fact ``value``,
+    comparison ``delta``/``delta_pct``, dimension ``metric_value``, driver
+    contributions. Summaries and raw tool results are NOT harvested: they
+    carry customer text, names, phones and SKUs whose digit runs used to
+    legitimise invented figures. Findings statements are not harvested
+    either (they are built from the same facts). No rounding variants are
+    minted: a rounded figure is a different, unmeasured number.
     """
-
     allowed: set[str] = set()
+    _ = findings  # provenance is the facts themselves; see docstring
 
-    def _extract_all_numbers(obj: object) -> None:
-        if obj is None or isinstance(obj, bool):
-            return
-        if isinstance(obj, (int, float, Decimal)):
-            allowed.update(_digit_runs(str(obj)))
-            if isinstance(obj, float):
-                allowed.update(_digit_runs(f"{obj:.1f}"))
-                allowed.update(_digit_runs(f"{obj:.2f}"))
-                allowed.update(_digit_runs(f"{obj:.0f}"))
-        elif isinstance(obj, str):
-            if not _is_provenance_string(obj):
-                allowed.update(_digit_runs(obj))
-        elif isinstance(obj, dict):
-            for key, value in obj.items():
-                if isinstance(key, str) and _should_ignore_key(key):
-                    continue
-                _extract_all_numbers(value)
-        elif isinstance(obj, (list, tuple, set)):
-            for item in obj:
-                _extract_all_numbers(item)
+    def _fact_values(rows: object) -> None:
+        if isinstance(rows, (list, tuple)):
+            for row in rows:
+                if isinstance(row, dict):
+                    _add_measured(allowed, row.get("value"))
+                else:
+                    _add_measured(allowed, row)
 
-    _extract_all_numbers(facts_payload)
-
-    if findings:
-        for f in findings:
-            allowed.update(_digit_runs(f.statement))
-
+    if isinstance(facts_payload, dict) and any(
+        key in facts_payload for key in _EVIDENCE_BUCKETS + ("tool_results",)
+    ):
+        _fact_values(facts_payload.get("facts"))
+        for row in facts_payload.get("comparisons") or []:
+            if isinstance(row, dict):
+                _add_measured(allowed, row.get("delta"))
+                _add_measured(allowed, row.get("delta_pct"))
+        for row in facts_payload.get("dimensions") or []:
+            if isinstance(row, dict):
+                _add_measured(allowed, row.get("metric_value"))
+        for row in facts_payload.get("drivers") or []:
+            if isinstance(row, dict):
+                for key, value in row.items():
+                    if key.endswith("_contribution") or key == "total_delta":
+                        _add_measured(allowed, value)
+        return allowed
+    if isinstance(facts_payload, dict):
+        # A plain metric->value map: typed values only, provenance keys never.
+        for key, value in facts_payload.items():
+            if isinstance(key, str) and _should_ignore_key(key):
+                continue
+            _add_measured(allowed, value)
+        return allowed
+    _fact_values(facts_payload)
     return allowed
 
 
 def derived_numbers_from_facts(facts_payload: list[dict] | dict) -> set[str]:
-    """Arithmetic consequences of measured fact values: differences and
-    percent changes between facts of the same unit.
+    """Arithmetic over two measurements OF THE SAME metric.
 
-    «ليه المبيعات نزلت؟» is answered with a percent drop and a difference.
-    When the model reads the two periods as separate value facts (the
-    multi-round drill-down the domain tools enable), no comparison
-    delta_pct rides the evidence, so the gate rejected the model's correct
-    arithmetic as a free number and the single rewrite decided the turn
-    (live 2026-12-09). A difference or percent change of two measured
-    values is provable exactly like the values themselves — the same
-    reasoning as the net-after-returns figure the agent already derives.
-    Same unit only: revenue minus orders is not a measurement relationship.
-    Bounded to the fact values themselves (never every digit run in the
-    summaries), so the allowed set grows by arithmetic, not by provenance.
+    A difference / percent change is provable only between facts that share
+    metric, unit AND filters (the same measurement in two periods). The old
+    version paired any two same-unit facts — revenue against refunds, one
+    product against another — minting figures no tool measured. Magnitude
+    only (direction is the sentence's word: «نزلت 20%»), HALF_UP rounding,
+    the one money rounding mode.
     """
     payloads = facts_payload.get("facts") if isinstance(facts_payload, dict) else facts_payload
     if not isinstance(payloads, (list, tuple)):
         return set()
-    by_unit: dict[str, list[Decimal]] = {}
-    for payload in payloads[:40]:
+    groups: dict[tuple, list[Decimal]] = {}
+    for payload in payloads[:80]:
         if not isinstance(payload, dict):
             continue
         try:
             value = Decimal(str(payload.get("value")))
         except InvalidOperation:
             continue
-        by_unit.setdefault(str(payload.get("unit") or ""), []).append(value)
+        filters = payload.get("filters") or {}
+        filter_key = (
+            tuple(sorted((str(k), str(v)) for k, v in filters.items()))
+            if isinstance(filters, dict)
+            else ()
+        )
+        key = (str(payload.get("metric") or ""), str(payload.get("unit") or ""), filter_key)
+        groups.setdefault(key, []).append(value)
     derived: set[str] = set()
 
     def _add(value: Decimal) -> None:
         derived.add(format(value.normalize(), "f"))
         derived.add(str(value))
 
-    for values in by_unit.values():
+    for values in groups.values():
         for left in values:
             for right in values:
                 if left == right:
@@ -569,8 +606,8 @@ def derived_numbers_from_facts(facts_payload: list[dict] | dict) -> set[str]:
                 _add(abs(left - right))
                 if right != 0:
                     pct = abs(left - right) / abs(right) * 100
-                    _add(pct.quantize(Decimal("1")))
-                    _add(pct.quantize(Decimal("0.1")))
+                    _add(pct.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+                    _add(pct.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
     return derived
 
 

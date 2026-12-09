@@ -256,7 +256,8 @@ class ResendVerificationRequest(BaseModel):
 
 class PasswordResetConfirmRequest(BaseModel):
     token: str = Field(min_length=32, max_length=128)
-    password: str = Field(min_length=8, max_length=128)
+    # 12 = the password policy floor (see AcceptInvitationRequest, A16).
+    password: str = Field(min_length=12, max_length=128)
 
 
 class UserAppOut(BaseModel):
@@ -726,8 +727,30 @@ class TeamMemberListOut(BaseModel):
 
 class AcceptInvitationRequest(BaseModel):
     token: str = Field(min_length=16, max_length=64)
-    password: str = Field(min_length=8, max_length=128)
+    # 12 = the password policy floor the signup form already states; the
+    # schema floor was 8, so an 8-11 char password passed the browser and
+    # failed server-side as a generic error (deep-audit A16).
+    password: str = Field(min_length=12, max_length=128)
     full_name: str = Field(min_length=1, max_length=255)
+
+    @field_validator("full_name", mode="before")
+    @classmethod
+    def _trim_full_name(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class InvitationPreviewRequest(BaseModel):
+    token: str = Field(min_length=16, max_length=64)
+
+
+class InvitationPreviewOut(BaseModel):
+    workspace_name: str
+    email: str
+    role_code: str | None = None
+    inviter_name: str | None = None
+    expires_at: datetime
 
 
 # --- §151 hierarchy (workspaces / locations / location access) -------------

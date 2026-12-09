@@ -140,15 +140,30 @@ class CustomerSummary(BaseModel):
         description="str(Decimal) (§47/ADR-053) — never parse this as a float."
     )
     is_blocked: bool
+    created_at: str | None = None
+
+
+class CustomerSummaryStats(BaseModel):
+    """Whole-book aggregates (B-04) — never sums of the loaded page."""
+
+    total: int
+    active: int
+    blocked: int
+    vip: int
+    has_phone: int
+    total_lifetime_value: str
+    average_lifetime_value: str
+    vip_threshold: str
 
 
 class CustomerList(BaseModel):
     items: list[CustomerSummary]
     next_cursor: str | None = Field(
         default=None,
-        description="Opaque (created_at, id) keyset position; pass it back as "
-        "`cursor`. The list sorts on that pair on EVERY page (P7).",
+        description="Opaque keyset position for the requested sort; pass it "
+        "back as `cursor` with the same segment/sort/search.",
     )
+    summary: CustomerSummaryStats | None = None
 
 
 class TagOut(BaseModel):

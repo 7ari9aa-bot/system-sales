@@ -464,6 +464,69 @@ class TenantService:
         return invitation
 
     @staticmethod
+    async def preview_invitation(session, *, token: str) -> dict:
+        """What the accept page shows BEFORE asking for a password: which
+        workspace, which address, which role, who invited (deep-audit A17 —
+        the page was phishing-shaped, asking for a password blind).
+
+        Same authorization as accept: presenting the secret. The SECURITY
+        DEFINER lookup returns only the tenant; the row is then read inside
+        that tenant's RLS context. A used/expired/revoked invitation answers
+        exactly like a missing one, so the endpoint is not a status oracle
+        for tokens the caller does not hold... beyond the one they presented.
+        """
+        tenant_id = (
+            await session.execute(
+                sa.text(
+                    "SELECT COALESCE("
+                    "public.invitation_tenant_by_token(:hashed), "
+                    "public.invitation_tenant_by_token(:raw))"
+                ),
+                {"hashed": _invite_hash(token), "raw": token},
+            )
+        ).scalar_one_or_none()
+        if tenant_id is None:
+            raise NotFoundError("invitation not found")
+        await session.execute(
+            sa.text("SELECT set_config('app.tenant_id', :tenant_id, true)"),
+            {"tenant_id": str(tenant_id)},
+        )
+        invitation = (
+            await session.execute(
+                select(Invitation).where(
+                    sa.or_(
+                        Invitation.token == _invite_hash(token),
+                        Invitation.token == token,
+                    )
+                )
+            )
+        ).scalar_one_or_none()
+        if invitation is None or invitation.status != "pending" or invitation.expires_at < _now():
+            raise NotFoundError("invitation not found")
+        tenant = (
+            await session.execute(select(Tenant).where(Tenant.id == invitation.tenant_id))
+        ).scalar_one_or_none()
+        role_code = None
+        if invitation.role_id is not None:
+            role = (
+                await session.execute(select(Role).where(Role.id == invitation.role_id))
+            ).scalar_one_or_none()
+            role_code = role.code if role is not None else None
+        inviter_name = None
+        if invitation.invited_by_user_id is not None:
+            inviter = (
+                await session.execute(select(User).where(User.id == invitation.invited_by_user_id))
+            ).scalar_one_or_none()
+            inviter_name = inviter.full_name if inviter is not None else None
+        return {
+            "workspace_name": tenant.name if tenant is not None else "",
+            "email": invitation.email,
+            "role_code": role_code,
+            "inviter_name": inviter_name,
+            "expires_at": invitation.expires_at,
+        }
+
+    @staticmethod
     async def accept_invitation(
         session, *, token: str, password: str, full_name: str
     ) -> tuple[User, Invitation]:

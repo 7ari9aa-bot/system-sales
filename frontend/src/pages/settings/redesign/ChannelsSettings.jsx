@@ -160,9 +160,10 @@ export function ChannelsSettings({ openChannel } = {}) {
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const { channels: rawChannels, loading, error, reload } = useRealChannels();
-  const channels = [...rawChannels].sort(
-    (a, b) => CHANNEL_ORDER.indexOf(a.id) - CHANNEL_ORDER.indexOf(b.id)
-  );
+  const channels = [...rawChannels].sort((a, b) => {
+    const ia = CHANNEL_ORDER.indexOf(a.id), ib = CHANNEL_ORDER.indexOf(b.id);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
   const {
     metaConnecting,
     instagramMethod,
@@ -186,6 +187,9 @@ export function ChannelsSettings({ openChannel } = {}) {
   const [saving, setSaving] = React.useState(false);
   const [verifyingId, setVerifyingId] = React.useState("");
   const [copiedTarget, setCopiedTarget] = React.useState("");
+  // Which credential field is shown in plain text ("" = all masked). A long
+  // token pasted blind is the top cause of a failed manual connect.
+  const [shownSecret, setShownSecret] = React.useState("");
 
   // Manual Meta connect (folded advanced).
   const [manualChannel, setManualChannel] = React.useState("facebook");
@@ -201,6 +205,7 @@ export function ChannelsSettings({ openChannel } = {}) {
   const [greetingError, setGreetingError] = React.useState("");
   const [greetingSaving, setGreetingSaving] = React.useState(false);
   const [greetingSaved, setGreetingSaved] = React.useState(false);
+  const greetingLoadedRef = React.useRef(null);
   const [getStarted, setGetStarted] = React.useState(false);
   const [iceText, setIceText] = React.useState("");
   const [menuText, setMenuText] = React.useState("");
@@ -227,6 +232,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         if (!alive) return;
         const parsed = parseMessengerProfile(res);
         setGreeting(parsed.greeting);
+        greetingLoadedRef.current = parsed.greeting;
         setGetStarted(parsed.getStarted);
         setIceText(parsed.iceBreakers.join("\n"));
         setMenuText(parsed.menuTitles.join("\n"));
@@ -245,11 +251,18 @@ export function ChannelsSettings({ openChannel } = {}) {
 
   async function saveGreeting() {
     if (greetingSaving || !greetingLoaded || !messenger?.connected) return;
+    if (greeting === greetingLoadedRef.current) return; // blur, unchanged
+    if (!greeting.trim() && greetingLoadedRef.current) {
+      setGreetingError(t("rd.channels.greetingEmpty", "التحية ماينفعش تبقى فاضية — اكتب نص أو سيبها زي ما هي."));
+      setGreeting(greetingLoadedRef.current);
+      return;
+    }
     setGreetingSaving(true);
     setGreetingError("");
     setGreetingSaved(false);
     try {
       await saveMessengerGreeting(api, greeting);
+      greetingLoadedRef.current = greeting;
       setGreetingSaved(true);
     } catch (err) {
       setGreetingError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
@@ -436,6 +449,9 @@ export function ChannelsSettings({ openChannel } = {}) {
   }
 
   function statusFor(channel) {
+    if (channel.id === "webchat" && (channel.integrationId || channel.publicKey)) {
+      return t("rd.channels.webchat.keyReady", "المفتاح جاهز — الويدجت لسه");
+    }
     if (channel.connected) return t("channels.connected");
     if (
       channel.integrationId &&
@@ -463,6 +479,21 @@ export function ChannelsSettings({ openChannel } = {}) {
   const editing = channels.find((channel) => channel.id === editingId) || null;
   const textareaClass =
     "min-h-16 w-full max-w-[560px] min-w-0 rounded-lg border border-border bg-background px-3 py-2 text-[13px] placeholder:italic placeholder:text-muted-foreground/70";
+  const secretToggle = (fieldId) => (
+    <SettingsButton
+      type="button"
+      variant="secondary"
+      size="sm"
+      aria-label={shownSecret === fieldId ? t("rd.channels.hideSecret") : t("rd.channels.showSecret")}
+      aria-pressed={shownSecret === fieldId}
+      onClick={() => setShownSecret((cur) => (cur === fieldId ? "" : fieldId))}
+    >
+      {shownSecret === fieldId ? t("rd.channels.hideSecret") : t("rd.channels.showSecret")}
+    </SettingsButton>
+  );
+  // Meta template/flow states in the shop's language, never raw English.
+  const templateStatus = (status) =>
+    t(`rd.channels.whatsapp.templates.status.${String(status || "").toLowerCase()}`, status || "");
 
   return (
     <SettingsShell title={t("rd.channels.title")} subtitle={t("rd.channels.desc")}>
@@ -475,7 +506,14 @@ export function ChannelsSettings({ openChannel } = {}) {
           onCancel={cancelPageChoice}
         />
       ) : null}
-      {error && <SettingsNotice tone="error">{friendlyChannelError(error, isAr)}</SettingsNotice>}
+      {error && (
+        <SettingsNotice tone="error">
+          {friendlyChannelError(error, isAr)}{" "}
+          <button type="button" className="font-semibold underline" onClick={() => void reload()}>
+            {t("common.retry", "حاول تاني")}
+          </button>
+        </SettingsNotice>
+      )}
       {formError && !editingId && <SettingsNotice tone="error">{formError}</SettingsNotice>}
       {notice && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       {metaConnecting && (
@@ -498,7 +536,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         {loading && channels.length === 0 ? (
           <div role="status" className="space-y-2 py-1">
             <span className="sr-only">{t("channels.loading")}</span>
-            {[0, 1, 2].map((row) => (
+            {[0, 1, 2, 3, 4, 5].map((row) => (
               <div key={row} aria-hidden="true" className="h-[46px] animate-pulse rounded-lg bg-muted/60" />
             ))}
           </div>
@@ -513,7 +551,7 @@ export function ChannelsSettings({ openChannel } = {}) {
                 !channel.credentialsVerified;
               const needsRelink = facebookNeedsRelink(channel);
               const terminal = channel.status === "disabled";
-              const isConnected = channel.connected || channel.webhookStatus === "receiving";
+              const isConnected = channel.id !== "webchat" && (channel.connected || channel.webhookStatus === "receiving");
               const isConnecting = metaConnecting === channel.id;
               const localizedChannelName = t(`channel.${channel.id}`);
               const oneClick = channel.id === "whatsapp" || META_OAUTH_CHANNELS.has(channel.id);
@@ -527,12 +565,12 @@ export function ChannelsSettings({ openChannel } = {}) {
                         {t(`rd.channels.explain.${channel.id}`, "")}
                       </div>
                       {channel.displayName && channel.displayName !== localizedChannelName && (
-                        <div className="text-[11px] text-muted-foreground">{channel.displayName}</div>
+                        <div className="text-[12px] text-muted-foreground">{channel.displayName}</div>
                       )}
                       {(channel.tokenState === "expiring_soon" || channel.tokenState === "expired") && (
                         <div
                           data-testid={`token-expiry-${channel.id}`}
-                          className={`mt-1 text-[11px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-[var(--st-warning)]"}`}
+                          className={`mt-1 text-[12px] font-medium ${channel.tokenState === "expired" ? "text-destructive" : "text-[var(--st-warning)]"}`}
                         >
                           {channel.tokenState === "expired"
                             ? t("channels.tokenExpired")
@@ -544,14 +582,14 @@ export function ChannelsSettings({ openChannel } = {}) {
                       <FacebookRelinkNotice channel={channel} />
                       <ChannelDiagnostics channel={channel} isAr={isAr} />
                       {channel.integrationId && webhookStatusFor(channel) && (
-                        <div className="mt-0.5 text-[11px] text-muted-foreground">
+                        <div className="mt-0.5 text-[12px] text-muted-foreground">
                           {webhookStatusFor(channel)}
                           {channel.lastWebhookAt &&
                             ` · ${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(channel.lastWebhookAt))}`}
                         </div>
                       )}
                       {channel.id === "webchat" && (
-                        <p data-testid="rd-webchat-widget-note" className="mt-0.5 max-w-xl text-[11px] leading-5 text-muted-foreground">
+                        <p data-testid="rd-webchat-widget-note" className="mt-0.5 max-w-xl text-[12px] leading-5 text-muted-foreground">
                           {t("rd.channels.webchat.widgetNote")}
                         </p>
                       )}
@@ -560,7 +598,7 @@ export function ChannelsSettings({ openChannel } = {}) {
                       {needsRelink ? t("channels.needsPermissions") : status}
                     </Badge>
                     {terminal ? (
-                      <span className="ms-auto text-[11px] text-muted-foreground">{t("channels.terminal")}</span>
+                      <span className="ms-auto text-[12px] text-muted-foreground">{t("channels.terminal")}</span>
                     ) : (
                       <div className="ms-auto flex flex-wrap items-center gap-2">
                         {channel.integrationId && (
@@ -630,12 +668,12 @@ export function ChannelsSettings({ openChannel } = {}) {
                   </div>
 
                   {channel.id === "whatsapp" && !isConnected && (
-                    <p className="mt-1 max-w-2xl text-[11px] leading-5 text-[var(--st-text-muted)]" data-testid="whatsapp-coexistence-note">
+                    <p className="mt-1 max-w-2xl text-[12px] leading-5 text-[var(--st-text-muted)]" data-testid="whatsapp-coexistence-note">
                       {t("channels.whatsapp.coexistence")}
                     </p>
                   )}
                   {channel.id === "instagram" && !isConnected && (
-                    <fieldset className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-[var(--st-text-muted)]" data-testid="instagram-method">
+                    <fieldset className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--st-text-muted)]" data-testid="instagram-method">
                       <legend className="sr-only">{t("channels.instagram.method")}</legend>
                       <label className="flex items-center gap-1.5">
                         <input type="radio" name="instagram-method" value="login" checked={instagramMethod === "login"} onChange={() => setInstagramMethod("login")} />
@@ -651,18 +689,22 @@ export function ChannelsSettings({ openChannel } = {}) {
                   {editingId === channel.id && channel.id === "telegram" && (
                     <form onSubmit={saveConnection} className="mt-2 grid max-w-xl gap-3 border-t border-[var(--st-border)] pt-3">
                       <Field label={t("rd.channels.telegramToken")} htmlFor="bot_token">
+                        <div className="flex gap-2">
                         <SettingsTextInput
                           id="bot_token"
                           name="bot_token"
-                          type="password"
+                          type={shownSecret === "bot_token" ? "text" : "password"}
+                          className="min-w-0 flex-1"
                           required
                           autoComplete="new-password"
                           value={values.bot_token || ""}
                           onChange={(event) => setValues((current) => ({ ...current, bot_token: event.target.value }))}
                           dir="ltr"
                         />
+                        {secretToggle("bot_token")}
+                        </div>
                       </Field>
-                      <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
+                      <div className="flex items-start gap-2 text-[12px] leading-relaxed text-[var(--st-text-muted)]">
                         <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
                         <span>{t("channels.credentialsNote")}</span>
                       </div>
@@ -690,7 +732,7 @@ export function ChannelsSettings({ openChannel } = {}) {
                           </SettingsButton>
                         </div>
                       </Field>
-                      <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.webchatKey.desc")}</p>
+                      <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.webchatKey.desc")}</p>
                       <div className="mt-2">
                         <SettingsButton type="button" variant="secondary" size="sm" onClick={closeConnection}>
                           {t("ls.cancel")}
@@ -703,7 +745,7 @@ export function ChannelsSettings({ openChannel } = {}) {
             })}
           </div>
         )}
-        <p className="mt-3 text-[11.5px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.footer")}</p>
+        <p className="mt-3 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.footer")}</p>
       </Card>
 
       <Card title={t("rd.channels.messenger.title")} desc={t("rd.channels.messenger.desc")} data-testid="rd-messenger-extras">
@@ -730,7 +772,7 @@ export function ChannelsSettings({ openChannel } = {}) {
               className={textareaClass}
             />
             <div className="mt-1 flex items-center gap-3">
-              <span className="text-[11px] text-muted-foreground">{greeting.length}/160</span>
+              <span className="text-[12px] text-muted-foreground">{greeting.length}/160</span>
               {greetingSaved && <span className="text-[12px] font-medium text-[var(--st-success)]">✓ {t("rd.saved")}</span>}
               {greetingSaving && <span className="text-[12px] text-muted-foreground">{t("notif.saving")}</span>}
             </div>
@@ -764,7 +806,7 @@ export function ChannelsSettings({ openChannel } = {}) {
               className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
-              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => void saveMessengerExtra("ice_breakers", lines(iceText, 3))}>
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) setGreetingError(t("rd.channels.iceLimit", "أزرار البداية 3 بالكتير — الزيادة مش هتتحفظ.")); void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
               {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}
@@ -795,8 +837,7 @@ export function ChannelsSettings({ openChannel } = {}) {
       </Card>
 
       <Card title={t("rd.channels.instagram.ice")} desc={t("rd.channels.instagram.ice.desc")} data-testid="rd-instagram-ice">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">{t("rd.channels.instagram.ice.desc")}</p>
+        <div className="flex flex-wrap items-center justify-end gap-3">
           <Link to="/instagram/settings" className="shrink-0 text-[13px] font-medium text-[var(--st-accent)] hover:underline">
             {t("rd.channels.instagram.ice.link")} ‹
           </Link>
@@ -815,25 +856,29 @@ export function ChannelsSettings({ openChannel } = {}) {
           <p className="text-[12.5px] text-muted-foreground">{t("rd.channels.whatsapp.templates.empty")}</p>
         ) : (
           <div className="grid max-w-[560px] gap-1 text-[12.5px]">
-            <p className="font-medium">
+            <p className="flex flex-wrap items-center gap-3 font-medium">
               {t("rd.channels.whatsapp.templates.count", { templates: waData.templates.length, flows: waData.flows.length })}
+              <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void loadWhatsappTemplatesFlows()} disabled={waLoading}>
+                {waLoading && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {t("rd.channels.whatsapp.templates.refresh")}
+              </SettingsButton>
             </p>
             {waData.templates.map((tpl) => (
               <div key={tpl.id || tpl.name} className="flex flex-wrap gap-x-3">
                 <span>{tpl.name}</span>
-                <span className="text-muted-foreground">{tpl.status}</span>
+                <span className="text-muted-foreground">{templateStatus(tpl.status)}</span>
               </div>
             ))}
             {waData.flows.map((flow) => (
               <div key={flow.id || flow.name} className="flex flex-wrap gap-x-3">
                 <span>{flow.name}</span>
-                <span className="text-muted-foreground">{flow.status}</span>
+                <span className="text-muted-foreground">{templateStatus(flow.status)}</span>
               </div>
             ))}
           </div>
         )}
         {waError && <SettingsNotice tone="error" className="mt-2">{waError}</SettingsNotice>}
-        <p className="mt-2 text-[11.5px] leading-relaxed text-muted-foreground">{t("rd.channels.whatsapp.templates.note")}</p>
+        <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">{t("rd.channels.whatsapp.templates.note")}</p>
       </Card>
 
       {/* One folded row in the card above (title once, hint + chevron
@@ -863,19 +908,23 @@ export function ChannelsSettings({ openChannel } = {}) {
             </Field>
             {(CONNECTION_FIELDS[manualChannel] || []).map((field) => (
               <Field key={field.name} label={isAr ? field.label[0] : field.label[1]} htmlFor={`manual-${field.name}`}>
-                <SettingsTextInput
-                  id={`manual-${field.name}`}
-                  name={field.name}
-                  type={field.type}
-                  required
-                  autoComplete="new-password"
-                  value={manualValues[field.name] || ""}
-                  onChange={(event) => setManualValues((cur) => ({ ...cur, [field.name]: event.target.value }))}
-                  dir="ltr"
-                />
+                <div className="flex gap-2">
+                  <SettingsTextInput
+                    id={`manual-${field.name}`}
+                    name={field.name}
+                    type={field.type === "password" && shownSecret === `manual-${field.name}` ? "text" : field.type}
+                    required
+                    autoComplete="new-password"
+                    value={manualValues[field.name] || ""}
+                    onChange={(event) => setManualValues((cur) => ({ ...cur, [field.name]: event.target.value }))}
+                    dir="ltr"
+                    className="min-w-0 flex-1"
+                  />
+                  {field.type === "password" && secretToggle(`manual-${field.name}`)}
+                </div>
               </Field>
             ))}
-            <div className="flex items-start gap-2 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
+            <div className="flex items-start gap-2 text-[12px] leading-relaxed text-[var(--st-text-muted)]">
               <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--st-accent)]" />
               <span>{t("channels.credentialsNote")}</span>
             </div>

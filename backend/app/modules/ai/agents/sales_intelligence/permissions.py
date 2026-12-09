@@ -14,13 +14,13 @@ allowed. A scheduled job or an older route that sets nothing therefore reads onl
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 
 from app.core.errors import ValidationError
 
 _HELD: ContextVar[frozenset[str] | None] = ContextVar("si_asker_permissions", default=None)
+_ASKER: ContextVar[object | None] = ContextVar("si_asker_user_id", default=None)
 
 
 def _clean(codes: object) -> frozenset[str] | None:
@@ -31,12 +31,16 @@ def _clean(codes: object) -> frozenset[str] | None:
 
 
 @contextmanager
-def asking_with(codes: Iterable[str] | None):
-    """Within this block, a tool that checks a permission sees ``codes`` as the asker's."""
+def asking_with(codes, user_id=None):
+    """Within this block, tools see ``codes`` as the asker's permissions and
+    ``user_id`` as the asker (owner-memory notes are per-user; the model
+    never supplies whose notes to touch)."""
     token = _HELD.set(_clean(codes))
+    asker_token = _ASKER.set(user_id)
     try:
         yield
     finally:
+        _ASKER.reset(asker_token)
         _HELD.reset(token)
 
 
@@ -49,3 +53,8 @@ def require(code: str, *, what: str) -> None:
     """Refuse, in words the model can relay, unless the asker holds ``code``."""
     if code not in held():
         raise ValidationError(f"the owner is not allowed to read {what} here")
+
+
+def asker_user_id():
+    """The asking user's id, or None when unknown (tools fail closed)."""
+    return _ASKER.get()

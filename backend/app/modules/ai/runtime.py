@@ -1253,30 +1253,31 @@ class AgentRunner:
         max_retry_chains = 3
 
         async def _retry_answer(*, failed_alias, msgs, tools, timeout, on_delta=None):
-            """Retry an empty/failed reply: same quality first, then fallback.
+            """Retry an empty/failed reply on the SAME alias/model.
 
-            Order matters. The old chain jumped straight to the cheap
-            ``fallback`` alias — the one alias the gateway never fails over
-            from — so the retry was weaker than the attempt that failed.
-            Now: first the agent's OWN alias again with reasoning off on
-            the answer round (an empty reply is often a reasoning pass
+            HAMED's model rule: a retry must never silently answer on a
+            weaker alias. The old chain ended on the cheap ``fallback``
+            alias; now the agent's OWN alias is retried (reasoning off on
+            the answer round — an empty reply is often a reasoning pass
             that ate the output budget; on a tool round reasoning stays
             minimal, because switching it off there stopped the model
-            calling tools at all), then ``fallback`` as the last resort.
-            Every attempt is inside the same wall clock, and a reply that
-            is STILL empty counts as a failed attempt, not an answer.
+            calling tools at all), with jittered backoff, inside the same
+            wall clock. Still empty = failed attempt, not an answer.
             """
             nonlocal retry_chains_used
             if retry_chains_used >= max_retry_chains or customer_audio_part or timeout < 3:
                 return None
             retry_chains_used += 1
             agent_alias = self._alias_for(agent)
-            chain: list[str] = []
-            for alias in (agent_alias, "fallback"):
-                if alias not in chain:
-                    chain.append(alias)
+            chain = [agent_alias, agent_alias]
             deadline = time.monotonic() + timeout
-            for retry_alias in chain:
+            for attempt_no, retry_alias in enumerate(chain):
+                if attempt_no:
+                    # Jittered backoff: fixed sleeps synchronise retries
+                    # across tenants into a second thundering herd.
+                    import random
+
+                    await asyncio.sleep(random.uniform(0.2, 0.8))
                 remaining = deadline - time.monotonic()
                 if remaining < 3:
                     break
@@ -1481,7 +1482,11 @@ class AgentRunner:
                                 tenant_id,
                                 alias="fallback",
                                 messages=messages,
-                                tools=tools_schema,
+                                # The answer round is tools-off even on the
+                                # budget-fallback path, and streaming must
+                                # not silently stop.
+                                tools=None if final_step else tools_schema,
+                                on_delta=on_delta if final_step else None,
                                 temperature=self._temperature(agent),
                                 max_tokens=self._output_budget(agent),
                                 agent_id=agent.id,
@@ -1593,7 +1598,7 @@ class AgentRunner:
                             run_id=run.id,
                         ),
                         timeout=max(
-                            5.0, (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
+                            0.1, (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
                         ),
                     )
                 except TimeoutError:
@@ -1640,20 +1645,35 @@ class AgentRunner:
             budget_left = max(0, max_tool_calls - len(tool_calls_made))
             round_calls = chat_result.tool_calls[:budget_left]
             skipped_calls = chat_result.tool_calls[budget_left:]
-            outcomes = await self._execute_tool_round(
-                session,
-                tenant_id,
-                run=run,
-                agent=agent,
-                agent_tools=agent_tools,
-                requests=round_calls,
-                parallel=parallel_tool_calls,
-                customer_id=customer_id,
-                conversation_id=conversation_id,
-                inbound_message_id=inbound_message_id,
-                customer_image_url=customer_image_url,
-                vision_state=vision_state,
-            )
+            # Tool execution shares the turn's wall clock: one slow SQL
+            # read must not hang the turn past its deadline (and past the
+            # frontend's) while the server keeps working and billing.
+            _tool_remaining = (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
+            if _tool_remaining <= 0:
+                hit_limit = "max_wall_time"
+                break
+            try:
+                outcomes = await asyncio.wait_for(
+                    self._execute_tool_round(
+                        session,
+                        tenant_id,
+                        run=run,
+                        agent=agent,
+                        agent_tools=agent_tools,
+                        requests=round_calls,
+                        parallel=parallel_tool_calls,
+                        customer_id=customer_id,
+                        conversation_id=conversation_id,
+                        inbound_message_id=inbound_message_id,
+                        customer_image_url=customer_image_url,
+                        vision_state=vision_state,
+                    ),
+                    timeout=_tool_remaining,
+                )
+            except TimeoutError:
+                logger.warning("ai.tool_round_deadline run=%s calls=%d", run.id, len(round_calls))
+                hit_limit = "max_wall_time"
+                break
             for tc, outcome in zip(round_calls, outcomes, strict=False):
                 tool_calls_made.append(outcome)
                 messages.append(

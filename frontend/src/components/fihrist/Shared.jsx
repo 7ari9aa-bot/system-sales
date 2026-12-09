@@ -84,25 +84,29 @@ export function ProductFrame({ variant = 'inbox', locale }) {
     ['New order', 'Sent the available product details.', 'New order'],
     ['Customer follow-up', 'No reply yet.', 'Follow-up'],
   ]
+  const [paused, setPaused] = useState(false)
   useEffect(() => {
-    if (variant !== 'inbox') return
+    if (variant !== 'inbox' || paused) return
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const timer = window.setInterval(() => setActiveThread((value) => (value + 1) % threadData.length), 4500)
     return () => window.clearInterval(timer)
-  }, [variant, threadData.length])
+  }, [variant, threadData.length, paused])
   const visibleThreads = filter === 'all' ? threadData : filter === 'priority' ? threadData.slice(0, 2) : threadData.slice(1)
   const active = threadData[activeThread] || threadData[0]
   return (
-    <div className={`product-frame product-${variant}`} dir="ltr" aria-label={isAr ? 'لقطة تجريبية من واجهة FIHRIST' : 'Illustrative FIHRIST product interface'}>
-      <div className="product-topbar"><div className="window-dots"><i/><i/><i/></div><span className="product-url">FIHRIST / {variant}</span><span className="product-live"><span/> Preview</span></div>
+    <div className={`product-frame product-${variant}`} dir="ltr" role="img" aria-label={isAr ? 'لقطة تجريبية من واجهة FIHRIST' : 'Illustrative FIHRIST product interface'}
+      onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+      <div className="product-topbar"><div className="window-dots"><i/><i/><i/></div><span className="product-url">FIHRIST / {variant}</span><span className="product-live"><span/> {isAr ? 'معاينة' : 'Preview'}</span></div>
       <div className="product-body">
         <aside className="product-rail"><div className="rail-mark">F</div><Inbox size={17}/><Users size={17}/><Target size={17}/><WorkflowIcon size={17}/><SettingsIcon /></aside>
         <div className="product-main" dir="ltr">
           <div className="product-heading">
             <div>
-              <span className="eyebrow-mini">{variant === 'inbox' ? 'INBOX / TODAY' : variant.toUpperCase()}</span>
+              <span className="eyebrow-mini">{variant === 'inbox' ? (isAr ? 'المحادثات / اليوم' : 'INBOX / TODAY') : variant.toUpperCase()}</span>
               <h3>{variant === 'inbox' ? (isAr ? 'المحادثات المهمة اليوم' : 'Priority conversations') : variant === 'assistant' ? (isAr ? 'اقتراحات المساعد' : 'Assistant suggestions') : variant === 'automation' ? (isAr ? 'متابعة العميل' : 'Customer follow-up') : (isAr ? 'سجل العميل' : 'Customer record')}</h3>
             </div>
-            <span className="avatar">أ</span>
+            <span className="avatar">{isAr ? 'أ' : 'A'}</span>
           </div>
           {variant === 'inbox' && (
             <>
@@ -226,10 +230,12 @@ export function DetailHero({ locale, kicker, title, body, icon: Icon, variant, c
           <span className="eyebrow"><Icon size={15}/> {tx(kicker, locale)}</span>
           <h1>{tx(title, locale)}</h1>
           <p className="hero-lede">{tx(body, locale)}</p>
-          <div className="hero-actions">
-            <Button href={ctaHref || '#start'}>{tx(ctaLabel || c('استكشف الآن', 'Explore now'), locale)}</Button>
-            <Button href="/product" kind="secondary">{tx(c('شاهد المنصة', 'See the platform'), locale)}</Button>
-          </div>
+          {!legal && (
+            <div className="hero-actions">
+              <Button href={ctaHref || '/register'}>{tx(ctaLabel || c('ابدأ الآن', 'Start now'), locale)}</Button>
+              <Button href="/pricing" kind="secondary">{tx(c('شاهد الأسعار', 'See pricing'), locale)}</Button>
+            </div>
+          )}
         </div>
         {!legal && <div className="detail-visual">
           {variant

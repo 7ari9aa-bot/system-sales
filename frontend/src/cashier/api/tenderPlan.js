@@ -31,6 +31,8 @@ function amountOf(raw) {
 
 export function defaultTender(rules, total) {
   if (!rules?.take_payments || !rules.methods?.length) return [];
+  // A zero-total sale owes nothing: no payment line, not a 0.00 line.
+  if (toMinor(total) <= 0) return [];
   return [{ method: rules.methods[0], amount: String(total), tendered: "", reference: "" }];
 }
 
@@ -82,7 +84,7 @@ export function buildTender(rules, total, lines, { onAccount = false } = {}) {
   const paidMinor = toMinor(paid);
   if (paidMinor > totalMinor) return fail("المدفوع أكبر من إجمالي الفاتورة.");
   if (!onAccount) {
-    if (!wire.length) return fail("اختر طريقة دفع واحدة على الأقل.");
+    if (!wire.length && totalMinor > 0) return fail("اختر طريقة دفع واحدة على الأقل.");
     if (paidMinor < totalMinor) return fail(`المدفوع أقل من الإجمالي بـ ${subMoney(total, paid)}.`);
   }
   const payload = {};

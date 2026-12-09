@@ -71,6 +71,7 @@ def missing_private_reply_scopes(granted: object) -> list[str]:
 #: the post insights tab calls `/{media_id}/insights`, which Meta refuses without
 #: `instagram_manage_insights` (docs/channels/instagram-permissions.md, §5).
 INSTAGRAM_REQUIRED_SCOPES = (
+    "instagram_basic",
     "instagram_manage_messages",
     "instagram_manage_comments",
     "instagram_content_publish",

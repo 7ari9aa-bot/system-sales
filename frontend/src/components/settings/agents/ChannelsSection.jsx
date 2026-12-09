@@ -29,7 +29,13 @@ export function toolLabel(tool, t) {
 export default function ChannelsSection({ agent, canSave, onSave, onDirtyChange }) {
   const t = useT();
   const isAssistant = agent?.kind === AGENT_KINDS.assistant;
-  const initial = Array.isArray(agent?.channels) && agent.channels.length > 0 ? agent.channels : [...CHANNEL_OPTIONS];
+  // null/undefined = never configured (all channels); [] = owner unchecked
+  // every channel (none) and must render empty, never silently all again.
+  const initial = Array.isArray(agent?.channels)
+    ? agent.channels.includes("*")
+      ? [...CHANNEL_OPTIONS]
+      : agent.channels
+    : [...CHANNEL_OPTIONS];
   const [channels, setChannels, dirty, markSaved] = useAgentDraft(agent?.id, () => initial);
   const tools = Array.isArray(agent?.allowed_tools) ? agent.allowed_tools : [];
 

@@ -3,7 +3,8 @@ import { Button } from "@/cashier/components/ui/button";
 import { CELL_MAIN, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { toMinor } from "@/cashier/api/money";
 import { RETURN_STATUS_LABEL, SETTLEMENT_LABEL } from "@/cashier/api/purchasingAdapter";
-import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 const STATUS_TONE = {
   review: "bg-amber-50 text-amber-700 border-amber-200",
@@ -22,7 +23,7 @@ function stockEffect(r) {
 }
 
 // أعمدة جدول مرتجعات الموردين: الأصناف، أثرها على المخزون، التسوية، وقرار المورد.
-export default function supplierReturnColumns({ onAccept, onReject, busyId, canWrite = true }) {
+export default function supplierReturnColumns({ onAccept, onReject, busyId, canWrite = true, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
   return [
     {
       key: "number",
@@ -32,7 +33,7 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       render: (r) => (
         <span>
           <span className="num block text-[12px] font-semibold text-[#33322E]">{r.number}</span>
-          <span className={`mt-0.5 block ${CELL_SUB}`}>{fmtDate(r.date)}</span>
+          <span className={`mt-0.5 block ${CELL_SUB}`}>{fmtDateLong(r.date)}</span>
         </span>
       ),
     },
@@ -104,11 +105,11 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       render: (r) =>
         r.status === "review" ? (
           <span className="inline-flex items-center gap-1.5">
-            <Button className="h-8 px-2 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين"} onClick={() => onAccept(r)}>
+            <Button className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين")} aria-label={t("sret.acceptLabel", { number: r.number, _fallback: "قبول مرتجع {number}" })} onClick={() => onAccept(r)}>
               <Check />
               قبول
             </Button>
-            <Button variant="outline" className="h-8 px-2 text-[11px]" disabled={busyId === r.id || !canWrite} onClick={() => onReject(r)}>
+            <Button variant="outline" className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين")} aria-label={t("sret.rejectLabel", { number: r.number, _fallback: "رفض مرتجع {number}" })} onClick={() => onReject(r)}>
               <X />
               رفض
             </Button>

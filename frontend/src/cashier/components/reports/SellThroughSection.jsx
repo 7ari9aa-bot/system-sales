@@ -5,6 +5,9 @@ import {
   sellThroughSummary,
   sellThroughTotalsRow,
 } from "@/cashier/components/reports/sellThroughView";
+import { useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
+
 
 const SUB = "mt-0.5 block text-[11px] text-[#7A766C]";
 const BAR_TRACK = "mt-1 block h-1.5 w-full min-w-[56px] bg-[#EFEBE3]";
@@ -16,8 +19,9 @@ const BAR_FILL = "block h-full bg-[#33322E]";
  * تقرير الربح فمفيش رقمين مختلفين لنفس الفترة.
  */
 export default function SellThroughSection({ rows = [], totals = null }) {
+  const t = useOptionalT();
   const list = rows ?? [];
-  const columns = sellThroughColumns().map((c) => ({
+  const columns = sellThroughColumns(t).map((c) => ({
     key: c.key,
     header: c.header,
     align: c.align,
@@ -33,16 +37,16 @@ export default function SellThroughSection({ rows = [], totals = null }) {
       </span>
     ),
   }));
-  const summary = sellThroughSummary(list);
+  const summary = sellThroughSummary(list, t);
 
   if (list.length === 0) {
     return (
       <div className="border border-[#DED8CD] bg-white">
         <div className="border-b border-[#DED8CD] px-3.5 py-2">
-          <h2 className="font-heading text-[13px] font-bold text-[#33322E]">التصريف حسب الصنف</h2>
+          <h2 className="font-heading text-[13px] font-bold text-[#33322E]">{localize(t, "cashier.reports.sellTitle", "التصريف حسب الصنف")}</h2>
         </div>
         <p className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]" role="status">
-          لا توجد مبيعات ولا رصيد في هذه الفترة بالفلتر المختار. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.
+          {localize(t, "cashier.reports.sellEmpty", "لا توجد مبيعات ولا رصيد في هذه الفترة بالفلتر المختار. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
         </p>
       </div>
     );
@@ -50,12 +54,12 @@ export default function SellThroughSection({ rows = [], totals = null }) {
 
   return (
     <ReportTable
-      title="التصريف حسب الصنف"
-      description={summary || "المباع والمتبقي من كل موديل ولون ومقاس، الأعلى نسبة أولًا"}
+      title={localize(t, "cashier.reports.sellTitle", "التصريف حسب الصنف")}
+      description={summary || localize(t, "cashier.reports.sellDescFallback", "المباع والمتبقي من كل موديل ولون ومقاس، الأعلى نسبة أولًا")}
       columns={columns}
       rows={list}
-      totals={sellThroughTotalsRow(totals)}
-      footnote="النسبة = ما بيع ÷ (ما بيع + المتبقي)، والمبيعات بعد المرتجعات كما في تقرير الربح."
+      totals={sellThroughTotalsRow(totals, t)}
+      footnote={localize(t, "cashier.reports.sellFootnote", "النسبة = ما بيع ÷ (ما بيع + المتبقي)، والمبيعات بعد المرتجعات كما في تقرير الربح.")}
     />
   );
 }

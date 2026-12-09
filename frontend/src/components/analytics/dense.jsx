@@ -116,12 +116,15 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
       {t("analytics.chart.empty", "لسه مفيش بيانات للرسم ده.")}</p>;
   }
   const max = Math.max(...clean.map((p) => num(p.value)), ...(prevValues || []).map((v) => num(v) ?? 0), 1);
+  const min = Math.min(...clean.map((p) => num(p.value)), 0);
+  const span = max - min || 1;
+  const zeroPct = ((max / span) * 88); // % from top where value=0 sits
   const peak = clean.reduce((a, p, i) => (num(p.value) > num(clean[a].value) ? i : a), 0);
   const showAllValues = clean.length <= 14;
   const prevPts = (prevValues || []).length
     ? clean.map((_, i) => {
         const v = num(prevValues[i]) ?? 0;
-        return `${((i + 0.5) / clean.length) * 100},${100 - (v / max) * 88}`;
+        return `${((i + 0.5) / clean.length) * 100},${12 + ((max - v) / span) * 88}`;
       }).join(" ")
     : null;
   const marks = annotations
@@ -151,26 +154,31 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
         <div className="flex h-full items-end gap-[3px]">
           {clean.map((p, i) => {
             const v = num(p.value);
-            const h = Math.max(1.5, (v / max) * 88);
+            const h = Math.max(1.5, (Math.abs(v) / span) * 88);
             const isSel = selected === i;
+            const Tag = onSelect ? "button" : "div";
             return (
-              <button key={i} type="button" onClick={() => onSelect?.(i)}
+              <Tag key={i} {...(onSelect ? { type: "button", onClick: () => onSelect(i) } : {})}
                 aria-label={`${p.label}: ${format(v)}`}
-                className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                className="group relative flex h-full min-w-0 flex-1 flex-col items-center">
                 {((showAllValues && v !== 0) || i === peak || isSel) ? (
-                  <span className={cn("mb-1 max-w-full truncate text-[10.5px] font-semibold tabular-nums",
-                    i === peak ? "text-foreground" : "text-muted-foreground")}>
+                  <span className={cn("max-w-full truncate text-[10.5px] font-semibold tabular-nums",
+                    i === peak ? "text-foreground" : "text-muted-foreground")}
+                    style={{ position: "absolute", top: v >= 0
+                      ? `calc(${12 + zeroPct - h}% - 18px)` : `calc(${12 + zeroPct + h}% + 2px)` }}>
                     {format(v)}
                   </span>
-                ) : <span className="mb-1 text-[10.5px]">&nbsp;</span>}
+                ) : null}
                 <span aria-hidden="true"
-                  className={cn("w-full max-w-[72px] rounded-t",
-                    isSel ? "bg-primary" : "bg-primary/70 group-hover:bg-primary")}
+                  className={cn("absolute w-full max-w-[72px]",
+                    v < 0 ? "rounded-b bg-red-500/70" : "rounded-t",
+                    v >= 0 && (isSel ? "bg-primary" : "bg-primary/70 group-hover:bg-primary"))}
                   style={{ height: `${h}%`,
-                    ...(partialLast && i === clean.length - 1 ? {
+                    top: v >= 0 ? `${12 + zeroPct - h}%` : `${12 + zeroPct}%`,
+                    ...(partialLast && i === clean.length - 1 && v >= 0 ? {
                       backgroundImage: "repeating-linear-gradient(45deg,hsl(var(--primary)/0.55) 0 4px,hsl(var(--primary)/0.25) 4px 8px)",
                     } : {}) }} />
-              </button>
+              </Tag>
             );
           })}
         </div>
@@ -251,14 +259,17 @@ export function Heatmap({ rows, lang, t }) {
   const clean = (rows || []).filter((r) => num(r.receipts) != null);
   if (!clean.length) return null;
   const hours = clean.map((r) => r.hour);
-  const hMin = Math.min(...hours);
-  const hMax = Math.max(...hours);
+  const hMin = Math.min(9, ...hours);
+  const hMax = Math.max(22, ...hours);
   const max = Math.max(...clean.map((r) => r.receipts), 1);
   const cell = new Map(clean.map((r) => [`${r.weekday}-${r.hour}`, r.receipts]));
   const order = [6, 7, 1, 2, 3, 4, 5]; // Saturday-first merchant week
   return (
     <div className="overflow-x-auto" dir="ltr">
       <table className="w-full border-separate" style={{ borderSpacing: 2 }}>
+        <caption className="sr-only">
+          {t("analytics.module.busyHours", "ساعات الزحمة")} · {hMin}:00–{hMax + 1}:00
+        </caption>
         <tbody>
           {order.map((dow) => (
             <tr key={dow}>
@@ -269,7 +280,6 @@ export function Heatmap({ rows, lang, t }) {
                 const v = cell.get(`${dow}-${h}`) || 0;
                 return (
                   <td key={h} title={`${weekdayLabel(dow, lang)} ${h}:00 — ${v}`}
-                    aria-label={`${weekdayLabel(dow, lang)} ${h}:00 — ${v}`}
                     className="h-5 min-w-[18px] rounded text-center text-[10px] tabular-nums"
                     style={{ backgroundColor: v
                       ? `color-mix(in srgb, hsl(var(--primary)) ${Math.round(15 + (v / max) * 70)}%, transparent)`
@@ -314,13 +324,22 @@ export function SizeColourMatrix({ rows, t }) {
     cells.set(key, c);
   }
   if (!sizes.length || !colours.length) return null;
+  const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+  sizes.sort((a, b) => {
+    const ia = SIZE_ORDER.indexOf(String(a).toUpperCase());
+    const ib = SIZE_ORDER.indexOf(String(b).toUpperCase());
+    if (ia >= 0 || ib >= 0) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    const na = Number(a); const nb = Number(b);
+    return Number.isFinite(na) && Number.isFinite(nb) ? na - nb : String(a).localeCompare(String(b));
+  });
+  const shownColours = colours.slice(0, 12);
   return (
     <div className="overflow-x-auto">
       <table className="w-full border-separate" style={{ borderSpacing: 3 }}>
         <thead>
           <tr>
             <th />
-            {colours.map((c) => (
+            {shownColours.map((c) => (
               <th key={c} scope="col" className="text-[11.5px] font-semibold text-muted-foreground">
                 <bdi>{c}</bdi>
               </th>
@@ -333,7 +352,7 @@ export function SizeColourMatrix({ rows, t }) {
               <th scope="row" className="pe-1 text-start text-[11.5px] font-semibold">
                 <bdi>{size}</bdi>
               </th>
-              {colours.map((colour) => {
+              {shownColours.map((colour) => {
                 const c = cells.get(`${size}|${colour}`);
                 if (!c || c.sold + c.onHand === 0) {
                   return <td key={colour} className="rounded bg-muted/40 py-2 text-center text-[11px] text-muted-foreground">—</td>;
@@ -354,12 +373,22 @@ export function SizeColourMatrix({ rows, t }) {
           ))}
         </tbody>
       </table>
+      {colours.length > shownColours.length ? (
+        <p className="mt-1 text-[11px] text-muted-foreground">
+          {t("analytics.chart.other", "ألوان تانية")}: {colours.length - shownColours.length}
+        </p>
+      ) : null}
     </div>
   );
 }
 
 export function buildCsv({ title, periodLabel, basis, headers, rows }) {
-  const esc = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const esc = (v) => {
+    let text = String(v ?? "");
+    // Spreadsheet formula injection: a product named "=1+1" must stay text.
+    if (/^[=+@\t\r]/.test(text) || /^-[^\d]/.test(text)) text = `'${text}`;
+    return `"${text.replaceAll('"', '""')}"`;
+  };
   const lines = [
     [title].map(esc).join(","),
     [periodLabel].map(esc).join(","),

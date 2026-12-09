@@ -247,8 +247,8 @@ describe("loadDeck", () => {
         : [{ variant_id: "v1", on_hand: 7, reserved: 2 }],
     );
     const cards = await loadDeck("products", { apiFn });
-    expect(apiFn).toHaveBeenCalledWith("/products?limit=100");
-    expect(apiFn).toHaveBeenCalledWith("/inventory/balances?limit=500");
+    expect(apiFn).toHaveBeenCalledWith("/products?limit=100&offset=0");
+    expect(apiFn).toHaveBeenCalledWith("/inventory/balances?limit=500&offset=0");
     expect(cards[0].sub).toBe("فاضل 5");
   });
 
@@ -261,7 +261,7 @@ describe("loadDeck", () => {
   it("expenses and suppliers use their real endpoints", async () => {
     const apiFn = vi.fn(async () => []);
     await loadDeck("expenses", { apiFn });
-    expect(apiFn).toHaveBeenCalledWith("/expenses?limit=100");
+    expect(apiFn).toHaveBeenCalledWith("/expenses?limit=100&offset=0");
     expect(apiFn).toHaveBeenCalledWith("/expenses/categories");
     await loadDeck("suppliers", { apiFn });
     expect(apiFn).toHaveBeenCalledWith("/suppliers");

@@ -25,6 +25,7 @@ export function KpiSkeleton({ className }) {
 }
 
 export function Delta({ value, className }) {
+  const { lang } = useI18n();
   if (!Number.isFinite(value)) return null;
   const positive = value >= 0;
   const Icon = positive ? ArrowUpRight : ArrowDownRight;
@@ -39,6 +40,7 @@ export function Delta({ value, className }) {
       <Icon className="h-3.5 w-3.5" />
       {positive ? "+" : ""}
       {formatPercent(value.toFixed(1))}
+      <span className="font-normal text-muted-foreground">{lang === "ar" ? "عن الـ30 يوم اللي قبلهم" : "vs prev. 30 days"}</span>
     </span>);
 
 }
@@ -57,14 +59,14 @@ export function SectionCard({
     <section data-testid={testid} className={cn("min-w-0 bg-card", className)}>
       {(title || action) &&
       <div className={cn("flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5", headerClassName)}>
-          {title && <h2 className="font-display text-[15px] font-semibold whitespace-nowrap truncate">{title}</h2>}
+          {title && <h2 className="font-display text-[15px] font-semibold leading-snug" title={title}>{title}</h2>}
           {action && actionTo &&
         <Link
           to={actionTo}
           className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:gap-1.5 transition-all">
 
               {action}
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
             </Link>
         }
           {action && !actionTo &&
@@ -77,14 +79,15 @@ export function SectionCard({
 
 }
 
-export function KpiCard({ label, value, sub = null, delta = null, to = "#", accent = null, className }) {
+export function KpiCard({ label, value, sub = null, delta = null, to = "#", accent = null, className = "" }) {
   return (
     <Link
       to={to}
+      aria-label={[label, value, sub].filter(Boolean).join(" — ")}
       className={cn("group relative bg-card p-4 hover:bg-surface transition-colors", className)}>
       
       <div className="flex items-center justify-between">
-        <span className="text-[12.5px] font-medium text-muted-foreground whitespace-nowrap truncate">{label}</span>
+        <span className="text-[12.5px] font-medium text-muted-foreground leading-snug" title={label}>{label}</span>
         {accent &&
         <span className={cn("h-7 w-7 rounded-lg grid place-items-center", accent.bg)}>
             {React.cloneElement(accent.icon, { className: cn("h-4 w-4", accent.color) })}
@@ -93,10 +96,10 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
       </div>
       <div className="mt-2.5 min-w-0">
         <div className="font-display text-[22px] sm:text-[24px] font-semibold leading-none tabular-nums tracking-tight">
-          <span className="block truncate">{value}</span>
+          <span className="block break-all" title={String(value)}>{value}</span>
         </div>
-        <div className="mt-2 h-4 flex items-center justify-between gap-2">
-          <span className="text-[12px] text-muted-foreground whitespace-nowrap truncate">{sub}</span>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-[12px] text-muted-foreground leading-snug" title={sub || undefined}>{sub}</span>
           {delta != null && <Delta value={delta} className="shrink-0" />}
         </div>
       </div>

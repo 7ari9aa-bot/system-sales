@@ -492,6 +492,10 @@ class ExchangeLine(BaseModel):
     # As on ReturnLine: the state the garment came back in decides where it goes (a torn piece in a
     # swap must not go straight back on the rail). None = sellable.
     condition: str | None = Field(default=None, max_length=15)
+    # Replacement side only: the line discount a sale line may carry. The
+    # service prices it and holds it to the discount ceiling; without the
+    # field here pydantic stripped it and the replacement sold full price.
+    discount_pct: str | float | int | None = None
 
 
 class ExchangeRequest(BaseModel):
@@ -908,6 +912,42 @@ async def handover_session(
     return _session_out(pos_session)
 
 
+@router.get("/cash-movements")
+async def vault_ledger(
+    ctx: PosReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The vault ledger: manual movements of every shift + all-history totals."""
+    return await PosService.vault_ledger(ctx.session, ctx.tenant_id, limit=limit, offset=offset)
+
+
+@router.get("/receipts")
+async def list_all_receipts(
+    ctx: PosReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """Every receipt of every shift, newest first — the logs' one paged read."""
+    rows = await PosService.list_all_receipts(
+        ctx.session, ctx.tenant_id, limit=limit, offset=offset
+    )
+    return [
+        {
+            **row,
+            "id": str(row["id"]),
+            "order_id": str(row["order_id"]),
+            "session_id": str(row["session_id"]),
+            "exchange_return_receipt_id": (
+                str(row["exchange_return_receipt_id"])
+                if row.get("exchange_return_receipt_id")
+                else None
+            ),
+        }
+        for row in rows
+    ]
+
+
 @router.get("/receipts/search")
 async def search_receipts(
     ctx: PosReadCtx,
@@ -928,9 +968,16 @@ async def search_receipts(
 
 
 @router.get("/sessions/{session_id}/receipts")
-async def list_receipts(session_id: UUID, ctx: PosReadCtx):
-    """The shift's receipts with their return state — the refund picker."""
-    rows = await PosService.list_receipts(ctx.session, ctx.tenant_id, session_id)
+async def list_receipts(
+    session_id: UUID,
+    ctx: PosReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The shift's receipts with their return state — the refund picker (paged)."""
+    rows = await PosService.list_receipts(
+        ctx.session, ctx.tenant_id, session_id, limit=limit, offset=offset
+    )
     return [
         {
             **row,
@@ -1213,7 +1260,11 @@ async def exchange(
             for line in body.return_lines
         ],
         new_lines=[
-            {"variant_id": str(line.variant_id), "quantity": line.quantity}
+            {
+                "variant_id": str(line.variant_id),
+                "quantity": line.quantity,
+                **({"discount_pct": line.discount_pct} if line.discount_pct is not None else {}),
+            }
             for line in body.new_lines
         ],
         restock=body.restock,

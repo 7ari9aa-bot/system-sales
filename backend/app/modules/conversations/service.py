@@ -14,7 +14,11 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.consent import MARKETING_PURPOSE, evaluate_outbound_consent
+from app.core.consent import (
+    MARKETING_PURPOSE,
+    evaluate_outbound_consent,
+    record_customer_consent_signal,
+)
 from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.core.guardrails import AI_SENDER_TYPES, default_guardrail
 from app.modules.conversations.media import MediaService, MediaStorage, is_safe_media_url
@@ -266,8 +270,21 @@ class ConversationService:
                     )
                 )
             ).scalar_one_or_none()
-            if existing is not None:
+            if existing is not None and existing.conversation_id == conversation_id:
                 return existing  # idempotent ingest
+            if existing is not None:
+                # Same provider id, DIFFERENT conversation: the id was only
+                # unique within its chat/visitor (legacy un-namespaced
+                # Telegram/webchat ids). Returning the other customer's
+                # message would drop this one and leak across threads;
+                # storing the id would violate the tenant unique index.
+                # Keep the message, drop the colliding id.
+                logger.warning(
+                    "conversations.channel_message_id_collision conversation=%s other=%s",
+                    conversation_id,
+                    existing.conversation_id,
+                )
+                channel_message_id = None
 
         message = Message(
             tenant_id=tenant_id,
@@ -325,6 +342,24 @@ class ConversationService:
 
             await SlaService.mark_met(session, tenant_id, conversation_id=conversation_id)
         await session.flush()
+        # §32 opt-out/opt-in: a customer who writes STOP (or اشترك) in chat
+        # has made a consent decision; record it in the ledger the marketing
+        # gate reads, in this same transaction. Backfilled history is
+        # excluded — an old STOP must not revoke a grant made after it.
+        if (
+            direction == "inbound"
+            and sender_type == "customer"
+            and body
+            and not (provider_metadata or {}).get("backfilled")
+        ):
+            await record_customer_consent_signal(
+                session,
+                tenant_id,
+                customer_id=conversation.customer_id,
+                channel=conversation.channel,
+                body=body,
+                message_id=message.id,
+            )
         # §33-34: capture inbound media to durable storage NOW, while the
         # provider URL is still valid (they expire within hours). Placed after
         # the flush so message.id exists, and after the channel_message_id
@@ -485,6 +520,7 @@ class ConversationService:
         assigned_by_user_id: uuid.UUID,
     ) -> Assignment:
         conversation = await ConversationService.get(session, tenant_id, conversation_id)
+        previous_assignee = conversation.assignee_user_id
         conversation.assignee_user_id = assigned_to_user_id
         assignment = Assignment(
             tenant_id=tenant_id,
@@ -494,6 +530,32 @@ class ConversationService:
         )
         session.add(assignment)
         await session.flush()
+        # The assignee is told, via the outbox: assignment without a bell is
+        # a queue nobody watches (Intercom/Zendesk notify on assign), and
+        # importing notifications here would grow the module-boundary
+        # ratchet. The automation worker consumes conversation.assigned and
+        # rings the bell; self-assignment and re-assigning the same person
+        # emit nothing.
+        if (
+            assigned_to_user_id is not None
+            and assigned_to_user_id != assigned_by_user_id
+            and assigned_to_user_id != previous_assignee
+        ):
+            from app.core.events.writer import add_outbox_event
+
+            await add_outbox_event(
+                session,
+                aggregate_type="conversation",
+                aggregate_id=conversation_id,
+                event_type="conversation.assigned",
+                tenant_id=tenant_id,
+                payload={
+                    "conversation_id": str(conversation_id),
+                    "assignment_id": str(assignment.id),
+                    "assigned_to_user_id": str(assigned_to_user_id),
+                    "assigned_by_user_id": str(assigned_by_user_id),
+                },
+            )
         return assignment
 
     @staticmethod

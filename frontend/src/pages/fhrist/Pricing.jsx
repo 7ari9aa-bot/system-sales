@@ -4,6 +4,8 @@ import { c, tx, DetailHero, Button } from '@/components/fihrist/Shared';
 import { useCountry } from '@/lib/CountryContext';
 import { WaitlistLanding } from '@/components/fihrist/WaitlistLanding';
 import { resolveFaq, resolveContent } from '@/content/resolver';
+import { publicApi } from '@/lib/api';
+import { TRIAL_DAYS } from '@/lib/planCatalogue';
 
 // The backend owns the catalogue (F1): this page renders only what
 // GET /public/markets/{country} returns. There is no hardcoded plan list
@@ -110,16 +112,18 @@ export default function Pricing({ locale: propLocale }) {
   const [marketData, setMarketData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    // Waitlist markets render the waitlist, never pricing: do not fetch a
+    // catalogue we will not show (deep-audit A58).
+    if (isWaitlist) return undefined;
     let active = true;
     async function fetchMarket() {
       setLoading(true);
       setLoadError(false);
       try {
-        const res = await fetch(`/api/v1/public/markets/${country}`);
-        if (!res.ok) throw new Error(`markets ${res.status}`);
-        const data = await res.json();
+        const data = await publicApi(`/public/markets/${country}`, { method: 'GET' });
         if (active) setMarketData(data);
       } catch {
         if (active) setLoadError(true);
@@ -131,7 +135,7 @@ export default function Pricing({ locale: propLocale }) {
     return () => {
       active = false;
     };
-  }, [country]);
+  }, [country, isWaitlist, reloadKey]);
 
   // If this country is waitlisted, render the early access waitlist landing page
   if (isWaitlist) {
@@ -143,6 +147,16 @@ export default function Pricing({ locale: propLocale }) {
   // prices (F5, Stripe pattern: show the monthly equivalent plus the billed
   // total, and hide the toggle when there is no yearly price to show).
   const hasYearlyPrices = plans.some((p) => p.prices?.some((pr) => pr.interval === 'year'));
+  // Saving is computed from the catalogue, never hard-coded (A58): the
+  // smallest real saving across plans that carry both rows.
+  const annualSaving = (() => {
+    const savings = plans.flatMap((p) => {
+      const m = p.prices?.find((pr) => pr.interval === 'month')?.price;
+      const y = p.prices?.find((pr) => pr.interval === 'year')?.price;
+      return m > 0 && y > 0 && y < m * 12 ? [Math.round((1 - y / (m * 12)) * 100)] : [];
+    });
+    return savings.length ? Math.min(...savings) : null;
+  })();
 
   const faqs = resolveFaq(country, locale);
   const legalNotice = resolveContent(country, locale, 'legal')?.consumerNotice;
@@ -154,12 +168,12 @@ export default function Pricing({ locale: propLocale }) {
         kicker={c(`باقات وأسعار ${market.nameAr} ${market.flag}`, `${market.nameEn} Plans & Pricing ${market.flag}`)}
         title={c(`اختر الباقة المناسبة لمتجرك في ${market.nameAr}`, `Choose the right plan for your store in ${market.nameEn}`)}
         body={c(
-          `تسعير مرن بعملة ${market.currency} (${market.symbolAr}) بدون رسوم خفية. ابدأ مجاناً وطوّر متجرك مع نمو مبيعاتك.`,
-          `Transparent pricing in ${market.currency} with zero hidden fees. Start free and scale as your sales grow.`
+          `تسعير بعملة ${market.currency} (${market.symbolAr})، والأسعار غير شاملة الضريبة حيث تنطبق. جرّب ${TRIAL_DAYS} يوم قبل ما تدفع.`,
+          `Pricing in ${market.currency}, excluding tax where it applies. Try free for ${TRIAL_DAYS} days before you pay.`
         )}
         icon={Target}
         steps={[
-          c('ابدأ مجاناً', 'Start free'),
+          c('جرّب مجاناً', 'Start the free trial'),
           c('اختر باقتك', 'Pick your plan'),
           c('ادفع بعملة سوقك', 'Pay in your market currency'),
           c('طوّر مع نمو مبيعاتك', 'Scale as your sales grow'),
@@ -177,24 +191,24 @@ export default function Pricing({ locale: propLocale }) {
               <div className="billing-toggle" role="group" aria-label={tx(c('دورة الفوترة', 'Billing cycle'), locale)}>
                 <button
                   type="button"
-                  className={billing === 'month' ? 'active' : ''}
+                  className={billing === 'month' ? 'active' : ''} aria-pressed={billing === 'month'}
                   onClick={() => setBilling('month')}
                 >
                   {tx(c('شهري', 'Monthly'), locale)}
                 </button>
                 <button
                   type="button"
-                  className={billing === 'year' ? 'active' : ''}
+                  className={billing === 'year' ? 'active' : ''} aria-pressed={billing === 'year'}
                   onClick={() => setBilling('year')}
                 >
-                  {isAr ? <>سنوي (وفّر <bdi dir="ltr">15%</bdi>)</> : 'Annual (Save 15%)'}
+                  {annualSaving ? (isAr ? <>سنوي (وفّر <bdi dir="ltr">{annualSaving}%</bdi> أو أكثر)</> : `Annual (save ${annualSaving}% or more)`) : (isAr ? 'سنوي' : 'Annual')}
                 </button>
               </div>
             )}
           </div>
 
           {/* Tax Disclosure Banner: Only rendered if standard VAT applies */}
-          {market.taxRegime === 'standard' && (
+          {market.taxRegime === 'standard' && !loading && !loadError && plans.length > 0 && (
             <div className="pricing-note">
               <span className="demo-badge">
                 <ShieldCheck size={13} /> {tx(c('الشفافية الضريبية', 'Tax Policy'), locale)}
@@ -213,7 +227,7 @@ export default function Pricing({ locale: propLocale }) {
 
           {loading && (
             <div className="pricing-grid" aria-busy="true">
-              {[0, 1, 2].map((i) => (
+              {[0, 1, 2, 3, 4].map((i) => (
                 <article className="price-card" key={i} aria-label={tx(c('جارٍ تحميل الأسعار…', 'Loading prices…'), locale)}>
                   <span className="plan-kicker">0{i + 1} / {tx(c('خطة', 'PLAN'), locale)}</span>
                   <h3>…</h3>
@@ -235,7 +249,7 @@ export default function Pricing({ locale: propLocale }) {
                   locale
                 )}
               </span>
-              <button className="btn btn-secondary" type="button" onClick={() => window.location.reload()}>
+              <button className="btn btn-secondary" type="button" onClick={() => setReloadKey((n) => n + 1)}>
                 {tx(c('إعادة المحاولة', 'Retry'), locale)}
               </button>
               <a className="btn btn-secondary" href="/contact-sales">
@@ -244,7 +258,25 @@ export default function Pricing({ locale: propLocale }) {
             </div>
           )}
 
-          {!loading && !loadError && (
+          {!loading && !loadError && plans.length === 0 && (
+            <div className="pricing-note" role="status">
+              <span>
+                {tx(
+                  c('لا توجد باقات متاحة للعرض في هذا السوق حالياً. تواصل مع المبيعات وسنساعدك.',
+                    'No plans are available to show for this market right now. Contact sales and we will help.'),
+                  locale
+                )}
+              </span>
+              <button className="btn btn-secondary" type="button" onClick={() => setReloadKey((n) => n + 1)}>
+                {tx(c('إعادة المحاولة', 'Retry'), locale)}
+              </button>
+              <a className="btn btn-secondary" href="/contact-sales">
+                {tx(c('تواصل مع المبيعات', 'Contact sales'), locale)}
+              </a>
+            </div>
+          )}
+
+          {!loading && !loadError && plans.length > 0 && (
             <div className="pricing-grid">
               {plans.map((plan, i) => {
                 const monthPrice = plan.prices?.find((p) => p.interval === 'month');
@@ -252,7 +284,12 @@ export default function Pricing({ locale: propLocale }) {
                 // Annual shows the monthly equivalent plus the billed total
                 // (Stripe pattern); a plan with no yearly row stays monthly.
                 const annual = billing === 'year' && yearPrice;
-                const priceValue = annual ? yearPrice.price : monthPrice?.price ?? 0;
+                // A57: a missing price row is UNAVAILABLE, never 0/Free.
+                // Annual-only in monthly mode shows the annual price
+                // labelled as such instead of inventing a monthly one.
+                const annualOnly = !monthPrice && Boolean(yearPrice);
+                const priceValue = annual || annualOnly ? yearPrice.price : monthPrice?.price ?? null;
+                const priceMissing = !plan.custom_price && priceValue == null;
                 const isFree = !plan.custom_price && priceValue === 0;
                 const description = isAr ? plan.description_ar : plan.description_en;
                 const bullets = featureBullets(plan.features, locale);
@@ -265,18 +302,20 @@ export default function Pricing({ locale: propLocale }) {
 
                     <div className="price">
                       <bdi className="price-value">
-                        {plan.custom_price
+                        {plan.custom_price || priceMissing
                           ? tx(c('تواصل مع المبيعات', 'Contact sales'), locale)
                           : isFree
                             ? tx(c('مجاناً', 'Free'), locale)
-                            : formatPrice(annual ? priceValue / 12 : priceValue)}
+                            : formatPrice(annual || annualOnly ? priceValue / 12 : priceValue)}
                       </bdi>
                       <small>
                         {plan.custom_price
                           ? tx(c('تسعير مخصص', 'Custom pricing'), locale)
+                          : priceMissing
+                          ? tx(c('السعر غير متاح حالياً', 'Price unavailable right now'), locale)
                           : isFree
                           ? tx(c('بدون بطاقة بنكية', 'No credit card needed'), locale)
-                          : annual
+                          : annual || annualOnly
                           ? <>{tx(c('شهرياً، تُدفع سنوياً', 'per month, billed annually'), locale)} <bdi>{formatPrice(priceValue)}</bdi></>
                           : tx(c('شهرياً', 'per month'), locale)}
                       </small>
@@ -292,13 +331,13 @@ export default function Pricing({ locale: propLocale }) {
                       ))}
                     </ul>
 
-                    {plan.custom_price ? (
+                    {plan.custom_price || priceMissing ? (
                       <Button href="/contact-sales" kind={featured ? 'primary' : 'secondary'}>
                         {tx(c('تواصل مع المبيعات', 'Contact sales'), locale)}
                       </Button>
                     ) : (
                       <Button
-                        href={`/register?country=${country}&plan=${plan.code}`}
+                        href={`/register?country=${country}&plan=${plan.code}&billing=${annual || annualOnly ? 'year' : 'month'}`}
                         kind={featured ? 'primary' : 'secondary'}
                       >
                         {isFree

@@ -5,7 +5,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 
 // رأس شاشة تسجيل المرتجع: رقم العملية والتاريخ والموظف، مع رابط سجل المرتجعات.
-export default function ReturnHeaderBar({ number, employee, title, numberLabel }) {
+export default function ReturnHeaderBar({ number, employee, title, numberLabel, logTo = "/cashier/returns/log", logLabel = null }) {
   const t = useOptionalT();
   const lang = useOptionalLang();
   title ??= t("cashier.returns.title", "تسجيل مرتجع");
@@ -41,10 +41,10 @@ export default function ReturnHeaderBar({ number, employee, title, numberLabel }
       </div>
 
       <div className="ms-auto flex items-center gap-2">
-        <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-[12px] text-muted-foreground">
-          <Link to="/cashier/returns/log">
+        <Button asChild variant="outline" size="sm" className="h-10 gap-1.5 text-[12px] text-muted-foreground">
+          <Link to={logTo}>
             <ClipboardList className="h-3.5 w-3.5" />
-            {t("cashier.returns.logLink", "سجل المرتجعات")}
+            {logLabel ?? t("cashier.returns.logLink", "سجل المرتجعات")}
           </Link>
         </Button>
       </div>

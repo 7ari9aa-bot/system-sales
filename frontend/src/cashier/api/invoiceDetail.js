@@ -13,7 +13,7 @@ export function returnsOf(saleOrderId, listItems, details) {
     .filter((r) => r.kind === "return" && r.order_id === saleOrderId)
     .map((r) => {
       const d = details[r.id];
-      const lines = d?.lines ?? [];
+      const lines = d?.lines ?? r.lines ?? [];
       return {
         id: r.id,
         number: r.number,
@@ -32,9 +32,12 @@ export function invoiceFromApi(saleDetail, { returns = [], cashier = "" } = {}) 
     ...r,
     returns,
     returnedAmount: returned,
-    netTotal: money(r.total - returned),
+    // A voided invoice nets to nothing: the sale never happened.
+    netTotal: r.status === "cancelled" ? 0 : money(r.total - returned),
     // The POS takes no payment, so it has no "remaining to pay". Only an old sale that did record a
-    // payment can still show one.
-    remaining: r.hasPayment ? money(r.total - (r.paid - r.change)) : 0,
+    // payment can still show one. Overpayment is change, never a negative
+    // "remaining" painted green: remaining clamps at 0, changeDue carries it.
+    remaining: r.hasPayment ? Math.max(0, money(r.total - (r.paid - r.change))) : 0,
+    changeDue: r.hasPayment ? Math.max(0, money(r.paid - r.change - r.total)) : 0,
   };
 }

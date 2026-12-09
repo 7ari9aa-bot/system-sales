@@ -57,6 +57,13 @@ class KpiBlock(BaseModel):
     value: str
     unit: str
     window: str
+    # The shop-local inclusive dates the fact measured, and the shop date it
+    # was measured on — the badge names the actual period («امبارح · 8
+    # ديسمبر»), never a day guessed from the window length. Null on a
+    # snapshot card and on blocks stored before these fields existed.
+    period_start: str | None = None
+    period_end: str | None = None
+    period_reference_date: str | None = None
 
 
 class ChartPoint(BaseModel):
@@ -161,6 +168,10 @@ class MessageOut(BaseModel):
 class MessageSendRequest(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     idempotency_key: str | None = Field(default=None, max_length=64)
+    #: One photo the owner uploaded for the assistant (the same upload the
+    #: voice visual deck uses). Resolved server-side, tenant-scoped, into
+    #: the turn's visual context — chat and voice see the same picture.
+    photo_id: uuid.UUID | None = None
 
 
 class SalesChatTimingCause(BaseModel):

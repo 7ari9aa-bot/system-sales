@@ -1,14 +1,23 @@
 import { Search } from "lucide-react";
+import { Button } from "@/cashier/components/ui/button";
+import { shopToday } from "@/cashier/lib/period";
 import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
 import FilterPanel from "@/cashier/components/ui-kit/FilterPanel";
 import { FIELD, FIELD_LABEL, FIELD_SELECT, FILTER_PANEL, FILTER_PANEL_CONTENT, FILTER_PANEL_HEADER } from "@/cashier/components/ui-kit/ledgerStyles";
 import { PAYMENT_METHODS } from "@/cashier/lib/format";
+import { useOptionalT } from "@/lib/i18n";
 
 // فلاتر جدول المصروفات: بحث، التصنيف، وطريقة الدفع.
-export default function ExpenseFilters({ term, onTerm, category, onCategory, payment, onPayment, onReset, categories, methods }) {
-  const activeCount = [category, payment].filter(Boolean).length + (term ? 1 : 0);
+export default function ExpenseFilters({ term, onTerm, category, onCategory, payment, onPayment, from = "", to = "", onFrom, onTo, onReset, categories, methods }) {
+  const t = useOptionalT();
+  const activeCount = [category, payment, from, to].filter(Boolean).length + (term ? 1 : 0);
+  const thisMonth = () => {
+    const today = shopToday();
+    onFrom?.(`${today.slice(0, 8)}01`);
+    onTo?.(today);
+  };
 
   return (
     <FilterPanel
@@ -18,7 +27,7 @@ export default function ExpenseFilters({ term, onTerm, category, onCategory, pay
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <Label className={FIELD_LABEL}>بحث بالبيان أو رقم المصروف أو الموظف</Label>
           <div className="relative">
@@ -42,6 +51,21 @@ export default function ExpenseFilters({ term, onTerm, category, onCategory, pay
               ))}
             </SelectContent>
           </Select>
+        </div>
+
+        <div>
+          <Label className={FIELD_LABEL}>من تاريخ</Label>
+          <Input type="date" lang="ar-EG" value={from} onChange={(e) => onFrom?.(e.target.value)} className={`${FIELD} num`} aria-label={t("exp.fromDateLabel", "المصروفات من تاريخ")} />
+        </div>
+
+        <div>
+          <Label className={FIELD_LABEL}>إلى تاريخ</Label>
+          <div className="flex items-center gap-2">
+            <Input type="date" lang="ar-EG" value={to} onChange={(e) => onTo?.(e.target.value)} className={`${FIELD} num`} aria-label={t("exp.toDateLabel", "المصروفات إلى تاريخ")} />
+            <Button type="button" variant="outline" size="sm" className="min-h-9 shrink-0 text-xs" onClick={thisMonth}>
+              {t("exp.thisMonth", "الشهر ده")}
+            </Button>
+          </div>
         </div>
 
         <div>

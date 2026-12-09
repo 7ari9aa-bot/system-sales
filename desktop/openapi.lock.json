@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 786,
-    "sha256": "c0082a4e5c49a626fbd49d452cddcfa123c99a6cecea3e5fab6dc9290ba5da3d",
-    "typed_operations": 440
+    "operations": 789,
+    "sha256": "e343ca790f062ff21049b51f6b6970c43f3ca2da83e65415f210604f946aca84",
+    "typed_operations": 441
   },
   "spec": {
     "components": {
@@ -17,7 +17,7 @@
             },
             "password": {
               "maxLength": 128,
-              "minLength": 8,
+              "minLength": 12,
               "title": "Password",
               "type": "string"
             },
@@ -5565,7 +5565,8 @@
             "kind": {
               "enum": [
                 "contact_sales",
-                "support"
+                "support",
+                "waitlist"
               ],
               "title": "Kind",
               "type": "string"
@@ -7772,8 +7773,18 @@
                   "type": "null"
                 }
               ],
-              "description": "Opaque (created_at, id) keyset position; pass it back as `cursor`. The list sorts on that pair on EVERY page (P7).",
+              "description": "Opaque keyset position for the requested sort; pass it back as `cursor` with the same segment/sort/search.",
               "title": "Next Cursor"
+            },
+            "summary": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CustomerSummaryStats"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -7852,6 +7863,17 @@
         "CustomerSummary": {
           "description": "The one customer shape the list, the PATCH echo and the merge echo share.",
           "properties": {
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
             "email": {
               "anyOf": [
                 {
@@ -7900,6 +7922,55 @@
             "is_blocked"
           ],
           "title": "CustomerSummary",
+          "type": "object"
+        },
+        "CustomerSummaryStats": {
+          "description": "Whole-book aggregates (B-04) — never sums of the loaded page.",
+          "properties": {
+            "active": {
+              "title": "Active",
+              "type": "integer"
+            },
+            "average_lifetime_value": {
+              "title": "Average Lifetime Value",
+              "type": "string"
+            },
+            "blocked": {
+              "title": "Blocked",
+              "type": "integer"
+            },
+            "has_phone": {
+              "title": "Has Phone",
+              "type": "integer"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            },
+            "total_lifetime_value": {
+              "title": "Total Lifetime Value",
+              "type": "string"
+            },
+            "vip": {
+              "title": "Vip",
+              "type": "integer"
+            },
+            "vip_threshold": {
+              "title": "Vip Threshold",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total",
+            "active",
+            "blocked",
+            "vip",
+            "has_phone",
+            "total_lifetime_value",
+            "average_lifetime_value",
+            "vip_threshold"
+          ],
+          "title": "CustomerSummaryStats",
           "type": "object"
         },
         "CustomerUpdate": {
@@ -10650,6 +10721,23 @@
                 }
               ],
               "title": "Condition"
+            },
+            "discount_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Discount Pct"
             },
             "quantity": {
               "maximum": 100000.0,
@@ -13475,6 +13563,67 @@
           "title": "InvitationOut",
           "type": "object"
         },
+        "InvitationPreviewOut": {
+          "properties": {
+            "email": {
+              "title": "Email",
+              "type": "string"
+            },
+            "expires_at": {
+              "format": "date-time",
+              "title": "Expires At",
+              "type": "string"
+            },
+            "inviter_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Inviter Name"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            },
+            "workspace_name": {
+              "title": "Workspace Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workspace_name",
+            "email",
+            "expires_at"
+          ],
+          "title": "InvitationPreviewOut",
+          "type": "object"
+        },
+        "InvitationPreviewRequest": {
+          "properties": {
+            "token": {
+              "maxLength": 64,
+              "minLength": 16,
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token"
+          ],
+          "title": "InvitationPreviewRequest",
+          "type": "object"
+        },
         "InviteRequest": {
           "properties": {
             "email": {
@@ -14001,6 +14150,39 @@
             "metric": {
               "title": "Metric",
               "type": "string"
+            },
+            "period_end": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period End"
+            },
+            "period_reference_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Reference Date"
+            },
+            "period_start": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Start"
             },
             "type": {
               "const": "kpi",
@@ -15543,6 +15725,18 @@
                 }
               ],
               "title": "Idempotency Key"
+            },
+            "photo_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Photo Id"
             }
           },
           "required": [
@@ -15667,8 +15861,18 @@
               "title": "Basis Ar",
               "type": "string"
             },
+            "basis_en": {
+              "default": "",
+              "title": "Basis En",
+              "type": "string"
+            },
             "definition_ar": {
               "title": "Definition Ar",
+              "type": "string"
+            },
+            "definition_en": {
+              "default": "",
+              "title": "Definition En",
               "type": "string"
             },
             "dimensions": {
@@ -15948,6 +16152,11 @@
               "title": "Basis Ar",
               "type": "string"
             },
+            "basis_en": {
+              "default": "",
+              "title": "Basis En",
+              "type": "string"
+            },
             "coverage": {
               "anyOf": [
                 {
@@ -15961,6 +16170,11 @@
             },
             "definition_ar": {
               "title": "Definition Ar",
+              "type": "string"
+            },
+            "definition_en": {
+              "default": "",
+              "title": "Definition En",
               "type": "string"
             },
             "freshness": {
@@ -18051,7 +18265,7 @@
           "properties": {
             "password": {
               "maxLength": 128,
-              "minLength": 8,
+              "minLength": 12,
               "title": "Password",
               "type": "string"
             },
@@ -30183,6 +30397,10 @@
               "title": "Description Ar",
               "type": "string"
             },
+            "description_en": {
+              "title": "Description En",
+              "type": "string"
+            },
             "icon": {
               "title": "Icon",
               "type": "string"
@@ -30195,8 +30413,16 @@
               "title": "Name Ar",
               "type": "string"
             },
+            "name_en": {
+              "title": "Name En",
+              "type": "string"
+            },
             "tagline_ar": {
               "title": "Tagline Ar",
+              "type": "string"
+            },
+            "tagline_en": {
+              "title": "Tagline En",
               "type": "string"
             }
           },
@@ -30205,6 +30431,9 @@
             "name_ar",
             "tagline_ar",
             "description_ar",
+            "name_en",
+            "tagline_en",
+            "description_en",
             "icon",
             "colour_primary",
             "available",
@@ -32021,12 +32250,33 @@
         },
         "app__modules__activity__router__SummaryOut": {
           "properties": {
+            "actors": {
+              "default": 0,
+              "title": "Actors",
+              "type": "integer"
+            },
             "counts": {
               "additionalProperties": {
                 "type": "integer"
               },
               "title": "Counts",
               "type": "object"
+            },
+            "last_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last At"
+            },
+            "today": {
+              "default": 0,
+              "title": "Today",
+              "type": "integer"
             }
           },
           "required": [
@@ -33249,6 +33499,41 @@
           "operationId": "summary_api_v1_activity_summary_get",
           "parameters": [
             {
+              "description": "comma separated; default all",
+              "in": "query",
+              "name": "kinds",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "comma separated; default all",
+                "title": "Kinds"
+              }
+            },
+            {
+              "in": "query",
+              "name": "actor_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Actor Id"
+              }
+            },
+            {
               "in": "query",
               "name": "date_from",
               "required": false,
@@ -33280,6 +33565,23 @@
                   }
                 ],
                 "title": "Date To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "q",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Q"
               }
             },
             {
@@ -51123,6 +51425,7 @@
       },
       "/api/v1/customers": {
         "get": {
+          "description": "One page plus whole-book summary aggregates (B-04).\n\n``segment`` (all|vip|active|blocked|has_phone) and ``sort``\n(newest|ltv_desc|name_asc) run in SQL over the whole book; the summary\nis computed over every live customer regardless of page/search, so the\nheadline numbers are totals in fact, not sums of the loaded rows.",
           "operationId": "list_customers_api_v1_customers_get",
           "parameters": [
             {
@@ -51155,6 +51458,32 @@
                   }
                 ],
                 "title": "Tag"
+              }
+            },
+            {
+              "in": "query",
+              "name": "segment",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Segment"
+              }
+            },
+            {
+              "in": "query",
+              "name": "sort",
+              "required": false,
+              "schema": {
+                "default": "newest",
+                "title": "Sort",
+                "type": "string"
               }
             },
             {
@@ -64188,6 +64517,42 @@
             },
             {
               "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "query",
+              "name": "unread_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Unread Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "waiting_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Waiting Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
               "name": "cursor",
               "required": false,
               "schema": {
@@ -72895,6 +73260,48 @@
             }
           },
           "summary": "Accept Invitation",
+          "tags": [
+            "auth"
+          ]
+        }
+      },
+      "/api/v1/invitations/preview": {
+        "post": {
+          "description": "Public: what the accept page shows before asking for a password —\nworkspace, invited address, role, inviter (deep-audit A17). The token\nis the credential, exactly as on accept; nothing is consumed.",
+          "operationId": "preview_invitation_api_v1_invitations_preview_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreviewRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvitationPreviewOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Preview Invitation",
           "tags": [
             "auth"
           ]
@@ -82955,7 +83362,7 @@
       },
       "/api/v1/platform/diagnostics": {
         "get": {
-          "description": "Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem.",
+          "description": "Comprehensive system-wide diagnostic suite with root-cause analysis for every subsystem.\n\nSettings-gated like the audit/outbox reads beside it: the report carries\nthe migration head, environment state and GLOBAL outbox/DLQ counts\n(outbox_events is a system table with no tenant column), so any-member\naccess leaked platform internals to every cashier account.",
           "operationId": "system_diagnostics_api_v1_platform_diagnostics_get",
           "parameters": [
             {
@@ -83053,7 +83460,7 @@
       },
       "/api/v1/platform/diagnostics/remediate": {
         "post": {
-          "description": "Instant auto-remediation for common silent failures (stuck events, workers).",
+          "description": "Instant auto-remediation for common silent failures (stuck events, workers).\n\nA write against the GLOBAL outbox (no tenant column), so it carries the\nsame settings:write gate as the DR restore writes — never any-member.",
           "operationId": "remediate_system_issues_api_v1_platform_diagnostics_remediate_post",
           "parameters": [
             {
@@ -86208,6 +86615,125 @@
           ]
         }
       },
+      "/api/v1/pos/cash-movements": {
+        "get": {
+          "description": "The vault ledger: manual movements of every shift + all-history totals.",
+          "operationId": "vault_ledger_api_v1_pos_cash_movements_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Vault Ledger",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
       "/api/v1/pos/held-carts/{held_cart_id}": {
         "delete": {
           "operationId": "release_held_cart_api_v1_pos_held_carts__held_cart_id__delete",
@@ -87754,6 +88280,125 @@
             }
           },
           "summary": "Revoke Profile User",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/receipts": {
+        "get": {
+          "description": "Every receipt of every shift, newest first — the logs' one paged read.",
+          "operationId": "list_all_receipts_api_v1_pos_receipts_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 200,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List All Receipts",
           "tags": [
             "pos"
           ]
@@ -91133,7 +91778,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/receipts": {
         "get": {
-          "description": "The shift's receipts with their return state — the refund picker.",
+          "description": "The shift's receipts with their return state — the refund picker (paged).",
           "operationId": "list_receipts_api_v1_pos_sessions__session_id__receipts_get",
           "parameters": [
             {
@@ -91144,6 +91789,29 @@
                 "format": "uuid",
                 "title": "Session Id",
                 "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
               }
             },
             {

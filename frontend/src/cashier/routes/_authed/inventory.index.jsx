@@ -17,6 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useOptionalT } from "@/lib/i18n";
 import { Button } from "@/cashier/components/ui/button";
 import StockFilters from "@/cashier/components/inventory/StockFilters";
 import { statusFromSearch } from "@/cashier/components/inventory/stockLink";
@@ -58,6 +59,7 @@ const BTN_PRIMARY =
   "h-auto gap-2 rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 
 export default function InventoryPage() {
+  const t = useOptionalT();
   // الرابط بيحدد الحالة اللي القايمة تفتح عليها: داشبورد «قاربت على النفاد» بيفتح على النواقص.
   const { search } = useLocation();
   const [filters, setFilters] = useState({
@@ -116,7 +118,7 @@ export default function InventoryPage() {
   const openProduct = resolveOpenProduct(detailsOf, rows);
 
   return (
-    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] flex-col gap-2 bg-[#F4F1EC] px-2 py-2 text-[#3B3A36] sm:-mx-3 sm:px-3">
+    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] min-w-0 flex-col gap-2 overflow-x-hidden bg-[#F4F1EC] px-2 py-2 text-[#3B3A36] sm:-mx-3 sm:px-3">
       {/* ترويسة الشاشة مع شرح واضح ومبسط */}
       <header className="animate-inv-rise flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -220,12 +222,12 @@ export default function InventoryPage() {
       {/* لوحة المؤشرات والإحصائيات بلغة فصحى واضحة وشروحات مبسطة */}
       <div className="animate-inv-rise grid gap-3.5 [animation-delay:.1s] sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="إجمالي القطع المتوفرة بالمحل"
+          label={t("inv.piecesAll", "إجمالي القطع المتوفرة بالمحل (الكل)")}
           value={totals ? fmtInt(totals.pieces) : "…"}
-          hint={`${fmtInt(rows.length)} صنف ومقاس مسجل في النتائج`}
+          hint={t("inv.piecesHint", "كل المحل — لا يتغير بفلاتر البحث تحت")}
         />
         <Stat
-          label="قيمة المخزون بسعر الشراء (التكلفة)"
+          label={t("inv.costAll", "قيمة المخزون بسعر الشراء (التكلفة، الكل)")}
           value={totals ? fmtMoneyShort(totals.costValue) : "…"}
           hint={
             totals?.unknownCost
@@ -234,18 +236,19 @@ export default function InventoryPage() {
           }
         />
         <Stat
-          label="قيمة البيع الإجمالية المتوقعة"
+          label={t("inv.saleAll", "قيمة البيع الإجمالية المتوقعة (الكل)")}
           value={totals ? fmtMoneyShort(totals.retailValue) : "…"}
           hint="الإيراد المتوقع عند بيع كل الكميات الحالية"
         />
         <Stat
-          label="أصناف قاربت على النفاد"
+          label={t("inv.lowAll", "أصناف قاربت على النفاد (الكل)")}
           value={totals ? fmtInt(totals.alerts) : "…"}
           hint={totals ? `${fmtInt(totals.out)} صنفاً نفد تماماً • ${fmtInt(totals.low)} صنفاً منخفضاً` : ""}
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
         <StockFilters
           values={filters}
           onChange={setFilters}
@@ -255,12 +258,14 @@ export default function InventoryPage() {
           materials={materials.data ?? []}
           warehouses={warehouses.data ?? []}
         />
-        <div className="flex items-center gap-1 rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
+        </div>
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
           <Button
             type="button"
             variant={viewMode === "matrix" ? "default" : "ghost"}
             size="sm"
-            className="h-8 gap-1.5 text-xs font-semibold"
+            className="min-h-9 gap-1.5 text-xs font-semibold"
+            aria-pressed={viewMode === "matrix"}
             onClick={() => setViewMode("matrix")}
           >
             <TableProperties className="h-3.5 w-3.5" />
@@ -270,7 +275,8 @@ export default function InventoryPage() {
             type="button"
             variant={viewMode === "grid" ? "default" : "ghost"}
             size="sm"
-            className="h-8 gap-1.5 text-xs font-semibold"
+            className="min-h-9 gap-1.5 text-xs font-semibold"
+            aria-pressed={viewMode === "grid"}
             onClick={() => setViewMode("grid")}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
@@ -289,10 +295,15 @@ export default function InventoryPage() {
         </div>
       ) : stock.isPending ? (
         <InventoryGridSkeleton />
-      ) : viewMode === "matrix" ? (
+      ) : (
+        <>
+          <p className="num -mb-2 text-[12px] text-[#7A766C]">نتائج الفلاتر: {fmtInt(rows.length)} صنف ومقاس معروض تحت — الأرقام اللي فوق للمحل كله.</p>
+          {viewMode === "matrix" ? (
         <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} emptyHint={emptyHint} />
       ) : (
-        <InventoryProductGrid rows={rows} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
+            <InventoryProductGrid rows={rows} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
+          )}
+        </>
       )}
 
       <ProductDetailsDialog

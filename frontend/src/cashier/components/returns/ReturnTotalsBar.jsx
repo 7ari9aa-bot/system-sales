@@ -9,7 +9,7 @@ export default function ReturnTotalsBar({ totals }) {
   return (
     <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-6 gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5">
       <div className="text-center">
-        <p className="text-[12px] font-semibold text-foreground/70">{t("cashier.returns.totalValue", "إجمالي قيمة المرتجع")}</p>
+        <p className="text-[12px] font-semibold text-foreground/70">{t("cashier.returns.valueEstimate", "قيمة المرتجع (تقدير)")}</p>
         <p className="num font-heading text-[15px] font-bold text-rose-600">{fmtMoney(totals.value)}</p>
       </div>
 

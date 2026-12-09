@@ -23,11 +23,9 @@ vi.mock("./useRegistryAutosave", () => ({
 
 beforeEach(() => {
   registryState = {
-    values: {
-      "print.barcode_format": "code128",
-      "catalog.barcode_auto_generate": false,
-    },
+    values: { "print.barcode_format": "code128", "catalog.barcode_auto_generate": false },
     loading: false,
+    loaded: true,
     error: "",
     savedKey: "",
     savingKey: "",
@@ -50,15 +48,17 @@ const render = () =>
   );
 
 describe("barcode formats", () => {
-  test("the three real formats, matching the registry's allowed values (QR removed: no renderer honoured it)", () => {
-    expect(BARCODE_FORMATS.map((f) => f.value)).toEqual(["code128", "ean13", "upc_a"]);
+  test("the four real formats, matching the registry's allowed values", () => {
+    expect(BARCODE_FORMATS.map((f) => f.value)).toEqual(["code128", "ean13", "upc_a", "qr"]);
+  });
+  test("format control restored — label printing consumes print.barcode_format", () => {
+    expect(render()).toContain('data-testid="rd-barcode-format"');
   });
 });
 
 describe("AdvancedBarcodeSettings (redesign)", () => {
   test("renders barcode format + auto-generate", () => {
     const html = render();
-    expect(html).toContain('data-testid="rd-barcode-format"');
     expect(html).toContain('data-testid="rd-barcode-auto_generate"');
   });
 

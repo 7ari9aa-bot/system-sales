@@ -19,18 +19,21 @@ import {
   returnsSummary,
 } from "@/cashier/api/purchasingAdapter";
 import { useWorkingSession } from "@/cashier/api/useShifts";
-import { useCatalog } from "@/cashier/api/usePosSale";
+import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
+import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { foldedIncludes } from "@/cashier/lib/searchText";
+import { useOptionalT } from "@/lib/i18n";
 import {
   useAcceptSupplierReturn,
   useCreateSupplierReturn,
   usePurchaseOrders,
+  usePurchasingCatalog,
   useRejectSupplierReturn,
   useSupplierReturns,
   useSuppliers,
 } from "@/cashier/api/usePurchasing";
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
-import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 
 const EXPORT_COLUMNS = [
@@ -47,9 +50,10 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function SupplierReturnsPage() {
+  const t = useOptionalT();
   const suppliers = useSuppliers();
   const names = useMemo(() => Object.fromEntries((suppliers.data ?? []).map((s) => [s.id, s.name])), [suppliers.data]);
-  const catalog = useCatalog();
+  const catalog = usePurchasingCatalog();
   const variants = useMemo(() => Object.fromEntries((catalog.data ?? []).map((v) => [v.id, v])), [catalog.data]);
   const orders = usePurchaseOrders({ suppliers: names, variants });
   const orderNumbers = useMemo(() => Object.fromEntries((orders.data ?? []).map((o) => [o.id, o.number])), [orders.data]);
@@ -66,11 +70,15 @@ export default function SupplierReturnsPage() {
   const [settlement, setSettlement] = useState("");
   const [status, setStatus] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [confirming, setConfirming] = useState(null); // { ret, accepted }
+  const access = usePermissions();
+  const canWrite = mayWrite(access, INVENTORY_WRITE);
+  const writeTitle = canWrite ? undefined : t("pur.needsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين");
 
   const records = returns.data ?? [];
   const rows = records.filter((r) => {
-    const t = term.trim().toLowerCase();
-    if (t && !(r.number.toLowerCase().includes(t) || r.supplierName.toLowerCase().includes(t) || r.items.some((i) => i.name.toLowerCase().includes(t)))) return false;
+    const needle = term.trim();
+    if (needle && !(foldedIncludes(r.number, needle) || foldedIncludes(r.supplierName, needle) || r.items.some((i) => foldedIncludes(i.name, needle)))) return false;
     if (supplierId && r.supplierId !== supplierId) return false;
     if (settlement && r.settlement !== settlement) return false;
     if (status && r.status !== status) return false;
@@ -80,14 +88,8 @@ export default function SupplierReturnsPage() {
   const decision = accept.isPending ? accept.variables?.id : reject.isPending ? reject.variables?.id : null;
   const decisionError = [accept.error, reject.error].find(Boolean);
 
-  const access = usePermissions();
-  const canWrite = mayWrite(access, INVENTORY_WRITE);
-
   function submit(payload) {
-    if (!canWrite) {
-      toast.error("اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين.");
-      return;
-    }
+    if (!canWrite) { toast.error(t("sret.createNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين.")); return; }
     create.mutate(
       { slot: "create", payload },
       {
@@ -100,10 +102,7 @@ export default function SupplierReturnsPage() {
   }
 
   function decide(ret, accepted) {
-    if (!canWrite) {
-      toast.error("اطلب من صاحب المحل يفتح لك صلاحية قبول أو رفض مرتجعات الموردين.");
-      return;
-    }
+    if (!canWrite) { toast.error(t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قبول أو رفض مرتجعات الموردين.")); return; }
     const slot = `${accepted ? "accept" : "reject"}:${ret.id}`;
     if (!accepted) {
       reject.mutate({ slot, id: ret.id }, { onSuccess: () => toast.success(`تم رفض المرتجع ${ret.number}: البضاعة رجعت للمخزن`) });
@@ -127,12 +126,7 @@ export default function SupplierReturnsPage() {
     );
   }
 
-  const columns = supplierReturnColumns({
-    onAccept: (r) => decide(r, true),
-    onReject: (r) => decide(r, false),
-    busyId: decision,
-    canWrite,
-  });
+  const columns = supplierReturnColumns({ t, onAccept: (r) => setConfirming({ ret: r, accepted: true }), onReject: (r) => setConfirming({ ret: r, accepted: false }), busyId: decision, canWrite });
   const shownAmount = sumMoney(rows.filter((r) => r.status === "accepted").map((r) => r.amount));
   const shownQty = rows.reduce((s, r) => s + r.qty, 0);
 
@@ -151,12 +145,12 @@ export default function SupplierReturnsPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير ملف CSV</span>
+            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير ملف CSV")}</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
             disabled={!canWrite}
-            title={canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين"}
+            title={writeTitle}
             data-testid={canWrite ? undefined : "supplier-return-create-readonly"}
             onClick={() => {
               create.reset();
@@ -210,8 +204,16 @@ export default function SupplierReturnsPage() {
         pageSize={25}
         loading={returns.isLoading}
         loadingLabel="جارٍ تحميل مرتجعات الموردين…"
-        emptyTitle={records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
-        emptyDescription="سجّل مرتجعًا جديدًا، أو غيّر الفلاتر."
+        emptyTitle={returns.error ? t("sret.loadError", "تعذّر تحميل المرتجعات") : records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
+        emptyDescription={returns.error ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : "سجّل مرتجعًا جديدًا، أو غيّر الفلاتر."}
+        emptyAction={
+          !returns.error && records.length === 0 && canWrite ? (
+            <Button className={BTN_PRIMARY} onClick={() => setDialogOpen(true)}>
+              <Plus />
+              تسجيل مرتجع للمورد
+            </Button>
+          ) : null
+        }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
             <span>
@@ -222,11 +224,12 @@ export default function SupplierReturnsPage() {
       />
 
       <LedgerStats
+        loading={returns.isLoading}
         stats={[
-          { label: "عدد المرتجعات", value: fmtInt(summary.count), hint: `${fmtInt(summary.qty)} قطعة خرجت من المخزن` },
-          { label: "خصم من الحساب", value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
-          { label: "تسوية نقدية", value: fmtMoney(summary.cash), hint: "دخلت درج الوردية عند القبول واتخصمت من المستحق للمورد" },
-          { label: "بانتظار المورد", value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
+          { label: t("sret.countAll", "عدد المرتجعات (الكل)"), value: fmtInt(summary.count), hint: t("sret.qtyHint", { qty: fmtInt(summary.qty), _fallback: "{qty} قطعة خرجت من المخزن — لا تتغير بالفلاتر" }) },
+          { label: t("sret.creditAll", "خصم من الحساب (الكل)"), value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
+          { label: t("sret.cashAll", "تسوية نقدية (الكل)"), value: fmtMoney(summary.cash), hint: "دخلت درج الوردية عند القبول واتخصمت من المستحق للمورد" },
+          { label: t("sret.pendingAll", "بانتظار المورد (الكل)"), value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
         ]}
       />
 
@@ -239,6 +242,26 @@ export default function SupplierReturnsPage() {
         onSubmit={submit}
         pending={create.isPending}
         error={create.error ? purchasingErrorMessage(create.error) : ""}
+      />
+
+      <ConfirmDialog
+        open={!!confirming}
+        onOpenChange={(next) => !next && setConfirming(null)}
+        title={confirming?.accepted ? t("sret.confirmAcceptTitle", { number: confirming.ret.number, _fallback: "قبول المرتجع {number}؟" }) : t("sret.confirmRejectTitle", { number: confirming?.ret.number ?? "", _fallback: "رفض المرتجع {number}؟" })}
+        description={
+          confirming?.accepted
+            ? confirming.ret.settlement === "cash"
+              ? t("sret.confirmCashBody", { amount: fmtMoney(confirming.ret.amount), _fallback: "المورد قبل المرتجع والتسوية نقدية ({amount}): الفلوس هتدخل درج الوردية المفتوحة. القرار لا يمكن التراجع عنه." })
+              : t("sret.confirmCreditBody", { amount: fmtMoney(confirming.ret.amount), _fallback: "المورد قبل المرتجع ({amount}): التسوية هتتسجل على حساب المورد. القرار لا يمكن التراجع عنه." })
+            : t("sret.confirmRejectBody", "المورد رفض المرتجع: البضاعة هترجع للمخزن. القرار لا يمكن التراجع عنه.")
+        }
+        confirmLabel={confirming?.accepted ? "قبول المرتجع" : "رفض المرتجع"}
+        tone={confirming?.accepted ? "primary" : "danger"}
+        onConfirm={() => {
+          const { ret, accepted } = confirming;
+          setConfirming(null);
+          decide(ret, accepted);
+        }}
       />
     </LedgerPage>
   );

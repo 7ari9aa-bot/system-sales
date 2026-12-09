@@ -507,8 +507,7 @@ _FORBIDDEN = [
 ]
 
 # Live assistant path. Justified non-routing regex/parsing lives in:
-# plain_words (output sanitisation), owner_memory_command (explicit write
-# commands), core/guardrails (security screening), response number
+# core/guardrails (security screening), response number
 # validation, retrieval token overlap, tool-internal name/phone matching.
 _LIVE_PATH = [
     "app/modules/ai/agents/sales_intelligence/agent.py",

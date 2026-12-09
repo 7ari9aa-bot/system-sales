@@ -9,6 +9,7 @@
  */
 import { fmtInt } from "@/cashier/lib/format";
 import { variantLabel } from "@/cashier/components/reports/profitView";
+import { localize } from "@/cashier/lib/reportText";
 
 export { errorKind } from "@/cashier/components/reports/profitView";
 
@@ -42,27 +43,27 @@ export function barWidth(share) {
   return Math.max(0, Math.min(100, Number(share) || 0));
 }
 
-export function sellThroughColumns() {
+export function sellThroughColumns(t) {
   return [
     {
       key: "variant",
-      header: "الصنف",
+      header: localize(t, "cashier.reports.col.item", "الصنف"),
       tone: () => "main",
-      text: (r) => variantLabel(r).title,
-      sub: (r) => variantLabel(r).detail,
+      text: (r) => variantLabel(r, t).title,
+      sub: (r) => variantLabel(r, t).detail,
     },
-    { key: "season", header: "الموسم", tone: () => "muted", text: (r) => r.season || "—" },
-    { key: "sold", header: "المُباع", align: "center", tone: () => "", text: (r) => fmtInt(r.unitsSold) },
+    { key: "season", header: localize(t, "cashier.reports.col.season", "الموسم"), tone: () => "muted", text: (r) => r.season || "—" },
+    { key: "sold", header: localize(t, "cashier.reports.col.sold", "المُباع"), align: "center", tone: () => "", text: (r) => fmtInt(r.unitsSold) },
     {
       key: "onHand",
-      header: "المتبقي",
+      header: localize(t, "cashier.reports.col.onHand", "المتبقي"),
       align: "center",
       tone: (r) => (Number(r.unitsOnHand) === 0 && Number(r.unitsSold) > 0 ? "loss" : ""),
       text: (r) => fmtInt(r.unitsOnHand),
     },
     {
       key: "share",
-      header: "نسبة ما بيع",
+      header: localize(t, "cashier.reports.col.shareSold", "نسبة ما بيع"),
       align: "center",
       tone: (r) => (stockState(r) === "out" ? "strong" : "muted"),
       text: (r) => shareLabel(r.share),
@@ -70,19 +71,19 @@ export function sellThroughColumns() {
     },
     {
       key: "state",
-      header: "الحالة",
+      header: localize(t, "cashier.reports.col.state", "الحالة"),
       align: "center",
       tone: (r) => (stockState(r) === "out" ? "loss" : "muted"),
-      text: (r) => STATE_TEXT[stockState(r)],
+      text: (r) => localize(t, stockState(r) === "out" ? "cashier.reports.stateOut" : "cashier.reports.stateSitting", STATE_TEXT[stockState(r)]),
     },
   ];
 }
 
 /** The totals row, keyed by the same column keys so ReportTable lays it out under the rows. */
-export function sellThroughTotalsRow(totals) {
+export function sellThroughTotalsRow(totals, t) {
   if (!totals) return null;
   return {
-    variant: "الإجمالي",
+    variant: localize(t, "cashier.reports.total", "الإجمالي"),
     season: "",
     sold: fmtInt(totals.unitsSold),
     onHand: fmtInt(totals.unitsOnHand),
@@ -103,26 +104,26 @@ export function stateCounts(rows = []) {
   return { out, sitting };
 }
 
-export function sellThroughSummary(rows = []) {
+export function sellThroughSummary(rows = [], t) {
   const { out, sitting } = stateCounts(rows);
   const parts = [];
-  if (out > 0) parts.push(`${fmtInt(out)} مقاس قرّب يخلص`);
-  if (sitting > 0) parts.push(`${fmtInt(sitting)} مقاس راكد`);
+  if (out > 0) parts.push(localize(t, "cashier.reports.sellSummaryOut", "{n} مقاس قرّب يخلص", { n: fmtInt(out) }));
+  if (sitting > 0) parts.push(localize(t, "cashier.reports.sellSummarySitting", "{n} مقاس راكد", { n: fmtInt(sitting) }));
   return parts.join(" • ");
 }
 
 /** The notice shown INSTEAD of the table when the request failed; null when there is nothing to say. */
-export function sellThroughErrorNotice(error, kind) {
+export function sellThroughErrorNotice(error, kind, t) {
   if (!error) return null;
   if (kind === "forbidden" || kind === "unauthorized") {
     return {
       kind,
       tone: "forbidden",
-      message: "تقرير التصريف يتضمن تكلفة الشراء، فهو لصاحب المتجر، ولا يراه المدير إلا إذا سمح صاحب المتجر بذلك من إعدادات المستخدمين. اطلبه من صاحب المتجر إن كنت تحتاجه.",
+      message: localize(t, "cashier.reports.sellForbidden", "تقرير التصريف يتضمن تكلفة الشراء، فهو لصاحب المتجر، ولا يراه المدير إلا إذا سمح صاحب المتجر بذلك من إعدادات المستخدمين. اطلبه من صاحب المتجر إن كنت تحتاجه."),
     };
   }
   if (kind === "offline") {
-    return { kind, tone: "failed", message: "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة." };
+    return { kind, tone: "failed", message: localize(t, "cashier.reports.offline", "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة.") };
   }
-  return { kind, tone: "failed", message: "تعذّر تحميل تقرير التصريف. حاول مرة أخرى." };
+  return { kind, tone: "failed", message: localize(t, "cashier.reports.sellLoadFailed", "تعذّر تحميل تقرير التصريف. حاول مرة أخرى.") };
 }

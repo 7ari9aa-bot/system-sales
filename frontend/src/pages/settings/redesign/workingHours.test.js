@@ -16,9 +16,11 @@ describe("validateWeek (silent-loss guard)", () => {
       "يوم السبت مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه «مغلق».",
     ]);
   });
-  it("rejects close <= open, naming the day", () => {
+  it("accepts overnight close (close < open), rejects equal times naming the day", () => {
     const week = blankWeek();
-    week.mon = { closed: false, open: "22:00", close: "09:00" };
+    week.mon = { closed: false, open: "12:00", close: "02:00" };
+    expect(validateWeek(week)).toEqual([]);
+    week.mon = { closed: false, open: "09:00", close: "09:00" };
     expect(validateWeek(week)[0]).toContain("الاثنين");
   });
   it("accepts a valid week and an all-closed week", () => {

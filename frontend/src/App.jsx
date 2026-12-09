@@ -1,12 +1,12 @@
 import { Suspense, lazy } from 'react';
-import { Toaster } from "@/components/ui/toaster"
+const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
-import PageNotFound from './lib/PageNotFound';
+const PageNotFound = lazy(() => import('./lib/PageNotFound'));
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { LanguageProvider } from '@/lib/marketing-i18n';
-import ScrollToTop from './components/ScrollToTop';
+const ScrollToTop = lazy(() => import('./components/ScrollToTop'));
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import { ThemeProvider } from '@/lib/themeContext';
 import { I18nProvider } from '@/lib/i18n';
@@ -14,7 +14,7 @@ import { RegionalProvider } from '@/lib/regional';
 import { CountryProvider } from '@/lib/CountryContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppShellSkeleton from '@/components/AppShellSkeleton';
-import VisitorTracker from '@/components/VisitorTracker';
+const VisitorTracker = lazy(() => import('@/components/VisitorTracker'));
 import { ALL_LOCALIZED_ROUTES } from '@/lib/public-seo-routes.mjs';
 const Fihrist = lazy(() => import('@/pages/Fihrist'));
 const Login = lazy(() => import('@/pages/Login'));
@@ -50,10 +50,14 @@ const Analytics = lazy(() => import('@/pages/Analytics'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
-import SettingsRedesignLayout from '@/components/settings/redesign/SettingsRedesignLayout';
+// Lazy like every other route: the settings shell (sidebar, search,
+// access context, settings CSS) was the only eager layout besides the
+// dashboard, so every dashboard/analytics first load downloaded and
+// parsed it. The root Suspense covers its chunk on a /settings hard
+// refresh; in-app navigation suspends at the same fallback.
+const SettingsRedesignLayout = lazy(() => import('@/components/settings/redesign/SettingsRedesignLayout'));
 import { redesignLazyPages } from '@/components/settings/redesign/settingsRedesignRoutes';
 import VoiceProvider from '@/voice/VoiceProvider';
-const ChannelsSettings = lazy(() => import('@/pages/settings/ChannelsSettings'));
 const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
 const ChooseApp = lazy(() => import('@/pages/ChooseApp'));
 const NewApp = lazy(() => import('@/pages/NewApp'));
@@ -61,9 +65,6 @@ const SetupChecklist = lazy(() => import('@/pages/SetupChecklist'));
 const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
 const AgentSettings = lazy(() => import('@/pages/settings/AgentSettings'));
 const UnifiedSettings = lazy(() => import('@/pages/settings/UnifiedSettings'));
-// Section 12's four channel pages share one component; the routes below name it directly,
-// so a missing import here is not a lazy-load miss — it is a ReferenceError on every route.
-const ChannelSectionPage = lazy(() => import('@/pages/settings/ChannelSectionPage'));
 
 /** الموقع العام (الماركتنج) — عام للزوار، بدون مصادقة.
  *  Fihrist بيقرأ المسار بنفسه ويرسم الصفحة المناسبة داخل Layout الموحد. */
@@ -245,7 +246,7 @@ const DashboardRoutes = () => (
           {/* The einvoice receipts queue stays alive but unlisted — do not
               redirect it. It is registered BEFORE the :page redirect so the
               static route wins. */}
-          <Route path="/settings/einvoice/receipts" element={<SettingsSection section="einvoice" />} />
+          <Route path="/settings/einvoice/receipts" element={<SettingsSection section="einvoice" page="receipts" />} />
           <Route path="/settings/einvoice/:page" element={<Navigate to="/settings/advanced/einvoice" replace />} />
           <Route path="/settings/usage" element={<Navigate to="/settings/agents" replace />} />
           <Route path="/settings/policies" element={<Navigate to="/settings/returns" replace />} />
@@ -268,10 +269,10 @@ const DashboardRoutes = () => (
           <Route path="/settings/pos/:page" element={<Navigate to="/settings/staff" replace />} />
           {/* Section 12's cross-channel pages must be registered BEFORE :channel, or the
               parameter route swallows them and reports "no channel with this name". */}
-          <Route path="/settings/channels/data-sync" element={<ChannelSectionPage page="data-sync" />} />
-          <Route path="/settings/channels/external-integrations" element={<ChannelSectionPage page="external-integrations" />} />
-          <Route path="/settings/channels/connection-health" element={<ChannelSectionPage page="connection-health" />} />
-          <Route path="/settings/channels/:channel" element={<ChannelsSettings />} />
+          <Route path="/settings/channels/data-sync" element={<Navigate to="/settings/channels" replace />} />
+          <Route path="/settings/channels/external-integrations" element={<Navigate to="/settings/channels" replace />} />
+          <Route path="/settings/channels/connection-health" element={<Navigate to="/settings/channels" replace />} />
+          <Route path="/settings/channels/:channel" element={<Navigate to="/settings/channels" replace />} />
           {/* The AI console is retired (settings v2): provision/toggle/approvals/
               usage/dialect all live on the agent page now, so the old console
               route lands there instead of a second screen. */}
@@ -287,7 +288,9 @@ const DashboardRoutes = () => (
               their content into the redesign pages; the coordinator deletes the
               leftovers at integration if unreferenced. */}
           <Route path="/settings/store" element={<Navigate to="/settings/shop" replace />} />
-          <Route path="/settings/store/:page" element={<SettingsSection section="store" />} />
+          <Route path="/settings/store/business-policies" element={<Navigate to="/settings/returns" replace />} />
+          <Route path="/settings/store/:page" element={<Navigate to="/settings/shop" replace />} />
+          <Route path="/settings/*" element={<Navigate to="/settings/shop" replace />} />
         </Route>
       </Route>
     </Route>
@@ -318,7 +321,7 @@ function App() {
                   <Suspense fallback={<BootFallback />}>
                     <PathRouter />
                   </Suspense>
-                  <Toaster />
+                  <Suspense fallback={null}><Toaster /></Suspense>
                 </VoiceProvider>
               </QueryClientProvider>
             </RegionalProvider>

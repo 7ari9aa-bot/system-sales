@@ -87,7 +87,13 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
     onPick?.();
   }
 
+  const listRef = useRef(null);
+  useEffect(() => {
+    listRef.current?.querySelector(`[data-active="true"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active, open]);
+
   function onKey(e) {
+    if (e.key === "Escape") { setOpen(false); return; }
     if (!open || flat.length === 0) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -108,6 +114,11 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
       <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-muted-foreground focus-within:border-primary/50">
         <Search className="h-4 w-4 shrink-0" />
         <input
+          role="combobox"
+          aria-expanded={open && q.trim().length >= 1}
+          aria-controls="global-search-listbox"
+          aria-activedescendant={open && flat[active] ? `global-search-opt-${active}` : undefined}
+          aria-autocomplete="list"
           value={q}
           autoFocus={autoFocus}
           onChange={(e) => {
@@ -124,8 +135,13 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
         {busy && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />}
       </div>
 
+      {open && q.trim().length === 1 && (
+        <div className="absolute inset-x-0 top-full z-50 mt-2 rounded-xl border border-border bg-popover p-1.5 shadow-lg">
+          <div className="px-2.5 py-3 text-[12.5px] text-muted-foreground">{t("search.minChars", "اكتب حرفين على الأقل للبحث.")}</div>
+        </div>
+      )}
       {open && q.trim().length >= 2 && (
-        <div className="absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg animate-fade-in scrollbar-thin">
+        <div ref={listRef} id="global-search-listbox" role="listbox" aria-label={t("header.search")} className="absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg animate-fade-in scrollbar-thin">
           {error ? (
             <div className="px-2.5 py-3 text-[12.5px] text-destructive" role="alert">
               <span>{error}</span>
@@ -147,6 +163,10 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
               return (
                 <button
                   key={`${hit.entity_type}-${hit.entity_id}`}
+                  id={`global-search-opt-${i}`}
+                  data-active={i === active ? "true" : undefined}
+                  role="option"
+                  aria-selected={i === active}
                   type="button"
                   onClick={() => pick(hit)}
                   onMouseEnter={() => setActive(i)}
@@ -157,7 +177,12 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
                 >
                   <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12.5px] font-medium">{hit.title}</span>
+                    <span className="block truncate text-[12.5px] font-medium">
+                      {hit.title}
+                      <span className="ms-2 text-[11px] font-normal text-muted-foreground">
+                        {t(`search.type.${hit.entity_type}`, hit.entity_type)}
+                      </span>
+                    </span>
                     {hit.snippet && (
                       <span className="block truncate text-[11.5px] text-muted-foreground">{hit.snippet}</span>
                     )}

@@ -1,9 +1,13 @@
 import { LEDGER, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { cn } from "@/cashier/lib/utils";
+import { useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
+
 
 // جدول تقرير بنفس شكل جداول النظام: عنوان، رأس داكن، صفوف بخط شعري، وصف إجمالي — بلا ترقيم.
 export default function ReportTable({ title, description, columns, rows, totals, footnote }) {
-  const align = (value) => (value === "center" ? "text-center" : value === "end" ? "text-left" : "text-start");
+  const t = useOptionalT();
+  const align = (value) => (value === "center" ? "text-center" : value === "end" ? "text-end" : "text-start");
 
   return (
     <div className={cn(LEDGER, "[&_tbody_tr:last-child]:border-b-0")}>
@@ -15,11 +19,12 @@ export default function ReportTable({ title, description, columns, rows, totals,
       )}
 
       <div className="overflow-x-auto scroll-slim">
-        <table className="w-full min-w-[720px]">
+        <table className="w-full min-w-[560px]">
+          {title ? <caption className="sr-only">{title}</caption> : null}
           <thead>
             <tr>
               {columns.map((c) => (
-                <th key={c.key} className={cn(TH, "whitespace-nowrap px-2.5", align(c.align))}>
+                <th key={c.key} scope="col" className={cn(TH, "whitespace-nowrap px-2.5", align(c.align))}>
                   {c.header}
                 </th>
               ))}
@@ -29,7 +34,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
             {rows.length === 0 ? (
               <tr>
                 <td colSpan={columns.length} className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]">
-                  لا توجد بيانات في هذه الفترة.
+                  {localize(t, "cashier.reports.noDataPeriod", "لا توجد بيانات في هذه الفترة.")}
                 </td>
               </tr>
             ) : (
@@ -44,7 +49,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
               ))
             )}
           </tbody>
-          {totals && (
+          {totals && rows.length > 0 && (
             <tfoot>
               <tr className="border-t-2 border-t-[#33322E] bg-[#F7F5F0]">
                 {columns.map((c) => (

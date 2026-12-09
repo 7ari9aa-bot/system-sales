@@ -47,8 +47,10 @@ NICKNAME_MAX_CHARS = 80
 
 #: The channels an agent may reply on (Agent Settings > Channels; the same
 #: five the frontend offers: ``agentSettings.js`` CHANNEL_OPTIONS). Stored as a
-#: JSONB list on the agent; NULL/empty means ALL channels — the page defaults
-#: to all, and the auto-reply gate (``ai.hooks``) reads it the same way.
+#: JSONB list on the agent; NULL (never configured) or ["*"] means ALL
+#: channels, an empty list means NONE (owner unchecked every channel) — the
+#: page defaults to all, and the auto-reply gate (``ai.hooks``) reads it
+#: the same way.
 #: Unknown slugs are refused, never silently dropped: a typo that silently
 #: became "no channel" would mute the agent with no visible cause.
 #: "facebook" is deliberately NOT a slug: it is the Page posts/comments
@@ -284,8 +286,8 @@ def validate_autonomy(value: dict | None) -> dict:
 def validate_channels(value: list | None) -> list | None:
     """Validate an agent's channel list; returns a deduped copy, order kept.
 
-    None/empty means ALL channels (the page defaults to all, and the gate
-    reads it that way). Unknown slugs are refused, not dropped.
+    None means ALL channels (never configured), ["*"] is explicit all, and
+    [] means NONE. Unknown slugs are refused, not dropped.
     """
     if value is None:
         return None
@@ -296,6 +298,8 @@ def validate_channels(value: list | None) -> list | None:
         if not isinstance(channel, str) or not channel.strip():
             raise ValidationError("channels must be channel names")
         slug = channel.strip().lower()
+        if slug == "*":
+            return ["*"]
         if slug not in CHANNEL_SLUGS:
             raise ValidationError(f"unknown channel {channel!r}")
         if slug not in out:

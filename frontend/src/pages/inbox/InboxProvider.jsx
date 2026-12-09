@@ -10,6 +10,9 @@ import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
 import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
 import { previewLine } from "@/lib/inboxPreview";
+import { formatBubbleTime, formatListTime } from "@/lib/dates";
+import { customerInitials } from "@/lib/customerIdentity";
+import { normalizeSearch } from "@/components/inbox/whatsapp/chatListState";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { isDemoConversation, loadDemoInbox, loadDemoInstagramPosts, saveDemoInstagramPosts, saveDemoInbox } from "@/lib/inboxDemoData";
@@ -22,6 +25,8 @@ const CHAT_LIST_MAX_WIDTH = 560;
 const CHAT_PANE_MIN_WIDTH = 360;
 const CHAT_LIST_DEFAULT_WIDTH = 350;
 const CHAT_LIST_WIDTH_STORAGE_KEY = "fihrist:inboxChatListWidth";
+// Per-user keys (B-33): a shared machine must not leak one member's layout/themes to the next.
+const userKey = (base, userId) => (userId ? `${base}:${userId}` : base);
 const MESSENGER_THEME_STORAGE_KEY = "fihrist:messengerChatThemes";
 const WHATSAPP_AVATAR_COLORS = ["#f3d7c5", "#ddd9f2", "#d4e9dd", "#f2dce0", "#d6e6f4", "#efe8c9", "#dce2ef"];
 
@@ -40,15 +45,32 @@ function whatsappAvatarColor(value) {
   return WHATSAPP_AVATAR_COLORS[(hash >>> 0) % WHATSAPP_AVATAR_COLORS.length];
 }
 
-function displayTime(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+// B-19: one formatter for list + bubbles (lib/dates). List rows older than
+// today say أمس/weekday/date; bubbles always show the clock time.
+function displayTime(value, lang = "ar") {
+  return formatBubbleTime(value, lang);
 }
 
-function toMessage(message) {
+// Localized fallback errors (B-20): a server message wins, otherwise the
+// owner's language — never a hard-coded English sentence in an Arabic UI.
+function errText(error, lang, ar, en) {
+  return error?.message || (lang === "ar" ? ar : en);
+}
+
+// Merge a fresh first page over what is loaded: fresh rows first (server
+// order), older loaded pages kept after, loaded messages preserved so a
+// poll never blanks the open thread or drops local echoes (B-06/B-24).
+function mergeConversations(existing, fresh) {
+  const byId = new Map((existing || []).map((row) => [row.id, row]));
+  const merged = fresh.map((row) => {
+    const old = byId.get(row.id);
+    return old?.messages?.length ? { ...row, messages: old.messages } : row;
+  });
+  const freshIds = new Set(fresh.map((row) => row.id));
+  return [...merged, ...(existing || []).filter((row) => !freshIds.has(row.id))];
+}
+
+function toMessage(message, lang = "ar") {
   return {
     id: message.id,
     side: message.direction === "outbound" ? "out" : "in",
@@ -56,7 +78,7 @@ function toMessage(message) {
     // not something to show.
     text: message.body || "",
     fileName: message.filename || "",
-    time: displayTime(message.created_at),
+    time: displayTime(message.created_at, lang),
     createdAt: message.created_at,
     status: message.status,
     // Why a send failed, when the server knows (provider refusal, closed
@@ -85,7 +107,7 @@ function toMessage(message) {
   };
 }
 
-function toConversation(row, channel, t) {
+function toConversation(row, channel, t, lang = "ar") {
   const status = String(row.status || "open").toLowerCase();
   const approvalStatus = status === "waiting_approval" || status === "approval";
   const viewStatus = approvalStatus
@@ -104,18 +126,17 @@ function toConversation(row, channel, t) {
   return {
     id: row.id,
     customer,
-    initials: String(customer).trim().slice(0, 2).toUpperCase() || "—",
+    initials: customerInitials(customer),
     color: channel?.id === "whatsapp"
       ? whatsappAvatarColor(row.customer_id || customer)
       : channel?.accent || "hsl(var(--primary))",
     channel: row.channel,
     preview: previewLine(row, t),
-    lastDirection: row.last_message_direction || null,
     status: viewStatus,
     backendStatus: status,
     assigneeUserId: row.assignee_user_id || null,
     unread: Number(row.unread_count) || 0,
-    time: displayTime(row.last_message_at),
+    time: formatListTime(row.last_message_at, lang),
     customerId: row.customer_id || null,
     lastAt: row.last_message_at || null,
     lastCustomerMessageAt: row.last_customer_message_at || null,
@@ -123,6 +144,9 @@ function toConversation(row, channel, t) {
     handle,
     needsProfile: row.channel === "instagram" && (bareNumber || !row.customer_avatar_url),
     lastDirection: row.last_message_direction || null,
+    slaStatus: row.sla_status || null,
+    slaMinutesRemaining: row.sla_minutes_remaining ?? null,
+    messagingPolicyState: row.messaging_policy_state || null,
     lastContentType: row.last_message_content_type || null,
     lastStatus: row.last_message_status || null,
     pinnedAt: row.pinned_at || null,
@@ -160,6 +184,9 @@ export function InboxProvider({ children }) {
   const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "whatsapp");
   const activeChannel = forcedChannel || storedChannel;
   const setActiveChannel = (id) => {
+    // A search/filter typed on one channel must not silently filter the next.
+    setQuery("");
+    setFilter("all");
     if (id === "instagram" && forcedChannel !== "instagram") { setStoredChannel("instagram"); navigate("/instagram/direct/inbox"); return; }
     if (id === "facebook" && forcedChannel !== "facebook") { setStoredChannel("facebook"); navigate("/facebook/posts"); return; }
     if (forcedChannel && id !== forcedChannel) { setStoredChannel(id); navigate(inboxPathFor(id)); return; }
@@ -170,7 +197,7 @@ export function InboxProvider({ children }) {
   const [chatListWidth, setChatListWidth] = useState(() => {
     if (typeof window === "undefined") return CHAT_LIST_DEFAULT_WIDTH;
     try {
-      const saved = Number(window.localStorage.getItem(CHAT_LIST_WIDTH_STORAGE_KEY));
+      const saved = Number(window.localStorage.getItem(userKey(CHAT_LIST_WIDTH_STORAGE_KEY, user?.id)));
       return Number.isFinite(saved) && saved >= CHAT_LIST_MIN_WIDTH
         ? clampChatListWidth(saved)
         : CHAT_LIST_DEFAULT_WIDTH;
@@ -182,7 +209,7 @@ export function InboxProvider({ children }) {
   const [messengerThemes, setMessengerThemes] = useState(() => {
     if (typeof window === "undefined") return {};
     try {
-      const saved = JSON.parse(window.localStorage.getItem(MESSENGER_THEME_STORAGE_KEY) || "{}");
+      const saved = JSON.parse(window.localStorage.getItem(userKey(MESSENGER_THEME_STORAGE_KEY, user?.id)) || "{}");
       return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
     } catch {
       return {};
@@ -214,7 +241,9 @@ export function InboxProvider({ children }) {
   const [loadingInbox, setLoadingInbox] = useState(true);
   const [inboxLoadError, setInboxLoadError] = useState("");
   const [inboxMoreError, setInboxMoreError] = useState("");
-  const [inboxCursor, setInboxCursor] = useState(null);
+  const [cursorByChannel, setCursorByChannel] = useState({});
+  const [countsByChannel, setCountsByChannel] = useState({});
+  const inboxCursor = cursorByChannel[activeChannel] || null;
   const [loadingMoreInbox, setLoadingMoreInbox] = useState(false);
   const loadingMoreInboxRef = useRef(false);
   const [inboxRetryAttempt, setInboxRetryAttempt] = useState(0);
@@ -224,7 +253,7 @@ export function InboxProvider({ children }) {
   const [messageCursor, setMessageCursor] = useState(null);
   const [messagesError, setMessagesError] = useState(null);
   const [messageRetryAttempt, setMessageRetryAttempt] = useState(0);
-  const [sending, setSending] = useState(false);
+  const [sendingIds, setSendingIds] = useState(() => new Set());
   const [pendingDecision, setPendingDecision] = useState(false);
   const [error, setError] = useState(null);
   const activeMessageRequestRef = useRef({ conversationId: null, channelId: null });
@@ -234,7 +263,7 @@ export function InboxProvider({ children }) {
     const maxWidth = Math.max(CHAT_LIST_MIN_WIDTH, Math.min(CHAT_LIST_MAX_WIDTH, containerWidth - CHAT_PANE_MIN_WIDTH - 5));
     const next = clampChatListWidth(nextWidth, maxWidth);
     setChatListWidth(next);
-    try { window.localStorage.setItem(CHAT_LIST_WIDTH_STORAGE_KEY, String(next)); } catch {}
+    try { window.localStorage.setItem(userKey(CHAT_LIST_WIDTH_STORAGE_KEY, user?.id), String(next)); } catch {}
   };
 
   const handleResizePointerDown = (event) => {
@@ -275,45 +304,73 @@ export function InboxProvider({ children }) {
   };
 
   useEffect(() => {
-    try { window.localStorage.setItem(MESSENGER_THEME_STORAGE_KEY, JSON.stringify(messengerThemes)); } catch {}
-  }, [messengerThemes]);
+    try { window.localStorage.setItem(userKey(MESSENGER_THEME_STORAGE_KEY, user?.id), JSON.stringify(messengerThemes)); } catch {}
+  }, [messengerThemes, user?.id]);
 
-  const loadInboxPage = useCallback(async ({ cursor = null, replace = false } = {}) => {
-    const params = new URLSearchParams({ limit: String(INBOX_PAGE_SIZE) });
+  // B-05: paging is PER CHANNEL. One global first-50 across all channels
+  // starved quiet channels behind a busy WhatsApp, and search/filter/counts
+  // only saw that slice. Each channel now pages its own server list; search
+  // and the waiting/unread/approval/mine/unassigned filters are server
+  // predicates; rail badges come from the server counts in the response.
+  const channelParams = useCallback((channelId, { cursor = null, search = "", viewFilter = "all" } = {}) => {
+    const params = new URLSearchParams({ limit: String(INBOX_PAGE_SIZE), channel: channelId });
     if (cursor) params.set("cursor", cursor);
-    // The default list hides archived chats; the first page also fetches them so
-    // the Archived entry and its view are complete. Both requests start before
-    // either is awaited: they are independent, and awaiting the first before
-    // starting the second made every inbox open pay two round trips in a row.
+    if (search.trim()) params.set("search", search.trim());
+    if (viewFilter === "waiting") params.set("waiting_only", "true");
+    if (viewFilter === "unread") params.set("unread_only", "true");
+    if (viewFilter === "approvals") params.set("status", "waiting_approval");
+    if (viewFilter === "mine" && user?.id) params.set("assignee_user_id", user.id);
+    if (viewFilter === "unassigned") params.set("unassigned", "true");
+    return params;
+  }, [user?.id]);
+
+  const loadChannelPage = useCallback(async (channelId, { cursor = null, replace = false, search = "", viewFilter = "all" } = {}) => {
+    const params = channelParams(channelId, { cursor, search, viewFilter });
     const activeRequest = api(`/inbox?${params.toString()}`);
-    const archivedRequest = cursor
-      ? null
-      : api(
-          `/inbox?${new URLSearchParams({ limit: String(INBOX_PAGE_SIZE), archived: "true" }).toString()}`
-        ).catch(() => null);
+    // Archived rows ride along on an unfiltered first page so the Archived
+    // view is complete; a search/filter answer must not be polluted by them.
+    const archivedRequest = !cursor && !search.trim() && viewFilter === "all"
+      ? api(`/inbox?${new URLSearchParams({ limit: String(INBOX_PAGE_SIZE), channel: channelId, archived: "true" }).toString()}`).catch(() => null)
+      : null;
     const response = await activeRequest;
     const archivedResponse = archivedRequest ? await archivedRequest : null;
-    const page = Object.fromEntries(CHANNELS.map((channel) => [channel.id, []]));
-    const seenIds = new Set();
+    if (response?.counts) setCountsByChannel(response.counts);
+    const seen = new Set();
+    const rows = [];
     for (const row of [...(response?.items ?? []), ...(archivedResponse?.items ?? [])]) {
-      // One row can only be in one of the two answers, but never trust that.
-      if (seenIds.has(row.id)) continue;
-      seenIds.add(row.id);
-      const channel = row.channel || "webchat";
-      if (!page[channel]) continue;
-      page[channel].push(toConversation(row, getChannel(channel), t));
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      rows.push(toConversation(row, getChannel(channelId), t, lang));
     }
-    setConvMap((previous) => Object.fromEntries(CHANNELS.map((channel) => {
-      const existing = replace
-        ? (demoAccount ? loadDemoInbox()[channel.id] || [] : [])
-        : previous[channel.id] || [];
-      const seen = new Set(existing.map((conversation) => conversation.id));
-      return [channel.id, [...existing, ...(page[channel.id] || []).filter((conversation) => !seen.has(conversation.id))]];
-    })));
+    setConvMap((previous) => {
+      const existing = previous[channelId] || [];
+      const demoRows = demoAccount ? loadDemoInbox()[channelId] || [] : [];
+      const next = replace
+        ? mergeConversations([...demoRows, ...existing.filter((r) => !demoRows.some((d) => d.id === r.id))], rows)
+        : mergeConversations(existing, [...existing.filter((r) => !rows.some((n) => n.id === r.id)), ...rows]);
+      // A replace under search/filter is the server's answer for that view:
+      // rows outside it must disappear, not linger from the unfiltered list.
+      const finalRows = replace && (search.trim() || viewFilter !== "all")
+        ? rows.map((row) => {
+            const old = existing.find((r) => r.id === row.id);
+            return old?.messages?.length ? { ...row, messages: old.messages } : row;
+          })
+        : next;
+      return { ...previous, [channelId]: finalRows };
+    });
     const nextCursor = response?.next_cursor ?? null;
-    setInboxCursor(nextCursor);
+    setCursorByChannel((previous) => ({ ...previous, [channelId]: nextCursor }));
     return nextCursor;
-  }, [demoAccount, t]);
+  }, [channelParams, demoAccount, lang, t]);
+
+  const loadInboxPage = useCallback(async ({ replace = false } = {}) => {
+    const results = await Promise.allSettled(
+      CHANNELS.map((channel) => loadChannelPage(channel.id, { replace })),
+    );
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed && results.every((r) => r.status === "rejected")) throw failed.reason;
+    return null;
+  }, [loadChannelPage]);
 
   const reloadInbox = useCallback(async () => loadInboxPage({ replace: true }), [loadInboxPage]);
 
@@ -328,19 +385,20 @@ export function InboxProvider({ children }) {
   useEffect(() => () => clearTimeout(telegramListScrollTimerRef.current), []);
 
   const loadMoreConversations = useCallback(async () => {
-    if (!inboxCursor || loadingMoreInboxRef.current) return;
+    const cursor = cursorByChannel[activeChannel];
+    if (!cursor || loadingMoreInboxRef.current) return;
     loadingMoreInboxRef.current = true;
     setLoadingMoreInbox(true);
     setInboxMoreError("");
     try {
-      await loadInboxPage({ cursor: inboxCursor });
+      await loadChannelPage(activeChannel, { cursor, search: query, viewFilter: filter });
     } catch (e) {
-      setInboxMoreError(e?.message || "Could not load more conversations.");
+      setInboxMoreError(errText(e, lang, "تعذر تحميل المزيد من المحادثات.", "Could not load more conversations."));
     } finally {
       loadingMoreInboxRef.current = false;
       setLoadingMoreInbox(false);
     }
-  }, [inboxCursor, loadInboxPage]);
+  }, [activeChannel, cursorByChannel, filter, lang, loadChannelPage, query]);
 
   const reloadApprovals = useCallback(async () => {
     const response = await api("/ai/approvals?status=PENDING");
@@ -375,15 +433,14 @@ export function InboxProvider({ children }) {
         setApprovals(Array.isArray(response?.items) ? response.items : []);
         setApprovalLoadError("");
       })
-      .catch((e) => alive && setApprovalLoadError(e?.message || "Could not load pending approvals."));
-    setInboxCursor(null);
+      .catch((e) => alive && setApprovalLoadError(errText(e, lang, "تعذر تحميل الموافقات المعلّقة.", "Could not load pending approvals.")));
     setInboxMoreError("");
     loadInboxPage({ replace: true })
       .then(() => { if (alive) setInboxLoadError(""); })
-      .catch((e) => alive && setInboxLoadError(e?.message || "Could not load the inbox."))
+      .catch((e) => alive && setInboxLoadError(errText(e, lang, "تعذر تحميل المحادثات.", "Could not load the inbox.")))
       .finally(() => alive && setLoadingInbox(false));
     return () => { alive = false; };
-  }, [inboxRetryAttempt, loadInboxPage]);
+  }, [inboxRetryAttempt, lang, loadInboxPage]);
 
   const channels = useMemo(() => {
     if (demoAccount) return CHANNELS.map((channel) => ({ ...channel, connected: true, locked: false }));
@@ -433,6 +490,88 @@ export function InboxProvider({ children }) {
     }
   }, [activeChannel, channels, channelStatus]);
 
+  // Server search/filter for the active channel (B-05/B-18/B-34), debounced.
+  // The unfiltered first pages for every channel already loaded on mount, so
+  // only a changed view fetches; returning to all/no-search refetches to
+  // restore the full list the search answer replaced.
+  const viewKeyRef = useRef(null);
+  useEffect(() => {
+    if (demoAccount || loadingInbox) return undefined;
+    const key = `${activeChannel}|${filter}|${query.trim()}`;
+    if (viewKeyRef.current === null) { viewKeyRef.current = key; return undefined; }
+    if (viewKeyRef.current === key) return undefined;
+    const id = window.setTimeout(() => {
+      viewKeyRef.current = key;
+      loadChannelPage(activeChannel, { replace: true, search: query, viewFilter: filter })
+        .catch((e) => setInboxMoreError(errText(e, lang, "تعذر تحديث قائمة المحادثات.", "Could not refresh the conversation list.")));
+    }, 300);
+    return () => window.clearTimeout(id);
+  }, [activeChannel, demoAccount, filter, lang, loadChannelPage, loadingInbox, query]);
+
+  // B-06: live updates. Poll the active channel's first page + approvals +
+  // the open thread every 15s while the tab is visible; merges preserve
+  // loaded pages, messages and local echoes. Paused when hidden.
+  const pollStateRef = useRef({});
+  pollStateRef.current = { activeChannel, filter, query, demoAccount };
+  useEffect(() => {
+    const tick = () => {
+      if (document.visibilityState !== "visible") return;
+      const state = pollStateRef.current;
+      if (state.demoAccount) return;
+      loadChannelPage(state.activeChannel, { replace: true, search: state.query, viewFilter: state.filter }).catch(() => {});
+      reloadApprovals().catch(() => {});
+      const open = activeMessageRequestRef.current;
+      if (open.conversationId && !isDemoConversation(open.conversationId)) {
+        api(`/conversations/${open.conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`)
+          .then((response) => {
+            const fresh = (response?.items || []).map((m) => toMessage(m, lang));
+            setConvMap((previous) => ({
+              ...previous,
+              [open.channelId]: (previous[open.channelId] || []).map((row) => {
+                if (row.id !== open.conversationId) return row;
+                const freshIds = new Set(fresh.map((m) => m.id));
+                const older = (row.messages || []).filter(
+                  (m) => !freshIds.has(m.id) && (!fresh.length || String(m.createdAt || "") < String(fresh[0].createdAt || "")),
+                );
+                const localEchoes = (row.messages || []).filter((m) => m.unsaved && !freshIds.has(m.id));
+                return { ...row, messages: [...older, ...fresh, ...localEchoes] };
+              }),
+            }));
+          })
+          .catch(() => {});
+      }
+    };
+    const id = window.setInterval(tick, 15000);
+    return () => window.clearInterval(id);
+  }, [lang, loadChannelPage, reloadApprovals]);
+
+  // Customers page deep-link: /inbox?customer=<id> opens that customer's
+  // conversation (B-30), fetching it directly when it is not on a loaded page.
+  const customerParam = new URLSearchParams(location.search).get("customer");
+  const customerJumpRef = useRef(null);
+  useEffect(() => {
+    if (!customerParam || demoAccount || customerJumpRef.current === customerParam) return;
+    customerJumpRef.current = customerParam;
+    api(`/inbox?${new URLSearchParams({ customer_id: customerParam, limit: "10" }).toString()}`)
+      .then((response) => {
+        const row = (response?.items || [])[0];
+        if (!row) {
+          setError(lang === "ar" ? "لا توجد محادثة لهذا العميل بعد." : "This customer has no conversation yet.");
+          return;
+        }
+        const channelId = row.channel || "webchat";
+        const conversation = toConversation(row, getChannel(channelId), t, lang);
+        setConvMap((previous) => ({
+          ...previous,
+          [channelId]: mergeConversations(previous[channelId] || [], [conversation]),
+        }));
+        setStoredChannel(channelId);
+        setLocalActiveId(conversation.id);
+        setMobileChatOpen(true);
+      })
+      .catch((e) => setError(errText(e, lang, "تعذر فتح محادثة العميل.", "Could not open the customer's conversation.")));
+  }, [customerParam, demoAccount, lang, t]);
+
   const channel = getChannel(activeChannel);
   const isWhatsApp = activeChannel === "whatsapp";
   const isTelegram = activeChannel === "telegram";
@@ -446,41 +585,55 @@ export function InboxProvider({ children }) {
   const approvalsByConversation = useMemo(() => {
     const map = new Map();
     for (const approval of approvals || []) {
-      if (approval.conversation_id && !map.has(approval.conversation_id)) {
-        map.set(approval.conversation_id, approval);
-      }
+      if (!approval.conversation_id) continue;
+      const list = map.get(approval.conversation_id) || [];
+      list.push(approval);
+      map.set(approval.conversation_id, list);
     }
     return map;
   }, [approvals]);
 
   const conversations = useMemo(() => allConversations.map((conversation) => ({
     ...conversation,
-    approval: approvalsByConversation.get(conversation.id) || null,
+    approval: approvalsByConversation.get(conversation.id)?.[0] || null,
+    approvalCount: approvalsByConversation.get(conversation.id)?.length || 0,
     status: approvalsByConversation.has(conversation.id) ? "approval" : conversation.status,
   })), [allConversations, approvalsByConversation]);
 
   const FILTERS = [
     { id: "all", label: t("inbox.filter.all") },
+    { id: "unread", label: lang === "ar" ? "غير مقروءة" : "Unread" },
     { id: "waiting", label: t("inbox.filter.waiting") },
     { id: "approvals", label: t("inbox.filter.approvals") },
+    { id: "mine", label: lang === "ar" ? "المسندة إليّ" : "Mine" },
+    { id: "unassigned", label: lang === "ar" ? "غير مسندة" : "Unassigned" },
   ];
 
+  // The server already applied search+filter to this channel's list; the
+  // local pass only covers demo rows and the instant before the debounced
+  // server answer lands, with Arabic-normalized matching incl. phone.
   const filtered = conversations.filter((conversation) => {
-    const matchesFilter = isTelegram || filter === "all"
+    const matchesFilter = filter === "all"
       || (filter === "waiting" && conversation.status !== "resolved" && conversation.status !== "approval")
-      || (filter === "approvals" && (Boolean(conversation.approval) || conversation.status === "approval"));
-    const needle = query.trim().toLowerCase();
-    const matchesQuery = !needle || `${conversation.customer} ${conversation.preview}`.toLowerCase().includes(needle);
-    return matchesFilter && matchesQuery;
+      || (filter === "unread" && (conversation.unread > 0 || conversation.markedUnread))
+      || (filter === "approvals" && (Boolean(conversation.approval) || conversation.status === "approval"))
+      || (filter === "mine" && conversation.assigneeUserId && conversation.assigneeUserId === user?.id)
+      || (filter === "unassigned" && !conversation.assigneeUserId);
+    const needle = normalizeSearch(query);
+    const hay = normalizeSearch(`${conversation.customer} ${conversation.phone || ""} ${conversation.handle || ""} ${conversation.preview}`);
+    return matchesFilter && (!needle || hay.includes(needle));
   });
   const instagramFolders = [
     { id: "primary", label: lang === "ar" ? "رئيسي" : "Primary" },
     { id: "general", label: lang === "ar" ? "عام" : "General" },
     { id: "requests", label: lang === "ar" ? "طلبات" : "Requests" },
+    { id: "archived", label: lang === "ar" ? "المؤرشفة" : "Archived" },
   ];
   const visibleWhatsAppRows = useMemo(() => visibleRows(conversations, { tab: "all", query: "", archived: false }), [conversations]);
   const visibleConversations = isInstagram
-    ? filtered.filter((conversation) => (conversation.folder || "primary") === instagramFolder)
+    ? instagramFolder === "archived"
+      ? filtered.filter((conversation) => conversation.archivedAt)
+      : filtered.filter((conversation) => !conversation.archivedAt && (conversation.folder || "primary") === instagramFolder)
     : filtered;
   // WhatsApp lists are ordered pinned-first and hide archived chats, so the
   // fallback "first row" must be the first row the person can actually see.
@@ -494,11 +647,30 @@ export function InboxProvider({ children }) {
       || currentPool[0] || null;
   activeMessageRequestRef.current = { conversationId: current?.id ?? null, channelId: activeChannel };
   const pendingApproval = current?.approval || null;
+  const pendingApprovalCount = current?.approvalCount || 0;
   const connectedCount = channels.filter((item) => item.connected).length;
+  // Server counts over the whole inbox (B-05); loaded-row sums only until
+  // the first counts answer lands.
   const unreadByChannel = Object.fromEntries(
-    Object.entries(convMap).map(([id, rows]) => [id, rows.reduce((count, row) => count + row.unread, 0)])
+    CHANNELS.map((channel) => [
+      channel.id,
+      countsByChannel[channel.id]?.unread
+        ?? (convMap[channel.id] || []).reduce((count, row) => count + row.unread, 0),
+    ])
   );
   const instagramAccountIdentity = channelStatus?.find((row) => row.provider === "instagram" && row.connected)?.account_name?.trim() || "";
+
+  // B-12: the auto-opened first conversation is on screen, so it is read —
+  // the unread badge must not stay lit while the owner is looking at it.
+  const autoReadRef = useRef(new Set());
+  useEffect(() => {
+    if (!current?.id || activeId || current.unread <= 0) return;
+    if (autoReadRef.current.has(current.id)) return;
+    autoReadRef.current.add(current.id);
+    selectConversation(current);
+    // selectConversation is stable enough for this one-shot; current identity
+    // changes every render, so depend on the id/unread pair only.
+  }, [current?.id, current?.unread, activeId]);
 
   useEffect(() => {
     if (activeChannel === "facebook") {
@@ -531,7 +703,7 @@ export function InboxProvider({ children }) {
     api(`/conversations/${conversationId}/messages?limit=${MESSAGE_PAGE_SIZE}`)
       .then((response) => {
         if (!alive) return;
-        const messages = (response?.items || []).map(toMessage);
+        const messages = (response?.items || []).map((m) => toMessage(m, lang));
         setMessageCursor(response?.next_cursor ?? null);
         setConvMap((previous) => ({
           ...previous,
@@ -543,11 +715,11 @@ export function InboxProvider({ children }) {
       .catch((e) => alive && setMessagesError({
         conversationId,
         channelId,
-        message: e?.message || "Could not load conversation messages.",
+        message: errText(e, lang, "تعذر تحميل رسائل المحادثة.", "Could not load conversation messages."),
       }))
       .finally(() => alive && setLoadingMessages(false));
     return () => { alive = false; };
-  }, [activeChannel, current?.id, messageRetryAttempt]);
+  }, [activeChannel, current?.id, lang, messageRetryAttempt]);
 
   const loadOlderMessages = useCallback(async () => {
     if (!current?.id || !messageCursor || loadingOlderMessagesRef.current) return false;
@@ -560,7 +732,7 @@ export function InboxProvider({ children }) {
       const params = new URLSearchParams({ limit: String(MESSAGE_PAGE_SIZE), cursor: messageCursor });
       const response = await api(`/conversations/${conversationId}/messages?${params.toString()}`);
       if (activeMessageRequestRef.current.conversationId !== conversationId || activeMessageRequestRef.current.channelId !== channelId) return false;
-      const older = (response?.items || []).map(toMessage);
+      const older = (response?.items || []).map((m) => toMessage(m, lang));
       setMessageCursor(response?.next_cursor ?? null);
       setConvMap((previous) => ({
         ...previous,
@@ -572,13 +744,13 @@ export function InboxProvider({ children }) {
       }));
       return true;
     } catch (e) {
-      setMessagesError({ conversationId, channelId, message: e?.message || "Could not load earlier messages." });
+      setMessagesError({ conversationId, channelId, message: errText(e, lang, "تعذر تحميل الرسائل الأقدم.", "Could not load earlier messages.") });
       return false;
     } finally {
       loadingOlderMessagesRef.current = false;
       setLoadingOlderMessages(false);
     }
-  }, [activeChannel, current?.id, messageCursor]);
+  }, [activeChannel, current?.id, lang, messageCursor]);
 
   function selectConversation(conversation) {
     setActiveId(conversation.id);
@@ -616,7 +788,7 @@ export function InboxProvider({ children }) {
           ),
         }));
       })
-      .catch((e) => setError(e?.message || "Could not mark the conversation as read."));
+      .catch((e) => setError(errText(e, lang, "تعذر تعليم المحادثة كمقروءة.", "Could not mark the conversation as read.")));
   }
 
   // Pin, mute, archive or mark unread. The server answers with the new state;
@@ -636,7 +808,7 @@ export function InboxProvider({ children }) {
         } : row),
       }));
     } catch (e) {
-      setError(e?.message || "Could not update the conversation.");
+      setError(errText(e, lang, "تعذر تحديث المحادثة.", "Could not update the conversation."));
     }
   }
 
@@ -647,7 +819,7 @@ export function InboxProvider({ children }) {
         id: `${conversationId}:m${Date.now()}`,
         side: "out",
         text,
-        time: displayTime(createdAt),
+        time: displayTime(createdAt, lang),
         createdAt,
         status: "sent",
         senderType: "agent",
@@ -656,7 +828,7 @@ export function InboxProvider({ children }) {
         const next = {
           ...previous,
           [activeChannel]: (previous[activeChannel] || []).map((row) => row.id === conversationId
-            ? { ...row, preview: text, time: displayTime(createdAt), createdAt, messages: [...(row.messages || []), localMessage] }
+            ? { ...row, preview: text, time: formatListTime(createdAt, lang), createdAt, messages: [...(row.messages || []), localMessage] }
             : row),
         };
         saveDemoInbox(Object.fromEntries(CHANNELS.map((channel) => [
@@ -670,7 +842,7 @@ export function InboxProvider({ children }) {
     // Captured BEFORE the await: the user may switch channel while the request
     // is in flight, and the local echo must land in the channel it was sent from.
     const channelId = activeChannel;
-    setSending(true);
+    setSendingIds((prev) => new Set(prev).add(conversationId));
     setError(null);
     try {
       const result = await sendReply(conversationId, opts.template || opts.interactive ? "" : text, { replyToId: opts.replyTo?.id || null, mediaId: opts.mediaId || null, heart: Boolean(opts.heart), sharePostId: opts.sharePostId || null, quickReplies: opts.quickReplies || null, templateName: opts.template?.name || null, templateVars: opts.template?.vars || null, templateLanguage: opts.template?.language || null, interactive: opts.interactive || null });
@@ -723,7 +895,7 @@ export function InboxProvider({ children }) {
       setConvMap((previous) => appendLocalMessage(previous, channelId, conversationId, localMessage, opts.heart ? "\u2764\ufe0f" : text || opts.filename || opts.sharedPost?.caption || ""));
       return true;
     } finally {
-      setSending(false);
+      setSendingIds((prev) => { const next = new Set(prev); next.delete(conversationId); return next; });
     }
   }
 
@@ -751,9 +923,9 @@ export function InboxProvider({ children }) {
   // is put back with the ORIGINAL provider reason, so the screen never claims
   // a retry that did not happen and never overwrites why the send failed
   // with the retry request's own error (that one goes to the banner).
-  // On success the messages are re-fetched a few seconds later: the inbox
-  // has no polling, so without the bump a second failure after the retry
-  // would stay invisible behind the optimistic "queued".
+  // On success the messages are re-fetched a few seconds later so a second
+  // failure after the retry does not stay invisible behind the optimistic
+  // "queued" (polling also covers it, this is just faster).
   async function handleRetryMessage(conversationId, messageId) {
     const channelId = activeChannel;
     if (isDemoConversation(conversationId)) return false;
@@ -827,7 +999,7 @@ export function InboxProvider({ children }) {
       await Promise.all([reloadApprovals(), reloadInbox()]);
       return true;
     } catch (e) {
-      setError(e?.message || "Could not record the approval decision.");
+      setError(errText(e, lang, "تعذر تسجيل قرار الموافقة.", "Could not record the approval decision."));
       return false;
     } finally {
       setPendingDecision(false);
@@ -866,7 +1038,8 @@ export function InboxProvider({ children }) {
     });
   }
 
-  const value = {
+  // Memoized (B-24): a parent re-render must not re-render list+chat.
+  const value = useMemo(() => ({
     t,
     lang,
     user,
@@ -909,7 +1082,10 @@ export function InboxProvider({ children }) {
     messageCursor,
     messagesError,
     setMessageRetryAttempt,
-    sending,
+    sending: current ? sendingIds.has(current.id) : false,
+    sendingIds,
+    countsByChannel,
+    pendingApprovalCount,
     pendingDecision,
     error,
     setError,
@@ -948,6 +1124,6 @@ export function InboxProvider({ children }) {
     handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
-  };
+  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, channel, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }

@@ -27,12 +27,6 @@ import { planNameFor } from "@/lib/planCatalogue";
 import { useAuth } from "@/lib/AuthContext";
 import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
 import ApprovalPolicySection from "@/components/settings/redesign/ApprovalPolicySection";
-import { useRegistryAutosave } from "./useRegistryAutosave";
-
-const monthName = (monthIndex, lang) =>
-  new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB", { month: "long", timeZone: "UTC" }).format(
-    new Date(Date.UTC(2026, monthIndex, 1)),
-  );
 
 /** The plan-context rows from a GET /billing/subscription response, in
  * display order — the same shape SubscriptionPanel reads (body.plan.name /
@@ -102,8 +96,6 @@ export function AdvancedBillingSettings() {
   }, []);
 
   const rows = subscription ? planContextRows(subscription, t, lang) : null;
-  const fiscal = useRegistryAutosave(["organization.fiscal_year_start_month"]);
-  const fiscalMonth = Number(fiscal.values["organization.fiscal_year_start_month"] ?? 1);
 
   return (
     <SettingsShell title={t("rd.billing.title")} subtitle={t("rd.billing.desc")}>
@@ -112,7 +104,7 @@ export function AdvancedBillingSettings() {
       <SectionRail title={t("rd.billing.plan.title")} desc={t("rd.adv.billingPlanDesc")}>
         <div data-testid="rd-billing-plan" className="px-4 py-3">
           {rows === null ? (
-            <p className="py-2 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>
+            <p className="py-2 text-[13px] text-muted-foreground">{error ? t("rd.billing.loadError", "تعذّر تحميل بيانات الخطة.") : t("settings.data.loading")}</p>
           ) : (
             <>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-2">
@@ -151,24 +143,6 @@ export function AdvancedBillingSettings() {
         />
       </FoldedSection>
 
-      <SectionRail title={t("rd.adv.fiscalTitle")} desc={t("rd.adv.fiscalDesc")}>
-        <div className="grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
-          <label htmlFor="rd-fiscal-month" className="text-[14px] font-medium">{t("rd.adv.fiscalStart")}</label>
-          <select
-            id="rd-fiscal-month"
-            data-testid="rd-fiscal-month"
-            value={String(fiscalMonth)}
-            disabled={fiscal.loading || Boolean(fiscal.savingKey)}
-            onChange={(e) => void fiscal.saveKey("organization.fiscal_year_start_month", Number(e.target.value)).catch(() => {})}
-            className="h-9 rounded-lg border border-border bg-background px-3 text-[14px]"
-          >
-            {Array.from({ length: 12 }, (_, i) => (
-              <option key={i + 1} value={String(i + 1)}>{monthName(i, lang)}</option>
-            ))}
-          </select>
-        </div>
-        {fiscal.error && <SettingsNotice tone="error" className="mx-4 mb-3">{fiscal.error}</SettingsNotice>}
-      </SectionRail>
 
       <SectionRail title={t("rd.billing.invoices.title")} desc={t("rd.adv.billingInvoicesDesc")}>
         <div data-testid="rd-billing-invoices" className="px-4 py-2">

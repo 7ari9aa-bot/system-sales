@@ -149,7 +149,7 @@ export default function ConsoleSection({ agents, onAgentsChange }) {
         ))}
       </ul>
 
-      <h3 className="mt-4 text-[13.5px] font-semibold">
+      <h3 id="approvals" className="mt-4 scroll-mt-24 text-[13.5px] font-semibold">
         {t("agentSettings.console.approvals")}
         {pending.length > 0 ? ` (${pending.length}${approvals?.truncated ? "+" : ""})` : ""}
       </h3>

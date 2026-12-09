@@ -1,4 +1,5 @@
 import React, { useMemo } from "react";
+import { encodeQr } from "./qrCode";
 
 // ISO/IEC 15420: المواصفة القياسية لتوليد وقراءة باركود EAN-13
 const EAN_L = [
@@ -103,14 +104,52 @@ export function encodeCode128B(raw, { quietZone = 10 } = {}) {
   return { full: str, pattern, core, quietZone };
 }
 
+// UPC-A: 11 رقمًا + خانة تحقق (أوزان 3,1 من الشمال). هو EAN-13 بصفر قيادي، فنفس النمط.
+export function checkDigitUpcA(digits11) {
+  let total = 0;
+  for (let i = 0; i < 11; i++) {
+    total += Number(digits11[i]) * (i % 2 === 0 ? 3 : 1);
+  }
+  return (10 - (total % 10)) % 10;
+}
+
+export function encodeUpcA(raw, { quietZone = 10 } = {}) {
+  const digits = String(raw ?? "").replace(/\D/g, "");
+  let full = "";
+  if (digits.length === 11) {
+    full = digits + checkDigitUpcA(digits);
+  } else if (digits.length === 12) {
+    if (checkDigitUpcA(digits.slice(0, 11)) !== Number(digits[11])) return null;
+    full = digits;
+  } else {
+    return null;
+  }
+  const ean = encodeEan13(`0${full.slice(0, 11)}`, { quietZone });
+  return ean ? { ...ean, full } : null;
+}
+
+/**
+ * Which symbology a label actually gets. The shop's setting
+ * (`print.barcode_format`) wins when the code can be encoded in it; a code
+ * that cannot (letters in EAN-13, a 13-digit code in UPC-A) falls back to
+ * Code-128, and the dialogs warn about the fallback instead of hiding it.
+ * "auto" (setting unknown) keeps the old shape-based choice.
+ */
+export function resolveBarcodeFormat(code, format = "auto") {
+  if (format === "qr") return encodeQr(code) ? "qr" : "code128";
+  if (format === "code128") return "code128";
+  if (format === "ean13") return encodeEan13(code) ? "ean13" : "code128";
+  if (format === "upc_a") return encodeUpcA(code) ? "upc_a" : "code128";
+  return encodeEan13(code) ? "ean13" : "code128";
+}
+
 // النص النهائي المعروض تحت الباركود (يكمل الـ 13 رقم لـ EAN-13 بخانة التحقق)
-export function getBarcodeDisplayText(code) {
+export function getBarcodeDisplayText(code, format = "auto") {
   const raw = String(code ?? "").trim();
   if (!raw) return "—";
-  const digits = raw.replace(/\D/g, "");
-  if (digits.length === 12) {
-    return digits + checkDigitEan13(digits);
-  }
+  const resolved = resolveBarcodeFormat(raw, format);
+  if (resolved === "ean13") return encodeEan13(raw).full;
+  if (resolved === "upc_a") return encodeUpcA(raw).full;
   return raw;
 }
 
@@ -118,26 +157,45 @@ export function getBarcodeDisplayText(code) {
  * مكون رسم باركود حقيقي هندسيًا كـ SVG:
  * - يدعم ترميز EAN-13 القياسي (ISO/IEC 15420) مع علامات الحراسة ومنطقة هدوء 10-موديول.
  * - يدعم ترميز Code 128 القياسي (ISO/IEC 15417 Subset B) للأكواد الأبجدية والأرقام غير المكونة من 12-13 رقم.
+ * - `format` هي صيغة المحل المختارة (print.barcode_format): Code-128 / EAN-13 / UPC-A / QR.
+ *   الكود اللي ما ينفعش يترمّز بالصيغة المختارة بيرجع Code-128 (والحوار بيحذّر).
  * - قابل للمسح الفيزيائي بقارئ الباركود (Laser / CCD / Mobile Camera).
  * - دقة متجهة فائقة على الطابعات الحرارية (Thermal Label Printers) وطابعات الليزر.
  */
-export default function BarcodeBars({ code, className, quietZone = 10, format }) {
-  // print.barcode_format is honoured here (it was read by nothing on labels):
-  // code128 forces Code 128 even for 13-digit codes; ean13/upc_a use the
-  // EAN-13 encoder (UPC-A is EAN-13 with a leading zero) when the code can
-  // be one, and fall back to Code 128 for codes that cannot — a label must
-  // always scan. QR has no encoder in the app and is no longer offered.
-  const digits = String(code ?? "").replace(/\D/g, "");
-  const upcCode =
-    format === "upc_a" && digits.length === 12 ? `0${digits}` : code;
-  const ean = useMemo(
-    () => (format === "code128" ? null : encodeEan13(upcCode, { quietZone })),
-    [format, upcCode, quietZone],
-  );
-  const isEan = Boolean(ean);
+export default function BarcodeBars({ code, className, quietZone = 10, format = "auto" }) {
+  const resolved = useMemo(() => resolveBarcodeFormat(code, format), [code, format]);
+  const qr = useMemo(() => (resolved === "qr" ? encodeQr(code) : null), [resolved, code]);
+  const isEan = resolved === "ean13" || resolved === "upc_a";
   const encoded = useMemo(() => {
-    return isEan ? ean : encodeCode128B(code, { quietZone });
-  }, [isEan, ean, code, quietZone]);
+    if (resolved === "ean13") return encodeEan13(code, { quietZone });
+    if (resolved === "upc_a") return encodeUpcA(code, { quietZone });
+    return encodeCode128B(code, { quietZone });
+  }, [resolved, code, quietZone]);
+
+  const displayTextEarly = getBarcodeDisplayText(code, format);
+  if (qr) {
+    const quiet = 4;
+    const total = qr.size + quiet * 2;
+    return (
+      <div className={className ?? "flex h-9 w-full max-w-[150px] items-center justify-center overflow-hidden"}>
+        <svg
+          viewBox={`0 0 ${total} ${total}`}
+          className="h-full max-h-full w-auto"
+          preserveAspectRatio="xMidYMid meet"
+          shapeRendering="crispEdges"
+          role="img"
+          aria-label={`باركود QR ${displayTextEarly}`}
+        >
+          <rect width={total} height={total} fill="#ffffff" />
+          {qr.modules.map((row, r) =>
+            row.map((bit, c) =>
+              bit ? <rect key={`${r}-${c}`} x={c + quiet} y={r + quiet} width={1} height={1} fill="#000000" /> : null,
+            ),
+          )}
+        </svg>
+      </div>
+    );
+  }
 
   const pattern = encoded.pattern;
   const totalModules = pattern.length;
@@ -152,7 +210,7 @@ export default function BarcodeBars({ code, className, quietZone = 10, format })
     return rel >= 0 && (rel < 3 || (rel >= 45 && rel < 50) || rel >= 92);
   };
 
-  const displayText = getBarcodeDisplayText(code);
+  const displayText = displayTextEarly;
 
   return (
     <div className={className ?? "flex h-9 w-full max-w-[150px] items-center justify-center overflow-hidden"}>

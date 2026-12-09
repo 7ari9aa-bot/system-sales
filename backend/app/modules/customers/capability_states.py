@@ -224,7 +224,8 @@ _CAPABILITIES: dict[str, tuple[dict[str, Any], ...]] = {
         },
         {
             "key": "story_insights",
-            "scopes": ("instagram_manage_insights",),
+            # Either login family grants insights; a token holds only one name.
+            "scopes_any": ("instagram_business_manage_insights", "instagram_manage_insights"),
             "fields": ("story_insights",),
             "live_fields": (),
             "quiet_when_idle": True,
@@ -382,6 +383,9 @@ def _state_for(
     missing = [
         s for s in spec.get("scopes", ()) if granted_scopes is not None and s not in granted_scopes
     ]
+    any_of = spec.get("scopes_any", ())
+    if any_of and granted_scopes is not None and not any(s in granted_scopes for s in any_of):
+        missing.append(" or ".join(any_of))
     if missing:
         return NEEDS_PERMISSION, f"missing scopes: {', '.join(missing)}"
 

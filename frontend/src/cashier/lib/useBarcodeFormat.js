@@ -1,26 +1,26 @@
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
 /**
- * The shop's print.barcode_format, read from the same registry the settings
- * screen writes. Label printing used to auto-pick EAN-13/Code128 and ignore
- * the setting entirely. Unknown/failed read = undefined (auto-pick), never a
- * guessed format.
+ * The shop's chosen label barcode format (`print.barcode_format`, set in
+ * Settings → Advanced → Barcode). Label printing used to ignore it entirely
+ * and always draw EAN-13/Code-128 by code shape (deep-audit D-04).
+ *
+ * Reading the registry needs settings:read, which a cashier may not have:
+ * then the answer is unknown and labels keep the shape-based default while
+ * the server stays the one that owns the setting.
  */
-export function useBarcodeFormat() {
-  const [format, setFormat] = useState(undefined);
-  useEffect(() => {
-    let alive = true;
-    api("/settings/effective?keys=print.barcode_format")
-      .then((eff) => {
-        if (alive) setFormat(eff?.["print.barcode_format"]?.value || undefined);
-      })
-      .catch(() => {
-        if (alive) setFormat(undefined);
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-  return format;
+export function useBarcodeFormat(enabled = true) {
+  const query = useQuery({
+    queryKey: ["cashier", "barcode-format"],
+    queryFn: async () => {
+      const got = await api("/settings/effective?keys=print.barcode_format");
+      const value = got?.["print.barcode_format"]?.value;
+      return ["code128", "ean13", "upc_a", "qr"].includes(value) ? value : "auto";
+    },
+    enabled,
+    retry: false,
+    staleTime: 60 * 1000,
+  });
+  return query.data ?? "auto";
 }

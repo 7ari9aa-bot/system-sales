@@ -184,8 +184,8 @@ export function ReturnsSettings() {
       return;
     }
     const next = [...reasons, reason];
-    setNewReason("");
-    await s.saveKey("pos.return_reasons", next);
+    const ok = await s.saveKey("pos.return_reasons", next);
+    if (ok) setNewReason(""); // failure keeps the typed text
   }
 
   async function removeReason(reason) {
@@ -197,7 +197,15 @@ export function ReturnsSettings() {
 
   async function addRule() {
     const pct = Number(rulePct);
-    if (!ruleName.trim() || !pct || pct < 1 || pct > 90 || ruleBusy) return;
+    if (ruleBusy || !ruleName.trim()) return;
+    if (!pct || pct < 1 || pct > 90) {
+      setRulesError(t("rd.returns.discountPctRange", "نسبة الخصم لازم تكون من 1 إلى 90%."));
+      return;
+    }
+    if (ruleEnds && ruleEnds < new Date().toISOString().slice(0, 10)) {
+      setRulesError(t("rd.returns.discountPastEnd", "تاريخ انتهاء الخصم في الماضي — اختار تاريخ جاي."));
+      return;
+    }
     setRuleBusy(true);
     setRuleNotice("");
     setRulesError("");
@@ -225,7 +233,10 @@ export function ReturnsSettings() {
     }
   }
 
+  const [statusBusy, setStatusBusy] = React.useState("");
   async function setRuleStatus(rule, status) {
+    if (statusBusy) return;
+    setStatusBusy(rule.id);
     // The status message must describe the state AFTER this action: the old
     // «بقى شغال» line used to survive disabling the discount and contradict
     // the list right above it.
@@ -241,6 +252,8 @@ export function ReturnsSettings() {
       );
     } catch (e) {
       setRulesError(e?.message || t("rd.returns.discountStatusError"));
+    } finally {
+      setStatusBusy("");
     }
   }
 
@@ -388,6 +401,7 @@ export function ReturnsSettings() {
                 <button
                   type="button"
                   aria-label={t("rd.returns.discountStopLabel", { name: r.name })}
+                  disabled={Boolean(statusBusy)}
                   onClick={() => void setRuleStatus(r, "archived")}
                   className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold text-destructive"
                 >
@@ -397,6 +411,7 @@ export function ReturnsSettings() {
                 <button
                   type="button"
                   aria-label={t("rd.returns.discountStartLabel", { name: r.name })}
+                  disabled={Boolean(statusBusy)}
                   onClick={() => void setRuleStatus(r, "active")}
                   className="h-9 shrink-0 rounded-lg border border-border px-3 text-[13px] font-semibold"
                 >
@@ -432,6 +447,7 @@ export function ReturnsSettings() {
               aria-label={t("rd.returns.discountEndsLabel")}
               type="date" lang={lang === "ar" ? "ar-EG" : "en-GB"} dir="ltr"
               value={ruleEnds}
+              min={new Date().toISOString().slice(0, 10)}
               onChange={(e) => setRuleEnds(e.target.value)}
               className="h-[38px] rounded-lg border border-border bg-background px-2 text-[13px]"
             />
@@ -445,7 +461,7 @@ export function ReturnsSettings() {
             type="button"
             id="discount-add"
             onClick={() => void addRule()}
-            disabled={ruleBusy || !ruleName.trim() || !Number(rulePct)}
+            disabled={ruleBusy || !ruleName.trim() || !Number(rulePct) || Number(rulePct) > 90}
             className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
           >
             {t("rd.returns.discountAdd")}

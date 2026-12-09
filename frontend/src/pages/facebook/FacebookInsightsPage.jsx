@@ -17,11 +17,11 @@ export default function FacebookInsightsPage() {
   const { lang, canAct } = useFacebookData();
   const ar = lang === "ar";
   const q = useQuery({ queryKey: ["facebook-insights"], queryFn: fetchFacebookInsights, enabled: canAct, retry: 0, staleTime: 5 * 60 * 1000 });
-  const cards = (q.data || []).map((m) => {
+  const cards = (q.data || []).filter((m) => LABELS[m.name]).map((m) => {
     const values = (m.values || []).map((v) => v.value).filter((v) => typeof v === "number");
     return { name: m.name, series: dailySeries(m), total: values.reduce((a, b) => a + b, 0), last: values.at(-1), days: values.length, has: values.length > 0 };
   });
-  const fmt = (n) => Number(n).toLocaleString(ar ? "ar-EG" : "en-GB");
+  const fmt = (n) => Number(n).toLocaleString(ar ? "ar-EG-u-nu-latn" : "en-GB");
   return (
     <div className="h-full overflow-y-auto" data-testid="facebook-insights">
       <div className="mx-auto w-full max-w-[680px] px-3 py-4">

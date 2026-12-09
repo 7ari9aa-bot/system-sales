@@ -67,7 +67,7 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
 }
 
 /** Number row with Arabic range validation — invalid never saves silently. */
-export function RowNumber({ label, helper, value, unit, min, max, controlId, onSave }) {
+export function RowNumber({ label, helper, value, unit, min, max, controlId, onSave, disabled }) {
   const t = useOptionalT();
   const [draft, setDraft] = React.useState(null);
   const [error, setError] = React.useState("");
@@ -95,6 +95,8 @@ export function RowNumber({ label, helper, value, unit, min, max, controlId, onS
             min={min}
             max={max}
             value={shown}
+            disabled={disabled}
+            onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             className="h-[38px] w-[110px] rounded-lg border border-border bg-background px-2 text-center text-[14px]"
@@ -127,6 +129,7 @@ export function RegistryRows({ fields, store }) {
           helper={helper}
           controlId={f.controlId}
           checked={Boolean(value)}
+          disabled={store.loaded === false}
           onChange={(v) => void store.saveKey(f.key, v)}
         />
       );
@@ -139,6 +142,7 @@ export function RegistryRows({ fields, store }) {
           helper={helper}
           controlId={f.controlId}
           value={String(value)}
+          disabled={store.loaded === false}
           options={options}
           onChange={(v) => void store.saveKey(f.key, v)}
         />
@@ -155,6 +159,7 @@ export function RegistryRows({ fields, store }) {
           unit={unit}
           min={f.min}
           max={f.max}
+          disabled={store.loaded === false}
           onSave={(v) => void store.saveKey(f.key, v)}
         />
       );
@@ -168,6 +173,7 @@ export function RegistryRows({ fields, store }) {
         type={f.type === "time" ? "time" : "text"}
         dir={f.type === "time" ? "ltr" : undefined}
         value={String(value ?? "")}
+        disabled={store.loaded === false}
         onChange={(v) => store.setValue(f.key, v)}
         onBlur={() => {
           if (store.values[f.key] !== store.original[f.key]) {
@@ -191,6 +197,7 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
   const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const [error, setError] = React.useState("");
+  const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
     api("/ai/store-policies")
@@ -199,12 +206,16 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
         const row = (Array.isArray(res?.items) ? res.items : []).find((p) => p.key === policyKey);
         setDraft(row?.content || "");
         setLoaded(true);
+        setError("");
       })
-      .catch(() => alive && setLoaded(true));
+      .catch(() => {
+        // NOT loaded: an empty box + Save would overwrite the real text.
+        if (alive) setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي — الحفظ مقفول عشان ما نمسحش اللي موجود."));
+      });
     return () => {
       alive = false;
     };
-  }, [policyKey]);
+  }, [policyKey, attempt]);
   async function save() {
     setSaving(true);
     setNotice("");
@@ -243,6 +254,11 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
         </button>
         {notice ? <span role="status" className="text-[13px] font-semibold text-emerald-700">{notice}</span> : null}
         {error ? <span role="alert" className="text-[13px] text-destructive">{error}</span> : null}
+        {!loaded && error ? (
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="text-[13px] font-semibold text-primary underline">
+            {t("common.retry", "حاول تاني")}
+          </button>
+        ) : null}
       </div>
     </div>
   );

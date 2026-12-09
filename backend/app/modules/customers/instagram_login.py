@@ -41,7 +41,10 @@ INSTAGRAM_LOGIN_SCOPES = (
     "instagram_business_manage_messages,"
     "instagram_business_manage_comments,"
     "instagram_business_content_publish,"
-    "instagram_manage_insights"
+    # Instagram Login family name (official Unified Login permissions table
+    # maps instagram_business_manage_insights <-> instagram_manage_insights);
+    # the Facebook-family name here made Meta reject the dialog / drop insights.
+    "instagram_business_manage_insights"
 )
 
 #: The marker that tells the gateway which Graph host this credential belongs to.

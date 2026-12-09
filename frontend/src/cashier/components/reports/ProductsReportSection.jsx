@@ -2,17 +2,21 @@ import ReportTable from "@/cashier/components/reports/ReportTable";
 import { CELL_MAIN, CELL_NUM, CELL_SUB } from "@/cashier/components/ui-kit/ledgerStyles";
 import { summarizeTopProducts } from "@/cashier/api/salesReport";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
+
 
 // الأصناف الأكثر مبيعًا: مرتّبة بصافي الإيراد بعد خصم المرتجعات في الفترة نفسها.
 // لا تكلفة ولا ربح هنا عمدًا: بند الفاتورة لا يحفظ التكلفة وقت البيع، وأي ربح يُحسب من تكلفة اليوم تخمين.
 export default function ProductsReportSection({ rows }) {
+  const t = useOptionalT();
   const sum = summarizeTopProducts(rows);
 
   const columns = [
     { key: "rank", header: "#", align: "center", render: (r) => <span className={CELL_SUB}>{fmtInt(r.rank)}</span> },
     {
       key: "name",
-      header: "الصنف",
+      header: localize(t, "cashier.reports.col.item", "الصنف"),
       render: (r) => (
         <span>
           <span className={`block ${CELL_MAIN} font-semibold`}>{r.name}</span>
@@ -20,15 +24,15 @@ export default function ProductsReportSection({ rows }) {
         </span>
       ),
     },
-    { key: "sold", header: "المباع", align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.sold)}</span> },
-    { key: "returned", header: "المرتجع", align: "center", render: (r) => <span className={`${CELL_NUM} ${r.returned ? "text-rose-600" : "text-[#7A766C]"}`}>{r.returned ? fmtInt(r.returned) : "—"}</span> },
-    { key: "qty", header: "الصافي (قطع)", align: "center", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtInt(r.qty)}</span> },
-    { key: "revenue", header: "صافي الإيراد", align: "end", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtMoney(r.revenue)}</span> },
+    { key: "sold", header: localize(t, "cashier.reports.col.sold", "المباع"), align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.sold)}</span> },
+    { key: "returned", header: localize(t, "cashier.reports.col.returned", "المرتجع"), align: "center", render: (r) => <span className={`${CELL_NUM} ${r.returned ? "text-rose-600" : "text-[#7A766C]"}`}>{r.returned ? fmtInt(r.returned) : "—"}</span> },
+    { key: "qty", header: localize(t, "cashier.reports.col.netPieces", "الصافي (قطع)"), align: "center", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtInt(r.qty)}</span> },
+    { key: "revenue", header: localize(t, "cashier.reports.col.netRevenue", "صافي الإيراد"), align: "end", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtMoney(r.revenue)}</span> },
   ];
 
   const totals = {
     rank: "",
-    name: "الإجمالي",
+    name: localize(t, "cashier.reports.productsTotal", "إجمالي المعروض (أعلى ٢٠)"),
     sold: fmtInt(sum.sold),
     returned: sum.returned ? fmtInt(sum.returned) : "—",
     qty: fmtInt(sum.qty),
@@ -37,8 +41,8 @@ export default function ProductsReportSection({ rows }) {
 
   return (
     <ReportTable
-      title="الأصناف الأكثر مبيعًا"
-      description="الأعلى إيرادًا في الفترة بعد خصم ما رجع منها. أعلى ٢٠ صنفًا."
+      title={localize(t, "cashier.reports.productsTitle", "الأصناف الأكثر مبيعًا")}
+      description={localize(t, "cashier.reports.productsDesc", "الأعلى إيرادًا في الفترة بعد خصم ما رجع منها. أعلى ٢٠ صنفًا.")}
       columns={columns}
       rows={rows}
       totals={totals}

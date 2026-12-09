@@ -18,7 +18,6 @@ import {
   X,
 } from "lucide-react";
 import Logo from "@/components/dashboard/Logo";
-import { I18nProvider } from "@/lib/i18n";
 import Composer from "@/components/salesAssistant/Composer";
 import { sendErrorMessageKey } from "@/lib/assistantSendError";
 import { memoryUpdatedOf } from "@/lib/agentSettings";
@@ -119,9 +118,20 @@ export default function SalesAssistant() {
   const queryClient = useQueryClient();
   const [activeId, setActiveId] = React.useState(null);
   const [search, setSearch] = React.useState("");
+  const [debouncedSearch, setDebouncedSearch] = React.useState("");
+  React.useEffect(() => {
+    const id = setTimeout(() => setDebouncedSearch(search), 300);
+    return () => clearTimeout(id);
+  }, [search]);
   const [includeArchived, setIncludeArchived] = React.useState(false);
   const [drafts, setDrafts] = React.useState({});
   const [panelOpen, setPanelOpen] = React.useState(false);
+  const [isDesktop, setIsDesktop] = React.useState(() => typeof window === "undefined" || window.innerWidth >= 1024);
+  React.useEffect(() => {
+    const onResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const scrollRef = React.useRef(null);
   // The voice call lives in the app-level provider, not on this page: the chat
   // only registers what to do when a call ends (re-read the thread, so the
@@ -162,10 +172,10 @@ export default function SalesAssistant() {
   }, [voice, queryClient]);
 
   const threadsQuery = useQuery({
-    queryKey: threadsKey({ search, includeArchived }),
+    queryKey: threadsKey({ search: debouncedSearch, includeArchived }),
     queryFn: () => {
       const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
+      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
       if (includeArchived) params.set("include_archived", "true");
       const qs = params.toString();
       return api(`/ai/sales-chat/threads${qs ? `?${qs}` : ""}`);
@@ -201,13 +211,14 @@ export default function SalesAssistant() {
   });
 
   const sendTurn = useMutation({
-    mutationFn: async ({ id, content, idempotency_key }) => {
+    mutationFn: async ({ id, content, idempotency_key, photo_id }) => {
       setStreamingText("");
       try {
         const out = await streamSalesChatMessage({
           threadId: id,
           content,
           idempotencyKey: idempotency_key,
+          photoId: photo_id,
           onDelta: (fragment) => setStreamingText((cur) => (cur ?? "") + fragment),
           onDone: (message) => setStreamingText(message?.content ?? null),
         });
@@ -227,7 +238,7 @@ export default function SalesAssistant() {
         // بروكسي بلع الستريم: نفس السؤال يروح للمسار العادي بدل ما الشاشة تفضل معلّقة.
         return await api(`/ai/sales-chat/threads/${id}/messages`, {
           method: "POST",
-          body: { content, idempotency_key },
+          body: { content, idempotency_key, ...(photo_id ? { photo_id } : {}) },
           timeoutMs: ANSWER_TIMEOUT_MS,
         });
       } finally {
@@ -300,24 +311,60 @@ export default function SalesAssistant() {
     refetchIntervalInBackground: false,
   });
 
+  const [threadError, setThreadError] = React.useState(null);
   const updateThread = useMutation({
     mutationFn: ({ id, ...body }) =>
       api(`/ai/sales-chat/threads/${id}`, { method: "PATCH", body }),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"], exact: false }),
+    onSuccess: () => {
+      setThreadError(null);
+      queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"], exact: false });
+    },
+    onError: () => setThreadError(t("salesAssistant.threadActionFailed")),
   });
 
   const deleteThread = useMutation({
     mutationFn: ({ id }) => api(`/ai/sales-chat/threads/${id}`, { method: "DELETE" }),
     onSuccess: (_data, vars) => {
+      setThreadError(null);
       queryClient.invalidateQueries({ queryKey: ["sales-chat", "threads"], exact: false });
       if (vars.id === activeId) setActiveId(null);
     },
+    onError: () => setThreadError(t("salesAssistant.threadActionFailed")),
   });
 
   const threads = threadsQuery.data ?? [];
   const activeThread = threads.find((th) => th.id === activeId) ?? null;
-  const messages = messagesQuery.data ?? [];
+  // Search filters the list server-side; the open thread's title must not
+  // vanish from the header just because it fell out of the results.
+  const knownTitlesRef = React.useRef(new Map());
+  for (const th of threads) if (th.id && th.title) knownTitlesRef.current.set(th.id, th.title);
+  const activeTitle = activeThread?.title ?? knownTitlesRef.current.get(activeId) ?? null;
+  const [older, setOlder] = React.useState({ threadId: null, rows: [], done: false, busy: false });
+  React.useEffect(() => { setOlder({ threadId: activeId, rows: [], done: false, busy: false }); }, [activeId]);
+  const latestMessages = messagesQuery.data ?? [];
+  const messages = React.useMemo(() => {
+    const byId = new Map();
+    for (const m of [...(older.threadId === activeId ? older.rows : []), ...latestMessages]) byId.set(m.id, m);
+    return [...byId.values()];
+  }, [older, activeId, latestMessages]);
+  const canLoadOlder = !older.done && messages.length >= 100;
+  const loadOlder = async () => {
+    const seqs = messages.map((m) => m.sequence_no).filter((n) => n != null);
+    if (!activeId || !seqs.length || older.busy) return;
+    setOlder((o) => ({ ...o, busy: true }));
+    try {
+      const rows = await api(`/ai/sales-chat/threads/${activeId}/messages?limit=100&before_seq=${Math.min(...seqs)}`);
+      setOlder((o) => ({
+        threadId: activeId,
+        rows: [...rows, ...o.rows],
+        done: rows.length < 100,
+        busy: false,
+      }));
+    } catch {
+      setOlder((o) => ({ ...o, busy: false }));
+      setThreadError(t("salesAssistant.messagesFailed"));
+    }
+  };
   // The finished call's lines the re-fetch has not confirmed yet, for this
   // thread only — a line drops out of this list the moment it appears in the
   // thread, so only genuinely unsaved lines keep the "not saved" mark.
@@ -329,13 +376,17 @@ export default function SalesAssistant() {
       : [];
   const examples = isAr ? EXAMPLES_AR : EXAMPLES_EN;
 
-  // hold the scroll at the newest turn whenever the thread grows
+  // Follow the newest turn only when the owner is already near the
+  // bottom (or just switched threads) — never yank them out of history
+  // they scrolled up to read. Streaming growth follows the same rule.
+  const nearBottomRef = React.useRef(true);
+  React.useEffect(() => { nearBottomRef.current = true; }, [activeId]);
   React.useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, busyHere, activeId]);
+    if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
+  }, [messages.length, busyHere, activeId, streamingText]);
 
-  const send = (content) => {
+  const send = (content, photoId = null) => {
     setSendError(null);
     setDrafts((d) => ({ ...d, [activeId ?? "new"]: "" }));
     setOutgoing({ threadId: activeId, content });
@@ -346,7 +397,7 @@ export default function SalesAssistant() {
         onSuccess: (thread) => {
           setActiveId(thread.id);
           setOutgoing({ threadId: thread.id, content });
-          sendTurn.mutate({ id: thread.id, content, idempotency_key: key, fromNew: true });
+          sendTurn.mutate({ id: thread.id, content, idempotency_key: key, photo_id: photoId, fromNew: true });
         },
         onError: (err) => {
           setOutgoing(null);
@@ -356,7 +407,7 @@ export default function SalesAssistant() {
       });
       return;
     }
-    sendTurn.mutate({ id: activeId, content, idempotency_key: key });
+    sendTurn.mutate({ id: activeId, content, idempotency_key: key, photo_id: photoId });
   };
 
   // «اسأل عن ده» on an analytics card hands its question over as ?q=. The
@@ -371,7 +422,12 @@ export default function SalesAssistant() {
   React.useEffect(() => {
     const q = searchParams.get("q")?.trim();
     if (!q) return;
-    setDrafts((d) => ({ ...d, [activeIdRef.current ?? "new"]: q }));
+    setDrafts((d) => {
+      const key = activeIdRef.current ?? "new";
+      const existing = (d[key] ?? "").trim();
+      // Never overwrite a draft the owner already typed.
+      return existing && existing !== q ? d : { ...d, [key]: q };
+    });
     setComposerFocusNonce((n) => n + 1);
     const next = new URLSearchParams(searchParams);
     next.delete("q");
@@ -384,7 +440,7 @@ export default function SalesAssistant() {
       data-testid="assistant-chat"
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
     >
-      <div className="flex h-14 shrink-0 items-center gap-2 px-3 sm:px-4">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
         <button
           type="button"
           onClick={() => setPanelOpen((v) => !v)}
@@ -409,12 +465,17 @@ export default function SalesAssistant() {
           )}
         </button>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-          {activeThread && activeThread.title ? activeThread.title : t("nav.salesAssistant")}
+          {activeTitle ? activeTitle : t("nav.salesAssistant")}
         </h1>
       </div>
 
-      <div ref={scrollRef} data-testid="assistant-chat-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-2 sm:px-6">
+      <div ref={scrollRef} data-testid="assistant-chat-scroll"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+        }}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <div className="flex w-full flex-1 flex-col px-3 py-2">
         {!activeId ? (
           <div data-testid="assistant-empty" className="flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center animate-fade-in">
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary shadow-sm">
@@ -428,7 +489,7 @@ export default function SalesAssistant() {
                 {t("salesAssistant.emptyHint")}
               </p>
             </div>
-            <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
+            <div className="grid w-full divide-y divide-border border-y border-border sm:grid-cols-2 sm:divide-y-0">
               {examples.map((ex, i) => {
                 const Icon = EXAMPLE_ICONS[i % EXAMPLE_ICONS.length];
                 return (
@@ -437,7 +498,7 @@ export default function SalesAssistant() {
                     type="button"
                     onClick={() => send(ex)}
                     disabled={creatingThread}
-                    className="group flex items-center gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-3 text-start text-[12.5px] font-medium shadow-sm hover:border-primary/35 hover:bg-surface active:scale-[0.99] transition-all disabled:opacity-50"
+                    className="group flex items-center gap-2.5 px-3 py-2.5 text-start text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50 sm:odd:border-e sm:odd:border-border sm:[&:nth-child(n+3)]:border-t sm:[&:nth-child(n+3)]:border-border"
                   >
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-surface text-primary group-hover:bg-primary/10 transition-colors">
                       <Icon className="h-4 w-4" />
@@ -456,7 +517,24 @@ export default function SalesAssistant() {
           <p className="py-12 text-center text-[12.5px] text-muted-foreground">
             {t("salesAssistant.loading")}
           </p>
+        ) : messagesQuery.isError && !messages.length ? (
+          <div role="alert" className="py-12 text-center text-[13px]">
+            <p className="text-destructive">{t("salesAssistant.messagesFailed")}</p>
+            <button type="button" onClick={() => messagesQuery.refetch()}
+              className="mt-2 font-semibold text-primary underline">
+              {t("common.retry", "Retry")}
+            </button>
+          </div>
         ) : (
+          <>
+          {canLoadOlder ? (
+            <p className="py-2 text-center">
+              <button type="button" data-testid="assistant-load-older" onClick={loadOlder} disabled={older.busy}
+                className="text-[12px] font-semibold text-primary underline disabled:opacity-50">
+                {older.busy ? t("salesAssistant.loadingOlder") : t("salesAssistant.loadOlder")}
+              </button>
+            </p>
+          ) : null}
           <MessageList
             messages={messages}
             outgoing={
@@ -482,6 +560,7 @@ export default function SalesAssistant() {
                   : null
             }
           />
+          </>
         )}
         </div>
       </div>
@@ -504,6 +583,20 @@ export default function SalesAssistant() {
 
   const sidebarBody = (
     <>
+      {threadsQuery.isError ? (
+        <div role="alert" className="border-b border-border px-4 py-2.5 text-[12px] text-destructive">
+          {t("salesAssistant.threadsFailed")}{" "}
+          <button type="button" onClick={() => threadsQuery.refetch()}
+            className="font-semibold text-primary underline">
+            {t("common.retry", "Retry")}
+          </button>
+        </div>
+      ) : null}
+      {threadError ? (
+        <p role="alert" className="border-b border-border px-4 py-2.5 text-[12px] text-destructive">
+          {threadError}
+        </p>
+      ) : null}
       <ThreadListPanel
         threads={threads}
         activeId={activeId}
@@ -544,13 +637,12 @@ export default function SalesAssistant() {
   );
 
   return (
-    <I18nProvider forceLang="ar">
       <div
       data-testid="assistant-workspace"
       className={`flex h-full min-h-0 w-full overflow-hidden bg-background ${dragging ? "select-none" : ""}`}
     >
       {/* thread sidebar: fixed from lg up, a drawer over a backdrop below. It scrolls on its own. */}
-      {!sidebar.collapsed && (
+      {!sidebar.collapsed && isDesktop && (
         <aside
           data-testid="assistant-sidebar"
           style={{ width: sidebar.width }}
@@ -559,7 +651,7 @@ export default function SalesAssistant() {
           {sidebarBody}
         </aside>
       )}
-      {!sidebar.collapsed && (
+      {!sidebar.collapsed && isDesktop && (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -593,19 +685,22 @@ export default function SalesAssistant() {
         </div>
       )}
 
-        {panelOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
+        {panelOpen && !isDesktop && (
+          <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true"
+            aria-label={t("salesAssistant.threads")}
+            onKeyDown={(e) => { if (e.key === "Escape") setPanelOpen(false); }}>
             <div
               className="absolute inset-0 bg-black/45 backdrop-blur-[2px]"
               onClick={() => setPanelOpen(false)}
               aria-hidden
             />
-            <div className="relative ml-auto flex h-full w-[86%] max-w-[340px] flex-col bg-card shadow-2xl animate-fade-in">
+            <div className="relative ms-auto flex h-full w-[86%] max-w-[340px] flex-col bg-card shadow-2xl animate-fade-in">
               <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
                 <span className="text-[13px] font-semibold">{t("salesAssistant.threads")}</span>
                 <button
                   type="button"
                   onClick={() => setPanelOpen(false)}
+                  aria-label={t("common.close", "Close")}
                   className="rounded-lg p-1.5 text-muted-foreground hover:bg-surface"
                 >
                   <X className="h-4 w-4" />
@@ -618,6 +713,5 @@ export default function SalesAssistant() {
 
         {chatSurface}
     </div>
-      </I18nProvider>
   );
 }

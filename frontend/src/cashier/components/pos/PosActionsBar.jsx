@@ -3,7 +3,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { cn } from "@/cashier/lib/utils";
 import FlipButtons from "@/cashier/components/pos/FlipButtons";
 
-const SECONDARY = "h-9 gap-2 px-3.5 text-[13px]";
+const SECONDARY = "h-10 gap-2 px-3.5 text-[13px]";
 
 // الشريط السفلي: أزرار الفاتورة، وزرّا التقليب بين الفواتير.
 export default function PosActionsBar({
@@ -31,7 +31,7 @@ export default function PosActionsBar({
       >
         <Printer className="h-4 w-4" />
         {payLabel}
-        <span className="text-[11px] opacity-80">(F2)</span>
+        <span className="hidden text-[11px] opacity-80 sm:inline">(F2)</span>
       </Button>
 
       <Button variant="outline" className={SECONDARY} onClick={onNote}>
@@ -44,7 +44,7 @@ export default function PosActionsBar({
         <Button variant="outline" className={SECONDARY} disabled={!hasLines} onClick={onSuspend}>
           <PauseCircle className="h-4 w-4" />
           تعليق الفاتورة
-          <span className="text-[11px] opacity-70">(F4)</span>
+          <span className="hidden text-[11px] opacity-70 sm:inline">(F4)</span>
         </Button>
       ) : null}
 

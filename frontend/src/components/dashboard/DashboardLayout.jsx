@@ -5,9 +5,12 @@ import AnnouncementBanner from "./AnnouncementBanner";
 import ActivitySetupGate from "@/cashier/components/setup/ActivitySetupGate";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
+import GlobalSearch from "./GlobalSearch";
 import { cn } from "@/lib/utils";
 import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
+import { RoutePageSkeleton } from "@/components/PageSkeletons";
+import { SalesStatsProvider } from "@/hooks/useSalesStats";
 
 export default function DashboardLayout() {
   const { pathname } = useLocation();
@@ -22,6 +25,25 @@ export default function DashboardLayout() {
   const isCashierWorkSurface = /^\/cashier\/(pos|returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Mobile drawer: Esc closes + focus trap, like the settings drawer.
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const aside = document.getElementById("main-sidebar");
+    const focusables = () => (aside ? [...aside.querySelectorAll("a[href],button:not([disabled])")] : []);
+    focusables()[0]?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+      if (e.key === "Tab") {
+        const items = focusables();
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sidebarOpen]);
   // Warm the heaviest next routes once the shell has settled (idle only,
   // never on save-data/slow connections — see routePrefetch).
   useEffect(() => { scheduleIdlePrefetch(); }, []);
@@ -38,22 +60,29 @@ export default function DashboardLayout() {
     });
   };
 
+  // Shared stats only where a consumer exists (dashboard home, setup):
+  // mounted shell-wide it fired dashboard+overview+previous-window on
+  // every page for the sidebar badges alone (loading-root).
   return (
+    <SalesStatsProvider enabled={isDashboardHome || pathname === "/setup"}>
     <div data-dashboard-theme-scope className="min-h-screen bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
       <div className={cn("transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
         {isDashboardHome ? (
-          <Header onMenu={() => setSidebarOpen(true)} />
+          <Header onMenu={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
         ) : (
-          <div className="flex h-12 items-center px-4 sm:px-6 lg:hidden">
+          <div className="flex h-12 items-center gap-2 px-4 sm:px-6 lg:hidden">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label={lang === "ar" ? "فتح القائمة" : "Open navigation menu"}
-              className="grid h-9 w-9 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-surface"
+              aria-expanded={sidebarOpen}
+              aria-controls="main-sidebar"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-surface"
             >
               <Menu className="h-5 w-5" />
             </button>
+            <GlobalSearch className="min-w-0 flex-1" />
           </div>
         )}
         {/* The platform's live announcement — never on the full-height work
@@ -82,27 +111,39 @@ export default function DashboardLayout() {
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
               downloads, instead of the root full-screen fallback. */}
-          <Suspense fallback={<RouteSkeleton />}>
-            <Outlet />
+          <Suspense fallback={isFullHeight ? <RouteSkeleton pathname={pathname} /> : (
+            <div className="mx-auto w-full max-w-[1440px]">
+              <RouteSkeleton pathname={pathname} />
+            </div>
+          )}>
+            {/* A40: cap + centre the content column; at 1920 the cards and
+                chart stretched to ~1576px. Full-height surfaces stay
+                edge-to-edge. The skeleton sits in the same capped column
+                so chunk-wait geometry equals final geometry. */}
+            {isFullHeight ? <Outlet /> : (
+              <div className="mx-auto w-full max-w-[1440px]">
+                <Outlet />
+              </div>
+            )}
           </Suspense>
         </main>
       </div>
     </div>
+    </SalesStatsProvider>
   );
 }
 
-/** Content-area skeleton shown while a lazy route chunk downloads. */
-function RouteSkeleton() {
+/**
+ * Content-area skeleton shown while a lazy route chunk downloads.
+ * Page-matched (PageSkeletons): the same geometry the page's own
+ * data-loading state renders, so chunk-wait and data-wait are one
+ * stage with no layout jump between them.
+ */
+function RouteSkeleton({ pathname }) {
   const t = useOptionalT();
   return (
-    <div role="status" aria-label={t("common.loading", "جارٍ التحميل…")} className="space-y-4 p-1">
-      <div className="h-7 w-48 animate-pulse rounded-lg bg-muted" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />
-        ))}
-      </div>
-      <div className="h-64 animate-pulse rounded-xl bg-muted" />
+    <div role="status" aria-label={t("common.loading", "جارٍ التحميل…")}>
+      <RoutePageSkeleton pathname={pathname} />
     </div>
   );
 }

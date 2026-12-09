@@ -78,16 +78,17 @@ describe("honest labels and copy", () => {
 describe("barcode format setting is honoured", () => {
   it("labels read print.barcode_format and pass it to the encoder", () => {
     expect(read("cashier/lib/useBarcodeFormat.js")).toContain("print.barcode_format");
-    expect(read("cashier/components/labels/LabelPreviewDialog.jsx")).toContain("format={barcodeFormat}");
-    expect(read("cashier/components/products/BarcodeLabelsDialog.jsx")).toContain("format={barcodeFormat}");
+    expect(read("cashier/components/labels/LabelPreviewDialog.jsx")).toContain("format={format}");
+    expect(read("cashier/components/products/BarcodeLabelsDialog.jsx")).toContain("format={format}");
     const bars = read("cashier/components/ui-kit/BarcodeBars.jsx");
     expect(bars).toContain('format === "code128"');
     expect(bars).toContain('format === "upc_a"');
   });
 
-  it("QR is no longer offered (no renderer honoured it)", () => {
+  it("QR is offered and the label renderer honours it", () => {
     const settings = read("pages/settings/redesign/AdvancedBarcodeSettings.jsx");
-    expect(settings).not.toContain('value: "qr"');
+    expect(settings).toContain('value: "qr"');
+    expect(read("cashier/components/ui-kit/BarcodeBars.jsx")).toContain('format === "qr"');
   });
 });
 

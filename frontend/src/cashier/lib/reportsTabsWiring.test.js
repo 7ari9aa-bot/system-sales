@@ -28,7 +28,7 @@ describe("the sell-through tab", () => {
     expect(tab).toMatch(/materials=\{materialsQuery\.data \?\? \[\]\}/);
   });
   it("a refused or failed request shows its notice instead of a table, and the table gets rows and totals", () => {
-    expect(page).toMatch(/sellThroughErrorNotice\(sellThroughResult\.error, errorKind\(sellThroughResult\.error\)\)/);
+    expect(page).toMatch(/sellThroughErrorNotice\(sellThroughResult\.error, errorKind\(sellThroughResult\.error\), t\)/);
     expect(page).toMatch(/rows=\{sellThroughResult\.data\?\.rows \?\? \[\]\}/);
     expect(page).toMatch(/totals=\{sellThroughResult\.data\?\.totals \?\? null\}/);
   });
@@ -47,7 +47,7 @@ describe("the dead-stock tab", () => {
     expect(call).not.toMatch(/days/);
   });
   it("a refused or failed request shows its notice, and the table gets the window, rows and totals", () => {
-    expect(page).toMatch(/deadStockErrorNotice\(deadStockResult\.error, errorKind\(deadStockResult\.error\)\)/);
+    expect(page).toMatch(/deadStockErrorNotice\(deadStockResult\.error, errorKind\(deadStockResult\.error\), t\)/);
     expect(page).toMatch(/days=\{deadStockResult\.data\?\.days \?\? null\}/);
     expect(page).toMatch(/rows=\{deadStockResult\.data\?\.rows \?\? \[\]\}/);
     expect(page).toMatch(/totals=\{deadStockResult\.data\?\.totals \?\? null\}/);
@@ -75,9 +75,9 @@ describe("the sections draw what the pure modules decide", () => {
   const st = read("components/reports/SellThroughSection.jsx");
   const ds = read("components/reports/DeadStockSection.jsx");
   it("sell-through uses its columns, totals row and summary, and clamps the bar through barWidth", () => {
-    expect(st).toMatch(/sellThroughColumns\(\)/);
-    expect(st).toMatch(/totals=\{sellThroughTotalsRow\(totals\)\}/);
-    expect(st).toMatch(/sellThroughSummary\(list\)/);
+    expect(st).toMatch(/sellThroughColumns\(t\)/);
+    expect(st).toMatch(/totals=\{sellThroughTotalsRow\(totals, t\)\}/);
+    expect(st).toMatch(/sellThroughSummary\(list, t\)/);
     expect(st).toMatch(/style=\{\{ width: `\$\{c\.bar\(r\)\}%` \}\}/);
   });
   it("sell-through says plainly when nothing sold and nothing is left", () => {
@@ -85,14 +85,14 @@ describe("the sections draw what the pure modules decide", () => {
     expect(st).toMatch(/role="status"/);
   });
   it("dead stock shows the cost-gap warning only when there are rows to be wrong about", () => {
-    expect(ds).toMatch(/costGapWarning\(totals\)/);
+    expect(ds).toMatch(/costGapWarning\(totals, t\)/);
     expect(ds).toMatch(/warning && list\.length > 0/);
     expect(ds).toMatch(/role="alert"/);
   });
   it("dead stock uses its columns, totals row and header", () => {
-    expect(ds).toMatch(/deadStockColumns\(\)/);
-    expect(ds).toMatch(/totals=\{deadStockTotalsRow\(totals\)\}/);
-    expect(ds).toMatch(/deadStockHeader\(days\)/);
+    expect(ds).toMatch(/deadStockColumns\(t\)/);
+    expect(ds).toMatch(/totals=\{deadStockTotalsRow\(totals, t\)\}/);
+    expect(ds).toMatch(/deadStockHeader\(days, t\)/);
   });
   it("both sections import every symbol they use from a real module", () => {
     for (const [src, names] of [

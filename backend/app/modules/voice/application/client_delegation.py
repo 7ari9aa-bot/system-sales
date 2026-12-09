@@ -43,7 +43,15 @@ REMEMBERED_DELEGATIONS = 256
 #: cannot pass off an answer we never computed. (Pipecat's error-handling guidance: a failed
 #: turn is surfaced to the user, not only logged; silence is the failure users report as a
 #: dead agent.)
-FAILURE_NOTE = "حصلت مشكلة وأنا بجيب البيانات، هحاول تاني."
+# An instruction to the voice model (commentary is paraphrased in its own
+# voice), not a canned sentence: it states the failure honestly, claims no
+# figure, and promises no retry that does not happen — the owner decides
+# whether to ask again.
+FAILURE_NOTE = (
+    "قول لصاحب المحل بكلامك إن جلب البيانات فشل المرة دي وإنك معندكش إجابة "
+    "موثوقة على سؤاله، واطلب منه يعيد السؤال لو حابب. متقولش أي رقم ومتوعدش "
+    "إنك هتحاول تاني من نفسك."
+)
 
 #: A turn runner answers one spoken delegation and returns the text to speak.
 TurnRunner = Callable[[str, str], Awaitable[str]]

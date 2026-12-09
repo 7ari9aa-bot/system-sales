@@ -1,8 +1,9 @@
 /**
  * Advanced — barcode (الباركود وأجهزة الكاشير).
  *
- * Only what the backend has: the barcode format (print.barcode_format)
- * and auto-generating a barcode for a new product
+ * Barcode format (print.barcode_format — read by label printing via
+ * useBarcodeFormat/BarcodeBars and by the receipt) and auto-generating
+ * a barcode for a new product.
  * (catalog.barcode_auto_generate — it generates the code; it does not
  * print a label). Label size, show-price-on-label and auto-print-label
  * have NO registry key or endpoint, so they are NOT rendered: a control
@@ -29,9 +30,9 @@ export const BARCODE_FORMATS = Object.freeze([
   { value: "code128", labelAr: "Code-128", labelEn: "Code-128" },
   { value: "ean13", labelAr: "EAN-13", labelEn: "EAN-13" },
   { value: "upc_a", labelAr: "UPC-A", labelEn: "UPC-A" },
-  // QR is not offered: no QR encoder exists in the label/receipt renderer,
-  // so offering it was a control that changed nothing.
+  { value: "qr", labelAr: "QR", labelEn: "QR" },
 ]);
+
 
 export function AdvancedBarcodeSettings() {
   const t = useT();
@@ -58,7 +59,7 @@ export function AdvancedBarcodeSettings() {
             aria-label={t("rd.barcode.format")}
             data-testid="rd-barcode-format"
             value={store.values["print.barcode_format"] || "code128"}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onChange={(event) => void saveKey("print.barcode_format", event.target.value)}
             className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
           >
@@ -78,7 +79,7 @@ export function AdvancedBarcodeSettings() {
             aria-label={t("rd.barcode.autoGenerate")}
             data-testid="rd-barcode-auto_generate"
             checked={Boolean(store.values["catalog.barcode_auto_generate"] ?? false)}
-            disabled={store.loading}
+            disabled={store.loading || !store.loaded}
             onCheckedChange={(value) => void saveKey("catalog.barcode_auto_generate", value)}
           />
         </SettingRow>
@@ -95,6 +96,7 @@ export function AdvancedBarcodeSettings() {
       </FoldedSection>
 
       <div className="space-y-2">
+        {store.error && !store.loaded && <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفول لحد ما تتحمّل.")}</SettingsNotice>}
         {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
         {notice && !error && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       </div>
