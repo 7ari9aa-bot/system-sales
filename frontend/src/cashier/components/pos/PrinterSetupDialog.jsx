@@ -5,6 +5,7 @@ import { useT } from "@/lib/i18n";
 import { receiptBytes } from "@/cashier/lib/receiptPrint";
 import { printerErrorKey } from "@/cashier/lib/printerErrors";
 import {
+import { uiDir } from "@/cashier/lib/format";
   connectBluetoothPrinter,
   connectUsbPrinter,
   disconnectPrinter,
@@ -102,7 +103,7 @@ export default function PrinterSetupDialog({ open, onOpenChange }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-md">
+      <DialogContent dir={uiDir()} className="max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{t("pos.printer.title")}</DialogTitle>
           <DialogDescription>

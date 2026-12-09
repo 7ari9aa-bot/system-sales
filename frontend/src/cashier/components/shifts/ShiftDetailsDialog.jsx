@@ -1,6 +1,6 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
-import { fmtDateTime, fmtInt, fmtMoney, fmtMoneyDeduction, fmtMoneyOrDash } from "@/cashier/lib/format";
+import { fmtDateTime, fmtInt, fmtMoney, fmtMoneyDeduction, fmtMoneyOrDash, uiDir } from "@/cashier/lib/format";
 
 function Row({ label, value, tone }) {
   return (
@@ -17,7 +17,7 @@ export default function ShiftDetailsDialog({ open, onOpenChange, shift }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-lg">
+      <DialogContent dir={uiDir()} className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تفاصيل الوردية {shift.number}</DialogTitle>
           <DialogDescription>
@@ -37,7 +37,7 @@ export default function ShiftDetailsDialog({ open, onOpenChange, shift }) {
           <Row label="رصيد بداية اليوم" value={fmtMoney(shift.openingCash)} />
           <Row label="إجمالي الفواتير" value={fmtMoneyOrDash(shift.salesTotal)} />
           <Row label="إجمالي المرتجعات" value={shift.returnsTotal == null ? "—" : fmtMoneyDeduction(shift.returnsTotal)} tone="text-rose-600" />
-          <Row label="رصيد نهاية اليوم" value={fmtMoneyOrDash(shift.closingBalance)} tone="font-bold" />
+          <Row label="الرصيد الدفتري لنهاية اليوم" value={fmtMoneyOrDash(shift.closingBalance)} tone="font-bold" />
         </div>
 
         {shift.note && <p className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground">{shift.note}</p>}

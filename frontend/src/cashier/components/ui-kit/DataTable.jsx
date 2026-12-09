@@ -127,7 +127,7 @@ export default function DataTable({
                       <TableCell
                         key={col.key}
                         className={cn(
-                          "whitespace-nowrap px-2.5 py-1.5 text-[13px]",
+                          col.wrap ? "whitespace-normal px-2.5 py-1.5 text-[13px]" : "whitespace-nowrap px-2.5 py-1.5 text-[13px]",
                           col.align === "center" && "text-center",
                           col.align === "end" && "text-left",
                           col.className,

@@ -22,8 +22,8 @@ export function exchangeRows(receipts, details = {}) {
     .filter((r) => r.kind === "sale" && r.exchange_return_receipt_id)
     .map((n) => {
       const ret = byId.get(n.exchange_return_receipt_id);
-      const returnedLines = details[n.exchange_return_receipt_id]?.lines ?? [];
-      const newLines = details[n.id]?.lines ?? [];
+      const returnedLines = details[n.exchange_return_receipt_id]?.lines ?? ret?.lines ?? [];
+      const newLines = details[n.id]?.lines ?? n.lines ?? [];
       const original = ret ? saleByOrder.get(ret.order_id) : null;
       return {
         id: n.id,
@@ -38,7 +38,8 @@ export function exchangeRows(receipts, details = {}) {
         returnedQty: units(returnedLines),
         newQty: units(newLines),
         returnedValue: Number(fromMinor(cents(returnedLines, "total"))),
-        newValue: Number(fromMinor(toMinor(details[n.id]?.order?.grand_total ?? "0"))),
+        newValue: Number(fromMinor(toMinor(details[n.id]?.order?.grand_total ?? n.grand_total ?? "0"))),
+        customerName: String(n.customer_name ?? original?.customer_name ?? "").trim() || "عميل نقدي",
       };
     })
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));

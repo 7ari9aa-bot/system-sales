@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -37,9 +36,10 @@ export default function ExchangesLogPage() {
   const [term, setTerm] = useState("");
   const [settlement, setSettlement] = useState("");
 
-  const { data: all = [], isLoading, isError } = useExchangesLog();
-  const summary = summarizeExchanges(all);
+  const { data: all = [], isLoading, isError, refetch } = useExchangesLog();
   const rows = filterExchanges(all, { term, settlement });
+  const summary = summarizeExchanges(rows);
+  const statsUnknown = isLoading || isError;
 
   const columns = exchangeLogColumns();
 
@@ -51,7 +51,7 @@ export default function ExchangesLogPage() {
             className={BTN}
             onClick={() => {
               exportCsv("سجل-الاستبدال.csv", EXPORT_COLUMNS, rows);
-              toast.success(`تم تصدير ${rows.length} عملية استبدال`);
+              toast.success(`تم تصدير ${rows.length} عملية استبدال (المعروضة بعد الفلاتر، من كل الورديات) كملف CSV`);
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
@@ -86,11 +86,11 @@ export default function ExchangesLogPage() {
         pageSize={8}
         loading={isLoading}
         loadingLabel="جارٍ تحميل سجل الاستبدال…"
-        emptyTitle={isError ? "تعذّر تحميل سجل الاستبدال" : "لا توجد عمليات استبدال مطابقة"}
-        emptyDescription={isError ? "أعد المحاولة بعد لحظة." : "حاول تغيير الفلتر أو البحث برقم آخر."}
+        emptyTitle={isError ? "تعذّر تحميل سجل الاستبدال" : all.length === 0 && !isLoading ? "لا توجد عمليات استبدال بعد" : "لا توجد عمليات استبدال مطابقة"}
+        emptyDescription={isError ? "تحقق من الاتصال ثم أعد المحاولة." : all.length === 0 && !isLoading ? "أول عملية استبدال تسجّلها ستظهر هنا." : "حاول تغيير الفلتر أو البحث برقم آخر."}
+        emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>إعادة المحاولة</Button> : null}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(rows.length)} عملية • تم تحصيل {fmtMoney(rows.reduce((s, r) => s + Math.max(0, settlementOf(r).difference), 0))} • تم رد{" "}
               {fmtMoney(rows.reduce((s, r) => s + Math.max(0, -settlementOf(r).difference), 0))}
@@ -101,10 +101,10 @@ export default function ExchangesLogPage() {
 
       <LedgerStats
         stats={[
-          { label: "عدد عمليات الاستبدال", value: fmtInt(summary.count), hint: "كل الورديات", accent: true },
-          { label: "قيمة الأصناف البديلة", value: fmtMoney(summary.newValue), hint: "سعر بيع الأصناف المسلّمة" },
-          { label: "صافي فروق التحصيل", value: fmtMoney(summary.net), hint: "تحصيل فرق ناقص المبالغ المردودة" },
-          { label: "عمليات بفارق صفر", value: fmtInt(summary.even), hint: "استبدال بدون تحصيل أو رد" },
+          { label: "عدد عمليات الاستبدال", value: statsUnknown ? "—" : fmtInt(summary.count), hint: "حسب الفلتر الحالي — من كل الورديات", accent: true },
+          { label: "قيمة الأصناف البديلة", value: statsUnknown ? "—" : fmtMoney(summary.newValue), hint: "سعر بيع الأصناف المسلّمة" },
+          { label: "صافي فروق التحصيل", value: statsUnknown ? "—" : fmtMoney(summary.net), hint: "تحصيل فرق ناقص المبالغ المردودة" },
+          { label: "عمليات بفارق صفر", value: statsUnknown ? "—" : fmtInt(summary.even), hint: "استبدال بدون تحصيل أو رد" },
         ]}
       />
     </LedgerPage>

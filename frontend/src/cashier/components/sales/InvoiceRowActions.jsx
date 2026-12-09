@@ -1,6 +1,7 @@
 import { Ban, Eye, History, MoreHorizontal, Printer, Repeat2 } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import {
+import { uiDir } from "@/cashier/lib/format";
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -21,13 +22,13 @@ export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, 
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8 rounded-lg text-[#6b6358] transition-colors hover:bg-[#F6F0E6] hover:text-[#6b6358] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F97316] focus-visible:ring-0"
+          className="h-10 w-10 rounded-lg text-[#6b6358] transition-colors hover:bg-[#F6F0E6] hover:text-[#6b6358] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F97316] focus-visible:ring-0"
           aria-label={`إجراءات الفاتورة ${invoice.number}`}
         >
           <MoreHorizontal className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56" dir="rtl">
+      <DropdownMenuContent align="end" className="w-56" dir={uiDir()}>
         <DropdownMenuLabel className="num text-xs text-muted-foreground">{invoice.number}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="gap-2" onSelect={() => onView(invoice)}>
@@ -38,9 +39,17 @@ export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, 
           <Printer className="h-4 w-4" />
           طباعة / إعادة طباعة
         </DropdownMenuItem>
-        <DropdownMenuItem className="gap-2" onSelect={() => onReturn(invoice)}>
+        <DropdownMenuItem
+          className="gap-2"
+          disabled={invoice.status === "cancelled"}
+          title={invoice.status === "cancelled" ? "فاتورة ملغاة — البيع لم يتم، فلا استرجاع ولا استبدال" : undefined}
+          onSelect={() => onReturn(invoice)}
+        >
           <Repeat2 className="h-4 w-4" />
           استرجاع أو استبدال
+          {invoice.status === "cancelled" ? (
+            <span className="text-[11px] font-normal text-muted-foreground">ملغاة</span>
+          ) : null}
         </DropdownMenuItem>
         <DropdownMenuItem className="gap-2" onSelect={() => onLog(invoice)}>
           <History className="h-4 w-4" />

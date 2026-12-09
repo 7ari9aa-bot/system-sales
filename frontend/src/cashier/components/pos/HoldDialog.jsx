@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Input } from "@/cashier/components/ui/input";
+import { uiDir } from "@/cashier/lib/format";
 
 // تعليق الفاتورة: اسم اختياري يساعد الكاشير على معرفتها لاحقاً (مثلاً اسم العميل).
 export default function HoldDialog({ open, onOpenChange, defaultLabel = "", pending = false, error = null, onConfirm }) {
@@ -11,7 +12,7 @@ export default function HoldDialog({ open, onOpenChange, defaultLabel = "", pend
   }, [open, defaultLabel]);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-sm">
+      <DialogContent dir={uiDir()} className="max-w-sm">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تعليق الفاتورة</DialogTitle>
           <DialogDescription>لن يتم حجز المخزون. ستجد الفاتورة في «الفواتير المعلقة» على هذه الوردية فقط.</DialogDescription>

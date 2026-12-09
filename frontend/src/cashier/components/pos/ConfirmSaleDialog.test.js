@@ -54,7 +54,7 @@ describe("ConfirmSaleDialog on a till that records payments", () => {
   it("starts with the whole total in the first method and nothing left to pay", () => {
     const h = on({});
     expect(h).toContain('value="120.00"');
-    expect(h).toMatch(/المتبقي<\/span><span[^>]*>0\.00</);
+    expect(h).toMatch(/المتبقي<\/span><span[^>]*>0\.00 ج\.م</);
   });
 
   it("asks for the reference only on a method that needs one", () => {
@@ -77,7 +77,7 @@ describe("ConfirmSaleDialog on a till that records payments", () => {
 
   it("shows the change owed on cash handed over", () => {
     const h = on({ initialLines: [{ method: "cash", amount: "120.00", tendered: "200", reference: "" }] });
-    expect(h).toMatch(/الباقي للعميل<\/span><span[^>]*>80\.00</);
+    expect(h).toMatch(/الباقي للعميل<\/span><span[^>]*>80\.00 ج\.م</);
   });
 
   it("a method already on the invoice is not offered again", () => {

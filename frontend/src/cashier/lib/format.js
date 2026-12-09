@@ -40,6 +40,17 @@ function groupedNumber(n, digits) {
   return /^-[0.,]*$/.test(text) ? text.slice(1) : text;
 }
 
+/** Dialog direction follows the UI language: English mode must not stay RTL. */
+export function uiDir() {
+  let lang = typeof document !== "undefined"
+    ? document.documentElement?.getAttribute?.("data-lang") || ""
+    : "";
+  if (!lang) {
+    try { lang = localStorage.getItem("salesos.lang") || ""; } catch { /* storage unavailable */ }
+  }
+  return lang === "en" ? "ltr" : "rtl";
+}
+
 export function fmtMoney(value) {
   const n = Number(value) || 0;
   return `${groupedNumber(n, 2)} ${currencySign()}`;

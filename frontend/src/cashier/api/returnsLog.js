@@ -18,8 +18,10 @@ export function returnRows(receipts, details = {}) {
       invoiceId: r.order_id,
       invoiceNumber: saleNumber.get(r.order_id) ?? "—",
       sessionId: r.session_id,
-      qty: (details[r.id]?.lines ?? []).reduce((n, l) => n + Number(l.quantity ?? 0), 0),
-      amount: Number(fromMinor((details[r.id]?.lines ?? []).reduce((c, l) => c + toMinor(l.total ?? "0"), 0))),
+      // The list row carries the return's own lines now; a detail read is only
+      // the deploy-skew fallback for an older backend.
+      qty: (details[r.id]?.lines ?? r.lines ?? []).reduce((n, l) => n + Number(l.quantity ?? 0), 0),
+      amount: Number(fromMinor((details[r.id]?.lines ?? r.lines ?? []).reduce((c, l) => c + toMinor(l.total ?? "0"), 0))),
     }))
     .sort((a, b) => String(b.date).localeCompare(String(a.date)));
 }

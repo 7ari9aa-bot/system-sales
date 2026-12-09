@@ -13,6 +13,7 @@
 import { fromMinor, toMinor } from "./money";
 import { buildTender } from "./tenderPlan";
 import { estimateRefundMinor, wireLine } from "./returnPlan";
+import { fmtMoney } from "@/cashier/lib/format";
 
 /** difference = replacement total - estimated return value (cents). Replacement total is the backend quote. */
 export function differenceMinor(saleDetail, returnLines, newTotal) {
@@ -73,12 +74,14 @@ export function exchangeRequest(
  * difference it computed itself: only the server knows which tenders the original sale collected
  * and how much of each was still refundable.
  */
-export function settlementSummary(result) {
+export function settlementSummary(result, lang = "ar") {
+  const en = lang === "en";
+  const money = (v) => fmtMoney(Number(v) || 0);
   const amount = Number(result?.settled_amount ?? 0);
   const byMethod = result?.settled_by_method ?? {};
   const uncollected = Number(result?.uncollected ?? 0);
   const methods = Object.entries(byMethod)
-    .map(([method, value]) => `${METHOD_LABEL[method] ?? method} ${value}`)
+    .map(([method, value]) => `${(en ? METHOD_LABEL_EN : METHOD_LABEL)[method] ?? method} ${value}`)
     .join(" · ");
   // A card reversal is promised at the counter and proven at the machine, and a cash-only shop
   // reverses it by hand. Neither is money returned yet, so neither may be announced as refunded.
@@ -91,34 +94,58 @@ export function settlementSummary(result) {
     0,
   );
   const parts = [];
-  if (result?.settlement === "collected") parts.push(`اتحصّل فرق ${amount.toFixed(2)} ج.م`);
-  else if (result?.settlement === "refunded") {
+  if (result?.settlement === "collected") {
+    parts.push(en ? `Collected the difference: ${money(amount)}` : `اتحصّل فرق ${money(amount)}`);
+  } else if (result?.settlement === "refunded") {
     // ``refunded`` from the server is money that already left the shop or was confirmed on the
     // machine; pending money is reported apart. Subtracting it a second time here turned
     // "50 cash back + 50 pending on the machine" into "0 refunded".
     const confirmed = Number(result?.refunded ?? amount);
-    parts.push(`اترد فرق ${confirmed.toFixed(2)} ج.م`);
+    parts.push(en ? `Refunded the difference: ${money(confirmed)}` : `اترد فرق ${money(confirmed)}`);
     if (pending > 0) {
-      parts.push(`منها ${pending.toFixed(2)} ج.م لا تزال تنتظر تأكيد الماكينة`);
+      parts.push(
+        en
+          ? `${money(pending)} of it still awaits terminal confirmation`
+          : `منها ${money(pending)} لا تزال تنتظر تأكيد الماكينة`,
+      );
     }
     if (manual > 0) {
-      parts.push(`${manual.toFixed(2)} ج.م يترد يدويًا على الماكينة ويُسجَّل رقم المرجع`);
+      parts.push(
+        en
+          ? `${money(manual)} is refunded manually on the terminal and its reference recorded`
+          : `${money(manual)} يترد يدويًا على الماكينة ويُسجَّل رقم المرجع`,
+      );
     }
-  }
-  else if (result?.settlement === "exchange_only") parts.push("استبدال بدون فرق");
-  else if (result?.settlement === "record_only") {
+  } else if (result?.settlement === "exchange_only") {
+    parts.push(en ? "Exchange with no difference" : "استبدال بدون فرق");
+  } else if (result?.settlement === "record_only") {
     // The till records no payments, but the difference is not imaginary: it sits on the new
     // invoice. Naming the amount is the whole point of the confirmation.
     const gap = Number(result?.uncollected ?? 0);
     parts.push(
       gap > 0
-        ? `الفرق مسجّل على الفاتورة فقط (أمين الصندوق لا يسجّل مدفوعات): ${gap.toFixed(2)} ج.م`
+        ? en
+          ? `The difference is recorded on the invoice only (this till records no payments): ${money(gap)}`
+          : `الفرق مسجّل على الفاتورة فقط (أمين الصندوق لا يسجّل مدفوعات): ${money(gap)}`
+        : en
+          ? "The difference is recorded on the invoice only (this till records no payments)"
+          : "الفرق مسجّل على الفاتورة فقط (أمين الصندوق لا يسجّل مدفوعات)",
+    );
+  } else {
+    parts.push(
+      en
+        ? "The difference is recorded on the invoice only (this till records no payments)"
         : "الفرق مسجّل على الفاتورة فقط (أمين الصندوق لا يسجّل مدفوعات)",
     );
   }
-  else parts.push("الفرق مسجّل على الفاتورة فقط (أمين الصندوق لا يسجّل مدفوعات)");
   if (methods) parts.push(methods);
-  if (uncollected > 0) parts.push(`منها ${uncollected.toFixed(2)} ج.م لم تُحصَّل أصلًا فلم تُرَد`);
+  if (uncollected > 0 && result?.settlement !== "record_only") {
+    parts.push(
+      en
+        ? `${money(uncollected)} of it was never collected, so it was not refunded`
+        : `منها ${money(uncollected)} لم تُحصَّل أصلًا فلم تُرَد`,
+    );
+  }
   return parts.join(" — ");
 }
 
@@ -127,6 +154,13 @@ const METHOD_LABEL = {
   card: "بطاقة",
   bank_transfer: "تحويل بنكي",
   wallet: "محفظة",
+};
+
+const METHOD_LABEL_EN = {
+  cash: "Cash",
+  card: "Card",
+  bank_transfer: "Bank transfer",
+  wallet: "Wallet",
 };
 
 /** Backend refusals in plain Arabic; anything unknown is passed through, never hidden. */

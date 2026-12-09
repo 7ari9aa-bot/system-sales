@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/cashier/components/ui/input";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { colourLabel, defaultColour, modelsFromCatalog, sizesFor } from "@/cashier/lib/variantPicker";
-import { fmtMoney } from "@/cashier/lib/format";
+import { fmtMoney, uiDir } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 
 /**
@@ -45,7 +45,7 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent dir="rtl" className="max-w-lg">
+      <DialogContent dir={uiDir()} className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">اختيار صنف من الكتالوج</DialogTitle>
           <DialogDescription>

@@ -908,6 +908,44 @@ async def handover_session(
     return _session_out(pos_session)
 
 
+@router.get("/cash-movements")
+async def vault_ledger(
+    ctx: PosReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The vault ledger: manual movements of every shift + all-history totals."""
+    return await PosService.vault_ledger(
+        ctx.session, ctx.tenant_id, limit=limit, offset=offset
+    )
+
+
+@router.get("/receipts")
+async def list_all_receipts(
+    ctx: PosReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 200,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """Every receipt of every shift, newest first — the logs' one paged read."""
+    rows = await PosService.list_all_receipts(
+        ctx.session, ctx.tenant_id, limit=limit, offset=offset
+    )
+    return [
+        {
+            **row,
+            "id": str(row["id"]),
+            "order_id": str(row["order_id"]),
+            "session_id": str(row["session_id"]),
+            "exchange_return_receipt_id": (
+                str(row["exchange_return_receipt_id"])
+                if row.get("exchange_return_receipt_id")
+                else None
+            ),
+        }
+        for row in rows
+    ]
+
+
 @router.get("/receipts/search")
 async def search_receipts(
     ctx: PosReadCtx,
@@ -928,9 +966,16 @@ async def search_receipts(
 
 
 @router.get("/sessions/{session_id}/receipts")
-async def list_receipts(session_id: UUID, ctx: PosReadCtx):
-    """The shift's receipts with their return state — the refund picker."""
-    rows = await PosService.list_receipts(ctx.session, ctx.tenant_id, session_id)
+async def list_receipts(
+    session_id: UUID,
+    ctx: PosReadCtx,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The shift's receipts with their return state — the refund picker (paged)."""
+    rows = await PosService.list_receipts(
+        ctx.session, ctx.tenant_id, session_id, limit=limit, offset=offset
+    )
     return [
         {
             **row,
