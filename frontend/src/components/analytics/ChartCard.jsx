@@ -93,7 +93,16 @@ function BarChart({ points, formatValue }) {
             <span className="block h-full rounded bg-current opacity-80"
               style={{ width: `${Math.max(2, (Math.abs(Number(p.value)) / max) * 100)}%` }} />
           </span>
-          <span className="w-20 shrink-0 text-end font-semibold tabular-nums">{formatValue(p.value)}</span>
+          <span className="w-28 shrink-0 text-end font-semibold tabular-nums">
+            {formatValue(p.value)}
+            {p.share != null && Number.isFinite(Number(p.share)) ? (
+              // The share is a share of the whole, labelled as one — it
+              // never replaces or re-units the value beside it.
+              <span className="font-normal text-muted-foreground" title="النسبة من الكل">
+                {" "}· {Math.round(Number(p.share) * 10) / 10}%
+              </span>
+            ) : null}
+          </span>
         </li>
       ))}
     </ul>

@@ -6173,7 +6173,16 @@ _ANALYTICS_EXTRA_MONEY = frozenset(
     {"gross", "refunded", "current_net", "gross_profit", "net_revenue"}
 )
 _ANALYTICS_EXTRA_COUNTS = frozenset(
-    {"units", "previous_orders", "returned_units", "chats", "linked_orders", "orders", "days"}
+    {
+        "units",
+        "current_orders",
+        "previous_orders",
+        "returned_units",
+        "chats",
+        "linked_orders",
+        "orders",
+        "days",
+    }
 )
 # Row fields worth registering as facts, with the unit each is measured in.
 _ANALYTICS_ROW_FIELDS = {
@@ -6204,6 +6213,55 @@ _ANALYTICS_ROW_LABELS = (
     "date",
 )
 _ANALYTICS_FACT_ROW_CAP = 12
+
+
+# What each analytics fact IS, in the owner's Arabic, beside the number.
+# The registry name labels the headline; every support fact names itself
+# too, so a KPI card can never show a bare number (live 2026-12-09: the
+# suppressed % headline left a card reading just «2»).
+_ANALYTICS_FACT_SUFFIX_LABELS_AR = {
+    "_n": "حجم العينة اللي اتحسب عليها الرقم",
+    "_coverage": "تغطية البيانات",
+    "_current_net": "صافي مبيعات الفترة دي",
+    "_previous_net": "صافي مبيعات الفترة اللي قبلها",
+    "_current_orders": "عدد طلبات الفترة دي",
+    "_previous_orders": "عدد طلبات الفترة اللي قبلها",
+    "_orders": "عدد الطلبات",
+    "_gross": "إجمالي المبيعات قبل المرتجعات",
+    "_refunded": "قيمة المرتجعات",
+    "_gross_profit": "الربح الإجمالي",
+    "_net_revenue": "صافي قيمة البضاعة",
+    "_units": "عدد القطع",
+    "_units_sold": "عدد القطع المباعة",
+    "_on_hand": "عدد القطع على الرف",
+    "_returned_units": "عدد القطع المرتجعة",
+    "_chats": "عدد المحادثات",
+    "_linked_orders": "عدد الطلبات المرتبطة بمحادثة",
+    "_days": "عدد الأيام",
+    "_receipts": "عدد الفواتير",
+    "_value_at_cost": "القيمة بسعر التكلفة",
+    "_refund": "قيمة المرتجع",
+    "_net": "صافي المبيعات",
+    "_sales": "المبيعات",
+    "_sell_through_pct": "نسبة تصريف المخزون",
+    "_margin_pct": "هامش الربح",
+    "_share_pct": "النسبة من الكل",
+    "_weeks_of_supply": "المخزون يكفي (أسبوع)",
+}
+
+
+def _analytics_fact_label(envelope: dict, metric: str, filters: dict | None = None) -> str:
+    """The Arabic label of one analytics fact, from its own envelope."""
+    metric_id = str(envelope.get("metric_id") or "")
+    if metric == metric_id:
+        label = str(envelope.get("name_ar") or metric_id)
+    else:
+        suffix = metric[len(metric_id) :] if metric.startswith(metric_id) else ""
+        label = _ANALYTICS_FACT_SUFFIX_LABELS_AR.get(suffix) or str(
+            envelope.get("name_ar") or metric_id
+        )
+    name = str((filters or {}).get("name") or "").strip()
+    return f"{label} — {name}" if name else label
 
 
 def _analytics_envelopes(result: dict) -> list[dict]:
@@ -6380,8 +6438,17 @@ async def _analytics(
         )
         headline_metric = str(envelope["metric_id"])
         for fact in _typed_facts(store, current, f"analytics_{view}", _analytics_numbers(envelope)):
+            fact["label_ar"] = _analytics_fact_label(envelope, fact["metric"], fact.get("filters"))
             if fact["metric"] == headline_metric and not fact.get("filters"):
                 fact["headline"] = True
+            elif envelope.get("value") is None and fact["metric"] in {
+                f"{headline_metric}_current_net",
+                f"{headline_metric}_current_orders",
+            }:
+                # The headline figure was honestly suppressed (a % on a
+                # sparse base); the measured current-period figures are
+                # the card evidence instead — labelled, never the bare n.
+                fact["card"] = True
             facts.append(fact)
         # The other side of a comparison is measured over ITS window: its
         # fact carries the comparison bounds, so the answer may name both
@@ -6402,6 +6469,10 @@ async def _analytics(
                 f"analytics_{view}",
                 [(f"{headline_metric}_previous_net", envelope["previous_net"], "money", {})],
             )
+            for fact in previous_facts:
+                fact["label_ar"] = _analytics_fact_label(
+                    envelope, fact["metric"], fact.get("filters")
+                )
             facts.extend(previous_facts)
             current_fact = next(
                 (

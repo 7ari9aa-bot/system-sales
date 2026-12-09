@@ -8,7 +8,9 @@
  *  Assumed wire contract (coordinator reconciles with the backend worker):
  *    { type: "chart" | "metric_chart",
  *      chart_type: "line" | "bar" | "size-strip" | "donut",
- *      title, subtitle?, headline?, unit: "currency" | "percent" | "count",
+ *      title, subtitle?, headline?, headline_unit?, headline_label_ar?,
+ *      unit: "currency" | "percent" | "count" | "weeks",  // the POINTS' unit
+ *      unit_label_ar?: "قطعة" | "أسبوع",
  *      points: [{ label, value, share? }],          // value may be a Decimal string
  *      n?, coverage?, freshness?, warnings?: [string] }
  *  Tolerated aliases, explicitly: `kind`/`chart.type` for chart_type,
@@ -41,11 +43,18 @@ function pointsOf(block) {
 const group = (value) =>
   Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 });
 
-/** Display formatting only — the server's numbers are never re-computed. */
-export function chartFormatValue(unit, lang) {
-  if (unit === "percent") return (v) => `${Math.round(Number(v) * 10) / 10}%`;
+/** Display formatting only — the server's numbers are never re-computed.
+ *  ``unit`` is the POINTS' unit (the server stamps it from what the points
+ *  measure, never from the headline: money bars under a % headline read
+ *  ج.م, not %). A count/weeks point carries its Arabic unit word. */
+export function chartFormatValue(unit, lang, unitLabelAr) {
+  if (unit === "percent" || unit === "pct") return (v) => `${Math.round(Number(v) * 10) / 10}%`;
   if (unit === "currency" || unit === "money")
     return (v) => `${group(v)} ${lang === "ar" ? "ج.م" : "EGP"}`;
+  if (unit === "weeks")
+    return (v) => `${group(v)} ${lang === "ar" ? unitLabelAr || "أسبوع" : "weeks"}`;
+  if (unit === "count" && unitLabelAr && lang === "ar")
+    return (v) => `${group(v)} ${unitLabelAr}`;
   return (v) => group(v);
 }
 
@@ -57,17 +66,33 @@ export function chartSpecOf(block, lang = "ar") {
   if (!isChartBlock(block)) return null;
   const rawType = block.chart_type ?? block.kind ?? block.chart?.type ?? "line";
   const type = CHART_TYPES.has(rawType) ? rawType : "line";
-  const title = asText(block.title) ?? asText(block.headline) ?? asText(block.name_ar);
+  const title = asText(block.title) ?? asText(block.name_ar);
   const points = pointsOf(block);
   if (!title && points.length === 0) return null;
+  // The headline figure, only when it measures something the points do
+  // not (a % change over money bars, a return rate over returned units):
+  // shown labelled with its OWN unit, never in the points' unit. When it
+  // shares the points' unit the bars already say it.
+  const headlineUnit = asText(block.headline_unit);
+  const headline =
+    block.headline != null &&
+    Number.isFinite(Number(block.headline)) &&
+    headlineUnit &&
+    headlineUnit !== block.unit
+      ? {
+          label: asText(block.headline_label_ar) ?? title,
+          text: chartFormatValue(headlineUnit, lang)(block.headline),
+        }
+      : null;
   return {
     spec: {
       type,
       title,
       subtitle: asText(block.subtitle) ?? asText(block.period_label),
       points,
-      formatValue: chartFormatValue(block.unit, lang),
+      formatValue: chartFormatValue(block.unit, lang, asText(block.unit_label_ar)),
     },
+    headline,
     n: Number.isFinite(Number(block.n)) && block.n != null ? Number(block.n) : null,
     coverage:
       Number.isFinite(Number(block.coverage)) && block.coverage != null

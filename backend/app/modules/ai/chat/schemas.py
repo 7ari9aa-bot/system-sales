@@ -81,7 +81,14 @@ class ChartBlock(BaseModel):
     title: str
     subtitle: str
     headline: str | None = None
-    unit: Literal["currency", "percent", "count"]
+    # The headline's own unit/label: it may differ from the points' unit
+    # (a % change headline over money bars), so it never borrows ``unit``.
+    headline_unit: Literal["currency", "percent", "count", "weeks", "ratio"] | None = None
+    headline_label_ar: str = ""
+    # ``unit`` describes the POINTS, always; unit_label_ar names a count
+    # (قطعة) or weeks (أسبوع) in the owner's words.
+    unit: Literal["currency", "percent", "count", "weeks"]
+    unit_label_ar: str | None = None
     points: list[ChartPoint]
     n: int = 0
     coverage: str | None = None

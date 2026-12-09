@@ -232,7 +232,10 @@ def build_structured_blocks(result) -> list[dict]:
             {
                 "type": "kpi",
                 "metric": metric,
-                "label": metric.replace("_", " "),
+                # The fact's own Arabic label when the read named it
+                # (analytics facts always do); the internal name is only
+                # the fallback the frontend translates or drops.
+                "label": str(f.get("label_ar") or metric.replace("_", " ")),
                 "value": str(f.get("value", "")),
                 "unit": unit,
                 "window": window,

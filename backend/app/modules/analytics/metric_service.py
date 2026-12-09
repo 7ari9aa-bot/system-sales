@@ -208,24 +208,35 @@ async def period_over_period(
     cur = Decimal(current["net_sales"]["value"])
     prev = Decimal(previous["net_sales"]["value"])
     base_orders = previous["orders_count"]["value"]
+    current_orders = current["orders_count"]["value"]
     pct = _pct(cur - prev, prev) if base_orders >= POP_MIN_BASE_ORDERS else None
     warnings = []
     if pct is None:
         warnings.append(
             "طلبات الفترة اللي فاتت أقل من ٢٠، فالنسبة مش معروضة والفرق بس هو اللي يتشاف."
         )
+    if min(current_orders, base_orders) < POP_MIN_BASE_ORDERS:
+        # Sparse comparison honesty, in the envelope the model and the
+        # chart both read: two orders against none is a description of
+        # the two periods, not evidence sales are rising or falling.
+        warnings.append(
+            f"عدد الطلبات قليل (الفترة دي {current_orders} واللي قبلها {base_orders})، "
+            "فالمقارنة دي ما تقولش اتجاه ثابت — هي أرقام الفترتين بس، "
+            "مش حكم إن المبيعات طالعة أو نازلة."
+        )
     return envelope(
         "period_over_period",
         since=since,
         until=until,
         value=pct,
-        n=current["orders_count"]["value"],
+        n=current_orders,
         warnings=warnings,
-        status="ok" if current["orders_count"]["value"] or base_orders else "insufficient_data",
+        status="ok" if current_orders or base_orders else "insufficient_data",
         extra={
             "current_net": _money(cur),
             "previous_net": _money(prev),
             "delta": _money(cur - prev),
+            "current_orders": current_orders,
             "previous_orders": base_orders,
             "previous_period": {"since": (since - length).isoformat(), "until": since.isoformat()},
         },
