@@ -30,6 +30,13 @@ vi.mock("@/lib/api", () => ({
 // throws on mount. It is decorative; the auth shell renders without it.
 vi.mock("@/components/AuthArtPanel", () => ({ default: () => null }));
 
+// SetupChecklist reads real completion (A30): stub its data hooks.
+vi.mock("@/hooks/useSalesStats", () => ({ default: () => null }));
+vi.mock("@/hooks/useRealData", () => ({ useRealChannels: () => ({ channels: [] }) }));
+vi.mock("@/cashier/api/managerPins", () => ({
+  managerPins: { getMe: () => Promise.resolve({ has_pin: false }) },
+}));
+
 const { api, publicApi } = await import("@/lib/api");
 const { AuthProvider } = await import("@/lib/AuthContext");
 const { LanguageProvider } = await import("@/lib/marketing-i18n");
@@ -43,6 +50,9 @@ afterEach(() => cleanup());
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();
+  // The register wizard persists a draft (A06): isolate tests from it.
+  window.sessionStorage.clear();
+  window.history.replaceState(null, "", "/");
 });
 
 const VERTICALS = [
@@ -180,11 +190,13 @@ describe("Register — the 5-step signup", () => {
     fireEvent.click(screen.getByText("التالي"));
     // Google signs up on the last step, once the shop name it must carry exists
     await screen.findByText("Starter");
-    const google = screen.getByText(/التسجيل السريع بجوجل/).closest("a");
-    expect(google.getAttribute("href")).toContain("sector=apparel");
-    expect(google.getAttribute("href")).toContain("plan=pro");
-    expect(google.getAttribute("href")).toContain("country=SA");
-    expect(google.getAttribute("href")).toContain(encodeURIComponent("متجري"));
+    // A08: a BUTTON, not an anchor — no href for middle-click/copy-link to
+    // bypass the terms + shop-name gate with.
+    const google = screen.getByText(/التسجيل السريع بجوجل/).closest("button");
+    expect(google).toBeTruthy();
+    expect(google.getAttribute("href")).toBeNull();
+    fireEvent.click(google);
+    expect(await screen.findByText(/وافق على شروط الاستخدام/)).toBeTruthy();
   });
 });
 
@@ -293,14 +305,16 @@ describe("ConfirmEmailChange — code entry too", () => {
 
   it("shows the new address and a code entry — no link, no fragment", async () => {
     renderConfirm();
-    expect(await screen.findByText(/new@example\.com/)).toBeTruthy();
-    expect(screen.getByLabelText(/كود التأكيد/)).toBeTruthy();
+    expect(await screen.findByDisplayValue("new@example.com")).toBeTruthy();
+    expect(screen.getByLabelText(/الرقم 1 من 6/)).toBeTruthy();
+    // A23: the field label actually renders (it was blank in both languages)
+    expect(screen.getByText("البريد الجديد")).toBeTruthy();
     expect(publicApi).not.toHaveBeenCalled();
   });
 
   it("a correct code applies the change", async () => {
     renderConfirm();
-    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "123456" } });
+    fireEvent.change(await screen.findByLabelText(/الرقم 1 من 6/), { target: { value: "123456" } });
     fireEvent.click(screen.getByText("تأكيد الكود"));
     expect(await screen.findByText(/تم تغيير بريد الحساب/)).toBeTruthy();
     expect(publicApi).toHaveBeenCalledWith("/auth/email-change/confirm", {
@@ -310,7 +324,7 @@ describe("ConfirmEmailChange — code entry too", () => {
 
   it("a wrong code shows a plain-Arabic error", async () => {
     renderConfirm();
-    fireEvent.change(await screen.findByLabelText(/كود التأكيد/), { target: { value: "111111" } });
+    fireEvent.change(await screen.findByLabelText(/الرقم 1 من 6/), { target: { value: "111111" } });
     fireEvent.click(screen.getByText("تأكيد الكود"));
     expect(await screen.findByText(/كود التأكيد غير صحيح/)).toBeTruthy();
   });
@@ -328,6 +342,7 @@ describe("ConfirmEmailChange — code entry too", () => {
 
 describe("SetupChecklist — step 5, after login", () => {
   it("shows cards with a time estimate per step, real destinations, and a skip", async () => {
+    window.localStorage.setItem("fh_locale", "ar");
     render(
       <MemoryRouter initialEntries={["/setup"]}>
         <I18nProvider>
@@ -346,7 +361,7 @@ describe("SetupChecklist — step 5, after login", () => {
     expect(screen.getByText("أضف أول 5 منتجات").closest("a").getAttribute("href")).toBe("/cashier/products/new");
     expect(screen.getByText("بيانات المحل والفاتورة").closest("a").getAttribute("href")).toBe("/settings/shop");
     expect(screen.getByText("اربط واتساب").closest("a").getAttribute("href")).toBe("/settings/channels");
-    expect(screen.getByText("الرقم السري للمالك").closest("a").getAttribute("href")).toBe("/settings/staff");
+    expect(screen.getByText("الرقم السري للمالك").closest("a").getAttribute("href")).toBe("/settings/staff#staff-pin-section");
     expect(screen.getByText("جرّب فاتورة").closest("a").getAttribute("href")).toBe("/cashier/pos");
     fireEvent.click(screen.getByText(/تخطَّ|تخطي/));
     expect(await screen.findByText("dashboard page")).toBeTruthy();

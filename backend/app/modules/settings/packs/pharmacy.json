@@ -402,6 +402,7 @@
   },
   "tagline_ar": "إدارة صيدلية: أدوية ودفعات وروشتات",
   "description_ar": "اختره إذا كنت تدير صيدلية وتحتاج إلى دفعات وتواريخ انتهاء.",
+  "description_en": "Choose this if you run a pharmacy and need batches and expiry dates.",
   "tagline_en": "Run a pharmacy: drugs, batches and prescriptions",
   "templates": {
     "notifications": {

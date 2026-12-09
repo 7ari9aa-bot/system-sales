@@ -233,7 +233,7 @@ export function RankedRows({ rows, emptyText }) {
 
 export function Module({ title, detailHref, detailLabel, children, className }) {
   return (
-    <section className={cn("min-w-0 self-start rounded-xl border border-border bg-card p-3", className)}>
+    <section className={cn("min-w-0 self-start bg-card p-3", className)}>
       <header className="mb-1.5 flex items-center justify-between gap-2">
         <h3 className="text-[13.5px] font-bold">{title}</h3>
         {detailHref ? (

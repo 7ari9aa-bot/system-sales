@@ -27,6 +27,9 @@ class VerticalCardOut(BaseModel):
     name_ar: str
     tagline_ar: str
     description_ar: str
+    name_en: str
+    tagline_en: str
+    description_en: str
     icon: str
     colour_primary: str
     available: bool

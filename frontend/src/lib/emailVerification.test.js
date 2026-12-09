@@ -38,7 +38,8 @@ describe("the code itself", () => {
   });
   it("sanitises typing to digits only, capped at 6", () => {
     expect(lib.sanitiseCode("12a34 56b7")).toBe("123456");
-    expect(lib.sanitiseCode("١٢٣٤٥٦")).toBe("");
+    // Arabic-Indic digits normalise instead of vanishing (deep-audit A22).
+    expect(lib.sanitiseCode("١٢٣٤٥٦")).toBe("123456");
   });
 });
 

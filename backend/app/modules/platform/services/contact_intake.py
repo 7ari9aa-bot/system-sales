@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.platform.models import ContactLead
 
-KINDS = frozenset({"contact_sales", "support"})
+KINDS = frozenset({"contact_sales", "support", "waitlist"})
 
 # The topics the forms offer. Anything else is stored as "other" rather than
 # refused: a new topic the frontend added must not lose the lead.
@@ -32,6 +32,9 @@ TOPICS = frozenset(
         "technical",
         "account",
         "waitlist",
+        "waitlist_market",
+        "waitlist_restaurant",
+        "waitlist_pharmacy",
         "other",
     }
 )

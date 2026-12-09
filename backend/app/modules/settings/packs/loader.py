@@ -398,6 +398,11 @@ def vertical_cards(*, packs_dir: Path | None = None) -> list[dict]:
             "name_ar": pack["name_ar"],
             "tagline_ar": pack["tagline_ar"],
             "description_ar": pack["description_ar"],
+            # English card copy (deep-audit A09): the signup wizard in
+            # English must not fall back to Arabic card names.
+            "name_en": pack.get("name_en") or pack["name_ar"],
+            "tagline_en": pack.get("tagline_en") or pack["tagline_ar"],
+            "description_en": pack.get("description_en") or pack["description_ar"],
             "icon": pack["icon"],
             "colour_primary": pack["colour_primary"],
             "available": is_available(pack),
