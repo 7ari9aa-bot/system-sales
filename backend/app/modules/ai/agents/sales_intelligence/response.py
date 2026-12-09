@@ -513,6 +513,53 @@ def allowed_numbers_from_facts(
     return allowed
 
 
+def derived_numbers_from_facts(facts_payload: list[dict] | dict) -> set[str]:
+    """Arithmetic consequences of measured fact values: differences and
+    percent changes between facts of the same unit.
+
+    «ليه المبيعات نزلت؟» is answered with a percent drop and a difference.
+    When the model reads the two periods as separate value facts (the
+    multi-round drill-down the domain tools enable), no comparison
+    delta_pct rides the evidence, so the gate rejected the model's correct
+    arithmetic as a free number and the single rewrite decided the turn
+    (live 2026-12-09). A difference or percent change of two measured
+    values is provable exactly like the values themselves — the same
+    reasoning as the net-after-returns figure the agent already derives.
+    Same unit only: revenue minus orders is not a measurement relationship.
+    Bounded to the fact values themselves (never every digit run in the
+    summaries), so the allowed set grows by arithmetic, not by provenance.
+    """
+    payloads = facts_payload.get("facts") if isinstance(facts_payload, dict) else facts_payload
+    if not isinstance(payloads, (list, tuple)):
+        return set()
+    by_unit: dict[str, list[Decimal]] = {}
+    for payload in payloads[:40]:
+        if not isinstance(payload, dict):
+            continue
+        try:
+            value = Decimal(str(payload.get("value")))
+        except InvalidOperation:
+            continue
+        by_unit.setdefault(str(payload.get("unit") or ""), []).append(value)
+    derived: set[str] = set()
+
+    def _add(value: Decimal) -> None:
+        derived.add(format(value.normalize(), "f"))
+        derived.add(str(value))
+
+    for values in by_unit.values():
+        for left in values:
+            for right in values:
+                if left == right:
+                    continue
+                _add(abs(left - right))
+                if right != 0:
+                    pct = abs(left - right) / abs(right) * 100
+                    _add(pct.quantize(Decimal("1")))
+                    _add(pct.quantize(Decimal("0.1")))
+    return derived
+
+
 #: A figure that belongs to ONE item (a size, a sku, one product) is not the shop's total, and
 #: saying it as one is the lie the presence gate cannot see: the number IS in the facts, so it
 #: passes. Measured on production: the reply said «0 قطعة» and then «كل صنف عليه 40 قطعة» while

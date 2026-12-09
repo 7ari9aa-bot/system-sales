@@ -1,7 +1,7 @@
 """Model rewrite of a number-rejected draft.
 
 The number gate (``validate_answer``) proves the answer's figures; when it
-rejects a draft, ONE corrective regeneration runs through the gateway
+rejects a draft, up to two corrective regenerations run through the gateway
 (reserve/settle like any model call, tools disabled — the correction reuses
 the evidence the tools already gathered) and the regenerated text must pass
 the same gates. There is no keyword coverage gate deciding whether the
@@ -23,6 +23,7 @@ from app.modules.ai.agents.sales_intelligence.response import (
     recorded_days_from_evidence,
     stock_scope_totals,
     validate_answer,
+    window_days_from_evidence,
 )
 from app.modules.ai.chat import trace as chat_trace
 from app.modules.analytics.contracts import Finding
@@ -31,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 
 _EVIDENCE_KEYS = ("facts", "comparisons", "dimensions", "drivers", "summaries")
-_EVIDENCE_CHAR_BUDGET = 6000
+_EVIDENCE_CHAR_BUDGET = 12000
 
 
 def build_evidence_message(evidence: dict) -> str:
@@ -121,8 +122,10 @@ def free_numbers_in(problems: list[str]) -> list[str]:
 
 
 # A closed list is only worth sending while it is short: past this it costs more tokens than the
-# re-derivation it saves, and the model starts treating it as a menu to fill.
-_ALLOWED_LIST_MAX = 24
+# re-derivation it saves, and the model starts treating it as a menu to fill. The cap was 24,
+# which multi-tool rounds routinely exceed — so exactly the wide-evidence turns that need the
+# list (why/agent/whatsapp questions, live 2026-12-09) were the ones that lost it.
+_ALLOWED_LIST_MAX = 64
 
 
 def _allowed_for_the_prompt(allowed: set[str]) -> list[str] | None:
@@ -199,7 +202,7 @@ async def regenerate_on_rejected_answer(
     question: str,
     style_directive: str | None = None,
 ) -> tuple[str | None, tuple[int, int] | None]:
-    """At most ONE rewrite of an answer the number gate rejected, instead of a stock reply.
+    """Rewrite an answer the number gate rejected, instead of a stock reply.
 
     A rejected answer used to be replaced by a fixed sentence ("no clear result, we need a longer
     period"), which is a prepared reply and says the data is thin when only one number was loose.
@@ -207,11 +210,16 @@ async def regenerate_on_rejected_answer(
     in the shop's voice. It re-enters through the same gates as a first draft (guardrail, free
     numbers, coverage); failing any of them returns ``None`` and the caller falls back unchanged.
 
+    Two attempts, not one: the first rewrite routinely fixes one loose figure and keeps another
+    (a derived percent beside a derived difference), and with a single attempt that decided the
+    whole turn (live 2026-12-09, the multi-round questions). The second attempt is told exactly
+    which numbers remain. An empty/errored rewrite call is retried once on the same alias, like
+    every other model round — a provider flake in the rewrite is not the owner's failure.
+
     Returns ``(text_or_None, (tokens_in, tokens_out) or None)``: the tokens are what the provider
     billed, which the caller must fold into the run's usage whether or not the text survived.
     """
-    numbers = free_numbers_in(problems)
-    if not numbers or not draft.strip():
+    if not free_numbers_in(problems) or not draft.strip():
         return None, None
 
     from app.modules.ai.gateway import AIGateway
@@ -224,66 +232,95 @@ async def regenerate_on_rejected_answer(
         logger.warning("si.reject_regen_no_agent run=%s agent=%s", run_id, agent_id)
         return None, None
 
-    messages: list[dict] = [
-        {
-            "role": "system",
-            "content": AgentRunner._compose_system_content(agent, style_directive=style_directive),
-        }
-    ]
-    messages.extend(_turn_so_far(history, question, draft))
     evidence_text = build_evidence_message(evidence)
-    instruction = build_rejection_instruction(
-        numbers,
-        _allowed_for_the_prompt(allowed_numbers),
-        measured_windows(evidence),
-    )
-    messages.append(
-        {
-            "role": "user",
-            "content": f"{evidence_text}\n\n{instruction}" if evidence_text else instruction,
-        }
-    )
-    try:
-        with chat_trace.purpose("rewrite"):
-            chat = await AIGateway().chat(
-                session,
-                tenant_id,
-                alias=AgentRunner._alias_for(agent),
-                messages=messages,
-                tools=None,  # the rewrite reuses the gathered evidence only
-                temperature=AgentRunner._temperature(agent),
-                # Draft-sized budget, reasoning OFF: with no reasoning
-                # pass eating it, the rewrite's room is all answer.
-                max_tokens=rewrite_output_budget(draft, agent.max_output_tokens),
-                disable_reasoning=True,
-                agent_id=agent_id,
-                run_id=run_id,
-            )
-    except Exception:  # containment: a failed rewrite keeps the existing fallback
-        logger.warning("si.reject_regen_failed run=%s", run_id, exc_info=True)
-        return None, None
-
-    tokens = (chat.tokens_in, chat.tokens_out)
-    candidate = chat.content
-    if not candidate or not candidate.strip():
-        return None, tokens
-    verdict = analytics_guardrail().evaluate(candidate, {"tool_results": tool_calls_made})
-    if verdict.decision != "allow":
-        logger.warning("si.reject_regen_blocked run=%s reason=%s", run_id, verdict.reason)
-        return None, tokens
-    if validate_answer(
-        candidate,
-        allowed_numbers,
-        findings,
-        period_dates=period_dates_from_evidence(evidence),
-        yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
-        recorded_dates=recorded_days_from_evidence(evidence),
-        # The rewrite is a DRAFT like any other: a one-item figure stated as the shop total is
-        # refused here too. Measured on production (ba9470a3): the first draft said «كل صنف منه
-        # 40 قطعة» (true, 5×40=200), the guard refused it, and the rewrite repeated it because
-        # this call never passed the scope set — so the refusal only cost a model call.
-        item_only=item_only_numbers(evidence),
-        stock_totals=stock_scope_totals(evidence),
-    ):
-        return None, tokens
-    return candidate, tokens
+    tokens_in = tokens_out = 0
+    billed = False
+    current_draft, current_problems = draft, problems
+    for attempt in range(2):
+        numbers = free_numbers_in(current_problems)
+        if not numbers:
+            break
+        messages: list[dict] = [
+            {
+                "role": "system",
+                "content": AgentRunner._compose_system_content(
+                    agent, style_directive=style_directive
+                ),
+            }
+        ]
+        messages.extend(_turn_so_far(history, question, current_draft))
+        instruction = build_rejection_instruction(
+            numbers,
+            _allowed_for_the_prompt(allowed_numbers),
+            measured_windows(evidence),
+        )
+        messages.append(
+            {
+                "role": "user",
+                "content": f"{evidence_text}\n\n{instruction}" if evidence_text else instruction,
+            }
+        )
+        chat = None
+        for _call in range(2):
+            try:
+                with chat_trace.purpose("rewrite"):
+                    chat = await AIGateway().chat(
+                        session,
+                        tenant_id,
+                        alias=AgentRunner._alias_for(agent),
+                        messages=messages,
+                        tools=None,  # the rewrite reuses the gathered evidence only
+                        temperature=AgentRunner._temperature(agent),
+                        # Draft-sized budget, reasoning OFF: with no reasoning
+                        # pass eating it, the rewrite's room is all answer.
+                        max_tokens=rewrite_output_budget(current_draft, agent.max_output_tokens),
+                        disable_reasoning=True,
+                        agent_id=agent_id,
+                        run_id=run_id,
+                    )
+            except Exception:  # one retry on the same alias, then containment
+                logger.warning(
+                    "si.reject_regen_failed run=%s attempt=%d", run_id, attempt, exc_info=True
+                )
+                chat = None
+                continue
+            tokens_in += chat.tokens_in
+            tokens_out += chat.tokens_out
+            billed = True
+            if chat.content and chat.content.strip():
+                break
+            chat = None  # empty completion: a provider failure, retry it
+        if chat is None:
+            return None, (tokens_in, tokens_out) if billed else None
+        candidate = chat.content
+        verdict = analytics_guardrail().evaluate(candidate, {"tool_results": tool_calls_made})
+        if verdict.decision != "allow":
+            logger.warning("si.reject_regen_blocked run=%s reason=%s", run_id, verdict.reason)
+            return None, (tokens_in, tokens_out)
+        remaining_problems = validate_answer(
+            candidate,
+            allowed_numbers,
+            findings,
+            period_dates=period_dates_from_evidence(evidence),
+            yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
+            recorded_dates=recorded_days_from_evidence(evidence),
+            # The rewrite is a DRAFT like any other: a one-item figure stated as the shop total is
+            # refused here too. Measured on production (ba9470a3): the first draft said «كل صنف منه
+            # 40 قطعة» (true, 5×40=200), the guard refused it, and the rewrite repeated it because
+            # this call never passed the scope set — so the refusal only cost a model call.
+            item_only=item_only_numbers(evidence),
+            stock_totals=stock_scope_totals(evidence),
+            # Same gate as the draft: naming the measured window («آخر 30 يوم»)
+            # is legal in the rewrite exactly as it was in the draft.
+            window_days=window_days_from_evidence(evidence),
+        )
+        if not remaining_problems:
+            return candidate, (tokens_in, tokens_out)
+        logger.warning(
+            "si.reject_regen_still_rejected run=%s attempt=%d problems=%s",
+            run_id,
+            attempt,
+            remaining_problems,
+        )
+        current_draft, current_problems = candidate, remaining_problems
+    return None, (tokens_in, tokens_out) if billed else None
