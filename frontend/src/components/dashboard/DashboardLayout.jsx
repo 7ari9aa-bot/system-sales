@@ -99,12 +99,14 @@ export default function DashboardLayout() {
           (isInbox || isAssistant) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-[3px] lg:h-dvh",
           // No-gaps density shell (HAMED): content fills the column
-          // edge to edge with a 3px separator frame only — no side
-          // gutter, no bottom void, no centred max-width column.
-          // Pages therefore need no negative-margin escapes. The idle
-          // voice circle overlays the bottom corner (dismissible)
-          // instead of reserving a permanent 96px/144px void.
-          !isFullHeight && "flex flex-1 flex-col p-[3px]"
+          // edge to edge with a 3px separator frame only, no bottom
+          // void, no centred max-width column. The one reservation is
+          // the physical-right voice gutter at lg (SAFE_GUTTER, 96px):
+          // without it the idle voice circle (bottom-24 right-6) sat
+          // permanently over the dashboard's bottom-right card — the
+          // dashboard grid is full-height and does not scroll the card
+          // clear. Content ends where the circle's gutter begins.
+          !isFullHeight && "flex flex-1 flex-col p-[3px] lg:pr-[99px]"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code

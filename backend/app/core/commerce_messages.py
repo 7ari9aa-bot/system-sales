@@ -356,6 +356,9 @@ MESSAGES: dict[str, str] = {
     "Use POST /integrations/connect to verify channel credentials.": "استخدم POST /integrations/connect للتحقق من اعتماد القناة.",
     "Unknown WhatsApp sync type: {payload.sync_type}": "نوع مزامنة واتساب غير معروف: {0}",
     "channel integration not found": "تكامل القناة غير موجود",
+    "WhatsApp connection is not available right now. Try again later or contact support.": "ربط واتساب غير متاح حاليًا. حاول مرة أخرى لاحقًا أو تواصل مع الدعم.",
+    "Channel connection is not available right now. Try again later or contact support.": "ربط القناة غير متاح حاليًا. حاول مرة أخرى لاحقًا أو تواصل مع الدعم.",
+    "Instagram connection is not available right now. Try again later or contact support.": "ربط إنستجرام غير متاح حاليًا. حاول مرة أخرى لاحقًا أو تواصل مع الدعم.",
 }
 
 

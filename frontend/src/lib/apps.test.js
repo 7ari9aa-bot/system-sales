@@ -98,7 +98,9 @@ describe("fetchVerticals", () => {
     ];
     publicApi.mockResolvedValue(server);
     await expect(lib.fetchVerticals()).resolves.toEqual(server);
-    expect(publicApi).toHaveBeenCalledWith("/apps/verticals");
+    // GET explicitly: publicApi defaults to POST and the route is GET-only,
+    // so a bare call 405s and register silently shows the fallback cards.
+    expect(publicApi).toHaveBeenCalledWith("/apps/verticals", { method: "GET" });
   });
   it("falls back to the built-in cards when the endpoint is missing or empty", async () => {
     publicApi.mockRejectedValueOnce(new Error("404"));

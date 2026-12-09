@@ -179,10 +179,15 @@ def _meta_config() -> tuple[str, str, str, str]:
     redirect_uri = s.meta_oauth_redirect_uri_effective
     config_id = s.meta_instagram_config_id.strip()
     if not (app_id and app_secret and redirect_uri):
+        # Operator diagnostics go to the server log; the shop owner only
+        # reads that the connect is unavailable (never env names/docs paths).
+        _logger.error(
+            "meta oauth unconfigured: set META_APP_ID, META_APP_SECRET and "
+            "either META_OAUTH_REDIRECT_URI or API_PUBLIC_BASE_URL "
+            "(see docs/META_SETUP.md)"
+        )
         raise ValidationError(
-            "Meta OAuth is not configured on this server — set META_APP_ID, "
-            "META_APP_SECRET and either META_OAUTH_REDIRECT_URI or "
-            "API_PUBLIC_BASE_URL (see docs/META_SETUP.md)."
+            "Channel connection is not available right now. Try again later or contact support."
         )
     return app_id, app_secret, redirect_uri, config_id
 
@@ -209,10 +214,14 @@ def _instagram_login_config() -> tuple[str, str, str]:
     else:
         app_id, app_secret = meta_id, meta_secret
     if not (app_id and app_secret and redirect_uri):
+        _logger.error(
+            "instagram login unconfigured: set INSTAGRAM_APP_ID and "
+            "INSTAGRAM_APP_SECRET (or META_APP_ID and META_APP_SECRET) and "
+            "either META_OAUTH_REDIRECT_URI or API_PUBLIC_BASE_URL "
+            "(see docs/META_SETUP.md)"
+        )
         raise ValidationError(
-            "Instagram Login is not configured on this server — set INSTAGRAM_APP_ID and "
-            "INSTAGRAM_APP_SECRET (or META_APP_ID and META_APP_SECRET) and either "
-            "META_OAUTH_REDIRECT_URI or API_PUBLIC_BASE_URL (see docs/META_SETUP.md)."
+            "Instagram connection is not available right now. Try again later or contact support."
         )
     return app_id, app_secret, redirect_uri
 

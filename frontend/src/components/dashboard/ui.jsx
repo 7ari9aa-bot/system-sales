@@ -56,7 +56,7 @@ export function SectionCard({
   testid = undefined,
 }) {
   return (
-    <section data-testid={testid} className={cn("min-w-0 bg-card", className)}>
+    <section data-testid={testid} className={cn("flex min-w-0 flex-col bg-card", className)}>
       {(title || action) &&
       <div className={cn("flex items-center justify-between gap-[3px] px-4 pt-3.5 pb-2.5", headerClassName)}>
           {title && <h2 className="font-display text-[15px] font-semibold leading-snug" title={title}>{title}</h2>}
@@ -74,7 +74,7 @@ export function SectionCard({
         }
         </div>
       }
-      <div className={cn("px-4 pb-4", bodyClassName)}>{children}</div>
+      <div className={cn("flex min-h-0 flex-1 flex-col px-4 pb-4", bodyClassName)}>{children}</div>
     </section>);
 
 }

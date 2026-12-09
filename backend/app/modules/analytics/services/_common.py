@@ -115,14 +115,23 @@ def _aov(money: Decimal, count: int) -> Decimal:
 
 
 async def tenant_timezone(session: AsyncSession, tenant_id: uuid.UUID) -> str | None:
-    """``tenants.timezone`` — the zone this merchant counts its days in, or None."""
+    """The zone this merchant counts its days in: declared, else country's.
+
+    A shop that never picked a zone still registered in a market, and
+    that market's clock (EG -> Africa/Cairo) is its day boundary — the
+    old NULL -> deployment/UTC fallthrough bucketed Cairo sales by a
+    UTC day while the notifications screen said the same UTC, and both
+    disagreed with the till's local day.
+    """
+    from app.core.shop_timezone import shop_timezone
+
     row = (
         await session.execute(
-            text('SELECT "timezone" FROM tenants WHERE id = :tenant_id'),
+            text('SELECT "timezone", country_code FROM tenants WHERE id = :tenant_id'),
             {"tenant_id": str(tenant_id)},
         )
     ).first()
-    return row[0] if row is not None else None
+    return shop_timezone(row[0], row[1]) if row is not None else None
 
 
 async def tenant_locale(
@@ -135,15 +144,17 @@ async def tenant_locale(
     read the same tenant row three times. One SELECT serves every reader in
     the request; pass the pair down instead of re-querying it.
     """
+    from app.core.shop_timezone import shop_timezone
+
     row = (
         await session.execute(
-            text('SELECT "timezone", currency FROM tenants WHERE id = :tenant_id'),
+            text('SELECT "timezone", currency, country_code FROM tenants WHERE id = :tenant_id'),
             {"tenant_id": str(tenant_id)},
         )
     ).first()
     if row is None:
         return None, None
-    return row[0], row[1]
+    return shop_timezone(row[0], row[2]), row[1]
 
 
 async def resolve_report_timezone(

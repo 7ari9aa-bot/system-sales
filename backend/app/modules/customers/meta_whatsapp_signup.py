@@ -115,10 +115,17 @@ def _whatsapp_config() -> tuple[str, str, str]:
             )
             if not value
         ]
+        # The missing names are operator diagnostics: they belong in the
+        # server log, never in the banner a shop owner reads (live review:
+        # the env-var list and docs path were shown verbatim in the UI).
+        logger.error(
+            "whatsapp embedded signup unconfigured: missing %s "
+            "(create a Facebook Login for Business Embedded Signup "
+            "configuration with the Cloud API product; see docs/META_SETUP.md)",
+            ", ".join(missing),
+        )
         raise ValidationError(
-            "WhatsApp Embedded Signup is not fully configured on this server — "
-            f"set {', '.join(missing)} (create a Facebook Login for Business "
-            "Embedded Signup configuration with the Cloud API product; see docs/META_SETUP.md)."
+            "WhatsApp connection is not available right now. Try again later or contact support."
         )
     return app_id, app_secret, config_id
 

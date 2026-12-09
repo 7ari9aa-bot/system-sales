@@ -2693,7 +2693,12 @@ _reg(
         page="notification-channels",
         domain="notifications",
         type=SettingType.BOOL,
-        default=False,
+        # ON by default: the person's own email switch also defaults on,
+        # and push has no delivery path yet, so a False master silently
+        # disabled every external notification AND the digest mode the
+        # owner picked (hourly/daily held nothing, delivered nothing).
+        # A shop that explicitly turned it off keeps its stored False.
+        default=True,
         scopes=(Scope.TENANT,),
         label_ar="إشعارات البريد الإلكتروني",
         label_en="Email Notifications",

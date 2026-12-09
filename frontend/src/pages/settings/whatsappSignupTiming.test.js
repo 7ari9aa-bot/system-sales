@@ -32,6 +32,14 @@ describe("how long the signup code may wait for the report", () => {
     expect(error.message).toMatch(pattern);
   });
 
+  it("bounds the code wait after FINISH so the connect cannot hang forever", async () => {
+    // FINISH clears the whole-window timer; if the login callback then never
+    // fires, this bound is the only thing that frees the connect button.
+    const { SIGNUP_CODE_WAIT_AFTER_FINISH_MS } = await import("./channels/channelHelpers");
+    expect(SIGNUP_CODE_WAIT_AFTER_FINISH_MS).toBeGreaterThan(0);
+    expect(SIGNUP_CODE_WAIT_AFTER_FINISH_MS).toBeLessThan(5 * 60 * 1000);
+  });
+
   it("does not blame Meta's refusal, which is what the server used to say", async () => {
     const { signupCodeExpiredError } = await load();
     expect(signupCodeExpiredError(false).message).not.toMatch(/rejected/i);

@@ -518,6 +518,17 @@ class AuthService:
         )
         if country_code is not None:
             tenant.country_code = country_code
+        # Born on its market's clock: country_code defaults to EG in the
+        # schema, but timezone stayed NULL, so every NULL-reader fell
+        # through to UTC (notifications screen, quiet hours, analytics
+        # days) for a shop that never opened the timezone setting.
+        from app.core.country import get_country
+
+        _country = get_country(tenant.country_code)
+        if _country is not None:
+            tenant.timezone = _country.default_timezone
+            tenant.currency = _country.currency
+            tenant.dialect = _country.default_dialect
         session.add(tenant)
         await session.flush()
         # Bind BEFORE the back-link: the workspaces UPDATE policy admits the
