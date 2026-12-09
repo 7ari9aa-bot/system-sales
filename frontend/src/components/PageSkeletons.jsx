@@ -165,41 +165,11 @@ export function GenericSkeleton({ boot = false }) {
   );
 }
 
-/** Notifications page skeleton: header + filter row + dense hairline rows. */
-export function NotificationsSkeleton({ boot = false }) {
-  const t = tone(boot);
-  return (
-    <div aria-busy="true" data-testid="notifications-skeleton" className={`border ${t.line} ${t.cell}`}>
-      <div className={`flex items-center gap-2 border-b px-3 py-2.5 sm:px-4 ${t.line}`}>
-        <Bar t={t} className="h-5 w-36" />
-        <span className="ms-auto"><Bar t={t} className="h-7 w-28" /></span>
-      </div>
-      <div className={`flex gap-1.5 border-b px-3 py-2 sm:px-4 ${t.line}`}>
-        {[72, 96, 84, 88].map((w, i) => (
-          <span key={i} aria-hidden="true" style={{ width: w }} className={`h-6 animate-pulse rounded-full ${t.bar}`} />
-        ))}
-      </div>
-      <div>
-        {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} aria-hidden="true" className={`flex items-center gap-3 border-b px-3 py-3 last:border-b-0 sm:px-4 ${t.line}`}>
-            <span className={`h-8 w-8 shrink-0 animate-pulse rounded-full ${t.bar}`} />
-            <span className="min-w-0 flex-1 space-y-1.5">
-              <Bar t={t} className="h-3 w-2/5" />
-              <Bar t={t} className="h-3 w-3/5" />
-            </span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** The skeleton for a pathname: page-matched where one exists. */
 export function RoutePageSkeleton({ pathname, boot = false }) {
   if (pathname === "/analytics" || pathname?.startsWith("/analytics/")) {
     return <AnalyticsSkeleton boot={boot} />;
   }
   if (pathname === "/dashboard") return <DashboardSkeleton boot={boot} />;
-  if (pathname === "/notifications") return <NotificationsSkeleton boot={boot} />;
   return <GenericSkeleton boot={boot} />;
 }
