@@ -8,35 +8,17 @@ import {
   BarChart3,
   Globe,
   Lock,
-  LogOut,
   PanelLeft,
-  Settings,
   ShieldCheck,
-  Camera,
-  ChevronDown,
-  Loader2,
 } from "lucide-react";
 import { isNavItemActive, toCashierNav } from "@/cashier/components/layout/navItems";
 import { useI18n, useT } from "@/lib/i18n";
-import { useTheme } from "@/lib/themeContext";
 import { cn } from "@/lib/utils";
 import { prefetchHandlers } from "@/lib/routePrefetch";
 import { useAuth } from "@/lib/AuthContext";
-import { accountPrimaryName } from "@/lib/accountDisplay";
 import Logo from "@/components/dashboard/Logo";
-import AppSwitcher from "@/components/dashboard/AppSwitcher";
-import AccountAvatar from "@/components/dashboard/AccountAvatar";
+import ProfileCard from "@/components/dashboard/ProfileCard";
 import useSidebarBadges from "@/hooks/useSidebarBadges";
-import useAvatarUpload from "@/hooks/useAvatarUpload";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 
 /** Sidebar scroll after navigation (Luna live finding 8, speed round 2).
  *  The shell stays mounted across dashboard routes, so a scroll made to
@@ -67,13 +49,8 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const t = useT();
-  const { lang, setLang } = useI18n();
-  const { theme, setTheme } = useTheme();
-  const { user, logout } = useAuth();
-  const [loggingOut, setLoggingOut] = React.useState(false);
-  const [logoutError, setLogoutError] = React.useState("");
-  // the picture is the same write the profile page makes, so it is the same code
-  const avatar = useAvatarUpload();
+  const { lang } = useI18n();
+  const { user } = useAuth();
 
   const navRef = React.useRef(null);
   const navRestoredRef = React.useRef(false);
@@ -121,27 +98,6 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   // Badges-only read (useSidebarBadges): useSalesStats here pulled the
   // full dashboard analytics + previous window onto every page.
   const { unread, stockIssues } = useSidebarBadges();
-
-  // The pill shows the STORE/brand name, never the email: the account menu
-  // is the store's, and the email only appears as the secondary line inside
-  // the opened menu. Fallback: person's name, then the email local part.
-  const displayName = accountPrimaryName(user) || "—";
-  const userEmail = user?.email || "—";
-
-  async function handleLogout() {
-    if (loggingOut) return;
-    setLoggingOut(true);
-    setLogoutError("");
-    try {
-      await logout();
-      onClose?.();
-      navigate("/login", { replace: true });
-    } catch {
-      setLogoutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب تاني."));
-    } finally {
-      setLoggingOut(false);
-    }
-  }
 
   const NAV = [
     { section: t("nav.workspace"), items: [{ to: "/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
@@ -314,133 +270,11 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
           ))}
         </nav>
 
-        {/* Account menu — the controls this product really has. */}
+        {/* Account menu — the profile card (prototype fidelity,
+            no-scroll): identity, app switching, daily shortcuts,
+            theme/language, sign out. See ProfileCard.jsx. */}
         <div className="border-t border-sidebar-border p-2.5">
-          {logoutError ? <p role="alert" className="px-2 pb-2 text-[12px] text-destructive">{logoutError}</p> : null}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                title={collapsed ? displayName : undefined}
-                aria-label={t("account.menu")}
-                className={cn(
-                  "flex w-full items-center rounded-xl transition-all cursor-pointer select-none",
-                  collapsed ? "gap-2.5 px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50 lg:justify-center lg:p-1.5 lg:border-0 lg:bg-transparent" : "gap-2.5 px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50"
-                )}
-              >
-                <AccountAvatar user={user} />
-                {(
-                  <>
-                    <div className={cn("flex-1 min-w-0 text-start", collapsed && "lg:hidden")}>
-                      <div className="text-[12.5px] font-semibold text-foreground truncate" dir="auto">{displayName}</div>
-                    </div>
-                    <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground", collapsed && "lg:hidden")} aria-hidden="true" />
-                  </>
-                )}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              side={collapsed ? "right" : "top"}
-              align="start"
-              sideOffset={10}
-              className="max-h-[calc(100dvh-6rem)] w-72 overflow-y-auto rounded-2xl border border-border bg-card p-3 shadow-2xl text-foreground animate-in fade-in-50 zoom-in-95"
-            >
-              {/* Identity — the account's own values, never a placeholder */}
-              <div className="flex items-center gap-2.5 px-1 py-1">
-                <AccountAvatar user={user} size="md" />
-                <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-foreground truncate" dir="auto">{displayName}</div>
-                  <div className="text-[11.5px] text-muted-foreground truncate" dir="ltr">{userEmail}</div>
-                </div>
-              </div>
-
-              {/* App switching lives in the profile card (HAMED,
-                  2026-12-08) — no standalone pill in the sidebar body.
-                  One click, never a logout, «+ new app» preserved. */}
-              <AppSwitcher onNavigate={onClose} />
-
-              {/* Profile picture — an action, so it is a menu item */}
-              <DropdownMenuSeparator className="my-2" />
-              <DropdownMenuItem
-                disabled={avatar.busy}
-                onSelect={(event) => { event.preventDefault(); avatar.pick(); }}
-                className="gap-2.5 text-[13px]"
-              >
-                {avatar.busy
-                  ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-hidden="true" />
-                  : <Camera className="h-4 w-4 text-muted-foreground" aria-hidden="true" />}
-                <span>{t(user?.avatar_url ? "account.avatar.change" : "account.avatar.add")}</span>
-              </DropdownMenuItem>
-              {user?.avatar_url && (
-                <DropdownMenuItem
-                  disabled={avatar.busy}
-                  onSelect={(event) => { event.preventDefault(); if (window.confirm(t("rd.account.avatar.removeConfirm", "تشيل صورة الحساب؟"))) void avatar.remove(); }}
-                  className="gap-2.5 text-[13px]"
-                >
-                  <span className="h-4 w-4" aria-hidden="true" />
-                  <span>{t("account.avatar.remove")}</span>
-                </DropdownMenuItem>
-              )}
-              <input
-                ref={avatar.inputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                aria-label={t("account.avatar.pick")}
-                className="sr-only"
-                onChange={avatar.upload}
-              />
-              {avatar.error && <p role="alert" className="mt-1.5 px-2 text-[11.5px] text-destructive">{avatar.error}</p>}
-              {avatar.notice && <p role="status" className="mt-1.5 px-2 text-[11.5px] text-muted-foreground">{avatar.notice}</p>}
-
-              <DropdownMenuSeparator className="my-1.5" />
-
-              <DropdownMenuItem onSelect={() => { onClose?.(); navigate("/settings"); }} className="gap-2.5 text-[13px]">
-                <Settings className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <span>{t("nav.settings")}</span>
-                <kbd className="ms-auto text-[10px] text-muted-foreground/80 font-mono tracking-wider">Ctrl+,</kbd>
-              </DropdownMenuItem>
-
-              {/* Theme and language are choices, so they are radio groups */}
-              <div className="mt-1.5 px-2 pb-0.5 text-[11px] text-muted-foreground">{t("appearance.theme")}</div>
-              <DropdownMenuRadioGroup value={theme} onValueChange={setTheme} aria-label={t("appearance.theme")}>
-                {["system", "light", "dark"].map((option) => (
-                  <DropdownMenuRadioItem
-                    key={option}
-                    value={option}
-                    onSelect={(event) => event.preventDefault()}
-                    className="py-1 text-[12.5px]"
-                  >
-                    {t(`appearance.theme.${option}`)}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-
-              <div className="mt-1.5 px-2 pb-0.5 text-[11px] text-muted-foreground">{t("appearance.language")}</div>
-              <DropdownMenuRadioGroup value={lang} onValueChange={setLang} aria-label={t("appearance.language")}>
-                {["ar", "en"].map((option) => (
-                  <DropdownMenuRadioItem
-                    key={option}
-                    value={option}
-                    onSelect={(event) => event.preventDefault()}
-                    className="py-1 text-[12.5px]"
-                  >
-                    {t(`appearance.language.${option}`)}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-
-              <DropdownMenuSeparator className="my-1.5" />
-
-              <DropdownMenuItem
-                disabled={loggingOut}
-                onSelect={(event) => { event.preventDefault(); void handleLogout(); }}
-                className="gap-2.5 text-[13px] text-destructive focus:bg-destructive/10 focus:text-destructive"
-              >
-                <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span>{t(loggingOut ? "account.signingOut" : "account.signOut")}</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ProfileCard collapsed={collapsed} onClose={onClose} />
         </div>
       </aside>
     </>

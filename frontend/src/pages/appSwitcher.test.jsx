@@ -130,7 +130,7 @@ describe("AppSwitcher — inside the profile card, never a logout", () => {
   it("lists the account's apps in the profile card, current one checked", async () => {
     renderSwitcher();
     // no last app is stored and none was used, so the first app is current
-    expect(await screen.findByText("تطبيقاتك")).toBeTruthy();
+    expect(await screen.findByText("تطبيقاتي — بدّل بضغطة واحدة")).toBeTruthy();
     expect(screen.getByText("براند كوتون")).toBeTruthy();
     expect(screen.getByText("مطعم النيل")).toBeTruthy();
     expect(screen.getByText("براند كوتون").closest('[role="menuitem"]').getAttribute("aria-current")).toBe("true");
