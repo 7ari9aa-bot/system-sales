@@ -73,9 +73,14 @@ async def _preferences(session, user_id, tenant_id) -> schemas.UserPreferences:
     the person is reading, not leave them to infer it.
     """
     user = await service.UserService.get(session, user_id)
-    tenant_zone = (
-        await session.execute(select(Tenant.timezone).where(Tenant.id == tenant_id))
-    ).scalar_one_or_none()
+    tenant_row = (
+        await session.execute(
+            select(Tenant.timezone, Tenant.country_code).where(Tenant.id == tenant_id)
+        )
+    ).first()
+    from app.core.shop_timezone import shop_timezone
+
+    tenant_zone = shop_timezone(tenant_row[0], tenant_row[1]) if tenant_row else None
     return schemas.UserPreferences(
         locale=user.locale,
         theme=user.theme,

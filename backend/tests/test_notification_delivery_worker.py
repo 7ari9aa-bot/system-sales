@@ -123,7 +123,15 @@ class TestEmailDelivery:
         )
         await db.flush()
 
-        # email_enabled defaults to False — no need to set it.
+        # The master defaults ON (digest enabled by default), so the
+        # disabled path is the shop's explicit choice, set here.
+        from app.modules.settings.registry import Scope
+        from app.modules.settings.service import SettingsService
+
+        await SettingsService(db, tenant.id).set(
+            "notifications.email_enabled", False, scope=Scope.TENANT
+        )
+        await db.flush()
         fake = FakeEmailProvider()
         worker = NotificationDeliveryWorker(
             bus=None,
