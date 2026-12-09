@@ -18,7 +18,7 @@ export default function HoldDialog({ open, onOpenChange, defaultLabel = "", pend
           <DialogDescription>لن يتم حجز المخزون. ستجد الفاتورة في «الفواتير المعلقة» على هذه الوردية فقط.</DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-3"
+          className="space-y-[3px]"
           onSubmit={(e) => {
             e.preventDefault();
             onConfirm(label);
@@ -26,7 +26,7 @@ export default function HoldDialog({ open, onOpenChange, defaultLabel = "", pend
         >
           <Input aria-label="اسم الفاتورة المعلقة" placeholder="اسم العميل أو وصف قصير (اختياري)" value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} autoFocus />
           {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
-          <div className="flex gap-2">
+          <div className="flex gap-[3px]">
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               رجوع
             </Button>

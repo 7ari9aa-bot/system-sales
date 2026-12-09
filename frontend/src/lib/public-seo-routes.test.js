@@ -122,7 +122,13 @@ describe('public SEO routes (country-aware marketing)', () => {
     const configured = createVercelConfig({ environment: 'production' }).redirects;
     const root = configured.find((r) => r.source === '/');
     expect(root).toEqual({ source: '/', destination: '/eg/ar', permanent: false });
-    expect(configured.filter((r) => r.source !== '/').every((r) => r.permanent)).toBe(true);
+    // Trailing-slash canonicalisation (loading-review2) is also
+    // non-permanent; every legacy public address stays permanent.
+    expect(
+      configured
+        .filter((r) => r.source !== '/' && !r.source.endsWith('/'))
+        .every((r) => r.permanent),
+    ).toBe(true);
   });
 });
 

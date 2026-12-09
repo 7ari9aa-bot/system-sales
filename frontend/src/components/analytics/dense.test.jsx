@@ -41,7 +41,7 @@ describe("Delta", () => {
   it("full shows arrow, %, absolute and baseline words", () => {
     const { container } = render(
       <Delta current={1180} previous={1000} orders={100} prevOrders={90} t={t} />);
-    expect(container.textContent).toContain("+18%");
+    expect(container.textContent).toContain("+\u206618%\u2069");
     expect(container.textContent).toContain("عن الفترة اللي فاتت");
   });
 
@@ -99,7 +99,7 @@ describe("bidi-isolated money/percent (review2)", () => {
   it("wraps money and percent in LRI…PDI so Arabic text cannot reorder them", () => {
     expect(fmtPct(19.6)).toBe("\u206619.6%\u2069");
     const money = fmtMoney(450);
-    expect(money.startsWith("\u2066")).toBe(true);
+    expect(/^[\u2066\u2068]/.test(money)).toBe(true);
     expect(money.endsWith("\u2069")).toBe(true);
     expect(money).toContain("450");
     expect(fmtMoney(null)).toBe("—");

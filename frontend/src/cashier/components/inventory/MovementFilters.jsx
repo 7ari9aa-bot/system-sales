@@ -18,11 +18,11 @@ export default function MovementFilters({ term, onTerm, type, onType, from, onFr
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Label className={FIELD_LABEL}>بحث بالمنتج أو المستند</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A766C]" />
+            <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="رقم المستند أو كود الصنف" className={`${FIELD} ps-6`} />
           </div>
         </div>

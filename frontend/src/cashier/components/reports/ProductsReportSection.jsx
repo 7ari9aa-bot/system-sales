@@ -25,7 +25,7 @@ export default function ProductsReportSection({ rows }) {
       ),
     },
     { key: "sold", header: localize(t, "cashier.reports.col.sold", "المباع"), align: "center", render: (r) => <span className={CELL_NUM}>{fmtInt(r.sold)}</span> },
-    { key: "returned", header: localize(t, "cashier.reports.col.returned", "المرتجع"), align: "center", render: (r) => <span className={`${CELL_NUM} ${r.returned ? "text-rose-600" : "text-[#7A766C]"}`}>{r.returned ? fmtInt(r.returned) : "—"}</span> },
+    { key: "returned", header: localize(t, "cashier.reports.col.returned", "المرتجع"), align: "center", render: (r) => <span className={`${CELL_NUM} ${r.returned ? "text-rose-600" : "text-muted-foreground"}`}>{r.returned ? fmtInt(r.returned) : "—"}</span> },
     { key: "qty", header: localize(t, "cashier.reports.col.netPieces", "الصافي (قطع)"), align: "center", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtInt(r.qty)}</span> },
     { key: "revenue", header: localize(t, "cashier.reports.col.netRevenue", "صافي الإيراد"), align: "end", render: (r) => <span className={`${CELL_NUM} font-semibold`}>{fmtMoney(r.revenue)}</span> },
   ];

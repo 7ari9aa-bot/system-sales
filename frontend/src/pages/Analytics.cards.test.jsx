@@ -47,12 +47,12 @@ describe("Analytics overview — approved dense prototype", () => {
     fetchMock.mockResolvedValue(normalizeAnalyticsResponse(sparsePayload(), "ar"));
     const { container } = renderPage();
     await waitFor(() => expect(container.textContent).toContain("450"));
-    const text = container.textContent.replaceAll(/[\u2066\u2069]/g, ""); // bidi isolates
+    const text = container.textContent;
     // KPI row (prototype): net/prev, orders/AOV, profit/margin-after-returns,
     // returns/%, dead/moving, best channel/share.
-    for (const s of ["الفترة اللي فاتت EGP 0", "متوسط فاتورة EGP 225", "130", "هامش 28.9% بعد المرتجعات",
-      "110", "19.6% من المبيعات", "34,140", "0.9% بس بيتحرك", "أفضل قناة", "المحل",
-      "100% من صافي قيمة البضاعة"]) {
+    for (const s of ["الفترة اللي فاتت \u2068EGP 0\u2069", "متوسط فاتورة \u2068EGP 225\u2069", "130", "هامش \u206628.9%\u2069 بعد المرتجعات",
+      "110", "\u206619.6%\u2069 من المبيعات", "34,140", "\u20660.9%\u2069 بس بيتحرك", "أفضل قناة", "المحل",
+      "\u2066100%\u2069 من صافي قيمة البضاعة"]) {
       expect(text).toContain(s);
     }
     // 9 cards, prototype spans: net 6, profit/orders 3, rest 4.
@@ -68,7 +68,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).toContain(s);
     }
     // Profit/orders rows.
-    for (const s of ["هامش الربح", "تغطية التكلفة", "100% من القطع", "ربح كل فاتورة", "65",
+    for (const s of ["هامش الربح", "تغطية التكلفة", "\u2066100%\u2069 من القطع", "ربح كل فاتورة", "65",
       "متوسط الفاتورة (صافي)", "قطع في الطلب", "1.5", "فواتير كاشير", "طلبات غير الكاشير"]) {
       expect(text).toContain(s);
     }
@@ -90,7 +90,7 @@ describe("Analytics overview — approved dense prototype", () => {
       expect(text).toContain(s);
     }
     // Best × profitable + busy/team.
-    for (const s of ["بيتباع كتير", "بيكسب كتير", "ربح EGP 130", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
+    for (const s of ["بيتباع كتير", "بيكسب كتير", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {
       expect(text).toContain(s);
     }
     // Every card: meaning strip + period/n footer + ask link (prefill, no auto-send).
@@ -115,8 +115,8 @@ describe("Analytics overview — approved dense prototype", () => {
     fetchMock.mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     const { container } = renderPage();
     await waitFor(() => expect(container.textContent).toContain("184,250"));
-    const text = container.textContent.replaceAll(/[\u2066\u2069]/g, ""); // bidi isolates
-    expect(text).toContain("▲ 18% عن الفترة اللي فاتت");
+    const text = container.textContent;
+    expect(text).toContain("▲ \u206618%\u2069 عن الفترة اللي فاتت");
     expect(text).toContain("أعلى قسم هامشًا");
     expect(text).toContain("المقاس مش مظبوط");
     expect(text).toContain("القناة الأكبر هي اللي تستاهل");

@@ -19,6 +19,10 @@ const ALREADY_PREFIXED = new RegExp(`^/(${COUNTRY_SLUGS.join('|')})(/|$)`)
  * prefix, and every non-marketing path, come back unchanged.
  */
 export function localizePath(path, locale, country = DEFAULT_COUNTRY) {
+  // The root selector route has country=null; passing it explicitly
+  // used to defeat the default and emit /null/ar links into the app
+  // shell (loading-review2). An unknown country is the default market.
+  if (!COUNTRY_SLUGS.includes(country)) country = DEFAULT_COUNTRY
   if (typeof path !== 'string' || !path.startsWith('/')) return path
   const [pathname, rest = ''] = path.split(/([?#].*)/)
   if (ALREADY_PREFIXED.test(pathname)) return path

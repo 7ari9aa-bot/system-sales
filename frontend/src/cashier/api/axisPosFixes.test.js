@@ -28,8 +28,8 @@ describe("duplicate-submit intents", () => {
 describe("sales log stat strip", () => {
   it("is a single bordered strip with hairline dividers, no card gaps/shadow", () => {
     const src = read("../routes/_authed/sales.index.jsx");
-    expect(src).toContain('className="flex flex-wrap border border-[#eadfce] bg-white"');
-    expect(src).toContain("border-s border-[#eadfce] px-4 py-2.5 first:border-s-0 sm:min-w-[170px]");
+    expect(src).toContain('className="flex flex-wrap border border-border bg-card"');
+    expect(src).toContain("border-s border-border px-4 py-2.5 first:border-s-0 sm:min-w-[170px]");
     expect(src).not.toContain("rounded-xl sm:min-w-[170px]");
   });
 });

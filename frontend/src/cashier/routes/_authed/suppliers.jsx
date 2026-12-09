@@ -155,8 +155,8 @@ export default function SuppliersPage() {
               toast.success(`تم تصدير ${arabicCount(visible.length, { zero: "لا موردين", one: "مورد واحد", two: "موردين", few: "موردين", many: "موردًا" })}`);
             }}
           >
-            <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير القائمة</span>
+            <Download className="h-4 w-4 shrink-0 !text-foreground" />
+            <span className="!text-foreground font-medium">تصدير القائمة</span>
           </Button>
         </PageHero>
       }
@@ -189,7 +189,7 @@ export default function SuppliersPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={25}
+        pageSize={10}
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
         emptyTitle={loadError ? t("sup.loadError", "تعذّر تحميل الموردين") : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
@@ -203,7 +203,7 @@ export default function SuppliersPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
             <span>
               {arabicCount(visible.length, { zero: "لا موردين معروضين", one: "مورد واحد معروض", two: "موردان معروضان", few: "موردين معروضين", many: "موردًا معروضًا" })} • إجمالي التوريدات {fmtMoney(shownTotal)} • المستحق {fmtMoney(shownOwed)}
             </span>

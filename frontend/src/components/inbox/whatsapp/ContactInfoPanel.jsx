@@ -43,7 +43,7 @@ function Row({ icon: Icon, label, hint, onClick, testId, danger, disabled }) {
       data-testid={testId}
       onClick={onClick}
       disabled={disabled}
-      className={cn("flex w-full items-center gap-5 py-2.5 text-start text-[15px] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none disabled:opacity-50", danger ? "text-[color:var(--wa-danger)]" : "text-[color:var(--wa-text)]")}
+      className={cn("flex w-full items-center gap-[3px] py-2.5 text-start text-[15px] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none disabled:opacity-50", danger ? "text-[color:var(--wa-danger)]" : "text-[color:var(--wa-text)]")}
     >
       <Icon size={20} className={danger ? "text-[color:var(--wa-danger)]" : "text-[color:var(--wa-text-icon)]"} />
       <span className="min-w-0 flex-1">
@@ -102,7 +102,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
       dir={lang === "ar" ? "rtl" : "ltr"}
       className="absolute inset-y-0 end-0 z-40 flex w-full flex-col overflow-hidden bg-[var(--wa-bg-panel)] outline-none sm:w-[308px] sm:border-s sm:border-[color:var(--wa-divider)]"
     >
-      <header className="flex h-[59px] shrink-0 items-center gap-5 bg-[var(--wa-bg-panel)] px-4 text-[color:var(--wa-text)]">
+      <header className="flex h-[59px] shrink-0 items-center gap-[3px] bg-[var(--wa-bg-panel)] px-4 text-[color:var(--wa-text)]">
         <button type="button" onClick={onClose} aria-label={w.close} data-testid="contact-close" className="grid h-9 w-9 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
           <CloseIcon size={20} />
         </button>
@@ -124,7 +124,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
             <p className="pb-1 text-[13px] text-[color:var(--wa-text-secondary)]">{w.aboutPhone}</p>
             {phone && <div dir="ltr" data-testid="info-about-phone" className="py-1 text-start text-[16px] text-[color:var(--wa-text)]">{phone}</div>}
             {windowLine && (
-              <div data-testid="info-window" data-window={windowInfo.state} className={cn("flex items-center gap-2 py-1 text-[14px]", windowInfo.state === "closed" ? "text-[color:var(--wa-warn)]" : "text-[color:var(--wa-green)]")}>
+              <div data-testid="info-window" data-window={windowInfo.state} className={cn("flex items-center gap-[3px] py-1 text-[14px]", windowInfo.state === "closed" ? "text-[color:var(--wa-warn)]" : "text-[color:var(--wa-green)]")}>
                 <ClockIcon size={16} aria-hidden="true" />
                 <span>{windowLine}</span>
               </div>
@@ -133,13 +133,13 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
         )}
 
         <Section className="pb-2">
-          <div data-testid="info-media-row" className="flex w-full items-center gap-5 py-1 text-[16px] text-[color:var(--wa-text)]">
+          <div data-testid="info-media-row" className="flex w-full items-center gap-[3px] py-1 text-[16px] text-[color:var(--wa-text)]">
             <FileIcon size={22} className="text-[color:var(--wa-text-icon)]" aria-hidden="true" />
             <span className="flex-1">{w.mediaLinksDocs}</span>
             <span className="tabular-nums text-[14px] text-[color:var(--wa-text-secondary)]">{total}</span>
             <ChevronDownIcon size={16} className={cn("text-[color:var(--wa-text-icon)]", lang === "ar" ? "rotate-90" : "-rotate-90")} aria-hidden="true" />
           </div>
-          <div role="tablist" className="mt-1 flex gap-4 border-b border-[color:var(--wa-bg-chip)]">
+          <div role="tablist" className="mt-1 flex gap-[3px] border-b border-[color:var(--wa-bg-chip)]">
             {["media", "docs", "links"].map((id) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} data-testid={`info-tab-${id}`} onClick={() => setTab(id)}
                 className={cn("-mb-px border-b-2 pb-2 pt-1 text-[13.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]", tab === id ? "border-[color:var(--wa-green)] font-medium text-[color:var(--wa-header)]" : "border-transparent text-[color:var(--wa-text-secondary)]")}>
@@ -159,7 +159,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
             ) : <p className="py-3 text-center text-[13px] text-[color:var(--wa-text-secondary)]">{w.noMedia}</p>)}
             {tab === "docs" && (docs.length ? (
               <ul>{docs.map((d) => (
-                <li key={d.id}><a href={d.url} target="_blank" rel="noopener noreferrer" data-testid="info-doc" className="flex items-center gap-3 py-2 text-[14px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)]"><FileIcon size={20} className="text-[color:var(--wa-text-icon)]" /><span dir="auto" className="truncate">{d.name || w.docs}</span></a></li>
+                <li key={d.id}><a href={d.url} target="_blank" rel="noopener noreferrer" data-testid="info-doc" className="flex items-center gap-[3px] py-2 text-[14px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)]"><FileIcon size={20} className="text-[color:var(--wa-text-icon)]" /><span dir="auto" className="truncate">{d.name || w.docs}</span></a></li>
               ))}</ul>
             ) : <p className="py-3 text-center text-[13px] text-[color:var(--wa-text-secondary)]">{w.noDocs}</p>)}
             {tab === "links" && (links.length ? (

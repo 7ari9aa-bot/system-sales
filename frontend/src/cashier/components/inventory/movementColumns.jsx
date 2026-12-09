@@ -22,7 +22,7 @@ export default function movementColumns() {
       render: (m) => (
         <span className="block max-w-[230px]">
           <span className={`block truncate ${CELL_MAIN} font-medium`}>{m.productName}</span>
-          <span className="mt-0.5 flex items-center gap-2 text-[11px] text-[#7A766C]">
+          <span className="mt-0.5 flex items-center gap-[3px] text-[11px] text-muted-foreground">
             {m.color ? <ColorSwatch color={m.color} hex={colorHex(m.color)} showLabel={false} /> : null}
             {m.size ? <span>مقاس {m.size}</span> : null}
             <span className="num">{m.sku}</span>
@@ -53,9 +53,9 @@ export default function movementColumns() {
       headerClassName: TH,
       className: TD,
       align: "center",
-      render: (m) => <span className="num font-bold text-[#33322E]">{m.balance === null ? "—" : fmtInt(m.balance)}</span>,
+      render: (m) => <span className="num font-bold text-foreground">{m.balance === null ? "—" : fmtInt(m.balance)}</span>,
     },
-    { key: "doc", header: "المستند", headerClassName: TH, className: TD, render: (m) => <span className="num text-[11px] text-[#7A766C]">{m.doc}</span> },
+    { key: "doc", header: "المستند", headerClassName: TH, className: TD, render: (m) => <span className="num text-[11px] text-muted-foreground">{m.doc}</span> },
     // Blank (a dash) when nobody was recorded: older rows and system actions, never a guess.
     { key: "staff", header: "الموظف", headerClassName: TH, className: TD, render: (m) => <span className={CELL_SUB}>{m.staff ?? "—"}</span> },
   ];

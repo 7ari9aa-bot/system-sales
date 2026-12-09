@@ -17,7 +17,7 @@ export default function SupplierFilters({ term, onTerm, city, onCity, status, on
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-[3px] sm:grid-cols-3">
         <div>
           <Label className={FIELD_LABEL}>بحث بالاسم أو المسؤول أو الهاتف</Label>
           <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="شركة النيل، أيمن خليل، 0100..." className={FIELD} />

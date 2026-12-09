@@ -39,9 +39,14 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(css()).toMatch(/\.rs-settings-sidebar\s*\{[^}]*order:\s*1;[^}]*width:\s*248px;[^}]*flex:\s*0 0 248px/);
     expect(css()).toMatch(/\.rs-sidebar-inner\s*\{[^}]*padding:\s*16px 12px 18px;[^}]*gap:\s*2px/);
     expect(css()).toMatch(/\.rs-search-wrap \.rs-search-input\s*\{[^}]*height:\s*38px;[^}]*background:\s*var\(--st-bg/);
-    expect(css()).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*20px 22px 40px/);
+    expect(css()).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*3px/);
     expect(css()).not.toContain("padding-right: 96px");
     expect(css()).not.toContain("padding-bottom: 144px");
+    // Search results (420px) float over content: the sidebar must not be
+    // the scroll container or overflow clipping cuts Arabic titles.
+    expect(css()).toMatch(/\.rs-settings-sidebar\s*\{[^}]*overflow:\s*visible/);
+    expect(css()).toMatch(/\.rs-sidebar-nav\s*\{[^}]*overflow-y:\s*auto/);
+    expect(css()).toMatch(/\.rs-search-results\s*\{[^}]*max-height:\s*min\(60vh, 520px\)/);
     const layout = read("SettingsRedesignLayout.jsx");
     expect(layout).not.toContain("rs-settings-header");
     expect(layout).not.toContain("hamburger");
@@ -60,7 +65,7 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(css()).toMatch(/\.rs-adv-items\s*\{[^}]*padding-inline-start:\s*14px/);
     expect(css()).toMatch(/\.rs-adv-item\s*\{[^}]*font-size:\s*13\.5px;[^}]*min-height:\s*34px/);
     expect(css()).toMatch(/\.rs-page-head h1[^{]*\{[^}]*font-size:\s*22px;[^}]*font-weight:\s*700/);
-    expect(css()).toMatch(/\.rs-section-rail\s*\{[^}]*gap:\s*14px;[^}]*grid-template-columns:\s*150px minmax\(0, 1fr\)/);
+    expect(css()).toMatch(/\.rs-section-rail\s*\{[^}]*gap:\s*3px;[^}]*grid-template-columns:\s*150px minmax\(0, 1fr\)/);
     expect(css()).toMatch(/\.rs-section-rail-title\s*\{[^}]*font-size:\s*15px;[^}]*font-weight:\s*600/);
     expect(css()).toMatch(/\.rs-section-card, \.rs-group\s*\{[^}]*border-radius:\s*12px;[^}]*box-shadow:\s*var\(--st-shadow-card\)/);
     expect(css()).toMatch(/\.rs-row, \.rs-dense-row\s*\{[^}]*padding:\s*9px 16px;[^}]*min-height:\s*46px/);
@@ -85,8 +90,8 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     ]) expect(read(rel), rel).toContain("rs-state-txt");
   });
 
-  test("folded is the in-card prototype panel, margin 164, no hint text", () => {
-    expect(css()).toMatch(/\.rs-folded-section\s*\{[^}]*margin-inline-start:\s*164px/);
+  test("folded is the in-card prototype panel, margin 153, no hint text", () => {
+    expect(css()).toMatch(/\.rs-folded-section\s*\{[^}]*margin-inline-start:\s*153px/);
     expect(css()).toMatch(/\.rs-folded-body\s*\{[^}]*background:\s*var\(--st-bg/);
     expect(css()).toMatch(/\.rs-fold-title\s*\{[^}]*font-size:\s*13\.5px;[^}]*font-weight:\s*600/);
     for (const rel of ["SettingsPrimitives.jsx", "../../../pages/settings/redesign/V2Sections.jsx", "../agents/AdvancedSection.jsx"]) {
@@ -134,7 +139,7 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     const mobile = css().slice(css().indexOf("@media (max-width: 920px)"));
     expect(mobile).toContain("grid-template-columns: 1fr 1fr");
     expect(mobile).toMatch(/\.rs-preview-sticky\s*\{[^}]*order:\s*-1/);
-    expect(mobile).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*16px 14px 40px/);
+    expect(mobile).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*3px/);
   });
 
   test("autosave feedback is the bottom toast; no dead brand-colour control", () => {

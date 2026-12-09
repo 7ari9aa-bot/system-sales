@@ -54,6 +54,7 @@ export function toTelemetryEvent(
     metadata: {
       kind: event.kind,
       source: String(event.source || "").slice(0, 120),
+      release: String(import.meta.env?.VITE_BUILD_SHA || "unknown").slice(0, 64),
     },
   };
 }

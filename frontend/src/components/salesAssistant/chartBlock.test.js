@@ -58,7 +58,7 @@ describe("chart block contract", () => {
       points: [{ label: "أسبوع", value: 12.34 }],
     });
     expect(out.spec.type).toBe("line");
-    expect(out.spec.formatValue(12.34)).toBe("12.3%");
+    expect(out.spec.formatValue(12.34)).toBe("\u206612.3%\u2069");
   });
 
   it("empty points with a title still renders (honest empty state)", () => {
@@ -116,7 +116,7 @@ describe("chart block contract", () => {
     });
     expect(out.spec.formatValue(2)).toBe("2 قطعة");
     expect(out.spec.points[0].share).toBe(66.7);
-    expect(out.headline).toEqual({ label: "نسبة المرتجعات", text: "19.6%" });
+    expect(out.headline).toEqual({ label: "نسبة المرتجعات", text: "\u206619.6%\u2069" });
   });
 
   it("weeks points say weeks; percent points say %", () => {
@@ -130,6 +130,6 @@ describe("chart block contract", () => {
       type: "chart", chart_type: "bar", title: "هامش الربح", unit: "percent",
       points: [{ label: "هودي", value: "40.0" }, { label: "بنطلون", value: "10.0" }],
     });
-    expect(pct.spec.formatValue(40)).toBe("40%");
+    expect(pct.spec.formatValue(40)).toBe("\u206640%\u2069");
   });
 });

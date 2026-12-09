@@ -152,8 +152,8 @@ export default function PurchasesPage() {
               toast.success(`تم تصدير ${visible.length} فاتورة توريد`);
             }}
           >
-            <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير ملف CSV")}</span>
+            <Download className="h-4 w-4 shrink-0 !text-foreground" />
+            <span className="!text-foreground font-medium">{t("pur.exportCsv", "تصدير ملف CSV")}</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
@@ -171,6 +171,11 @@ export default function PurchasesPage() {
         </PageHero>
       }
     >
+      {(suppliers.error || catalog.error) && (
+        <div role="alert" className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          تعذّر تحميل {suppliers.error ? "الموردين" : "كتالوج الأصناف"} — تسجيل توريد جديد قد يفتح ناقصًا. جرّب إعادة تحميل الصفحة.
+        </div>
+      )}
       {orders.error ? (
         <div role="alert" className="mb-3 flex items-center justify-between rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           <span>تعذّر تحميل الفواتير: {purchasingErrorMessage(orders.error)}</span>
@@ -202,7 +207,7 @@ export default function PurchasesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={25}
+        pageSize={10}
         loading={orders.isLoading}
         loadingLabel="جارٍ تحميل فواتير التوريد…"
         emptyTitle={orders.error ? "تعذّر تحميل الفواتير" : rows.length === 0 ? "لا توجد فواتير توريد بعد" : "لا توجد فواتير توريد مطابقة"}
@@ -223,7 +228,7 @@ export default function PurchasesPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
             <span>
               {fmtInt(visible.length)} فاتورة معروضة • إجمالي المستلم {fmtMoney(summary.total)} • المستحق {fmtMoney(summary.balance)}
             </span>

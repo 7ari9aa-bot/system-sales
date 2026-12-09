@@ -38,13 +38,13 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
             {t("pos.cashMovement.notes")}
           </DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={handleSubmit}>
+        <form className="space-y-[3px]" onSubmit={handleSubmit}>
           <div>
-            <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-200">
+            <label className="block text-xs font-semibold mb-1 text-foreground">
               {t("pos.cashMovement.reason")}
             </label>
             <select
-              className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+              className="w-full h-10 px-3 rounded-md border border-border bg-card text-sm"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             >
@@ -55,7 +55,7 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-200">
+            <label className="block text-xs font-semibold mb-1 text-foreground">
               {t("pos.cashMovement.amount")}
             </label>
             <Input
@@ -71,7 +71,7 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-200">
+            <label className="block text-xs font-semibold mb-1 text-foreground">
               {t("pos.cashMovement.notes")}
             </label>
             <Input
@@ -85,7 +85,7 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
 
           {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-[3px] pt-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               إلغاء
             </Button>

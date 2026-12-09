@@ -16,13 +16,13 @@ import { formatCount, formatCurrency, formatDate, formatPercent } from "./region
 describe("formatCurrency separates code and amount with a plain space", () => {
   it("formats zero as EGP 0 with a regular space", () => {
     const out = formatCurrency(0);
-    expect(out).toBe("EGP 0");
+    expect(out).toBe("\u2068EGP 0\u2069");
     expect(out).not.toContain("\u00A0");
   });
 
   it("formats a large amount as EGP 124,820 with a regular space", () => {
     const out = formatCurrency(124820);
-    expect(out).toBe("EGP 124,820");
+    expect(out).toBe("\u2068EGP 124,820\u2069");
     expect(out).not.toContain("\u00A0");
   });
 });
@@ -43,16 +43,16 @@ describe("formatCurrency speaks Arabic under an Arabic UI (finding 13)", () => {
   }
   it("writes ج.م, never the EGP code, in Arabic", () => {
     stubUiLang("ar");
-    expect(formatCurrency(0)).toBe("0 ج.م");
-    expect(formatCurrency(124820)).toBe("124,820 ج.م");
+    expect(formatCurrency(0)).toBe("\u20680 ج.م\u2069");
+    expect(formatCurrency(124820)).toBe("\u2068124,820 ج.م\u2069");
   });
   it("writes دولار, never US$, for the assistant spend in Arabic", () => {
     stubUiLang("ar");
-    expect(formatCurrency(0, false, "USD")).toBe("0.00 دولار");
+    expect(formatCurrency(0, false, "USD")).toBe("\u20680.00 دولار\u2069");
   });
   it("keeps the code form in English", () => {
     stubUiLang("en");
-    expect(formatCurrency(0)).toBe("EGP 0");
+    expect(formatCurrency(0)).toBe("\u2068EGP 0\u2069");
     expect(formatCurrency(0, false, "USD")).not.toContain("دولار");
   });
   it("stored English wins over index.html's hardcoded lang=ar before data-lang lands (live-review round 2)", () => {
@@ -63,7 +63,7 @@ describe("formatCurrency speaks Arabic under an Arabic UI (finding 13)", () => {
     };
     globalThis.localStorage = { getItem: (k) => (k === "salesos.lang" ? "en" : null) };
     try {
-      expect(formatCurrency(0)).toBe("EGP 0");
+      expect(formatCurrency(0)).toBe("\u2068EGP 0\u2069");
       expect(formatCurrency(0, false, "USD")).not.toContain("دولار");
     } finally {
       delete globalThis.localStorage;

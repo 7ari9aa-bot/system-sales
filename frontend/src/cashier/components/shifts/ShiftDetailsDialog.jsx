@@ -26,7 +26,7 @@ export default function ShiftDetailsDialog({ open, onOpenChange, shift }) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-[3px]">
           <StatusBadge kind="shift" value={shift.status} />
           <span className="num text-xs text-muted-foreground">
             {shift.invoices == null ? "—" : fmtInt(shift.invoices)} فاتورة • {fmtInt(shift.pieces)} قطعة

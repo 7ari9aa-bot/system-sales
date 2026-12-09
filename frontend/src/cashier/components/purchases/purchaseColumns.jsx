@@ -31,7 +31,7 @@ export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f ===
       className: TD,
       render: (r) => (
         <span>
-          <span className={`num block text-[12px] font-semibold ${r.receipt === "cancelled" ? "text-[#9A968B] line-through" : "text-[#33322E]"}`}>{r.number}</span>
+          <span className={`num block text-[12px] font-semibold ${r.receipt === "cancelled" ? "text-muted-foreground line-through" : "text-foreground"}`}>{r.number}</span>
           <span className={`mt-0.5 block ${CELL_SUB}`}>{fmtDateLong(r.date)}</span>
         </span>
       ),
@@ -41,7 +41,7 @@ export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f ===
       header: "المورد",
       headerClassName: TH,
       className: TD,
-      render: (r) => <span className="block max-w-[200px] truncate text-[12px] font-semibold text-[#33322E]">{r.supplierName}</span>,
+      render: (r) => <span className="block max-w-[200px] truncate text-[12px] font-semibold text-foreground">{r.supplierName}</span>,
     },
     {
       key: "items",

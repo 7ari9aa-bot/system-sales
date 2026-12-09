@@ -166,7 +166,7 @@ async def test_statement_excludes_rejected_and_uses_receipt_cost(db, tenant_ctx)
     assert statement["balance"] == D("960.00")
 
 
-# INV-07/10: cash return settles balance; partial delivery is payable; reversal works.
+# INV-07/10: cash return is an asset, debt stays full (no double count); partial delivery is payable; reversal works.
 async def test_cash_return_settles_and_partial_is_payable_and_reversal(db, tenant_ctx):
     sup, var = await _supplier(db, tenant_ctx), await _variant(db, tenant_ctx)
     po = await _po(db, tenant_ctx, sup, var, qty=100, cost="10.00")
@@ -204,7 +204,8 @@ async def test_cash_return_settles_and_partial_is_payable_and_reversal(db, tenan
     await SupplierReturnService.accept(db, tenant_ctx.tenant_id, ret.id)
     statement = await SupplierService.statement(db, tenant_ctx.tenant_id, sup.id)
     assert statement["cash_returns"] == D("100.00")
-    assert statement["balance"] == D("300.00")
+    # Cash in hand + full debt: subtracting both double-counted the return.
+    assert statement["balance"] == D("400.00")
 
 
 # INV-08: return against partially received order capped at what arrived.

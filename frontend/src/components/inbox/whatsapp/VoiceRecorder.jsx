@@ -84,9 +84,9 @@ export default function VoiceRecorder({ onCancel, onDone, onError, lang = "ar", 
   const cancel = () => { cancelled.current = true; try { if (rec.current?.state !== "inactive") rec.current?.stop(); } catch { /* already stopped */ } release(); onCancel?.(); };
 
   return (
-    <div data-testid="voice-recorder" role="status" aria-live="polite" dir="ltr" className="flex min-h-[52px] items-center gap-3 px-3 py-1.5">
+    <div data-testid="voice-recorder" role="status" aria-live="polite" dir="ltr" className="flex min-h-[52px] items-center gap-[3px] px-3 py-1.5">
       <button type="button" onClick={cancel} aria-label={w.cancel} title={w.cancel} data-testid="voice-cancel" className="grid h-10 w-10 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]"><CloseIcon size={22} /></button>
-      <span className="flex flex-1 items-center gap-2 text-[15px] text-[color:var(--wa-text)]">
+      <span className="flex flex-1 items-center gap-[3px] text-[15px] text-[color:var(--wa-text)]">
         <span aria-hidden="true" className="h-3 w-3 animate-pulse rounded-full bg-[var(--wa-danger)]" />
         <span data-testid="voice-time" className="tabular-nums">{formatDuration(seconds)}</span>
         <span className="text-[13px] text-[color:var(--wa-text-secondary)]">{w.recording}</span>

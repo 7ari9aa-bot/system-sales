@@ -13,14 +13,14 @@ import { localize } from "@/cashier/lib/reportText";
 // الأنماط اللي بتفرّق الصف عن الصف: العنوان الأساسي، السطر اللي تحته، والرقم.
 // "loss" هو الأحمر الوحيد في الجدول: خسارة لازم تبان خسارة، مش رقم عادي.
 const TONE = {
-  main: "block text-[12px] font-semibold text-[#33322E]",
-  strong: "num text-[12px] font-semibold text-[#33322E]",
-  muted: "num text-[12px] text-[#7A766C]",
+  main: "block text-[12px] font-semibold text-foreground",
+  strong: "num text-[12px] font-semibold text-foreground",
+  muted: "num text-[12px] text-muted-foreground",
   loss: "num text-[12px] font-semibold text-rose-600",
   "": "num text-[12px]",
 };
-const SUB = "mt-0.5 block text-[11px] text-[#7A766C]";
-const MARK = "ms-1 text-[10px] text-[#7A766C]";
+const SUB = "mt-0.5 block text-[11px] text-muted-foreground";
+const MARK = "ms-1 text-[10px] text-muted-foreground";
 
 /** The classes for a cell, so a loss and a profit never share a colour. */
 export const toneClass = (tone) => TONE[tone] ?? TONE[""];
@@ -60,17 +60,17 @@ export default function ProfitReportSection({ rows = [], totals = null }) {
         </p>
       )}
       {estimated && (
-        <p className="mt-2 border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-[11.5px] font-medium text-slate-700">
+        <p className="mt-2 border border-border bg-muted px-3.5 py-2.5 text-[11.5px] font-medium text-foreground">
           {estimated}
         </p>
       )}
       {list.length === 0 ? (
         // حالة فاضية أمينة: بتقول إن مفيش بيع في الفترة/الفلتر ده، مش بتعرض صفوف صفراء توهم برقم.
-        <div className="border border-[#DED8CD] bg-white">
-          <div className="border-b border-[#DED8CD] px-3.5 py-2">
-            <h2 className="font-heading text-[13px] font-bold text-[#33322E]">{localize(t, "cashier.reports.profitTitle", "الربح حسب الصنف")}</h2>
+        <div className="border border-border bg-card">
+          <div className="border-b border-border px-3.5 py-2">
+            <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.profitTitle", "الربح حسب الصنف")}</h2>
           </div>
-          <p className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]" role="status">
+          <p className="p-[3px] text-[12px] text-center text-muted-foreground" role="status">
             {localize(t, "cashier.reports.profitEmpty", "لا توجد مبيعات في هذه الفترة بالفلتر المختار، فلا ربح يُحسب. اختر فترة أطول أو أزل فلتر العلامة أو الموسم.")}
           </p>
         </div>

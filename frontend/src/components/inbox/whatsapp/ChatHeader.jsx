@@ -56,7 +56,7 @@ export default function ChatHeader({
           <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--wa-avatar-bg)] text-[color:var(--wa-avatar-fg)]" aria-hidden="true"><svg viewBox="0 0 24 24" className="h-6 w-6" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-4.1 0-8 2-8 5v1.5h16V19c0-3-3.9-5-8-5Z" /></svg></span>
         )}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5">
+          <span className="flex items-center gap-[3px]">
             <span dir="auto" data-testid="header-name" className="truncate text-[16px] font-normal leading-[21px] text-[color:var(--wa-text)]">{conversation.customer}</span>
             {conversation.pinnedAt && <span title={w.pinned} role="img" aria-label={w.pinned} className="text-[color:var(--wa-text-faint)]">📌</span>}
             {isMuted(conversation) && <span title={w.muted} role="img" aria-label={w.muted} className="text-[color:var(--wa-text-faint)]">🔇</span>}

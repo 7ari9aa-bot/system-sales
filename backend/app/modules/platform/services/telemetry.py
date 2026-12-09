@@ -13,7 +13,7 @@ import re
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import insert
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
@@ -54,6 +54,17 @@ async def record_visitor_event(
     metadata = {
         str(key)[:64]: str(value)[:500] for key, value in list((body.metadata or {}).items())[:20]
     }
+    if body.event_type == "error":
+        # A page crash must page the operator, not sit silently in a table
+        # until a customer reports it (2026-12-09 sales-log crash).
+        from app.core.ops_alerts import fire_and_forget
+
+        kind = str((body.metadata or {}).get("kind") or "error")[:40]
+        fire_and_forget(
+            f"frontend {kind} error",
+            body.path[:200],
+            detail=str(body.element or "")[:300],
+        )
     await session.execute(
         insert(VisitorEvent).values(
             visitor_id=body.visitor_id,
@@ -71,3 +82,42 @@ async def record_visitor_event(
             created_at=datetime.now(UTC),
         )
     )
+
+
+async def error_summary(session: AsyncSession, *, hours: int = 24) -> dict:
+    """Operator dashboard data: client errors in the window, grouped."""
+    from datetime import timedelta
+
+    since = datetime.now(UTC) - timedelta(hours=max(1, min(hours, 24 * 30)))
+    base = select(func.count()).select_from(VisitorEvent).where(
+        VisitorEvent.event_type == "error", VisitorEvent.created_at >= since
+    )
+    total = (await session.execute(base)).scalar_one()
+    by_path = (
+        await session.execute(
+            select(VisitorEvent.path, func.count())
+            .where(VisitorEvent.event_type == "error", VisitorEvent.created_at >= since)
+            .group_by(VisitorEvent.path)
+            .order_by(func.count().desc())
+            .limit(20)
+        )
+    ).all()
+    recent = (
+        await session.execute(
+            select(VisitorEvent.path, VisitorEvent.element, VisitorEvent.created_at)
+            .where(VisitorEvent.event_type == "error", VisitorEvent.created_at >= since)
+            .order_by(VisitorEvent.created_at.desc())
+            .limit(20)
+        )
+    ).all()
+    return {
+        "window_hours": hours,
+        "total_errors": int(total),
+        "by_path": [{"path": r[0], "count": int(r[1])} for r in by_path],
+        "recent": [
+            {"path": r[0], "message": r[1], "at": r[2].isoformat() if r[2] else None}
+            for r in recent
+        ],
+        "alerts_configured": bool((get_settings().ops_alert_webhook_url or "").strip()),
+        "release": get_settings().build_sha or "unknown",
+    }

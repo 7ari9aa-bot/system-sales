@@ -12,7 +12,7 @@ import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePerm
 import { draftFromVariants, planQuickEdit } from "./quickEdit";
 
 const INPUT =
-  "num h-9 w-full rounded-lg border border-[#C7C2B8] bg-white px-2 text-[13px] outline-none focus:border-[#A94C08] focus:ring-2 focus:ring-[#A94C08]/20";
+  "num h-9 w-full rounded-lg border border-border bg-card px-2 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 /**
  * تعديل سعر ورصيد المقاسات من نفس شاشة المخزون.
@@ -92,26 +92,26 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
   if (!variants.length) return null;
 
   return (
-    <section className="rounded-2xl border border-[#E3DED4] bg-[#FBF9F5] p-3" data-testid="quick-edit">
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="m-0 text-[13px] font-semibold text-[#2A2622]">تعديل سعر أو رصيد مقاس</h3>
-        <span className="text-[11px] text-[#9A958A]">نفس تعديل الديسكتوب</span>
+    <section className="rounded-2xl border p-3 border-border bg-[#FBF9F5]" data-testid="quick-edit">
+      <div className="mb-2 flex items-center justify-between gap-[3px]">
+        <h3 className="m-0 text-[13px] font-semibold text-foreground">تعديل سعر أو رصيد مقاس</h3>
+        <span className="text-[11px] text-muted-foreground">نفس تعديل الديسكتوب</span>
       </div>
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-[3px]">
         {variants.map((v) => {
           const label = [v.color, v.size].filter(Boolean).join(" / ") || v.sku || "مقاس";
           const row = draft[v.id] ?? {};
           return (
             <div
               key={v.id}
-              className="flex flex-wrap items-end gap-2 rounded-xl border border-[#E3DED4] bg-white p-2.5"
+              className="flex flex-wrap items-end gap-[3px] rounded-xl border p-2.5 border-border bg-card"
               data-testid={`quick-edit-${v.id}`}
             >
-              <span className="min-w-0 flex-1 basis-full text-[12.5px] font-semibold text-[#3B3A36] sm:basis-auto">
+              <span className="min-w-0 flex-1 basis-full text-[12.5px] font-semibold text-foreground sm:basis-auto">
                 {label}
               </span>
-              <label className="flex w-[calc(50%-4px)] flex-col gap-1 text-[10.5px] text-[#9A958A] sm:w-24">
+              <label className="flex w-[calc(50%-4px)] flex-col gap-1 text-[10.5px] text-muted-foreground sm:w-24">
                 السعر
                 <input
                   className={INPUT}
@@ -122,7 +122,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
                   onChange={(e) => set(v.id, "price", e.target.value)}
                 />
               </label>
-              <label className="flex w-[calc(50%-4px)] flex-col gap-1 text-[10.5px] text-[#9A958A] sm:w-20">
+              <label className="flex w-[calc(50%-4px)] flex-col gap-1 text-[10.5px] text-muted-foreground sm:w-20">
                 الرصيد
                 <input
                   className={INPUT}
@@ -133,13 +133,13 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
                   onChange={(e) => set(v.id, "stock", e.target.value)}
                 />
               </label>
-              <span className="num hidden text-[11px] text-[#9A958A] sm:block">حاليًا {fmtMoneyShort(v.sellPrice ?? v.price)}</span>
+              <span className="num hidden text-[11px] text-muted-foreground sm:block">حاليًا {fmtMoneyShort(v.sellPrice ?? v.price)}</span>
               {onMovements && (
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-9 gap-1.5 text-xs"
+                  className="h-9 gap-[3px] text-xs"
                   onClick={() => onMovements(v)}
                 >
                   <History className="h-3.5 w-3.5" />
@@ -152,7 +152,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
       </div>
 
       {!canWrite && (
-        <p className="m-0 mt-2 text-[12px] font-semibold text-[#9A958A]" data-testid="quick-edit-readonly">
+        <p className="m-0 mt-2 text-[12px] font-semibold text-muted-foreground" data-testid="quick-edit-readonly">
           الأرقام للعرض فقط: تعديل السعر أو الرصيد يتطلب صلاحية «inventory:write» من صاحب المحل.
         </p>
       )}
@@ -163,10 +163,10 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
         </p>
       )}
 
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2 flex flex-wrap gap-[3px]">
         <Button
           type="button"
-          className="h-auto gap-2 rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006]"
+          className="h-auto gap-[3px] rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006] border-primary"
           disabled={busy || !canWrite}
           onClick={save}
         >

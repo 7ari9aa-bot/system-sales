@@ -1,22 +1,41 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect } from "react";
 import AuthArtPanel from "@/components/AuthArtPanel";
 import { setAuthLocale, useAuthLocale } from "@/lib/authLocale";
+import { useTheme } from "@/lib/themeContext";
 
 export default function AuthLayout({ icon: Icon, title, subtitle, footer, children }) {
   // The switch writes the ONE locale store (lib/authLocale): the form, the
   // art panel and every other surface re-render together and a reload keeps
   // the choice (deep-audit A01 — it used to flip only this component).
   const locale = useAuthLocale();
-  const [theme] = useState(() => {
-    try { const s = window.localStorage.getItem("fh_theme"); if (s) return s; return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light" } catch { return "light" }
-  });
+  // One theme system for the whole product: auth reads the same
+  // salesos.theme preference as the dashboard/marketing (via ThemeProvider,
+  // which resolves "system" against the OS and follows OS/storage changes).
+  // The old marketing/auth-only fh_theme key is migrated once below and
+  // removed; nothing is written on mount, so an OS preference is never
+  // frozen into an explicit choice the user did not make.
+  const { theme: themePreference, resolvedTheme: theme, setTheme } = useTheme();
+
+  useEffect(() => {
+    try {
+      const legacy = window.localStorage.getItem("fh_theme");
+      if (!legacy) return;
+      window.localStorage.removeItem("fh_theme");
+      // An explicit dashboard choice wins; only a still-"system" preference
+      // (no explicit choice yet) adopts the old marketing toggle.
+      if ((legacy === "dark" || legacy === "light") && themePreference === "system") {
+        setTheme(legacy);
+      }
+    } catch {}
+    // Run once on mount: themePreference is the value at first render.
+  }, [setTheme]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
     // Page direction is an intentional product choice (frontend/AGENTS.md):
     // the frame stays LTR, text runs carry dir="auto".
     document.documentElement.dir = "ltr";
-  }, [locale, theme]);
+  }, [locale]);
 
   return (
     <div className={`app ${theme === "dark" ? "theme-dark" : ""}`} data-theme={theme} data-lang={locale}>

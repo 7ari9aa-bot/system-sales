@@ -15,7 +15,7 @@ const money = (value) => {
 export const PRODUCT_STATUS = {
   active: { label: "متاح للبيع", labelKey: "catalog.status.active", tone: "bg-[#eaf7ee] text-[#1e7a3c] border-[#bfe6cb]" },
   draft: { label: "مسودة", labelKey: "catalog.status.draft", tone: "bg-[#fdf3e4] text-[#96631a] border-[#f2ddb6]" },
-  archived: { label: "مؤرشف", labelKey: "catalog.status.archived", tone: "bg-[#f1efec] text-[#6b6358] border-[#ddd7cf]" },
+  archived: { label: "مؤرشف", labelKey: "catalog.status.archived", tone: "bg-[#f1efec] text-muted-foreground border-border" },
 };
 
 export function toProductRow(product = {}) {
@@ -80,8 +80,8 @@ export function sortProductRows(rows = []) {
 /** "١٢٠ – ٢٥٠ ج.م"، أو رقم واحد لو كل التركيبات بنفس السعر، أو شرطة لو مفيش سعر. */
 export function priceRangeLabel(row, format = (n) => String(n)) {
   if (row.priceFrom === null) return "—";
-  if (row.priceFrom === row.priceTo) return `${format(row.priceFrom)} ${currencySign()}`;
-  return `${format(row.priceFrom)} – ${format(row.priceTo)} ${currencySign()}`;
+  if (row.priceFrom === row.priceTo) return `\u2068${format(row.priceFrom)} ${currencySign()}\u2069`;
+  return `\u2068${format(row.priceFrom)} – ${format(row.priceTo)} ${currencySign()}\u2069`;
 }
 
 /** عدّاد الحالات للشرايط فوق الجدول. */

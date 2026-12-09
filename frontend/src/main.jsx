@@ -7,8 +7,10 @@ import { guardianReport } from '@/lib/guardian'
 import { initialLang, loadDictionary } from '@/lib/i18n'
 import { startErrorTelemetry } from '@/lib/errorTelemetry'
 import { getTokens, prefetchAnalytics, prefetchDashboard, primeSessionCheck } from '@/lib/api'
+import { isMarketingPath } from '@/lib/routeKind'
 import '@/index.css'
 import '@/components/inbox/whatsapp/whatsapp-theme.css'
+import '@/components/inbox/channel-theme.css'
 
 // الحارس: أي خطأ جافاسكريبت أو promise مرفوض بيتصطاد ويظهر في الشارة
 // بدل ما يضيع صامت في الكونسول.
@@ -52,7 +54,13 @@ startErrorTelemetry()
 const asyncCss = document.querySelector('link[data-async-css]');
 if (asyncCss) asyncCss.media = 'all';
 
-primeSessionCheck()
+// Marketing renders from its own copy (fh_locale), never the dashboard
+// dictionary, and its header only needs the session cookie's presence —
+// so a landing visitor neither downloads/awaits the dictionary nor fires
+// /auth/me. Navigating into the app is a full load from marketing links,
+// which takes the normal path below.
+const marketing = isMarketingPath(window.location.pathname)
+if (!marketing) primeSessionCheck()
 if (getTokens() && window.location.pathname === '/dashboard') prefetchDashboard()
 // Analytics hard load: start the cards request now, in parallel with the
 // dictionary parse and session check — it used to start only after the
@@ -61,7 +69,7 @@ if (getTokens() && window.location.pathname === '/analytics') {
   prefetchAnalytics(new URLSearchParams(window.location.search).get('period') || '7d')
 }
 
-loadDictionary(initialLang())
+(marketing ? Promise.resolve() : loadDictionary(initialLang()))
   .catch((e) => guardianReport({ kind: 'i18n', source: 'main', message: e?.message || String(e) }))
   .finally(() => {
     ReactDOM.createRoot(document.getElementById('root')).render(

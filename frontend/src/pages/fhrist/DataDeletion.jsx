@@ -30,7 +30,7 @@ export default function DataDeletion({ locale }) {
         legal
       />
       <div className="container" style={{ paddingBottom: '8px' }}>
-        <p style={{ fontSize: '12.5px', color: 'var(--muted)' }}>
+        <p style={{ fontSize: '12.5px', color: 'var(--ink-muted)' }}>
           {locale === 'ar' ? 'آخر تحديث: 9 ديسمبر 2026' : 'Last updated: 9 December 2026'}
         </p>
       </div>

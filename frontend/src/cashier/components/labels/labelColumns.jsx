@@ -14,7 +14,7 @@ export default function labelColumns({ labelsOf, uniformQty, setProductQty, onDe
       render: (p) => (
         <span>
           <span className="block font-semibold">{p.name}</span>
-          <span className="num mt-0.5 block text-[11px] text-[#7A766C]">
+          <span className="num mt-0.5 block text-[11px] text-muted-foreground">
             {p.sku} • {p.brand}
           </span>
         </span>
@@ -78,7 +78,7 @@ export default function labelColumns({ labelsOf, uniformQty, setProductQty, onDe
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="min-h-9 px-2 text-[11px] font-semibold text-[#A94C08]"
+                className="min-h-9 px-2 text-[11px] font-semibold text-primary"
                 aria-label={`تفصيل ملصقات متغيرات ${p.name}`}
                 onClick={() => onDetail(p)}
               >
@@ -98,9 +98,9 @@ export default function labelColumns({ labelsOf, uniformQty, setProductQty, onDe
       align: "center",
       render: (p) =>
         labelsOf(p) ? (
-          <span className="num font-bold text-[#A94C08]">{fmtInt(labelsOf(p))}</span>
+          <span className="num font-bold text-primary">{fmtInt(labelsOf(p))}</span>
         ) : (
-          <span className="text-[#9C978B]">—</span>
+          <span className="text-muted-foreground">—</span>
         ),
     },
   ];

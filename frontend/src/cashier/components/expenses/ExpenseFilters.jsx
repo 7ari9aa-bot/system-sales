@@ -27,11 +27,11 @@ export default function ExpenseFilters({ term, onTerm, category, onCategory, pay
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-5">
         <div>
           <Label className={FIELD_LABEL}>بحث بالبيان أو رقم المصروف أو الموظف</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A766C]" />
+            <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="كهرباء، EXP-1041، منى" className={`${FIELD} ps-6`} />
           </div>
         </div>
@@ -60,7 +60,7 @@ export default function ExpenseFilters({ term, onTerm, category, onCategory, pay
 
         <div>
           <Label className={FIELD_LABEL}>إلى تاريخ</Label>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-[3px]">
             <Input type="date" lang="ar-EG" value={to} onChange={(e) => onTo?.(e.target.value)} className={`${FIELD} num`} aria-label={t("exp.toDateLabel", "المصروفات إلى تاريخ")} />
             <Button type="button" variant="outline" size="sm" className="min-h-9 shrink-0 text-xs" onClick={thisMonth}>
               {t("exp.thisMonth", "الشهر ده")}

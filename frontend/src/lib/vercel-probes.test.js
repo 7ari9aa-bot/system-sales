@@ -60,3 +60,26 @@ describe("content security policy for the voice socket", () => {
     expect(preview).not.toContain("wss://");
   });
 });
+
+describe("root redirect + trailing slash (loading-review2)", () => {
+  const config = createVercelConfig({ environment: "production" });
+
+  it("root 307 is shared-cacheable, never pinned on a device", () => {
+    const root = config.redirects.find((r) => r.source === "/");
+    expect(root.destination).toBe("/eg/ar");
+    expect(root.permanent).toBe(false);
+    const header = config.headers.find((h) => h.source === "/");
+    expect(header).toBeTruthy();
+    const cc = header.headers.find((h) => h.key === "Cache-Control").value;
+    expect(cc).toContain("s-maxage=86400");
+    expect(cc).toContain("max-age=0");
+  });
+
+  it("trailing-slash app URLs canonicalise instead of 404ing", () => {
+    const sources = config.redirects.map((r) => r.source);
+    expect(sources.some((src) => src.includes("dashboard") && src.endsWith(")/"))).toBe(true);
+    expect(sources.some((src) => src.includes(":rest+/"))).toBe(true);
+    const nested = config.redirects.find((r) => r.source.includes(":rest+/"));
+    expect(nested.destination).toBe("/:prefix/:rest+");
+  });
+});

@@ -31,7 +31,7 @@ export default function VoidInvoiceDialog({ open, onOpenChange, invoice, pending
             الإلغاء يعكس عملية البيع بالكامل: تعود البضاعة إلى المخزون، ويُرد المبلغ على وسائل الدفع الأصلية، وتخرج الفاتورة من تقارير المبيعات والأرباح. تبقى الفاتورة الأصلية محفوظة ولا تُحذف.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-3">
+        <div className="space-y-[3px]">
           <div className="num flex items-center justify-between rounded-xl border border-border bg-muted/40 px-3 py-2 text-xs">
             <span className="text-muted-foreground">قيمة الفاتورة</span>
             <span className="font-bold">{fmtMoney(Number(invoice.total ?? 0))}</span>
@@ -58,7 +58,7 @@ export default function VoidInvoiceDialog({ open, onOpenChange, invoice, pending
             </p>
           ) : null}
         </div>
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-[3px]">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={pending}>
             رجوع
           </Button>

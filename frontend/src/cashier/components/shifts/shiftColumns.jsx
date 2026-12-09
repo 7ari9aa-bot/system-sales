@@ -21,7 +21,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       className: TD,
       render: (r) => (
         <span>
-          <span className="block num text-[12px] font-semibold text-[#33322E]">{r.number}</span>
+          <span className="block num text-[12px] font-semibold text-foreground">{r.number}</span>
           <span className={`mt-0.5 block ${CELL_SUB}`}>{[r.employee, r.registerName].filter(Boolean).join(" • ")}</span>
         </span>
       ),
@@ -60,7 +60,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       sortable: false,
       align: "center",
       render: (r) => (
-        <span className="flex flex-wrap items-center justify-center gap-1.5">
+        <span className="flex flex-wrap items-center justify-center gap-[3px]">
           <Button className={BTN} onClick={() => onReport(r)}>
             <FileText />
             تقرير اليوم

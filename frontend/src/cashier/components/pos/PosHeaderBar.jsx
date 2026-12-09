@@ -39,16 +39,16 @@ export default function PosHeaderBar({
   const timeLabel = now.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" });
 
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+    <header className="flex flex-wrap items-center gap-x-[3px] gap-y-[3px]">
       <div className="min-w-0">
-        <h2 className="font-heading flex items-center gap-2 text-xl font-extrabold leading-tight">
+        <h2 className="font-heading flex items-center gap-[3px] text-xl font-extrabold leading-tight">
           <ShoppingCart className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
           المبيعات
         </h2>
         <p className="num text-[11px] font-semibold text-muted-foreground">{invoiceLabel(invoiceNo)}</p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-[3px] gap-y-1 text-[11px] text-muted-foreground">
         {/* Date and time are separate elements with a separator and the
             parent's flex gap: a bare space between the Latin-digit date and
             time collapses visually in this RTL layout, gluing them into
@@ -61,18 +61,18 @@ export default function PosHeaderBar({
           {cashier || "—"}
         </span>
         <span aria-hidden="true">|</span>
-        <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700 dark:text-emerald-400">
+        <span className="inline-flex items-center gap-[3px] font-semibold text-emerald-700">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
           {shiftOpenedAt ? `اليوم مفتوح منذ ${new Date(shiftOpenedAt).toLocaleTimeString("ar-EG-u-nu-latn", { hour: "2-digit", minute: "2-digit" })}` : "اليوم مفتوح"}
         </span>
 
         {!isOnline ? (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 font-bold text-[10px]">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">
             <WifiOff className="h-3 w-3" />
             دون اتصال
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 text-[10px] text-slate-500">
+          <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
             <Wifi className="h-3 w-3 text-emerald-600" />
             متصل
           </span>
@@ -82,19 +82,19 @@ export default function PosHeaderBar({
           <button
             type="button"
             onClick={onSyncOffline}
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 font-bold text-[10px] hover:underline cursor-pointer"
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold text-[10px] hover:underline cursor-pointer"
           >
             معلق للمزامنة: {offlineCount}
           </button>
         ) : null}
       </div>
 
-      <div className="ms-auto flex flex-wrap items-center gap-1.5">
+      <div className="ms-auto flex flex-wrap items-center gap-[3px]">
         {onPickVariant ? (
           <Button
             variant="outline"
             size="sm"
-            className="h-8 gap-1.5 text-[11px]"
+            className="h-8 gap-[3px] text-[11px]"
             onClick={onPickVariant}
             title="اختيار الصنف من الكتالوج لما الباركود أو التيكيت يكون تالف"
           >
@@ -107,7 +107,7 @@ export default function PosHeaderBar({
           <Button
             variant="outline"
             size="sm"
-            className="h-8 gap-1.5 text-[11px]"
+            className="h-8 gap-[3px] text-[11px]"
             onClick={onCashMovement}
             title="حركة نقدية بالدرج (إيداع / صرف / توريد خزنة)"
           >
@@ -120,7 +120,7 @@ export default function PosHeaderBar({
           <Button
             variant="outline"
             size="sm"
-            className="h-8 gap-1.5 text-[11px]"
+            className="h-8 gap-[3px] text-[11px]"
             onClick={onHandover}
             title="تسليم الدرج والوردية المفتوحة لكاشير آخر، من غير إغلاق اليوم"
           >
@@ -133,17 +133,17 @@ export default function PosHeaderBar({
           <Button
             variant="outline"
             size="sm"
-            className="h-8 gap-1.5 text-[11px]"
+            className="h-8 gap-[3px] text-[11px]"
             onClick={onPrinterSetup}
             title="إعداد الطابعة الحرارية ودرج النقدية"
           >
-            <Printer className="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
+            <Printer className="h-3.5 w-3.5 text-muted-foreground" />
             الطابعة
           </Button>
         ) : null}
 
         {onRestore ? (
-          <Button variant="outline" size="sm" className="h-8 gap-1.5 text-[12px]" onClick={onRestore}>
+          <Button variant="outline" size="sm" className="h-8 gap-[3px] text-[12px]" onClick={onRestore}>
             <History className="h-3.5 w-3.5" />
             الفواتير المعلقة
             <span className="num rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-bold text-primary">{suspendedCount}</span>

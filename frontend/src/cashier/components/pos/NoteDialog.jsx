@@ -21,7 +21,7 @@ export default function NoteDialog({ open, onOpenChange, value = "", onSave }) {
           <DialogDescription>تُحفظ مع الفاتورة ولا تؤثر على الإجمالي أو المخزون.</DialogDescription>
         </DialogHeader>
         <form
-          className="space-y-3"
+          className="space-y-[3px]"
           onSubmit={(e) => {
             e.preventDefault();
             onSave(text.trim());
@@ -31,7 +31,7 @@ export default function NoteDialog({ open, onOpenChange, value = "", onSave }) {
           <p className="num text-left text-[11px] text-muted-foreground">
             {text.length}/{NOTE_MAX}
           </p>
-          <div className="flex gap-2">
+          <div className="flex gap-[3px]">
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
               رجوع
             </Button>

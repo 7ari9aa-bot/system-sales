@@ -44,8 +44,8 @@ export default function ModelReorderLevel({ productId, sizes = 0, access: inject
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E3DED4] bg-white px-3 py-2">
-      <span className="text-[11px] font-semibold text-[#3B3A36]">حد التنبيه عند نقص الكمية (لكل المقاسات)</span>
+    <div className="flex flex-wrap items-center gap-[3px] rounded-xl border px-3 py-2 border-border bg-card">
+      <span className="text-[11px] font-semibold text-foreground">حد التنبيه عند نقص الكمية (لكل المقاسات)</span>
       <Input
         inputMode="numeric"
         dir="ltr"
@@ -72,7 +72,7 @@ export default function ModelReorderLevel({ productId, sizes = 0, access: inject
       >
         {save.isPending ? "جارٍ الحفظ…" : "تطبيق على الموديل"}
       </Button>
-      <span className="text-[10px] text-[#9A958A]">
+      <span className="text-[10px] text-muted-foreground">
         يُطبّق هذا الحد على جميع مقاسات الموديل معاً. القيمة 0 تعني إيقاف التنبيه.
       </span>
     </div>

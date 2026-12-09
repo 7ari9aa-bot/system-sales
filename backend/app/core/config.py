@@ -149,11 +149,15 @@ class Settings(BaseSettings):
     # fleet times out at 30 s with no database error anywhere. The invariant is
     # pinned by tests/test_db_pool_invariant.py; overriding these in a deploy
     # must keep it true.
-    # 14 + 10 = 24: POOLS now holds nine streams (§144 bulk tier), so the
-    # 2 x (pools + relay) floor is 20 and the 4-headroom lands on 24. The old
-    # 12 + 10 = 22 fit by two units before the bulk pool arrived.
-    db_pool_size: int = 14
+    # 16 + 10 = 26: POOLS now holds ten streams (automation added), so the
+    # 2 x (pools + relay) floor is 22 and the 4-headroom lands on 26.
+    db_pool_size: int = 16
     db_max_overflow: int = 10
+    # Explicit, not SQLAlchemy's silent 30s default (loading-review2): a
+    # request queued 30s for a connection has already lost its user, and
+    # the analytics cards fan-out deadline (8s) must be the binding bound
+    # there, not an invisible pool wait. 10s fails fast and visibly.
+    db_pool_timeout: float = 10.0
     # §144: per-tenant in-flight cap. 0 (the default) DERIVES the gate from the
     # DB pool (pool_size + max_overflow): the old hard-coded 50 exceeded the
     # 12+10 pool, so a tenant that was admitted past the gate could still

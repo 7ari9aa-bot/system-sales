@@ -101,19 +101,19 @@ export default function ChannelEmojiStickerPicker({
       aria-label={isAr ? "لوحة الرموز" : "Emoji picker"}
       className={cn(
         "absolute bottom-16 start-3 z-40 w-[min(20rem,calc(100%-1.5rem))] sm:w-96 rounded-2xl shadow-2xl border flex flex-col overflow-hidden animate-in fade-in-50 zoom-in-95",
-        isWhatsApp ? "bg-white border-[#d1d7db]" : "bg-card border-border"
+        isWhatsApp ? "bg-[var(--wa-bg-panel)] border-[color:var(--wa-divider)] text-[color:var(--wa-text)]" : "bg-card border-border"
       )}
       style={{ height: 320 }}
     >
       {/* Top Header Tabs */}
-      <div className="flex items-center justify-between border-b border-border/80 px-2 py-1.5 bg-surface/50">
+      <div className={cn("flex items-center justify-between border-b px-2 py-1.5", isWhatsApp ? "border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)]" : "border-border/80 bg-surface/50")}>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setActiveTab("emoji")}
             className={cn(
               "px-3 py-1 rounded-lg text-[12px] font-semibold transition-colors",
-              activeTab === "emoji" ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground"
+              activeTab === "emoji" ? (isWhatsApp ? "bg-[var(--wa-pill-active)] text-[color:var(--wa-green-text)]" : "bg-primary/10 text-primary") : isWhatsApp ? "text-[color:var(--wa-text-secondary)] hover:text-[color:var(--wa-text)]" : "text-muted-foreground hover:text-foreground"
             )}
           >
             😀 {isAr ? "الرموز" : "Emoji"}
@@ -123,7 +123,7 @@ export default function ChannelEmojiStickerPicker({
           type="button"
           onClick={onClose}
           aria-label={isAr ? "إغلاق" : "Close"}
-          className="h-11 w-11 rounded-full grid place-items-center text-muted-foreground hover:bg-surface hover:text-foreground"
+          className={cn("h-11 w-11 rounded-full grid place-items-center", isWhatsApp ? "text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] hover:text-[color:var(--wa-text)]" : "text-muted-foreground hover:bg-surface hover:text-foreground")}
         >
           <X className="h-4 w-4" />
         </button>
@@ -131,14 +131,14 @@ export default function ChannelEmojiStickerPicker({
 
       {/* Search Input */}
       {activeTab === "emoji" && (
-        <div className="p-2 border-b border-border/60">
+        <div className={cn("p-2 border-b", isWhatsApp ? "border-[color:var(--wa-divider)]" : "border-border/60")}>
           <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+            <Search className={cn("absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : "text-muted-foreground")} />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={isAr ? "ابحث في الرموز…" : "Search emoji…"}
-              className="w-full h-7 pl-8 pr-2 rounded-lg bg-surface text-[12px] outline-none border border-border/70"
+              className={cn("w-full h-7 pl-8 pr-2 rounded-lg text-[12px] outline-none border", isWhatsApp ? "bg-[var(--wa-bg-input)] text-[color:var(--wa-text)] border-[color:var(--wa-divider)] placeholder:text-[color:var(--wa-text-faint)]" : "bg-surface border-border/70")}
             />
           </div>
         </div>
@@ -147,19 +147,19 @@ export default function ChannelEmojiStickerPicker({
       {/* Content */}
       <div className="flex-1 overflow-y-auto scrollbar-thin p-3">
         {activeTab === "emoji" && (
-          <div className="grid grid-cols-8 gap-1.5 text-[22px] select-none">
+          <div className="grid grid-cols-8 gap-[3px] text-[22px] select-none">
             {filteredEmojis.map((emoji, idx) => (
               <button
                 key={idx}
                 type="button"
                 onClick={() => onSelectEmoji(emoji)}
-                className="h-9 w-9 rounded-lg hover:bg-surface flex items-center justify-center transition-transform hover:scale-125"
+                className={cn("h-9 w-9 rounded-lg flex items-center justify-center transition-transform hover:scale-125", isWhatsApp ? "hover:bg-[var(--wa-bg-hover)]" : "hover:bg-surface")}
               >
                 {emoji}
               </button>
             ))}
             {filteredEmojis.length === 0 && (
-              <p className="col-span-8 py-6 text-center text-[12.5px] text-muted-foreground">
+              <p className={cn("col-span-8 py-6 text-center text-[12.5px]", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : "text-muted-foreground")}>
                 {isAr ? "لا رموز مطابقة — جرّب كلمة مثل «قلب» أو «هدية»" : "No matching emoji — try “heart” or “gift”"}
               </p>
             )}
@@ -170,7 +170,7 @@ export default function ChannelEmojiStickerPicker({
 
       {/* Category Icons Bottom Bar (WhatsApp style) */}
       {activeTab === "emoji" && (
-        <div className="flex items-center justify-around border-t border-border/80 p-1.5 bg-surface/30">
+        <div className={cn("flex items-center justify-around border-t p-1.5", isWhatsApp ? "border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)]" : "border-border/80 bg-surface/30")}>
           {EMOJI_CATEGORIES.map((cat) => (
             <button
               key={cat.id}
@@ -178,7 +178,7 @@ export default function ChannelEmojiStickerPicker({
               onClick={() => { setActiveCategory(cat.id); setSearch(""); }}
               className={cn(
                 "h-7 w-7 rounded-md text-[16px] grid place-items-center transition-colors",
-                activeCategory === cat.id ? "bg-primary/15 text-primary scale-110" : "opacity-60 hover:opacity-100"
+                activeCategory === cat.id ? (isWhatsApp ? "bg-[var(--wa-pill-active)] scale-110" : "bg-primary/15 text-primary scale-110") : "opacity-60 hover:opacity-100"
               )}
               title={cat.name}
             >

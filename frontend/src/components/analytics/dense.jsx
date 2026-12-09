@@ -19,13 +19,12 @@ export const num = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
-// Money and percent are bidi-isolated tokens (LRI…PDI, the same
-// treatment regional.formatPercent already gives percents): written
+// Money and percent are bidi-isolated tokens (regional.formatCurrency
+// and formatPercent wrap LRI…PDI): written
 // bare inside Arabic text, "450 ج.م" and "19.6%" reorder and read
 // reversed (live finding 2026-12-09). The isolate keeps the token's
 // internal order wherever it is interpolated — KPI, row, sentence.
-export const fmtMoney = (v) =>
-  num(v) == null ? "—" : `\u2066${formatCurrency(num(v))}\u2069`;
+export const fmtMoney = (v) => (num(v) == null ? "—" : formatCurrency(num(v)));
 export const fmtCount = (v) => (num(v) == null ? "—" : formatCount(num(v)));
 export const fmtPct = (v) =>
   num(v) == null ? "—" : formatPercent(Math.round(num(v) * 10) / 10);
@@ -88,7 +87,7 @@ export function Delta({ current, previous, unit = "money", orders, prevOrders,
       good ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>
       <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
       <span dir="ltr">{up ? "+" : "−"}{pct != null && unit !== "pct"
-        ? `${Math.abs(Math.round(pct * 10) / 10)}%` : absText}</span>
+        ? formatPercent(Math.abs(Math.round(pct * 10) / 10)) : absText}</span>
       {pct != null && unit !== "pct" ? (
         <span className="font-normal" dir="ltr">({up ? "+" : "−"}{absText})</span>
       ) : null}
@@ -226,7 +225,7 @@ export function RankedRows({ rows, emptyText }) {
   return (
     <ul className="divide-y divide-border/60">
       {clean.map((r, i) => (
-        <li key={i} className="relative flex min-h-[34px] items-center gap-2 overflow-hidden py-0.5">
+        <li key={i} className="relative flex min-h-[34px] items-center gap-[3px] overflow-hidden py-0.5">
           <span aria-hidden="true" className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
             style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / (r.barMax || max)) * 100)}%` }} />
           <span className="relative w-6 shrink-0 text-center text-[11.5px] tabular-nums text-muted-foreground">
@@ -251,7 +250,7 @@ export function RankedRows({ rows, emptyText }) {
 export function Module({ title, detailHref, detailLabel, children, className }) {
   return (
     <section className={cn("min-w-0 self-start bg-card p-3", className)}>
-      <header className="mb-1.5 flex items-center justify-between gap-2">
+      <header className="mb-1.5 flex items-center justify-between gap-[3px]">
         <h3 className="text-[13.5px] font-bold">{title}</h3>
         {detailHref ? (
           <Link to={detailHref} className="shrink-0 text-[12px] font-semibold text-primary hover:underline">
@@ -393,7 +392,7 @@ export function SizeColourMatrix({ rows, t }) {
 
 export function buildCsv({ title, periodLabel, basis, headers, rows }) {
   const esc = (v) => {
-    let text = String(v ?? "");
+    let text = String(v ?? "").replace(/[\u2066-\u2069]/g, "");
     // Spreadsheet formula injection: a product named "=1+1" must stay text.
     if (/^[=+@\t\r]/.test(text) || /^-[^\d]/.test(text)) text = `'${text}`;
     return `"${text.replaceAll('"', '""')}"`;

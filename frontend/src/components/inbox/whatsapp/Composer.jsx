@@ -53,7 +53,7 @@ export default function Composer({
 
   if (closed) {
     return (
-      <div data-testid="composer-closed" role="status" dir={lang === "ar" ? "rtl" : "ltr"} style={{ fontFamily }} className="flex items-center gap-3 px-4 py-3 text-[13.5px] text-[color:var(--wa-text-icon)]">
+      <div data-testid="composer-closed" role="status" dir={lang === "ar" ? "rtl" : "ltr"} style={{ fontFamily }} className="flex items-center gap-[3px] px-4 py-3 text-[13.5px] text-[color:var(--wa-text-icon)]">
         <AlertIcon size={20} className="shrink-0 text-[color:var(--wa-warn)]" />
         <span className="flex-1">{w.closed}</span>
         {onOpenTemplates && (
@@ -66,7 +66,7 @@ export default function Composer({
   return (
     <div style={{ fontFamily }} className="relative">
       {replyingTo && (
-        <div data-testid="replying-to" dir="auto" className="mx-2 mt-2 flex items-stretch gap-2 overflow-hidden rounded-lg bg-[var(--wa-bg-input)] ring-1 ring-[var(--wa-divider)]">
+        <div data-testid="replying-to" dir="auto" className="mx-2 mt-2 flex items-stretch gap-[3px] overflow-hidden rounded-lg bg-[var(--wa-bg-input)] ring-1 ring-[var(--wa-divider)]">
           <span aria-hidden="true" className="w-1 shrink-0" style={{ background: replyingTo.side === "out" ? "#06cf9c" : "var(--wa-ticks-read)" }} />
           <div className="min-w-0 flex-1 py-1.5">
             <div className="text-[12.5px] font-medium" style={{ color: replyingTo.side === "out" ? "#06cf9c" : "var(--wa-ticks-read)" }}>{replyingTo.side === "out" ? w.you : (customerName || w.customer)}</div>

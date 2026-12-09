@@ -12,7 +12,7 @@ export default function returnLogColumns(t = (key, fallback) => fallback) {
       className: TD,
       render: (r) => (
         <span>
-          <span className="block num text-[12px] font-semibold text-[#33322E]">{r.number}</span>
+          <span className="block num text-[12px] font-semibold text-foreground">{r.number}</span>
           <span className={`mt-0.5 block num ${CELL_SUB}`}>{fmtDateTime(r.date)}</span>
         </span>
       ),
@@ -23,7 +23,7 @@ export default function returnLogColumns(t = (key, fallback) => fallback) {
       headerClassName: TH,
       className: TD,
       render: (r) => (
-        <Link to={`/cashier/sales/${r.saleReceiptId ?? ""}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-[#A94C08] hover:underline">
+        <Link to={`/cashier/sales/${r.saleReceiptId ?? ""}?shift=${encodeURIComponent(r.sessionId ?? "")}`} className="num text-[12px] font-semibold text-primary hover:underline">
           {r.invoiceNumber}
         </Link>
       ),

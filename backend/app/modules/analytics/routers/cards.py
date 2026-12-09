@@ -10,15 +10,18 @@ from __future__ import annotations
 
 import asyncio
 import calendar
+import logging
 import uuid
+import weakref
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Query
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-from app.core.db import bind_tenant
+from app.core.db import bind_scope, bind_tenant
 from app.modules.analytics import metric_service, registry, schemas
 from app.modules.analytics.services._common import tenant_timezone
 from app.modules.analytics.timekit import resolve_timezone
@@ -26,6 +29,8 @@ from app.modules.analytics.timekit import resolve_timezone
 from ._deps import TenantCtxDep, router
 
 Days = Annotated[int, Query(ge=1, le=366, description="Window length in days, ending now")]
+
+logger = logging.getLogger(__name__)
 
 
 def _window(days: int, now: datetime | None = None) -> tuple[datetime, datetime]:
@@ -140,109 +145,135 @@ async def analytics_cards(
     # chat_funnel / inventory_snapshot stay: the payload contract pins
     # every P0 metric (test_cards_payload_covers_p0), and parallelised
     # they no longer add serial latency.
-    jobs: list[tuple[str, str | None, Any]] = [
+    # (bucket, metric_ids the job produces, factory). metric_ids is what
+    # lets a failed/timed-out job degrade to honest unavailable envelopes
+    # for exactly its own cards instead of failing the whole payload.
+    cur, prev = (since, until), (prev_since, prev_until)
+    jobs: list[tuple[str, tuple[str, ...], Any, tuple[datetime, datetime]]] = [
         (
             "cards",
-            None,
+            ("net_sales", "orders_count", "aov", "upt"),
             lambda s: metric_service.sales_summary(s, tenant_id, since=since, until=until),
+            cur,
         ),
         (
             "cards",
-            "net_sales_trend",
+            ("net_sales_trend",),
             lambda s: metric_service.net_sales_trend(
                 s, tenant_id, since=since, until=until, timezone=tz_name
             ),
+            cur,
         ),
         (
             "cards",
-            "period_over_period",
+            ("period_over_period",),
             lambda s: metric_service.period_over_period(
                 s, tenant_id, since=since, until=until, prev_since=prev_since, prev_until=prev_until
             ),
+            cur,
         ),
         (
             "cards",
-            None,
+            ("best_sellers", "most_profitable"),
             lambda s: metric_service.top_products(s, tenant_id, since=since, until=until),
+            cur,
         ),
         (
             "cards",
-            "gross_margin",
+            ("gross_margin",),
             lambda s: metric_service.gross_margin(s, tenant_id, since=since, until=until),
+            cur,
         ),
         (
             "cards",
-            None,
+            ("sell_through", "size_curve"),
             lambda s: metric_service.variant_performance(s, tenant_id, since=since, until=until),
+            cur,
         ),
-        ("cards", "dead_stock", lambda s: metric_service.dead_stock(s, tenant_id)),
-        ("cards", "weeks_of_supply", lambda s: metric_service.weeks_of_supply(s, tenant_id)),
+        ("cards", ("dead_stock",), lambda s: metric_service.dead_stock(s, tenant_id), cur),
         (
             "cards",
-            "return_rate",
+            ("weeks_of_supply",),
+            lambda s: metric_service.weeks_of_supply(s, tenant_id),
+            cur,
+        ),
+        (
+            "cards",
+            ("return_rate",),
             lambda s: metric_service.return_analysis(s, tenant_id, since=since, until=until),
+            cur,
         ),
         (
             "cards",
-            "cod_refusal_rate",
+            ("cod_refusal_rate",),
             lambda s: metric_service.get_metric(
                 s, tenant_id, "cod_refusal_rate", since=since, until=until
             ),
+            cur,
         ),
         (
             "cards",
-            "channel_sales",
+            ("channel_sales",),
             lambda s: metric_service.channel_sales(s, tenant_id, since=since, until=until),
+            cur,
         ),
         (
             "cards",
-            None,
+            ("branch_performance", "cashier_performance", "busy_hours"),
             lambda s: metric_service.branch_cashier(
                 s, tenant_id, since=since, until=until, timezone=tz_name
             ),
+            cur,
         ),
         (
             "cards",
-            "chat_funnel",
+            ("chat_funnel",),
             lambda s: metric_service.chat_funnel(s, tenant_id, since=since, until=until),
+            cur,
         ),
         (
             "cards",
-            "inventory_snapshot",
+            ("inventory_snapshot",),
             lambda s: metric_service.get_metric(
                 s, tenant_id, "inventory_snapshot", since=since, until=until
             ),
+            cur,
         ),
         (
             "previous",
-            None,
+            ("net_sales", "orders_count", "aov", "upt"),
             lambda s: metric_service.sales_summary(
                 s, tenant_id, since=prev_since, until=prev_until
             ),
+            prev,
         ),
         (
             "previous",
-            "gross_margin",
+            ("gross_margin",),
             lambda s: metric_service.gross_margin(s, tenant_id, since=prev_since, until=prev_until),
+            prev,
         ),
         (
             "previous",
-            "return_rate",
+            ("return_rate",),
             lambda s: metric_service.return_analysis(
                 s, tenant_id, since=prev_since, until=prev_until
             ),
+            prev,
         ),
         (
             "previous",
-            "net_sales_trend",
+            ("net_sales_trend",),
             lambda s: metric_service.net_sales_trend(
                 s, tenant_id, since=prev_since, until=prev_until, timezone=tz_name
             ),
+            prev,
         ),
         (
             "orders",
-            None,
+            (),
             lambda s: metric_service.recent_orders(s, tenant_id, since=since, until=until),
+            cur,
         ),
     ]
     buckets = await _run_metric_jobs(ctx, jobs)
@@ -262,7 +293,7 @@ async def analytics_cards(
         },
         "timezone": tz_name,
         "freshness": datetime.now(UTC).isoformat(),
-        "currency": cards["net_sales"].get("currency"),
+        "currency": cards.get("net_sales", {}).get("currency"),
         "cards": cards,
         "previous": previous,
         "orders": buckets["orders"],
@@ -272,10 +303,27 @@ async def analytics_cards(
     }
 
 
-# Bounded fan-out: enough to overlap the metric queries, small enough
-# that a few concurrent cards requests cannot starve the pool for the
-# rest of the API.
+# Bounded fan-out, PROCESS-global (loading-review2): the semaphore used
+# to be created per request, so N concurrent cards requests could each
+# hold 6 sibling sessions and drain the pool (14+10) for the whole API.
+# One semaphore per event loop (= per worker process) caps metric
+# sessions process-wide; the rest of the pool stays for ordinary traffic.
 _METRIC_CONCURRENCY = 6
+# Per-job deadline covering queue wait + session checkout + query, so a
+# cards request is bounded end-to-end (the frontend gives up at 20s) and
+# a slow metric degrades to its unavailable envelope instead of holding
+# the page. Jobs that miss the deadline while queued never touch the DB.
+_METRIC_JOB_TIMEOUT_S = 8.0
+_semaphores: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+
+
+def _metric_semaphore() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    semaphore = _semaphores.get(loop)
+    if semaphore is None:
+        semaphore = asyncio.Semaphore(_METRIC_CONCURRENCY)
+        _semaphores[loop] = semaphore
+    return semaphore
 
 
 def _sibling_session_factory(session: Any) -> async_sessionmaker | None:
@@ -294,40 +342,94 @@ def _sibling_session_factory(session: Any) -> async_sessionmaker | None:
     return None
 
 
-async def _run_metric_jobs(ctx: Any, jobs: list[tuple[str, str | None, Any]]) -> dict[str, Any]:
+async def _bind_sibling_gucs(ctx: Any, session: Any) -> None:
+    """The FULL request GUC set on a sibling session, not just tenant.
+
+    build_tenant_context binds tenant + workspace/location scope (always,
+    both-or-null) + app.user_id + app.is_platform_admin; RLS policies
+    read all of them. A sibling bound with tenant alone silently ran
+    under a different (fail-closed, sometimes empty) policy set than the
+    request session — same query, different visibility.
+    """
+    await bind_tenant(session, ctx.tenant_id)
+    await bind_scope(
+        session,
+        getattr(ctx, "workspace_id", None),
+        getattr(ctx, "location_id", None),
+    )
+    user = getattr(ctx, "user", None)
+    if user is not None and getattr(user, "id", None) is not None:
+        await session.execute(
+            text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
+        )
+        await session.execute(
+            text("SELECT set_config('app.is_platform_admin', :v, true)"),
+            {"v": "true" if getattr(user, "is_platform_admin", False) else "false"},
+        )
+
+
+def _degraded(job: tuple, reason_ar: str) -> Any:
+    """Unavailable envelopes for exactly the metrics a job produces."""
+    bucket, metric_ids, _factory, (since, until) = job
+    if bucket == "orders":
+        return []
+    if len(metric_ids) == 1:
+        return metric_service.unavailable_envelope(metric_ids[0], since, until, reason_ar=reason_ar)
+    return {
+        metric_id: metric_service.unavailable_envelope(metric_id, since, until, reason_ar=reason_ar)
+        for metric_id in metric_ids
+    }
+
+
+async def _run_metric_jobs(ctx: Any, jobs: list[tuple]) -> dict[str, Any]:
     """Run metric jobs, merging dict results into named buckets.
 
-    A job is (bucket, key, factory): key None means the factory returns
-    a dict merged into the bucket; otherwise its return value is stored
-    under bucket[key] (the "orders" bucket is a bare list). Results are
-    merged in job order, so the payload is identical to the serial
-    version regardless of completion order.
+    A job is (bucket, metric_ids, factory, window). Results merge in job
+    order, so the payload is identical regardless of completion order.
+    Each job is deadline-bounded and degrades alone: one slow/broken
+    metric answers its unavailable envelope, never a 500 for the page
+    and never orphaned siblings (TaskGroup owns every task; external
+    cancellation cancels the whole group).
     """
     factory = _sibling_session_factory(ctx.session)
+    semaphore = _metric_semaphore()
+
+    async def run(job: tuple) -> Any:
+        _bucket, metric_ids, job_factory, _window = job
+        # A registered-unavailable metric (e.g. cod_refusal_rate) needs
+        # no session, no semaphore slot and no query: answer directly.
+        if len(metric_ids) == 1 and not registry.get_spec(metric_ids[0]).available:
+            return _degraded(job, registry.get_spec(metric_ids[0]).unavailable_reason_ar or "")
+        try:
+            async with asyncio.timeout(_METRIC_JOB_TIMEOUT_S):
+                if factory is None:
+                    return await job_factory(ctx.session)
+                async with semaphore, factory() as session:
+                    await _bind_sibling_gucs(ctx, session)
+                    return await job_factory(session)
+        except TimeoutError:
+            logger.warning("analytics cards metric job timed out: %s", metric_ids)
+            return _degraded(job, "المقياس ده أخد وقت أطول من المسموح، جرّب تاني.")
+        except Exception:
+            logger.exception("analytics cards metric job failed: %s", metric_ids)
+            return _degraded(job, "المقياس ده مش متاح دلوقتي، جرّب تاني.")
+
     if factory is None:
-        results = [await job(ctx.session) for _, _, job in jobs]
+        # Serial path: one shared session cannot run concurrent jobs.
+        results = [await run(job) for job in jobs]
     else:
-        semaphore = asyncio.Semaphore(_METRIC_CONCURRENCY)
-
-        async def run(job: Any) -> Any:
-            async with semaphore, factory() as session:
-                await bind_tenant(
-                    session,
-                    ctx.tenant_id,
-                    workspace_id=getattr(ctx, "workspace_id", None),
-                    location_id=getattr(ctx, "location_id", None),
-                )
-                return await job(session)
-
-        results = await asyncio.gather(*(run(job) for _, _, job in jobs))
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(run(job)) for job in jobs]
+        results = [task.result() for task in tasks]
     buckets: dict[str, Any] = {"cards": {}, "previous": {}, "orders": []}
-    for (bucket, key, _), result in zip(jobs, results, strict=True):
+    for (bucket, metric_ids, _f, _w), result in zip(jobs, results, strict=True):
         if bucket == "orders":
             buckets["orders"] = result
-        elif key is None:
-            buckets[bucket].update(result)
+        elif len(metric_ids) == 1:
+            # Single-metric jobs return the envelope itself.
+            buckets[bucket][metric_ids[0]] = result
         else:
-            buckets[bucket][key] = result
+            buckets[bucket].update(result)
     return buckets
 
 
@@ -387,17 +489,17 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
     """The 7 cards-page cards, in page order, from the envelope dict."""
     from decimal import Decimal
 
-    pop = cards["period_over_period"]
-    trend = cards["net_sales_trend"]
-    margin = cards["gross_margin"]
-    sell = cards["sell_through"]
-    dead = cards["dead_stock"]
-    returns = cards["return_rate"]
-    channel = cards["channel_sales"]
-    curve = cards["size_curve"]
+    pop = cards.get("period_over_period", {})
+    trend = cards.get("net_sales_trend", {})
+    margin = cards.get("gross_margin", {})
+    sell = cards.get("sell_through", {})
+    dead = cards.get("dead_stock", {})
+    returns = cards.get("return_rate", {})
+    channel = cards.get("channel_sales", {})
+    curve = cards.get("size_curve", {})
 
     by_product: dict[str, dict] = {}
-    for row in sell["rows"]:
+    for row in sell.get("rows") or []:
         bucket = by_product.setdefault(
             row["product_title"], {"label": row["product_title"], "sold": 0, "on_hand": 0}
         )
@@ -420,13 +522,13 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
     return [
         _fe_card(
             "net_sales",
-            cards["net_sales"],
+            cards.get("net_sales", {}),
             comparison={
                 "delta_pct": pop.get("value"),
                 "delta_abs": pop.get("delta"),
                 "value": pop.get("previous_net"),
             },
-            series=[{"label": r["date"], "value": r["net"]} for r in trend["rows"]],
+            series=[{"label": r["date"], "value": r["net"]} for r in trend.get("rows") or []],
         ),
         _fe_card(
             "gross_profit",
@@ -437,18 +539,20 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
             secondary_unit="percent",
             rows=[
                 {"label": r["label"], "value": r["gross_profit"]}
-                for r in margin["rows"]
+                for r in margin.get("rows") or []
                 if r["gross_profit"] is not None
             ],
         ),
         _fe_card(
             "orders_aov",
-            cards["orders_count"],
+            cards.get("orders_count", {}),
             unit="count",
-            secondary_value=cards["aov"].get("value"),
+            secondary_value=cards.get("aov", {}).get("value"),
             secondary_unit="currency",
-            warnings=cards["aov"].get("warnings") or [],
-            series=[{"label": r["date"], "value": r.get("orders", 0)} for r in trend["rows"]],
+            warnings=cards.get("aov", {}).get("warnings") or [],
+            series=[
+                {"label": r["date"], "value": r.get("orders", 0)} for r in trend.get("rows") or []
+            ],
         ),
         _fe_card(
             "sell_through",
@@ -470,11 +574,11 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
         _fe_card(
             "channel_split",
             channel,
-            value=channel["rows"][0]["share_pct"] if channel["rows"] else None,
+            value=channel["rows"][0]["share_pct"] if channel.get("rows") else None,
             unit="percent",
             rows=[
                 {"label": r["channel"], "value": r["net_item_revenue"], "share": r["share_pct"]}
-                for r in channel["rows"]
+                for r in channel.get("rows") or []
             ],
         ),
         _fe_card(

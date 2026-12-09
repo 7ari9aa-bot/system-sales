@@ -91,11 +91,11 @@ export default function ApparelNeedsAttention() {
       testid="apparel-needs-attention"
     >
       {items.length === 0 && !loadError && (!live || approvals == null) ? (
-        <div className="space-y-3 py-2">
+        <div className="space-y-[3px] py-2">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-center gap-3.5">
+            <div key={i} className="flex items-center gap-[3px]">
               <Skeleton className="h-9 w-9 rounded-lg" />
-              <div className="space-y-1.5 flex-1">
+              <div className="space-y-[3px] flex-1">
                 <Skeleton className="h-4 w-1/3" />
                 <Skeleton className="h-3 w-2/3" />
               </div>
@@ -103,14 +103,14 @@ export default function ApparelNeedsAttention() {
           ))}
         </div>
       ) : loadError && items.length === 0 ? (
-        <div role="alert" className="grid min-h-16 place-items-center gap-2 py-4 text-center text-xs text-muted-foreground">
+        <div role="alert" className="grid min-h-16 place-items-center gap-[3px] py-4 text-center text-xs text-muted-foreground">
           <span>{isRtl ? "تعذر تحميل بعض عناصر الانتباه." : "Some attention items could not be loaded."}</span>
           <button type="button" onClick={retryUnavailable} className="text-primary hover:underline">
             {isRtl ? "إعادة المحاولة" : "Retry"}
           </button>
         </div>
       ) : items.length === 0 ? (
-        <div className="flex items-center gap-2.5 py-3 text-xs text-muted-foreground">
+        <div className="flex items-center gap-[3px] py-3 text-xs text-muted-foreground">
           <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
           <span>
             {isRtl
@@ -123,8 +123,8 @@ export default function ApparelNeedsAttention() {
           {items.map((item) => {
             const Icon = ICONS[item.type] || ShieldCheck;
             return (
-              <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                <div className="flex items-center gap-3 min-w-0">
+              <div key={item.id} className="py-2.5 flex items-center justify-between gap-[3px] text-xs">
+                <div className="flex items-center gap-[3px] min-w-0">
                   <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0", toneRing[item.tone])}>
                     <Icon className="w-4 h-4" />
                   </div>
@@ -144,7 +144,7 @@ export default function ApparelNeedsAttention() {
             );
           })}
           {loadError && (
-            <div role="status" className="py-2.5 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+            <div role="status" className="py-2.5 flex items-center justify-between gap-[3px] text-xs text-muted-foreground">
               <span>{isRtl ? "بعض العناصر تعذر تحميلها." : "Some items could not be loaded."}</span>
               <button type="button" onClick={retryUnavailable} className="text-primary hover:underline shrink-0">
                 {isRtl ? "إعادة المحاولة" : "Retry"}

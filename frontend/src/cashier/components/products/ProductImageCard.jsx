@@ -52,14 +52,14 @@ export default function ProductImageCard({
     <div
       className={
         embedded
-          ? "flex flex-col gap-4 rounded-2xl border border-[#e6e1da] bg-[#faf9f7] p-4 sm:p-5 shadow-sm"
+          ? "flex flex-col gap-[3px] rounded-2xl border p-4 sm:p-5 shadow-sm border-border bg-background"
           : `${CARD} ${CARD_PAD} ${SIDE}`
       }
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[#eee9e2] pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-[3px] pb-3 border-b border-border">
+        <div className="flex items-center gap-[3px]">
           <span className="h-2 w-2 rounded-full bg-[#C2410C]" />
-          <span className="font-heading text-[15px] font-bold text-[#2a2622]">صور الموديل</span>
+          <span className="font-heading text-[15px] font-bold text-foreground">صور الموديل</span>
           <div className="relative group/info">
             <button
               type="button"
@@ -84,7 +84,7 @@ export default function ProductImageCard({
             </div>
           </div>
         </div>
-        <span className="num flex items-center gap-1 text-xs font-semibold text-[#8a8277]">
+        <span className="num flex items-center gap-1 text-xs font-semibold text-muted-foreground">
           <span>{total}</span>
           <span>من</span>
           <span>{maxImages}</span>
@@ -96,24 +96,24 @@ export default function ProductImageCard({
         {main ? (
           <img src={main} alt="صورة المنتج" className="block h-full w-full object-cover" />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-[13px] text-[#7A766C]">
-            <ImageOff className="h-8 w-8 text-[#a9a29a]" />
+          <div className="flex h-full w-full flex-col items-center justify-center gap-[3px] p-6 text-[13px] text-center text-muted-foreground">
+            <ImageOff className="h-8 w-8 text-muted-foreground" />
             <span>لا توجد صورة للموديل بعد</span>
-            <span className="text-[11px] text-[#8a8277]">اضغط زر الرفع أو اسحب الصور لإضافتها فوراً</span>
+            <span className="text-[11px] text-muted-foreground">اضغط زر الرفع أو اسحب الصور لإضافتها فوراً</span>
           </div>
         )}
       </div>
 
       <div className={THUMBS}>
         {saved.slice(0, maxImages).map((img, index) => (
-          <div key={img.id} className="group relative aspect-square overflow-hidden rounded-xl border border-[#e6e1da]">
+          <div key={img.id} className="group relative aspect-square overflow-hidden rounded-xl border border-border">
             <img src={img.url} alt="صورة محفوظة" className="h-full w-full object-cover" />
             {onDeleteSaved && (
               <button
                 type="button"
                 onClick={() => onDeleteSaved(img)}
                 aria-label={`حذف الصورة ${index + 1}`}
-                className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-[#b3261e] shadow"
+                className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-card/90 text-[#b3261e] shadow"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -123,7 +123,7 @@ export default function ProductImageCard({
                 type="button"
                 onClick={() => onMoveSaved(img, -1)}
                 aria-label={`تحريك الصورة ${index + 1} لليمين`}
-                className="absolute bottom-1 end-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-[#3a362f] shadow"
+                className="absolute bottom-1 end-1 flex h-6 w-6 items-center justify-center rounded-full bg-card/90 text-foreground shadow"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -133,7 +133,7 @@ export default function ProductImageCard({
                 type="button"
                 onClick={() => onMoveSaved(img, 1)}
                 aria-label={`تحريك الصورة ${index + 1} لليسار`}
-                className="absolute bottom-1 start-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-[#3a362f] shadow"
+                className="absolute bottom-1 start-1 flex h-6 w-6 items-center justify-center rounded-full bg-card/90 text-foreground shadow"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -143,7 +143,7 @@ export default function ProductImageCard({
                 value={img.variantId ?? ""}
                 onChange={(e) => onBindSaved(img, e.target.value || null)}
                 aria-label={`ربط الصورة ${index + 1} بلون`}
-                className="absolute inset-x-1 top-8 rounded-md border border-[#e6e1da] bg-white/95 px-1 py-0.5 text-[10px]"
+                className="absolute inset-x-1 top-8 rounded-md border border-border bg-card/95 px-1 py-0.5 text-[10px]"
               >
                 <option value="">معرض المنتج</option>
                 {colors.map((c) => (
@@ -165,7 +165,7 @@ export default function ProductImageCard({
               type="button"
               onClick={() => onRemovePicked?.(i)}
               aria-label="إزالة الصورة"
-              className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-white/90 text-[#3a362f] shadow"
+              className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-card/90 text-foreground shadow"
             >
               <X className="h-3.5 w-3.5" />
             </button>

@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react'
+import { cappedDpr, startCanvasLoop } from '@/lib/canvasMotion'
 
 const NODE_COUNT = 42
 const LINK_DIST = 130
@@ -26,10 +27,10 @@ export default function InteractiveBackground() {
     if (!wrap || !canvas) return
     const ctx = canvas.getContext('2d')
     const mouse = { x: -9999, y: -9999 }
-    let w = 0, h = 0, nodes = [], raf
+    let w = 0, h = 0, nodes = []
 
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1
+      const dpr = cappedDpr()
       w = window.innerWidth
       h = window.innerHeight
       canvas.width = w * dpr
@@ -49,8 +50,10 @@ export default function InteractiveBackground() {
     window.addEventListener('mousemove', onMove)
 
     const getColors = () => {
-      const isDark = document.documentElement.classList.contains('dark') ||
-        wrap.closest('.theme-dark')
+      // Marketing theme only: html.dark is the dashboard's theme and must
+      // not turn the light landing's nodes near-white (same root cause as
+      // the invisible hero text).
+      const isDark = wrap.closest('.theme-dark')
       return isDark
         ? { node: 'rgba(150,210,195,0.8)', warm: 'rgba(196,136,95,0.85)', link: '170,225,210', mlink: '245,215,180' }
         : { node: 'rgba(79,107,94,0.7)', warm: 'rgba(143,90,26,0.75)', link: '79,107,94', mlink: '143,90,26' }
@@ -112,12 +115,11 @@ export default function InteractiveBackground() {
           ctx.fill()
         }
       }
-      raf = requestAnimationFrame(draw)
     }
-    draw()
+    const stopLoop = startCanvasLoop(canvas, draw)
 
     return () => {
-      cancelAnimationFrame(raf)
+      stopLoop()
       window.removeEventListener('resize', resize)
       window.removeEventListener('mousemove', onMove)
     }
