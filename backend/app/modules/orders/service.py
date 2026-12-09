@@ -548,6 +548,10 @@ class OrderService:
         tax_total: object = None,
         note: str | None = None,
         prescription: dict | None = None,
+        # The conversation this order came from, when the creating surface
+        # knows it (inbox manual order, exchange of a chat order). NULL is
+        # honest "not captured"; a named conversation must be this tenant's.
+        conversation_id: UUID | None = None,
         # §8: function-scope imports — avoids module-scope service coupling.
     ) -> Order:
         from app.core.tenancy import resolve_tenant_currency
@@ -566,6 +570,15 @@ class OrderService:
         """
         if not items:
             raise ValidationError("order must contain at least one item")
+        if conversation_id is not None:
+            known = (
+                await session.execute(
+                    text("SELECT 1 FROM conversations WHERE id = :cid AND tenant_id = :tenant_id"),
+                    {"cid": str(conversation_id), "tenant_id": str(tenant_id)},
+                )
+            ).first()
+            if known is None:
+                raise ValidationError("conversation_id is not a conversation of this shop")
 
         # §47: the order is priced in the tenant's currency and in no other. An
         # HTTP caller already holds it on its context; the AI tool runtime and
@@ -771,6 +784,7 @@ class OrderService:
             tax_included=tax_plan.total,
             channel=channel,
             shipping_address=shipping_address,
+            conversation_id=conversation_id,
             placed_at=_now(),
             # The invoice remark rides in `extra` beside the warehouse: it is a label on the
             # order, not a queryable column, so it needs no schema change.
