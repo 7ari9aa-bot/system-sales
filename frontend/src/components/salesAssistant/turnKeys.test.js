@@ -37,4 +37,13 @@ describe("createTurnKeys", () => {
     expect(first.startsWith("new:")).toBe(true);
     expect(keys.keyFor({ threadId: null, content: "ابدأ" })).toBe(first);
   });
+
+  it("releases a new-thread key after it moves to the created thread", () => {
+    const keys = createTurnKeys();
+    const first = keys.keyFor({ threadId: null, content: "ابدأ" });
+    keys.move({ fromThreadId: null, toThreadId: "t9", content: "ابدأ" });
+    keys.release({ threadId: "t9", content: "ابدأ" });
+    expect(keys.size).toBe(0);
+    expect(keys.keyFor({ threadId: null, content: "ابدأ" })).not.toBe(first);
+  });
 });

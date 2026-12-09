@@ -138,17 +138,33 @@ class TenantService:
                 raise PermissionDeniedError(
                     f"a {inviter_role_code or 'unknown'} role cannot invite a {role_code}"
                 )
-        pending = (
-            await session.execute(
-                select(Invitation).where(
-                    Invitation.tenant_id == tenant_id,
-                    Invitation.email == email,
-                    Invitation.status == "pending",
+        pending_rows = (
+            (
+                await session.execute(
+                    select(Invitation).where(
+                        Invitation.tenant_id == tenant_id,
+                        Invitation.email == email,
+                        Invitation.status == "pending",
+                    )
                 )
             )
+            .scalars()
+            .all()
+        )
+        for pending in pending_rows:
+            if pending.expires_at is not None and pending.expires_at <= _now():
+                pending.status = "expired"
+            else:
+                raise ConflictError("invitation already pending for this email")
+        member = (
+            await session.execute(
+                select(TenantUser.id)
+                .join(User, User.id == TenantUser.user_id)
+                .where(TenantUser.tenant_id == tenant_id, User.email == email)
+            )
         ).scalar_one_or_none()
-        if pending is not None:
-            raise ConflictError("invitation already pending for this email")
+        if member is not None:
+            raise ConflictError("this person is already a member")
         raw_token = secrets.token_urlsafe(24)
         invitation = Invitation(
             tenant_id=tenant_id,
