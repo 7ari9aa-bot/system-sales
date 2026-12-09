@@ -102,7 +102,8 @@ def test_it_does_not_grow_without_a_reason():
     # today-included (23a7d9f8): 3086 -> 3635 measured. Growing past this is a decision.
     # fe2026120804 raises it to 4400 for the main-agent full-access identity (HAMED
     # 2026-12-08): every record and chat in-shop, reply agent subordinate, boundary
-    # this-shop-only: 3635 -> 4286 measured.
+    # this-shop-only: 3635 -> 4286 measured. fe2026120904/0905 (analytics) grew it to
+    # 4971 past this bound; fe2026120906 trimmed it back to 4347, bound unchanged.
     assert len(P) < 4400, (
         f"the prompt is {len(P)} characters; shorten it or raise the bound on purpose"
     )

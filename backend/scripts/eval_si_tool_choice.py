@@ -1,7 +1,7 @@
 """Which tool does a real model pick for an owner's question? (no tool is executed)
 
 The unit tests pin what the tool descriptions SAY; only a model shows whether it picks right. This
-sends the real identity prompt and the real seventeen tool definitions to any OpenAI-compatible
+sends the real identity prompt and the real eighteen tool definitions to any OpenAI-compatible
 endpoint, for a fixed set of owner questions, and scores the first tool round against what is
 acceptable. Nothing runs against a shop: the calls are recorded, not executed.
 
@@ -76,9 +76,25 @@ CASES: tuple[Case, ...] = (
     Case("الخطة الاحترافية بكام؟", (None,), note="golden: plan price, system knowledge, no tool"),
     # ── sales metrics and analysis ──────────────────────────────────────
     Case("كام مبيعاتي الشهر ده؟", ("si_sales_metrics",), {"mode": "value"}),
-    Case("المبيعات زادت ولا قلت عن الشهر اللي فات؟", ("si_sales_metrics",), {"mode": "compare"}),
-    Case("المبيعات جاية منين، انهي قناة؟", ("si_sales_metrics",), {"mode": "split"}),
+    Case(
+        "المبيعات زادت ولا قلت عن الشهر اللي فات؟",
+        ("si_analytics",),
+        {"view": "compare_periods"},
+        note="comparison starts at governed analytics, both periods labelled",
+    ),
+    Case(
+        "المبيعات جاية منين، انهي قناة؟",
+        ("si_analytics",),
+        {"view": "channel_funnel"},
+        note="channel shape is governed analytics, not a metric split",
+    ),
     Case("يعني إيه صافي الربح عندك؟", ("si_sales_metrics",), {"mode": "explain"}),
+    Case(
+        "عدد الأوردرات متقسم على القنوات إزاي؟",
+        ("si_sales_metrics",),
+        {"mode": "split"},
+        note="one named metric split by dimension; channel sales value is analytics",
+    ),
     Case(
         "بعت بكام الشهر اللي فات؟",
         ("si_sales_metrics",),
@@ -93,7 +109,41 @@ CASES: tuple[Case, ...] = (
         ("start_date", "end_date"),
         note="explicit dates on compare",
     ),
-    Case("ليه المبيعات وقعت الأسبوع ده؟", ("si_sales_analysis",), {"focus": "drivers"}),
+    Case(
+        "ليه المبيعات نزلت؟",
+        ("si_analytics",),
+        {"view": "compare_periods"},
+        note="the live failure: why starts at the governed comparison, period stated",
+    ),
+    Case(
+        "ليه المبيعات وقعت الأسبوع ده؟",
+        ("si_analytics",),
+        {"view": "compare_periods"},
+        note="why first read is analytics; decomposition is the follow-up",
+    ),
+    Case(
+        "المبيعات ماشية إزاي آخر فترة؟",
+        ("si_analytics",),
+        {"view": "compare_periods"},
+        note="trend question, same first read",
+    ),
+    Case(
+        "النزول ده سببه طلبات أقل ولا فاتورة أصغر؟",
+        ("si_sales_analysis",),
+        {"focus": "drivers"},
+        note="the decomposition itself, asked for by name",
+    ),
+    # ── governed analytics views ────────────────────────────────────────
+    Case("إيه اللي تقدر تقيسهولي في التحليلات؟", ("si_analytics",), {"view": "list_metrics"}),
+    Case(
+        "هامش الربح عندي كام؟",
+        ("si_analytics",),
+        {"view": "get_metric", "metric_id": "gross_margin"},
+    ),
+    Case("إيه أكتر منتج بيكسبني؟", ("si_analytics",), {"view": "top_products"}),
+    Case("أنهي مقاس ولون بيتباع أكتر؟", ("si_analytics",), {"view": "variant_performance"}),
+    Case("إيه البضاعة الراكدة وقيمتها بالتكلفة كام؟", ("si_analytics",), {"view": "dead_stock"}),
+    Case("نسبة المرتجعات كام وبترجع ليه؟", ("si_analytics",), {"view": "return_analysis"}),
     Case(
         "أنهي شركة شحن بترجّع أوردرات كتير؟",
         ("si_sales_analysis",),

@@ -95,7 +95,10 @@ def test_every_expected_tool_is_a_real_tool_and_every_required_arg_exists():
             for k, v in c.args.items():
                 assert k in props, f"{c.q!r} requires {k}, which {name} does not take"
                 # the value must be one the tool really accepts, or the case can never pass
-                spec.args_schema.model_validate({**_minimum(name), k: v})
+                candidate = {**_minimum(name), k: v}
+                if name == "si_analytics" and candidate.get("view") != "get_metric":
+                    candidate.pop("metric_id", None)  # metric_id is get_metric-only
+                spec.args_schema.model_validate(candidate)
                 assert fields[k] is not None
 
 
@@ -106,6 +109,7 @@ def _minimum(tool: str) -> dict:
         "si_sales_analysis": {"focus": "drivers"},
         "si_audience": {"view": "customers"},
         "si_data_status": {},
+        "si_analytics": {"view": "get_metric", "metric_id": "net_sales"},
         "si_best_sellers": {},
         "si_inventory": {"view": "stock"},
         "si_order_lookup": {"query": "1001"},

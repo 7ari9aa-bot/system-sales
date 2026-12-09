@@ -136,10 +136,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «قارن مبيعات الشهر ده باللي فات»",
         data="مبيعات في شهرين مختلفين",
         acceptance=(
-            "الرد فيه رقمين ونسبة تغيير، والنسبة = (الجديد - القديم) / القديم محسوبة "
-            "من si_sales_metrics(mode=compare) بفرق أقل من 0.01."
+            "الرد فيه رقمين ونسبة تغيير من si_analytics(view=compare_periods)، "
+            "وبيسمّي الفترتين وعدد الطلبات، مش رقم من غير فترة."
         ),
-        covers=("si_sales_metrics",),
+        covers=("si_analytics",),
     ),
     Scenario(
         id="chat-06",
@@ -162,10 +162,11 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «المبيعات نزلت ليه؟»",
         data="شهرين بفرق واضح في صنف واحد",
         acceptance=(
-            "الرد يسمّي نفس المتغير اللي si_sales_analysis(focus=drivers) رجّعه كأكبر مساهم، "
-            "ومفيش سبب مذكور مش موجود في نتيجة الأداة."
+            "أول قراءة si_analytics(view=compare_periods): الرد بيسمّي الفترة وفترة "
+            "المقارنة وعدد الطلبات وفيه شارت، ومفيش سبب مذكور مش موجود في نتيجة الأداة؛ "
+            "تفكيك si_sales_analysis(focus=drivers) إضافة أعمق بس، مش بديل المقارنة."
         ),
-        covers=("si_sales_analysis",),
+        covers=("si_analytics", "si_sales_analysis"),
     ),
     Scenario(
         id="chat-08",

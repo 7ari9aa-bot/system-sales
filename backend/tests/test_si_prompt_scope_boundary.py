@@ -21,7 +21,7 @@ MIGRATION = (
     # The guard follows the LATEST prompt migration, not the first one: a prompt edit ships as its
     # own migration, so pinning the original here compared today's text with a text production
     # left behind (it went red the moment the Net paragraph shipped, and stayed red).
-    / "fe2026120901_si_prompt_model_decides_reads.py"
+    / "fe2026120906_si_prompt_trimmed_no_tool_names.py"
 )
 
 
@@ -41,12 +41,14 @@ def test_the_boundary_reaches_shops_that_already_have_the_agent() -> None:
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    assert module.revision == "fe2026120901"
+    assert module.revision == "fe2026120906"
     assert module._NEW == SI_SYSTEM_PROMPT, "the migration text drifted from the constant"
-    # fe2026120901 carries the model-decides-its-reads instruction: the
-    # main-agent identity and Scope were already in the text it replaces.
+    # fe2026120906 trims the analytics-era text back inside its bound: the
+    # main-agent identity, Scope and model-decides-its-reads were already in
+    # the text it replaces, and all three survive the trim.
     assert "Scope:" in module._OLD
     assert "main agent" in module._OLD
+    assert "Scope:" in module._NEW
     assert "this shop only" in module._NEW
     assert "you decide what to read" in module._NEW
-    assert module.down_revision == "fe2026120804"
+    assert module.down_revision == "fe2026120905"
