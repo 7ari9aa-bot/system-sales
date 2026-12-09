@@ -29,9 +29,7 @@ def _desc(name: str) -> str:
 
 
 def test_analytics_is_offered_before_the_old_decomposition() -> None:
-    assert si_tools.SI_TOOLS.index("si_analytics") < si_tools.SI_TOOLS.index(
-        "si_sales_analysis"
-    )
+    assert si_tools.SI_TOOLS.index("si_analytics") < si_tools.SI_TOOLS.index("si_sales_analysis")
 
 
 def test_analytics_description_claims_why_trend_and_comparison_first() -> None:
@@ -78,9 +76,7 @@ def test_eval_why_trend_comparison_cases_expect_analytics() -> None:
         assert by_q[q].ok == ("si_analytics",), (q, by_q[q].ok)
         assert by_q[q].args.get("view") == "compare_periods", q
     # Every si_analytics view is exercised by at least one eval question.
-    covered = {
-        c.args["view"] for c in ev.CASES if "si_analytics" in c.ok and "view" in c.args
-    }
+    covered = {c.args["view"] for c in ev.CASES if "si_analytics" in c.ok and "view" in c.args}
     assert set(metric_tools.VIEW_NAMES) <= covered
 
 

@@ -68,7 +68,7 @@ def test_every_metric_carries_an_arabic_basis_label() -> None:
     assert set(registry.BASIS_AR) == set(registry.REGISTRY)
     assert all(label.strip() for label in registry.BASIS_AR.values())
     # The dashboard-defined figures say so; the rest name their own basis.
-    assert "بعد المرتجعات" in registry.BASIS_AR["aov"]
+    assert "صافي المبيعات بعد خصم المرتجعات مقسوم على عدد الطلبات" in registry.BASIS_AR["aov"]
     assert "الداشبورد" in registry.BASIS_AR["return_rate"]
     assert "قبل المرتجعات" in registry.BASIS_AR["branch_performance"]
     for entry in registry.catalog():
@@ -326,7 +326,7 @@ async def test_sparse_bases_match_dashboard_and_colour_rows_show(db, tenant_ctx)
     # Dashboard AOV is net/orders = 225, not gross/orders = 280.
     assert summary["aov"]["value"] == "225.00"
     assert summary["aov"]["gross_aov"] == "280.00"
-    assert "بعد المرتجعات" in summary["aov"]["basis_ar"]
+    assert "مقسوم على عدد الطلبات" in summary["aov"]["basis_ar"]
 
     returns = await metric_service.return_analysis(db, tid, since=since, until=until)
     # Dashboard return rate is refunded/gross by value = 19.6%, not 1/2 units.
