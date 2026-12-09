@@ -62,7 +62,7 @@ function KpiCard({ block }) {
   const unit = unitLabel(block.unit, lang);
   const windowText = windowLabel(block.window, t);
   return (
-    <div className="rounded-2xl bg-card border border-border p-3.5 hover:border-primary/30 transition-colors">
+    <div className="bg-card p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="h-8 w-8 rounded-lg grid place-items-center bg-primary/10 text-primary">
           <Icon className="h-4 w-4" />
@@ -85,7 +85,7 @@ const CONFIDENCE_TONE = { HIGH: "success", MEDIUM: "primary", LOW: "muted" };
 function FindingsCard({ items }) {
   const t = useT();
   return (
-    <div className="rounded-2xl border border-border overflow-hidden">
+    <div className="border border-border overflow-hidden">
       <div className="px-3.5 py-2 bg-surface text-[11.5px] font-medium text-muted-foreground">
         {t("salesAssistant.findingsTitle")}
       </div>
@@ -139,7 +139,7 @@ export default function BlockRenderer({ blocks }) {
   return (
     <div className="space-y-2.5 min-w-0">
       {kpis.length > 0 && (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid divide-y divide-border border border-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-3 [&>*]:border-border sm:[&>*:nth-child(odd)]:border-e xl:[&>*:nth-child(odd)]:border-e-0 xl:[&>*:not(:nth-child(3n))]:border-e [&>*:nth-child(n+2)]:border-t sm:[&>*:nth-child(2)]:border-t-0 xl:[&>*:nth-child(3)]:border-t-0">
           {kpis.map((b, i) => <KpiCard key={`kpi-${i}`} block={b} />)}
         </div>
       )}
@@ -163,8 +163,8 @@ export default function BlockRenderer({ blocks }) {
                 key={`n-${i}`}
                 className={
                   b.severity === "warning"
-                    ? "flex items-start gap-2 rounded-2xl bg-warning/10 text-warning px-3.5 py-2.5 text-[12.5px] leading-6"
-                    : "flex items-start gap-2 rounded-2xl bg-surface text-muted-foreground px-3.5 py-2.5 text-[12.5px] leading-6"
+                    ? "flex items-start gap-2 bg-warning/10 text-warning px-3.5 py-2.5 text-[12.5px] leading-6"
+                    : "flex items-start gap-2 bg-surface text-muted-foreground px-3.5 py-2.5 text-[12.5px] leading-6"
                 }
               >
                 {b.severity === "warning" ? (

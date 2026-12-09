@@ -558,6 +558,69 @@ class PosService(PosReceiptReads):
         )
         return list(rows)
 
+    @staticmethod
+    async def vault_ledger(
+        session: AsyncSession, tenant_id: UUID, *, limit: int = 100, offset: int = 0
+    ) -> dict:
+        """The vault, readable at last: every manual drawer movement + totals.
+
+        Cash drops (``cash_drop``) move drawer money into the vault; pay-ins and
+        pay-outs are the other hand-written movements. The till could write all
+        three but read none of them back, so a drop could never be verified.
+        Totals cover ALL history (one aggregate), rows are one page newest
+        first. There is no vault-withdrawal reason, so ``dropped_total`` is
+        labelled what was handed to the vault — never a vault "balance" the
+        data cannot prove.
+        """
+        if limit < 1 or limit > 500:
+            raise ValidationError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValidationError("offset must not be negative")
+        manual = PosCashMovement.reason.in_(("pay_in", "pay_out", "cash_drop"))
+        totals = {
+            reason: str(to_money(total or 0, "vault total"))
+            for reason, total in (
+                await session.execute(
+                    select(
+                        PosCashMovement.reason,
+                        func.coalesce(func.sum(PosCashMovement.amount), 0),
+                    )
+                    .where(PosCashMovement.tenant_id == tenant_id, manual)
+                    .group_by(PosCashMovement.reason)
+                )
+            ).all()
+        }
+        rows = (
+            (
+                await session.execute(
+                    select(PosCashMovement)
+                    .where(PosCashMovement.tenant_id == tenant_id, manual)
+                    .order_by(PosCashMovement.created_at.desc(), PosCashMovement.id.desc())
+                    .limit(limit)
+                    .offset(offset)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return {
+            "dropped_total": totals.get("cash_drop", "0.00"),
+            "pay_in_total": totals.get("pay_in", "0.00"),
+            "pay_out_total": totals.get("pay_out", "0.00"),
+            "movements": [
+                {
+                    "id": str(r.id),
+                    "session_id": str(r.session_id),
+                    "direction": r.direction,
+                    "reason": r.reason,
+                    "amount": str(r.amount),
+                    "notes": r.notes,
+                    "created_at": r.created_at.isoformat() if r.created_at else None,
+                }
+                for r in rows
+            ],
+        }
+
     # --------------------------------------------------------------- scan ----
 
     @staticmethod

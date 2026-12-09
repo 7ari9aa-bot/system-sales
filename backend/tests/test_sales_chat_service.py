@@ -214,7 +214,7 @@ async def test_delete_thread_is_soft():
 
 
 async def test_append_replays_idempotent_key_without_new_row():
-    existing = SimpleNamespace(id=uuid.uuid4(), sequence_no=3)
+    existing = SimpleNamespace(id=uuid.uuid4(), sequence_no=3, content="سؤال")
     session = _FakeSession([_FakeResult(existing)])
     row, created = await chat_service.append_user_message(
         session, _Ctx(), _Thread(), content="سؤال", idempotency_key="key-1"
@@ -550,9 +550,10 @@ async def test_run_chat_turn_conflicts_when_answer_already_exists():
 
 
 async def test_bounded_history_summary_marker_replaces_old_turns():
+    # the summary branch reads the LATEST window (desc), then reverses it
     rows = [
-        SimpleNamespace(role="user", content="سؤال قديم"),
         SimpleNamespace(role="assistant", content="جواب قديم"),
+        SimpleNamespace(role="user", content="سؤال قديم"),
     ]
     session = _FakeSession([_FakeResult(rows=rows)])
     thread = _Thread(summary_through_seq=2, context_summary="ملخص محسوب")
@@ -582,20 +583,29 @@ async def test_bounded_history_caps_at_limit_without_summary():
 async def test_maybe_compact_rebuilds_summary_deterministically():
     assistant_rows = [
         SimpleNamespace(
+            role="assistant",
+            content="جواب",
             sequence_no=2,
             status="completed",
             structured_content=[
                 {"type": "kpi", "metric": "revenue", "value": "1", "unit": "EGP", "window": "30d"}
             ],
         ),
-        SimpleNamespace(sequence_no=4, status="failed", structured_content=None),
+        SimpleNamespace(
+            role="assistant",
+            content="",
+            sequence_no=4,
+            status="failed",
+            structured_content=None,
+        ),
     ]
     session = _FakeSession([_FakeResult(rows=assistant_rows)])
     thread = _Thread(summary_through_seq=0)
-    await _maybe_compact(session, _Ctx(), thread, through_seq=14)
+    # only the span before the latest HISTORY_MESSAGE_LIMIT window compacts
+    await _maybe_compact(session, _Ctx(), thread, through_seq=14 + HISTORY_MESSAGE_LIMIT)
     assert thread.summary_through_seq == 14
     assert "turn 1: completed — revenue" in thread.context_summary
-    assert "turn 3: failed" in thread.context_summary
+    assert "failed" not in thread.context_summary  # failed turns are not history
 
 
 async def test_maybe_compact_skips_small_threads():
@@ -838,74 +848,16 @@ def _spy_on_the_analysis(monkeypatch):
     return called
 
 
-def _memory_double(monkeypatch, reply="حفظت: «x»."):
-    seen = []
-
-    async def fake_run(service, command):
-        seen.append((service.user_id, service.tenant_id, command))
-        return reply
-
-    monkeypatch.setattr("app.modules.ai.owner_memory_chat.run_memory_command", fake_run)
-    return seen
-
-
-async def test_a_memory_command_is_answered_without_calling_the_model(monkeypatch):
+async def test_a_memory_request_goes_to_the_model_brain_not_a_regex_intercept(monkeypatch):
+    """«افتكر…» is a turn for the one brain (si_memory tool), never a regex
+    intercept that answers before the model sees it."""
     called = _spy_on_the_analysis(monkeypatch)
-    seen = _memory_double(monkeypatch, "حفظت: «المورد حسين».")
     asker = uuid.uuid4()
-    answer = await run_chat_turn(
+    await run_chat_turn(
         _session_for("افتكر إن المورد حسين"), _Ctx(user_id=asker), _Thread(agent_id=uuid.uuid4())
     )
-    assert called == [], "the model must not run for a memory command"
-    assert answer.content == "حفظت: «المورد حسين»."
-    assert answer.status == "completed"
-    assert answer.structured_content == [{"type": "text", "body": "حفظت: «المورد حسين»."}]
-    assert [(u, c.kind, c.note) for u, _t, c in seen] == [(asker, "remember", "المورد حسين")]
-
-
-async def test_an_ordinary_question_still_goes_to_the_model_and_touches_no_memory(monkeypatch):
-    called = _spy_on_the_analysis(monkeypatch)
-    seen = _memory_double(monkeypatch)
-    await run_chat_turn(_session_for("ربحي كام؟"), _Ctx(), _Thread(agent_id=uuid.uuid4()))
-    assert len(called) == 1 and seen == []
-
-
-async def test_a_question_that_only_mentions_remembering_goes_to_the_model(monkeypatch):
-    called = _spy_on_the_analysis(monkeypatch)
-    seen = _memory_double(monkeypatch)
-    await run_chat_turn(
-        _session_for("تفتكر إيه اللي اتباع الأسبوع ده؟"), _Ctx(), _Thread(agent_id=uuid.uuid4())
-    )
-    assert len(called) == 1 and seen == []
-
-
-async def test_a_context_with_no_user_never_runs_a_memory_command(monkeypatch):
-    """No user means no notes. The sentence goes to the model as an ordinary message, and nothing
-    is saved against nobody."""
-    called = _spy_on_the_analysis(monkeypatch)
-    seen = _memory_double(monkeypatch)
-    ctx = _Ctx()
-    ctx.user = None
-    await run_chat_turn(_session_for("افتكر إن المورد حسين"), ctx, _Thread(agent_id=uuid.uuid4()))
-    assert seen == [] and len(called) == 1
-
-
-async def test_a_failing_memory_command_fails_the_turn_and_never_falls_back_to_the_model(
-    monkeypatch,
-):
-    """If it fell through, the model would read "remember that..." as a question and might say it
-    had saved the note when it had not."""
-    called = _spy_on_the_analysis(monkeypatch)
-
-    async def boom(service, command):
-        raise RuntimeError("database went away")
-
-    monkeypatch.setattr("app.modules.ai.owner_memory_chat.run_memory_command", boom)
-    with pytest.raises(ConflictError):
-        await run_chat_turn(
-            _session_for("افتكر إن المورد حسين"), _Ctx(), _Thread(agent_id=uuid.uuid4())
-        )
-    assert called == []
+    assert len(called) == 1
+    assert called[0]["user_id"] == asker
 
 
 def test_the_structured_blocks_are_json_because_they_are_stored_in_a_jsonb_column():

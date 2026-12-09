@@ -60,7 +60,7 @@ export default function ThreadListPanel({
           {t("salesAssistant.newChat")}
         </button>
       </div>
-      <div data-testid="assistant-threads-scroll" className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div data-testid="assistant-threads-scroll" className="min-h-0 flex-1 overflow-y-auto">
         {(threads ?? []).length === 0 && (
           <div className="px-3 py-8 text-center">
             <span className="mx-auto grid h-9 w-9 place-items-center rounded-xl bg-surface text-muted-foreground">
@@ -69,7 +69,7 @@ export default function ThreadListPanel({
             <p className="mt-2 text-[12.5px] text-muted-foreground">{t("salesAssistant.noThreads")}</p>
           </div>
         )}
-        <ul className="space-y-1">
+        <ul className="divide-y divide-border">
           {(threads ?? []).map((th) => {
             const active = th.id === activeId;
             const renaming = renamingId === th.id;
@@ -79,8 +79,8 @@ export default function ThreadListPanel({
                 <div
                   className={
                     active
-                      ? "rounded-xl border border-primary/25 bg-primary/[0.07]"
-                      : "rounded-xl border border-transparent hover:bg-surface transition-colors"
+                      ? "bg-primary/[0.07]"
+                      : "hover:bg-surface transition-colors"
                   }
                 >
                   {renaming ? (

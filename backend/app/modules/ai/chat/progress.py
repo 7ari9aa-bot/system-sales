@@ -57,6 +57,7 @@ STEP_TEXT: dict[str, str] = {
     "drawer": "بقرا عدّ الخزنة",
     "chats": "بقرا المحادثات",
     "reply_agent": "بشوف إيجنت العملاء",
+    "memory": "براجع ملاحظاتك",
 }
 
 # The owner assistant's tools, by the step each one is. A tool that covers several reads
@@ -127,6 +128,16 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
     "si_purchasing": (
         "view",
         {"purchasing": "purchasing", "purchases": "purchasing", "suppliers": "purchasing"},
+    ),
+    "si_memory": (
+        "action",
+        {
+            "list": "memory",
+            "remember": "memory",
+            "forget_all": "memory",
+            "pause": "memory",
+            "resume": "memory",
+        },
     ),
 }
 

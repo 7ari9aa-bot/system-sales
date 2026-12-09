@@ -184,6 +184,17 @@ class PosReceiptReads:
             # A third axis (length, fit, pack) rides along, so the receipt
             # line can say which length was sold, not just its size/colour.
             row["extra"] = extra_axes(options)
+        # Who sold it, resolved server-side: the detail page used to guess from
+        # the shift's employee and read «غير معروف» for anyone else's sale.
+        sold_by_name = None
+        if receipt.sold_by_user_id is not None:
+            from app.modules.identity.models import User
+
+            sold_by_name = (
+                await session.execute(
+                    select(User.full_name).where(User.id == receipt.sold_by_user_id)
+                )
+            ).scalar_one_or_none()
         customer_name = None
         if order is not None and order.customer_id is not None:
             customer = (
@@ -204,6 +215,7 @@ class PosReceiptReads:
                 "sold_by_user_id": (
                     str(receipt.sold_by_user_id) if receipt.sold_by_user_id else None
                 ),
+                "sold_by_name": sold_by_name,
                 "issued_at": receipt.issued_at.isoformat(),
                 "tendered_amount": (
                     str(receipt.tendered_amount) if receipt.tendered_amount is not None else None
@@ -215,6 +227,9 @@ class PosReceiptReads:
             "order": {
                 "id": order.id if order else receipt.order_id,
                 "number": order.number if order else None,
+                # A void cancels the ORDER; without its status the till showed the
+                # voided invoice as a live sale and counted it in the log totals.
+                "status": order.status if order else None,
                 "grand_total": str(order.grand_total) if order else None,
                 "discount_total": str(order.discount_total) if order else None,
                 # The tax frozen on the order, so the receipt can print its
@@ -247,14 +262,26 @@ class PosReceiptReads:
         }
 
     @staticmethod
-    async def list_receipts(session: AsyncSession, tenant_id: UUID, session_id: UUID) -> list[dict]:
+    async def list_receipts(
+        session: AsyncSession,
+        tenant_id: UUID,
+        session_id: UUID,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict]:
         """The shift's receipts with their return state — the refund picker.
 
         ``returned_units``/``refunded_total`` come from the return lines of
         the order (our derived equivalent of ERPNext's "Credit Note Issued"
         marker): a sale whose units all came back shows as fully returned
-        without anyone flipping a status column.
+        without anyone flipping a status column. Paged: a busy shift passes
+        100 receipts, and the old hard cap silently dropped the rest.
         """
+        if limit < 1 or limit > 500:
+            raise ValidationError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValidationError("offset must not be negative")
         rows = (
             (
                 await session.execute(
@@ -264,7 +291,42 @@ class PosReceiptReads:
                         PosReceipt.session_id == session_id,
                     )
                     .order_by(PosReceipt.issued_at.desc(), PosReceipt.id.desc())
-                    .limit(100)
+                    .limit(limit)
+                    .offset(offset)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return await PosReceiptReads._receipt_rows(session, tenant_id, list(rows))
+
+    @staticmethod
+    async def list_all_receipts(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[dict]:
+        """Every receipt of every shift, newest first, one page at a time.
+
+        The sales/returns/exchanges logs used to fan out one request per shift
+        (and silently stop at the sessions endpoint's 50-row default, so older
+        returns vanished while the screen claimed «كل الورديات»). One paged
+        tenant-wide read replaces both the fan-out and the truncation.
+        """
+        if limit < 1 or limit > 500:
+            raise ValidationError("limit must be between 1 and 500")
+        if offset < 0:
+            raise ValidationError("offset must not be negative")
+        rows = (
+            (
+                await session.execute(
+                    select(PosReceipt)
+                    .where(PosReceipt.tenant_id == tenant_id)
+                    .order_by(PosReceipt.issued_at.desc(), PosReceipt.id.desc())
+                    .limit(limit)
+                    .offset(offset)
                 )
             )
             .scalars()
@@ -295,9 +357,16 @@ class PosReceiptReads:
             (
                 await session.execute(
                     select(PosReceipt)
+                    .join(
+                        Order,
+                        (Order.tenant_id == PosReceipt.tenant_id)
+                        & (Order.id == PosReceipt.order_id),
+                    )
                     .where(
                         PosReceipt.tenant_id == tenant_id,
                         PosReceipt.kind == "sale",
+                        # A voided sale is terminal: never offer it for a return.
+                        Order.status != "cancelled",
                         # Arabic-Indic digits and a missing dash still find the receipt.
                         PosReceipt.number.op("~*")(arabic_regex(term)),
                     )
@@ -332,6 +401,8 @@ class PosReceiptReads:
         lines: dict[UUID, list[dict]] = {}
         payment_methods: dict[UUID, list[str]] = {}
         customer_names: dict[UUID, str] = {}
+        return_lines: dict[UUID, list[dict]] = {}
+        returned_by_order_variant: dict[tuple[UUID, UUID], int] = {}
         if order_ids:
             for order_id, qty, total in (
                 await session.execute(
@@ -358,18 +429,102 @@ class PosReceiptReads:
                 .scalars()
                 .all()
             }
-            for item in (
-                await session.execute(
-                    select(OrderItem).where(
-                        OrderItem.tenant_id == tenant_id,
-                        OrderItem.order_id.in_(order_ids),
+            order_items = list(
+                (
+                    await session.execute(
+                        select(OrderItem).where(
+                            OrderItem.tenant_id == tenant_id,
+                            OrderItem.order_id.in_(order_ids),
+                        )
                     )
-                )
-            ).scalars():
+                ).scalars()
+            )
+            for item in order_items:
                 pieces[item.order_id] = pieces.get(item.order_id, 0) + int(item.quantity)
                 lines.setdefault(item.order_id, []).append(
-                    {"sku": item.sku, "title": item.title, "quantity": int(item.quantity)}
+                    {
+                        "sku": item.sku,
+                        "title": item.title,
+                        "quantity": int(item.quantity),
+                        "unit_price": str(item.unit_price),
+                        "total": str(item.total),
+                        "discount_pct": str(
+                            Decimal(str(item.discount_pct or 0)).quantize(Decimal("0.01"))
+                        ),
+                        "_variant_id": item.variant_id,
+                    }
                 )
+            for order_id, variant_id, qty in (
+                await session.execute(
+                    select(
+                        PosReturnLine.order_id,
+                        PosReturnLine.variant_id,
+                        func.coalesce(func.sum(PosReturnLine.quantity), 0),
+                    )
+                    .where(
+                        PosReturnLine.tenant_id == tenant_id,
+                        PosReturnLine.order_id.in_(order_ids),
+                    )
+                    .group_by(PosReturnLine.order_id, PosReturnLine.variant_id)
+                )
+            ).all():
+                returned_by_order_variant[(order_id, variant_id)] = int(qty)
+            # Size/colour per variant, so the return screen can verify the piece
+            # from the list row alone (no detail fetch per invoice).
+            from app.modules.catalog.apparel.matrix import color_of, size_of
+            from app.modules.catalog.models import ProductVariant
+
+            variant_ids = {item.variant_id for item in order_items if item.variant_id}
+            options_by_variant = {}
+            if variant_ids:
+                options_by_variant = {
+                    v.id: v.option_values
+                    for v in (
+                        await session.execute(
+                            select(ProductVariant).where(
+                                ProductVariant.tenant_id == tenant_id,
+                                ProductVariant.id.in_(list(variant_ids)),
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                }
+            for order_id, order_lines in lines.items():
+                for line in order_lines:
+                    variant_id = line.pop("_variant_id", None)
+                    line["variant_id"] = str(variant_id) if variant_id else None
+                    line["returned_qty"] = returned_by_order_variant.get((order_id, variant_id), 0)
+                    options = options_by_variant.get(variant_id)
+                    line["size"] = size_of(options)
+                    line["color"] = color_of(options)
+            # A RETURN receipt's own lines (what THIS return gave back), keyed by
+            # receipt: the returns/exchanges logs read quantity and amount from
+            # here instead of fetching every return's detail one by one. Titles
+            # come from the original sale's lines, as in get_receipt.
+            receipt_ids = [r.id for r in rows if r.kind == "return"]
+            if receipt_ids:
+                item_by_order_variant = {
+                    (item.order_id, item.variant_id): item for item in order_items
+                }
+                for row in (
+                    await session.execute(
+                        select(PosReturnLine).where(
+                            PosReturnLine.tenant_id == tenant_id,
+                            PosReturnLine.receipt_id.in_(receipt_ids),
+                        )
+                    )
+                ).scalars():
+                    item = item_by_order_variant.get((row.order_id, row.variant_id))
+                    return_lines.setdefault(row.receipt_id, []).append(
+                        {
+                            "sku": item.sku if item else None,
+                            "title": item.title if item else None,
+                            "quantity": int(row.quantity),
+                            "unit_price": str(row.unit_price),
+                            "total": str(row.refund_total),
+                        }
+                    )
             for order_id, method in (
                 await session.execute(
                     select(OrderPayment.order_id, OrderPayment.method).where(
@@ -418,18 +573,33 @@ class PosReceiptReads:
                     ),
                     "returned_units": units if r.kind == "sale" else 0,
                     "refunded_total": str(refunded) if r.kind == "sale" else None,
+                    # A void cancels the ORDER: the log must show «ملغاة» and keep
+                    # the invoice out of sales totals, not count it as a sale.
+                    "order_status": order.status if order else None,
+                    "sold_by_user_id": (str(r.sold_by_user_id) if r.sold_by_user_id else None),
                     # Sales-log facts, so the log never fans out per invoice.
                     "grand_total": str(order.grand_total) if order else None,
+                    "discount_total": str(order.discount_total) if order else None,
                     "currency": order.currency if order else None,
                     "customer_name": (
                         customer_names.get(order.customer_id)
                         if order and order.customer_id
                         else None
                     ),
-                    "pieces": sold_pieces,
+                    "pieces": (
+                        sum(line["quantity"] for line in return_lines.get(r.id, []))
+                        if r.kind == "return"
+                        else sold_pieces
+                    ),
                     "fully_returned": bool(sold_pieces) and units >= sold_pieces,
                     "payment_methods": payment_methods.get(r.order_id, []),
-                    "lines": lines.get(r.order_id, []),
+                    # A return receipt carries its OWN lines; a sale/void carries
+                    # the order's. Mixing them priced returns at the full sale.
+                    "lines": (
+                        return_lines.get(r.id, [])
+                        if r.kind == "return"
+                        else lines.get(r.order_id, [])
+                    ),
                 }
             )
         return out

@@ -1,7 +1,7 @@
 import { Ban, CircleCheck, Printer, Repeat2, Undo2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
-import { fmtDateTime, fmtMoney, PAYMENT_METHODS } from "@/cashier/lib/format";
+import { fmtDateTime, fmtMoney, PAYMENT_METHODS, uiDir } from "@/cashier/lib/format";
 
 const ICONS = {
   create: CircleCheck,
@@ -38,7 +38,7 @@ export default function OperationsLogDialog({ open, onOpenChange, invoice }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-lg">
+      <DialogContent dir={uiDir()} className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">
             سجل العمليات — <span className="num">{invoice.number}</span>

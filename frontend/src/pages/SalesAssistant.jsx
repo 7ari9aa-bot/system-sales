@@ -384,7 +384,7 @@ export default function SalesAssistant() {
       data-testid="assistant-chat"
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
     >
-      <div className="flex h-14 shrink-0 items-center gap-2 px-3 sm:px-4">
+      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
         <button
           type="button"
           onClick={() => setPanelOpen((v) => !v)}
@@ -414,7 +414,7 @@ export default function SalesAssistant() {
       </div>
 
       <div ref={scrollRef} data-testid="assistant-chat-scroll" className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <div className="mx-auto flex w-full max-w-4xl flex-1 flex-col px-4 py-2 sm:px-6">
+        <div className="flex w-full flex-1 flex-col px-3 py-2">
         {!activeId ? (
           <div data-testid="assistant-empty" className="flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center animate-fade-in">
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary shadow-sm">
@@ -428,7 +428,7 @@ export default function SalesAssistant() {
                 {t("salesAssistant.emptyHint")}
               </p>
             </div>
-            <div className="grid w-full max-w-2xl gap-2 sm:grid-cols-2">
+            <div className="grid w-full divide-y divide-border border-y border-border sm:grid-cols-2 sm:divide-y-0">
               {examples.map((ex, i) => {
                 const Icon = EXAMPLE_ICONS[i % EXAMPLE_ICONS.length];
                 return (
@@ -437,7 +437,7 @@ export default function SalesAssistant() {
                     type="button"
                     onClick={() => send(ex)}
                     disabled={creatingThread}
-                    className="group flex items-center gap-2.5 rounded-2xl border border-border bg-card px-3.5 py-3 text-start text-[12.5px] font-medium shadow-sm hover:border-primary/35 hover:bg-surface active:scale-[0.99] transition-all disabled:opacity-50"
+                    className="group flex items-center gap-2.5 px-3 py-2.5 text-start text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50 sm:odd:border-e sm:odd:border-border sm:[&:nth-child(n+3)]:border-t sm:[&:nth-child(n+3)]:border-border"
                   >
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-surface text-primary group-hover:bg-primary/10 transition-colors">
                       <Icon className="h-4 w-4" />

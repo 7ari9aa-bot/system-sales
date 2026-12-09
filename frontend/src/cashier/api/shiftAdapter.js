@@ -14,7 +14,7 @@ const num = (wire, fallback = 0) => {
   return minor / 100;
 };
 
-export function shiftFromApi(session, report = null, { employees = {} } = {}) {
+export function shiftFromApi(session, report = null, { employees = {}, registers = {} } = {}) {
   const closed = session.status === "CLOSED";
   // Closing balance = opening + invoices - returns, computed by the backend. Open day: from the live
   // report; closed day: stored on the session. Neither -> null (unknown), never a zero that looks real.
@@ -37,6 +37,7 @@ export function shiftFromApi(session, report = null, { employees = {} } = {}) {
     closedAt: closed ? session.closed_at : null,
     status: closed ? "closed" : "open",
     registerId: session.register_id,
+    registerName: registers[session.register_id] ?? "",
     // A day started without a shift has no holder: the person who started it is the employee.
     employeeId: session.cashier_user_id ?? session.opened_by_user_id ?? null,
     employee: employees[session.cashier_user_id ?? session.opened_by_user_id] ?? "موظف غير معروف",

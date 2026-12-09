@@ -158,7 +158,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
       aria-live="polite"
       aria-relevant="additions text"
       aria-label={t("salesAssistant.logLabel")}
-      className="space-y-6"
+      className="space-y-3"
     >
       {items.map((m) => {
         const isUser = m.role === "user";
@@ -281,7 +281,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
         );
       })}
       {liveTranscript?.lines?.length || liveTranscript?.interim ? (
-        <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-6">
+        <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-3">
           {liveTranscript.unsaved ? (
             <p data-testid="assistant-live-unsaved" className="text-[12px] font-medium text-warning">
               {t("salesAssistant.liveNotSaved")}

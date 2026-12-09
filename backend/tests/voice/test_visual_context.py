@@ -175,7 +175,7 @@ async def test_product_context_carries_measured_facts() -> None:
         session,
         tenant_id=tenant_id,
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
-        permission_codes={"analytics:read"},
+        permission_codes={"products:read"},
     )
     assert resolved is not None
     text = resolved.text
@@ -192,7 +192,7 @@ async def test_another_shops_card_is_unavailable_not_invented() -> None:
         _FakeSession(None),
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
-        permission_codes=set(),
+        permission_codes={"products:read"},
     )
     assert resolved is not None
     text = resolved.text
@@ -270,7 +270,7 @@ async def test_the_assistant_sees_the_open_deck_neighbours_and_search() -> None:
             count=7,
             position=3,
         ),
-        permission_codes={"analytics:read"},
+        permission_codes={"products:read"},
     )
     assert resolved is not None
     text = resolved.text
@@ -296,7 +296,7 @@ async def test_a_neighbour_from_another_shop_is_not_claimed() -> None:
         session,
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID, left_id=str(uuid.uuid4())),
-        permission_codes=set(),
+        permission_codes={"products:read"},
     )
     assert resolved is not None
     text = resolved.text
@@ -310,7 +310,7 @@ async def test_open_but_empty_deck_and_closed_screen_are_both_spoken() -> None:
             _FakeSession(None),
             tenant_id=uuid.uuid4(),
             ref=VisualContextRef(deck="products", query="قميص", count=0, state="empty"),
-            permission_codes=set(),
+            permission_codes={"products:read"},
         )
     ).text
     assert empty is not None
@@ -411,7 +411,7 @@ async def test_focused_product_attaches_its_primary_image(fake_storage) -> None:
         _FakeSession(row),
         tenant_id=tenant_id,
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
-        permission_codes={"analytics:read"},
+        permission_codes={"products:read"},
     )
     assert resolved is not None
     assert resolved.image_urls == (
@@ -433,7 +433,7 @@ async def test_neighbours_stay_text_only(fake_storage) -> None:
         _FakeSession([focused, neighbour]),
         tenant_id=tenant_id,
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID, left_id=str(uuid.uuid4())),
-        permission_codes=set(),
+        permission_codes={"products:read"},
     )
     assert resolved is not None
     assert resolved.image_urls == ("https://cdn.example/dress.jpg",)
@@ -444,7 +444,7 @@ async def test_product_without_image_says_so(fake_storage) -> None:
         _FakeSession(_product_row("قميص", 3, 10)),
         tenant_id=uuid.uuid4(),
         ref=VisualContextRef(deck="products", item_id=PRODUCT_ID),
-        permission_codes=set(),
+        permission_codes={"products:read"},
     )
     assert resolved is not None
     assert resolved.image_urls == ()

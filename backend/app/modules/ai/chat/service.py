@@ -179,6 +179,11 @@ async def append_user_message(
             )
         ).scalar_one_or_none()
         if existing is not None:
+            if existing.content != clean:
+                # Same key, different payload is a client bug, not a replay:
+                # silently returning the old question answered a question
+                # the owner did not ask this time.
+                raise ConflictError("idempotency_key was already used with different content")
             return existing, False
 
     next_seq = (
@@ -235,6 +240,16 @@ async def get_assistant_reply_for(session, ctx, thread, *, user_seq: int):
             )
         )
     ).scalar_one_or_none()
+
+
+def replay_in_progress(reply) -> bool:
+    """A replay whose first turn is still generating is NOT a success.
+
+    Returning the empty generating row as done handed the owner a blank
+    answer; callers answer 409-in-progress instead so the client polls /
+    retries the same key.
+    """
+    return reply is not None and reply.status == "generating"
 
 
 async def replay_is_retryable(session, ctx, thread, *, user_row, reply) -> bool:
