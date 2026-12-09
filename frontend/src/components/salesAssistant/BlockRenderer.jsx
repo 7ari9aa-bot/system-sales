@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/dashboard/ui";
 import { useI18n, useT } from "@/lib/i18n";
-import { labelLabel, metricLabel, noticeText, unitLabel, windowLabel } from "./kpiWords";
+import { labelLabel, metricLabel, noticeText, periodLabel, unitLabel } from "./kpiWords";
 
 // Lazy: chart code stays out of every bundle that merely imports the block
 // vocabulary (the voice screen is in the initial bundle; its margin is bytes).
@@ -59,14 +59,18 @@ function KpiCard({ block }) {
   const { lang } = useI18n();
   const Icon = metricIcon(block.metric);
   const unit = unitLabel(block.unit, lang);
-  const windowText = windowLabel(block.window, t);
+  const windowText = periodLabel(block, t, lang);
   return (
-    <div className="bg-card p-3">
+    <div className="bg-card p-3 min-w-0">
       <div className="flex items-center justify-between gap-2">
-        <span className="h-8 w-8 rounded-lg grid place-items-center bg-primary/10 text-primary">
+        <span className="h-8 w-8 shrink-0 rounded-lg grid place-items-center bg-primary/10 text-primary">
           <Icon className="h-4 w-4" />
         </span>
-        {windowText ? <Badge tone="muted">{windowText}</Badge> : null}
+        {windowText ? (
+          <Badge tone="muted">
+            <span className="whitespace-normal text-center leading-tight">{windowText}</span>
+          </Badge>
+        ) : null}
       </div>
       <div className="mt-2.5 font-display text-[20px] font-semibold tabular-nums leading-none">
         {groupDigits(block.value)}
@@ -138,7 +142,22 @@ export default function BlockRenderer({ blocks }) {
       {groups.map((group, gi) => {
         if (group.kind === "kpis") {
           return (
-            <div key={`kpis-${gi}`} className="grid divide-y divide-border border border-border sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-3 [&>*]:border-border sm:[&>*:nth-child(odd)]:border-e xl:[&>*:nth-child(odd)]:border-e-0 xl:[&>*:not(:nth-child(3n))]:border-e [&>*:nth-child(n+2)]:border-t sm:[&>*:nth-child(2)]:border-t-0 xl:[&>*:nth-child(3)]:border-t-0">
+            // Columns follow the card count, edge to edge with hairlines:
+            // the old fixed three columns stranded the fourth (net) card
+            // beside two empty columns (live 2026-12-09).
+            <div
+              key={`kpis-${gi}`}
+              data-testid="kpi-grid"
+              className={`grid gap-px border border-border bg-border ${
+                group.items.length === 1
+                  ? "grid-cols-1"
+                  : group.items.length === 2
+                    ? "sm:grid-cols-2"
+                    : group.items.length === 3
+                      ? "sm:grid-cols-3"
+                      : "sm:grid-cols-2 xl:grid-cols-4"
+              }`}
+            >
               {group.items.map((b, i) => <KpiCard key={`kpi-${i}`} block={b} />)}
             </div>
           );

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 788,
-    "sha256": "03854d5a6587b0c13790e7a8b3e6ba49fd591effcf9b4cfe7531f04d9a503f08",
+    "sha256": "1705010362c92e72451a62103304b3f6ffc3462ad91e2b5dff8b3dddaadc5903",
     "typed_operations": 439
   },
   "spec": {
@@ -10722,6 +10722,23 @@
               ],
               "title": "Condition"
             },
+            "discount_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Discount Pct"
+            },
             "quantity": {
               "maximum": 100000.0,
               "minimum": 1.0,
@@ -14133,6 +14150,39 @@
             "metric": {
               "title": "Metric",
               "type": "string"
+            },
+            "period_end": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period End"
+            },
+            "period_reference_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Reference Date"
+            },
+            "period_start": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Start"
             },
             "type": {
               "const": "kpi",

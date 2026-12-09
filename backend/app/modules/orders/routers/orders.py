@@ -13,9 +13,9 @@ from pydantic import BaseModel, Field
 from ._deps import (
     IfMatch,
     OrderService,
+    OrdersReadCtx,
     OrdersWriteCtx,
     ReturnsService,
-    TenantCtxDep,
     _order_detail_out,
     apply_etag,
     decode_cursor,
@@ -58,7 +58,7 @@ class CreateOrderRequest(BaseModel):
 
 @router.get("/orders")
 async def list_orders(
-    ctx: TenantCtxDep,
+    ctx: OrdersReadCtx,
     status: str | None = None,
     customer_id: uuid.UUID | None = None,
     # M8: the three things staff actually search orders by. Each narrows the
@@ -102,7 +102,7 @@ async def list_orders(
 
 
 @router.get("/orders/{order_id}")
-async def get_order(ctx: TenantCtxDep, order_id: uuid.UUID, response: Response):
+async def get_order(ctx: OrdersReadCtx, order_id: uuid.UUID, response: Response):
     order = await OrderService.get(ctx.session, ctx.tenant_id, order_id)
     # A refund is read from the ledger, never from `status`: the two axes are
     # reported side by side so a screen can say "completed, 25 of it given back"
@@ -174,6 +174,14 @@ async def create_order(
     ctx: OrdersWriteCtx,
 ):
     """Transactional order creation: stock reservation + snapshot + outbox."""
+    # The shop's discount ceiling binds this API too: without it, anyone
+    # with orders:write could discount 100% here while the till refused
+    # the same discount. A manager (pos:override) is exempt, as at the till.
+    from app.modules.settings.service import SettingsService
+
+    ceiling = None
+    if "pos:override" not in ctx.permission_codes:
+        ceiling = await SettingsService(ctx.session, ctx.tenant_id).value("pos.max_discount_pct")
     order = await OrderService.create_order(
         ctx.session,
         ctx.tenant_id,
@@ -186,6 +194,7 @@ async def create_order(
         discount_total=body.discount_total,
         shipping_total=body.shipping_total,
         tax_total=body.tax_total,
+        discount_ceiling_pct=ceiling,
     )
     return {
         "id": str(order.id),

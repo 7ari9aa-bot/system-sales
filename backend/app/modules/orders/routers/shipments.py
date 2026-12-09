@@ -10,8 +10,8 @@ from pydantic import BaseModel, Field
 from ._deps import (
     IfMatch,
     OrderService,
+    OrdersReadCtx,
     OrdersWriteCtx,
-    TenantCtxDep,
     _redact_order_pii,
     _shipment_out,
     apply_etag,
@@ -36,7 +36,7 @@ class ShippingUpdateRequest(BaseModel):
 
 
 @router.get("/orders/{order_id}/shipments")
-async def list_shipments(ctx: TenantCtxDep, order_id: uuid.UUID):
+async def list_shipments(ctx: OrdersReadCtx, order_id: uuid.UUID):
     await OrderService.get(ctx.session, ctx.tenant_id, order_id, with_items=False)
     rows = await OrderService.list_shipments(ctx.session, ctx.tenant_id, order_id)
     return [_shipment_out(s) for s in rows]

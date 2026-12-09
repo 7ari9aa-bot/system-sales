@@ -121,6 +121,7 @@ const METRIC_KEYS = {
   failed: "kpi.metric.failed",
   order_discount: "kpi.metric.order_discount",
   waiting_human: "kpi.metric.waiting_human",
+  owner_memory_notes: "kpi.metric.owner_memory_notes",
 };
 
 /** Every metric name the server can send a card for. The test checks the server's own list against it. */
@@ -171,17 +172,91 @@ export function labelLabel(label, lang) {
   return lang === "ar" ? "" : text;
 }
 
-/** "15d" -> "15 days" in the owner's language; anything else is shown as it came. */
+/** "15d" -> "15 days" in the owner's language; anything else is shown as it came.
+ *
+ * A length is not a date. This used to read "1d" as «النهارده», so yesterday's
+ * cards were badged today (live 2026-12-09). A card that knows its measured
+ * dates says them through periodLabel below; a legacy card that only kept the
+ * length says the length and nothing more. */
 export function windowLabel(window, t) {
   const w = typeof window === "string" ? window.trim() : "";
   if (!w) return "";
   const m = /^(\d+)d$/.exec(w);
   if (!m) return w;
   const days = Number(m[1]);
-  if (days === 0) return t("kpi.window.today");
+  if (days === 0) return "";
   if (days === 1) return t("kpi.window.one_day");
-  if (days >= 365) return t("kpi.window.year");
   return t("kpi.window.days", { n: days });
+}
+
+const DAY_MS = 86400000;
+
+function parseDay(value) {
+  if (typeof value !== "string") return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const d = new Date(ms);
+  // Reject overflow dates (2026-02-31) instead of silently rolling them over.
+  if (d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3])) {
+    return null;
+  }
+  return ms;
+}
+
+/** The badge on a number card: the period the fact actually measured.
+ *
+ * The server sends shop-local inclusive dates (period_start/period_end) and
+ * the shop date the measurement was taken on (period_reference_date), so
+ * «امبارح» stays yesterday when the thread is re-read tomorrow. The word
+ * names the period and the date pins it: «امبارح · 8 ديسمبر»,
+ * «الشهر اللي فات · 1–30 نوفمبر 2026», «آخر 7 يوم · 3–9 ديسمبر». A period
+ * with no plain word is its date range; a card with no dates falls back to
+ * the window length, which claims no day at all. */
+export function periodLabel(block, t, lang) {
+  const start = parseDay(block?.period_start);
+  const end = parseDay(block?.period_end);
+  if (start === null || end === null || end < start) return windowLabel(block?.window, t);
+  const ref = parseDay(block?.period_reference_date);
+  const locale = lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB";
+  const fmt = (ms, withYear) =>
+    new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "long",
+      ...(withYear ? { year: "numeric" } : {}),
+      timeZone: "UTC",
+    }).format(new Date(ms));
+  const s = new Date(start);
+  const e = new Date(end);
+  const range = (withYear) => {
+    if (start === end) return fmt(start, withYear);
+    if (s.getUTCFullYear() === e.getUTCFullYear() && s.getUTCMonth() === e.getUTCMonth()) {
+      return `${s.getUTCDate()}–${fmt(end, withYear)}`;
+    }
+    return `${fmt(start, s.getUTCFullYear() !== e.getUTCFullYear())} – ${fmt(end, withYear)}`;
+  };
+  if (ref === null) return range(true);
+  const refDate = new Date(ref);
+  const yearDiffers = e.getUTCFullYear() !== refDate.getUTCFullYear();
+  if (start === end && end === ref) return `${t("kpi.window.today")} · ${fmt(end, yearDiffers)}`;
+  if (start === end && end === ref - DAY_MS) {
+    return `${t("kpi.period.yesterday")} · ${fmt(end, yearDiffers)}`;
+  }
+  const monthStart = Date.UTC(e.getUTCFullYear(), e.getUTCMonth(), 1);
+  const monthEnd = Date.UTC(e.getUTCFullYear(), e.getUTCMonth() + 1, 0);
+  const fullMonth = start === monthStart && end === monthEnd;
+  const refMonthStart = Date.UTC(refDate.getUTCFullYear(), refDate.getUTCMonth(), 1);
+  if (fullMonth && monthEnd === refMonthStart - DAY_MS) {
+    return `${t("kpi.period.last_month")} · ${range(yearDiffers)}`;
+  }
+  if (start === refMonthStart && end === ref && start !== end) {
+    return `${t("kpi.period.this_month")} · ${range(yearDiffers)}`;
+  }
+  if (end === ref && start !== end) {
+    const days = Math.round((end - start) / DAY_MS) + 1;
+    return `${t("kpi.period.last_days", { n: days })} · ${range(yearDiffers)}`;
+  }
+  return range(true);
 }
 
 const SAFE_REASONS = ["si_response_invalid", "unsourced_claim", "unverified_commercial_claim", "injection_risk", "cross_tenant_request", "handover", "unknown_agent_kind"];
