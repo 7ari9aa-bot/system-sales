@@ -1058,8 +1058,13 @@ def test_instagram_login_falls_back_to_the_meta_app(monkeypatch) -> None:
 
 def test_instagram_login_unconfigured_fails_loudly_at_the_start(monkeypatch) -> None:
     _ig_settings(monkeypatch)
-    with pytest.raises(meta_oauth.ValidationError, match="Instagram Login is not configured"):
+    with pytest.raises(
+        meta_oauth.ValidationError, match="Instagram connection is not available"
+    ) as exc_info:
         meta_oauth._instagram_login_config()
+    # Env names/docs paths are operator diagnostics for the log, not the banner.
+    assert "INSTAGRAM_APP" not in str(exc_info.value)
+    assert "docs/" not in str(exc_info.value)
 
 
 async def test_the_start_url_and_the_callback_use_the_same_app(monkeypatch) -> None:
