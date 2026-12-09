@@ -7,18 +7,18 @@ import { INVOICE_STATUS } from "@/cashier/lib/format";
 export const SALES_STATUS_OPTIONS = { paid: INVOICE_STATUS.paid, partial_return: INVOICE_STATUS.partial_return, returned: INVOICE_STATUS.returned };
 import { cn } from "@/cashier/lib/utils";
 
-const LABEL = "mb-[5px] block text-[11px] font-semibold text-[#7a6f61]";
+const LABEL = "mb-[5px] block text-[11px] font-semibold text-muted-foreground";
 const FIELD =
-  "num h-[38px] w-full rounded-[9px] border border-[#e3d6c2] bg-[#FFFDFA] px-3 text-[13px] text-[#0F172A] shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus-visible:border-[#F97316] focus-visible:ring-2 focus-visible:ring-[#F97316]/30 focus-visible:ring-offset-0";
+  "num h-[38px] w-full rounded-[9px] border border-[#e3d6c2] bg-[#FFFDFA] px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus-visible:border-[#F97316] focus-visible:ring-2 focus-visible:ring-[#F97316]/30 focus-visible:ring-offset-0";
 const TRIGGER =
-  "num h-[38px] rounded-[9px] border border-[#e3d6c2] bg-[#FFFDFA] px-3 text-[13px] text-[#0F172A] shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/30 focus:ring-offset-0 data-[state=open]:border-[#F97316] [&>svg]:h-[15px] [&>svg]:w-[15px] [&>svg]:text-[#9a8e7d] [&>svg]:opacity-100";
+  "num h-[38px] rounded-[9px] border border-[#e3d6c2] bg-[#FFFDFA] px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/30 focus:ring-offset-0 data-[state=open]:border-[#F97316] [&>svg]:h-[15px] [&>svg]:w-[15px] [&>svg]:text-[#9a8e7d] [&>svg]:opacity-100";
 
 // شريط تحكّم ملتصق بحد الجدول العلوي: بحث برقم الفاتورة أو الباركود، الفترة، طريقة الدفع، حالة الفاتورة، الموظف.
 export default function SalesLogFilters({ filters, onChange, onReset, activeCount = 0, statusOptions = SALES_STATUS_OPTIONS }) {
   const set = (patch) => onChange({ ...filters, ...patch });
 
   return (
-    <div className="grid animate-bar-drop grid-cols-1 gap-[3px] rounded-t-[14px] border-[1.5px] border-b-0 border-[#F97316] bg-white px-[18px] pb-[14px] pt-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid animate-bar-drop grid-cols-1 gap-[3px] rounded-t-[14px] border-[1.5px] border-[#F97316] px-[18px] pb-[14px] pt-4 sm:grid-cols-2 xl:grid-cols-4 border-b-0 bg-card">
       <div className="sm:col-span-2">
         <Label className={LABEL} htmlFor="sales-search">
           بحث برقم الفاتورة أو الباركود
@@ -48,7 +48,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
             aria-label="من تاريخ"
             className={cn(FIELD, "flex-1")}
           />
-          <em className="shrink-0 text-[11px] font-normal not-italic text-[#7a6f61]">إلى</em>
+          <em className="shrink-0 text-[11px] font-normal not-italic text-muted-foreground">إلى</em>
           <Input
             type="date" lang="ar-EG"
             value={filters.to}
@@ -81,7 +81,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex h-[38px] items-center gap-[3px] text-[13px] font-bold text-[#7a6f61] transition-colors hover:text-[#F97316] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
+            className="inline-flex h-[38px] items-center gap-[3px] text-[13px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] text-muted-foreground hover:text-[#F97316]"
           >
             <X className="h-[15px] w-[15px]" />
             مسح الفلاتر ({activeCount})

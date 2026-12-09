@@ -19,9 +19,9 @@ export default function ReportTable({ title, description, columns, rows, totals,
   return (
     <div className={cn(LEDGER, "rounded-none [&_tbody_tr:last-child]:border-b-0")}>
       {(title || description) && (
-        <div className="border-b border-[#DED8CD] px-2.5 py-1.5">
-          {title && <h2 className="font-heading text-[13px] font-bold text-[#33322E]">{title}</h2>}
-          {description && <p className="mt-0.5 text-[11px] text-[#7A766C]">{description}</p>}
+        <div className="border-b border-border px-2.5 py-1.5">
+          {title && <h2 className="font-heading text-[13px] font-bold text-foreground">{title}</h2>}
+          {description && <p className="mt-0.5 text-[11px] text-muted-foreground">{description}</p>}
         </div>
       )}
 
@@ -44,7 +44,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
           <tbody>
             {rows.map((row, index) => (
               <tr key={row.id ?? index}>
-                <td className={cn(TD, "num h-[34px] px-2.5 py-0 text-center text-xs text-[#7A766C]")}>{index + 1}</td>
+                <td className={cn(TD, "num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground")}>{index + 1}</td>
                 {columns.map((c) => (
                   <td key={c.key} className={cn(TD, "h-[34px] whitespace-nowrap px-2.5 py-0", align(c.align), c.className)}>
                     {c.render ? c.render(row) : row[c.key]}
@@ -55,7 +55,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
             {Array.from({ length: fillerCount }).map((_, i) => {
               const index = rows.length + i;
               return (
-                <tr key={`filler-${index}`} data-filler-row="true" className="text-[#7A766C]/70">
+                <tr key={`filler-${index}`} data-filler-row="true" className="text-muted-foreground/70">
                   <td className={cn(TD, "num h-[34px] px-2.5 py-0 text-center text-xs")}>{index + 1}</td>
                   {columns.map((c) => (
                     <td key={c.key} className={cn(TD, "h-[34px] whitespace-nowrap px-2.5 py-0 text-center")}>—</td>
@@ -66,10 +66,10 @@ export default function ReportTable({ title, description, columns, rows, totals,
           </tbody>
           {showTotals && (
             <tfoot className="sticky bottom-0 z-10">
-              <tr className="border-t-2 border-t-[#33322E] bg-[#F7F5F0]">
-                <td className="num h-8 whitespace-nowrap px-2.5 py-0 text-center text-[12px] font-semibold text-[#33322E]">—</td>
+              <tr className="border-t-2 border-t-[#33322E] bg-muted">
+                <td className="num h-8 whitespace-nowrap px-2.5 py-0 text-center text-[12px] font-semibold text-foreground">—</td>
                 {columns.map((c) => (
-                  <td key={c.key} className={cn("num h-8 whitespace-nowrap px-2.5 py-0 text-[12px] font-semibold text-[#33322E]", align(c.align))}>
+                  <td key={c.key} className={cn("num h-8 whitespace-nowrap px-2.5 py-0 text-[12px] font-semibold text-foreground", align(c.align))}>
                     {totals[c.key] ?? ""}
                   </td>
                 ))}
@@ -79,13 +79,13 @@ export default function ReportTable({ title, description, columns, rows, totals,
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-[3px] border-t border-[#DED8CD] px-2.5 py-1.5">
-        <p className="num text-[11px] text-[#7A766C]">
+      <div className="flex flex-wrap items-center justify-between gap-[3px] border-t border-border px-2.5 py-1.5">
+        <p className="num text-[11px] text-muted-foreground">
           {rows.length === 0
             ? localize(t, "cashier.reports.noDataPeriod", "لا توجد بيانات في هذه الفترة.")
             : `عرض ${1}–${Math.min(VISIBLE_ROWS, rows.length)} من ${rows.length} نتيجة`}
         </p>
-        {footnote && <p className="num text-[11px] text-[#7A766C]">{footnote}</p>}
+        {footnote && <p className="num text-[11px] text-muted-foreground">{footnote}</p>}
       </div>
     </div>
   );

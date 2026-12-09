@@ -39,6 +39,7 @@ vi.mock("@/cashier/api/managerPins", () => ({
 
 const { api, publicApi } = await import("@/lib/api");
 const { AuthProvider } = await import("@/lib/AuthContext");
+const { ThemeProvider } = await import("@/lib/themeContext");
 const { LanguageProvider } = await import("@/lib/marketing-i18n");
 const { I18nProvider } = await import("@/lib/i18n");
 const { default: Register } = await import("./Register");
@@ -65,7 +66,7 @@ const VERTICALS = [
 describe("Register — the 5-step signup", () => {
   const renderRegister = (entry = "/register?country=SA&plan=pro") =>
     render(
-      <MemoryRouter initialEntries={[entry]}>
+      <ThemeProvider><MemoryRouter initialEntries={[entry]}>
         <LanguageProvider>
           <AuthProvider>
             <Routes>
@@ -74,7 +75,7 @@ describe("Register — the 5-step signup", () => {
             </Routes>
           </AuthProvider>
         </LanguageProvider>
-      </MemoryRouter>,
+      </MemoryRouter></ThemeProvider>,
     );
 
   beforeEach(() => {
@@ -203,11 +204,11 @@ describe("Register — the 5-step signup", () => {
 describe("VerifyEmail — code entry, not a link", () => {
   const renderVerify = (entry = "/verify-email?email=a%40b.c") =>
     render(
-      <MemoryRouter initialEntries={[entry]}>
+      <ThemeProvider><MemoryRouter initialEntries={[entry]}>
         <LanguageProvider>
           <VerifyEmail />
         </LanguageProvider>
-      </MemoryRouter>,
+      </MemoryRouter></ThemeProvider>,
     );
 
   beforeEach(() => {
@@ -286,11 +287,11 @@ describe("VerifyEmail — code entry, not a link", () => {
 describe("ConfirmEmailChange — code entry too", () => {
   const renderConfirm = (entry = "/confirm-email-change?email=new%40example.com") =>
     render(
-      <MemoryRouter initialEntries={[entry]}>
+      <ThemeProvider><MemoryRouter initialEntries={[entry]}>
         <LanguageProvider>
           <ConfirmEmailChange />
         </LanguageProvider>
-      </MemoryRouter>,
+      </MemoryRouter></ThemeProvider>,
     );
 
   beforeEach(() => {
@@ -344,14 +345,14 @@ describe("SetupChecklist — step 5, after login", () => {
   it("shows cards with a time estimate per step, real destinations, and a skip", async () => {
     window.localStorage.setItem("fh_locale", "ar");
     render(
-      <MemoryRouter initialEntries={["/setup"]}>
+      <ThemeProvider><MemoryRouter initialEntries={["/setup"]}>
         <I18nProvider>
           <Routes>
             <Route path="/setup" element={<SetupChecklist />} />
             <Route path="/dashboard" element={<div>dashboard page</div>} />
           </Routes>
         </I18nProvider>
-      </MemoryRouter>,
+      </MemoryRouter></ThemeProvider>,
     );
     for (const title of ["أضف أول 5 منتجات", "بيانات المحل والفاتورة", "اربط واتساب", "الرقم السري للمالك", "جرّب فاتورة"]) {
       expect(await screen.findByText(title)).toBeTruthy();

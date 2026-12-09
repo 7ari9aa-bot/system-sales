@@ -428,7 +428,7 @@ export default function ChannelChat({
           ) : (
             <div
               className={cn("rounded-full grid place-items-center font-semibold shrink-0 shadow-xs", isWhatsApp ? "h-10 w-10 text-[12px]" : "h-9 w-9 text-[13px]")}
-              style={{ background: conversation.color, color: isWhatsApp ? "var(--wa-text-icon)" : "#fff" }}
+              style={{ background: conversation.color, color: isWhatsApp ? "var(--wa-text-icon)" : isApp ? "hsl(var(--primary-foreground))" : "#fff" }}
             >
               {conversation.initials}
             </div>
@@ -1180,7 +1180,7 @@ export default function ChannelChat({
               onClick={() => { void submitMessage(); }}
               disabled={!text.trim() || sending}
               aria-label={t("inbox.send")}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-white"
+              className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", isApp ? "text-primary-foreground" : "text-white")}
               style={{ background: channel.accent, opacity: !text.trim() || sending ? 0.55 : 1 }}
               title={t("inbox.send")}
             >
@@ -1571,7 +1571,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
     <div className={cn("flex", out ? "justify-end" : "justify-start")}>
       <div
         className={cn("max-w-[82%] rounded-[18px] px-3.5 py-2 text-[14px] leading-[1.45] sm:max-w-[76%]", out ? "rounded-br-sm" : "rounded-bl-sm")}
-        style={{ background: out ? th?.out || "hsl(var(--primary))" : th?.in || "hsl(var(--surface))", color: out ? th?.outText || "#fff" : th?.inText || "inherit" }}
+        style={{ background: out ? th?.out || "hsl(var(--primary))" : th?.in || "hsl(var(--surface))", color: out ? th?.outText || "hsl(var(--primary-foreground))" : th?.inText || "inherit" }}
       >
         <GenericBubbleBody m={m} out={out} lang={_lang} mediaUrl={mediaUrl} isAudio={isAudio} onOpenImage={onOpenImage} />
       </div>
@@ -1669,8 +1669,8 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
           isWhatsApp
             ? "bg-[#00a884] text-white"
             : out
-            ? "bg-white text-primary"
-            : "bg-primary text-white"
+            ? "bg-primary-foreground text-primary"
+            : "bg-primary text-primary-foreground"
         )}
       >
         {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current ml-0.5" />}
@@ -1690,8 +1690,8 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
               className={cn(
                 "w-1 rounded-full transition-colors",
                 i / all.length <= ratio
-                  ? isWhatsApp ? "bg-[var(--wa-green)]" : "bg-primary"
-                  : isWhatsApp ? "bg-[var(--wa-text-faint)]" : out ? "bg-white/60" : "bg-black/30"
+                  ? isWhatsApp ? "bg-[var(--wa-green)]" : out ? "bg-primary-foreground" : "bg-primary"
+                  : isWhatsApp ? "bg-[var(--wa-text-faint)]" : out ? "bg-primary-foreground/40" : "bg-foreground/30"
               )}
               style={{ height: `${h}px` }}
             />

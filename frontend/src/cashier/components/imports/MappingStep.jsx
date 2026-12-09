@@ -81,7 +81,7 @@ export default function MappingStep({ session, draft, policy, busy, error, ignor
       <SectionCard title="لو المنتج موجود عندك بالفعل" description="يُحدَّد الموجود بكود الصنف (SKU) أو معرّف المنتج">
         <div className="grid gap-[3px] sm:grid-cols-2" role="radiogroup" aria-label="التعامل مع الموجود">
           {DUPLICATE_CHOICES.map((c) => (
-            <label key={c.value} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-[13px] ${shownPolicy(policy) === c.value ? "border-[#A94C08] bg-[#FDF3EA]" : "border-border"}`}>
+            <label key={c.value} className={`cursor-pointer rounded-lg border px-3 py-2.5 text-[13px] ${shownPolicy(policy) === c.value ? "border-primary bg-[#FDF3EA]" : "border-border"}`}>
               <input type="radio" name="duplicate_policy" className="sr-only" checked={shownPolicy(policy) === c.value} onChange={() => onPolicy(c.value)} />
               <span className="block font-semibold">{c.label}</span>
               <span className="block text-[11px] text-muted-foreground">{c.hint}</span>

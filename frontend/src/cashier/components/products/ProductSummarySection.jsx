@@ -25,7 +25,7 @@ export default function ProductSummarySection({ rows, variantCount }) {
         </FormField>
         <FormField label="إجمالي الرصيد الافتتاحي">
           <div className={READONLY}>
-            {fmtInt(pieces)} <span className="ms-1 text-xs font-normal text-[#8a8277]">قطعة</span>
+            {fmtInt(pieces)} <span className="ms-1 text-xs font-normal text-muted-foreground">قطعة</span>
           </div>
         </FormField>
       </div>

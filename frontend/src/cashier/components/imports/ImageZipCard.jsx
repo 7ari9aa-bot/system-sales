@@ -51,12 +51,12 @@ export default function ImageZipCard({ busy, error, onUpload }) {
           type="button"
           onClick={() => !busy && input.current?.click()}
           disabled={busy}
-          className="inline-flex h-11 items-center gap-[3px] rounded-xl border border-[#d9d4cd] bg-white px-4 text-[13px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-11 items-center gap-[3px] rounded-xl border px-4 text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-border bg-card text-foreground hover:border-primary hover:text-primary"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderArchive className="h-4 w-4" />}
           {busy ? "جاري رفع الصور…" : "اختر ملف الصور (.zip)"}
         </button>
-        {name && !busy && <span className="text-[12px] text-[#8a8277]">{name}</span>}
+        {name && !busy && <span className="text-[12px] text-muted-foreground">{name}</span>}
       </div>
 
       {message && <p className="mt-3 text-[12px] font-semibold text-[#B42318]">{message}</p>}

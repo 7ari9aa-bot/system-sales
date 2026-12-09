@@ -31,7 +31,7 @@ export default function ExpenseFilters({ term, onTerm, category, onCategory, pay
         <div>
           <Label className={FIELD_LABEL}>بحث بالبيان أو رقم المصروف أو الموظف</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A766C]" />
+            <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="كهرباء، EXP-1041، منى" className={`${FIELD} ps-6`} />
           </div>
         </div>

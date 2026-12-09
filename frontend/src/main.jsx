@@ -10,6 +10,7 @@ import { getTokens, prefetchAnalytics, prefetchDashboard, primeSessionCheck } fr
 import { isMarketingPath } from '@/lib/routeKind'
 import '@/index.css'
 import '@/components/inbox/whatsapp/whatsapp-theme.css'
+import '@/components/inbox/channel-theme.css'
 
 // الحارس: أي خطأ جافاسكريبت أو promise مرفوض بيتصطاد ويظهر في الشارة
 // بدل ما يضيع صامت في الكونسول.

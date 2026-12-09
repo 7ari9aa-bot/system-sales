@@ -30,7 +30,7 @@ export default function ActivityLogFilters({ term, onTerm, type, onType, employe
         <div className="sm:col-span-2 lg:col-span-3">
           <Label htmlFor={`${uid}-q`} className={FIELD_LABEL}>{L("filter.search", "بحث برقم المستند أو التفاصيل أو الموظف")}</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute start-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#7A766C]" />
+            <Search className="pointer-events-none absolute start-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input id={`${uid}-q`} value={term} onChange={(e) => onTerm(e.target.value)} placeholder={L("filter.searchPlaceholder", "POS-RET، مورد، منى")} className={`${FIELD} ps-6`} />
           </div>
         </div>

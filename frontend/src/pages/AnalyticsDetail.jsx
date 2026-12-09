@@ -320,7 +320,7 @@ export default function AnalyticsDetail() {
   };
 
   return (
-    <div className="animate-fade-in text-foreground">
+    <div className="animate-fade-in bg-background text-foreground">
       <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 px-4 pt-4 text-[13px] lg:px-6">
         <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
           {t("analytics.detail.back")}
