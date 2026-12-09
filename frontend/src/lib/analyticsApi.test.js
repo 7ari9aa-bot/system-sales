@@ -100,3 +100,31 @@ describe("normalizeCardsResponse", () => {
     expect(byId.channel_split.points[0].label).toBe("المحل (الكاشير)");
   });
 });
+
+describe("basis + size/colour normalization", () => {
+  it("keeps basis_label and basis code from the payload", () => {
+    const m = normalizeMetric(
+      { id: "returns", value: 50, unit: "percent", basis_label: "نسبة عدد القطع المرتجعة", rows: [] },
+      "ar",
+    );
+    expect(m.basisLabel).toBe("نسبة عدد القطع المرتجعة");
+    const coded = normalizeMetric({ id: "channel_split", value: 100, basis: "gross", rows: [] }, "ar");
+    expect(coded.basis).toBe("gross");
+    expect(coded.basisLabel).toBeNull();
+  });
+
+  it("colour rows render: separate size/colour fields compose one label", () => {
+    const m = normalizeMetric(
+      {
+        id: "size_colour_mover", value: 3, unit: "count",
+        rows: [
+          { size: "M", colour: "أسود", value: 3 },
+          { label: "L", color: "أبيض", value: 2 },
+          { label: "XL · أحمر", colour: "أحمر", value: 1 },
+        ],
+      },
+      "ar",
+    );
+    expect(m.points.map((p) => p.label)).toEqual(["M · أسود", "L · أبيض", "XL · أحمر"]);
+  });
+});

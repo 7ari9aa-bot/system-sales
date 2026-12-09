@@ -188,9 +188,10 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                 }
               >
                 {isUser ? (
-                  <p className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{m.content}</p>
+                  <p dir="auto" className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{m.content}</p>
                 ) : isStreaming ? (
                   <p
+                    dir="auto"
                     data-testid="assistant-streaming"
                     className="text-[13.5px] leading-7 whitespace-pre-wrap break-words"
                   >
@@ -218,7 +219,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div dir="auto" className="space-y-2">
                     <TracePanel trace={m.trace} />
                     <Markdown
                       components={{
@@ -307,7 +308,12 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                         : "min-w-0 py-1"
                     }
                   >
-                    <p className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{line.text}</p>
+                    <p dir="auto" className="text-[13.5px] leading-6 whitespace-pre-wrap break-words">{line.text}</p>
+                    {!lineIsUser && line.blocks?.length ? (
+                      <div className="mt-2">
+                        <BlockRenderer blocks={line.blocks} />
+                      </div>
+                    ) : null}
                   </div>
                   <div className={`mt-1 flex items-center gap-2 px-1 ${lineIsUser ? "justify-end" : ""}`}>
                     <span className="inline-flex items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
@@ -331,7 +337,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                   <Mic className="h-3 w-3" />
                   {t("salesAssistant.liveInterim")}
                 </p>
-                <p className="rounded-3xl bg-surface px-4 py-2.5 text-[13.5px] leading-6 whitespace-pre-wrap break-words">
+                <p dir="auto" className="rounded-3xl bg-surface px-4 py-2.5 text-[13.5px] leading-6 whitespace-pre-wrap break-words">
                   {liveTranscript.interim.text}
                 </p>
               </div>

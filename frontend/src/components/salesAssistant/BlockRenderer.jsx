@@ -20,6 +20,11 @@ import {
 import { Badge } from "@/components/dashboard/ui";
 import { useI18n, useT } from "@/lib/i18n";
 import { labelLabel, metricLabel, noticeText, unitLabel, windowLabel } from "./kpiWords";
+import { chartBlocksOf } from "./chartBlock";
+
+// Lazy: chart code stays out of every bundle that merely imports the block
+// vocabulary (the voice screen is in the initial bundle; its margin is bytes).
+const ChartBlocks = React.lazy(() => import("./ChartBlocks"));
 
 const METRIC_ICONS = [
   ["revenue", Banknote],
@@ -97,7 +102,7 @@ function FindingsCard({ items }) {
               }`}
             />
             <div className="min-w-0 flex-1">
-              <p className="text-[13px] leading-6 break-words">{f.statement}</p>
+              <p dir="auto" className="text-[13px] leading-6 break-words">{f.statement}</p>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <Badge tone={CONFIDENCE_TONE[f.confidence] || "muted"}>
                   {t("salesAssistant.confidence")}: {f.confidence}
@@ -124,9 +129,12 @@ export default function BlockRenderer({ blocks }) {
   if (!Array.isArray(blocks) || blocks.length === 0) return null;
   const kpis = blocks.filter((b) => b?.type === "kpi");
   const findings = blocks.filter((b) => b?.type === "findings");
+  const charts = chartBlocksOf(blocks);
   // "text" is the answer itself and MessageList already shows it as formatted text, so showing the
   // block again printed every answer twice. "refs" are run ids for engineers, not for the owner.
-  const rest = blocks.filter((b) => !["kpi", "findings", "text", "refs"].includes(b?.type));
+  const rest = blocks.filter(
+    (b) => !["kpi", "findings", "text", "refs", "chart", "metric_chart"].includes(b?.type),
+  );
 
   return (
     <div className="space-y-2.5 min-w-0">
@@ -164,7 +172,7 @@ export default function BlockRenderer({ blocks }) {
                 ) : (
                   <Info className="h-4 w-4 shrink-0 mt-0.5" />
                 )}
-                <span className="min-w-0 break-words">{noticeText(b.message, t) || b.message}</span>
+                <span dir="auto" className="min-w-0 break-words">{noticeText(b.message, t) || b.message}</span>
               </div>
             );
           case "refs":
@@ -187,6 +195,11 @@ export default function BlockRenderer({ blocks }) {
             return null; // unknown type — never invent a renderer
         }
       })}
+      {charts.length > 0 && (
+        <React.Suspense fallback={<div aria-hidden className="min-h-[120px]" />}>
+          <ChartBlocks blocks={charts} />
+        </React.Suspense>
+      )}
       {findings.map((b, i) => <FindingsCard key={`f-wrap-${i}`} items={b.items} />)}
     </div>
   );

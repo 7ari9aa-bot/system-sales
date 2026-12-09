@@ -5,7 +5,7 @@
  *  فراغ hero بدل شاشة فاضية. */
 
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3,
@@ -359,6 +359,25 @@ export default function SalesAssistant() {
     sendTurn.mutate({ id: activeId, content, idempotency_key: key });
   };
 
+  // «اسأل عن ده» on an analytics card hands its question over as ?q=. The
+  // question is PREFILLED and focused, never auto-sent: the owner may want to
+  // change the period or the wording first, and a link must not spend a paid
+  // analysis turn by itself (prefill is also what a shared/bookmarked link
+  // should do). The param is cleared on consume (replace, so Back does not
+  // resurrect it) — a refresh never re-asks. Works on mount and when q
+  // arrives while the page is already open.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [composerFocusNonce, setComposerFocusNonce] = React.useState(0);
+  React.useEffect(() => {
+    const q = searchParams.get("q")?.trim();
+    if (!q) return;
+    setDrafts((d) => ({ ...d, [activeIdRef.current ?? "new"]: q }));
+    setComposerFocusNonce((n) => n + 1);
+    const next = new URLSearchParams(searchParams);
+    next.delete("q");
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   const draft = drafts[activeId ?? "new"] ?? "";
   const chatSurface = (
     <div
@@ -478,6 +497,7 @@ export default function SalesAssistant() {
         disabled={busyHere}
         // المكالمة بتحصل في نفس المحادثة المفتوحة
         threadId={activeId ?? undefined}
+        focusNonce={composerFocusNonce}
       />
     </div>
   );

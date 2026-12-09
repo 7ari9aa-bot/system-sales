@@ -48,7 +48,16 @@ function normalizePoints(raw) {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((p) => ({
-      label: String(p?.label ?? p?.name ?? p?.date ?? ""),
+      // Size/colour rows may arrive as separate fields ({size:"M", colour:"أسود"})
+      // or a bare size label with a colour beside it — either way the colour
+      // the backend sent must reach the cell, never silently drop.
+      label: (() => {
+        const base = String(p?.label ?? p?.name ?? p?.size ?? p?.date ?? "");
+        const colour = p?.colour ?? p?.color;
+        return colour && base && !base.includes(String(colour))
+          ? `${base} · ${colour}`
+          : base || String(colour ?? "");
+      })(),
       value: num(p?.value ?? p?.amount ?? p?.units),
       share: num(p?.share ?? p?.share_pct),
       n: num(p?.n),
@@ -113,6 +122,12 @@ export function normalizeMetric(raw, lang = "ar") {
         }
       : null,
     definition: pickLangText(raw.definition, lang),
+    // The basis the number is computed on ("قبل خصم المرتجعات" vs "بعدها",
+    // count vs value…): shown ON the card, not buried in the definition tap,
+    // because cards whose bases differ silently read as contradictions.
+    // A plain label wins; a bare code is translated by the card via i18n.
+    basisLabel: pickLangText(raw.basis_label ?? raw.basis_text, lang),
+    basis: typeof raw.basis === "string" ? raw.basis : null,
     headline: pickLangText(raw.headline, lang),
     freshness: raw.freshness ?? raw.updated_at ?? null,
     // Backend always sends both series and rows (one empty): take the
@@ -143,7 +158,7 @@ export function normalizeCardsResponse(raw, lang = "ar") {
     metric: byId.get(id) ?? {
       id, value: null, secondaryValue: null, unit: "count", pointsUnit: "count", secondaryUnit: null,
       n: null, coverage: null, comparison: null, definition: null,
-      headline: null, freshness: raw?.freshness ?? null, points: [],
+      headline: null, basisLabel: null, basis: null, freshness: raw?.freshness ?? null, points: [],
       warnings: [], insufficient: { reason: null, teach: null },
     },
   }));

@@ -57,13 +57,16 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
   const title = t(`analytics.card.${metric.id}.title`, metric.id);
   const insufficient = metric.insufficient || metric.value == null;
   const fresh = freshnessLabel(metric.freshness, t, lang);
-  const askHref = `/assistant?q=${encodeURIComponent(
+  const basisText =
+    metric.basisLabel ||
+    (metric.basis ? t(`analytics.basis.${metric.basis}`, "") : "");
+  const askHref = `/sales-assistant?q=${encodeURIComponent(
     t(`analytics.card.${metric.id}.ask`, title),
   )}`;
 
   return (
     <section aria-label={title} dir={lang === "ar" ? "rtl" : "ltr"}
-      className={cn("flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card p-4 text-start shadow-2xs", className)}>
+      className={cn("flex min-w-0 flex-col gap-2 rounded-2xl border border-border bg-card p-3.5 text-start shadow-2xs", className)}>
       <header className="flex items-start justify-between gap-2">
         <h3 className="min-w-0 text-[13px] font-semibold text-muted-foreground">{title}</h3>
         {metric.definition ? (
@@ -98,6 +101,11 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
           <p className="text-[12.5px] leading-relaxed text-muted-foreground">
             {metric.insufficient?.teach || t(`analytics.card.${metric.id}.teach`, "")}
           </p>
+          {basisText ? (
+            <p data-testid="metric-basis" className="text-[12px] font-medium text-muted-foreground">
+              {basisText}
+            </p>
+          ) : null}
         </div>
       ) : (
         <>
@@ -123,6 +131,11 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
               <Delta comparison={metric.comparison} unit={metric.unit} lang={lang} t={t} />
             </span>
           </div>
+          {basisText ? (
+            <p data-testid="metric-basis" className="-mt-1 text-[12px] font-medium text-muted-foreground">
+              {basisText}
+            </p>
+          ) : null}
           <ChartCard embedded className="flex flex-1 flex-col justify-center" spec={{
             type: chart,
             points: metric.points,
@@ -142,7 +155,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
         </ul>
       ) : null}
 
-      <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2.5 text-[11.5px] text-muted-foreground">
+      <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-[11.5px] text-muted-foreground">
         {periodLabel ? <span>{periodLabel}</span> : null}
         {metric.n != null ? (
           <span>{t("analytics.basedOn", { n: metric.n.toLocaleString(lang === "ar" ? "ar-EG" : "en-US"), _fallback: `من ${metric.n} عملية` })}</span>

@@ -55,14 +55,24 @@ function LineChart({ points, formatValue }) {
   const first = points[0], last = points[points.length - 1];
   return (
     <div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-[110px] w-full" role="img"
-        aria-label={`${first.label}: ${formatValue(first.value)} — ${last.label}: ${formatValue(last.value)}`}>
-        <path d={`${path} L${W - PAD},${H - PAD} L${PAD},${H - PAD} Z`} fill="currentColor" opacity="0.12" />
-        <path d={path} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />
+      {/* preserveAspectRatio="none": a wide card (hero/chat) must stretch the
+          line to its edges, not centre a 320px drawing in a void. Dots are
+          HTML so the stretch cannot turn them into ellipses. */}
+      <div className="relative">
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-[84px] w-full" role="img"
+          aria-label={`${first.label}: ${formatValue(first.value)} — ${last.label}: ${formatValue(last.value)}`}>
+          <path d={`${path} L${W - PAD},${H - PAD} L${PAD},${H - PAD} Z`} fill="currentColor" opacity="0.12" />
+          <path d={path} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </svg>
         {xy.map(([x, y], i) => (
-          <circle key={i} cx={x} cy={y} r={i === xy.length - 1 ? 3.5 : 2} fill="currentColor" />
+          <span key={i} aria-hidden="true"
+            className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-current"
+            style={{
+              left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%`,
+              width: i === xy.length - 1 ? 7 : 4, height: i === xy.length - 1 ? 7 : 4,
+            }} />
         ))}
-      </svg>
+      </div>
       {/* Axis labels stay LTR to match the line's time direction. */}
       <div dir="ltr" className="flex justify-between text-[11px] text-muted-foreground">
         <span className="max-w-[45%] truncate">{first.label}</span>
@@ -98,7 +108,7 @@ function SizeStrip({ points, formatValue }) {
         const intensity = Math.abs(Number(p.value)) / max;
         return (
           <li key={i} title={`${p.label}: ${formatValue(p.value)}`}
-            className="flex min-w-[52px] max-w-[84px] flex-1 basis-[52px] flex-col items-center gap-0.5 rounded-lg border border-border px-1 py-1.5 text-center"
+            className="flex min-w-[64px] max-w-[112px] flex-1 basis-[64px] flex-col items-center gap-0.5 rounded-lg border border-border px-1 py-1.5 text-center"
             style={{ backgroundColor: `color-mix(in srgb, currentColor ${Math.round(intensity * 28)}%, transparent)` }}>
             <span className="max-w-full truncate text-[12px] font-bold">{p.label}</span>
             <span className="max-w-full truncate text-[11px] tabular-nums text-muted-foreground">{formatValue(p.value)}</span>
@@ -115,7 +125,7 @@ function DonutChart({ points, formatValue, otherLabel }) {
   let offset = 0;
   return (
     <div className="flex items-center gap-4">
-      <svg viewBox="0 0 110 110" className="h-[110px] w-[110px] shrink-0 -rotate-90" role="img"
+      <svg viewBox="0 0 110 110" className="h-[88px] w-[88px] shrink-0 -rotate-90" role="img"
         aria-label={slices.map((s) => `${s.label} ${Math.round(s.share)}%`).join("، ")}>
         {slices.map((s, i) => {
           const len = (s.share / 100) * C;
@@ -147,7 +157,7 @@ export default function ChartCard({ spec, embedded = false, className }) {
   const points = (spec?.points || []).filter((p) => p && p.value != null);
   const formatValue = spec?.formatValue || ((v) => String(v));
   const body = points.length === 0 ? (
-    <p role="status" className="py-4 text-center text-[12.5px] text-muted-foreground">
+    <p role="status" className="py-2 text-center text-[12.5px] text-muted-foreground">
       {t("analytics.chart.empty", "لسه مفيش بيانات للرسم ده.")}
     </p>
   ) : spec.type === "bar" ? (

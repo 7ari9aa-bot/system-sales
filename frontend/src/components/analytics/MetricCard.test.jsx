@@ -51,7 +51,7 @@ describe("MetricCard", () => {
   it("ask-about hands the question to the assistant route", () => {
     renderCard(base);
     const link = screen.getByText("اسأل عن ده").closest("a");
-    expect(link.getAttribute("href")).toMatch(/^\/assistant\?q=/);
+    expect(link.getAttribute("href")).toMatch(/^\/sales-assistant\?q=/);
     expect(decodeURIComponent(link.getAttribute("href"))).toContain("مبيعاتي");
   });
 
@@ -77,5 +77,22 @@ describe("MetricCard", () => {
     }, "bar");
     expect(container.textContent).toContain("62");
     expect(container.textContent).toContain("الربح تقريبي");
+  });
+});
+
+describe("MetricCard basis label", () => {
+  it("payload basis_label is visible on the card, not behind the definition tap", () => {
+    renderCard({ ...base, id: "orders_aov", basisLabel: "متوسط الفاتورة قبل المرتجعات", basis: null });
+    const el = screen.getByTestId("metric-basis");
+    expect(el.textContent).toBe("متوسط الفاتورة قبل المرتجعات");
+    expect(el.closest("section")).toBeTruthy();
+  });
+
+  it("a bare basis code is translated via i18n; no basis, no label invented", () => {
+    const { unmount } = renderCard({ ...base, basisLabel: null, basis: "gross" });
+    expect(screen.getByTestId("metric-basis").textContent).toBe("قبل خصم المرتجعات");
+    unmount();
+    renderCard({ ...base, basisLabel: null, basis: null });
+    expect(screen.queryByTestId("metric-basis")).toBeNull();
   });
 });

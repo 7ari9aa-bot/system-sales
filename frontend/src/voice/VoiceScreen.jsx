@@ -13,12 +13,12 @@ import VisualDecks from "./visual/VisualDecks";
 import { prefersReducedMotion } from "./orb/VoiceOrb";
 import { SCENE_PALETTE } from "./orb/palette";
 
+// Lazy: this screen is in the initial bundle (63-byte margin); chart code is not.
+const VoiceChart = React.lazy(() => import("./VoiceChart"));
+
 // خلفية الشاشة تدرّج من توكنز theme.css بعد التحويل (skyTop = خطوة نغمية واحدة فوق
 // الخلفية، skyBottom = الخلفية نفسها) — مش درجتين مكتوبين بالإيد.
 const SCREEN_BACKGROUND = `linear-gradient(180deg, ${SCENE_PALETTE.skyTop} 0%, ${SCENE_PALETTE.skyBottom} 100%)`;
-
-const RING = "voice-ring";
-const BLOB = "voice-blob";
 
 function useElapsed(active) {
   const [seconds, setSeconds] = React.useState(0);
@@ -88,20 +88,15 @@ export function transcriptView(lines = [], limit = TRANSCRIPT_LINES) {
  *
  *  القاعدة دي في مكان واحد لأن الكومبوزر بيكتب والملف بيتست من غيره.
  */
-export function appendTranscript(lines = [], line, limit = TRANSCRIPT_LINES) {
-  if (!line || typeof line.text !== "string" || !line.text.trim()) return lines;
-  const role = line.role === "assistant" ? "assistant" : "user";
-  const next = [...(Array.isArray(lines) ? lines : []), { role, text: line.text }];
-  return next.slice(-Math.max(1, limit));
-}
+// Same append rule as the live transcript (inactivity.appendLiveLine), with
+// this screen's shorter limit — one implementation, not two copies.
+export const appendTranscript = (lines = [], line, limit = TRANSCRIPT_LINES) =>
+  appendLiveLine(lines, line, limit);
 
-export function formatElapsed(seconds) {
-  const m = Math.floor(seconds / 60)
-    .toString()
-    .padStart(2, "0");
-  const s = (seconds % 60).toString().padStart(2, "0");
-  return `${m}:${s}`;
-}
+// One elapsed formatter for the screen and the floating pill (inactivity.js);
+// re-exported so existing imports keep working.
+export { formatElapsed } from "./inactivity";
+import { appendLiveLine, formatElapsed } from "./inactivity";
 
 export default function VoiceScreen({
   open,
@@ -241,26 +236,9 @@ export default function VoiceScreen({
       style={{ backgroundImage: SCREEN_BACKGROUND }}
       className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden text-white"
     >
-      <style>{`
-        @keyframes ${RING} { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        @keyframes ${BLOB} {
-          0% { transform: translate3d(0,0,0) scale(1); }
-          50% { transform: translate3d(6%, -8%, 0) scale(1.15); }
-          100% { transform: translate3d(0,0,0) scale(1); }
-        }
-        @keyframes voice-breathe {
-          0%, 100% { transform: scale(1); opacity: .85; }
-          50% { transform: scale(1.06); opacity: 1; }
-        }
-        @keyframes voice-card-in {
-          from { opacity: 0; translate: 0 18px; scale: .96; }
-          to { opacity: 1; translate: 0 0; scale: 1; }
-        }
-        .voice-card-in { animation: voice-card-in .5s cubic-bezier(.22,1,.36,1) backwards; }
-        @media (prefers-reduced-motion: reduce) {
-          .voice-ring, .voice-blob, .voice-core, .voice-card-in { animation: none !important; }
-        }
-      `}</style>
+      {/* Only voice-card-in is live (deck + chart cards); the old ring/blob/
+          breathe keyframes had no element left using them. */}
+      <style>{`@keyframes voice-card-in{from{opacity:0;translate:0 18px;scale:.96}to{opacity:1;translate:0 0;scale:1}}.voice-card-in{animation:voice-card-in .5s cubic-bezier(.22,1,.36,1) backwards}@media (prefers-reduced-motion:reduce){.voice-card-in{animation:none!important}}`}</style>
 
       {/* المشهد كله 3D: الكرة والسماء والنجوم والأرضية والشبكة في كانفس واحد
           بيغطي الصفحة. النصوص والأزرار فوقه بـDOM عشان تتقرأ وتتست.
@@ -298,6 +276,11 @@ export default function VoiceScreen({
           deckOpen ? "gap-4 pb-6 pt-[74dvh]" : "gap-7 pb-8 pt-16"
         }`}
       >
+        {transcript?.some((line) => line?.blocks?.length) ? (
+          <React.Suspense fallback={null}>
+            <VoiceChart transcript={transcript} deckOpen={deckOpen} />
+          </React.Suspense>
+        ) : null}
         {lines.length ? (
           <ul
             data-testid="voice-screen-transcript"
@@ -307,6 +290,7 @@ export default function VoiceScreen({
           >
             {lines.map((line, index) => (
               <li
+                dir="auto"
                 key={`${index}-${line.role}`}
                 data-testid={`voice-screen-line-${line.role}`}
                 className={
