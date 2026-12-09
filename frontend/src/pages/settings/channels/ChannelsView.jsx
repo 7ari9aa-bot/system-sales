@@ -47,6 +47,8 @@ export default function ChannelsView({ s }) {
     verifyingId,
     instagramMethod,
     setInstagramMethod,
+    whatsappMethod,
+    setWhatsappMethod,
     statusFor,
     webhookStatusFor,
     hasOneClickConnect,
@@ -215,12 +217,23 @@ export default function ChannelsView({ s }) {
                             app number, so the popup always asks Meta for that flow. What the line
                             warns about is what Meta does to the devices around that number. */}
                         {channel.id === "whatsapp" && !isConnected && (
-                          <p
-                            className="max-w-md text-[11px] leading-5 text-[var(--st-text-muted)]"
-                            data-testid="whatsapp-coexistence-note"
+                          <fieldset
+                            className="flex max-w-md flex-col gap-1 text-[11px] text-[var(--st-text-muted)]"
+                            data-testid="whatsapp-method"
                           >
-                            {t("channels.whatsapp.coexistence")}
-                          </p>
+                            <legend className="sr-only">{t("channels.whatsapp.method")}</legend>
+                            <label className="flex items-center gap-1.5">
+                              <input type="radio" name="whatsapp-method" value="coexistence" checked={whatsappMethod === "coexistence"} onChange={() => setWhatsappMethod("coexistence")} />
+                              {t("channels.whatsapp.methodCoexistence")}
+                            </label>
+                            <label className="flex items-center gap-1.5">
+                              <input type="radio" name="whatsapp-method" value="cloud_api" checked={whatsappMethod === "cloud_api"} onChange={() => setWhatsappMethod("cloud_api")} />
+                              {t("channels.whatsapp.methodCloudApi")}
+                            </label>
+                            <p className="leading-5" data-testid="whatsapp-coexistence-note">
+                              {t(whatsappMethod === "cloud_api" ? "channels.whatsapp.cloudApi" : "channels.whatsapp.coexistence")}
+                            </p>
+                          </fieldset>
                         )}
 
                         {/* The live half of the link: what Meta is still sending, a reservation it

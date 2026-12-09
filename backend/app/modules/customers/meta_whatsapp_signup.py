@@ -70,9 +70,9 @@ class WhatsAppSignupCompleteBody(BaseModel):
     code: str = Field(min_length=8, max_length=4096)
     waba_id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9]+$")
     phone_number_id: str = Field(min_length=1, max_length=32, pattern=r"^[0-9]+$")
-    # What the BROWSER asked for. The popup always asks Meta for the WhatsApp Business app flow,
-    # so coexistence is the default; the stored mode is still decided from Meta's own answer about
-    # the number (see _resolve_onboarding_mode), never from this field alone.
+    # What the BROWSER asked for: "coexistence" (existing Business app number, the default)
+    # or "cloud_api" (standard Embedded Signup, a new Cloud API number). The stored mode is
+    # still decided from Meta's own answer about the number (see _resolve_onboarding_mode).
     onboarding_mode: str = Field(default="coexistence", pattern=r"^(cloud_api|coexistence)$")
 
 
@@ -449,6 +449,10 @@ def _resolve_onboarding_mode(facts: dict, requested: str) -> tuple[str, str]:
             "coexistence state, so nothing was connected. Connect the number again from the "
             "WhatsApp Business app, or move it to the Cloud API first."
         )
+    if requested == "cloud_api":
+        # Standard Embedded Signup: a new Cloud API number, not on the Business app.
+        # _prepare_number registers it (the step coexistence skips).
+        return "cloud_api", COEXISTENCE_NOT_ON_APP
     logger.info(
         "whatsapp.signup_not_on_business_app_rejected requested=%s platform=%s",
         requested,
@@ -777,10 +781,8 @@ async def _prepare_number(
     onboarding_mode, coexistence_status = _resolve_onboarding_mode(platform_facts, requested_mode)
     registration_pin: str | None = None
     if onboarding_mode == "coexistence":
-        # A coexistence number is already registered inside the Business app, and
-        # _resolve_onboarding_mode refuses every number that is not coexistence — so this is the
-        # only branch a connect can take. The register branch below is kept for the day a
-        # Cloud-API-only number is allowed back in; today it cannot be reached from this route.
+        # A coexistence number is already registered inside the Business app, so it must
+        # not be registered again. A standard (cloud_api) number takes the register branch.
         logger.info(
             "whatsapp.coexistence_number_left_registered phone_number_id=%s", phone_number_id
         )

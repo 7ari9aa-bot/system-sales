@@ -169,6 +169,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     metaConnecting,
     instagramMethod,
     setInstagramMethod,
+    whatsappMethod,
+    setWhatsappMethod,
     connectingMs,
     whatsappSdkLoading,
     pageChoice,
@@ -733,9 +735,20 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                     </p>
                   )}
                   {channel.id === "whatsapp" && !isConnected && !planLocked && (
-                    <p className="rs-channel-panel text-[12px] leading-5 text-[var(--st-text-muted)]" data-testid="whatsapp-coexistence-note">
-                      {t("channels.whatsapp.coexistence")}
-                    </p>
+                    <fieldset className="rs-channel-panel flex flex-col gap-1 text-[12px] text-[var(--st-text-muted)]" data-testid="whatsapp-method">
+                      <legend className="sr-only">{t("channels.whatsapp.method")}</legend>
+                      <label className="flex items-center gap-1.5">
+                        <input type="radio" name="whatsapp-method" value="coexistence" checked={whatsappMethod === "coexistence"} onChange={() => setWhatsappMethod("coexistence")} />
+                        {t("channels.whatsapp.methodCoexistence")}
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input type="radio" name="whatsapp-method" value="cloud_api" checked={whatsappMethod === "cloud_api"} onChange={() => setWhatsappMethod("cloud_api")} />
+                        {t("channels.whatsapp.methodCloudApi")}
+                      </label>
+                      <p className="leading-5" data-testid="whatsapp-coexistence-note">
+                        {t(whatsappMethod === "cloud_api" ? "channels.whatsapp.cloudApi" : "channels.whatsapp.coexistence")}
+                      </p>
+                    </fieldset>
                   )}
                   {channel.id === "instagram" && !isConnected && !planLocked && (
                     <fieldset className="rs-channel-panel flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-[var(--st-text-muted)]" data-testid="instagram-method">
