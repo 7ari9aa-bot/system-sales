@@ -34,6 +34,8 @@ import {
 } from "@/cashier/api/usePurchasing";
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/933844b43_generated_image.png";
+const HERO_ALT = "صندوق مرتجع مغلق على منضدة المخزن";
 
 
 const EXPORT_COLUMNS = [
@@ -134,6 +136,8 @@ export default function SupplierReturnsPage() {
     <LedgerPage
       hero={
         <PageHero
+          image={HERO_IMAGE}
+          imageAlt={HERO_ALT}
           title="مرتجعات الموردين"
           description="البضاعة التي عادت إلى المورد تخرج من المخزن فوراً. والتسوية النقدية تدخل درج الوردية المفتوحة عند القبول، والآجلة تُسجَّل على حساب المورد."
         >

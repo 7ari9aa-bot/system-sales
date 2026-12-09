@@ -39,6 +39,8 @@ import { purchasingErrorMessage, suppliersSummary } from "@/cashier/api/purchasi
 import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { useOptionalT } from "@/lib/i18n";
 import { useCreateSupplier, usePaySupplier, usePurchaseOrders, useSupplierReturns, useSuppliers, useUpdateSupplier } from "@/cashier/api/usePurchasing";
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/58b7350d6_generated_image.png";
+const HERO_ALT = "أرفف قماش مطوي في مخزن البوتيك";
 export default function SuppliersPage() {
   const t = useOptionalT();
   const { data: rows = [], isLoading, error: loadError, refetch } = useSuppliers();
@@ -135,6 +137,8 @@ export default function SuppliersPage() {
     <LedgerPage
       hero={
         <PageHero
+          image={HERO_IMAGE}
+          imageAlt={HERO_ALT}
           title="جدول الموردين"
           description="التوريدات، آخر تعامل، والرصيد المستحق لكل مورد بعد خصم مرتجعاته المقبولة — محسوب من المستندات نفسها"
         >
