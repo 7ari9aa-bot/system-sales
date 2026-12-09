@@ -2,7 +2,7 @@ import { Pencil, Printer, Plus } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
-import { fmtMoney } from "@/cashier/lib/format";
+import { currencySign, fmtMoney, uiDir } from "@/cashier/lib/format";
 import { currencyLabel, receiptFooterLines, receiptHeaderLines } from "@/cashier/lib/receiptShop";
 import { useAuth } from "@/lib/AuthContext";
 import { receiptHeader } from "@/cashier/lib/shopProfile";
@@ -16,7 +16,7 @@ export default function ReceiptDialog({ open, onOpenChange, receipt, onNewSale, 
   if (!receipt) return null;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-md">
+      <DialogContent dir={uiDir()} className="max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">معاينة الفاتورة</DialogTitle>
         </DialogHeader>
@@ -68,7 +68,7 @@ export function ReceiptPaper({ receipt, accountName = "" }) {
   const shopName = shop?.name || accountName || "المتجر";
   const headerLines = shop ? receiptHeaderLines(shop) : [];
   const footerLines = shop ? receiptFooterLines(shop) : [];
-  const sign = currencyLabel(receipt.currency) || "ج.م";
+  const sign = currencyLabel(receipt.currency) || currencySign();
   return (
     <div className="print-area mx-auto w-full max-w-[320px] rounded-lg bg-white p-4 font-body text-[12px] leading-relaxed text-black shadow-sm">
       <div className="text-center">
@@ -100,6 +100,7 @@ export function ReceiptPaper({ receipt, accountName = "" }) {
           <tr className="border-b border-black/30 text-[11px]">
             <th className="py-1 text-start">الصنف</th>
             <th className="py-1 text-center">كمية</th>
+            <th className="py-1 text-start">سعر الوحدة</th>
             <th className="py-1 text-start">إجمالي</th>
           </tr>
         </thead>
@@ -115,6 +116,7 @@ export function ReceiptPaper({ receipt, accountName = "" }) {
                 )}
               </td>
               <td className="num py-1 text-center">{it.qty}</td>
+              <td className="num py-1 text-start">{Number(it.price ?? 0).toFixed(2)}</td>
               <td className="num py-1 text-start">{it.total.toFixed(2)}</td>
             </tr>
           ))}
@@ -156,10 +158,19 @@ export function ReceiptPaper({ receipt, accountName = "" }) {
             <span className="num">{receipt.taxIncluded.toFixed(2)}</span>
           </div>
         )}
+        {receipt.status === "cancelled" && (
+          <div className="border border-black/60 py-1 text-center font-bold">فاتورة ملغاة — البيع لم يتم</div>
+        )}
         {receipt.hasPayment !== false && (
           <div className="flex justify-between">
             <span>المدفوع ({receipt.paymentLabel})</span>
             <span className="num">{receipt.paid.toFixed(2)}</span>
+          </div>
+        )}
+        {receipt.hasPayment !== false && Number(receipt.change ?? 0) > 0 && (
+          <div className="flex justify-between font-bold">
+            <span>الباقي للعميل</span>
+            <span className="num">{Number(receipt.change).toFixed(2)} {sign}</span>
           </div>
         )}
       </div>

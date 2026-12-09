@@ -3,7 +3,6 @@ import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -34,7 +33,8 @@ export default function ReturnsLogPage() {
   const [term, setTerm] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
-  const { data: all = [], isLoading, isError } = useReturnsLog();
+  const { data: all = [], isLoading, isError, refetch } = useReturnsLog();
+  const statsUnknown = isLoading || isError;
   const rows = filterReturns(all, { term, from, to });
   const summary = summarizeReturns(rows);
   const columns = returnLogColumns(t);
@@ -85,11 +85,11 @@ export default function ReturnsLogPage() {
         pageSize={8}
         loading={isLoading}
         loadingLabel={t("cashier.returns.log.loading", "جارٍ تحميل المرتجعات…")}
-        emptyTitle={isError ? t("cashier.returns.log.loadFailed", "تعذّر تحميل المرتجعات") : t("cashier.returns.log.empty", "لا توجد عمليات مرتجع مطابقة")}
-        emptyDescription={t("cashier.returns.log.emptyHint", "حاول تغيير الفلتر أو البحث برقم آخر.")}
+        emptyTitle={isError ? t("cashier.returns.log.loadFailed", "تعذّر تحميل المرتجعات") : all.length === 0 && !isLoading ? t("cashier.returns.log.noneYet", "لا توجد مرتجعات بعد") : t("cashier.returns.log.empty", "لا توجد عمليات مرتجع مطابقة")}
+        emptyDescription={isError ? t("cashier.returns.log.loadFailedHint", "تحقق من الاتصال ثم أعد المحاولة.") : all.length === 0 && !isLoading ? t("cashier.returns.log.noneYetHint", "أول مرتجع تسجّله سيظهر هنا.") : t("cashier.returns.log.emptyHint", "حاول تغيير الفلتر أو البحث برقم آخر.")}
+        emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>{t("common.retry", "إعادة المحاولة")}</Button> : null}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={heroAlt} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {t("cashier.returns.log.summary", { count: fmtInt(summary.count), amount: fmtMoney(summary.amount), qty: fmtInt(summary.qty), _fallback: "{count} عملية • إجمالي {amount} • {qty} قطعة" })}
             </span>
@@ -99,9 +99,9 @@ export default function ReturnsLogPage() {
 
       <LedgerStats
         stats={[
-          { label: t("cashier.returns.log.count", "عدد المرتجعات"), value: fmtInt(summary.count), hint: t("cashier.returns.log.countHint", "حسب الفلتر الحالي"), accent: true },
-          { label: t("cashier.returns.log.refundedTotal", "إجمالي المبالغ المردودة"), value: fmtMoney(summary.amount), hint: t("cashier.returns.log.refundedHint", "على طريقة الدفع الأصلية") },
-          { label: t("cashier.returns.log.pieces", "القطع المرتجعة"), value: fmtInt(summary.qty), hint: t("cashier.returns.log.piecesHint", "من كل الورديات") },
+          { label: t("cashier.returns.log.count", "عدد المرتجعات"), value: statsUnknown ? "—" : fmtInt(summary.count), hint: t("cashier.returns.log.countHint", "حسب الفلتر الحالي"), accent: true },
+          { label: t("cashier.returns.log.refundedTotal", "إجمالي المبالغ المردودة"), value: statsUnknown ? "—" : fmtMoney(summary.amount), hint: t("cashier.returns.log.refundedHint", "على طريقة الدفع الأصلية") },
+          { label: t("cashier.returns.log.pieces", "القطع المرتجعة"), value: statsUnknown ? "—" : fmtInt(summary.qty), hint: t("cashier.returns.log.piecesHint", "من كل الورديات") },
         ]}
       />
     </LedgerPage>

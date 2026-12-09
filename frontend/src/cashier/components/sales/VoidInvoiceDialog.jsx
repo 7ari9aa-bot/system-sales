@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Textarea } from "@/cashier/components/ui/textarea";
-import { fmtMoney } from "@/cashier/lib/format";
+import { fmtMoney, uiDir } from "@/cashier/lib/format";
 
 /**
  * إلغاء فاتورة معتمدة (Void).
@@ -24,7 +24,7 @@ export default function VoidInvoiceDialog({ open, onOpenChange, invoice, pending
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-md">
+      <DialogContent dir={uiDir()} className="max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">إلغاء الفاتورة {invoice.number}</DialogTitle>
           <DialogDescription>
