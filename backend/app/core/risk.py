@@ -93,18 +93,32 @@ _REGISTRY: dict[str, RiskLevel] = {
     # Customer Agent vision tools (§12): read-only, ids never URLs
     "find_product_by_image": RiskLevel.LOW,
     "get_product_photos": RiskLevel.LOW,
-    # Sales Intelligence tools (read-only analytics; §14 read-only agent)
-    "si_metric": RiskLevel.LOW,
+    # Sales Intelligence tools (read-only analytics; §14 read-only agent).
+    # The seventeen domain tools the owner assistant is offered today.
+    # Read-only by contract: tests/test_si_tools_are_read_only.py scans
+    # every si_* tool for a write.
+    "si_sales_metrics": RiskLevel.LOW,
+    "si_sales_analysis": RiskLevel.LOW,
+    "si_audience": RiskLevel.LOW,
+    "si_data_status": RiskLevel.LOW,
+    "si_best_sellers": RiskLevel.LOW,
+    "si_inventory": RiskLevel.LOW,
+    "si_order_lookup": RiskLevel.LOW,
+    "si_customer_lookup": RiskLevel.LOW,
+    "si_product_lookup": RiskLevel.LOW,
+    "si_cashier": RiskLevel.LOW,
+    "si_shop_money": RiskLevel.LOW,
+    "si_conversations": RiskLevel.LOW,
+    "si_conversation": RiskLevel.LOW,
+    "si_reply_agent": RiskLevel.LOW,
+    "si_shop_admin": RiskLevel.LOW,
+    "si_expenses_profit": RiskLevel.LOW,
+    "si_purchasing": RiskLevel.LOW,
+    # Retired owner-assistant tool names, kept so historical tool-call rows
+    # still classify: the reads they named live in the tools above.
     "si_why": RiskLevel.LOW,
     "si_activity": RiskLevel.LOW,
-    "si_finance": RiskLevel.LOW,
-    "si_shop": RiskLevel.LOW,
-    "si_data_status": RiskLevel.LOW,
-    # Read-only merchant-facing reads (sales detail, contact activity,
-    # platform interactions, public comments) — no mutation surface.
     "si_top_products": RiskLevel.LOW,
-    # Owner assistant reads (stock, and the money reads that follow). Read-only by contract:
-    # tests/test_si_tools_are_read_only.py scans every si_* tool for a write.
     "si_stock_status": RiskLevel.LOW,
     "si_purchasing_summary": RiskLevel.LOW,
     "si_cashier_summary": RiskLevel.LOW,

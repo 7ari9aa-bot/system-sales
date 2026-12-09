@@ -59,65 +59,85 @@ STEP_TEXT: dict[str, str] = {
     "reply_agent": "بشوف إيجنت العملاء",
 }
 
-# The owner assistant's tools, by the step each one is. One tool now covers several reads, so the
-# step comes from the parameter that picks the read; a value not listed shows no step: better
-# silent than a wrong sentence.
+# The owner assistant's tools, by the step each one is. A tool that covers several reads
+# names the step from the parameter that picks the read; a value not listed shows no step:
+# better silent than a wrong sentence. Every owner tool is listed (a test pins the set), so
+# a new tool cannot ship without owner-facing wording.
 TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
-    "si_metric": (
+    "si_sales_metrics": (
         "mode",
+        {"value": "sales", "compare": "sales", "split": "sales", "explain": "sales"},
+    ),
+    "si_sales_analysis": (
+        "focus",
         {
-            "value": "sales",
-            "compare": "sales",
-            "split": "sales",
-            "explain": "sales",
-            "why": "why",
-            "activity": "activity",
-            "status": "status",
+            "drivers": "why",
+            "seasonality": "why",
+            "customers": "why",
+            "fulfillment": "why",
         },
     ),
-    "si_shop": (
+    "si_audience": (
         "view",
         {
-            "products": "sales",
-            "stock": "stock",
-            "inventory_health": "stock",
-            "cashier": "cashier",
-            "order": "orders",
-            "customer": "customers",
+            "customers": "activity",
+            "channels": "activity",
+            "comments": "activity",
             "top_customers": "customers",
-            # A per-branch balance is the same fact as a per-variant one, cut a different way.
-            "branches": "stock",
-            "settings": "settings",
-            "refunds": "returns",
-            "drawer": "drawer",
-            # Money customers owe the shop: a money read like the finance reports.
-            "receivables": "finance",
-            "product": "stock",
-            "chats": "chats",
-            "chat": "chats",
-            "reply_agent": "reply_agent",
-            "team": "settings",
-            "discounts": "settings",
-            "channels": "settings",
         },
     ),
-    "si_finance": (
-        "report",
-        {
-            "expenses": "finance",
-            "profit": "finance",
-            "purchasing": "purchasing",
-            "suppliers": "purchasing",
-            "purchases": "purchasing",
-            "expense_items": "finance",
-        },
+    "si_data_status": ("view", {}),
+    "si_best_sellers": ("view", {}),
+    "si_inventory": (
+        "view",
+        {"stock": "stock", "inventory_health": "stock", "branches": "stock"},
     ),
+    "si_order_lookup": ("view", {}),
+    "si_customer_lookup": ("view", {}),
+    "si_product_lookup": ("view", {"product": "stock", "discounts": "settings"}),
+    "si_cashier": ("view", {}),
+    "si_shop_money": (
+        "view",
+        {"refunds": "returns", "drawer": "drawer", "receivables": "finance"},
+    ),
+    "si_conversations": ("view", {}),
+    "si_conversation": ("view", {}),
+    "si_reply_agent": ("view", {}),
+    "si_shop_admin": (
+        "view",
+        {"settings": "settings", "team": "settings", "channels": "settings"},
+    ),
+    "si_expenses_profit": (
+        "view",
+        {"expenses": "finance", "expense_items": "finance", "profit": "finance"},
+    ),
+    "si_purchasing": (
+        "view",
+        {"purchasing": "purchasing", "purchases": "purchasing", "suppliers": "purchasing"},
+    ),
+}
+
+# Tools with one read have no selector parameter; their step is fixed.
+TOOL_STEP_FIXED: dict[str, str] = {
+    "si_data_status": "status",
+    "si_best_sellers": "sales",
+    "si_order_lookup": "orders",
+    "si_customer_lookup": "customers",
+    "si_cashier": "cashier",
+    "si_conversations": "chats",
+    "si_conversation": "chats",
+    "si_reply_agent": "reply_agent",
 }
 
 
 def step_for_tool(tool_name: str | None, arguments: dict | None = None) -> str | None:
     """The step key for a tool call, or None when it has no owner-facing wording."""
-    picked = TOOL_STEP_BY.get(tool_name) if tool_name else None
+    if not tool_name:
+        return None
+    fixed = TOOL_STEP_FIXED.get(tool_name)
+    if fixed is not None:
+        return fixed
+    picked = TOOL_STEP_BY.get(tool_name)
     if picked is None:
         return None
     key, steps = picked

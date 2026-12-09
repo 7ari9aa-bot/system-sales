@@ -7,7 +7,7 @@ Import triggers registration (used by ``discover_agents``).
 from __future__ import annotations
 
 from app.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT
-from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
+from app.modules.ai.agents.sales_intelligence.tools import SI_TOOL_CATALOG, SI_TOOLS
 from app.modules.ai.core.registry import AgentCapability, AgentDefinition, AgentRegistry
 
 _DEFINITION = AgentDefinition(
@@ -18,32 +18,11 @@ _DEFINITION = AgentDefinition(
         "customers, suppliers, purchases, expenses, chats on every channel, and "
         "oversight of the subordinate customer reply agent."
     ),
+    # One capability per domain tool, from the same catalog the tools register
+    # from, so the advertised surface can never drift from the real one.
     capabilities=[
-        AgentCapability(
-            name="si_metric",
-            description=(
-                "Sales numbers: one metric's value, comparison or split; why revenue moved; "
-                "who contacted the shop; what the shop recorded"
-            ),
-            required=True,
-        ),
-        AgentCapability(
-            name="si_shop",
-            description=(
-                "The shop's records in full: products, stock per branch, invoices, one "
-                "person, every chat and one chat in full, reply-agent oversight, team, "
-                "discounts, best sellers, the cashier"
-            ),
-            required=False,
-        ),
-        AgentCapability(
-            name="si_finance",
-            description=(
-                "What the shop spent (item by item), earned after costs, bought from each "
-                "supplier in detail, and owes its suppliers"
-            ),
-            required=False,
-        ),
+        AgentCapability(name=name, description=text, required=(name == "si_sales_metrics"))
+        for name, _parents, _requires, text in SI_TOOL_CATALOG
     ],
     system_prompt_template=SI_SYSTEM_PROMPT,
     default_model="strong",
@@ -54,6 +33,13 @@ _DEFINITION = AgentDefinition(
     # gateway never fails over from — empty replies reached the owner.
     min_output_tokens=1024,
     temperature_ceiling=0.3,
+    # Bounded agent loop on the same strong brain: up to four tool rounds
+    # (parallel independent reads, sequential drill-down, self-correction
+    # from tool errors) and eight calls total, then the answer round.
+    # Chat and voice resolve this same kind, so both get the same loop.
+    max_tool_rounds=4,
+    max_tool_calls=8,
+    parallel_tool_calls=True,
     default_tools=list(SI_TOOLS),
     allowed_tools=list(SI_TOOLS),
     task_types=["metric_query", "deep_analysis", "scheduled_report", "trend_breakdown"],

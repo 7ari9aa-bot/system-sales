@@ -199,7 +199,7 @@ class DeepAnalysisQueuedOut(BaseModel):
 
 
 async def ensure_si_tools(session: AsyncSession, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> None:
-    """Idempotently attach the six SI tools to the agent (§4.4). Read-only
+    """Idempotently attach the SI tools to the agent (§4.4). Read-only
     tools on the owner's own agent — no policy surface is bypassed."""
     from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
     from app.modules.ai.models import AgentTool
@@ -236,7 +236,7 @@ async def ensure_si_tools(session: AsyncSession, tenant_id: uuid.UUID, agent_id:
 
 
 def _rebuild_evidence(tool_calls_made: list[dict]) -> dict[str, list[dict]]:
-    """Evidence payloads from every OK si_* tool result.
+    """Evidence payloads from every OK owner-assistant tool result.
     Collects facts, comparisons, dimensions, drivers, summaries,
     and full tool results (Report 4285 #6, #8)."""
     facts: list[dict] = []
@@ -246,7 +246,7 @@ def _rebuild_evidence(tool_calls_made: list[dict]) -> dict[str, list[dict]]:
     summaries: list[dict] = []
     tool_results: list[dict] = []
     for call in tool_calls_made:
-        if not str(call.get("name", "")).startswith("si_") or call.get("status") != "ok":
+        if str(call.get("name", "")) not in _si_tools.SI_TOOLS or call.get("status") != "ok":
             continue
         res = call.get("result") or {}
         tool_results.append(res)
@@ -292,7 +292,7 @@ async def _recorded_days(session: AsyncSession, tenant_id: uuid.UUID) -> list[st
 
 
 def _rebuild_facts(tool_calls_made: list[dict]) -> list[dict]:
-    """MetricFact payloads from every OK si_* tool result."""
+    """MetricFact payloads from every OK owner-assistant tool result."""
     return _rebuild_evidence(tool_calls_made)["facts"]
 
 

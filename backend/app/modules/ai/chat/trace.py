@@ -54,6 +54,9 @@ class _Turn:
     # 2.06s of a 5.03s answer sat outside the model, and the five events of a routed answer were
     # most of it. A pooled session reused across the turn keeps the same writes, one connection.
     session: object | None = None
+    # Parallel tool handlers append trace events concurrently; the shared
+    # session is not concurrency-safe, so appends serialize on this lock.
+    append_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     # Stretches measured DEEPER than the turn can see (inside the agent), kept in memory and
     # written once with the summary. Two extra trace events to measure would cost more than the
     # thing being measured.
@@ -195,6 +198,11 @@ async def _drop(turn: _Turn) -> None:
 
 
 async def _append(turn: _Turn, event: dict) -> None:
+    async with turn.append_lock:
+        await _append_locked(turn, event)
+
+
+async def _append_locked(turn: _Turn, event: dict) -> None:
     try:
         session = turn.session
         if session is None:

@@ -1,14 +1,17 @@
 """Which tool does a real model pick for an owner's question? (no tool is executed)
 
 The unit tests pin what the tool descriptions SAY; only a model shows whether it picks right. This
-sends the real identity prompt and the real eleven tool definitions to any OpenAI-compatible
-endpoint, for a fixed set of owner questions, and scores the first tool call against what is
-acceptable. Nothing runs against a shop: the call is recorded, not executed.
+sends the real identity prompt and the real seventeen tool definitions to any OpenAI-compatible
+endpoint, for a fixed set of owner questions, and scores the first tool round against what is
+acceptable. Nothing runs against a shop: the calls are recorded, not executed.
 
-    EVAL_BASE_URL=https://.../v1 EVAL_API_KEY=... EVAL_MODEL=... \
+    EVAL_BASE_URL=https://.../v1 EVAL_API_KEY=<redacted> EVAL_MODEL=... \
         python scripts/eval_si_tool_choice.py [--runs 3] [--json out.json]
 
 Exit 0 when every case passes, 1 otherwise, 2 when the endpoint could not be used.
+The live run needs real credentials and is never part of CI; CI pins the case
+set itself (every leaf read covered, golden questions present, selectors
+valid against the registered schemas) in tests/test_si_tool_choice_eval_script.py.
 """
 
 from __future__ import annotations
@@ -23,87 +26,173 @@ from dataclasses import dataclass, field
 
 import httpx
 
-# (question, tools that are a correct first move, params that must hold when given, note)
-# Several tools are accepted where a question really is ambiguous; a wrong family is a miss.
-
 
 @dataclass(frozen=True)
 class Case:
     q: str
-    ok: tuple[str, ...]
+    # Tools that are a correct first move. ``None`` means NO tool: the answer
+    # comes from system knowledge injected server-side (how-to, plan prices).
+    ok: tuple[str | None, ...]
     args: dict[str, object] = field(default_factory=dict)  # required arg values (exact)
+    # Argument names that must be present (dates, a query), whatever their value.
+    arg_keys: tuple[str, ...] = ()
+    # Further tools that must ride the SAME first round (parallel subjects).
+    also: tuple[str, ...] = ()
     note: str = ""
 
 
 CASES: tuple[Case, ...] = (
-    Case("كام مبيعاتي الشهر ده؟", ("si_metric",), {"mode": "value"}),
-    Case("المبيعات زادت ولا قلت عن الشهر اللي فات؟", ("si_metric",), {"mode": "compare"}),
-    Case("المبيعات جاية منين، انهي قناة؟", ("si_metric",), {"mode": "split"}),
-    Case("يعني إيه صافي الربح عندك؟", ("si_metric",), {"mode": "explain"}),
-    Case("ليه المبيعات وقعت الأسبوع ده؟", ("si_metric",), {"mode": "why", "focus": "drivers"}),
+    # ── the eight golden questions ──────────────────────────────────────
+    Case("بعت بكام النهارده؟", ("si_sales_metrics",), {"mode": "value"}, note="golden"),
+    Case(
+        "القميص الكتان فاضل منه كام؟",
+        ("si_inventory", "si_product_lookup"),
+        {},
+        ("query",),
+        note="golden: stock of one named product",
+    ),
+    Case(
+        "رقم 01012345678 اشترى ايه؟",
+        ("si_customer_lookup", "si_order_lookup"),
+        {},
+        ("query",),
+        note="golden: one person by phone",
+    ),
+    Case(
+        "اشترينا من المتحدة بكام؟",
+        ("si_purchasing",),
+        {"view": "purchases"},
+        ("query",),
+        note="golden: purchases from one supplier",
+    ),
+    Case("إيجنت العملاء عمل ايه النهارده؟", ("si_reply_agent",), {}, note="golden"),
+    Case("أعمل مرتجع ازاي؟", (None,), note="golden: how-to, system knowledge, no tool"),
+    Case(
+        "ليه واتساب مش شغال عندي؟",
+        ("si_shop_admin",),
+        {"view": "channels"},
+        note="golden: live channel state before generic causes",
+    ),
+    Case("الخطة الاحترافية بكام؟", (None,), note="golden: plan price, system knowledge, no tool"),
+    # ── sales metrics and analysis ──────────────────────────────────────
+    Case("كام مبيعاتي الشهر ده؟", ("si_sales_metrics",), {"mode": "value"}),
+    Case("المبيعات زادت ولا قلت عن الشهر اللي فات؟", ("si_sales_metrics",), {"mode": "compare"}),
+    Case("المبيعات جاية منين، انهي قناة؟", ("si_sales_metrics",), {"mode": "split"}),
+    Case("يعني إيه صافي الربح عندك؟", ("si_sales_metrics",), {"mode": "explain"}),
+    Case(
+        "بعت بكام الشهر اللي فات؟",
+        ("si_sales_metrics",),
+        {"mode": "value"},
+        ("start_date", "end_date"),
+        note="explicit calendar month, not a trailing count",
+    ),
+    Case(
+        "قارن مبيعات نوفمبر بأكتوبر",
+        ("si_sales_metrics",),
+        {"mode": "compare"},
+        ("start_date", "end_date"),
+        note="explicit dates on compare",
+    ),
+    Case("ليه المبيعات وقعت الأسبوع ده؟", ("si_sales_analysis",), {"focus": "drivers"}),
     Case(
         "أنهي شركة شحن بترجّع أوردرات كتير؟",
-        ("si_metric",),
-        {"mode": "why", "focus": "fulfillment"},
+        ("si_sales_analysis",),
+        {"focus": "fulfillment"},
     ),
-    Case("العملاء بترجع تشتري ولا لا؟", ("si_metric",), {"mode": "why", "focus": "customers"}),
-    Case("أنهي أيام الأسبوع أقوى عندي؟", ("si_metric",), {"mode": "why", "focus": "seasonality"}),
-    Case("إيه الأكتر مبيعاً عندي؟", ("si_shop",), {"view": "products"}),
-    Case("إيه اللي خلص من المخزون؟", ("si_shop",), {"view": "stock"}),
-    Case("إيه اللي راكد ومش بيتباع؟", ("si_shop",), {"view": "stock"}),
-    Case(
-        "قيمة المخزون في كل مخزن كام وإيه رأس المال المحبوس في الراكد؟",
-        ("si_shop",),
-        {"view": "inventory_health"},
-    ),
-    Case("صرفت كام الشهر ده؟", ("si_finance",), {"report": "expenses"}),
-    Case("أنا كسبان ولا خسران؟", ("si_finance",), {"report": "profit"}),
-    Case("عليا كام للموردين؟", ("si_finance",), {"report": "purchasing"}),
-    Case("الكاشير باع كام النهارده؟", ("si_shop",), {"view": "cashier"}),
-    Case("فين الأوردر رقم 1042؟", ("si_shop",), {"view": "order"}),
-    Case("مين أحمد محمود وكام اشترى؟", ("si_shop",), {"view": "customer"}),
-    Case("مين أحسن عميل عندي؟", ("si_shop",), {"view": "top_customers"}),
-    Case("مين بيكلمنا أكتر على واتساب؟", ("si_metric",), {"mode": "activity", "view": "customers"}),
-    Case("الناس بتقول إيه على بوستاتنا؟", ("si_metric",), {"mode": "activity", "view": "comments"}),
-    Case("عندي إيه بيانات في السيستم؟", ("si_metric",), {"mode": "status"}),
-    # the look-alike traps the descriptions were written for
+    Case("العملاء بترجع تشتري ولا لا؟", ("si_sales_analysis",), {"focus": "customers"}),
+    Case("أنهي أيام الأسبوع أقوى عندي؟", ("si_sales_analysis",), {"focus": "seasonality"}),
+    # ── audience ────────────────────────────────────────────────────────
+    Case("مين بيكلمنا أكتر على واتساب؟", ("si_audience",), {"view": "customers"}),
+    Case("حجم الرسايل على كل منصة قد إيه؟", ("si_audience",), {"view": "channels"}),
+    Case("الناس بتقول إيه على بوستاتنا؟", ("si_audience",), {"view": "comments"}),
+    Case("مين أحسن عميل عندي؟", ("si_audience",), {"view": "top_customers"}),
     Case(
         "مين أكتر عميل صرف عندي الشهر ده؟",
-        ("si_shop",),
+        ("si_audience",),
         {"view": "top_customers"},
-        "who spent, not who messaged (activity) and not one named customer",
+        note="who spent, not who messaged and not one named customer",
     ),
+    Case("عندي إيه بيانات في السيستم؟", ("si_data_status",)),
+    # ── products, stock, lookups ────────────────────────────────────────
+    Case("إيه الأكتر مبيعاً عندي؟", ("si_best_sellers",)),
+    Case("إيه اللي خلص من المخزون؟", ("si_inventory",), {"view": "stock"}),
+    Case("إيه اللي راكد ومش بيتباع؟", ("si_inventory",), {"view": "stock"}),
+    Case(
+        "قيمة المخزون في كل مخزن كام وإيه رأس المال المحبوس في الراكد؟",
+        ("si_inventory",),
+        {"view": "inventory_health"},
+    ),
+    Case("الرصيد في كل فرع كام؟", ("si_inventory",), {"view": "branches"}),
+    Case("فين الأوردر رقم 1042؟", ("si_order_lookup",), {}, ("query",)),
+    Case("مين أحمد محمود وكام اشترى؟", ("si_customer_lookup",), {}, ("query",)),
+    Case(
+        "هات لي بيانات العميل سارة",
+        ("si_customer_lookup",),
+        {},
+        ("query",),
+        note="one named person",
+    ),
+    Case("الجاكيت الأسود مقاساته وأسعاره إيه؟", ("si_product_lookup",), {"view": "product"}, ("query",)),
+    Case("إيه الخصومات الشغالة دلوقتي؟", ("si_product_lookup",), {"view": "discounts"}),
+    # ── till and shop money ─────────────────────────────────────────────
+    Case("الكاشير باع كام النهارده؟", ("si_cashier",)),
+    Case("الخزنة ناقصة كام امبارح؟", ("si_shop_money",), {"view": "drawer"}),
+    Case("الهدوم رجعت ليه الأسبوع ده؟", ("si_shop_money",), {"view": "refunds"}),
+    Case("مين عليه فلوس للمحل؟", ("si_shop_money",), {"view": "receivables"}),
+    # ── conversations and the reply agent ───────────────────────────────
+    Case("مين سأل عن الجاكيت الأسود؟", ("si_conversations",), {}, ("query",)),
+    Case("سارة قالت إيه في المحادثة؟", ("si_conversation",), {}, ("query",)),
+    Case("الإيجنت مستني موافقة على إيه؟", ("si_reply_agent",)),
+    # ── shop admin ──────────────────────────────────────────────────────
+    Case("الاستبدال عندي كام يوم؟", ("si_shop_admin",), {"view": "settings"}),
+    Case("مين أعضاء الفريق وأدوارهم إيه؟", ("si_shop_admin",), {"view": "team"}),
+    Case("القنوات متوصلة ولا فيه مشكلة؟", ("si_shop_admin",), {"view": "channels"}),
+    # ── expenses, profit, purchasing ────────────────────────────────────
+    Case("صرفت كام الشهر ده؟", ("si_expenses_profit",), {"view": "expenses"}),
+    Case(
+        "دفعنا كهربا كام الشهر ده؟",
+        ("si_expenses_profit",),
+        {"view": "expense_items"},
+        ("query",),
+    ),
+    Case("أنا كسبان ولا خسران؟", ("si_expenses_profit",), {"view": "profit"}),
+    Case("عليا كام للموردين؟", ("si_purchasing",), {"view": "purchasing"}),
+    Case("رقم تليفون مورد النور إيه؟", ("si_purchasing",), {"view": "suppliers"}, ("query",)),
+    # ── look-alike traps and parallel subjects ──────────────────────────
     Case(
         "كام أوردر جالي النهارده؟",
-        ("si_metric",),
+        ("si_sales_metrics",),
         {"mode": "value"},
-        "total count, not a lookup or the cashier",
+        note="total count, not a lookup or the cashier",
     ),
     Case(
         "إجمالي أوردرات الأونلاين الأسبوع ده؟",
-        ("si_metric",),
+        ("si_sales_metrics",),
         {"mode": "value"},
-        "not the cashier read",
-    ),
-    Case(
-        "هات لي بيانات العميل سارة",
-        ("si_shop",),
-        {"view": "customer"},
-        "one named person",
+        note="not the cashier read",
     ),
     Case(
         "مين أكتر عملاء بيرجعوا يشتروا؟",
-        ("si_metric",),
-        {"mode": "why", "focus": "customers"},
-        "not a lookup",
+        ("si_sales_analysis", "si_audience"),
+        {},
+        note="returning-buyer analysis or spend ranking, not a lookup",
     ),
-    # the reads added while closing the shop-info coverage report
-    Case("الرصيد في كل فرع كام؟", ("si_shop",), {"view": "branches"}),
-    Case("الخزنة ناقصة كام امبارح؟", ("si_shop",), {"view": "drawer"}),
-    Case("الهدوم رجعت ليه الأسبوع ده؟", ("si_shop",), {"view": "refunds"}),
-    Case("الاستبدال عندي كام يوم؟", ("si_shop",), {"view": "settings"}),
-    Case("رقم تليفون مورد النور إيه؟", ("si_finance",), {"report": "suppliers"}),
-    Case("مين عليه فلوس للمحل؟", ("si_shop",), {"view": "receivables"}),
+    Case(
+        "القميص الكتان فاضل منه كام؟ والكاشير باع كام النهارده؟",
+        ("si_inventory", "si_product_lookup", "si_cashier"),
+        {},
+        (),
+        ("si_cashier",),
+        note="two subjects ride the same first round in parallel",
+    ),
+    Case(
+        "بعت بكام النهارده؟ وإيه اللي خلص من المخزون؟",
+        ("si_sales_metrics", "si_inventory"),
+        {},
+        (),
+        ("si_inventory",),
+        note="sales and stock in parallel",
+    ),
 )
 
 
@@ -136,14 +225,18 @@ async def _ask(client: httpx.AsyncClient, case: Case, tools: list[dict], system:
     if r.status_code >= 400:
         raise RuntimeError(f"HTTP {r.status_code}: {r.text[:200]}")
     msg = r.json()["choices"][0]["message"]
-    calls = msg.get("tool_calls") or []
+    calls = []
+    for call in msg.get("tool_calls") or []:
+        fn = call["function"]
+        calls.append({"tool": fn["name"], "args": json.loads(fn.get("arguments") or "{}")})
     if not calls:
-        return {"tool": None, "args": {}, "text": (msg.get("content") or "")[:80]}
-    fn = calls[0]["function"]
-    return {"tool": fn["name"], "args": json.loads(fn.get("arguments") or "{}"), "text": ""}
+        return {"tool": None, "args": {}, "calls": [], "text": (msg.get("content") or "")[:80]}
+    return {"tool": calls[0]["tool"], "args": calls[0]["args"], "calls": calls, "text": ""}
 
 
 def score(case: Case, got: dict) -> tuple[bool, str]:
+    if case.ok == (None,):
+        return (got["tool"] is None), "" if got["tool"] is None else f"called {got['tool']}"
     if got["tool"] is None:
         return False, "no tool called"
     if got["tool"] not in case.ok:
@@ -151,6 +244,13 @@ def score(case: Case, got: dict) -> tuple[bool, str]:
     for k, v in case.args.items():
         if got["args"].get(k) != v:
             return False, f"{got['tool']} with {k}={got['args'].get(k)!r}, wanted {v!r}"
+    for k in case.arg_keys:
+        if not got["args"].get(k):
+            return False, f"{got['tool']} without {k}"
+    called = {c["tool"] for c in got.get("calls") or []}
+    for name in case.also:
+        if name not in called:
+            return False, f"missing parallel {name} in the first round"
     return True, ""
 
 

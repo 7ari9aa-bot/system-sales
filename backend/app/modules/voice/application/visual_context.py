@@ -86,7 +86,7 @@ _REPORT_LABELS = {
 }
 
 #: Money decks follow the same gates the assistant tools enforce
-#: (``si_finance``: expenses need ``finance:read``, suppliers need
+#: (the finance tools: expenses need ``finance:read``, suppliers need
 #: ``purchasing:read``). A caller without the gate gets no context at all —
 #: the card may be on their screen, but its facts do not enter the turn.
 _DECK_PERMISSION = {

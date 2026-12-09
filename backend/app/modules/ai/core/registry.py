@@ -77,6 +77,20 @@ class AgentDefinition(BaseModel):
     # Sampling ceiling for this kind: figures and records want a steady
     # hand, whatever the agent row's temperature says (None = no ceiling).
     temperature_ceiling: float | None = None
+    # Tool rounds before the answer round: how many times the model may call
+    # tools, see the results, and call again (drill-down, self-correction).
+    # 1 is the historical shape — one decision round, one answer round — and
+    # stays the default for every kind that does not declare more. The
+    # answer round itself is always tools-withdrawn and streamed.
+    max_tool_rounds: int = 1
+    # Cap on tool calls across the whole run for this kind (None = only the
+    # per-agent run_limits cap applies). The effective cap is the smaller.
+    max_tool_calls: int | None = None
+    # Independent calls in one round may run their handlers concurrently,
+    # each on its own session. Only for kinds whose tools are read-only and
+    # do not depend on uncommitted state in the run's session; bookkeeping
+    # (idempotency, tool-call rows) always stays serial on the run session.
+    parallel_tool_calls: bool = False
 
     # Tool names this kind is authorized to execute (security boundary)
     # If empty, all tools in default_tools and capabilities are permitted.
