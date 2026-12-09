@@ -13,6 +13,7 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -143,7 +144,7 @@ from app.modules.voice.routers.visual import router as voice_visual_router
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # G-06: a secure environment must never serve secrets from process memory
     # (EnvSecretStore is per-process os.environ — unshared across workers and
     # lost on restart). get_secret_store() resolves DatabaseSecretStore there
@@ -187,9 +188,17 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     for _warning in multimodal_warnings:
         get_logger("ai.readiness").warning("multimodal_readiness %s", _warning)
 
-    yield
-    await engine.dispose()
-    await close_redis()
+    # Shared outbound HTTP client: routers that call providers (Messenger
+    # profile settings) read request.app.state.http. It was never installed,
+    # so those routes always failed with "outbound HTTP client is not
+    # available" in production (2026-12-09) while tests mocked _http.
+    app.state.http = httpx.AsyncClient(timeout=30.0)
+    try:
+        yield
+    finally:
+        await app.state.http.aclose()
+        await engine.dispose()
+        await close_redis()
 
 
 class _RequestIDMiddleware:
