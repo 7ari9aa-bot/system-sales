@@ -1,0 +1,396 @@
+import React, { useMemo, useRef, useState } from "react";
+import { Link, Navigate, useParams } from "react-router-dom";
+import { ChevronRight, Download, ImageDown, MessageCircle } from "lucide-react";
+import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
+import { useT } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import {
+  ColumnChart, Delta, Heatmap, Module, RankedRows, SizeColourMatrix,
+  buildCsv, channelLabel, downloadText, fmtCount, fmtMoney, fmtPct, num, tierOf,
+} from "@/components/analytics/dense";
+import {
+  DETAIL_METRICS, PeriodBar, periodLabel, useAnalytics, usePeriodState,
+} from "./analyticsShared";
+
+/**
+ * صفحة تفاصيل مقياس واحد — قالب واحد للـ9 مقاييس: سؤال، إجابة، رقم رئيسي
+ * + مرتبط، رسم كبير بمقارنة متقطعة وتعليقات، تفكيكات، جدول مرتب بعدده،
+ * «إزاي بيتحسب؟»، مرتبط، اسأل المساعد، تصدير. نفس أرقام النظرة العامة
+ * من نفس الحمولة — مفيش حساب تاني في الواجهة.
+ */
+export default function AnalyticsDetail() {
+  const t = useT();
+  const { metricId } = useParams();
+  const config = DETAIL_METRICS.find((m) => m.slug === metricId);
+  const { period, custom, setPeriod } = usePeriodState();
+  const { status, data, retry, lang } = useAnalytics(period, custom);
+  const [breakdownId, setBreakdownId] = useState(null);
+  const [selectedDay, setSelectedDay] = useState(null);
+  const chartRef = useRef(null);
+
+  const env = data?.env || {};
+  const prev = data?.previous || {};
+  const orders = num(env.orders_count?.value) ?? 0;
+  const prevOrders = num(prev.orders_count?.value) ?? 0;
+  const tier = tierOf(orders);
+  const trend = env.net_sales_trend?.rows || [];
+  const prevTrend = prev.net_sales_trend?.rows || [];
+  const comparisonCode = data?.comparison?.code;
+  const periodSuffix = `?period=${period}` +
+    (period === "custom" && custom.since ? `&since=${custom.since}&until=${custom.until}` : "");
+
+  const dayLabel = (dateStr) => {
+    const d = new Date(`${dateStr}T12:00:00`);
+    return Number.isNaN(d.getTime()) ? dateStr
+      : d.toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB",
+          { weekday: "short", day: "numeric", month: "short" });
+  };
+  const daily = (key, format) => ({
+    points: trend.map((r) => ({ label: dayLabel(r.date), date: r.date, value: r[key], orders: r.orders })),
+    prev: prevTrend.map((r) => r[key]), format,
+  });
+  const rowsOf = (rows, map) => (rows || []).map(map);
+
+  const view = useMemo(() => {
+    if (!config || !data) return null;
+    const e = env[config.env] || {};
+    const breakdowns = {
+      channel: { id: "channel", rows: rowsOf(env.channel_sales?.rows, (r) => ({
+        label: channelLabel(r.channel, lang), barValue: r.net_item_revenue,
+        valueText: fmtMoney(r.net_item_revenue),
+        shareText: r.share_pct != null && tier === "full" ? fmtPct(r.share_pct)
+          : t("analytics.module.orders", { n: fmtCount(r.orders) }) })) },
+      branch: { id: "branch", rows: rowsOf(env.branch_performance?.rows, (r) => ({
+        label: r.branch_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
+        sub: t("analytics.module.receipts", { n: fmtCount(r.receipts) }) })) },
+      category: { id: "category", rows: rowsOf(env.gross_margin?.rows, (r) => ({
+        label: r.label || "—", barValue: r.net_revenue, valueText: fmtMoney(r.net_revenue),
+        shareText: r.margin_pct != null ? fmtPct(r.margin_pct) : null,
+        sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
+      product: { id: "product", rows: rowsOf(env.best_sellers?.rows, (r) => ({
+        label: r.title, barValue: r.units, valueText: fmtCount(r.units),
+        sub: `${fmtMoney(r.net_revenue)}${r.category ? ` · ${r.category}` : ""}` })) },
+      profitable: { id: "product", rows: rowsOf(env.most_profitable?.rows, (r) => ({
+        label: r.title, barValue: r.gross_profit, valueText: fmtMoney(r.gross_profit),
+        sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
+      reason: { id: "reason", rows: rowsOf(env.return_rate?.by_reason, (r) => ({
+        label: r.reason, barValue: r.units, valueText: fmtMoney(r.refund),
+        sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
+      returnedProduct: { id: "product", rows: rowsOf(env.return_rate?.rows, (r) => ({
+        label: r.product_title, barValue: r.returned_units, valueText: fmtMoney(r.refund),
+        sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.returned_units) })}` })) },
+      size: { id: "size", rows: rowsOf(env.size_curve?.by_size, (r) => ({
+        label: r.label, barValue: r.units_sold,
+        valueText: t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
+          total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) }),
+        shareText: r.sell_through_pct != null ? fmtPct(r.sell_through_pct) : null })) },
+      colour: { id: "colour", rows: rowsOf(env.size_curve?.by_colour, (r) => ({
+        label: r.label, barValue: r.units_sold,
+        valueText: t("analytics.module.soldOf", { sold: fmtCount(r.units_sold),
+          total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) }),
+        shareText: r.sell_through_pct != null ? fmtPct(r.sell_through_pct) : null })) },
+      matrix: { id: "matrix", matrix: true, rows: [] },
+      team: { id: "team", rows: tier === "full" || tier === "growing"
+        ? rowsOf(env.cashier_performance?.rows, (r) => ({
+            label: r.cashier_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
+            sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.module.shifts", { n: fmtCount(r.shifts) })}` }))
+        : [] },
+      ageing: { id: "ageing", rows: rowsOf((env.dead_stock?.ageing_bands || []).filter((b) => b.units > 0), (b) => ({
+        label: t(`analytics.module.ageing.${b.band}`, b.band), barValue: b.value_at_cost,
+        valueText: fmtMoney(b.value_at_cost),
+        shareText: t("analytics.module.pieces", { n: fmtCount(b.units) }) })) },
+      deadProduct: { id: "product", rows: rowsOf(env.dead_stock?.rows, (r) => ({
+        label: r.product_title, barValue: r.value_at_cost, valueText: fmtMoney(r.value_at_cost),
+        sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.on_hand) })}${r.age_days != null ? ` · ${r.age_days}d` : ""}` })) },
+      day: { id: "day", rows: rowsOf(trend, (r) => ({
+        label: dayLabel(r.date), barValue: r.net, valueText: fmtMoney(r.net),
+        sub: t("analytics.module.orders", { n: fmtCount(r.orders) }) })) },
+    };
+    const related = (list) => list.map(([slug, label, value]) => ({ slug, label, value }));
+    const base = { env: e, breakdowns: [], related: [], chart: daily("net", fmtMoney),
+      headline: "—", headlineSub: null, delta: null };
+    switch (config.slug) {
+      case "net-sales":
+        return { ...base, headline: fmtMoney(e.value),
+          delta: <Delta current={e.value} previous={prev.net_sales?.value} orders={orders}
+            prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          breakdowns: [breakdowns.day, breakdowns.channel, breakdowns.branch, breakdowns.category],
+          related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
+            ["orders-aov", t("analytics.kpi.aov"), fmtMoney(env.aov?.value)],
+            ["returns", t("analytics.kpi.returns"), fmtPct(env.return_rate?.value)]]) };
+      case "profit": {
+        const coverage = num(e.coverage);
+        return { ...base, headline: fmtMoney(e.gross_profit),
+          headlineSub: e.value != null ? t("analytics.kpi.margin", { value: fmtPct(e.value) })
+            : coverage != null ? t("analytics.kpi.profitCoverage", { pct: Math.round(coverage) }) : null,
+          delta: <Delta current={e.gross_profit} previous={prev.gross_margin?.gross_profit}
+            orders={orders} prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          breakdowns: [breakdowns.category, breakdowns.profitable],
+          related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
+            ["products", t("analytics.module.mostProfitable"),
+              fmtMoney(env.most_profitable?.rows?.[0]?.gross_profit)],
+            ["returns", t("analytics.kpi.returns"), fmtMoney(env.return_rate?.refunded)]]) };
+      }
+      case "orders-aov":
+        return { ...base, headline: fmtCount(e.value),
+          headlineSub: `${t("analytics.kpi.aov")} ${fmtMoney(env.aov?.value)}`,
+          chart: daily("orders", fmtCount),
+          delta: <Delta current={e.value} previous={prevOrders} unit="count" orders={orders}
+            prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          breakdowns: [breakdowns.channel, breakdowns.branch, breakdowns.day],
+          related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
+            ["channels", t("analytics.module.channels"),
+              channelLabel(env.channel_sales?.rows?.[0]?.channel || "—", lang)],
+            ["busy-hours", t("analytics.module.busyHours"), fmtCount(env.busy_hours?.n)]]) };
+      case "returns":
+        return { ...base, headline: tier === "sparse" || tier === "empty"
+            ? fmtMoney(e.refunded) : fmtPct(e.value),
+          headlineSub: t("analytics.kpi.returnsOf", {
+            returned: fmtCount(e.returned_units), sold: fmtCount(e.n) }),
+          chart: daily("refunded", fmtMoney),
+          delta: <Delta current={e.value} previous={prev.return_rate?.value} unit="pct" invert
+            orders={orders} prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} />,
+          breakdowns: [breakdowns.reason, breakdowns.returnedProduct],
+          related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
+            ["size-colour", t("analytics.module.sizeColour"), fmtCount(env.size_curve?.n)],
+            ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
+      case "channels":
+        return { ...base, headline: fmtMoney(e.value),
+          headlineSub: env.channel_sales?.rows?.[0]
+            ? `${channelLabel(env.channel_sales.rows[0].channel, lang)} ${fmtPct(env.channel_sales.rows[0].share_pct)}` : null,
+          breakdowns: [breakdowns.channel],
+          related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
+            ["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
+            ["returns", t("analytics.kpi.returns"), fmtPct(env.return_rate?.value)]]) };
+      case "products":
+        return { ...base, headline: env.best_sellers?.rows?.[0]?.title || "—",
+          headlineSub: env.best_sellers?.rows?.[0]
+            ? t("analytics.module.pieces", { n: fmtCount(env.best_sellers.rows[0].units) }) : null,
+          breakdowns: [breakdowns.product, breakdowns.profitable, breakdowns.category],
+          related: related([["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)],
+            ["dead-stock", t("analytics.module.deadStock"), fmtMoney(env.dead_stock?.value)],
+            ["size-colour", t("analytics.module.sizeColour"), fmtCount(env.size_curve?.n)]]) };
+      case "dead-stock":
+        return { ...base, headline: fmtMoney(e.value),
+          headlineSub: t("analytics.module.pieces", { n: fmtCount(e.n) }),
+          chart: { points: (e.ageing_bands || []).map((b) => ({
+              label: t(`analytics.module.ageing.${b.band}`, b.band), value: b.value_at_cost, orders: b.units })),
+            prev: [], format: fmtMoney },
+          breakdowns: [breakdowns.ageing, breakdowns.deadProduct],
+          related: related([["size-colour", t("analytics.module.sellThrough"), fmtPct(env.sell_through?.value)],
+            ["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
+            ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
+      case "size-colour":
+        return { ...base, headline: fmtPct(env.sell_through?.value),
+          headlineSub: t("analytics.module.soldOf", {
+            sold: fmtCount(env.sell_through?.n),
+            total: fmtCount((env.sell_through?.n || 0) +
+              (env.sell_through?.rows || []).reduce((s, r) => s + (r.on_hand || 0), 0)) }),
+          breakdowns: [breakdowns.matrix, breakdowns.size, breakdowns.colour],
+          related: related([["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
+            ["dead-stock", t("analytics.module.deadStock"), fmtMoney(env.dead_stock?.value)],
+            ["returns", t("analytics.kpi.returns"), fmtPct(env.return_rate?.value)]]) };
+      case "busy-hours":
+        return { ...base, headline: fmtCount(e.n),
+          headlineSub: t("analytics.module.receipts", { n: fmtCount(e.n) }),
+          breakdowns: [breakdowns.team, breakdowns.branch],
+          related: related([["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
+            ["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
+            ["channels", t("analytics.module.channels"),
+              channelLabel(env.channel_sales?.rows?.[0]?.channel || "—", lang)]]) };
+      default:
+        return base;
+    }
+  }, [config, data, lang, tier]);
+
+  if (!config) return <Navigate to="/analytics" replace />;
+  if (status === "workspace-unavailable") return <WorkspaceUnavailableNotice onRetry={retry} />;
+
+  const title = t(`analytics.detail.question.${config.slug}`, config.slug);
+  const active = view?.breakdowns.find((b) => b.id === breakdownId) || view?.breakdowns[0];
+  const basis = view?.env?.basis_label || view?.env?.basis_ar || "";
+  const definition = view?.env?.definition_ar || "";
+
+  const exportCsv = () => {
+    if (!active) return;
+    downloadText(`fihrist-${config.slug}-${period}.csv`, buildCsv({
+      title, periodLabel: periodLabel(period, t), basis,
+      headers: [t("analytics.detail.table.name"), t("analytics.detail.table.value"),
+        t("analytics.detail.table.share"), t("analytics.detail.table.n")],
+      rows: active.rows.map((r) => [r.label, r.valueText, r.shareText || "", r.sub || ""]),
+    }));
+  };
+
+  const exportImage = () => {
+    if (!view) return;
+    const pts = view.chart.points.filter((p) => num(p.value) != null);
+    const max = Math.max(...pts.map((p) => num(p.value)), 1);
+    const W = 960, H = 540, base = H - 90;
+    const bw = Math.min(64, (W - 80) / Math.max(pts.length, 1) - 6);
+    const bars = pts.map((p, i) => {
+      const h = (num(p.value) / max) * 340;
+      const x = 40 + i * ((W - 80) / Math.max(pts.length, 1));
+      return `<rect x="${x}" y="${base - h}" width="${bw}" height="${h}" rx="4" fill="#2563eb"/>` +
+        `<text x="${x + bw / 2}" y="${base - h - 6}" font-size="15" text-anchor="middle" fill="#111">${view.chart.format(p.value)}</text>` +
+        `<text x="${x + bw / 2}" y="${base + 22}" font-size="13" text-anchor="middle" fill="#555">${p.label}</text>`;
+    }).join("");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
+      `<rect width="${W}" height="${H}" fill="#ffffff"/>` +
+      `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="#111">${title}</text>` +
+      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${periodLabel(period, t)} · ${basis}</text>` +
+      bars + `</svg>`;
+    const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = W; canvas.height = H;
+      canvas.getContext("2d").drawImage(img, 0, 0);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `fihrist-${config.slug}-${period}.png`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+    };
+    img.src = url;
+  };
+
+  return (
+    <div className="animate-fade-in space-y-3 text-foreground">
+      <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 text-[13px]">
+        <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
+          {t("analytics.detail.back")}
+        </Link>
+        <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+        <span className="text-muted-foreground">{title}</span>
+      </nav>
+      <h1 className="text-[20px] font-bold leading-snug">{title}</h1>
+      <PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} />
+
+      {status === "error" ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-[13px] text-muted-foreground">
+          <span>{t("analytics.error")}</span>
+          <button type="button" onClick={retry} className="font-semibold text-primary underline">
+            {t("common.retry", "Retry")}
+          </button>
+        </div>
+      ) : !data || !view ? (
+        <div className="space-y-3" aria-busy="true">
+          <div className="h-[84px] animate-pulse rounded-xl border border-border bg-card" />
+          <div className="h-[360px] animate-pulse rounded-xl border border-border bg-card" />
+          <span className="sr-only">{t("common.loading", "Loading…")}</span>
+        </div>
+      ) : (
+        <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
+          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-4">
+            <div className="min-h-[84px] p-3.5 max-md:col-span-2">
+              <span className="block truncate text-[12px] font-semibold text-muted-foreground">
+                {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
+              </span>
+              <span className="block truncate text-[26px] font-bold leading-tight tabular-nums">
+                <bdi>{view.headline}</bdi>
+              </span>
+              {view.headlineSub ? (
+                <span className="block text-[12px] text-muted-foreground">{view.headlineSub}</span>
+              ) : null}
+              <span className="mt-0.5 block">{view.delta}</span>
+            </div>
+            {view.related.map((r, i) => (
+              <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
+                className="min-h-[84px] border-s border-border p-3.5 hover:bg-surface">
+                <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
+                <span className="block truncate text-[18px] font-bold tabular-nums"><bdi>{r.value}</bdi></span>
+              </Link>
+            ))}
+          </div>
+
+          <Module title={`${title} — ${periodLabel(period, t)}`}>
+            <div ref={chartRef}>
+              {config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) >= 30 ? (
+                <Heatmap rows={env.busy_hours.rows} lang={lang} t={t} />
+              ) : tier === "empty" && config.slug !== "dead-stock" ? (
+                <p role="status" className="py-10 text-center text-[12.5px] text-muted-foreground">
+                  {t("analytics.chart.empty")}
+                </p>
+              ) : (
+                <ColumnChart points={view.chart.points}
+                  prevValues={tier === "sparse" ? [] : view.chart.prev}
+                  annotations={data.annotations} height={320} format={view.chart.format} t={t}
+                  selected={selectedDay} onSelect={setSelectedDay}
+                  partialLast={period !== "custom"} />
+              )}
+            </div>
+            {selectedDay != null && view.chart.points[selectedDay] ? (
+              <p className="mt-1 text-[12.5px] font-medium tabular-nums">
+                {t("analytics.chart.dayDetail", {
+                  day: view.chart.points[selectedDay].label,
+                  value: view.chart.format(view.chart.points[selectedDay].value),
+                  n: fmtCount(view.chart.points[selectedDay].orders) })}
+              </p>
+            ) : null}
+          </Module>
+
+          {view.breakdowns.length ? (
+            <Module title={t(`analytics.detail.breakdown.${active?.id || "day"}`)}>
+              <div className="mb-2 flex flex-wrap gap-1.5" role="group">
+                {view.breakdowns.map((b, i) => (
+                  <button key={`${b.id}-${i}`} type="button" aria-pressed={active === b}
+                    onClick={() => setBreakdownId(b.id)}
+                    className={cn("min-h-[36px] rounded-full px-3 py-1 text-[12.5px] font-semibold",
+                      active === b ? "bg-primary text-primary-foreground"
+                        : "border border-border text-muted-foreground hover:text-foreground")}>
+                    {t(`analytics.detail.breakdown.${b.id}`, b.id)}
+                  </button>
+                ))}
+              </div>
+              {active?.matrix ? (
+                <SizeColourMatrix rows={env.sell_through?.rows} t={t} />
+              ) : (
+                <RankedRows rows={active?.rows.slice(0, 20)} emptyText={t("analytics.module.empty")} />
+              )}
+              {tier === "sparse" ? (
+                <p className="mt-1 text-[11.5px] text-muted-foreground">{t("analytics.module.sparseList")}</p>
+              ) : null}
+            </Module>
+          ) : null}
+
+          <Module title={t("analytics.detail.howCalculated")}>
+            <div className="space-y-1 text-[13px] leading-relaxed text-muted-foreground">
+              {definition ? <p>{definition}</p> : null}
+              {basis ? <p className="font-medium text-foreground">{basis}</p> : null}
+              <p className="tabular-nums">
+                {t("analytics.basedOn", { n: fmtCount(view.env?.n) })}
+                {view.env?.coverage != null
+                  ? ` · ${t("analytics.coverage", { pct: Math.round(num(view.env.coverage)) })}` : ""}
+                {` · ${periodLabel(period, t)}`}
+              </p>
+              {(view.env?.warnings || []).slice(0, 3).map((w, i) => (
+                <p key={i}>{typeof w === "string" ? w : w.message}</p>
+              ))}
+            </div>
+          </Module>
+
+          <div className="flex flex-wrap gap-2">
+            <Link to={`/sales-assistant?q=${encodeURIComponent(t(config.ask, title))}`}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              {t("analytics.detail.ask")}
+            </Link>
+            <button type="button" onClick={exportCsv}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {t("analytics.detail.exportCsv")}
+            </button>
+            <button type="button" onClick={exportImage}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
+              <ImageDown className="h-4 w-4" aria-hidden="true" />
+              {t("analytics.detail.exportImage")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

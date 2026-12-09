@@ -141,3 +141,22 @@ describe("basis + size/colour normalization", () => {
     expect(m.points.map((p) => p.label)).toEqual(["M", "أسود"]);
   });
 });
+
+describe("redesign payload contract (FE fixture vs BE MetricEnvelopeOut)", () => {
+  it("every fixture envelope carries the backend envelope fields", async () => {
+    const { richPayload, sparsePayload } = await import("./analyticsFixture");
+    const { normalizeAnalyticsResponse } = await import("./analyticsApi");
+    const REQUIRED = ["metric_id", "name_ar", "definition_ar", "basis_ar", "unit",
+      "status", "value", "n", "coverage", "period", "freshness", "warnings",
+      "rows", "registry_version"];
+    for (const payload of [richPayload(), sparsePayload()]) {
+      for (const env of [...Object.values(payload.cards), ...Object.values(payload.previous)]) {
+        for (const field of REQUIRED) expect(env).toHaveProperty(field);
+      }
+      const out = normalizeAnalyticsResponse(payload, "ar");
+      expect(Object.keys(out.env).length).toBeGreaterThan(10);
+      expect(out.insights.length).toBeGreaterThan(0);
+      expect(out.comparison.code).toBe("previous_period");
+    }
+  });
+});

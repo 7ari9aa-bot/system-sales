@@ -19,7 +19,7 @@
  */
 import { apiCached } from "./api";
 
-export const ANALYTICS_PERIODS = ["7d", "30d", "90d", "month"];
+export const ANALYTICS_PERIODS = ["today", "7d", "30d", "month", "custom"];
 
 /** الكروت السبعة بترتيب العرض، ونوع الرسم الافتراضي لكل كرت. */
 export const CARD_ORDER = [
@@ -175,8 +175,37 @@ export function normalizeCardsResponse(raw, lang = "ar") {
   };
 }
 
-export async function fetchAnalyticsCards(period, lang = "ar") {
-  const safe = ANALYTICS_PERIODS.includes(period) ? period : "30d";
-  const raw = await apiCached(`/analytics/cards?period=${safe}`);
-  return normalizeCardsResponse(raw, lang);
+export async function fetchAnalyticsCards(period, lang = "ar", custom = null) {
+  return fetchAnalytics(period, lang, custom);
+}
+
+/**
+ * Redesign payload: the full envelope dict (`cards`) + comparison-window
+ * envelopes (`previous`), ranked insights and chart annotations — all from
+ * the same governed metric service, no client-side re-derivation of any
+ * headline number. Envelope shape is MetricEnvelopeOut (backend schemas):
+ * {metric_id,name_ar,definition_ar,basis_ar,unit,status,value,n,coverage,
+ *  period,freshness,warnings,rows,registry_version,+extras}.
+ */
+export function normalizeAnalyticsResponse(raw, lang = "ar") {
+  const base = normalizeCardsResponse(raw, lang);
+  return {
+    ...base,
+    env: raw?.cards && typeof raw.cards === "object" ? raw.cards : {},
+    previous: raw?.previous && typeof raw.previous === "object" ? raw.previous : {},
+    insights: Array.isArray(raw?.insights) ? raw.insights : [],
+    annotations: Array.isArray(raw?.annotations) ? raw.annotations : [],
+    comparison: raw?.comparison ?? null,
+    timezone: raw?.timezone ?? null,
+  };
+}
+
+export async function fetchAnalytics(period, lang = "ar", custom = null) {
+  const safe = ANALYTICS_PERIODS.includes(period) ? period : "7d";
+  let path = `/analytics/cards?period=${safe}`;
+  if (safe === "custom" && custom?.since && custom?.until) {
+    path += `&since=${encodeURIComponent(custom.since)}&until=${encodeURIComponent(custom.until)}`;
+  }
+  const raw = await apiCached(path);
+  return normalizeAnalyticsResponse(raw, lang);
 }

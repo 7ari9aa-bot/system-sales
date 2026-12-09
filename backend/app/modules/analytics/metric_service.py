@@ -189,6 +189,7 @@ async def net_sales_trend(
             "date": str(r.get("date") or r.get("day")),
             "net": _money(r.get("net") or r.get("net_revenue")),
             "gross": _money(r.get("gross") or r.get("gross_revenue")),
+            "refunded": _money(r.get("refunded") or r.get("refunded_amount")),
             "orders": int(r.get("orders_count") or r.get("orders") or 0),
         }
         for r in series

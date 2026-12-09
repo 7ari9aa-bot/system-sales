@@ -1,0 +1,376 @@
+import React from "react";
+import { Link } from "react-router-dom";
+import { ArrowDown, ArrowUp } from "lucide-react";
+import { formatCount, formatCurrency } from "@/lib/regional";
+import { cn } from "@/lib/utils";
+
+/**
+ * Dense analytics primitives shared by the overview, the metric detail
+ * pages and (via ChartCard) the assistant — one chart language everywhere.
+ * Rules (research 2026-12-09): hairline panels sized to content, ranked
+ * horizontal rows with inline share bars, columns from zero with a dashed
+ * comparison, time axis LTR chronological with endpoint labels (never a
+ * CSS flip), Western tabular digits, green/red only for delta semantics
+ * with arrow + sign, nothing tooltip-only.
+ */
+
+export const num = (v) => {
+  if (v == null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+export const fmtMoney = (v) => (num(v) == null ? "—" : formatCurrency(num(v)));
+export const fmtCount = (v) => (num(v) == null ? "—" : formatCount(num(v)));
+export const fmtPct = (v) =>
+  num(v) == null ? "—" : `${Math.round(num(v) * 10) / 10}%`;
+
+/** Sparse-data tiers by orders in period (research §4). */
+export function tierOf(orders) {
+  const n = num(orders) ?? 0;
+  if (n <= 0) return "empty";
+  if (n < 10) return "sparse";
+  if (n < 30) return "growing";
+  return "full";
+}
+
+const CHANNEL_LABELS = {
+  pos: { ar: "المحل (الكاشير)", en: "In store (POS)" },
+  website: { ar: "الموقع", en: "Website" },
+  whatsapp: { ar: "واتساب", en: "WhatsApp" },
+  messenger: { ar: "ماسنجر", en: "Messenger" },
+  instagram: { ar: "إنستجرام", en: "Instagram" },
+  facebook: { ar: "فيسبوك", en: "Facebook" },
+  telegram: { ar: "تيليجرام", en: "Telegram" },
+  webchat: { ar: "شات الموقع", en: "Web chat" },
+  email: { ar: "البريد", en: "Email" },
+  unrecorded: { ar: "قناة مش مسجلة", en: "Channel not recorded" },
+};
+export const channelLabel = (code, lang) =>
+  CHANNEL_LABELS[code]?.[lang] || CHANNEL_LABELS[code]?.ar || code;
+
+const WEEKDAYS = {
+  ar: ["", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت", "الحد"],
+  en: ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+};
+export const weekdayLabel = (isodow, lang) =>
+  (WEEKDAYS[lang] || WEEKDAYS.ar)[isodow] || "";
+
+export function Delta({ current, previous, unit = "money", orders, prevOrders,
+  comparisonCode, invert = false, t }) {
+  const cur = num(current);
+  const prev = num(previous);
+  if (cur == null || prev == null) return null;
+  // Sparse: a % on a handful of orders misleads; say so instead.
+  if ((num(orders) ?? 0) < 10 || (num(prevOrders) ?? 0) < 10) {
+    return (
+      <span className="text-[11.5px] text-muted-foreground">
+        {t("analytics.delta.early", "لسه بدري على المقارنة")}
+      </span>
+    );
+  }
+  const diff = cur - prev;
+  const pct = prev !== 0 ? (diff / Math.abs(prev)) * 100 : null;
+  const up = diff >= 0;
+  const good = invert ? !up : up;
+  const Icon = up ? ArrowUp : ArrowDown;
+  const absText = unit === "pct"
+    ? `${Math.abs(Math.round(diff * 10) / 10)} ${t("analytics.delta.points", "نقطة")}`
+    : unit === "count"
+      ? fmtCount(Math.abs(diff))
+      : fmtMoney(Math.abs(diff));
+  const baseline = comparisonCode === "same_weekday"
+    ? t("analytics.delta.vsSameWeekday", "عن نفس اليوم الأسبوع اللي فات")
+    : t("analytics.delta.vsPrevious", "عن الفترة اللي فاتت");
+  return (
+    <span className={cn("inline-flex flex-wrap items-center gap-x-1 text-[11.5px] font-semibold tabular-nums",
+      good ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>
+      <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <span dir="ltr">{up ? "+" : "−"}{pct != null && unit !== "pct"
+        ? `${Math.abs(Math.round(pct * 10) / 10)}%` : absText}</span>
+      {pct != null && unit !== "pct" ? (
+        <span className="font-normal" dir="ltr">({up ? "+" : "−"}{absText})</span>
+      ) : null}
+      <span className="font-normal text-muted-foreground">{baseline}</span>
+      {(num(orders) ?? 0) < 30 ? (
+        <span className="font-normal text-muted-foreground">
+          {t("analytics.delta.basedOn", { n: fmtCount(orders), _fallback: `على أساس ${orders} طلب` })}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+export function Sparkline({ values }) {
+  const vals = (values || []).map(num).filter((v) => v != null);
+  if (vals.length < 2) return null;
+  const max = Math.max(...vals, 1);
+  const min = Math.min(...vals, 0);
+  const span = max - min || 1;
+  const pts = vals.map((v, i) =>
+    `${(i / (vals.length - 1)) * 100},${26 - ((v - min) / span) * 22}`).join(" ");
+  return (
+    <svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"
+      className="h-6 w-full text-primary">
+      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="2"
+        vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export function ColumnChart({ points, prevValues, annotations = [], height = 200,
+  format = fmtMoney, t, selected, onSelect, partialLast = false }) {
+  const clean = (points || []).filter((p) => p && num(p.value) != null);
+  if (!clean.length) {
+    return <p role="status" className="py-6 text-center text-[12.5px] text-muted-foreground">
+      {t("analytics.chart.empty", "لسه مفيش بيانات للرسم ده.")}</p>;
+  }
+  const max = Math.max(...clean.map((p) => num(p.value)), ...(prevValues || []).map((v) => num(v) ?? 0), 1);
+  const peak = clean.reduce((a, p, i) => (num(p.value) > num(clean[a].value) ? i : a), 0);
+  const showAllValues = clean.length <= 14;
+  const prevPts = (prevValues || []).length
+    ? clean.map((_, i) => {
+        const v = num(prevValues[i]) ?? 0;
+        return `${((i + 0.5) / clean.length) * 100},${100 - (v / max) * 88}`;
+      }).join(" ")
+    : null;
+  const marks = annotations
+    .map((a) => ({ ...a, idx: clean.findIndex((p) => p.date === a.date) }))
+    .filter((a) => a.idx >= 0);
+  return (
+    <div>
+      {marks.length ? (
+        <div className="relative mb-1 h-5" dir="ltr">
+          {marks.map((m) => (
+            <span key={m.code + m.date}
+              className="absolute -translate-x-1/2 whitespace-nowrap rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-200"
+              style={{ left: `${((m.idx + 0.5) / clean.length) * 100}%` }}>
+              {t(`analytics.chart.annotation.${m.code}`, m.code)}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <div className="relative" dir="ltr" style={{ height }}>
+        {prevPts ? (
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"
+            className="pointer-events-none absolute inset-0 h-full w-full text-muted-foreground">
+            <polyline points={prevPts} fill="none" stroke="currentColor" strokeWidth="1.5"
+              strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+          </svg>
+        ) : null}
+        <div className="flex h-full items-end gap-[3px]">
+          {clean.map((p, i) => {
+            const v = num(p.value);
+            const h = Math.max(1.5, (v / max) * 88);
+            const isSel = selected === i;
+            return (
+              <button key={i} type="button" onClick={() => onSelect?.(i)}
+                aria-label={`${p.label}: ${format(v)}`}
+                className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
+                {(showAllValues || i === peak || isSel) ? (
+                  <span className={cn("mb-1 max-w-full truncate text-[10.5px] font-semibold tabular-nums",
+                    i === peak ? "text-foreground" : "text-muted-foreground")}>
+                    {format(v)}
+                  </span>
+                ) : <span className="mb-1 text-[10.5px]">&nbsp;</span>}
+                <span aria-hidden="true"
+                  className={cn("w-full max-w-[44px] rounded-t",
+                    isSel ? "bg-primary" : "bg-primary/70 group-hover:bg-primary",
+                    partialLast && i === clean.length - 1 &&
+                      "bg-[repeating-linear-gradient(45deg,hsl(var(--primary)/0.55)_0_4px,hsl(var(--primary)/0.25)_4px_8px)]")}
+                  style={{ height: `${h}%` }} />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <div dir="ltr" className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+        <span>{t("analytics.chart.oldest", "الأقدم")} · {clean[0].label}</span>
+        {prevPts ? (
+          <span className="hidden sm:inline">
+            <span aria-hidden="true" className="me-1 inline-block h-0 w-4 border-t-2 border-dashed border-muted-foreground align-middle" />
+            {t("analytics.chart.previous", "الفترة اللي فاتت")}
+          </span>
+        ) : null}
+        <span>{clean[clean.length - 1].label} · {t("analytics.chart.newest", "الأحدث")}</span>
+      </div>
+    </div>
+  );
+}
+
+export function RankedRows({ rows, emptyText }) {
+  const clean = (rows || []).filter(Boolean);
+  if (!clean.length) {
+    return <p role="status" className="py-3 text-[12.5px] text-muted-foreground">{emptyText}</p>;
+  }
+  const max = Math.max(...clean.map((r) => Math.abs(num(r.barValue) ?? 0)), 1);
+  return (
+    <ul className="divide-y divide-border/60">
+      {clean.map((r, i) => (
+        <li key={i} className="relative flex min-h-[38px] items-center gap-2 overflow-hidden py-1.5">
+          <span aria-hidden="true" className="absolute inset-y-1 start-0 rounded bg-primary/10"
+            style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / max) * 100)}%` }} />
+          <span className="relative min-w-0 flex-1 ps-1.5">
+            <span className="block truncate text-[13px] font-medium" title={r.label}>
+              <bdi>{r.label}</bdi>
+            </span>
+            {r.sub ? <span className="block truncate text-[11.5px] text-muted-foreground">{r.sub}</span> : null}
+          </span>
+          <span className="relative shrink-0 text-end">
+            <span className="block text-[13px] font-semibold tabular-nums">{r.valueText}</span>
+            {r.shareText ? (
+              <span className="block text-[11.5px] tabular-nums text-muted-foreground">{r.shareText}</span>
+            ) : null}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Module({ title, detailHref, detailLabel, children, className }) {
+  return (
+    <section className={cn("min-w-0 rounded-xl border border-border bg-card p-3.5", className)}>
+      <header className="mb-2 flex items-center justify-between gap-2">
+        <h3 className="text-[13.5px] font-bold">{title}</h3>
+        {detailHref ? (
+          <Link to={detailHref} className="shrink-0 text-[12px] font-semibold text-primary hover:underline">
+            {detailLabel}
+          </Link>
+        ) : null}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+export function Heatmap({ rows, lang, t }) {
+  const clean = (rows || []).filter((r) => num(r.receipts) != null);
+  if (!clean.length) return null;
+  const hours = clean.map((r) => r.hour);
+  const hMin = Math.min(...hours);
+  const hMax = Math.max(...hours);
+  const max = Math.max(...clean.map((r) => r.receipts), 1);
+  const cell = new Map(clean.map((r) => [`${r.weekday}-${r.hour}`, r.receipts]));
+  const order = [6, 7, 1, 2, 3, 4, 5]; // Saturday-first merchant week
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-separate" style={{ borderSpacing: 2 }}>
+        <tbody>
+          {order.map((dow) => (
+            <tr key={dow}>
+              <th scope="row" className="pe-1 text-start text-[11px] font-medium text-muted-foreground">
+                {weekdayLabel(dow, lang)}
+              </th>
+              {Array.from({ length: hMax - hMin + 1 }, (_, k) => hMin + k).map((h) => {
+                const v = cell.get(`${dow}-${h}`) || 0;
+                return (
+                  <td key={h} title={`${weekdayLabel(dow, lang)} ${h}:00 — ${v}`}
+                    aria-label={`${weekdayLabel(dow, lang)} ${h}:00 — ${v}`}
+                    className="h-5 min-w-[18px] rounded text-center text-[10px] tabular-nums"
+                    style={{ backgroundColor: v
+                      ? `color-mix(in srgb, hsl(var(--primary)) ${Math.round(15 + (v / max) * 70)}%, transparent)`
+                      : "hsl(var(--muted) / 0.5)" }}>
+                    {v || ""}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          <tr>
+            <td />
+            {Array.from({ length: hMax - hMin + 1 }, (_, k) => hMin + k).map((h) => (
+              <td key={h} className="text-center text-[10px] tabular-nums text-muted-foreground">
+                {h % 3 === 0 ? h : ""}
+              </td>
+            ))}
+          </tr>
+        </tbody>
+      </table>
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        {t("analytics.module.busyHours", "ساعات الزحمة")} · {hMin}:00–{hMax + 1}:00
+      </p>
+    </div>
+  );
+}
+
+/** Size x colour matrix heat-shaded by sell-through; every cell «باع X من Y». */
+export function SizeColourMatrix({ rows, t }) {
+  const cells = new Map();
+  const sizes = [];
+  const colours = [];
+  for (const r of rows || []) {
+    const size = r.size || "—";
+    const colour = r.colour || "—";
+    if (!sizes.includes(size)) sizes.push(size);
+    if (!colours.includes(colour)) colours.push(colour);
+    const key = `${size}|${colour}`;
+    const c = cells.get(key) || { sold: 0, onHand: 0 };
+    c.sold += num(r.units_sold) ?? 0;
+    c.onHand += num(r.on_hand) ?? 0;
+    cells.set(key, c);
+  }
+  if (!sizes.length || !colours.length) return null;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full border-separate" style={{ borderSpacing: 3 }}>
+        <thead>
+          <tr>
+            <th />
+            {colours.map((c) => (
+              <th key={c} scope="col" className="text-[11.5px] font-semibold text-muted-foreground">
+                <bdi>{c}</bdi>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {sizes.map((size) => (
+            <tr key={size}>
+              <th scope="row" className="pe-1 text-start text-[11.5px] font-semibold">
+                <bdi>{size}</bdi>
+              </th>
+              {colours.map((colour) => {
+                const c = cells.get(`${size}|${colour}`);
+                if (!c || c.sold + c.onHand === 0) {
+                  return <td key={colour} className="rounded bg-muted/40 py-2 text-center text-[11px] text-muted-foreground">—</td>;
+                }
+                const pct = (c.sold / (c.sold + c.onHand)) * 100;
+                return (
+                  <td key={colour} className="rounded px-1 py-2 text-center"
+                    style={{ backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${Math.round(pct * 0.45)}%, transparent)` }}>
+                    <span className="block text-[12px] font-bold tabular-nums">{fmtPct(pct)}</span>
+                    <span className="block text-[10.5px] tabular-nums text-muted-foreground">
+                      {t("analytics.module.soldOf", { sold: c.sold, total: c.sold + c.onHand,
+                        _fallback: `باع ${c.sold} من ${c.sold + c.onHand}` })}
+                    </span>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function buildCsv({ title, periodLabel, basis, headers, rows }) {
+  const esc = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+  const lines = [
+    [title].map(esc).join(","),
+    [periodLabel].map(esc).join(","),
+    [basis].map(esc).join(","),
+    headers.map(esc).join(","),
+    ...rows.map((r) => r.map(esc).join(",")),
+  ];
+  return "\uFEFF" + lines.join("\r\n");
+}
+
+export function downloadText(filename, text, type = "text/csv;charset=utf-8") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
