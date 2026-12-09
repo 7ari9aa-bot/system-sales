@@ -243,7 +243,7 @@ async def test_require_strong_passwords_off_allows_weak_password_on_reset(db):
 
 @pytest.mark.asyncio
 async def test_notification_dispatch_gates_email_and_push(db):
-    """When email_enabled and push_enabled are both False (default), dispatch
+    """When email_enabled and push_enabled are both False, dispatch
     creates the in-app notification but does not stage email/push outbox
     events. When enabled, it does stage them."""
     from app.modules.identity.service import AuthService

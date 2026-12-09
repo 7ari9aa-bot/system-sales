@@ -275,6 +275,13 @@ class TenantSettingsService:
 
         previous = tenant.country_code
         if previous == candidate:
+            # Same market, but a shop born before timezone was seeded
+            # still has NULL here; re-picking its own country must heal
+            # the clock instead of early-returning past the sync below.
+            country = get_country(candidate)
+            if sync_defaults and country and not tenant.timezone:
+                tenant.timezone = country.default_timezone
+                await session.flush()
             return tenant
 
         country = get_country(candidate)

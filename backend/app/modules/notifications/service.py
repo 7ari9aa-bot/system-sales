@@ -156,16 +156,23 @@ async def person_timezone(session: AsyncSession, tenant_id: uuid.UUID, user_id: 
     """
     from sqlalchemy import text as _text
 
-    zone = (
+    from app.core.shop_timezone import shop_timezone
+
+    row = (
         await session.execute(
             _text(
-                "SELECT COALESCE(u.timezone, t.timezone) FROM users u "
+                "SELECT u.timezone, t.timezone, t.country_code FROM users u "
                 "JOIN tenants t ON t.id = :tenant_id WHERE u.id = :user_id"
             ),
             {"tenant_id": tenant_id, "user_id": user_id},
         )
-    ).scalar_one_or_none()
-    return zone or "UTC"
+    ).first()
+    if row is None:
+        return "UTC"
+    # The person's own zone wins; a person who never chose reads the
+    # SHOP's clock (declared zone, else its country's), never bare UTC
+    # for a Cairo/Riyadh shop that simply never opened the setting.
+    return row[0] or shop_timezone(row[1], row[2])
 
 
 async def person_local_time(
@@ -305,6 +312,29 @@ class NotificationPreferencesService:
         if not (0 <= parsed.hour <= 23 and 0 <= parsed.minute <= 59):
             raise ValidationError(f"{label} must be a time of day as HH:MM, got '{raw}'")
         return parsed
+
+
+def digest_due(mode: str, first_at: datetime, moment: datetime, zone_name: str) -> bool:
+    """Is a held digest group due? Hourly = age; daily = shop's next day.
+
+    A DAILY digest is due when the recipient's next local day starts,
+    not 24h after the first held row: a 23:00 order belongs in tomorrow
+    morning's summary, a 01:00 order must not wait until 01:00 tomorrow.
+    The zone is the recipient's clock (own, else the shop's
+    declared/country zone) — never bare UTC for a Cairo shop.
+    """
+    from datetime import timedelta as _timedelta
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    if mode == "hourly":
+        return moment - first_at >= _timedelta(hours=1)
+    if mode == "daily":
+        try:
+            zone = ZoneInfo(zone_name)
+        except (ZoneInfoNotFoundError, ValueError):
+            zone = UTC
+        return moment.astimezone(zone).date() > first_at.astimezone(zone).date()
+    return True
 
 
 class NotificationService:
@@ -756,8 +786,9 @@ class NotificationService:
         """Deliver pending digest groups whose window has passed (gap 13).
 
         Due means: ``force`` (the scheduler's hourly sweep passes it when the
-        window has elapsed — age is checked below instead), or the mode's age
-        — hourly groups older than an hour, daily groups older than a day —
+        window has elapsed — due is checked below instead), or the mode's
+        window — hourly groups older than an hour, daily groups whose
+        shop-local next day has started (see ``digest_due``) —
         or, in ``realtime`` mode, any group (it can only be a quiet-hours
         hold whose window has ended). Quiet hours are NEVER overridden:
         a group whose owner is quiet right now is counted in
@@ -766,8 +797,6 @@ class NotificationService:
         delivered. The individual in-app rows already exist — the digest
         delivers the external nudge, it does not re-create them.
         """
-        from datetime import timedelta as _timedelta
-
         from app.core.settings_read import resolve_setting, resolve_settings
         from app.modules.notifications.digest import (
             NotificationAggregator,
@@ -809,11 +838,14 @@ class NotificationService:
             # Age runs from the FIRST held notification: from last_at the
             # window slid with every new arrival and a busy shop's hourly
             # digest never became due.
-            age = moment - (digest.first_at or digest.created_at or moment)
+            first_at = digest.first_at or digest.created_at or moment
             if not force:
-                if mode == "hourly" and age < _timedelta(hours=1):
-                    continue
-                if mode == "daily" and age < _timedelta(days=1):
+                zone_name = (
+                    await person_timezone(session, tenant_id, digest.user_id)
+                    if mode == "daily"
+                    else "UTC"
+                )
+                if not digest_due(mode, first_at, moment, zone_name):
                     continue
             channels = digest.channels or {}
             person_email = True if pref is None else pref.email_enabled

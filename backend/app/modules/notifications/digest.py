@@ -223,12 +223,15 @@ class NotificationAggregator:
         else:
             from sqlalchemy import text as _text
 
-            zone = (
+            from app.core.shop_timezone import shop_timezone
+
+            row = (
                 await session.execute(
-                    _text("SELECT timezone FROM tenants WHERE id = :tenant_id"),
+                    _text("SELECT timezone, country_code FROM tenants WHERE id = :tenant_id"),
                     {"tenant_id": tenant_id},
                 )
-            ).scalar_one_or_none() or "UTC"
+            ).first()
+            zone = shop_timezone(row[0], row[1]) if row is not None else "UTC"
         try:
             local_now = datetime.now(UTC).astimezone(ZoneInfo(zone)).time().replace(tzinfo=None)
         except (ZoneInfoNotFoundError, ValueError):
