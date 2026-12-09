@@ -1214,6 +1214,8 @@ export default {
   "channels.needsAttention": "Needs your attention",
   "channels.notConnected": "Not connected",
   "channels.connect": "Connect",
+  "channels.planLocked": "Available on the {plan} plan",
+  "channels.planLockedHint": "This channel is not in your current plan — choose Connect to see plans and upgrade.",
   "channels.reconnect": "Reconnect",
   "channels.manage": "Manage",
   "channels.tokenExpiringSoon": "Access token expires soon — reconnect before sending stops",
