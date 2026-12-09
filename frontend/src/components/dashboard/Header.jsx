@@ -357,6 +357,14 @@ export default function Header({ onMenu, menuOpen = false }) {
                   ))
                 )}
               </div>
+              <button
+                type="button"
+                data-testid="notif-view-all"
+                onClick={() => navigate("/notifications")}
+                className="mt-1 w-full rounded-lg border-t border-border px-2.5 py-2 text-center text-[12.5px] font-medium text-primary hover:bg-surface"
+              >
+                {t("notifications.viewAll")}
+              </button>
             </DropdownMenuContent>
           </DropdownMenu>
 
