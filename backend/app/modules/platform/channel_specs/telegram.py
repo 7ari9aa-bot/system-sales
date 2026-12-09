@@ -140,6 +140,11 @@ class TelegramConnectionSpec(ConnectionSpec):
                             "edited_message",
                             "channel_post",
                             "edited_channel_post",
+                            # Inline-button taps, block/unblock/join, reactions:
+                            # without these, buttons we send are dead ends.
+                            "callback_query",
+                            "my_chat_member",
+                            "message_reaction",
                         ],
                         # A first link/relink must not flood the inbox with the
                         # backlog queued while no webhook was registered.

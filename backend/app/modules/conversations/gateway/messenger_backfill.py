@@ -22,7 +22,7 @@ from app.core.errors import ExternalProviderError
 
 logger = logging.getLogger(__name__)
 
-_API_VERSION = "v23.0"
+_API_VERSION = "v27.0"
 
 #: The caps. Meta allows 100 per page; we ask for less and stop early, so a busy Page cannot
 #: exhaust the app's rate limit in one connect.
