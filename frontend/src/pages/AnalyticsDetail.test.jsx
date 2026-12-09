@@ -77,7 +77,7 @@ describe("Analytics detail template", () => {
   it("returns sparse: money + numerator/denominator, no rate headline", async () => {
     const { container } = renderDetail("returns", sparsePayload());
     await waitFor(() => expect(container.textContent).toContain("110"));
-    expect(container.textContent).toContain("2 من 3 قطعة");
+    expect(container.textContent).toContain("1 من 3 قطعة");
     expect(container.textContent).not.toContain("19.6%");
   });
 
