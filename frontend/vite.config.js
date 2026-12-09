@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import fs from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import { APP_PATH_PREFIXES, legacyPublicRedirects } from './src/lib/public-seo-routes.mjs'
+import { DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from './src/lib/routeKind.js'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -80,7 +81,7 @@ const ROUTE_CHUNKS = [
 // Marketing pages render through the Fihrist chunk; anything that is not
 // an app/auth screen preloads it.
 const MARKETING_CHUNK = "/src/pages/Fihrist.jsx";
-const APP_PATH = /^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
+const APP_PATH = new RegExp('^(' + [...DASHBOARD_ROUTE_PREFIXES, ...AUTH_ROUTE_PREFIXES].join('|') + ')(/|$)');
 
 function dictPreload() {
   return {
@@ -96,6 +97,7 @@ function dictPreload() {
       const chunks = {};
       const routes = {};
       let marketing = null;
+      let providers = null;
       for (const item of Object.values(bundle)) {
         if (item.type !== 'chunk') continue;
         const facade = item.facadeModuleId || '';
@@ -105,19 +107,20 @@ function dictPreload() {
           if (facade.endsWith(suffix)) routes[prefix] = `/${item.fileName}`;
         }
         if (facade.endsWith(MARKETING_CHUNK)) marketing = `/${item.fileName}`;
+        if (facade.endsWith('/src/components/AppProviders.jsx')) providers = `/${item.fileName}`;
       }
       if (!chunks.ar || !chunks.en) {
         throw new Error(`dict-preload: dictionary chunks not found (${JSON.stringify(chunks)})`);
       }
       const missing = ROUTE_CHUNKS.filter(([prefix]) => !routes[prefix]).map(([p]) => p);
-      if (missing.length || !marketing) {
+      if (missing.length || !marketing || !providers) {
         throw new Error(`dict-preload: route chunks not found (${missing.join(',')}${marketing ? '' : ' marketing'})`);
       }
       this.emitFile({
         type: 'asset',
         fileName: 'dict-preload.js',
         source:
-          '(function(){try{var c=' + JSON.stringify(chunks) + ';var r=' + JSON.stringify(routes) + ';' +
+          '(function(){try{var c=' + JSON.stringify(chunks) + ';var r=' + JSON.stringify(routes) + ';var marketing=' + JSON.stringify(marketing) + ';var providers=' + JSON.stringify(providers) + ';' +
           // Same rule as initialLang() in src/lib/i18n/index.jsx: stored
           // language, else Arabic browser -> ar. Keep the two in step or
           // the preload fetches a dictionary first render never waits for.
@@ -125,10 +128,17 @@ function dictPreload() {
           'if(lang!=="ar"&&lang!=="en"){var alt=window.localStorage.getItem("fh_locale")||window.localStorage.getItem("fihrist.locale");' +
           'lang=alt?(alt.toLowerCase().indexOf("en")===0?"en":"ar"):(((navigator.language||"").toLowerCase().indexOf("ar")===0)?"ar":"en");}' +
           'function pre(href){if(!href)return;var l=document.createElement("link");l.rel="modulepreload";l.href=href;document.head.appendChild(l);}' +
-          'pre(c[lang]||c.en);' +
-          'var p=window.location.pathname;var hit=null;' +
+          // NOTE: RegExp.source has no delimiters — embedding it bare produced
+          // `(^\/dashboard...).test(p)`, a SyntaxError that silently killed
+          // the whole preload script (found by screenshot run 2026-12-09).
+          'var p=window.location.pathname;var isApp=(/' + APP_PATH.source + '/).test(p);' +
+          // Marketing never renders with the dashboard dictionary (main.jsx
+          // does not await it there), so preloading it on the landing was
+          // ~80KB gzip of pure waste competing with the hero.
+          'if(isApp){pre(c[lang]||c.en);pre(providers);}' +
+          'var hit=null;' +
           'for(var k in r){if(p===k||p.indexOf(k+"/")===0){hit=r[k];break;}}' +
-          'if(!hit&&!(' + APP_PATH.source + ').test(p))hit=' + JSON.stringify(marketing) + ';' +
+          'if(!hit&&!isApp)hit=marketing;' +
           'pre(hit);' +
           '}catch(e){}})();\n',
       });

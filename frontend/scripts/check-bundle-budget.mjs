@@ -50,8 +50,11 @@ for (const [ref, raw, gz] of rows.slice(0, 8)) {
 }
 console.log(`initial assets=${refs.length} jsGzip=${jsGzip} totalGzip=${totalGzip}`);
 
-const JS_BUDGET = 245_000;
-const TOTAL_BUDGET = 300_000;
+// Landing round (2026-12-09) ratchet: dashboard providers/layout/voice
+// left the entry, so initial JS fell ~223KB -> ~85KB gzip. Budgets sit
+// ~10% above the measured numbers.
+const JS_BUDGET = 95_000;
+const TOTAL_BUDGET = 150_000;
 assert.ok(jsGzip <= JS_BUDGET, `initial JS gzip ${jsGzip} exceeds budget ${JS_BUDGET}`);
 assert.ok(totalGzip <= TOTAL_BUDGET, `initial total gzip ${totalGzip} exceeds budget ${TOTAL_BUDGET}`);
 
@@ -73,12 +76,68 @@ assert.ok(html.includes("/dict-preload.js"), "index.html must load dict-preload.
 const dictChunks = JSON.parse(dictPreload.match(/var c=(\{[^}]+\})/)[1]);
 const routeChunks = JSON.parse(dictPreload.match(/var r=(\{[^}]+\})/)[1]);
 const gzipOf = (ref) => gzipSync(fs.readFileSync(path.join(dist, ref)), { level: 9 }).length;
+// Transitive static imports of a chunk (its lazy deps are NOT counted:
+// they download only when that code path renders).
+function staticDeps(entry) {
+  const seen = new Set();
+  const queue = [entry];
+  while (queue.length) {
+    const ref = queue.pop();
+    if (seen.has(ref) || refs.includes(ref)) continue;
+    seen.add(ref);
+    const src = fs.readFileSync(path.join(dist, ref), "utf8");
+    for (const m of src.matchAll(/(?:from|import)\s*["']\.\/([^"']+\.js)["']/g)) {
+      queue.push(`/assets/${m[1]}`);
+    }
+  }
+  return [...seen];
+}
+const gzipOfAll = (list) => list.reduce((sum, ref) => sum + gzipOf(ref), 0);
+const chunkByPrefix = (prefix) => {
+  const name = fs.readdirSync(path.join(dist, "assets")).find((f) => f.startsWith(prefix));
+  assert.ok(name, `chunk ${prefix}* must exist in dist/assets`);
+  return `/assets/${name}`;
+};
+
+const providersChunk = dictPreload.match(/var providers="([^"]+)"/)?.[1];
+assert.ok(providersChunk, "dict-preload must name the AppProviders chunk");
+// Dashboard/auth first load also downloads the provider stack and the
+// dashboard shell chunks (lazy since the landing round, preloaded in
+// parallel) — count them or the budget certifies a load nobody gets.
+const appShell = gzipOfAll([
+  ...new Set([
+    ...staticDeps(providersChunk),
+    ...staticDeps(chunkByPrefix("DashboardLayout-")),
+    ...staticDeps(chunkByPrefix("ProtectedRoute-")),
+  ]),
+]);
 const TRUE_LOAD_BUDGETS = { "/dashboard": 370_000, "/analytics": 375_000 };
 for (const [route, budget] of Object.entries(TRUE_LOAD_BUDGETS)) {
   assert.ok(routeChunks[route], `dict-preload must name the ${route} chunk`);
-  const trueLoad = totalGzip + gzipOf(dictChunks.ar) + gzipOf(routeChunks[route]);
+  const trueLoad = totalGzip + gzipOf(dictChunks.ar) + gzipOf(routeChunks[route]) + appShell;
   console.log(`true first load ${route} gzip=${trueLoad} budget=${budget}`);
   assert.ok(trueLoad <= budget, `true first load ${route} gzip ${trueLoad} exceeds budget ${budget}`);
 }
+
+// Landing true first load (2026-12-09): initial assets + the Fihrist chunk
+// and its static deps + the two decorative lazy chunks it mounts. NO
+// dashboard dictionary and NO dashboard providers — marketing renders from
+// its own copy; if either creeps back, this number jumps ~80KB and fails.
+// Before the round: ~545KB gzip (604KB-raw Fihrist chunk with every
+// subpage + all blog bodies, dictionary awaited, dashboard chrome eager).
+// After: ~165KB total, ~114KB of it JS (target: landing JS <= 120KB gzip).
+const marketingChunk = dictPreload.match(/var marketing="([^"]+)"/)?.[1];
+assert.ok(marketingChunk, "dict-preload must name the marketing chunk");
+const landingChunks = [
+  ...new Set([
+    ...staticDeps(marketingChunk),
+    ...staticDeps(chunkByPrefix("InteractiveBackground-")),
+    ...staticDeps(chunkByPrefix("Spotlight-")),
+  ]),
+];
+const landingLoad = totalGzip + gzipOfAll(landingChunks);
+const LANDING_BUDGET = 175_000;
+console.log(`true first load / (landing) gzip=${landingLoad} budget=${LANDING_BUDGET}`);
+assert.ok(landingLoad <= LANDING_BUDGET, `landing true first load gzip ${landingLoad} exceeds budget ${LANDING_BUDGET}`);
 
 console.log("Bundle budget OK.");
