@@ -68,7 +68,9 @@ def test_the_description_says_what_each_focus_is_for():
     assert "days" in text and "minimum_volume" in text
     # each focus says what it MEANS and when to pick it, not just its name
     for meaning in (
-        "Why the store as a whole moved",
+        "deeper decomposition",
+        "not the first read",
+        "si_analytics",
         "more orders from a bigger basket",
         "which weekdays are strong",
         "new against",

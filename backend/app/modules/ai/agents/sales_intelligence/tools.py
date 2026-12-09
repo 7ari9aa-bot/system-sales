@@ -6478,13 +6478,25 @@ SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
         "si_sales_metrics",
         ("si_metric",),
         None,
-        "One named sales metric: value, compare, split, explain",
+        "One named sales figure for a period: value, split, explain",
+    ),
+    # si_analytics sits before si_sales_analysis on purpose: why/trend/
+    # comparison questions start at the governed comparison (period +
+    # comparison + chart), and the decomposition is the deeper second read.
+    # Offered in the other order, the model picked the decomposition first
+    # and answered with no period stated (live 2026-12-09).
+    (
+        "si_analytics",
+        ("si_metric",),
+        None,
+        "Why, trend and comparison first: governed period comparison, margin, "
+        "sell-through, returns, channels",
     ),
     (
         "si_sales_analysis",
         ("si_metric",),
         None,
-        "Why sales moved: drivers, seasonality, customers, fulfillment",
+        "Deeper decomposition after analytics: drivers, seasonality, customers, fulfillment",
     ),
     (
         "si_audience",
@@ -6493,12 +6505,6 @@ SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
         "Who contacted the shop, and who spent the most",
     ),
     ("si_data_status", ("si_metric",), None, "What the shop has recorded at all"),
-    (
-        "si_analytics",
-        ("si_metric",),
-        None,
-        "Governed analytics: compare periods, margin, sell-through, returns, channels",
-    ),
     (
         "si_best_sellers",
         ("si_shop",),
@@ -6800,8 +6806,10 @@ def register_si_tools() -> None:
                 "and how it is counted, never a number. When the owner names a month or dates "
                 "(«الشهر اللي فات», «من 1 نوفمبر») pass start_date and end_date inclusive instead "
                 "of days, because a trailing count cannot be a past month. Orders, delivered and "
-                "collected revenue and refunds come together in one call. Not for why sales "
-                "moved (si_sales_analysis), who spent most (si_audience), best sellers, stock, "
+                "collected revenue and refunds come together in one call. This is one plain "
+                "figure for one period: not for why sales rose or fell, trend, or comparing "
+                "periods — that first read is si_analytics view=compare_periods, whose result "
+                "names both periods; not who spent most (si_audience), best sellers, stock, "
                 "or one order (si_order_lookup). Example: "
                 "«بعت بكام النهارده؟» is value, delivered_revenue, days=1. Read-only. "
                 f"Metrics: {metrics}."
@@ -6813,19 +6821,21 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_sales_analysis",
             description=(
-                "Why the store as a whole moved, over the last N days (1-90, default 30). "
-                "focus=drivers separates more orders from a bigger basket when revenue changed; "
-                "focus=seasonality shows which weekdays are strong; focus=customers compares new "
-                "against "
-                "returning buyers; focus=fulfillment shows delivery and rejection per carrier, "
-                "with "
-                "minimum_volume leaving out carriers with fewer shipments. Use it for «ليه "
-                "المبيعات وقعت؟» and pattern questions, not for a single figure "
-                "(si_sales_metrics), "
-                "not for who messaged the shop (si_audience), and not for expenses or profit "
-                "(si_expenses_profit). Example: «أنهي شركة شحن بترجّع أوردرات كتير؟» is "
-                "focus=fulfillment. It reads measured store data only and invents no cause the "
-                "data does not show. Read-only."
+                "The deeper decomposition of how the store as a whole moved, over the last "
+                "N days (1-90, default 30) — not the first read for why sales rose or fell: "
+                "«ليه المبيعات نزلت؟» and «ليه المبيعات وقعت؟» start at si_analytics "
+                "view=compare_periods, which names both periods and carries the chart. Use "
+                "it for the decomposition itself, or as the "
+                "follow-up drill-down. focus=drivers separates more orders from a bigger "
+                "basket when revenue changed; focus=seasonality shows which weekdays are "
+                "strong; focus=customers compares new against returning buyers; "
+                "focus=fulfillment shows delivery and rejection per carrier, with "
+                "minimum_volume leaving out carriers with fewer shipments. Not for a single "
+                "figure (si_sales_metrics), not for who messaged the shop (si_audience), and "
+                "not for expenses or profit (si_expenses_profit). Example: «النزول ده طلبات "
+                "أقل ولا فاتورة أصغر؟» is focus=drivers, after the comparison. It reads "
+                "measured store data only and invents no cause the data does not show. "
+                "Read-only."
             ),
             args_schema=SalesAnalysisArgs,
             handler=_sales_analysis,
@@ -6872,20 +6882,24 @@ def register_si_tools() -> None:
             name="si_analytics",
             description=(
                 "Governed analytics over the last N days (1-366, default 30), one view per "
-                "call. view=compare_periods is net sales against the equal window before "
-                "it, both periods labelled with dates — the first read for «ليه المبيعات "
-                "نزلت؟». view=get_metric computes one named metric by metric_id (net_sales, "
-                "gross_margin, sell_through, size_curve, return_rate, channel_sales, "
-                "chat_funnel, busy_hours and the rest; group_by splits margin by category "
-                "or product). view=top_products ranks best sellers and most profitable "
-                "separately; view=variant_performance is sell-through and the size curve; "
-                "view=dead_stock is unsold stock at cost (days_without_sale); "
-                "view=return_analysis is the return rate by variant and recorded reason; "
-                "view=channel_funnel is sales per channel plus chats-to-orders coverage; "
+                "call — the first read for why, trend and comparison questions. "
+                "view=compare_periods is net sales against the equal window before "
+                "it, both periods labelled with dates: start here for «ليه المبيعات "
+                "نزلت؟», «ليه المبيعات وقعت؟» and «المبيعات زادت ولا قلت؟» — not "
+                "si_sales_analysis, not si_sales_metrics; decomposition is the deeper "
+                "follow-up only. view=get_metric computes one "
+                "metric by metric_id (net_sales, gross_margin, sell_through, size_curve, "
+                "return_rate, channel_sales, chat_funnel, busy_hours and the rest). "
+                "view=top_products ranks best sellers and most profitable separately; "
+                "view=variant_performance is sell-through and the size curve; "
+                "view=dead_stock is unsold stock at cost; view=return_analysis is the "
+                "return rate by variant and reason; view=channel_funnel is sales per "
+                "channel plus chats-to-orders coverage; "
                 "view=list_metrics lists what can be measured. Use it for trend, why, "
-                "margin, rate and shape questions; one plain figure, one order, one "
-                "product or stock left is its domain tool instead. Every result states "
-                "its period, comparison period and n — repeat them in the answer, and "
+                "comparison, margin, rate and shape; one plain figure, one "
+                "order, one product or stock left is its domain tool instead. "
+                "Every result states its period, comparison period and n — always state "
+                "the period and the comparison in the answer, never a bare figure, and "
                 "relay insufficient_data honestly. Read-only."
             ),
             args_schema=AnalyticsArgs,
