@@ -12,6 +12,8 @@ const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
 const vercel = readFileSync(new URL("../../vercel.mjs", import.meta.url), "utf8");
 const main = readFileSync(new URL("../main.jsx", import.meta.url), "utf8");
 const vite = readFileSync(new URL("../../vite.config.js", import.meta.url), "utf8");
+const skeleton = readFileSync(new URL("../components/AppShellSkeleton.jsx", import.meta.url), "utf8");
+const indexCss = readFileSync(new URL("../index.css", import.meta.url), "utf8");
 
 describe("boot shell", () => {
   it("ships the shell markup outside #root (prerender replaces root content)", () => {
@@ -138,5 +140,33 @@ describe("boot shell", () => {
     expect(html.indexOf('property="og:title"')).toBeLessThan(html.indexOf("</head>"));
     expect(vite).toContain("modulepreload");
     expect(vite).toContain("injected.join");
+  });
+
+  it("React skeleton twin is visibly grey, not white-on-white tokens", () => {
+    // Measured 2026-12-09: AppShellSkeleton rendered outside
+    // [data-dashboard-theme-scope], where bg-background/bg-card are
+    // white and bg-muted is hsl(var(--muted)) with --muted overridden
+    // by a hex value (invalid -> transparent bars). The session-check
+    // phase was a pure white screen: "white first frame, no skeleton"
+    // on normal reload. The twin must carry the boot shell's explicit
+    // palette and never go back to those tokens.
+    expect(skeleton).toContain("bsk-bg");
+    expect(skeleton).toContain("bsk-bar");
+    expect(indexCss).toContain(".bsk-bg{background:hsl(0 0% 94%)}");
+    expect(indexCss).toContain(".bsk-bar{background:hsl(0 0% 78%)}");
+    expect(skeleton).not.toContain("bg-background");
+    expect(skeleton).not.toContain("bg-muted");
+    expect(skeleton).not.toContain("bg-card");
+    expect(skeleton).not.toContain("bg-sidebar");
+    // The inline auth shell was white-on-white the same way.
+    expect(html).toContain("html.boot-auth{background:#f0f0f0}");
+    expect(html).not.toContain("--boot-bg:#fff");
+  });
+
+  it("shell removal waits for React's first paint (double rAF)", () => {
+    // A single rAF fires before the paint of the first commit;
+    // removing the shell there presented a frame with neither shell
+    // nor app painted.
+    expect(main).toContain("requestAnimationFrame(() => requestAnimationFrame(removeBootShell))");
   });
 });

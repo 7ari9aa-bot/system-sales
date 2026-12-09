@@ -77,13 +77,18 @@ loadDictionary(initialLang())
       // paints before #boot-shell markup arrives; retire it with the shell.
       document.documentElement.classList.add('boot-done');
     };
+    // Double rAF: a single rAF fires BEFORE the paint of React's first
+    // commit, so removing the shell there could present a frame with
+    // neither shell nor app painted (white flash, measured 2026-12-09).
+    // The inner rAF runs after that paint has landed.
+    const afterPaint = () => requestAnimationFrame(() => requestAnimationFrame(removeBootShell));
     if (!asyncCss || asyncCss.sheet) {
-      requestAnimationFrame(removeBootShell);
+      afterPaint();
     } else {
       const deadline = window.setTimeout(removeBootShell, 3000);
       asyncCss.addEventListener('load', () => {
         window.clearTimeout(deadline);
-        requestAnimationFrame(removeBootShell);
+        afterPaint();
       }, { once: true });
       asyncCss.addEventListener('error', () => {
         window.clearTimeout(deadline);

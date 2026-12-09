@@ -8,6 +8,20 @@
 
 @custom-variant dark (&:where(.dark *):not(:where(.cashier-root, .cashier-root *)));
 
+/* Boot-skeleton palette (AppShellSkeleton): the inline boot shell's
+   explicit colours. Theme tokens cannot be used there — the skeleton
+   renders outside [data-dashboard-theme-scope], where background/card
+   are white and hsl(var(--muted)) is invalid (white-on-white screen,
+   measured 2026-12-09). Keep in step with index.html --boot-*. */
+.bsk-bg{background:hsl(0 0% 94%)}
+.bsk-rail{background:hsl(0 0% 98%)}
+.bsk-bar{background:hsl(0 0% 78%)}
+.bsk-card{background:#fff;border:1px solid hsl(0 0% 88%)}
+.dark .bsk-bg{background:hsl(30 6% 11%)}
+.dark .bsk-rail{background:hsl(30 6% 13%)}
+.dark .bsk-bar{background:hsl(30 6% 22%)}
+.dark .bsk-card{background:hsl(30 6% 14.5%);border-color:hsl(30 6% 22%)}
+
 @theme inline {
   /* Design tokens: the HSL triplets live in the :root / .dark blocks below. */
   --color-background: hsl(var(--background));
