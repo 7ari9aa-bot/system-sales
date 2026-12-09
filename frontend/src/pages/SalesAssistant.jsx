@@ -395,6 +395,7 @@ export default function SalesAssistant() {
     if (!activeId) {
       createThread.mutate({}, {
         onSuccess: (thread) => {
+          turnKeysRef.current.move({ fromThreadId: null, toThreadId: thread.id, content });
           setActiveId(thread.id);
           setOutgoing({ threadId: thread.id, content });
           sendTurn.mutate({ id: thread.id, content, idempotency_key: key, photo_id: photoId, fromNew: true });

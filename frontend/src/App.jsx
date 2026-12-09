@@ -47,6 +47,7 @@ const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
 const CASHIER_PREVIEW = import.meta.env.VITE_CASHIER_PREVIEW === '1';
 const SalesAssistant = lazy(() => import('@/pages/SalesAssistant'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
+const PlansSettings = lazy(() => import('@/pages/settings/redesign/PlansSettings.jsx'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
@@ -189,6 +190,7 @@ const DashboardRoutes = () => (
             /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
         <Route path="/sales-assistant" element={<SalesAssistant />} />
         <Route path="/analytics/:metricId?" element={<Analytics />} />
+        <Route path="/plans" element={<Navigate to="/settings/plans" replace />} />
         <Route path="/owner" element={<OwnerConsole />} />
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
@@ -225,6 +227,8 @@ const DashboardRoutes = () => (
           <Route path="/settings/advanced/einvoice" element={<redesignLazyPages.advanced.einvoice />} />
           <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
+          <Route path="/settings/plans" element={<PlansSettings />} />
+          <Route path="/settings/billing/plans" element={<Navigate to="/settings/plans" replace />} />
           <Route path="/settings/advanced/activity" element={<redesignLazyPages.advanced.activity />} />
           {/* Old → new redirects. */}
           <Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />
