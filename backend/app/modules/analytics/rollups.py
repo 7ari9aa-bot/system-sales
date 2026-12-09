@@ -38,8 +38,12 @@ async def rebuild_range(
     """Rebuild daily sales + variant rollups for [start_day, end_day]."""
     if end_day < start_day:
         raise ValueError("end_day must not precede start_day")
-    params = {"tenant_id": str(tenant_id), "start_day": start_day,
-              "end_day": end_day, "tz": timezone}
+    params = {
+        "tenant_id": str(tenant_id),
+        "start_day": start_day,
+        "end_day": end_day,
+        "tz": timezone,
+    }
     await session.execute(
         text("""DELETE FROM analytics_daily_sales
                  WHERE tenant_id = :tenant_id AND day BETWEEN :start_day AND :end_day"""),
@@ -125,8 +129,12 @@ async def rebuild_range(
         params,
     )
     await session.flush()
-    return {"sales_rows": sales.rowcount, "variant_rows": variant.rowcount,
-            "start_day": start_day.isoformat(), "end_day": end_day.isoformat()}
+    return {
+        "sales_rows": sales.rowcount,
+        "variant_rows": variant.rowcount,
+        "start_day": start_day.isoformat(),
+        "end_day": end_day.isoformat(),
+    }
 
 
 async def take_snapshot(
@@ -176,8 +184,11 @@ async def take_snapshot(
 
 
 async def run_daily(
-    session: AsyncSession, tenant_id: uuid.UUID, *,
-    timezone: str = DEFAULT_TIMEZONE, lookback_days: int = 3,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    timezone: str = DEFAULT_TIMEZONE,
+    lookback_days: int = 3,
     now: datetime | None = None,
 ) -> dict:
     """Scheduler entry: finalise the last ``lookback_days`` + snapshot today.
@@ -187,8 +198,10 @@ async def run_daily(
     """
     today = (now or datetime.now(UTC)).date()
     rolled = await rebuild_range(
-        session, tenant_id,
-        start_day=today - timedelta(days=lookback_days), end_day=today,
+        session,
+        tenant_id,
+        start_day=today - timedelta(days=lookback_days),
+        end_day=today,
         timezone=timezone,
     )
     snapped = await take_snapshot(session, tenant_id, day=today)
@@ -196,8 +209,11 @@ async def run_daily(
 
 
 async def latest_snapshot_summary(
-    session: AsyncSession, tenant_id: uuid.UUID, *,
-    since: datetime, until: datetime,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
 ) -> dict:
     result = await session.execute(
         text("""
@@ -212,20 +228,30 @@ async def latest_snapshot_summary(
     row = result.mappings().first()
     if row is None:
         return envelope(
-            "inventory_snapshot", since=since, until=until, status="insufficient_data",
+            "inventory_snapshot",
+            since=since,
+            until=until,
+            status="insufficient_data",
             warnings=["لقطة المخزون اليومية لسه ما اتاخدتش؛ هتتاخد مع أول تشغيل يومي."],
         )
     return envelope(
-        "inventory_snapshot", since=since, until=until,
+        "inventory_snapshot",
+        since=since,
+        until=until,
         value=str(Decimal(str(row["value"] or 0)).quantize(Decimal("0.01"))),
         n=int(row["units"] or 0),
-        extra={"snapshot_day": row["day"].isoformat(),
-               "uncosted_rows": int(row["uncosted_rows"] or 0)},
+        extra={
+            "snapshot_day": row["day"].isoformat(),
+            "uncosted_rows": int(row["uncosted_rows"] or 0),
+        },
     )
 
 
 async def reconcile_day(
-    session: AsyncSession, tenant_id: uuid.UUID, *, day: date,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    day: date,
     timezone: str = DEFAULT_TIMEZONE,
 ) -> dict[str, Any]:
     """Rolled day vs live transactional read — drift must be exactly zero."""
@@ -251,5 +277,9 @@ async def reconcile_day(
     r, live_row = rolled.mappings().one(), live.mappings().one()
     revenue_diff = Decimal(str(r["revenue"])) - Decimal(str(live_row["revenue"]))
     units_diff = int(r["units"]) - int(live_row["units"])
-    return {"day": day.isoformat(), "revenue_diff": str(revenue_diff),
-            "units_diff": units_diff, "ok": revenue_diff == 0 and units_diff == 0}
+    return {
+        "day": day.isoformat(),
+        "revenue_diff": str(revenue_diff),
+        "units_diff": units_diff,
+        "ok": revenue_diff == 0 and units_diff == 0,
+    }

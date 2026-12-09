@@ -24,7 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics import registry
-from app.modules.analytics.services import revenue as revenue_service
+from app.modules.analytics.services.revenue import daily_revenue_series, revenue_summary
 
 _CENT = Decimal("0.01")
 _TENTH = Decimal("0.1")
@@ -95,7 +95,10 @@ def envelope(
 def _unavailable(metric_id: str, since: datetime, until: datetime) -> dict:
     spec = registry.get_spec(metric_id)
     return envelope(
-        metric_id, since=since, until=until, status="unavailable",
+        metric_id,
+        since=since,
+        until=until,
+        status="unavailable",
         warnings=[spec.unavailable_reason_ar or "المقياس ده مش متاح لسه."],
     )
 
@@ -113,9 +116,7 @@ async def sales_summary(
     session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime
 ) -> dict:
     """Net/gross/refunds/orders/AOV/UPT/units for one window, one envelope each."""
-    summary = await revenue_service.revenue_summary(
-        session, tenant_id, since=since, until=until
-    )
+    summary = await revenue_summary(session, tenant_id, since=since, until=until)
     units_rows = await _rows(
         session,
         f"""SELECT COALESCE(SUM(i.quantity), 0) AS units
@@ -130,38 +131,63 @@ async def sales_summary(
     refunded = Decimal(str(summary.get("refunded_amount") or summary.get("refunded") or 0))
     small = orders < 10
     return {
-        "net_sales": envelope("net_sales", since=since, until=until,
-                              value=_money(net), n=orders,
-                              extra={"gross": _money(gross), "refunded": _money(refunded),
-                                     "currency": summary.get("currency")}),
-        "orders_count": envelope("orders_count", since=since, until=until,
-                                 value=orders, n=orders),
-        "aov": envelope("aov", since=since, until=until,
-                        value=_money(gross / orders) if orders else None, n=orders,
-                        status="insufficient_data" if small else None,
-                        warnings=["عدد الطلبات قليل، فالمتوسط تقريبي."] if small else []),
-        "upt": envelope("upt", since=since, until=until,
-                        value=str((Decimal(units) / orders).quantize(_CENT)) if orders else None,
-                        n=orders, status="insufficient_data" if small else None,
-                        extra={"units": units}),
+        "net_sales": envelope(
+            "net_sales",
+            since=since,
+            until=until,
+            value=_money(net),
+            n=orders,
+            extra={
+                "gross": _money(gross),
+                "refunded": _money(refunded),
+                "currency": summary.get("currency"),
+            },
+        ),
+        "orders_count": envelope("orders_count", since=since, until=until, value=orders, n=orders),
+        "aov": envelope(
+            "aov",
+            since=since,
+            until=until,
+            value=_money(gross / orders) if orders else None,
+            n=orders,
+            status="insufficient_data" if small else None,
+            warnings=["عدد الطلبات قليل، فالمتوسط تقريبي."] if small else [],
+        ),
+        "upt": envelope(
+            "upt",
+            since=since,
+            until=until,
+            value=str((Decimal(units) / orders).quantize(_CENT)) if orders else None,
+            n=orders,
+            status="insufficient_data" if small else None,
+            extra={"units": units},
+        ),
     }
 
 
 async def net_sales_trend(
-    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
     timezone: str | None = None,
 ) -> dict:
-    series = await revenue_service.daily_revenue_series(
+    series = await daily_revenue_series(
         session, tenant_id, since=since, until=until, timezone=timezone
     )
     rows = [
-        {"date": str(r.get("date") or r.get("day")), "net": _money(r.get("net") or r.get("net_revenue")),
-         "gross": _money(r.get("gross") or r.get("gross_revenue"))}
+        {
+            "date": str(r.get("date") or r.get("day")),
+            "net": _money(r.get("net") or r.get("net_revenue")),
+            "gross": _money(r.get("gross") or r.get("gross_revenue")),
+        }
         for r in series
     ]
     total = sum(Decimal(r["net"]) for r in rows)
-    return envelope("net_sales_trend", since=since, until=until, value=_money(total),
-                    n=len(rows), rows=rows)
+    return envelope(
+        "net_sales_trend", since=since, until=until, value=_money(total), n=len(rows), rows=rows
+    )
 
 
 async def period_over_period(
@@ -169,24 +195,31 @@ async def period_over_period(
 ) -> dict:
     length = until - since
     current = await sales_summary(session, tenant_id, since=since, until=until)
-    previous = await sales_summary(
-        session, tenant_id, since=since - length, until=since
-    )
+    previous = await sales_summary(session, tenant_id, since=since - length, until=since)
     cur = Decimal(current["net_sales"]["value"])
     prev = Decimal(previous["net_sales"]["value"])
     base_orders = previous["orders_count"]["value"]
     pct = _pct(cur - prev, prev) if base_orders >= POP_MIN_BASE_ORDERS else None
     warnings = []
     if pct is None:
-        warnings.append("طلبات الفترة اللي فاتت أقل من ٢٠، فالنسبة مش معروضة والفرق بس هو اللي يتشاف.")
+        warnings.append(
+            "طلبات الفترة اللي فاتت أقل من ٢٠، فالنسبة مش معروضة والفرق بس هو اللي يتشاف."
+        )
     return envelope(
-        "period_over_period", since=since, until=until, value=pct,
-        n=current["orders_count"]["value"], warnings=warnings,
+        "period_over_period",
+        since=since,
+        until=until,
+        value=pct,
+        n=current["orders_count"]["value"],
+        warnings=warnings,
         status="ok" if current["orders_count"]["value"] or base_orders else "insufficient_data",
-        extra={"current_net": _money(cur), "previous_net": _money(prev),
-               "delta": _money(cur - prev), "previous_orders": base_orders,
-               "previous_period": {"since": (since - length).isoformat(),
-                                   "until": since.isoformat()}},
+        extra={
+            "current_net": _money(cur),
+            "previous_net": _money(prev),
+            "delta": _money(cur - prev),
+            "previous_orders": base_orders,
+            "previous_period": {"since": (since - length).isoformat(), "until": since.isoformat()},
+        },
     )
 
 
@@ -224,13 +257,18 @@ _ITEM_SALES_CTE = f"""
 
 
 async def top_products(
-    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
     limit: int = 10,
 ) -> dict:
     """Two lists, never merged: best sellers and most profitable."""
     rows = await _rows(
         session,
-        _ITEM_SALES_CTE + """
+        _ITEM_SALES_CTE
+        + """
         SELECT s.product_id, s.product_title, s.category_name,
                SUM(s.units) AS units, SUM(s.net_revenue) AS net_revenue,
                SUM(COALESCE(k.cost, 0)) AS cost,
@@ -246,10 +284,15 @@ async def top_products(
 
     def shape(r: dict) -> dict:
         profit = Decimal(str(r["net_revenue"] or 0)) - Decimal(str(r["cost"] or 0))
-        return {"product_id": str(r["product_id"]), "title": r["product_title"],
-                "category": r["category_name"], "units": int(r["units"] or 0),
-                "net_revenue": _money(r["net_revenue"]), "gross_profit": _money(profit),
-                "units_without_cost": int(r["units_without_cost"] or 0)}
+        return {
+            "product_id": str(r["product_id"]),
+            "title": r["product_title"],
+            "category": r["category_name"],
+            "units": int(r["units"] or 0),
+            "net_revenue": _money(r["net_revenue"]),
+            "gross_profit": _money(profit),
+            "units_without_cost": int(r["units_without_cost"] or 0),
+        }
 
     shaped = [shape(r) for r in rows]
     best = sorted(shaped, key=lambda r: (-r["units"], -Decimal(r["net_revenue"])))[:limit]
@@ -258,20 +301,33 @@ async def top_products(
         key=lambda r: -Decimal(r["gross_profit"]),
     )[:limit]
     return {
-        "best_sellers": envelope("best_sellers", since=since, until=until,
-                                 value=best[0]["units"] if best else None,
-                                 n=total_units, rows=best),
+        "best_sellers": envelope(
+            "best_sellers",
+            since=since,
+            until=until,
+            value=best[0]["units"] if best else None,
+            n=total_units,
+            rows=best,
+        ),
         "most_profitable": envelope(
-            "most_profitable", since=since, until=until,
+            "most_profitable",
+            since=since,
+            until=until,
             value=profitable[0]["gross_profit"] if profitable else None,
-            n=total_units, coverage=coverage, rows=profitable,
-            warnings=(["الربح محسوب بس للمنتجات اللي تكلفتها مسجلة."]
-                      if uncosted else [])),
+            n=total_units,
+            coverage=coverage,
+            rows=profitable,
+            warnings=(["الربح محسوب بس للمنتجات اللي تكلفتها مسجلة."] if uncosted else []),
+        ),
     }
 
 
 async def gross_margin(
-    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
     group_by: str = "category",
 ) -> dict:
     if group_by not in ("category", "product"):
@@ -279,7 +335,8 @@ async def gross_margin(
     key = "s.category_name" if group_by == "category" else "s.product_title"
     rows = await _rows(
         session,
-        _ITEM_SALES_CTE + f"""
+        _ITEM_SALES_CTE
+        + f"""
         SELECT {key} AS label, SUM(s.units) AS units,
                SUM(s.net_revenue) AS net_revenue, SUM(COALESCE(k.cost, 0)) AS cost,
                SUM(COALESCE(k.units_without_cost, 0)) AS units_without_cost
@@ -302,25 +359,49 @@ async def gross_margin(
         rev, cst = Decimal(str(r["net_revenue"] or 0)), Decimal(str(r["cost"] or 0))
         units, unc = int(r["units"] or 0), int(r["units_without_cost"] or 0)
         row_gated = units == 0 or Decimal(units - unc) / Decimal(units) < COST_COVERAGE_GATE
-        shaped.append({"label": r["label"], "units": units, "net_revenue": _money(rev),
-                       "gross_profit": None if row_gated else _money(rev - cst),
-                       "margin_pct": None if row_gated else _pct(rev - cst, rev),
-                       "units_without_cost": unc})
+        shaped.append(
+            {
+                "label": r["label"],
+                "units": units,
+                "net_revenue": _money(rev),
+                "gross_profit": None if row_gated else _money(rev - cst),
+                "margin_pct": None if row_gated else _pct(rev - cst, rev),
+                "units_without_cost": unc,
+            }
+        )
     return envelope(
-        "gross_margin", since=since, until=until,
+        "gross_margin",
+        since=since,
+        until=until,
         value=None if gated else _pct(revenue - cost, revenue),
-        n=total_units, coverage=coverage, rows=shaped,
+        n=total_units,
+        coverage=coverage,
+        rows=shaped,
         status="insufficient_data" if gated else "ok",
-        warnings=([f"التكلفة مش مسجلة لـ {uncosted} قطعة من {total_units}، "
-                   "فسجّل تكلفة منتجاتك عشان الهامش يتحسب بدقة."] if gated and total_units else []),
-        extra={"gross_profit": None if gated else _money(revenue - cost),
-               "net_revenue": _money(revenue), "group_by": group_by},
+        warnings=(
+            [
+                f"التكلفة مش مسجلة لـ {uncosted} قطعة من {total_units}، "
+                "فسجّل تكلفة منتجاتك عشان الهامش يتحسب بدقة."
+            ]
+            if gated and total_units
+            else []
+        ),
+        extra={
+            "gross_profit": None if gated else _money(revenue - cost),
+            "net_revenue": _money(revenue),
+            "group_by": group_by,
+        },
     )
 
 
 async def variant_performance(
-    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime,
-    product_id: uuid.UUID | None = None, limit: int = 200,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
+    product_id: uuid.UUID | None = None,
+    limit: int = 200,
 ) -> dict:
     """Sell-through + size curve + colour split, pinned denominator."""
     rows = await _rows(
@@ -362,23 +443,31 @@ async def variant_performance(
           LEFT JOIN received rc ON rc.variant_id = v.id
          WHERE v.tenant_id = :tenant_id
            AND (COALESCE(s.units, 0) > 0 OR COALESCE(st.on_hand, 0) > 0)
-           AND (:product_id IS NULL OR v.product_id = :product_id)
+           AND (CAST(:product_id AS uuid) IS NULL OR v.product_id = CAST(:product_id AS uuid))
          ORDER BY units_sold DESC LIMIT :limit
         """,
-        _params(tenant_id, since, until,
-                product_id=str(product_id) if product_id else None, limit=limit),
+        _params(
+            tenant_id, since, until, product_id=str(product_id) if product_id else None, limit=limit
+        ),
     )
     shaped = []
     for r in rows:
         sold, on_hand = int(r["units_sold"] or 0), int(r["on_hand"] or 0)
-        shaped.append({
-            "variant_id": str(r["variant_id"]), "product_id": str(r["product_id"]),
-            "product_title": r["product_title"], "variant_title": r["variant_title"],
-            "size": r["size"], "colour": r["colour"], "units_sold": sold,
-            "on_hand": on_hand, "units_received": int(r["units_received"] or 0),
-            "net_revenue": _money(r["net_revenue"]),
-            "sell_through_pct": _pct(sold, sold + on_hand),
-        })
+        shaped.append(
+            {
+                "variant_id": str(r["variant_id"]),
+                "product_id": str(r["product_id"]),
+                "product_title": r["product_title"],
+                "variant_title": r["variant_title"],
+                "size": r["size"],
+                "colour": r["colour"],
+                "units_sold": sold,
+                "on_hand": on_hand,
+                "units_received": int(r["units_received"] or 0),
+                "net_revenue": _money(r["net_revenue"]),
+                "sell_through_pct": _pct(sold, sold + on_hand),
+            }
+        )
 
     def curve(key: str) -> list[dict]:
         buckets: dict[str, dict] = {}
@@ -395,17 +484,32 @@ async def variant_performance(
     total_hand = sum(r["on_hand"] for r in shaped)
     return {
         "sell_through": envelope(
-            "sell_through", since=since, until=until,
-            value=_pct(total_sold, total_sold + total_hand), n=total_sold, rows=shaped),
+            "sell_through",
+            since=since,
+            until=until,
+            value=_pct(total_sold, total_sold + total_hand),
+            n=total_sold,
+            rows=shaped,
+        ),
         "size_curve": envelope(
-            "size_curve", since=since, until=until, value=None, n=total_sold,
+            "size_curve",
+            since=since,
+            until=until,
+            value=None,
+            n=total_sold,
             status="ok" if shaped else "insufficient_data",
-            rows=[], extra={"by_size": curve("size"), "by_colour": curve("colour")}),
+            rows=[],
+            extra={"by_size": curve("size"), "by_colour": curve("colour")},
+        ),
     }
 
 
 async def dead_stock(
-    session: AsyncSession, tenant_id: uuid.UUID, *, days: int = 60, limit: int = 50,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    days: int = 60,
+    limit: int = 50,
     now: datetime | None = None,
 ) -> dict:
     now = now or datetime.now(UTC)
@@ -444,23 +548,38 @@ async def dead_stock(
         if r["avg_cost"] is None:
             uncosted += on_hand
         total_value += value
-        shaped.append({"variant_id": str(r["variant_id"]), "product_title": r["product_title"],
-                       "variant_title": r["variant_title"], "on_hand": on_hand,
-                       "value_at_cost": _money(value) if r["avg_cost"] is not None else None,
-                       "last_sold_at": r["last_sold_at"].isoformat() if r["last_sold_at"] else None})
+        shaped.append(
+            {
+                "variant_id": str(r["variant_id"]),
+                "product_title": r["product_title"],
+                "variant_title": r["variant_title"],
+                "on_hand": on_hand,
+                "value_at_cost": _money(value) if r["avg_cost"] is not None else None,
+                "last_sold_at": r["last_sold_at"].isoformat() if r["last_sold_at"] else None,
+            }
+        )
     return envelope(
-        "dead_stock", since=cutoff, until=now, value=_money(total_value),
-        n=sum(r["on_hand"] for r in shaped), rows=shaped,
-        coverage=_pct(sum(r["on_hand"] for r in shaped) - uncosted,
-                      sum(r["on_hand"] for r in shaped)),
-        warnings=([f"{uncosted} قطعة راكدة تكلفتها مش مسجلة، فقيمتها مش في الإجمالي."]
-                  if uncosted else []),
+        "dead_stock",
+        since=cutoff,
+        until=now,
+        value=_money(total_value),
+        n=sum(r["on_hand"] for r in shaped),
+        rows=shaped,
+        coverage=_pct(
+            sum(r["on_hand"] for r in shaped) - uncosted, sum(r["on_hand"] for r in shaped)
+        ),
+        warnings=(
+            [f"{uncosted} قطعة راكدة تكلفتها مش مسجلة، فقيمتها مش في الإجمالي."] if uncosted else []
+        ),
         extra={"days": days},
     )
 
 
 async def weeks_of_supply(
-    session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 50,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 50,
     now: datetime | None = None,
 ) -> dict:
     now = now or datetime.now(UTC)
@@ -493,18 +612,34 @@ async def weeks_of_supply(
     for r in rows:
         on_hand, units = int(r["on_hand"] or 0), int(r["units_56d"] or 0)
         weeks = (Decimal(on_hand) * 8 / units).quantize(_TENTH) if units else None
-        shaped.append({"variant_id": str(r["variant_id"]), "product_title": r["product_title"],
-                       "variant_title": r["variant_title"], "on_hand": on_hand,
-                       "units_sold_56d": units,
-                       "weeks_of_supply": str(weeks) if weeks is not None else None,
-                       "state": "not_selling" if units == 0 else "selling"})
-    return envelope("weeks_of_supply", since=since, until=now, value=None,
-                    n=sum(r["units_sold_56d"] for r in shaped), rows=shaped,
-                    status="ok" if shaped else "insufficient_data")
+        shaped.append(
+            {
+                "variant_id": str(r["variant_id"]),
+                "product_title": r["product_title"],
+                "variant_title": r["variant_title"],
+                "on_hand": on_hand,
+                "units_sold_56d": units,
+                "weeks_of_supply": str(weeks) if weeks is not None else None,
+                "state": "not_selling" if units == 0 else "selling",
+            }
+        )
+    return envelope(
+        "weeks_of_supply",
+        since=since,
+        until=now,
+        value=None,
+        n=sum(r["units_sold_56d"] for r in shaped),
+        rows=shaped,
+        status="ok" if shaped else "insufficient_data",
+    )
 
 
 async def return_analysis(
-    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
     limit: int = 20,
 ) -> dict:
     sold_rows = await _rows(
@@ -542,16 +677,35 @@ async def return_analysis(
     returned = sum(int(r["units"] or 0) for r in by_reason)
     small = sold < 20
     return envelope(
-        "return_rate", since=since, until=until, value=_pct(returned, sold), n=sold,
+        "return_rate",
+        since=since,
+        until=until,
+        value=_pct(returned, sold),
+        n=sold,
         status="insufficient_data" if small else "ok",
         warnings=(["القطع المباعة أقل من ٢٠، فالنسبة تقريبية."] if small else [])
         + ["رفض الاستلام مش داخل في الرقم ده؛ هو مش مرتجع ولسه مش بيتسجل."],
-        rows=[{"variant_id": str(r["variant_id"]), "product_title": r["product_title"],
-               "variant_title": r["variant_title"], "returned_units": int(r["units"] or 0),
-               "refund": _money(r["refund"])} for r in by_variant],
-        extra={"returned_units": returned,
-               "by_reason": [{"reason": r["reason"], "units": int(r["units"] or 0),
-                              "refund": _money(r["refund"])} for r in by_reason]},
+        rows=[
+            {
+                "variant_id": str(r["variant_id"]),
+                "product_title": r["product_title"],
+                "variant_title": r["variant_title"],
+                "returned_units": int(r["units"] or 0),
+                "refund": _money(r["refund"]),
+            }
+            for r in by_variant
+        ],
+        extra={
+            "returned_units": returned,
+            "by_reason": [
+                {
+                    "reason": r["reason"],
+                    "units": int(r["units"] or 0),
+                    "refund": _money(r["refund"]),
+                }
+                for r in by_reason
+            ],
+        },
     )
 
 
@@ -569,18 +723,34 @@ async def channel_sales(
              GROUP BY channel ORDER BY net_item_revenue DESC""",
         _params(tenant_id, since, until),
     )
-    shaped = [{"channel": r["channel"], "orders": int(r["orders"] or 0),
-               "units": int(r["units"] or 0),
-               "net_item_revenue": _money(r["net_item_revenue"])} for r in rows]
+    shaped = [
+        {
+            "channel": r["channel"],
+            "orders": int(r["orders"] or 0),
+            "units": int(r["units"] or 0),
+            "net_item_revenue": _money(r["net_item_revenue"]),
+        }
+        for r in rows
+    ]
     total = sum(Decimal(r["net_item_revenue"]) for r in shaped)
     for r in shaped:
         r["share_pct"] = _pct(Decimal(r["net_item_revenue"]), total)
-    return envelope("channel_sales", since=since, until=until, value=_money(total),
-                    n=sum(r["orders"] for r in shaped), rows=shaped)
+    return envelope(
+        "channel_sales",
+        since=since,
+        until=until,
+        value=_money(total),
+        n=sum(r["orders"] for r in shaped),
+        rows=shaped,
+    )
 
 
 async def branch_cashier(
-    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
     timezone: str = "Africa/Cairo",
 ) -> dict:
     base = """
@@ -616,30 +786,65 @@ async def branch_cashier(
              GROUP BY weekday, hour ORDER BY weekday, hour""",
         _params(tenant_id, since, until, tz=timezone),
     )
-    branch_rows = [{"branch_id": str(r["warehouse_id"]) if r["warehouse_id"] else None,
-                    "branch_name": r["branch_name"], "receipts": int(r["receipts"] or 0),
-                    "sales": _money(r["sales"])} for r in branches]
-    cashier_rows = [{"cashier_id": str(r["cashier_id"]) if r["cashier_id"] else None,
-                     "receipts": int(r["receipts"] or 0), "shifts": int(r["shifts"] or 0),
-                     "sales": _money(r["sales"]),
-                     "avg_receipt": _money(Decimal(str(r["sales"] or 0)) / r["receipts"])
-                     if r["receipts"] else None} for r in cashiers]
-    hour_rows = [{"weekday": int(r["weekday"]), "hour": int(r["hour"]),
-                  "receipts": int(r["receipts"] or 0), "sales": _money(r["sales"])}
-                 for r in hours]
+    branch_rows = [
+        {
+            "branch_id": str(r["warehouse_id"]) if r["warehouse_id"] else None,
+            "branch_name": r["branch_name"],
+            "receipts": int(r["receipts"] or 0),
+            "sales": _money(r["sales"]),
+        }
+        for r in branches
+    ]
+    cashier_rows = [
+        {
+            "cashier_id": str(r["cashier_id"]) if r["cashier_id"] else None,
+            "receipts": int(r["receipts"] or 0),
+            "shifts": int(r["shifts"] or 0),
+            "sales": _money(r["sales"]),
+            "avg_receipt": _money(Decimal(str(r["sales"] or 0)) / r["receipts"])
+            if r["receipts"]
+            else None,
+        }
+        for r in cashiers
+    ]
+    hour_rows = [
+        {
+            "weekday": int(r["weekday"]),
+            "hour": int(r["hour"]),
+            "receipts": int(r["receipts"] or 0),
+            "sales": _money(r["sales"]),
+        }
+        for r in hours
+    ]
     receipts = sum(r["receipts"] for r in branch_rows)
     return {
         "branch_performance": envelope(
-            "branch_performance", since=since, until=until,
+            "branch_performance",
+            since=since,
+            until=until,
             value=_money(sum(Decimal(r["sales"]) for r in branch_rows)),
-            n=receipts, rows=branch_rows),
+            n=receipts,
+            rows=branch_rows,
+        ),
         "cashier_performance": envelope(
-            "cashier_performance", since=since, until=until, value=None, n=receipts,
-            rows=cashier_rows, status="ok" if cashier_rows else "insufficient_data"),
+            "cashier_performance",
+            since=since,
+            until=until,
+            value=None,
+            n=receipts,
+            rows=cashier_rows,
+            status="ok" if cashier_rows else "insufficient_data",
+        ),
         "busy_hours": envelope(
-            "busy_hours", since=since, until=until, value=None, n=receipts,
-            rows=hour_rows, status="ok" if receipts >= 20 else "insufficient_data",
-            extra={"timezone": timezone}),
+            "busy_hours",
+            since=since,
+            until=until,
+            value=None,
+            n=receipts,
+            rows=hour_rows,
+            status="ok" if receipts >= 20 else "insufficient_data",
+            extra={"timezone": timezone},
+        ),
     }
 
 
@@ -662,7 +867,11 @@ async def chat_funnel(
     linked = int(rows[0]["linked_orders"] or 0)
     orders = int(rows[0]["orders"] or 0)
     return envelope(
-        "chat_funnel", since=since, until=until, value=_pct(linked, chats), n=chats,
+        "chat_funnel",
+        since=since,
+        until=until,
+        value=_pct(linked, chats),
+        n=chats,
         coverage=_pct(linked, orders),
         status="ok" if chats >= 20 else "insufficient_data",
         extra={"chats": chats, "linked_orders": linked, "orders": orders},
@@ -670,8 +879,13 @@ async def chat_funnel(
 
 
 async def get_metric(
-    session: AsyncSession, tenant_id: uuid.UUID, metric_id: str, *,
-    since: datetime, until: datetime, **kwargs: Any,
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    metric_id: str,
+    *,
+    since: datetime,
+    until: datetime,
+    **kwargs: Any,
 ) -> dict:
     """Dispatch by registry id — the typed surface tools and cards share."""
     spec = registry.get_spec(metric_id)
@@ -680,20 +894,31 @@ async def get_metric(
     if metric_id in ("net_sales", "orders_count", "aov", "upt"):
         return (await sales_summary(session, tenant_id, since=since, until=until))[metric_id]
     if metric_id == "net_sales_trend":
-        return await net_sales_trend(session, tenant_id, since=since, until=until,
-                                     timezone=kwargs.get("timezone"))
+        return await net_sales_trend(
+            session, tenant_id, since=since, until=until, timezone=kwargs.get("timezone")
+        )
     if metric_id == "period_over_period":
         return await period_over_period(session, tenant_id, since=since, until=until)
     if metric_id in ("best_sellers", "most_profitable"):
-        return (await top_products(session, tenant_id, since=since, until=until,
-                                   limit=kwargs.get("limit", 10)))[metric_id]
+        return (
+            await top_products(
+                session, tenant_id, since=since, until=until, limit=kwargs.get("limit", 10)
+            )
+        )[metric_id]
     if metric_id == "gross_margin":
-        return await gross_margin(session, tenant_id, since=since, until=until,
-                                  group_by=kwargs.get("group_by", "category"))
+        return await gross_margin(
+            session,
+            tenant_id,
+            since=since,
+            until=until,
+            group_by=kwargs.get("group_by", "category"),
+        )
     if metric_id in ("sell_through", "size_curve"):
-        return (await variant_performance(
-            session, tenant_id, since=since, until=until,
-            product_id=kwargs.get("product_id")))[metric_id]
+        return (
+            await variant_performance(
+                session, tenant_id, since=since, until=until, product_id=kwargs.get("product_id")
+            )
+        )[metric_id]
     if metric_id == "dead_stock":
         return await dead_stock(session, tenant_id, days=kwargs.get("days", 60))
     if metric_id == "weeks_of_supply":
@@ -703,14 +928,19 @@ async def get_metric(
     if metric_id == "channel_sales":
         return await channel_sales(session, tenant_id, since=since, until=until)
     if metric_id in ("branch_performance", "cashier_performance", "busy_hours"):
-        return (await branch_cashier(
-            session, tenant_id, since=since, until=until,
-            timezone=kwargs.get("timezone") or "Africa/Cairo"))[metric_id]
+        return (
+            await branch_cashier(
+                session,
+                tenant_id,
+                since=since,
+                until=until,
+                timezone=kwargs.get("timezone") or "Africa/Cairo",
+            )
+        )[metric_id]
     if metric_id == "chat_funnel":
         return await chat_funnel(session, tenant_id, since=since, until=until)
     if metric_id == "inventory_snapshot":
         from app.modules.analytics import rollups
 
-        return await rollups.latest_snapshot_summary(session, tenant_id,
-                                                     since=since, until=until)
+        return await rollups.latest_snapshot_summary(session, tenant_id, since=since, until=until)
     raise KeyError(f"metric {metric_id} registered but not implemented")

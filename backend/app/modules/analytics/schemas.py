@@ -354,3 +354,58 @@ class RetentionPolicyWriteOut(RetentionGateBlock):
     """
 
     policy: ChosenRetentionPolicyOut
+
+
+class MetricEnvelopeOut(BaseModel):
+    """The honesty envelope every governed metric answers with (registry v2).
+
+    ``value`` is null exactly when the data cannot support the number;
+    ``status`` then says insufficient_data/unavailable and ``warnings``
+    explains in plain Arabic. Money values are Decimal strings, pct
+    values one-decimal strings, counts integers.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    metric_id: str
+    name_ar: str
+    definition_ar: str
+    unit: str
+    status: str
+    value: str | int | None = None
+    n: int = 0
+    coverage: str | None = None
+    period: dict[str, Any]
+    freshness: dict[str, Any]
+    warnings: list[str] = []
+    rows: list[dict[str, Any]] = []
+    registry_version: str
+
+
+class MetricCatalogEntryOut(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    id: str
+    name_ar: str
+    definition_ar: str
+    formula: str
+    unit: str
+    dimensions: list[str]
+    min_n: int
+    freshness: str
+    available: bool
+    unavailable_reason_ar: str | None = None
+    warnings: list[str] = []
+    version: str
+
+
+class MetricCatalogOut(BaseModel):
+    registry_version: str
+    items: list[MetricCatalogEntryOut]
+
+
+class AnalyticsCardsOut(BaseModel):
+    """One payload for the cards page: every P0 card, same envelope."""
+
+    period: dict[str, Any]
+    cards: dict[str, MetricEnvelopeOut]

@@ -9,9 +9,8 @@ readable together with the graded claims it was built from.
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal
-
 from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import Date, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -90,8 +89,12 @@ class AnalyticsDailySales(TenantMixin, Base):
     channel: Mapped[str] = mapped_column(String(31), nullable=False, server_default="unrecorded")
     orders_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     units: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
-    net_item_revenue: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, server_default="0")
-    discount_total: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, server_default="0")
+    net_item_revenue: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, server_default="0"
+    )
+    discount_total: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, server_default="0"
+    )
 
     __table_args__ = (
         Index("ix_analytics_daily_sales_tenant_day", "tenant_id", "day", "channel", unique=True),
@@ -113,7 +116,9 @@ class AnalyticsDailyVariant(TenantMixin, Base):
     units_without_cost: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
     __table_args__ = (
-        Index("ix_analytics_daily_variant_tenant_day", "tenant_id", "day", "variant_id", unique=True),
+        Index(
+            "ix_analytics_daily_variant_tenant_day", "tenant_id", "day", "variant_id", unique=True
+        ),
     )
 
 
@@ -132,7 +137,11 @@ class AnalyticsInventorySnapshot(TenantMixin, Base):
     __table_args__ = (
         Index(
             "ix_analytics_inventory_snapshot_tenant_day",
-            "tenant_id", "day", "variant_id", "warehouse_id", unique=True,
+            "tenant_id",
+            "day",
+            "variant_id",
+            "warehouse_id",
+            unique=True,
         ),
     )
 
