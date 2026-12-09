@@ -68,16 +68,70 @@ assert.match(dictPreload, /"en":"\/assets\/en-[^"]+\.js"/, "dict-preload must na
 assert.ok(html.includes("/dict-preload.js"), "index.html must load dict-preload.js");
 
 // True first load per main route: initial assets + active (Arabic,
-// the larger) dictionary + that route's chunk, as named by
-// dict-preload.js — the bytes a first visit actually downloads.
+// the larger) dictionary + the route chunk's STATIC IMPORT CLOSURE
+// (loading-review2: counting only the named chunk certified a load
+// nobody experiences — /inbox's chunk is 8KB but its closure is
+// 113KB). The dashboard additionally budgets its lazy chart chunk
+// (SalesAreaChart, ~100KB gzip of recharts): it is below the KPI
+// paint but every dashboard visit downloads it, so it is in the
+// number, explicitly. Settings budgets layout closure + the default
+// page (ShopSettings) closure. Budgets sit ~3% above the measured
+// 2026-12-09 closures; raising one needs the same justification as
+// any ratchet.
 const dictChunks = JSON.parse(dictPreload.match(/var c=(\{[^}]+\})/)[1]);
 const routeChunks = JSON.parse(dictPreload.match(/var r=(\{[^}]+\})/)[1]);
 const gzipOf = (ref) => gzipSync(fs.readFileSync(path.join(dist, ref)), { level: 9 }).length;
-const TRUE_LOAD_BUDGETS = { "/dashboard": 370_000, "/analytics": 375_000 };
+const initialSet = new Set(refs);
+
+/** Every /assets/*.js reachable from `start` via static imports. */
+function staticClosure(start) {
+  const seen = new Set();
+  const stack = [start];
+  while (stack.length) {
+    const ref = stack.pop();
+    if (seen.has(ref)) continue;
+    seen.add(ref);
+    const code = fs.readFileSync(path.join(dist, ref), "utf8");
+    for (const m of code.matchAll(/(?:from\s*|import\s*)["']\.\/([^"']+\.js)["']/g)) {
+      stack.push(`/assets/${m[1]}`);
+    }
+    for (const m of code.matchAll(/import["']\.\/([^"']+\.js)["']/g)) {
+      stack.push(`/assets/${m[1]}`);
+    }
+  }
+  return seen;
+}
+
+function chunkByName(pattern, label) {
+  const file = fs.readdirSync(path.join(dist, "assets")).find((f) => pattern.test(f));
+  assert.ok(file, `bundle budget: ${label} chunk not found in dist/assets`);
+  return `/assets/${file}`;
+}
+
+const EXTRA_ROUTE_CHUNKS = {
+  "/dashboard": () => chunkByName(/^SalesAreaChart-[^/]+\.js$/, "dashboard chart"),
+  "/settings": () => chunkByName(/^ShopSettings-[^/]+\.js$/, "settings default page"),
+};
+const TRUE_LOAD_BUDGETS = {
+  "/dashboard": 482_000,
+  "/analytics": 382_000,
+  "/inbox": 482_000,
+  "/sales-assistant": 430_000,
+  "/customers": 387_000,
+  "/settings": 400_000,
+};
 for (const [route, budget] of Object.entries(TRUE_LOAD_BUDGETS)) {
   assert.ok(routeChunks[route], `dict-preload must name the ${route} chunk`);
-  const trueLoad = totalGzip + gzipOf(dictChunks.ar) + gzipOf(routeChunks[route]);
-  console.log(`true first load ${route} gzip=${trueLoad} budget=${budget}`);
+  const closure = staticClosure(routeChunks[route]);
+  if (EXTRA_ROUTE_CHUNKS[route]) {
+    for (const ref of staticClosure(EXTRA_ROUTE_CHUNKS[route]())) closure.add(ref);
+  }
+  const extra = [...closure].filter((ref) => !initialSet.has(ref));
+  const extraGzip = extra.reduce((sum, ref) => sum + gzipOf(ref), 0);
+  const trueLoad = totalGzip + gzipOf(dictChunks.ar) + extraGzip;
+  console.log(
+    `true first load ${route} gzip=${trueLoad} budget=${budget} routeClosure=${extraGzip} files=${extra.length}`,
+  );
   assert.ok(trueLoad <= budget, `true first load ${route} gzip ${trueLoad} exceeds budget ${budget}`);
 }
 

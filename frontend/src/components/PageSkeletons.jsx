@@ -165,11 +165,49 @@ export function GenericSkeleton({ boot = false }) {
   );
 }
 
+/**
+ * Settings skeleton (loading-review2): settings used the generic
+ * 4-cards+panel shape, which matches no settings page — the layout
+ * jump on every first Settings tap. Settings is a rail + dense
+ * hairline-divided setting rows (no floating cards, no gaps), so the
+ * skeleton is exactly that: title row, then full-width rows split by
+ * hairlines, control-shaped bars at the row end.
+ */
+export function SettingsSkeleton({ boot = false }) {
+  const t = tone(boot);
+  return (
+    <div aria-busy="true" data-testid="settings-skeleton" className={boot ? "" : t.page}>
+      <div className={`flex items-center gap-3 border-b px-3.5 py-3 ${boot ? "border-transparent" : "border-border"} ${t.cell}`}>
+        <Bar t={t} className="h-6 w-40" />
+        <Bar t={t} className="ms-auto h-8 w-56 max-w-[50%] rounded-full" />
+      </div>
+      <div className={`grid gap-px ${t.line}`}>
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+          <div
+            key={i}
+            aria-hidden="true"
+            className={`flex min-h-[52px] items-center gap-3 px-3.5 py-2.5 ${t.cell}`}
+          >
+            <div className="min-w-0 flex-1">
+              <Bar t={t} className="h-3.5 w-44 max-w-[70%]" />
+              <Bar t={t} className="mt-1.5 h-3 w-64 max-w-[85%]" />
+            </div>
+            <Bar t={t} className="h-8 w-28 shrink-0 rounded-lg" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The skeleton for a pathname: page-matched where one exists. */
 export function RoutePageSkeleton({ pathname, boot = false }) {
   if (pathname === "/analytics" || pathname?.startsWith("/analytics/")) {
     return <AnalyticsSkeleton boot={boot} />;
   }
   if (pathname === "/dashboard") return <DashboardSkeleton boot={boot} />;
+  if (pathname === "/settings" || pathname?.startsWith("/settings/")) {
+    return <SettingsSkeleton boot={boot} />;
+  }
   return <GenericSkeleton boot={boot} />;
 }

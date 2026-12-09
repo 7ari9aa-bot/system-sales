@@ -27,7 +27,13 @@ const TEST_USER = {
   ],
 };
 
-vi.mock("@/lib/api", () => ({ getTokens: () => ({ session: true }) }));
+vi.mock("@/lib/api", () => ({
+  getTokens: () => ({ session: true }),
+  apiCached: () => new Promise(() => {}),
+  peekCache: () => null,
+  getWorkspaceScope: () => ({ workspaceId: null, locationId: null }),
+  subscribeCache: () => () => {},
+}));
 
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({ user: TEST_USER, logout: vi.fn() }),

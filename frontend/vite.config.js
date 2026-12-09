@@ -75,6 +75,7 @@ const ROUTE_CHUNKS = [
   ["/inbox", "/src/pages/Inbox.jsx"],
   ["/sales-assistant", "/src/pages/SalesAssistant.jsx"],
   ["/analytics", "/src/pages/Analytics.jsx"],
+  ["/settings", "/src/components/settings/redesign/SettingsRedesignLayout.jsx"],
   ["/login", "/src/pages/Login.jsx"],
 ];
 // Marketing pages render through the Fihrist chunk; anything that is not
