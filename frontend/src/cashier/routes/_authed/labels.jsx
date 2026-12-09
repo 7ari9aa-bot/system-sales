@@ -54,7 +54,7 @@ export default function LabelsPage() {
   };
 
   const selected = products.filter((p) => labelsOf(p) > 0);
-  const variantsCount = selected.reduce((s, p) => s + p.variants.length, 0);
+  const variantsCount = selected.reduce((s, p) => s + p.variants.filter((v) => (counts[v.id] ?? 0) > 0).length, 0);
   const totalLabels = selected.reduce((s, p) => s + labelsOf(p), 0);
 
   const labelRows = selected.flatMap((p) =>
@@ -155,6 +155,11 @@ export default function LabelsPage() {
           }}
         />
 
+        {(suppliers.error || orders.error) && (
+          <div role="alert" className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            تعذّر تحميل {suppliers.error ? "الموردين" : "فواتير التوريد"} — السحب من فاتورة قد لا يظهر. جرّب إعادة تحميل الصفحة.
+          </div>
+        )}
         <DataTable
           className={LEDGER}
           toolbarClassName={LEDGER_TOOLBAR}
@@ -179,7 +184,7 @@ export default function LabelsPage() {
         <LedgerStats
           loading={stock.isPending}
           stats={[
-            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "كل الأصناف في الكتالوج" },
+            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "الأصناف النشطة في المخزون" },
             { label: "منتجات مختارة", value: fmtInt(selected.length), hint: poNumber || category || "كل التصنيفات" },
             { label: "متغيرات مشمولة", value: fmtInt(variantsCount), hint: "لون + مقاس لكل منتج" },
             { label: "إجمالي الملصقات", value: fmtInt(totalLabels), hint: "جاهزة للطباعة الآن", accent: true },
