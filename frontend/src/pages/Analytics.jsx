@@ -231,10 +231,7 @@ function AnalyticsOverview() {
         <div className="space-y-3" aria-busy="true">
           <div className="h-[52px] animate-pulse rounded-xl border border-border bg-card" />
           <div className="h-[88px] animate-pulse rounded-xl border border-border bg-card" />
-          <div className="grid gap-3 lg:grid-cols-3">
-            <div className="h-[260px] animate-pulse rounded-xl border border-border bg-card lg:col-span-2" />
-            <div className="h-[260px] animate-pulse rounded-xl border border-border bg-card" />
-          </div>
+          <div className="h-[260px] animate-pulse rounded-xl border border-border bg-card" />
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
@@ -302,57 +299,56 @@ function AnalyticsOverview() {
             ))}
           </div>
 
-          <div className="grid items-start gap-3 lg:grid-cols-3">
-            <Module title={`${chartTitle} — ${periodLabel(period, t)}`}
-              detailHref={detailHref(kpis.find((k) => k.id === chartMetric)?.slug || "net-sales")}
-              detailLabel={t("analytics.module.details")} className="lg:col-span-2">
-              {tier === "empty" ? (
-                <p role="status" className="py-8 text-center text-[12.5px] text-muted-foreground">
-                  {t("analytics.chart.empty")}
-                </p>
-              ) : (
-                <>
-                  <ColumnChart points={chart.points} prevValues={tier === "sparse" ? [] : chart.prev}
-                    annotations={data.annotations} lang={lang} height={tier === "full" || tier === "growing" ? 196 : 140} format={chart.format} t={t}
-                    selected={selectedDay} onSelect={setSelectedDay}
-                    partialLast={period !== "custom"} />
-                  {selectedDay != null && chart.points[selectedDay] ? (
-                    <p className="mt-1 text-[12.5px] font-medium tabular-nums">
-                      {t("analytics.chart.dayDetail", {
-                        day: chart.points[selectedDay].label,
-                        value: chart.format(chart.points[selectedDay].value),
-                        n: fmtCount(chart.points[selectedDay].orders) })}
-                    </p>
-                  ) : null}
-                </>
-              )}
-            </Module>
-            {channelRows.length ? (
-            <Module title={t("analytics.module.channels")} detailHref={detailHref("channels")}
-              detailLabel={t("analytics.module.details")}>
-              {channelRows.length && tier !== "sparse" && tier !== "empty" && channelTotal > 0 ? (
-                <div dir="ltr" className="mb-2 flex h-3 overflow-hidden rounded" aria-hidden="true">
-                  {(env.channel_sales.rows || []).map((r, i) => (
-                    <span key={r.channel} className="h-full"
-                      style={{ width: `${Math.max(0, (num(r.net_item_revenue) / channelTotal) * 100)}%`,
-                        backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${100 - i * 18}%, white)` }} />
-                  ))}
-                </div>
-              ) : null}
-              <RankedRows rows={channelRows} emptyText={t("analytics.module.empty")} />
-            </Module>
-            ) : null}
-          </div>
+          {/* Main chart full width; channels packs with the sales cards
+              below. Beside the chart a 1-row channels card stranded
+              126px of empty column (live 2026-12-09) — a fixed row
+              beside a tall chart always pays the chart's height. */}
+          <Module title={`${chartTitle} — ${periodLabel(period, t)}`}
+            detailHref={detailHref(kpis.find((k) => k.id === chartMetric)?.slug || "net-sales")}
+            detailLabel={t("analytics.module.details")}>
+            {tier === "empty" ? (
+              <p role="status" className="py-8 text-center text-[12.5px] text-muted-foreground">
+                {t("analytics.chart.empty")}
+              </p>
+            ) : (
+              <>
+                <ColumnChart points={chart.points} prevValues={tier === "sparse" ? [] : chart.prev}
+                  annotations={data.annotations} lang={lang} height={tier === "full" || tier === "growing" ? 196 : 140} format={chart.format} t={t}
+                  selected={selectedDay} onSelect={setSelectedDay}
+                  partialLast={period !== "custom"} />
+                {selectedDay != null && chart.points[selectedDay] ? (
+                  <p className="mt-1 text-[12.5px] font-medium tabular-nums">
+                    {t("analytics.chart.dayDetail", {
+                      day: chart.points[selectedDay].label,
+                      value: chart.format(chart.points[selectedDay].value),
+                      n: fmtCount(chart.points[selectedDay].orders) })}
+                  </p>
+                ) : null}
+              </>
+            )}
+          </Module>
 
+          {/* Sales cards pack in masonry, tall first (channels, busy)
+              so columns balance rich instead of stacking in one. */}
           {section(t("analytics.section.sales"), (
-            <div className={cn("grid items-start gap-3 md:grid-cols-2",
-              teamRows.length && "xl:grid-cols-3")}>
-              <Module title={t("analytics.module.branches")} detailHref={detailHref("net-sales")}
+            <div className="gap-3 md:columns-2 lg:columns-3">
+              {channelRows.length ? (
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.channels")} detailHref={detailHref("channels")}
                 detailLabel={t("analytics.module.details")}>
-                <RankedRows rows={branchRows} emptyText={t("analytics.module.empty")} />
+                {tier !== "sparse" && tier !== "empty" && channelTotal > 0 ? (
+                  <div dir="ltr" className="mb-2 flex h-3 overflow-hidden rounded" aria-hidden="true">
+                    {(env.channel_sales.rows || []).map((r, i) => (
+                      <span key={r.channel} className="h-full"
+                        style={{ width: `${Math.max(0, (num(r.net_item_revenue) / channelTotal) * 100)}%`,
+                          backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${100 - i * 18}%, white)` }} />
+                    ))}
+                  </div>
+                ) : null}
+                <RankedRows rows={channelRows} emptyText={t("analytics.module.empty")} />
               </Module>
+              ) : null}
               {peak || busyReceipts >= 30 ? (
-              <Module title={t("analytics.module.busyHours")} detailHref={detailHref("busy-hours")}
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.busyHours")} detailHref={detailHref("busy-hours")}
                 detailLabel={t("analytics.module.details")}>
                 {busyReceipts >= 30 ? <Heatmap rows={busyRows} lang={lang} t={t} />
                   : peak ? (
@@ -364,8 +360,12 @@ function AnalyticsOverview() {
                   ) : null}
               </Module>
               ) : null}
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.branches")} detailHref={detailHref("net-sales")}
+                detailLabel={t("analytics.module.details")}>
+                <RankedRows rows={branchRows} emptyText={t("analytics.module.empty")} />
+              </Module>
               {teamRows.length ? (
-              <Module title={t("analytics.module.team")} detailHref={detailHref("busy-hours")}
+              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.team")} detailHref={detailHref("busy-hours")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={teamRows} emptyText={t("analytics.module.empty")} />
               </Module>
@@ -400,13 +400,17 @@ function AnalyticsOverview() {
               ) : null}
               <Module className="mb-3 break-inside-avoid" title={t("analytics.module.deadStock")} detailHref={detailHref("dead-stock")}
                 detailLabel={t("analytics.module.details")}>
-                <p className="mb-1 text-[15px] font-bold tabular-nums">
-                  {t("analytics.module.locked", { value: fmtMoney(dead.value) })}
-                  <span className="ms-2 text-[12px] font-normal text-muted-foreground">
+                <p className="mb-1">
+                  <span className="block text-[15px] font-bold tabular-nums">
+                    {t("analytics.module.locked", { value: fmtMoney(dead.value) })}
+                  </span>
+                  <span className="block text-[12px] text-muted-foreground">
                     {t("analytics.module.pieces", { n: fmtCount(dead.n) })} · {t("analytics.module.deadStockBasis")}
+                    {ageingRows.length === 1 ? ` · ${ageingRows[0].label}` : ""}
                   </span>
                 </p>
-                <RankedRows rows={ageingRows} emptyText={t("analytics.module.empty")} />
+                {ageingRows.length === 1 ? null
+                  : <RankedRows rows={ageingRows} emptyText={t("analytics.module.empty")} />}
               </Module>
               {sellRows.length ? (
               <Module className="mb-3 break-inside-avoid" title={t("analytics.module.sellThrough")} detailHref={detailHref("size-colour")}
