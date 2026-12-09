@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 784,
-    "sha256": "b232be5273a3aa004e0bcf1db1a155e619d9c4e7cb5d034e1d827e79e14f14e1",
+    "sha256": "529e50a8d2ac0222340fdd331bfd167432d6dcae700fec92940897c726b1836b",
     "typed_operations": 438
   },
   "spec": {
@@ -1854,6 +1854,7 @@
           "type": "object"
         },
         "AnalyticsCardsOut": {
+          "additionalProperties": true,
           "description": "One payload for the cards page: every P0 card, same envelope.",
           "properties": {
             "cards": {
@@ -1862,6 +1863,15 @@
               },
               "title": "Cards",
               "type": "object"
+            },
+            "items": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Items",
+              "type": "array"
             },
             "period": {
               "additionalProperties": true,
@@ -40210,7 +40220,7 @@
       },
       "/api/v1/analytics/cards": {
         "get": {
-          "description": "All P0 cards for the window, from the single metric service.",
+          "description": "All P0 cards for the window, from the single metric service.\n\n``cards`` is the envelope dict keyed by metric id; ``items`` is the\nsame numbers in the cards-page shape (7 cards, page order).",
           "operationId": "analytics_cards_api_v1_analytics_cards_get",
           "parameters": [
             {
@@ -40225,6 +40235,24 @@
                 "minimum": 1,
                 "title": "Days",
                 "type": "integer"
+              }
+            },
+            {
+              "description": "7d|30d|90d|month (cards page)",
+              "in": "query",
+              "name": "period",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "7d|30d|90d|month (cards page)",
+                "title": "Period"
               }
             },
             {

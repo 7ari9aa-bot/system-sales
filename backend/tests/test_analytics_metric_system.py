@@ -292,5 +292,22 @@ async def test_cards_payload_covers_p0(db: AsyncSession, tenant_ctx) -> None:
     )
     assert P0 <= set(payload["cards"])
     assert payload["cards"]["net_sales"]["value"] == "200.00"
+    # Cards-page shape: 7 items in page order, same numbers, no new math.
+    assert [item["id"] for item in payload["items"]] == [
+        "net_sales",
+        "gross_profit",
+        "orders_aov",
+        "sell_through",
+        "returns",
+        "channel_split",
+        "size_colour_mover",
+    ]
+    assert payload["items"][0]["value"] == "200.00"
+    assert payload["items"][0]["unit"] == "currency"
+    assert payload["items"][3]["value"] == "20.0"  # sell-through pct
+    by_period = await cards_router.analytics_cards(
+        SimpleNamespace(tenant_id=tid, session=db), period="7d"
+    )
+    assert by_period["period"]["days"] == 7
     catalog = await cards_router.metric_catalog(SimpleNamespace(tenant_id=tid, session=db))
     assert {item["id"] for item in catalog["items"]} >= P0

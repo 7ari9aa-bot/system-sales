@@ -407,5 +407,8 @@ class MetricCatalogOut(BaseModel):
 class AnalyticsCardsOut(BaseModel):
     """One payload for the cards page: every P0 card, same envelope."""
 
+    model_config = ConfigDict(extra="allow")
+
     period: dict[str, Any]
     cards: dict[str, MetricEnvelopeOut]
+    items: list[dict[str, Any]] = []

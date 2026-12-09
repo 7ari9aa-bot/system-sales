@@ -33,9 +33,27 @@ async def metric_catalog(ctx: TenantCtxDep) -> dict[str, Any]:
 
 
 @router.get("/cards", response_model=schemas.AnalyticsCardsOut)
-async def analytics_cards(ctx: TenantCtxDep, days: Days = 30) -> dict[str, Any]:
-    """All P0 cards for the window, from the single metric service."""
-    since, until = _window(days)
+async def analytics_cards(
+    ctx: TenantCtxDep,
+    days: Days = 30,
+    period: Annotated[str | None, Query(description="7d|30d|90d|month (cards page)")] = None,
+) -> dict[str, Any]:
+    """All P0 cards for the window, from the single metric service.
+
+    ``cards`` is the envelope dict keyed by metric id; ``items`` is the
+    same numbers in the cards-page shape (7 cards, page order).
+    """
+    if period in ("7d", "30d", "90d"):
+        days = int(period[:-1])
+        since, until = _window(days)
+    elif period == "month":
+        until = datetime.now(UTC)
+        since = until.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        days = max(1, (until - since).days)
+    elif period is not None:
+        raise HTTPException(status_code=422, detail="period must be 7d|30d|90d|month")
+    else:
+        since, until = _window(days)
     session, tenant_id = ctx.session, ctx.tenant_id
     cards: dict[str, Any] = {}
     cards.update(await metric_service.sales_summary(session, tenant_id, since=since, until=until))
@@ -72,7 +90,10 @@ async def analytics_cards(ctx: TenantCtxDep, days: Days = 30) -> dict[str, Any]:
     )
     return {
         "period": {"since": since.isoformat(), "until": until.isoformat(), "days": days},
+        "freshness": datetime.now(UTC).isoformat(),
+        "currency": cards["net_sales"].get("currency"),
         "cards": cards,
+        "items": frontend_cards(cards),
     }
 
 
@@ -100,3 +121,120 @@ async def one_metric(
         raise HTTPException(status_code=404, detail=f"unknown metric: {metric_id}") from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
+def _fe_card(card_id: str, env: dict, **overrides: Any) -> dict:
+    """Frontend cards-page shape, derived from the same envelope (no new math)."""
+    card = {
+        "id": card_id,
+        "value": env.get("value"),
+        "unit": {"money": "currency", "pct": "percent"}.get(env.get("unit"), "count"),
+        "n": env.get("n"),
+        "coverage": env.get("coverage"),
+        "definition": env.get("definition_ar"),
+        "freshness": (env.get("freshness") or {}).get("as_of"),
+        "warnings": env.get("warnings") or [],
+        "status": "ok" if env.get("status") == "ok" else "insufficient",
+        "series": [],
+        "rows": [],
+    }
+    card.update(overrides)
+    return card
+
+
+def frontend_cards(cards: dict[str, Any]) -> list[dict]:
+    """The 7 cards-page cards, in page order, from the envelope dict."""
+    from decimal import Decimal
+
+    pop = cards["period_over_period"]
+    trend = cards["net_sales_trend"]
+    margin = cards["gross_margin"]
+    sell = cards["sell_through"]
+    dead = cards["dead_stock"]
+    returns = cards["return_rate"]
+    channel = cards["channel_sales"]
+    curve = cards["size_curve"]
+
+    by_product: dict[str, dict] = {}
+    for row in sell["rows"]:
+        bucket = by_product.setdefault(
+            row["product_title"], {"label": row["product_title"], "sold": 0, "on_hand": 0}
+        )
+        bucket["sold"] += row["units_sold"]
+        bucket["on_hand"] += row["on_hand"]
+    sell_rows = [
+        {
+            "label": b["label"],
+            "value": round(100 * b["sold"] / (b["sold"] + b["on_hand"]), 1)
+            if b["sold"] + b["on_hand"]
+            else None,
+        }
+        for b in sorted(by_product.values(), key=lambda b: -b["sold"])[:10]
+    ]
+    refund_total = sum(Decimal(r["refund"]) for r in returns.get("by_reason", []))
+    sizes = curve.get("by_size") or []
+    return [
+        _fe_card(
+            "net_sales",
+            cards["net_sales"],
+            comparison={
+                "delta_pct": pop.get("value"),
+                "delta_abs": pop.get("delta"),
+                "value": pop.get("previous_net"),
+            },
+            series=[{"label": r["date"], "value": r["net"]} for r in trend["rows"]],
+        ),
+        _fe_card(
+            "gross_profit",
+            margin,
+            value=margin.get("gross_profit"),
+            unit="currency",
+            secondary_value=margin.get("value"),
+            secondary_unit="percent",
+            rows=[
+                {"label": r["label"], "value": r["gross_profit"]}
+                for r in margin["rows"]
+                if r["gross_profit"] is not None
+            ],
+        ),
+        _fe_card(
+            "orders_aov",
+            cards["orders_count"],
+            unit="count",
+            secondary_value=cards["aov"].get("value"),
+            secondary_unit="currency",
+        ),
+        _fe_card(
+            "sell_through",
+            sell,
+            secondary_value=dead.get("value"),
+            secondary_unit="currency",
+            rows=sell_rows,
+        ),
+        _fe_card(
+            "returns",
+            returns,
+            secondary_value=str(refund_total),
+            secondary_unit="currency",
+            rows=[
+                {"label": r["reason"], "value": r["units"]} for r in returns.get("by_reason", [])
+            ],
+        ),
+        _fe_card(
+            "channel_split",
+            channel,
+            value=channel["rows"][0]["share_pct"] if channel["rows"] else None,
+            unit="percent",
+            rows=[
+                {"label": r["channel"], "value": r["net_item_revenue"], "share": r["share_pct"]}
+                for r in channel["rows"]
+            ],
+        ),
+        _fe_card(
+            "size_colour_mover",
+            curve,
+            value=sizes[0]["units_sold"] if sizes else None,
+            unit="count",
+            rows=[{"label": r["label"], "value": r["units_sold"]} for r in sizes],
+        ),
+    ]
