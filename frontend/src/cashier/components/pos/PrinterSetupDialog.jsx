@@ -4,8 +4,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useT } from "@/lib/i18n";
 import { receiptBytes } from "@/cashier/lib/receiptPrint";
 import { printerErrorKey } from "@/cashier/lib/printerErrors";
-import {
 import { uiDir } from "@/cashier/lib/format";
+import {
   connectBluetoothPrinter,
   connectUsbPrinter,
   disconnectPrinter,

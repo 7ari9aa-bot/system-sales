@@ -915,9 +915,7 @@ async def vault_ledger(
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
     """The vault ledger: manual movements of every shift + all-history totals."""
-    return await PosService.vault_ledger(
-        ctx.session, ctx.tenant_id, limit=limit, offset=offset
-    )
+    return await PosService.vault_ledger(ctx.session, ctx.tenant_id, limit=limit, offset=offset)
 
 
 @router.get("/receipts")

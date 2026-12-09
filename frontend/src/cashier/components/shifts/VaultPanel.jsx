@@ -63,7 +63,7 @@ export default function VaultPanel() {
             </p>
           ) : (
             <div className="mt-3 overflow-x-auto scroll-slim">
-              <table className="w-full min-w-[520px] text-sm">
+              <table className="w-full text-sm">
                 <thead>
                   <tr className="text-xs text-muted-foreground">
                     <th className="px-2 py-1.5 text-start font-semibold">الوقت</th>
@@ -77,7 +77,7 @@ export default function VaultPanel() {
                     <tr key={m.id}>
                       <td className="num px-2 py-2 text-xs text-muted-foreground">{fmtDateTime(m.created_at)}</td>
                       <td className="px-2 py-2 font-medium">{REASON_LABEL[m.reason] ?? m.reason}</td>
-                      <td className="max-w-[240px] truncate px-2 py-2 text-muted-foreground" title={m.notes ?? ""}>
+                      <td className="max-w-60 truncate px-2 py-2 text-muted-foreground" title={m.notes ?? ""}>
                         {m.notes || "—"}
                       </td>
                       <td className="num px-2 py-2 text-end font-bold">

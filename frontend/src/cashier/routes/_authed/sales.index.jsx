@@ -275,7 +275,7 @@ export default function SalesLogPage() {
           ].map((chip) => (
             <div
               key={chip.label}
-              className="min-w-[calc(50%-6px)] rounded-xl sm:min-w-[170px] border border-[#eadfce] bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
+              className="min-w-36 flex-1 rounded-xl sm:min-w-[170px] sm:flex-none border border-[#eadfce] bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
             >
               <small className="block text-[11px] font-semibold text-[#7a6f61]">{chip.label}</small>
               {statsPending ? (

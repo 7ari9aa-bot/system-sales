@@ -1,7 +1,7 @@
 import { Ban, Eye, History, MoreHorizontal, Printer, Repeat2 } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
-import {
 import { uiDir } from "@/cashier/lib/format";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,

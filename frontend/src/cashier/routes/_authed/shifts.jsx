@@ -110,10 +110,15 @@ export default function ShiftsPage() {
             <Clock className="h-4 w-4 shrink-0 !text-[#33322E]" />
             <span className="!text-[#33322E] font-medium">اليوم الجاري</span>
           </Button>
-          <Button className={BTN_PRIMARY} disabled={!canStartAnotherDay(startChoice.data)} title={canStartAnotherDay(startChoice.data) ? "" : "كل أجهزة الكاشير بدأ عليها يوم مفتوح"} onClick={() => setOpenDialog(true)}>
-            <Unlock className="h-4 w-4 shrink-0 !text-white" />
-            <span className="!text-white font-semibold">ابدأ اليوم</span>
-          </Button>
+          <span className="flex flex-col items-start gap-1">
+            <Button className={BTN_PRIMARY} disabled={!canStartAnotherDay(startChoice.data)} title={canStartAnotherDay(startChoice.data) ? "" : "كل أجهزة الكاشير بدأ عليها يوم مفتوح"} onClick={() => setOpenDialog(true)}>
+              <Unlock className="h-4 w-4 shrink-0 !text-white" />
+              <span className="!text-white font-semibold">ابدأ اليوم</span>
+            </Button>
+            {!canStartAnotherDay(startChoice.data) ? (
+              <span className="text-[11px] font-semibold text-[#F3EFE6]">كل الأجهزة عليها يوم مفتوح — أغلق يومًا أولًا لبدء يوم جديد</span>
+            ) : null}
+          </span>
         </PageHero>
       }
     >

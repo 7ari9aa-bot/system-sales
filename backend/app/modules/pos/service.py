@@ -595,9 +595,7 @@ class PosService(PosReceiptReads):
                 await session.execute(
                     select(PosCashMovement)
                     .where(PosCashMovement.tenant_id == tenant_id, manual)
-                    .order_by(
-                        PosCashMovement.created_at.desc(), PosCashMovement.id.desc()
-                    )
+                    .order_by(PosCashMovement.created_at.desc(), PosCashMovement.id.desc())
                     .limit(limit)
                     .offset(offset)
                 )

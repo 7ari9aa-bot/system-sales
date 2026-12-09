@@ -494,9 +494,7 @@ class PosReceiptReads:
                 for line in order_lines:
                     variant_id = line.pop("_variant_id", None)
                     line["variant_id"] = str(variant_id) if variant_id else None
-                    line["returned_qty"] = returned_by_order_variant.get(
-                        (order_id, variant_id), 0
-                    )
+                    line["returned_qty"] = returned_by_order_variant.get((order_id, variant_id), 0)
                     options = options_by_variant.get(variant_id)
                     line["size"] = size_of(options)
                     line["color"] = color_of(options)
@@ -578,9 +576,7 @@ class PosReceiptReads:
                     # A void cancels the ORDER: the log must show «ملغاة» and keep
                     # the invoice out of sales totals, not count it as a sale.
                     "order_status": order.status if order else None,
-                    "sold_by_user_id": (
-                        str(r.sold_by_user_id) if r.sold_by_user_id else None
-                    ),
+                    "sold_by_user_id": (str(r.sold_by_user_id) if r.sold_by_user_id else None),
                     # Sales-log facts, so the log never fans out per invoice.
                     "grand_total": str(order.grand_total) if order else None,
                     "discount_total": str(order.discount_total) if order else None,
