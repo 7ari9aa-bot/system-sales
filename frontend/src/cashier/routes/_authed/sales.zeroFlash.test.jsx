@@ -7,6 +7,7 @@ import { expect, test, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
+vi.mock("@/lib/i18n", () => ({ useT: () => (k, f) => (typeof f === "string" ? f : f?._fallback ?? k), useOptionalT: () => (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1", full_name: "مالك" } }) }));
 vi.mock("@/cashier/api/useShifts", () => ({
   useShiftList: () => ({ data: [], isLoading: true }),

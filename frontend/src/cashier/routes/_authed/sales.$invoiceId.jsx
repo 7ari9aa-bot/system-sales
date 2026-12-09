@@ -14,7 +14,7 @@ import { useT } from "@/lib/i18n";
 
 
 export default function InvoiceDetailPage() {
-  const { t } = useT();
+  const t = useT();
   const { invoiceId } = useParams();
   const navigate = useNavigate();
   const [params] = useSearchParams();
