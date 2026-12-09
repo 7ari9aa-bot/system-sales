@@ -43,9 +43,11 @@ describe("Analytics detail template", () => {
     expect(ask.closest("a").getAttribute("href")).toMatch(/^\/sales-assistant\?q=/);
     expect(screen.getByText("تصدير CSV")).toBeTruthy();
     expect(screen.getByText("تصدير صورة")).toBeTruthy();
-    // Breakdown chip switches the table
-    fireEvent.click(screen.getByText("حسب القناة"));
-    await waitFor(() => expect(container.textContent).toContain("واتساب"));
+    // Default breakdown is channel (day table would duplicate the chart);
+    // chip switches the table.
+    expect(container.textContent).toContain("واتساب");
+    fireEvent.click(screen.getByText("حسب الفرع"));
+    await waitFor(() => expect(container.textContent).toContain("الفرع الرئيسي"));
     // Breadcrumb back preserves period
     expect(screen.getByText("التحليلات").closest("a").getAttribute("href"))
       .toBe("/analytics?period=7d");
@@ -56,6 +58,20 @@ describe("Analytics detail template", () => {
     await waitFor(() => expect(container.textContent).toContain("مقاس × لون"));
     expect(container.textContent).toContain("باع 120 من 150");
     expect(container.textContent).toContain("80%");
+  });
+
+  it("net-sales sparse: bridge 560 − 110 = 450 + underlying orders, no day-table dup", async () => {
+    const { container } = renderDetail("net-sales", sparsePayload());
+    await waitFor(() => expect(container.textContent).toContain("إزاي بيتحسب؟"));
+    expect(container.textContent).toContain("560");
+    expect(container.textContent).toContain("− EGP 110");
+    expect(container.textContent).toContain("الطلبات اللي الرقم ده جاي منها");
+    expect(container.textContent).toContain("#1002");
+    expect(container.textContent).toContain("410");
+    // Default breakdown is channel, not the day table duplicating the chart.
+    expect(container.textContent).toContain("المحل (الكاشير)");
+    // Sparse caveat once.
+    expect(container.textContent.match(/الترتيب هيبقى له معنى/g)).toHaveLength(1);
   });
 
   it("returns sparse: money + numerator/denominator, no rate headline", async () => {

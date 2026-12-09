@@ -192,12 +192,14 @@ function AnalyticsOverview() {
   })();
   const branchRows = (env.branch_performance?.rows || []).slice(0, 5).map((r) => ({
     label: r.branch_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
-    sub: t("analytics.module.receipts", { n: fmtCount(r.receipts) }),
+    // Till gross, unlike the net headline — label the basis on the row so
+    // 560 beside net 450 explains itself (returns are the difference).
+    sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.basis.gross")}`,
   }));
   const teamRows = tier === "full" || tier === "growing"
     ? (env.cashier_performance?.rows || []).slice(0, 5).map((r) => ({
         label: r.cashier_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
-        sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.module.shifts", { n: fmtCount(r.shifts) })}`,
+        sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.module.shifts", { n: fmtCount(r.shifts) })} · ${t("analytics.basis.gross")}`,
       }))
     : [];
   const busyRows = env.busy_hours?.rows || [];
@@ -211,9 +213,6 @@ function AnalyticsOverview() {
       {children}
     </section>
   );
-  const sparseNote = tier === "sparse" ? (
-    <p className="text-[11.5px] text-muted-foreground">{t("analytics.module.sparseList")}</p>
-  ) : null;
 
   return (
     <div className="animate-fade-in space-y-3 text-foreground">
@@ -242,20 +241,15 @@ function AnalyticsOverview() {
         <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
           <div className="rounded-xl border border-border bg-card p-3.5">
             <p className="text-[15px] font-bold leading-relaxed">{answer}</p>
-            {data.insights?.length ? (
+            {data.insights?.filter((ins) => ins.code !== "dead_stock_locked").length ? (
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {data.insights.map((ins) => (
+                {data.insights.filter((ins) => ins.code !== "dead_stock_locked").map((ins) => (
                   <Link key={ins.code} to={detailHref(ins.metric_id)}
                     className="rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold hover:border-primary hover:text-primary">
                     {insightText(ins, t, lang)}
                   </Link>
                 ))}
               </div>
-            ) : null}
-            {tier === "sparse" ? (
-              <p className="mt-1.5 text-[12px] text-muted-foreground">
-                {t("analytics.sparse.progress", { n: fmtCount(orders) })}
-              </p>
             ) : null}
             {tier === "empty" ? (
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -284,7 +278,7 @@ function AnalyticsOverview() {
                   p.set("chart", k.id);
                   return p;
                 }, { replace: true })}
-                className={cn("min-h-[84px] min-w-0 border-border p-2.5 text-start transition-colors hover:bg-surface",
+                className={cn("min-w-0 border-border p-2 text-start transition-colors hover:bg-surface",
                   i > 0 && (i % 2 === 0 ? "border-s" : "md:border-s"),
                   i === kpis.length - 1 && "max-md:col-span-2",
                   chartMetric === k.id && "bg-surface")}
@@ -298,12 +292,12 @@ function AnalyticsOverview() {
                     {t("analytics.module.details")}
                   </Link>
                 </span>
-                <span className="mt-0.5 block truncate text-[20px] font-bold leading-tight tabular-nums">
+                <span className="mt-0.5 block truncate text-[18px] font-bold leading-tight tabular-nums">
                   {k.value}
                 </span>
                 {k.sub ? <span className="block truncate text-[11.5px] text-muted-foreground">{k.sub}</span> : null}
                 {tier !== "sparse" && tier !== "empty" && k.spark ? <Sparkline values={k.spark} /> : null}
-                <span className="mt-0.5 block">{k.delta}</span>
+                {k.delta ? <span className="mt-0.5 block">{k.delta}</span> : null}
               </button>
             ))}
           </div>
@@ -319,7 +313,7 @@ function AnalyticsOverview() {
               ) : (
                 <>
                   <ColumnChart points={chart.points} prevValues={tier === "sparse" ? [] : chart.prev}
-                    annotations={data.annotations} height={196} format={chart.format} t={t}
+                    annotations={data.annotations} height={tier === "full" || tier === "growing" ? 196 : 140} format={chart.format} t={t}
                     selected={selectedDay} onSelect={setSelectedDay}
                     partialLast={period !== "custom"} />
                   {selectedDay != null && chart.points[selectedDay] ? (
@@ -333,6 +327,7 @@ function AnalyticsOverview() {
                 </>
               )}
             </Module>
+            {channelRows.length ? (
             <Module title={t("analytics.module.channels")} detailHref={detailHref("channels")}
               detailLabel={t("analytics.module.details")}>
               {channelRows.length && tier !== "sparse" && tier !== "empty" && channelTotal > 0 ? (
@@ -345,16 +340,18 @@ function AnalyticsOverview() {
                 </div>
               ) : null}
               <RankedRows rows={channelRows} emptyText={t("analytics.module.empty")} />
-              {sparseNote}
             </Module>
+            ) : null}
           </div>
 
           {section(t("analytics.section.sales"), (
-            <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className={cn("columns-1 gap-3 md:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid",
+              teamRows.length && "xl:columns-3")}>
               <Module title={t("analytics.module.branches")} detailHref={detailHref("net-sales")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={branchRows} emptyText={t("analytics.module.empty")} />
               </Module>
+              {peak || busyReceipts >= 30 ? (
               <Module title={t("analytics.module.busyHours")} detailHref={detailHref("busy-hours")}
                 detailLabel={t("analytics.module.details")}>
                 {busyReceipts >= 30 ? <Heatmap rows={busyRows} lang={lang} t={t} />
@@ -364,52 +361,60 @@ function AnalyticsOverview() {
                         when: `${weekdayLabel(peak.weekday, lang)} ${peak.hour}:00`,
                         receipts: fmtCount(peak.receipts) })}
                     </p>
-                  ) : <p role="status" className="py-3 text-[12.5px] text-muted-foreground">{t("analytics.module.empty")}</p>}
+                  ) : null}
               </Module>
+              ) : null}
+              {teamRows.length ? (
               <Module title={t("analytics.module.team")} detailHref={detailHref("busy-hours")}
                 detailLabel={t("analytics.module.details")}>
-                <RankedRows rows={teamRows} emptyText={t("analytics.module.sparseList")} />
+                <RankedRows rows={teamRows} emptyText={t("analytics.module.empty")} />
               </Module>
+              ) : null}
             </div>
           ))}
 
           {section(t("analytics.section.products"), (
-            <div className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
+            <div className="columns-1 gap-3 md:columns-2 xl:columns-3 [&>*]:mb-3 [&>*]:break-inside-avoid">
               <Module title={t("analytics.module.bestSellers")} detailHref={detailHref("products")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={productRows(env.best_sellers?.rows, "units", fmtCount)}
                   emptyText={t("analytics.module.empty")} />
-                {sparseNote}
               </Module>
+              {env.most_profitable?.rows?.length ? (
               <Module title={t("analytics.module.mostProfitable")} detailHref={detailHref("products")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={productRows(env.most_profitable?.rows, "gross_profit", fmtMoney)}
                   emptyText={t("analytics.module.empty")} />
-                {sparseNote}
               </Module>
+              ) : null}
+              {sizeRows.length ? (
               <Module title={t("analytics.module.sizeColour")} detailHref={detailHref("size-colour")}
                 detailLabel={t("analytics.module.details")}>
                 <RankedRows rows={sizeRows} emptyText={t("analytics.module.empty")} />
               </Module>
+              ) : null}
             </div>
           ))}
 
           {section(t("analytics.section.inventory"), (
-            <div className="grid items-start gap-3 md:grid-cols-2">
+            <div className="columns-1 gap-3 md:columns-2 [&>*]:mb-3 [&>*]:break-inside-avoid">
               <Module title={t("analytics.module.deadStock")} detailHref={detailHref("dead-stock")}
                 detailLabel={t("analytics.module.details")}>
                 <p className="mb-1 text-[15px] font-bold tabular-nums">
                   {t("analytics.module.locked", { value: fmtMoney(dead.value) })}
                   <span className="ms-2 text-[12px] font-normal text-muted-foreground">
-                    {t("analytics.module.pieces", { n: fmtCount(dead.n) })}
+                    {t("analytics.module.pieces", { n: fmtCount(dead.n) })} · {t("analytics.module.deadStockBasis")}
                   </span>
                 </p>
                 <RankedRows rows={ageingRows} emptyText={t("analytics.module.empty")} />
               </Module>
+              {sellRows.length ? (
               <Module title={t("analytics.module.sellThrough")} detailHref={detailHref("size-colour")}
                 detailLabel={t("analytics.module.details")}>
+                <p className="mb-1 text-[11.5px] text-muted-foreground">{t("analytics.module.sellThroughNote")}</p>
                 <RankedRows rows={sellRows} emptyText={t("analytics.module.empty")} />
               </Module>
+              ) : null}
             </div>
           ))}
         </div>

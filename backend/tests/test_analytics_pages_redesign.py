@@ -120,3 +120,23 @@ def test_rich_insights_ranked_deterministically_max_three() -> None:
     assert out == metric_service.rank_insights(cards, {"orders_count": {"value": 600}})
     assert out[0]["score"] >= out[1]["score"] >= out[2]["score"]
     assert all(c["n"] >= 10 for c in out)
+
+
+def test_7d_is_seven_merchant_calendar_days_not_eight_dates() -> None:
+    # Live finding 2026-12-09: a rolling now-7d window charted 8 dates.
+    from zoneinfo import ZoneInfo
+
+    zone = ZoneInfo("Africa/Cairo")
+    for period, span in (("7d", 7), ("30d", 30), ("90d", 90)):
+        since, until, prev_since, prev_until, code = resolve_window(
+            period, 30, "Africa/Cairo", now=NOW
+        )
+        assert code == "previous_period"
+        assert until == NOW
+        # Since is merchant-local midnight span-1 days before today, so the
+        # daily series buckets into exactly `span` dates incl. partial today.
+        assert since.astimezone(zone).hour == 0
+        assert (NOW.astimezone(zone).date() - since.astimezone(zone).date()).days == span - 1
+        # Comparison: same elapsed slice, one block earlier (also span dates).
+        assert prev_until == NOW - timedelta(days=span)
+        assert prev_since == since - timedelta(days=span)

@@ -46,9 +46,8 @@ describe("Analytics overview redesign", () => {
     // Answer bar with measured change + n
     expect(container.textContent).toContain("أعلى 18%");
     expect(container.textContent).toContain("712");
-    // Insight chips link to detail
-    const chip = screen.getByText(/محبوسة في/);
-    expect(chip.closest("a").getAttribute("href")).toContain("/analytics/dead-stock");
+    // Dead stock shows once (its module) — no duplicate insight chip.
+    expect(container.textContent.match(/34,140/g)).toHaveLength(1);
     // KPI strip tiles + delta with absolute + baseline words
     for (const label of ["صافي المبيعات", "ربح البضاعة", "الطلبات", "متوسط الطلب", "المرتجعات"]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
@@ -72,7 +71,15 @@ describe("Analytics overview redesign", () => {
     expect(container.textContent).toContain("عندك 2 طلب");
     expect(container.textContent).toContain("110");
     expect(container.textContent).toContain("225");
-    expect(container.textContent).toContain("لسه بدري على المقارنة");
+    // Small-n caveat once (answer bar), never repeated per card/module.
+    expect(container.textContent).not.toContain("لسه بدري على المقارنة");
+    expect(container.textContent).not.toContain("الترتيب هيبقى له معنى");
+    expect(container.textContent.match(/أول 30 طلب/g)).toHaveLength(1);
+    // Dead stock once; empty team module hidden; branch basis labelled.
+    expect(container.textContent.match(/34,140/g)).toHaveLength(1);
+    expect(screen.queryByText("الفريق")).toBeNull();
+    expect(container.textContent).toContain("560");
+    expect(container.textContent).toContain("قبل خصم المرتجعات");
     // Return rate % suppressed at sparse tier; numerator/denominator shown
     expect(container.textContent).toContain("2 من 3 قطعة");
     expect(container.textContent).not.toContain("19.6%");

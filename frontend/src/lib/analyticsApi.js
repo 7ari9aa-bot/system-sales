@@ -195,6 +195,7 @@ export function normalizeAnalyticsResponse(raw, lang = "ar") {
     previous: raw?.previous && typeof raw.previous === "object" ? raw.previous : {},
     insights: Array.isArray(raw?.insights) ? raw.insights : [],
     annotations: Array.isArray(raw?.annotations) ? raw.annotations : [],
+    orders: Array.isArray(raw?.orders) ? raw.orders : [],
     comparison: raw?.comparison ?? null,
     timezone: raw?.timezone ?? null,
   };
