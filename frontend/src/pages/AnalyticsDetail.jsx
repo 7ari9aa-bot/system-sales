@@ -119,7 +119,7 @@ export default function AnalyticsDetail() {
     const ns = env.net_sales || {};
     const moneyBridge = [
       [t("analytics.detail.bridge.gross"), fmtMoney(ns.gross)],
-      [t("analytics.detail.bridge.returns"), `− ${fmtMoney(ns.refunded)}`],
+      [t("analytics.detail.bridge.returns"), fmtMoney(-(num(ns.refunded) ?? 0))],
       [t("analytics.detail.bridge.net"), fmtMoney(ns.value), true],
     ];
     const moneyEquation = ns.gross != null && ns.refunded != null

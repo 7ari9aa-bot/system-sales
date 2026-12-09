@@ -8,9 +8,10 @@ never disagree about what "revenue" or "AOV" means.
 The decisions this registry makes explicit — the reason it exists:
 
 * ``revenue`` is **gross captured** money and does **not** subtract refunds;
-  ``net_revenue`` is ``revenue - refunded_amount``, FLOORED AT ZERO — a window
-  cannot have negative revenue, so whatever could not be subtracted comes out as
-  ``refund_excess`` rather than disappearing. They are separate names so
+  ``net_revenue`` is ``revenue - refunded_amount`` and CAN be negative — a
+  returns-heavy window is negative information (Shopify/Square ladder), and
+  flooring it broke the gross-minus-refunded bridge. The part of the refunds
+  that exceeded the window's gross also comes out as ``refund_excess``. They are separate names so
   a caller cannot pick "revenue" and silently get a refund-adjusted figure (or
   the reverse). ``refund_treatment`` states which is which on every row.
 * A ratio names its own denominator. ``roas`` is the case in point: this schema
@@ -150,17 +151,16 @@ METRIC_DEFINITIONS: tuple[MetricSpec, ...] = (
         name="net_revenue",
         definition=(
             "Refund-adjusted revenue: revenue - refunded_amount over the same "
-            "window, FLOORED AT ZERO — a window's revenue is never negative, so "
-            "when the refunds leaving it exceed what it collected the figure is "
-            "0.00 and the un-subtractable remainder is reported as "
-            "refund_excess instead of vanishing. This is the ONLY money metric "
-            "that subtracts refunds; `revenue` is gross."
+            "window. It can be negative when refunds leaving the window exceed "
+            "what it collected; that excess is also reported as refund_excess. "
+            "This is the ONLY money metric that subtracts refunds; `revenue` "
+            "is gross."
         ),
         source="order_payments, refunds",
         filters={
             "revenue": "revenue",
             "minus": "refunded_amount",
-            "floor": "zero",
+            "floor": "none",
             "remainder": "refund_excess",
         },
         timezone_rule=TZ_MERCHANT,

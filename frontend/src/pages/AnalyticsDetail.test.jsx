@@ -64,7 +64,7 @@ describe("Analytics detail template", () => {
     const { container } = renderDetail("net-sales", sparsePayload());
     await waitFor(() => expect(container.textContent).toContain("إزاي بيتحسب؟"));
     expect(container.textContent).toContain("560");
-    expect(container.textContent).toContain("− EGP 110");
+    expect(container.textContent.replaceAll(/[\u2066\u2069\u00a0]/g, (c) => (c === "\u00a0" ? " " : ""))).toContain("-EGP 110");
     expect(container.textContent).toContain("الطلبات اللي الرقم ده جاي منها");
     expect(container.textContent).toContain("#1002");
     expect(container.textContent).toContain("410");

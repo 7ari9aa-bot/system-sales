@@ -47,7 +47,14 @@ _GROSS_MONEY_SQL = f"""
                 UNION ALL
                 SELECT p.paid_at AS at, p.amount AS amount
                   FROM order_payments p
+                  JOIN orders o ON o.id = p.order_id AND o.tenant_id = p.tenant_id
                  WHERE p.tenant_id = :tenant_id
+                   -- A captured payment on an order later cancelled (or
+                   -- soft-deleted) is not a sale until/unless it is kept;
+                   -- the till branch already excludes cancelled orders,
+                   -- this branch used to count them (review2).
+                   AND o.status NOT IN ('cancelled', 'draft')
+                   AND o.deleted_at IS NULL
                    AND p.status IN {_GROSS_PAYMENT_STATUSES}
                    AND p.paid_at >= :since
                    AND p.paid_at < :until
@@ -135,7 +142,7 @@ async def net_revenue(
     since: datetime,
     until: datetime,
 ) -> Decimal:
-    """§55: revenue minus refunded_amount in the same window, floored at zero."""
+    """§55: revenue minus refunded_amount in the same window (may be negative)."""
     from app.modules.analytics import service as analytics_service
 
     gross = await analytics_service.revenue(session, tenant_id, since=since, until=until)
@@ -160,6 +167,7 @@ async def orders_count(
               FROM orders
              WHERE tenant_id = :tenant_id
                AND status NOT IN {_UNPLACED_ORDER_STATUSES}
+               AND deleted_at IS NULL
                AND placed_at >= :since
                AND placed_at < :until
             """
@@ -245,6 +253,7 @@ async def _summary_aggregates(
                      FROM orders
                     WHERE tenant_id = :tenant_id
                       AND status NOT IN {_UNPLACED_ORDER_STATUSES}
+                      AND deleted_at IS NULL
                       AND placed_at >= :since
                       AND placed_at < :until) AS orders_count
                 """
@@ -383,6 +392,7 @@ async def daily_revenue_series(
           FROM orders
          WHERE tenant_id = :tenant_id
            AND status NOT IN {_UNPLACED_ORDER_STATUSES}
+           AND deleted_at IS NULL
            AND placed_at >= :since
            AND placed_at < :until
          GROUP BY 1
