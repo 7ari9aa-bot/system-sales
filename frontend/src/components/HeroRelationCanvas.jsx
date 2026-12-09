@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from 'react'
+import { cappedDpr, startCanvasLoop } from '@/lib/canvasMotion'
 
 const NODE_COUNT = 52
 const LINK_DIST = 155
@@ -42,10 +43,10 @@ export default function HeroRelationCanvas() {
     const parent = canvas.parentElement
     const ctx = canvas.getContext('2d')
     const mouse = { x: -9999, y: -9999 }
-    let w = 0, h = 0, nodes = [], raf
+    let w = 0, h = 0, nodes = []
 
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1
+      const dpr = cappedDpr()
       w = parent.clientWidth
       h = parent.clientHeight
       canvas.width = w * dpr
@@ -132,12 +133,11 @@ export default function HeroRelationCanvas() {
           ctx.fill()
         }
       }
-      raf = requestAnimationFrame(draw)
     }
-    draw()
+    const stopLoop = startCanvasLoop(canvas, draw)
 
     return () => {
-      cancelAnimationFrame(raf)
+      stopLoop()
       window.removeEventListener('resize', resize)
       window.removeEventListener('mousemove', onMove)
     }

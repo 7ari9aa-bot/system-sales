@@ -60,5 +60,14 @@ describe("page-matched skeletons", () => {
     expect(renderToStaticMarkup(<RoutePageSkeleton pathname="/customers" />)).not.toContain(
       "data-testid=",
     );
+    // Settings is page-matched now, not the generic cards (review2).
+    const settings = renderToStaticMarkup(<RoutePageSkeleton pathname="/settings/channels" />);
+    expect(settings).toContain('data-testid="settings-skeleton"');
+    expect(count(settings, "min-h-[52px]")).toBe(10);
+    const settingsBoot = renderToStaticMarkup(
+      <RoutePageSkeleton pathname="/settings" boot />,
+    );
+    expect(settingsBoot).toContain("bsk-card");
+    expect(settingsBoot).not.toContain("bg-card");
   });
 });

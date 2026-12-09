@@ -51,3 +51,10 @@ def test_the_pool_is_declared_not_defaulted() -> None:
         "the engine fell back to SQLAlchemy's silent defaults — the GAP_REGISTER "
         "capacity incident is the reason these are explicit"
     )
+
+
+def test_pool_timeout_is_explicit_and_bounded() -> None:
+    """Not SQLAlchemy's silent 30s: queued requests fail fast (review2)."""
+    settings = get_settings()
+    assert settings.db_pool_timeout != 30
+    assert 0 < settings.db_pool_timeout <= 15

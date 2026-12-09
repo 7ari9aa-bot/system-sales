@@ -4,7 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
+import { renderToPipeableStream } from 'react-dom/server';
+import { Writable } from 'node:stream';
 import { createServer } from 'vite';
 import {
   ALL_LOCALIZED_ROUTES,
@@ -96,6 +97,24 @@ function updateDocument(template, route, markup, title, description, schemas, pu
   return html;
 }
 
+// Marketing subpages are lazy chunks now; renderToStaticMarkup would emit
+// the Suspense fallback (no H1, empty prerender — the exact failure this
+// guards against). Stream and wait for allReady so every lazy page is in
+// the static HTML crawlers and first paint receive.
+function renderPage(element) {
+  return new Promise((resolve, reject) => {
+    let markup = '';
+    const sink = new Writable({
+      write(chunk, _encoding, callback) { markup += chunk; callback(); },
+    });
+    sink.on('finish', () => resolve(markup));
+    const { pipe } = renderToPipeableStream(element, {
+      onAllReady() { pipe(sink); },
+      onError: reject,
+    });
+  });
+}
+
 async function main() {
   const template = await readFile(indexPath, 'utf8');
   assert.ok(template.includes(startMarker) && template.includes(endMarker), 'Vite output lost the prerender markers');
@@ -126,7 +145,7 @@ async function main() {
     for (const route of ALL_LOCALIZED_ROUTES) {
       globalThis.window.location.pathname = route.path;
       globalThis.window.location.href = absoluteUrl(route.path);
-      const markup = renderToStaticMarkup(React.createElement(Fihrist));
+      const markup = await renderPage(React.createElement(Fihrist));
       const title = metaFor(route.key, 'title')?.[route.locale];
       const description = metaFor(route.key, 'description')?.[route.locale];
       assert.ok(title && description, `Missing ${route.locale} SEO copy for ${route.path}`);
@@ -151,6 +170,7 @@ async function main() {
         .map((m) => m[1])
         .filter((href) => /^\/(product|pricing|conversations|context|assistant|automation|security|privacy|terms|data-deletion|contact-sales|support|solutions|blog|en)(\/|$|[?#])/.test(href));
       assert.deepEqual(strays, [], `${route.path} links outside ${ownPrefix}`);
+      assert.ok(!html.includes('/null/'), `${route.path} carries /null/ links`);
 
       const outputPath = route.path === '/'
         ? indexPath

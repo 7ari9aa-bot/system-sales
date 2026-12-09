@@ -184,3 +184,74 @@ describe('pricing grid wraps instead of overflowing (B3 follow-up)', () => {
     expect(ruleProps('.price')['flex-wrap']).toBe('wrap')
   })
 })
+
+describe('marketing theme isolation: 4-combo matrix (fh_theme x html.dark)', () => {
+  // The dashboard theme (html.dark) must never reach marketing text: the
+  // .app root pins its own tokens in both marketing themes, so the pairs
+  // below are the rendered pairs in ALL FOUR combinations — light fh with
+  // html.dark was the shipped bug (near-white inherited foreground on the
+  // light hero canvas, ~1.1:1).
+  function blockProps(selector) {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const match = css.match(new RegExp(`(?:^|[;}\n]\\s*)${escaped}\\{([^}]*)\\}`))
+    expect(match, `CSS rule ${selector} must exist`).not.toBeNull()
+    const props = {}
+    for (const decl of match[1].split(';')) {
+      const [key, ...rest] = decl.split(':')
+      if (key && rest.length) props[key.trim()] = rest.join(':').trim()
+    }
+    return props
+  }
+  const hexOf = (v) => v.replace('#', '')
+  function hslToHex(triplet) {
+    const [h, s, l] = triplet.split(/\s+/).map((x) => parseFloat(x))
+    const a = (s / 100) * Math.min(l / 100, 1 - l / 100)
+    const f = (n) => {
+      const k = (n + h / 30) % 12
+      const c = l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+      return Math.round(255 * c).toString(16).padStart(2, '0')
+    }
+    return `${f(0)}${f(8)}${f(4)}`
+  }
+  const light = blockProps('.app[data-theme]')
+  // A later .app.theme-dark block re-palettes the marketing tokens
+  // (charcoal-green); the effective ink/canvas are the LAST declarations.
+  const darkBlocks = [...css.matchAll(/\.app\.theme-dark\s*\{([^}]*)\}/g)]
+  const dark = { ...blockProps('.app.theme-dark') }
+  for (const [, body] of darkBlocks) {
+    for (const decl of body.split(';')) {
+      const [key, ...rest] = decl.split(':')
+      if (key && rest.length) dark[key.trim()] = rest.join(':').trim()
+    }
+  }
+
+  it('light .app pins colour, background and scheme (never inherits body)', () => {
+    expect(light.color).toBe('var(--ink)')
+    expect(light.background).toBe('var(--canvas)')
+    expect(light['color-scheme']).toBe('light')
+    expect(dark.color).toBe('var(--ink)')
+    expect(dark.background).toBe('var(--canvas)')
+    expect(dark['color-scheme']).toBe('dark')
+  })
+
+  it.each([
+    ['light ink on canvas (hero h1)', hexOf(light['--ink']), hexOf(light['--canvas'])],
+    ['light muted on canvas', hexOf(light['--muted']), hexOf(light['--canvas'])],
+    ['dark ink on canvas (hero h1)', hexOf(dark['--ink']), hexOf(dark['--canvas'])],
+    ['dark muted on canvas', hexOf(dark['--muted']), hexOf(dark['--canvas'])],
+    ['light dashboard-token fg on bg', hslToHex(light['--foreground']), hslToHex(light['--background'])],
+    ['dark dashboard-token fg on bg', hslToHex(dark['--foreground']), hslToHex(dark['--background'])],
+  ])('%s is at least 4.5:1', (_label, fg, bg) => {
+    expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('hero h1 declares its colour instead of inheriting', () => {
+    expect(css).toMatch(/\.app \.hero h1,\.app \.detail-hero h1\{color:var\(--ink\)\}/)
+  })
+
+  it('route shell never starts the hero at opacity 0 (LCP paints immediately)', () => {
+    const routeIn = css.match(/@keyframes route-in\{([^}]*)\}/)
+    expect(routeIn).not.toBeNull()
+    expect(routeIn[1]).not.toMatch(/opacity/)
+  })
+})
