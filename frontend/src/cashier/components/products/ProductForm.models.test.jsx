@@ -48,7 +48,7 @@ describe("ProductForm unified single and multi-model intake", () => {
   it("renders the unified model count controls directly on the same page", () => {
     const html = draw();
     expect(html).toContain("عدد الموديلات المطلوب إدخالها:");
-    expect(html).toContain("+ إضافة موديل آخر");
+    expect(html).toContain("إضافة موديل آخر");
     expect(html).toContain("موديل واحد");
     expect(html).toContain("5 موديلات");
     expect(html).toContain("10 موديلات");

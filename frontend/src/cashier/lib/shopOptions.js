@@ -7,6 +7,7 @@ const DEFAULT_LABELS = {
   clothing: "ملابس (S — XXL)",
   kids: "مقاسات أطفال",
   shoes: "مقاسات أحذية",
+  pants: "مقاسات بنطلون (28 — 44)",
   one: "مقاس واحد",
 };
 const FALLBACK_HEX = "#A1A1AA";
