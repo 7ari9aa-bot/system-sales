@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
  * pages and (via ChartCard) the assistant — one chart language everywhere.
  * Rules (research 2026-12-09): hairline panels sized to content, ranked
  * horizontal rows with inline share bars, columns from zero with a dashed
- * comparison, time axis LTR chronological with endpoint labels (never a
+ * comparison, time axis LTR chronological, every day labelled ≤14 points (never a
  * CSS flip), Western tabular digits, green/red only for delta semantics
  * with arrow + sign, nothing tooltip-only.
  */
@@ -108,7 +108,7 @@ export function Sparkline({ values }) {
   );
 }
 
-export function ColumnChart({ points, prevValues, annotations = [], height = 200,
+export function ColumnChart({ points, prevValues, annotations = [], height = 200, lang,
   format = fmtMoney, t, selected, onSelect, partialLast = false }) {
   const clean = (points || []).filter((p) => p && num(p.value) != null);
   if (!clean.length) {
@@ -175,16 +175,30 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
           })}
         </div>
       </div>
-      <div dir="ltr" className="mt-1 flex justify-between text-[11px] text-muted-foreground">
-        <span>{t("analytics.chart.oldest", "الأقدم")} · {clean[0].label}</span>
-        {prevPts ? (
-          <span className="hidden sm:inline">
-            <span aria-hidden="true" className="me-1 inline-block h-0 w-4 border-t-2 border-dashed border-muted-foreground align-middle" />
-            {t("analytics.chart.previous", "الفترة اللي فاتت")}
-          </span>
-        ) : null}
-        <span>{clean[clean.length - 1].label} · {t("analytics.chart.newest", "الأحدث")}</span>
-      </div>
+      {showAllValues ? (
+        // ≤14 points: every day labelled under its own bar (live finding:
+        // endpoint-only labels hid which bar was which day).
+        <div dir="ltr" className="mt-1 flex gap-[3px] text-[10.5px] text-muted-foreground">
+          {clean.map((p, i) => {
+            const d = p.date ? new Date(`${p.date}T12:00:00`) : null;
+            const axis = d && !Number.isNaN(d.getTime())
+              ? `${weekdayLabel(((d.getDay() + 6) % 7) + 1, lang)} ${d.getDate()}` : p.label;
+            return <span key={i} title={p.label}
+              className="min-w-0 flex-1 truncate text-center">{axis}</span>;
+          })}
+        </div>
+      ) : (
+        <div dir="ltr" className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+          <span>{t("analytics.chart.oldest", "الأقدم")} · {clean[0].label}</span>
+          <span>{clean[clean.length - 1].label} · {t("analytics.chart.newest", "الأحدث")}</span>
+        </div>
+      )}
+      {prevPts ? (
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          <span aria-hidden="true" className="me-1 inline-block h-0 w-4 border-t-2 border-dashed border-muted-foreground align-middle" />
+          {t("analytics.chart.previous", "الفترة اللي فاتت")}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -219,7 +233,7 @@ export function RankedRows({ rows, emptyText }) {
 
 export function Module({ title, detailHref, detailLabel, children, className }) {
   return (
-    <section className={cn("min-w-0 rounded-xl border border-border bg-card p-3", className)}>
+    <section className={cn("min-w-0 self-start rounded-xl border border-border bg-card p-3", className)}>
       <header className="mb-1.5 flex items-center justify-between gap-2">
         <h3 className="text-[13.5px] font-bold">{title}</h3>
         {detailHref ? (
