@@ -116,6 +116,13 @@ describe("registry coverage: every enforced key reachable or consciously headles
     ...capNames.map((n) => `capability.${n}`),
     "notifications.quiet_hours_start",
     "notifications.quiet_hours_end",
+    // Dead keys (no reader): headless + not-active, never a designed control.
+    "organization.brand_color",
+    "organization.fiscal_year_start_month",
+    "organization.default_language",
+    "print.barcode_format",
+    "print.show_logo",
+    "security.api_key_rotation_days",
   ]);
 
   test("registry parsed, capability set is the 8", () => {
@@ -146,12 +153,11 @@ describe("registry coverage: every enforced key reachable or consciously headles
     const account = read("pages/settings/redesign/AccountSettings.jsx");
     for (const k of [
       "security.require_strong_passwords",
-      "security.api_key_rotation_days",
       "security.audit_retention_days",
       "security.ip_allowlist",
     ]) expect(account + read("components/settings/redesign/ApprovalPolicySection.jsx")).toContain(k);
     const billing = read("pages/settings/redesign/AdvancedBillingSettings.jsx");
-    for (const k of ["billing.auto_renew", "billing.notify_before_renewal_days", "organization.fiscal_year_start_month"])
+    for (const k of ["billing.auto_renew", "billing.notify_before_renewal_days"])
       expect(billing).toContain(k);
     const einvoice = read("pages/settings/redesign/AdvancedEinvoiceSettings.jsx");
     expect(einvoice).toContain("EtaIdentityPanel");

@@ -12,6 +12,8 @@
  * Settings routes are deliberately absent: that tree is owned by the
  * settings redesign and its pages load through its own registry.
  */
+import { getTokens, prefetchAnalytics } from "@/lib/api";
+
 const ROUTE_LOADERS = [
   ["/dashboard", () => import("@/pages/Home")],
   ["/inbox", () => import("@/pages/Inbox")],
@@ -45,6 +47,9 @@ export function prefetchRoute(path) {
   // A failed prefetch is not a user-visible error: the real navigation
   // retries the import and surfaces any failure there.
   entry[1]().catch(() => started.delete(path));
+  // Analytics data warms alongside its chunk on intent: the cards
+  // request is the slow part of that navigation, not the 12KB chunk.
+  if (entry[0] === "/analytics" && getTokens()) prefetchAnalytics();
 }
 
 /** Props to spread on a nav link: intent signals on desktop and mobile. */

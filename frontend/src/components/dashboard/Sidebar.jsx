@@ -1,5 +1,5 @@
 import React from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   LayoutDashboard,
   Inbox,
@@ -23,11 +23,10 @@ import { cn } from "@/lib/utils";
 import { prefetchHandlers } from "@/lib/routePrefetch";
 import { useAuth } from "@/lib/AuthContext";
 import { accountPrimaryName } from "@/lib/accountDisplay";
-import { useNavigate } from "react-router-dom";
 import Logo from "@/components/dashboard/Logo";
 import AppSwitcher from "@/components/dashboard/AppSwitcher";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
-import useSalesStats from "@/hooks/useSalesStats";
+import useSidebarBadges from "@/hooks/useSidebarBadges";
 import useAvatarUpload from "@/hooks/useAvatarUpload";
 import {
   DropdownMenu,
@@ -72,6 +71,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   const { theme, setTheme } = useTheme();
   const { user, logout } = useAuth();
   const [loggingOut, setLoggingOut] = React.useState(false);
+  const [logoutError, setLogoutError] = React.useState("");
   // the picture is the same write the profile page makes, so it is the same code
   const avatar = useAvatarUpload();
 
@@ -117,12 +117,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [navigate]);
 
-  // شارات حقيقية: غير المقروء من read model السيرفر، والمخزون من النطاقين
-  const live = useSalesStats();
-  const unread = live?.unread ?? null;
-  const stockIssues = live?.lowStock == null || live?.outOfStock == null
-    ? null
-    : live.lowStock + live.outOfStock;
+  // شارات حقيقية: غير المقروء من read model السيرفر، والمخزون من النطاقين.
+  // Badges-only read (useSidebarBadges): useSalesStats here pulled the
+  // full dashboard analytics + previous window onto every page.
+  const { unread, stockIssues } = useSidebarBadges();
 
   // The pill shows the STORE/brand name, never the email: the account menu
   // is the store's, and the email only appears as the secondary line inside
@@ -133,10 +131,13 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
-    onClose?.();
+    setLogoutError("");
     try {
       await logout();
+      onClose?.();
       navigate("/login", { replace: true });
+    } catch {
+      setLogoutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب تاني."));
     } finally {
       setLoggingOut(false);
     }
@@ -197,9 +198,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       )}
 
       <aside
+        id="main-sidebar"
         className={cn(
-          "fixed z-40 inset-y-0 left-0 bg-sidebar border-r border-sidebar-border flex flex-col transition-all duration-300 lg:translate-x-0",
-          open ? "translate-x-0 w-[248px]" : "-translate-x-full w-[248px]",
+          "fixed z-40 inset-y-0 left-0 bg-sidebar border-r border-sidebar-border flex flex-col transition-all duration-300 lg:translate-x-0 lg:visible",
+          open ? "translate-x-0 w-[248px]" : "-translate-x-full max-lg:invisible w-[248px]",
           collapsed ? "lg:translate-x-0 lg:w-[68px]" : "lg:w-[248px]"
         )}
       >
@@ -236,15 +238,13 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
           data-testid="sidebar-nav"
           dir={lang === "ar" ? "rtl" : "ltr"}
           onScroll={(event) => { savedNavScrollTop = event.currentTarget.scrollTop; }}
-          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-4 space-y-6", collapsed ? "px-2" : "px-3")}
+          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-4 space-y-6", collapsed ? "px-3 lg:px-2" : "px-3")}
         >
           {NAV.map((group) => (
             <div key={group.section} className={collapsed ? "space-y-1" : undefined}>
-              {!collapsed && (
-                <div className="px-3 mb-1.5 py-0.5 text-[10.5px] font-semibold leading-5 tracking-[0.06em] uppercase text-muted-foreground/80 whitespace-nowrap truncate text-start">
-                  {group.section}
-                </div>
-              )}
+              <div className={cn("px-3 mb-1.5 py-0.5 text-[10.5px] font-semibold leading-5 tracking-[0.06em] uppercase text-muted-foreground/80 whitespace-nowrap truncate text-start", collapsed && "lg:hidden")}>
+                {group.section}
+              </div>
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const active = isNavItemActive(item, pathname, allTopLevelItems);
@@ -256,34 +256,32 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                         {...prefetchHandlers(item.to)}
                         onClick={onClose}
                         title={collapsed ? item.label : undefined}
+                        aria-label={item.badge ? `${item.label} (${item.badge})` : item.label}
                         aria-current={active ? "page" : undefined}
                         className={cn(
                           "group flex items-center rounded-lg text-[13.5px] font-medium transition-colors",
-                          collapsed ? "relative justify-center px-0 py-2.5" : "gap-3 px-3 py-2",
+                          collapsed ? "relative gap-3 px-3 py-2 lg:justify-center lg:gap-0 lg:px-0 lg:py-2.5" : "gap-3 px-3 py-2",
                           active
                             ? "bg-primary/10 text-primary"
                             : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
                         )}
                       >
                         <Icon className={cn("h-[17px] w-[17px] shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
-                        {!collapsed && <span className="flex-1 min-w-0 truncate text-start">{item.label}</span>}
-                        {!collapsed && item.locked ? (
-                          <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label={t("website.locked")} />
+                        <span className={cn("flex-1 min-w-0 truncate text-start", collapsed && "lg:hidden")}>{item.label}</span>
+                        {item.locked ? (
+                          <Lock className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", collapsed && "lg:absolute lg:top-1 lg:right-1 lg:h-2.5 lg:w-2.5")} aria-label={t("website.locked")} />
                         ) : null}
-                        {collapsed && item.locked ? (
-                          <Lock className="absolute top-1 right-1 h-2.5 w-2.5 text-muted-foreground" aria-hidden="true" />
-                        ) : null}
-                        {!collapsed && item.badge ? (
-                          <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-pill text-pill-foreground tabular-nums">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                        {collapsed && item.badge ? (
-                          <span className="absolute top-0 right-0 h-1.5 w-1.5 rounded-full bg-primary" />
+                        {item.badge ? (
+                          <>
+                            <span className={cn("text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-pill text-pill-foreground tabular-nums", collapsed && "lg:hidden")}>
+                              {item.badge}
+                            </span>
+                            {collapsed ? <span aria-hidden="true" className="absolute top-0 right-0 hidden h-1.5 w-1.5 rounded-full bg-primary lg:block" /> : null}
+                          </>
                         ) : null}
                       </Link>
-                      {!collapsed && item.children && active ? (
-                        <div className="ms-5 mt-0.5 mb-1 space-y-0.5 border-s border-sidebar-border ps-2">
+                      {item.children && active ? (
+                        <div className={cn("ms-5 mt-0.5 mb-1 space-y-0.5 border-s border-sidebar-border ps-2", collapsed && "lg:hidden")}>
                           {item.children.map((child) => {
                             const childActive = pathname === child.to;
                             const ChildIcon = child.icon;
@@ -318,6 +316,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
 
         {/* Account menu — the controls this product really has. */}
         <div className="border-t border-sidebar-border p-2.5">
+          {logoutError ? <p role="alert" className="px-2 pb-2 text-[12px] text-destructive">{logoutError}</p> : null}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -326,16 +325,16 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                 aria-label={t("account.menu")}
                 className={cn(
                   "flex w-full items-center rounded-xl transition-all cursor-pointer select-none",
-                  collapsed ? "justify-center p-1.5 hover:bg-sidebar-accent" : "gap-2.5 px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50"
+                  collapsed ? "gap-2.5 px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50 lg:justify-center lg:p-1.5 lg:border-0 lg:bg-transparent" : "gap-2.5 px-2.5 py-2 hover:bg-sidebar-accent border border-sidebar-border/60 bg-sidebar/50"
                 )}
               >
                 <AccountAvatar user={user} />
-                {!collapsed && (
+                {(
                   <>
-                    <div className="flex-1 min-w-0 text-start">
+                    <div className={cn("flex-1 min-w-0 text-start", collapsed && "lg:hidden")}>
                       <div className="text-[12.5px] font-semibold text-foreground truncate" dir="auto">{displayName}</div>
                     </div>
-                    <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground", collapsed && "lg:hidden")} aria-hidden="true" />
                   </>
                 )}
               </button>
@@ -375,7 +374,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
               {user?.avatar_url && (
                 <DropdownMenuItem
                   disabled={avatar.busy}
-                  onSelect={(event) => { event.preventDefault(); void avatar.remove(); }}
+                  onSelect={(event) => { event.preventDefault(); if (window.confirm(t("rd.account.avatar.removeConfirm", "تشيل صورة الحساب؟"))) void avatar.remove(); }}
                   className="gap-2.5 text-[13px]"
                 >
                   <span className="h-4 w-4" aria-hidden="true" />
@@ -434,7 +433,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
 
               <DropdownMenuItem
                 disabled={loggingOut}
-                onSelect={() => { onClose?.(); void handleLogout(); }}
+                onSelect={(event) => { event.preventDefault(); void handleLogout(); }}
                 className="gap-2.5 text-[13px] text-destructive focus:bg-destructive/10 focus:text-destructive"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />

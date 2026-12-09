@@ -2,6 +2,7 @@ import React from "react";
 import { Loader2, Save } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
+import { activeTenantId } from "@/lib/activeTenant";
 import { useI18n } from "@/lib/i18n";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { Field, SettingsButton, SettingsNotice, SettingsSelect, SettingsTextInput } from "@/components/settings/ui";
@@ -71,7 +72,9 @@ export default function DepositPolicySettings({ plain = false } = {}) {
   const { user } = useAuth();
   // auth/me answers with the tenant LIST and never a currency; the shop's money
   // is its own setting, so the labels come from that route or not at all.
-  const tenantId = user?.tenants?.length === 1 ? user.tenants[0].id : null;
+  // The ACTIVE app (multi-app owners pick one in the switcher); the old
+  // exactly-one-tenant rule broke every owner with 2+ apps.
+  const tenantId = activeTenantId(user);
   const [policies, setPolicies] = React.useState([]);
   const [currency, setCurrency] = React.useState(null);
   const [draft, setDraft] = React.useState(emptyDraft);

@@ -32,7 +32,7 @@ const REQUIRED = [
   ["/settings/advanced/einvoice", "rd-einvoice-connect"],
   ["/settings/advanced/einvoice", "rd-einvoice-vat"],
   ["/settings/advanced/einvoice", "rd-einvoice-warn_hours"],
-  ["/settings/advanced/barcode", "rd-barcode-format"],
+  ["/settings/advanced/barcode", "rd-barcode-auto_generate"],
   ["/settings/advanced/billing", "rd-billing-plan"],
   ["/settings/advanced/billing", "rd-billing-invoices"],
   ["/settings/advanced/billing", "rd-billing-plan-change"],

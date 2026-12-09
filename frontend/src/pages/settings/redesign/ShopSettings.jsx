@@ -46,7 +46,6 @@ const SHOP_KEYS = [
   "business.address.city",
   "business.address.postal_code",
   "organization.multi_branch",
-  "organization.brand_color",
   ...clusterKeys(INVENTORY_ORDERS),
   ...clusterKeys(PURCHASING),
   ...clusterKeys(CATALOG_POLICY),
@@ -61,7 +60,6 @@ const SHOP_DEFAULTS = {
   "business.address.city": "",
   "business.address.postal_code": "",
   "organization.multi_branch": false,
-  "organization.brand_color": "",
   ...clusterDefaults([...INVENTORY_ORDERS, ...PURCHASING, ...CATALOG_POLICY]),
 };
 
@@ -136,7 +134,7 @@ export function ShopSettings() {
         if (!parsed) setLegacyHours(row.content);
         setHoursLoaded(true);
       })
-      .catch(() => alive && setHoursLoaded(true));
+      .catch((e) => alive && setHoursError(e?.message || t("rd.shop.hoursLoadError", "تعذّر تحميل مواعيد العمل — مش هنحفظ فوقها. حدّث الصفحة وجرّب تاني.")));
     return () => {
       alive = false;
     };
@@ -193,11 +191,13 @@ export function ShopSettings() {
     setCurrencySaved("");
     try {
       await api(`/tenants/${tenantId}/currency`, { method: "PUT", body: { currency: next } });
+      // Currency landed: reflect it even if the timezone write then fails,
+      // so the select never shows the old currency over new prices.
+      setCurrency(next);
       await api(`/tenants/${tenantId}/timezone`, {
         method: "PUT",
         body: { timezone: CURRENCY_TIMEZONES[next] || "Africa/Cairo" },
       });
-      setCurrency(next);
       setCurrencySaved(t("rd.shop.savedCheck"));
     } catch (e) {
       setCurrencyError(e?.message || t("rd.shop.currencySaveError"));
@@ -293,31 +293,31 @@ export function ShopSettings() {
       ) : null}
 
       <DenseGroup title={t("rd.shop.profile")} desc={t("rd.shop.profileDesc")} id="shop-profile">
-        <PairedFields>
+        <fieldset disabled={!s.loaded} className="min-w-0 border-0 p-0 m-0"><PairedFields>
           <LabeledField label={t("rd.shop.name")} htmlFor="shop-name">
-            <input id="shop-name" value={s.values["business.trade_name"] ?? ""} placeholder={s.values["business.trade_name"] ? undefined : tenant?.name || undefined} onChange={(e) => s.setValue("business.trade_name", e.target.value)} onBlur={() => saveIfChanged("business.trade_name")} />
+            <input id="shop-name" value={s.values["business.trade_name"] ?? ""} placeholder={s.values["business.trade_name"] ? undefined : tenant?.name || undefined} onChange={(e) => s.setValue("business.trade_name", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.trade_name")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.tenantName")} htmlFor="shop-tenant-name" hint={t("rd.shop.tenantNameHint")}>
-            <input id="shop-tenant-name" value={tenantNameDraft ?? tenantName} onChange={(e) => setTenantNameDraft(e.target.value)} onBlur={() => void saveTenantName()} />
+            <input id="shop-tenant-name" value={tenantNameDraft ?? tenantName} onChange={(e) => setTenantNameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => void saveTenantName()} />
           </LabeledField>
           {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{tenantNameNotice}</p> : null}
           <LabeledField label={t("rd.shop.phone")} htmlFor="shop-phone" hint={t("rd.shop.phoneHint")}>
-            <input id="shop-phone" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onBlur={() => saveIfChanged("business.phone")} />
+            <input id="shop-phone" type="tel" autoComplete="tel" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.phone")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.email")} htmlFor="shop-email">
-            <input id="shop-email" inputMode="email" dir="ltr" value={s.values["business.email"] ?? ""} onChange={(e) => s.setValue("business.email", e.target.value)} onBlur={() => saveIfChanged("business.email")} />
+            <input id="shop-email" type="email" autoComplete="email" inputMode="email" dir="ltr" value={s.values["business.email"] ?? ""} onChange={(e) => s.setValue("business.email", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.email")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.address")} htmlFor="shop-address">
-            <input id="shop-address" value={s.values["business.address.line1"] ?? ""} onChange={(e) => s.setValue("business.address.line1", e.target.value)} onBlur={() => saveIfChanged("business.address.line1")} />
+            <input id="shop-address" autoComplete="street-address" value={s.values["business.address.line1"] ?? ""} onChange={(e) => s.setValue("business.address.line1", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.line1")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.city")} htmlFor="shop-city">
-            <input id="shop-city" value={s.values["business.address.city"] ?? ""} onChange={(e) => s.setValue("business.address.city", e.target.value)} onBlur={() => saveIfChanged("business.address.city")} />
+            <input id="shop-city" autoComplete="address-level2" value={s.values["business.address.city"] ?? ""} onChange={(e) => s.setValue("business.address.city", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.city")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.postal")} htmlFor="shop-postal">
-            <input id="shop-postal" inputMode="numeric" dir="ltr" value={s.values["business.address.postal_code"] ?? ""} onChange={(e) => s.setValue("business.address.postal_code", e.target.value)} onBlur={() => saveIfChanged("business.address.postal_code")} />
+            <input id="shop-postal" autoComplete="postal-code" inputMode="numeric" dir="ltr" value={s.values["business.address.postal_code"] ?? ""} onChange={(e) => s.setValue("business.address.postal_code", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.postal_code")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.website")} htmlFor="shop-website">
-            <input id="shop-website" inputMode="url" dir="ltr" value={s.values["business.website"] ?? ""} onChange={(e) => s.setValue("business.website", e.target.value)} onBlur={() => saveIfChanged("business.website")} />
+            <input id="shop-website" type="url" autoComplete="url" inputMode="url" dir="ltr" value={s.values["business.website"] ?? ""} onChange={(e) => s.setValue("business.website", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.website")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.currency")} htmlFor="shop-currency" hint={t("rd.shop.currencyHint")}>
             <select id="shop-currency" value={currency} onChange={(e) => void saveCurrency(e.target.value)}>
@@ -325,32 +325,10 @@ export function ShopSettings() {
               <option value="SAR">{t("rd.shop.currencySarOption")}</option>
             </select>
           </LabeledField>
-          <LabeledField label={t("rd.shop.brandColor")} htmlFor="shop-brand-color" hint={t("rd.shop.brandColorHint")}>
-            <span className="flex items-center gap-2">
-              <input
-                id="shop-brand-color"
-                type="color"
-                aria-label={t("rd.shop.brandColor")}
-                value={/^#[0-9a-fA-F]{6}$/.test(s.values["organization.brand_color"] || "") ? s.values["organization.brand_color"] : "#0b7a68"}
-                onChange={(e) => s.setValue("organization.brand_color", e.target.value)}
-                onBlur={() => saveIfChanged("organization.brand_color")}
-                className="h-[38px] w-[54px] shrink-0 cursor-pointer rounded-lg border border-border bg-background p-1"
-              />
-              <input
-                aria-label={t("rd.shop.brandColorHex")}
-                dir="ltr"
-                placeholder="#0b7a68"
-                value={s.values["organization.brand_color"] ?? ""}
-                onChange={(e) => s.setValue("organization.brand_color", e.target.value)}
-                onBlur={() => saveIfChanged("organization.brand_color")}
-                className="max-w-[130px]"
-              />
-            </span>
-          </LabeledField>
           {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">{t("rd.shop.currencySaving")}</p> : null}
           {currencySaved ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{currencySaved}</p> : null}
           {currencyError ? <p role="alert" className="text-[13px] text-destructive sm:col-span-2">{currencyError}</p> : null}
-        </PairedFields>
+        </PairedFields></fieldset>
       </DenseGroup>
 
       <DenseGroup title={t("rd.shop.hours")} desc={t("rd.shop.hoursDesc")} id="shop-hours">
@@ -405,7 +383,7 @@ export function ShopSettings() {
                 </span>
               </span>
               <span aria-hidden="true" className="shrink-0 text-[16px] text-muted-foreground">
-                ‹
+                {lang === "ar" ? "‹" : "›"}
               </span>
             </Link>
           ))
@@ -414,12 +392,14 @@ export function ShopSettings() {
           <input
             value={newBranchName}
             onChange={(e) => setNewBranchName(e.target.value)}
+            aria-label={t("rd.shop.newBranchPlaceholder")}
             placeholder={t("rd.shop.newBranchPlaceholder")}
             className="h-[38px] w-[min(320px,100%)] min-w-[140px] rounded-lg border border-border bg-background px-3 text-[14px]"
           />
           <input
             value={newBranchCode}
             onChange={(e) => setNewBranchCode(e.target.value.toUpperCase())}
+            aria-label={t("rd.shop.branchCodePlaceholder")}
             placeholder={t("rd.shop.branchCodePlaceholder")}
             dir="ltr"
             className="h-[38px] w-[130px] rounded-lg border border-border bg-background px-3 text-[14px]"

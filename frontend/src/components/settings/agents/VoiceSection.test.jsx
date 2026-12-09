@@ -70,17 +70,12 @@ describe("voice picker", () => {
     expect(out).toContain("قائمة الأصوات من الخادم غير متاحة حالياً");
   });
 
-  it("offers speed in words and the three plain toggles, never a number", () => {
+  it("no fake behaviour controls: speed/auto-play/background/interruptions had no call-time reader", () => {
     const out = html();
-    expect(out).toContain("بطيء");
-    expect(out).toContain("عادي");
-    expect(out).toContain("سريع");
-    expect(out).toContain("تشغيل الردود صوتياً تلقائياً");
-    expect(out).toContain("مكالمات في الخلفية");
-    expect(out).toContain("السماح بالمقاطعة أثناء الكلام");
-    // No numeric speed control anywhere: speed is Slow/Normal/Fast words.
-    expect(out).not.toContain("1.0");
-    expect(out).not.toContain("0.75");
+    expect(out).not.toContain("تشغيل الردود صوتياً تلقائياً");
+    expect(out).not.toContain("مكالمات في الخلفية");
+    expect(out).not.toContain("السماح بالمقاطعة أثناء الكلام");
+    expect(out).not.toContain("سرعة الكلام");
   });
 
   it("says out loud that no voice is Arabic-native", () => {

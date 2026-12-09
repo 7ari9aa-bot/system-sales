@@ -1,8 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -12,47 +11,55 @@ import activityLogColumns from "@/cashier/components/activity/activityLogColumns
 import { BTN, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
 import { employeesIn } from "@/cashier/api/activityAdapter";
 import { useActivity, useActivitySummary } from "@/cashier/api/useActivity";
-import { ACTIVITY_TYPES, fmtDateTime, fmtInt } from "@/cashier/lib/format";
+import { useTenantUsers } from "@/cashier/api/useTenantUsers";
+import { ACTIVITY_TYPES, fmtDateTime, fmtInt, fmtMoneyOrDash } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
-
-
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9bf26342a_generated_image.png";
-const HERO_ALT = "كلبورد بسجل عمليات المحل على مكتب خشبي";
-
-const EXPORT_COLUMNS = [
-  { header: "التاريخ", value: (r) => fmtDateTime(r.date) },
-  { header: "نوع العملية", value: (r) => ACTIVITY_TYPES[r.type]?.label ?? r.type },
-  { header: "المستند", key: "doc" },
-  { header: "التفاصيل", key: "details" },
-  { header: "القيمة", value: (r) => (r.quantity != null ? `${r.quantity} قطعة` : r.amount) },
-  { header: "الموظف", key: "employee" },
-];
+import { useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
 
 export default function ActivityLogPage() {
+  const t = useOptionalT();
+  const L = (k, ar, vars) => localize(t, `cashier.activity.${k}`, ar, vars);
   const [term, setTerm] = useState("");
+  const [debouncedTerm, setDebouncedTerm] = useState("");
   const [type, setType] = useState("");
   const [employee, setEmployee] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
 
+  // Search reaches the server: debounce so each keystroke is not a query
+  // (and the table below no longer remounts per keystroke, E-38).
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedTerm(term), 300);
+    return () => clearTimeout(id);
+  }, [term]);
+
   const dateError = from && to && to < from;
-  const filters = { term, type, employeeId: employee, from: dateError ? "" : from, to: dateError ? "" : to };
+  const filters = {
+    term: debouncedTerm, type, employeeId: employee,
+    from: dateError ? "" : from, to: dateError ? "" : to,
+  };
   const feed = useActivity(filters);
-  const counts = useActivitySummary({ from: filters.from, to: filters.to });
+  const summary = useActivitySummary(filters);
+  const members = useTenantUsers();
 
   const rows = useMemo(() => (feed.data?.pages ?? []).flatMap((p) => p.rows), [feed.data]);
 
-  // The employee list comes from what has been loaded. Remember everyone seen so choosing one
-  // employee does not make the others vanish from the list.
+  // Complete employee list from the shop's members, merged with anyone seen
+  // in loaded rows (a former member still names their old operations, E-26).
   const seen = useRef(new Map());
   for (const e of employeesIn(rows)) seen.current.set(e.id, e.name);
-  const employeesList = [...seen.current].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  const employeesList = useMemo(() => {
+    const byId = new Map(seen.current);
+    for (const m of members.data ?? []) if (m.id && m.name) byId.set(m.id, m.name);
+    return [...byId].map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [members.data, rows]);
 
-  const total = counts.data ? Object.values(counts.data).reduce((a, b) => a + b, 0) : null;
-  const today = rows.filter((r) => new Date(r.date).toDateString() === new Date().toDateString()).length;
-  const last = rows[0];
-
-  const columns = activityLogColumns();
+  const counts = summary.data?.counts;
+  const total = counts ? Object.values(counts).reduce((a, b) => a + b, 0) : null;
+  const anyFilter = Boolean(debouncedTerm || type || employee || from || to);
+  const columns = activityLogColumns(t);
   const reset = () => {
     setTerm("");
     setType("");
@@ -61,20 +68,37 @@ export default function ActivityLogPage() {
     setTo("");
   };
 
+  const exportColumns = [
+    { header: L("exportCol.date", "التاريخ"), value: (r) => fmtDateTime(r.date) },
+    {
+      header: L("exportCol.type", "نوع العملية"),
+      value: (r) => localize(t, `cashier.activity.type.${r.type}`, ACTIVITY_TYPES[r.type]?.label ?? r.type),
+    },
+    { header: L("exportCol.doc", "المستند"), key: "doc" },
+    { header: L("exportCol.details", "التفاصيل"), key: "details" },
+    // Money and pieces in separate columns: a quantity never hides an amount.
+    { header: L("exportCol.value", "القيمة"), value: (r) => (r.amount == null ? "" : fmtMoneyOrDash(r.amount)) },
+    { header: L("exportCol.pieces", "القطع"), value: (r) => (r.quantity == null ? "" : r.quantity) },
+    { header: L("exportCol.employee", "الموظف"), key: "employee" },
+  ];
+
   return (
     <LedgerPage
       hero={
-        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="سجل العمليات" description="خط زمني لكل ما يحدث في المحل: البيع والمرتجعات والتوريد ودفعات الموردين والمصروفات وحركات المخزون والورديات">
+        <PageHero title={L("pageTitle", "سجل العمليات")}
+          description={L("pageDesc", "خط زمني لكل ما يحدث في المحل: البيع والمرتجعات والتوريد ودفعات الموردين والمصروفات وحركات المخزون والورديات")}>
           <Button
             className={BTN}
             disabled={!rows.length}
             onClick={() => {
-              exportCsv("سجل-العمليات.csv", EXPORT_COLUMNS, rows);
-              toast.success(`تم تصدير ${rows.length} عملية${feed.hasNextPage ? " (المحمّلة فقط)" : ""}`);
+              exportCsv("سجل-العمليات.csv", exportColumns, rows);
+              toast.success(feed.hasNextPage
+                ? L("exportedLoadedOnly", "تم تصدير {n} عملية (المحمّلة فقط — حمّل الأقدم لتصدير الكل)", { n: rows.length })
+                : L("exported", "تم تصدير {n} عملية", { n: rows.length }));
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير السجل</span>
+            <span className="!text-[#33322E] font-medium">{L("export", "تصدير السجل")}</span>
           </Button>
         </PageHero>
       }
@@ -96,21 +120,29 @@ export default function ActivityLogPage() {
 
       {dateError ? (
         <p role="alert" className="mx-1 text-xs text-[#B3402E]">
-          تاريخ النهاية قبل تاريخ البداية، فتم تجاهل نطاق التاريخ.
+          {L("dateError", "تاريخ النهاية قبل تاريخ البداية، فتم تجاهل نطاق التاريخ.")}
         </p>
       ) : null}
 
       {feed.isError ? (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-[6px] border border-[#E4B9B0] bg-[#FBF1EF] px-3 py-2 text-xs text-[#B3402E]">
-          <span>تعذّر تحميل السجل. تأكد من الاتصال ثم حاول مرة أخرى.</span>
+          <span>{L("loadFailed", "تعذّر تحميل السجل. تأكد من الاتصال ثم حاول مرة أخرى.")}</span>
           <Button variant="outline" size="sm" onClick={() => feed.refetch()}>
-            إعادة المحاولة
+            {L("retry", "إعادة المحاولة")}
+          </Button>
+        </div>
+      ) : null}
+
+      {summary.isError ? (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-[6px] border border-[#E4B9B0] bg-[#FBF1EF] px-3 py-2 text-xs text-[#B3402E]">
+          <span>{L("summaryFailed", "تعذّر تحميل ملخص السجل، فالأرقام أسفل الجدول غير متاحة.")}</span>
+          <Button variant="outline" size="sm" onClick={() => summary.refetch()}>
+            {L("retry", "إعادة المحاولة")}
           </Button>
         </div>
       ) : null}
 
       <DataTable
-        key={JSON.stringify(filters)}
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
         footerClassName={LEDGER_FOOTER}
@@ -118,26 +150,25 @@ export default function ActivityLogPage() {
         rows={rows}
         pageSize={10}
         loading={feed.isLoading}
-        loadingLabel="جارٍ تحميل العمليات…"
-        emptyTitle="لا توجد عمليات مطابقة"
-        emptyDescription={feed.isLoading ? "لحظات ويظهر السجل." : "حاول تغيير نوع العملية أو الموظف أو التاريخ أو كلمة البحث."}
+        loadingLabel={L("loading", "جارٍ تحميل العمليات…")}
+        emptyTitle={L("emptyTitle", "لا توجد عمليات مطابقة")}
+        emptyDescription={feed.isLoading ? L("emptyLoading", "لحظات ويظهر السجل.") : L("emptyHint", "حاول تغيير نوع العملية أو الموظف أو التاريخ أو كلمة البحث.")}
         emptyAction={
           feed.isLoading ? null : (
             <Button variant="outline" size="sm" onClick={reset}>
-              مسح الفلاتر
+              {L("clearFilters", "مسح الفلاتر")}
             </Button>
           )
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
-              {fmtInt(rows.length)} عملية معروضة • مرتبة من الأحدث للأقدم
-              {feed.hasNextPage ? " • يوجد المزيد" : ""}
+              {L("shown", "{n} عملية معروضة • مرتبة من الأحدث للأقدم", { n: fmtInt(rows.length) })}
+              {feed.hasNextPage ? L("more", " • يوجد المزيد") : ""}
             </span>
             {feed.hasNextPage ? (
               <Button variant="outline" size="sm" disabled={feed.isFetchingNextPage} onClick={() => feed.fetchNextPage()}>
-                {feed.isFetchingNextPage ? "جارٍ التحميل…" : "تحميل عمليات أقدم"}
+                {feed.isFetchingNextPage ? L("loadingMore", "جارٍ التحميل…") : L("loadOlder", "تحميل عمليات أقدم")}
               </Button>
             ) : null}
           </div>
@@ -146,10 +177,27 @@ export default function ActivityLogPage() {
 
       <LedgerStats
         stats={[
-          { label: "إجمالي العمليات", value: total == null ? "—" : fmtInt(total), hint: from || to ? "ضمن النطاق المحدد" : "كل الحركات المسجلة في النظام", accent: true },
-          { label: "عمليات اليوم", value: fmtInt(today), hint: "ضمن المعروض حاليًا" },
-          { label: "موظفون ظاهرون", value: fmtInt(employeesList.length), hint: "نفّذوا عمليات في المعروض" },
-          { label: "آخر عملية", value: last ? fmtDateTime(last.date) : "—", hint: last?.employee ?? "" },
+          {
+            label: L("stat.total", "إجمالي العمليات"),
+            value: total == null ? "—" : fmtInt(total),
+            hint: anyFilter ? L("stat.totalHintFiltered", "مطابقة للفلاتر الحالية") : L("stat.totalHintAll", "كل الحركات المسجلة في النظام"),
+            accent: true,
+          },
+          {
+            label: L("stat.today", "عمليات اليوم"),
+            value: summary.data ? fmtInt(summary.data.today ?? 0) : "—",
+            hint: L("stat.todayHint", "اليوم، مطابقة للفلاتر"),
+          },
+          {
+            label: L("stat.employees", "موظفون ظاهرون"),
+            value: summary.data ? fmtInt(summary.data.actors ?? 0) : "—",
+            hint: L("stat.employeesHint", "نفّذوا عمليات مطابقة للفلاتر"),
+          },
+          {
+            label: L("stat.last", "آخر عملية"),
+            value: summary.data?.last_at ? fmtDateTime(summary.data.last_at) : "—",
+            hint: L("stat.lastHint", "أحدث عملية مطابقة للفلاتر"),
+          },
         ]}
       />
     </LedgerPage>

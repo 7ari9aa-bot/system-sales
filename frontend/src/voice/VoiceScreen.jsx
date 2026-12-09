@@ -5,11 +5,11 @@
  */
 import React from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Mic, MicOff } from "lucide-react";
 
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import VoiceStage from "./agent/VoiceStage";
-import VisualDecks from "./visual/VisualDecks";
+const VisualDecks = React.lazy(() => import("./visual/VisualDecks"));
 import { prefersReducedMotion } from "./orb/VoiceOrb";
 import { SCENE_PALETTE } from "./orb/palette";
 
@@ -109,6 +109,8 @@ export default function VoiceScreen({
   // Without it the ✕ button only collapses, like before.
   onEndCall = null,
   onInterrupt = () => {},
+  muted = false,
+  onToggleMute = null,
   labels = {},
   meter = null,
   transcript = [],
@@ -149,7 +151,10 @@ export default function VoiceScreen({
   // sliding underneath the glass.
   // Tall portrait cards own the middle now: one transcript line while a
   // deck is open, so the words never slide under the glass.
-  const lines = transcriptView(transcript, deckOpen ? 1 : TRANSCRIPT_LINES);
+  const [historyOpen, setHistoryOpen] = React.useState(false);
+  const lines = historyOpen
+    ? transcriptView(transcript, Number.MAX_SAFE_INTEGER)
+    : transcriptView(transcript, deckOpen ? 1 : TRANSCRIPT_LINES);
   // الشاشة كانت rtl مثبتة حتى مع واجهة إنجليزية.
   const direction = useOptionalLang() === "ar" ? "rtl" : "ltr";
 
@@ -158,13 +163,21 @@ export default function VoiceScreen({
     const layer = layerRef.current;
     if (!layer) return undefined;
     if (prefersReducedMotion()) return undefined;
+    let raf = 0;
     const onMove = (event) => {
-      const x = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
-      const y = (event.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
-      layer.style.transform = `perspective(900px) rotateY(${x * 3}deg) rotateX(${-y * 2}deg) translate3d(${x * -10}px, ${y * -6}px, 0)`;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const x = (event.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
+        const y = (event.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
+        layer.style.transform = `perspective(900px) rotateY(${x * 3}deg) rotateX(${-y * 2}deg) translate3d(${x * -10}px, ${y * -6}px, 0)`;
+      });
     };
     window.addEventListener("pointermove", onMove);
-    return () => window.removeEventListener("pointermove", onMove);
+    return () => {
+      window.removeEventListener("pointermove", onMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   // الفوكس محبوس جوّه الشاشة: المكالمة بتحجب الصفحة كلها، فتاب على عنصر تحتها
@@ -176,7 +189,7 @@ export default function VoiceScreen({
     const root = dialogRef.current;
     const focusables = () =>
       Array.from(
-        root?.querySelectorAll("button:not([disabled]), input:not([disabled])") ?? [],
+        root?.querySelectorAll("button:not([disabled]), input:not([disabled]), a[href], select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])") ?? [],
       );
     focusables()[0]?.focus?.();
     const onKey = (event) => {
@@ -231,7 +244,11 @@ export default function VoiceScreen({
       role="dialog"
       aria-modal="true"
       aria-label={t("voice.dialog", "مكالمة صوتية")}
-      onClick={onGesture ?? undefined}
+      onClick={onGesture ? (e) => {
+        // Deck/control clicks are not screen gestures.
+        if (e.target.closest("button, input, a, select, textarea")) return;
+        onGesture(e);
+      } : undefined}
       dir={direction}
       style={{ backgroundImage: SCREEN_BACKGROUND }}
       className="fixed inset-0 z-[80] flex h-[100dvh] w-screen flex-col items-center justify-center overflow-hidden text-white"
@@ -262,6 +279,7 @@ export default function VoiceScreen({
 
       {/* Visual assistant rail + floating cards: only while the call is
           live — never over a failed/opening screen. */}
+      <React.Suspense fallback={null}>
       <VisualDecks
         visible={state === "live"}
         onVisualFocus={onVisualFocus}
@@ -269,11 +287,13 @@ export default function VoiceScreen({
         onOpenChange={setDeckOpen}
         onSceneCue={setSceneCue}
       />
+      </React.Suspense>
 
       <div
         ref={layerRef}
+        style={deckOpen ? { paddingTop: "min(74dvh, calc(100dvh - 230px))" } : undefined}
         className={`voice-layer relative flex h-full w-full flex-col items-center justify-end px-6 ${
-          deckOpen ? "gap-4 pb-6 pt-[74dvh]" : "gap-7 pb-8 pt-16"
+          deckOpen ? "gap-4 pb-6" : "gap-7 pb-8 pt-16"
         }`}
       >
         {transcript?.some((line) => line?.blocks?.length) ? (
@@ -286,7 +306,7 @@ export default function VoiceScreen({
             data-testid="voice-screen-transcript"
             aria-live="polite"
             aria-relevant="additions text"
-            className={`mt-auto w-full max-w-xl space-y-2 text-center ${deckOpen ? "max-h-24 overflow-hidden" : ""}`}
+            className={`mt-auto w-full max-w-xl space-y-2 text-center ${historyOpen ? "max-h-[40dvh] overflow-y-auto" : deckOpen ? "max-h-24 overflow-hidden" : ""}`}
           >
             {lines.map((line, index) => (
               <li
@@ -303,6 +323,19 @@ export default function VoiceScreen({
               </li>
             ))}
           </ul>
+        ) : null}
+        {(transcript?.length ?? 0) > TRANSCRIPT_LINES ? (
+          <button type="button" data-testid="voice-transcript-history"
+            aria-expanded={historyOpen} onClick={() => setHistoryOpen((v) => !v)}
+            className="relative z-20 rounded-full bg-white/10 px-3 py-1.5 text-[12px] text-white/85 backdrop-blur hover:bg-white/20">
+            {historyOpen ? t("voice.transcript.hideHistory", "إخفاء السجل") : t("voice.transcript.history", "سجل الكلام")}
+          </button>
+        ) : null}
+        {state !== "live" ? (
+          <a href="/sales-assistant" data-testid="voice-text-fallback" onClick={onClose}
+            className="relative z-20 rounded-full bg-white/10 px-3 py-1.5 text-[12px] text-white/85 backdrop-blur hover:bg-white/20">
+            {t("voice.textFallback", "اكتب بدل الكلام")}
+          </a>
         ) : null}
         {/* Status/timer paint above the deck card if a short viewport squeezes them together; only this box, never the full layer (deck search/arrows stay clickable). */}
         <div className="relative z-20 mt-auto text-center">
@@ -330,14 +363,18 @@ export default function VoiceScreen({
             aria-atomic="true"
             className="text-lg font-semibold drop-shadow-[0_2px_18px_rgba(0,0,0,.8)]"
           >
-            {view.text}
+            {muted && state === "live"
+              ? t("voice.floating.muted", "الميكروفون مكتوم")
+              : view.text}
           </p>
-          <p
-            data-testid="voice-screen-timer"
-            className="mt-1 font-mono text-sm text-white/60"
-          >
-            {formatElapsed(elapsedShown)}
-          </p>
+          {state === "live" ? (
+            <p
+              data-testid="voice-screen-timer"
+              className="mt-1 font-mono text-sm text-white/60"
+            >
+              {formatElapsed(elapsedShown)}
+            </p>
+          ) : null}
           {note ? (
             <p
               data-testid="voice-screen-note"
@@ -361,6 +398,23 @@ export default function VoiceScreen({
           >
             <ChevronDown className="h-6 w-6" aria-hidden />
           </button>
+          {onToggleMute ? (
+            <button
+              type="button"
+              data-testid="voice-screen-mute"
+              onClick={onToggleMute}
+              aria-pressed={muted}
+              aria-label={muted ? t("voice.floating.unmute", "تشغيل الميكروفون") : t("voice.floating.mute", "كتم الميكروفون")}
+              title={muted ? t("voice.floating.unmute", "تشغيل الميكروفون") : t("voice.floating.mute", "كتم الميكروفون")}
+              className={`grid h-14 w-14 place-items-center rounded-full border backdrop-blur transition ${
+                muted
+                  ? "border-red-300/40 bg-red-500/25 text-red-100 hover:bg-red-500/35"
+                  : "border-white/15 bg-white/10 text-white/90 hover:bg-white/20"
+              }`}
+            >
+              {muted ? <MicOff className="h-6 w-6" aria-hidden /> : <Mic className="h-6 w-6" aria-hidden />}
+            </button>
+          ) : null}
           <button
             type="button"
             data-testid="voice-screen-interrupt"

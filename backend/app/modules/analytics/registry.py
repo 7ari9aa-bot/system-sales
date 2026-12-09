@@ -112,8 +112,8 @@ _SPECS: tuple[MetricSpec, ...] = (
         "هامش الربح",
         "من كل ١٠٠ جنيه قيمة بضاعة مباعة بعد المرتجعات، كام بيتبقى بعد تكلفة البضاعة، قبل "
         "الشحن والضريبة. بيتحسب بس لما التكلفة مسجلة.",
-        "(item net revenue - booked cost at sale) / item net revenue; refused when "
-        "cost coverage < 80% of units",
+        "(item revenue - all refunds - booked cost at sale + restocked return "
+        "cost) / (item revenue - all refunds); refused when cost coverage < 80%",
         "pct",
         ("product", "category", "channel"),
         min_n=10,
@@ -182,7 +182,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "قيمة المرتجعات على إجمالي المبيعات قبل المرتجعات، نفس نسبة الداشبورد، وبأسباب الرجوع "
         "زي ما اتسجلت. نسبة القطع لوحدها بتظهر كرقم إضافي.",
         "refunded value / gross revenue (dashboard basis); units rate rides as extra; "
-        "by variant and recorded reason from pos_return_lines",
+        "by variant/reason: till return lines + web restocks/refunds (reason unrecorded)",
         "pct",
         ("variant", "reason", "channel"),
         min_n=20,
@@ -207,7 +207,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "المبيعات حسب القناة",
         "قيمة البضاعة بعد المرتجعات من كل قناة: المحل، واتساب، ماسنجر، "
         "إنستجرام، الموقع، من غير شحن وضريبة.",
-        "item value net of till-return refunds, grouped by orders.channel, excl. "
+        "item value net of till + web refunds, grouped by orders.channel, excl. "
         "shipping/tax (null channel stated as unrecorded)",
         "money",
         ("channel",),
@@ -281,7 +281,7 @@ BASIS_AR: dict[str, str] = {
     "upt": "قطع مباعة قبل المرتجعات على عدد الطلبات",
     "gross_margin": "على قيمة البضاعة بعد المرتجعات، قبل الشحن والضريبة",
     "best_sellers": "القطع قبل المرتجعات، والقيمة بعد المرتجعات",
-    "most_profitable": "قيمة البضاعة بعد المرتجعات ناقص التكلفة",
+    "most_profitable": "قيمة البضاعة بعد المرتجعات ناقص التكلفة، وتكلفة الراجع للمخزن بتتخصم",
     "sell_through": "قطع اتباعت بعد خصم اللي رجع، على اللي اتباع واللي على الرف",
     "size_curve": "قطع اتباعت بعد خصم اللي رجع، لكل مقاس ولون",
     "dead_stock": "قيمتها بسعر التكلفة",
@@ -294,6 +294,96 @@ BASIS_AR: dict[str, str] = {
     "busy_hours": "فواتير الكاشير قبل المرتجعات حسب الساعة",
     "chat_funnel": "طلبات مرتبطة بمحادثتها بس، والقديم غير المرتبط بره الحساب",
     "inventory_snapshot": "قيمة المخزون بسعر التكلفة",
+}
+
+DEFINITION_EN: dict[str, str] = {
+    "net_sales": "Money that came into the shop from sales after returns, in the chosen period.",
+    "net_sales_trend": (
+        "Net sales day by day in the period, to see whether they are rising or falling."
+    ),
+    "period_over_period": (
+        "Net sales this period against the previous period of the same length, "
+        "with the difference, percentage and order count."
+    ),
+    "orders_count": "Orders and invoices in the period, excluding cancelled and drafts.",
+    "aov": (
+        "Average invoice after returns: net sales divided by orders — the same "
+        "figure as the dashboard."
+    ),
+    "upt": "Average pieces per order.",
+    "gross_margin": (
+        "Of every 100 in item value after returns, how much remains after item "
+        "cost, before shipping and tax. Computed only when cost is recorded."
+    ),
+    "best_sellers": "Products ranked by pieces sold before returns, with value after returns.",
+    "most_profitable": (
+        "Products ranked by gross profit (item value after returns minus cost) — "
+        "a separate list from best sellers."
+    ),
+    "sell_through": (
+        "Of everything you had of a model (sold + still on the shelf), what percentage sold."
+    ),
+    "size_curve": (
+        "For each size and colour: sold, remaining, and sell-through — to spot "
+        "the stuck size from the sold-out one."
+    ),
+    "dead_stock": (
+        "Pieces on the shelf that have not sold for a long time, valued at cost "
+        "so you see the tied-up money."
+    ),
+    "weeks_of_supply": (
+        "How many weeks current stock lasts at the last 8 weeks' selling rate. "
+        "Non-selling stock says so plainly."
+    ),
+    "return_rate": (
+        "Refund value over gross sales before returns — the dashboard rate — with "
+        "return reasons as recorded. The units rate rides as an extra."
+    ),
+    "cod_refusal_rate": (
+        "Cash-on-delivery orders the customer refused. These are not returns and "
+        "are counted separately."
+    ),
+    "channel_sales": (
+        "Item value after returns per channel: shop, WhatsApp, Messenger, "
+        "Instagram, website — excluding shipping and tax."
+    ),
+    "branch_performance": "Each branch's sales and invoice count from till receipts.",
+    "cashier_performance": (
+        "Each cashier's sales, invoices and shifts. Fair comparison needs working "
+        "hours, so raw figures only."
+    ),
+    "busy_hours": "Sales and invoices by hour of day and weekday, in shop time.",
+    "chat_funnel": (
+        "How many conversations became orders. Needs orders linked to their conversation."
+    ),
+    "inventory_snapshot": (
+        "Stock and its value at cost at each day's end — the basis for turnover "
+        "and dead-stock later."
+    ),
+}
+
+BASIS_EN: dict[str, str] = {
+    "net_sales": "After returns",
+    "net_sales_trend": "Net after returns, day by day",
+    "period_over_period": "Net sales after returns vs the previous period",
+    "orders_count": "Period orders/invoices excluding cancelled and drafts",
+    "aov": "Net sales after returns divided by orders (same as dashboard)",
+    "upt": "Pieces sold before returns per order",
+    "gross_margin": "On item value after returns, before shipping and tax",
+    "best_sellers": "Pieces before returns, value after returns",
+    "most_profitable": "Item value after returns minus cost; restocked return cost credited",
+    "sell_through": "Pieces sold net of returns, over sold + on shelf",
+    "size_curve": "Pieces sold net of returns, per size and colour",
+    "dead_stock": "Valued at cost",
+    "weeks_of_supply": "At the last 8 weeks' selling rate",
+    "return_rate": "Refund value over gross sales before returns (same as dashboard)",
+    "cod_refusal_rate": "Refused delivery alone, not returns",
+    "channel_sales": "Item value after returns, excluding shipping and tax",
+    "branch_performance": "Till invoice totals before returns",
+    "cashier_performance": "Till invoice totals before returns",
+    "busy_hours": "Till invoices before returns, by hour",
+    "chat_funnel": "Orders linked to their conversation only; unlinked older orders excluded",
+    "inventory_snapshot": "Stock value at cost",
 }
 
 REGISTRY: dict[str, MetricSpec] = {spec.id: spec for spec in _SPECS}
@@ -314,7 +404,9 @@ def catalog() -> list[dict]:
             "id": s.id,
             "name_ar": s.name_ar,
             "definition_ar": s.definition_ar,
+            "definition_en": DEFINITION_EN.get(s.id, ""),
             "basis_ar": BASIS_AR.get(s.id, ""),
+            "basis_en": BASIS_EN.get(s.id, ""),
             "basis_label": BASIS_AR.get(s.id, ""),
             "formula": s.formula,
             "unit": s.unit,

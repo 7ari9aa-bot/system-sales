@@ -370,7 +370,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "business.phone",  # pos/receipt_settings.py::receipt_settings
         "business.tax_id",  # pos/receipt_settings.py + pos/eta_adapter.py::_seller
         "print.paper_width",  # pos/receipt_settings.py::receipt_settings
-        "print.show_logo",  # pos/receipt_settings.py::receipt_settings
         "print.header_text",  # pos/receipt_settings.py::receipt_settings
         "print.footer_text",  # pos/receipt_settings.py::receipt_settings
         "print.copies",  # pos/receipt_settings.py::receipt_settings
@@ -426,8 +425,12 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "notifications.quiet_hours_end",  # notifications/digest.py::should_send_immediately
         "notifications.digest_mode",  # notifications/digest.py::should_send_immediately
         # Phase 8 wiring — keys read by their consumers but not yet listed.
-        "print.barcode_format",  # pos/receipt_settings.py::receipt_settings
         "print.invoice_prefix",  # pos/receipt_settings.py::receipt_settings
+        # NOT enforced (no reader): organization.brand_color /
+        # fiscal_year_start_month / default_language (organization_config
+        # has zero callers), print.barcode_format (echoed, never printed),
+        # print.show_logo (no logo upload exists). They render "not active"
+        # in كل الإعدادات instead of selling a dead control.
         # The eight generated `capability.*` keys: the capabilities reader resolves every one
         # through `f"capability.{n}"` (settings/capabilities.py::shop_capabilities), so no
         # literal ever appears in a reader and the guard test used to miss them. Each is an
@@ -440,9 +443,6 @@ ENFORCED_KEYS: frozenset[str] = frozenset(
         "capability.recipe_bom",  # settings/capabilities.py::capability_enabled
         "capability.serial_tracking",  # settings/capabilities.py::capability_enabled
         "capability.weight_scale",  # settings/capabilities.py::capability_enabled
-        "organization.fiscal_year_start_month",  # core/organization_settings.py
-        "organization.brand_color",  # core/organization_settings.py
-        "organization.default_language",  # core/organization_settings.py
         "billing.notify_before_renewal_days",  # billing/services/trial_expiry.py
         "security.api_key_rotation_days",  # core/api_key_rotation.py
         "security.audit_retention_days",  # scheduler_worker (audit_retention_sweep)

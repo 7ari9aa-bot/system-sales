@@ -122,9 +122,10 @@ export function useCategories() {
   });
 }
 
-export function useBrands() {
+export function useBrands(enabled = true) {
   return useQuery({
     queryKey: ["cashier", "catalog", "brands"],
+    enabled,
     queryFn: async () => ((await catalogApi.brands()) ?? []).map((b) => ({ id: b.id, name: b.name })),
   });
 }

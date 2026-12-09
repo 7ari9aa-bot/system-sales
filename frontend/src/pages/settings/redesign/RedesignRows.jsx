@@ -138,7 +138,7 @@ export function RowStepper({ label, helper, value, unit, onChange, min = 0, max 
   );
 }
 
-export function RowText({ label, helper, value, onChange, onBlur, controlId, inputMode, type = "text", dir, placeholder }) {
+export function RowText({ label, helper, value, onChange, onBlur, controlId, inputMode, type = "text", dir, placeholder, disabled }) {
   return (
     <DenseRow label={label} helper={helper} controlId={controlId} wideControl>
       <input
@@ -150,17 +150,20 @@ export function RowText({ label, helper, value, onChange, onBlur, controlId, inp
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         placeholder={placeholder}
-        className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-3 text-[14px]"
+        disabled={disabled}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+        className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-3 text-[14px] disabled:opacity-50"
       />
     </DenseRow>
   );
 }
 
-export function RowSelect({ label, helper, value, onChange, options, controlId }) {
+export function RowSelect({ label, helper, value, onChange, options, controlId, disabled }) {
   return (
     <DenseRow label={label} helper={helper} controlId={controlId} wideControl>
       <select
         id={controlId}
+        disabled={disabled}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
         className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-2 text-[14px]"

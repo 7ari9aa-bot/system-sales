@@ -1,13 +1,10 @@
-import React from "react";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import React, { Suspense, lazy } from "react";
+
+// recharts lives in its own chunk (SalesAreaChart): it was ~85% of the
+// Home route chunk and blocked the KPI paint on first load.
+const SalesAreaChart = lazy(
+  () => import("@/components/dashboard/sections/SalesAreaChart"),
+);
 import { SectionCard, Skeleton } from "@/components/dashboard/ui";
 import { Link } from "react-router-dom";
 import { bucketSources, formatCurrency, sourceLabel } from "@/lib/dashboardData";
@@ -113,42 +110,13 @@ export default function ApparelSalesPerformance() {
             </span>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-              <defs>
-                <linearGradient id="apparelRevenueGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} opacity={0.15} />
-              <XAxis
-                dataKey="label"
-                axisLine={false}
-                tickLine={false}
-                minTickGap={28}
-                interval="preserveStartEnd"
-                tick={{ fontSize: 11, fill: "currentColor", opacity: 0.5 }}
-              />
-              <YAxis
-                domain={[0, "auto"]}
-                axisLine={false}
-                tickLine={false}
-                width={44}
-                tick={{ fontSize: 11, fill: "currentColor", opacity: 0.5 }}
-                tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `${v}`)}
-              />
-              <Tooltip content={<ChartTooltip isRtl={isRtl} />} />
-              <Area
-                type="monotone"
-                dataKey="revenue"
-                stroke="#2563eb"
-                strokeWidth={2}
-                fillOpacity={1}
-                fill="url(#apparelRevenueGrad)"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
+          <Suspense fallback={<Skeleton className="h-full w-full" />}>
+            <SalesAreaChart
+              data={data}
+              gradientId="apparelRevenueGrad"
+              tooltip={<ChartTooltip isRtl={isRtl} />}
+            />
+          </Suspense>
         )}
       </div>
 

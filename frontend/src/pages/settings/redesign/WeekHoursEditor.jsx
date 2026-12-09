@@ -13,9 +13,11 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
   const setDay = (key, change) =>
     onChange({ ...week, [key]: { ...week[key], ...change } });
 
+  const [undoWeek, setUndoWeek] = React.useState(null);
   const firstOpen = WEEK_DAYS.find((d) => !week[d.key].closed && week[d.key].open && week[d.key].close);
   const copyToAll = () => {
     if (!firstOpen) return;
+    setUndoWeek(week);
     const source = week[firstOpen.key];
     const next = {};
     for (const d of WEEK_DAYS) next[d.key] = week[d.key].closed ? week[d.key] : { ...source };
@@ -35,12 +37,12 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
               <input
                 type="checkbox"
                 role="switch"
-                id={`${idPrefix}-${d.key}-closed`}
-                checked={week[d.key].closed}
-                onChange={(e) => setDay(d.key, { closed: e.target.checked })}
+                id={`${idPrefix}-${d.key}-open`}
+                checked={!week[d.key].closed}
+                onChange={(e) => setDay(d.key, { closed: !e.target.checked })}
               />
             </span>
-            {t("rd.common.closed", "مغلق")}
+            {week[d.key].closed ? t("rd.common.closed", "مغلق") : t("rd.common.open", "مفتوح")}
           </label>
           {!week[d.key].closed && (
             <>
@@ -53,6 +55,9 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 className="h-[34px] rounded-md border border-border bg-background px-1.5 text-[12.5px]"
               />
               <span className="text-muted-foreground">{t("rd.common.to", "إلى")}</span>
+              {week[d.key].close && week[d.key].open && week[d.key].close < week[d.key].open ? (
+                <span className="text-[11.5px] text-muted-foreground">{t("rd.common.afterMidnight", "بعد منتصف الليل")}</span>
+              ) : null}
               <input
                 type="time"
                 dir="ltr"
@@ -74,6 +79,12 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
           >
             {t("rd.common.copyHours", { _fallback: "انسخ مواعيد {day} لكل الأيام المفتوحة", day: dayName(firstOpen) })}
           </button>
+          {undoWeek ? (
+            <button type="button" className="ms-3 text-[12.5px] font-semibold text-primary underline"
+              onClick={() => { onChange(undoWeek); setUndoWeek(null); }}>
+              {t("rd.common.undo", "تراجع")}
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

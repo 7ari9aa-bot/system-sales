@@ -1,7 +1,7 @@
-import React from "react";
-import {
-  AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
-} from "recharts";
+import React, { Suspense, lazy } from "react";
+
+// recharts lives in its own chunk (SalesAreaChart), off the Home chunk.
+const SalesAreaChart = lazy(() => import("./SalesAreaChart"));
 import { SectionCard, Skeleton } from "@/components/dashboard/ui";
 import { Link } from "react-router-dom";
 import { bucketSources, formatCurrency, sourceLabel } from "@/lib/dashboardData";
@@ -97,21 +97,9 @@ export default function SalesPerformance() {
             </span>
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={data} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-              <defs>
-                <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.28} />
-                  <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} minTickGap={28} interval="preserveStartEnd" />
-              <YAxis domain={[0, "auto"]} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} axisLine={false} tickLine={false} width={44} tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(v % 1000 ? 1 : 0)}k` : `${v}`)} />
-              <Tooltip content={<ChartTooltip t={t} />} cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1 }} />
-              <Area type="monotone" dataKey="revenue" stroke="hsl(var(--primary))" strokeWidth={2.5} fill="url(#revGrad)" dot={false} activeDot={{ r: 4, strokeWidth: 0 }} />
-            </AreaChart>
-          </ResponsiveContainer>
+          <Suspense fallback={<Skeleton className="h-full w-full" />}>
+            <SalesAreaChart data={data} gradientId="revGrad" primary tooltip={<ChartTooltip t={t} />} />
+          </Suspense>
         )}
       </div>
 

@@ -152,6 +152,7 @@ describe("StaffSettings", () => {
     for (const d of ["7", "3", "9", "1"]) {
       fireEvent.click(screen.getByRole("button", { name: d }));
     }
+    fireEvent.change(screen.getByLabelText("أكّد الرقم السري الجديد"), { target: { value: "7391" } });
     fireEvent.click(screen.getByText("حفظ الرقم السري"));
     await waitFor(() =>
       expect(pinsMock.setPin).toHaveBeenCalledWith({ pin: "7391", currentPin: undefined }),
@@ -169,6 +170,7 @@ describe("StaffSettings", () => {
     for (const d of ["4", "8", "2", "6"]) {
       fireEvent.click(screen.getByRole("button", { name: d }));
     }
+    fireEvent.change(screen.getByLabelText("أكّد الرقم السري الجديد"), { target: { value: "4826" } });
     fireEvent.click(screen.getByText("حفظ الرقم الجديد"));
     await waitFor(() =>
       expect(pinsMock.setPin).toHaveBeenCalledWith({ pin: "4826", currentPin: "1234" }),

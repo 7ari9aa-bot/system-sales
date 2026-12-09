@@ -284,10 +284,10 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   {
     id: "advanced-barcode",
     label: "الباركود والأجهزة",
-    helper: "صيغة الباركود وبروفايلات وأجهزة الكاشير",
+    helper: "توليد الباركود وبروفايلات وأجهزة الكاشير",
     synonyms: ["باركود", "barcode", "طابعة", "printer", "جهاز", "أجهزة", "scanner"],
     route: "/settings/advanced/barcode",
-    controlId: "rd-barcode-format",
+    controlId: "rd-barcode-auto_generate",
     breadcrumb: "الإعدادات / إعدادات متقدمة / الباركود والأجهزة",
   },
   {
@@ -361,15 +361,6 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     route: "/settings/account",
     controlId: null,
     breadcrumb: "الإعدادات / حسابي / سياسات أمان المحل",
-  },
-  {
-    id: "fiscal-year",
-    label: "السنة المالية",
-    helper: "الشهر اللي بتبدأ فيه السنة المالية في التقارير",
-    synonyms: ["سنة مالية", "fiscal"],
-    route: "/settings/advanced/billing",
-    controlId: "rd-fiscal-month",
-    breadcrumb: "الإعدادات / الخطة والفوترة / السنة المالية",
   },
   // Fragments wired at integration: shop/staff pages (W2) + channels pages (W3).
   ...shopStaffSearchEntries.map(withFragmentBreadcrumb),

@@ -161,6 +161,10 @@ class MessageOut(BaseModel):
 class MessageSendRequest(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     idempotency_key: str | None = Field(default=None, max_length=64)
+    #: One photo the owner uploaded for the assistant (the same upload the
+    #: voice visual deck uses). Resolved server-side, tenant-scoped, into
+    #: the turn's visual context — chat and voice see the same picture.
+    photo_id: uuid.UUID | None = None
 
 
 class SalesChatTimingCause(BaseModel):

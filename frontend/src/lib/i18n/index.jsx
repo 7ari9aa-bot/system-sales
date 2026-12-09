@@ -50,14 +50,20 @@ export function initialLang() {
   // chose anywhere keeps the old English dashboard default.
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) return stored;
+    if (stored === "ar" || stored === "en") return stored;
     if (localStorage.getItem("fh_locale") || localStorage.getItem("fihrist.locale")) {
       return getAuthLocale();
     }
-    return "en";
   } catch {
-    return "en";
+    /* storage unavailable: fall through to the browser language */
   }
+  // First visit (nothing stored): an Arabic browser gets the Arabic UI —
+  // and /dict-preload.js applies the SAME rule, so the preloaded
+  // dictionary is always the one first render waits for. The old
+  // default-"en" on both sides preloaded the English dictionary for
+  // Arabic first visits and then rendered English at them.
+  const nav = typeof navigator !== "undefined" ? navigator.language || "" : "";
+  return nav.toLowerCase().startsWith("ar") ? "ar" : "en";
 }
 
 const I18nContext = createContext(null);

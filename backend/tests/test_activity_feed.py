@@ -137,11 +137,17 @@ async def test_summary_counts_match_the_feed(db, tenant_ctx) -> None:
     shift = await _shift(db, tenant_ctx)
     await _expense(db, tenant_ctx, shift)
     await _expense(db, tenant_ctx, shift)
-    counts = await ActivityService.summary(db, tenant_ctx.tenant_id)
+    out = await ActivityService.summary(db, tenant_ctx.tenant_id)
+    counts = out["counts"]
     assert set(counts) == set(KINDS)
     for k in KINDS:
         rows, _ = await ActivityService.feed(db, tenant_ctx.tenant_id, kinds=(k,), limit=200)
         assert counts[k] == len(rows), k
+    # Same filters as the feed: a kind filter narrows the cards too (E-27).
+    only = await ActivityService.summary(db, tenant_ctx.tenant_id, kinds=("expense",))
+    assert only["counts"]["expense"] == 2
+    assert only["counts"]["shift"] == 0
+    assert only["last_at"] is not None
 
 
 async def test_a_tenant_never_sees_another_tenants_activity(db, tenant_ctx) -> None:

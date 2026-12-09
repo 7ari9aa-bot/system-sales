@@ -47,18 +47,20 @@ export function useAnalytics(period, custom) {
   const customKey = period === "custom" ? `${custom.since}|${custom.until}` : "";
   useEffect(() => {
     if (period === "custom" && (!custom.since || !custom.until)) {
-      setState((s) => ({ status: s.data ? "ready" : "loading", data: s.data, error: "" }));
+      // Incomplete custom range: whatever is on screen belongs to the
+      // previous period — flag it stale instead of relabelling it.
+      setState((s) => ({ status: s.data ? "ready" : "loading", data: s.data, error: "", stale: Boolean(s.data) }));
       return undefined;
     }
     let alive = true;
-    setState((s) => ({ status: "loading", data: s.data, error: "" }));
+    setState((s) => ({ status: "loading", data: s.data, error: "", stale: false }));
     fetchAnalytics(period, lang, custom)
-      .then((data) => alive && setState({ status: "ready", data, error: "" }))
+      .then((data) => alive && setState({ status: "ready", data, error: "", stale: false }))
       .catch((error) => {
         if (!alive) return;
-        setState(isWorkspaceUnavailableError(error)
-          ? { status: "workspace-unavailable", data: null, error: "" }
-          : { status: "error", data: null, error: error?.message || "" });
+        setState((s) => isWorkspaceUnavailableError(error)
+          ? { status: "workspace-unavailable", data: null, error: "", stale: false }
+          : { status: "error", data: s.data, error: error?.message || "", stale: Boolean(s.data) });
       });
     return () => { alive = false; };
   }, [period, lang, attempt, customKey]);
@@ -85,7 +87,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
             <button key={p} type="button" aria-pressed={period === p}
               onClick={() => setPeriod(p, draft)}
               className={bare
-                ? cn("rounded-full px-3 py-1 text-[13px] transition-colors",
+                ? cn("min-h-[38px] rounded-full px-3 py-1 text-[13px] transition-colors",
                     period === p ? "bg-primary font-semibold text-primary-foreground" : "text-foreground hover:text-primary")
                 : cn("min-h-[38px] rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors",
                     period === p

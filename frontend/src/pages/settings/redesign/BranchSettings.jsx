@@ -34,12 +34,17 @@ export function BranchSettings() {
   const [confirmStop, setConfirmStop] = React.useState(false);
   const [hoursMode, setHoursMode] = React.useState("inherit");
 
+  const [attempt, setAttempt] = React.useState(0);
   React.useEffect(() => {
     let alive = true;
+    setLoading(true);
     loadShopBranches()
       .then((rows) => {
         if (!alive) return;
         const found = rows.find((b) => String(b.id) === String(branchId)) || null;
+        if (!found && rows.partialError) {
+          setError(rows.partialError?.message || t("rd.branch.loadError"));
+        }
         setBranch(found);
         if (found) {
           setForm({ name: found.name, code: found.code || "", is_active: found.is_active });
@@ -57,7 +62,7 @@ export function BranchSettings() {
     return () => {
       alive = false;
     };
-  }, [branchId]);
+  }, [branchId, attempt]);
 
   const flash = () => {
     setSaved(t("rd.shop.savedCheck"));
@@ -71,10 +76,13 @@ export function BranchSettings() {
       const updated = await api(`/hierarchy/locations/${branch.id}`, { method: "PATCH", body });
       if (updated && typeof updated === "object" && updated.name) {
         setBranch((b) => ({ ...b, ...updated }));
-        setForm(() => ({
-          name: updated.name,
-          code: updated.code || "",
-          is_active: updated.is_active,
+        // Merge only what was patched: a response must not clobber a
+        // concurrent edit in another field.
+        setForm((f) => ({
+          ...f,
+          ...("name" in body ? { name: updated.name } : {}),
+          ...("code" in body ? { code: updated.code || "" } : {}),
+          ...("is_active" in body ? { is_active: updated.is_active } : {}),
         }));
       } else {
         setBranch((b) => ({ ...b, ...body }));
@@ -100,7 +108,12 @@ export function BranchSettings() {
   if (!branch) {
     return (
       <RedesignPage title={t("rd.branch.data")} sub="">
-        <p className="py-6 text-[13px]">{t("rd.branch.notFound")}</p>
+        <p className="py-6 text-[13px]">{error || t("rd.branch.notFound")}</p>
+        {error ? (
+          <button type="button" onClick={() => setAttempt((a) => a + 1)} className="me-3 text-[13px] font-semibold text-primary underline">
+            {t("common.retry", "حاول تاني")}
+          </button>
+        ) : null}
         <Link to="/settings/shop" className="text-[13px] font-semibold text-primary underline">
           {t("rd.branch.back")}
         </Link>
@@ -110,7 +123,10 @@ export function BranchSettings() {
 
   const saveData = () => {
     if (!form) return;
-    void patch({ name: form.name, code: form.code || null, is_active: form.is_active });
+    const name = form.name.trim();
+    if (!name) { setError(t("rd.branch.nameRequired", "اسم الفرع ماينفعش يبقى فاضي.")); return; }
+    if (name === branch.name && (form.code || "") === (branch.code || "")) return;
+    void patch({ name, code: form.code || null });
   };
 
   const saveHours = () => {
@@ -188,8 +204,11 @@ export function BranchSettings() {
           controlId="branch-active"
           checked={Boolean(form?.is_active)}
           onChange={(v) => {
+            const prev = form?.is_active;
             setForm((f) => ({ ...f, is_active: v }));
-            void patch({ is_active: v });
+            void patch({ is_active: v }).then((ok) => {
+              if (!ok) setForm((f) => ({ ...f, is_active: prev }));
+            });
           }}
         />
         <p className="px-4 py-2 text-[12.5px] text-muted-foreground">
@@ -256,7 +275,7 @@ export function BranchSettings() {
         </div>
       </DenseGroup>
       {confirmStop ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stop-branch-title">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="stop-branch-title" onClick={(e) => { if (e.target === e.currentTarget) setConfirmStop(false); }} onKeyDown={(e) => { if (e.key === "Escape") setConfirmStop(false); }}>
           <div className="w-full max-w-[380px] rounded-2xl bg-background p-5 shadow-xl">
             <h3 id="stop-branch-title" className="text-[17px] font-semibold">
               {t("rd.branch.stopConfirmTitle", { name: form?.name || branch.name })}

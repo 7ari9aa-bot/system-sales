@@ -19,8 +19,8 @@ import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { SectionRail, SettingsEmptyState } from "@/components/settings/redesign/SettingsPrimitives";
 
 /** Read the workspace's settings-change history, newest first. */
-export async function loadActivity(apiFn) {
-  return apiFn("/settings/history?limit=50");
+export async function loadActivity(apiFn, limit = 50) {
+  return apiFn(`/settings/history?limit=${limit}`);
 }
 
 /** A stored value in plain Arabic words — never raw JSON (HAMED live
@@ -99,17 +99,19 @@ function dayName(iso, lang) {
 export function ActivitySettings() {
   const t = useT();
   const { lang } = useI18n();
-  const { access } = useSettingsAccess();
+  const { access, loading: accessLoading } = useSettingsAccess();
   const [rows, setRows] = React.useState(null);
   const [labels, setLabels] = React.useState({});
   const [error, setError] = React.useState("");
 
   const isOwner = access?.roleCode === "owner";
 
+  const [limit, setLimit] = React.useState(50);
   React.useEffect(() => {
+    if (!isOwner) return undefined; // never fetch for a non-owner
     let alive = true;
     Promise.all([
-      loadActivity(api),
+      loadActivity(api, limit),
       api("/settings/definitions").catch(() => []),
     ])
       .then(([history, defs]) => {
@@ -130,11 +132,15 @@ export function ActivitySettings() {
     return () => {
       alive = false;
     };
-  }, [lang]);
+  }, [lang, isOwner, limit]);
 
   return (
     <SettingsShell title={t("rd.activity.title")} subtitle={t("rd.activity.desc")}>
-      {!isOwner ? (
+      {accessLoading ? (
+        <SectionRail title={t("rd.activity.title")} desc={t("rd.adv.activityRecentDesc")}>
+          <p role="status" className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>
+        </SectionRail>
+      ) : !isOwner ? (
         <SectionRail title={t("rd.activity.title")} desc={t("rd.adv.activityRecentDesc")}>
           <SettingsEmptyState title={t("rd.activity.ownerOnly")} />
         </SectionRail>
@@ -160,6 +166,13 @@ export function ActivitySettings() {
               ))}
             </ul>
           )}
+          {rows && rows.length >= limit ? (
+            <div className="px-4 py-2">
+              <button type="button" onClick={() => setLimit((l) => l + 50)} className="text-[13px] font-semibold text-primary underline">
+                {t("rd.activity.loadMore", "اعرض أقدم")}
+              </button>
+            </div>
+          ) : null}
           <p className="px-4 py-3 text-[12px] leading-relaxed text-muted-foreground">
             {t("rd.activity.note")}
           </p>

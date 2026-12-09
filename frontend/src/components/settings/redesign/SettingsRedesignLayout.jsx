@@ -70,6 +70,14 @@ import { preloadAllRedesignRoutes } from "./settingsRedesignRoutes";
 export function redesignSectionForPath(pathname) {
   const path = (pathname || "").replace(/\/+$/, "");
   if (path === "/settings/account") return { personal: true };
+  // Advanced + كل الإعدادات are owner-only by design — the guard must say
+  // so, not just the sidebar hiding them (direct URL walked in before).
+  if (path === "/settings/advanced/billing") {
+    return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
+  }
+  if (path.startsWith("/settings/advanced/") || path === "/settings/all" || path === "/settings/einvoice/receipts") {
+    return { permission: SETTINGS_READ, roles: ["owner"] };
+  }
   if (
     path === "/settings/shop" ||
     path.startsWith("/settings/shop/") ||
@@ -78,9 +86,7 @@ export function redesignSectionForPath(pathname) {
     path === "/settings/returns" ||
     path === "/settings/channels" ||
     path === "/settings/notifications" ||
-    path === "/settings/agents" ||
-    path === "/settings/all" ||
-    path.startsWith("/settings/advanced/")
+    path === "/settings/agents"
   ) {
     return { permission: SETTINGS_READ };
   }
@@ -146,16 +152,43 @@ export function SettingsRedesignLayoutBody() {
   const section = sectionByPath(pathname) || redesignSectionForPath(pathname);
   const maySeeSection = section ? canSee(section) : true;
 
+  const [logoutError, setLogoutError] = useState("");
+  const hamburgerRef = React.useRef(null);
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
+    setLogoutError("");
     try {
       await logout();
       navigate("/login", { replace: true });
+    } catch {
+      setLogoutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب تاني."));
     } finally {
       setLoggingOut(false);
     }
   }
+
+  // Mobile drawer: Esc closes, focus is trapped inside while open and
+  // returns to the hamburger on close.
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const aside = document.getElementById("rs-settings-sidebar");
+    const focusables = () =>
+      aside ? [...aside.querySelectorAll("a[href],button:not([disabled])")] : [];
+    focusables()[0]?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") { setOpen(false); hamburgerRef.current?.focus(); }
+      if (e.key === "Tab") {
+        const items = focusables();
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open ]);
 
   return (
     <div data-settings-ui className="min-h-screen" style={{ background: "var(--st-bg, #f6f6f7)" }}>
@@ -175,9 +208,12 @@ export function SettingsRedesignLayoutBody() {
         <header className="rs-settings-header px-4 sm:px-6 pt-3 pb-1">
           <div className="rs-settings-content flex items-center gap-3">
             <button
-              className="lg:hidden h-9 w-9 grid place-items-center rounded-lg border border-border hover:bg-surface text-muted-foreground shrink-0"
+              ref={hamburgerRef}
+              className="lg:hidden h-11 w-11 grid place-items-center rounded-lg border border-border hover:bg-surface text-muted-foreground shrink-0"
               onClick={() => setOpen(true)}
               aria-label={t("nav.openMenu")}
+              aria-expanded={open}
+              aria-controls="rs-settings-sidebar"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -186,6 +222,7 @@ export function SettingsRedesignLayoutBody() {
               <SettingsSearch />
             </div>
             <ScopeBadge scope={scopeForPath(pathname)} />
+            {logoutError ? <span role="alert" className="text-[12.5px] text-destructive">{logoutError}</span> : null}
           </div>
         </header>
         <main className="rs-settings-main w-full px-4 pb-24 pt-3 sm:px-6 lg:px-6">

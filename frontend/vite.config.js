@@ -118,7 +118,12 @@ function dictPreload() {
         fileName: 'dict-preload.js',
         source:
           '(function(){try{var c=' + JSON.stringify(chunks) + ';var r=' + JSON.stringify(routes) + ';' +
-          'var lang=window.localStorage.getItem("salesos.lang")||"en";' +
+          // Same rule as initialLang() in src/lib/i18n/index.jsx: stored
+          // language, else Arabic browser -> ar. Keep the two in step or
+          // the preload fetches a dictionary first render never waits for.
+          'var lang=window.localStorage.getItem("salesos.lang");' +
+          'if(lang!=="ar"&&lang!=="en"){var alt=window.localStorage.getItem("fh_locale")||window.localStorage.getItem("fihrist.locale");' +
+          'lang=alt?(alt.toLowerCase().indexOf("en")===0?"en":"ar"):(((navigator.language||"").toLowerCase().indexOf("ar")===0)?"ar":"en");}' +
           'function pre(href){if(!href)return;var l=document.createElement("link");l.rel="modulepreload";l.href=href;document.head.appendChild(l);}' +
           'pre(c[lang]||c.en);' +
           'var p=window.location.pathname;var hit=null;' +
