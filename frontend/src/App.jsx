@@ -50,7 +50,9 @@ const Analytics = lazy(() => import('@/pages/Analytics'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
-import SettingsRedesignLayout from '@/components/settings/redesign/SettingsRedesignLayout';
+// Lazy: the settings shell (sidebar + search index) must not weigh down
+// every first visit — it loads when /settings is actually opened.
+const SettingsRedesignLayout = lazy(() => import('@/components/settings/redesign/SettingsRedesignLayout'));
 import { redesignLazyPages } from '@/components/settings/redesign/settingsRedesignRoutes';
 import VoiceProvider from '@/voice/VoiceProvider';
 const ConfirmEmailChange = lazy(() => import('@/pages/ConfirmEmailChange'));
