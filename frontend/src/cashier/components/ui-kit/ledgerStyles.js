@@ -2,10 +2,10 @@
 // تُستخدم في شاشات الملصقات والموردين والمشتريات ومرتجعات الموردين لتظهر بنفس الشكل.
 
 export const BTN =
-  "h-10 cursor-pointer inline-flex items-center gap-2 rounded-lg border border-[#DED8CD] !bg-white px-3.5 py-2 text-[12.5px] font-medium !text-[#33322E] shadow-xs transition-all duration-150 hover:!bg-[#FDEBD8] hover:!text-[#33322E] hover:border-[#A94C08] active:!bg-[#F8D9B8] disabled:opacity-50 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
+  "min-h-11 cursor-pointer inline-flex items-center gap-2 rounded-lg border border-[#DED8CD] !bg-white px-3.5 py-2 text-[12.5px] font-medium !text-[#33322E] shadow-xs transition-all duration-150 hover:!bg-[#FDEBD8] hover:!text-[#33322E] hover:border-[#A94C08] active:!bg-[#F8D9B8] disabled:opacity-50 disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 
 export const BTN_PRIMARY =
-  "h-10 cursor-pointer inline-flex items-center gap-2 rounded-lg border border-[#A94C08] !bg-[#A94C08] px-4 py-2 text-[12.5px] font-bold !text-white shadow-sm transition-all duration-150 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white active:border-[#7E3805] active:!bg-[#7E3805] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
+  "min-h-11 cursor-pointer inline-flex items-center gap-2 rounded-lg border border-[#A94C08] !bg-[#A94C08] px-4 py-2 text-[12.5px] font-bold !text-white shadow-sm transition-all duration-150 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white active:border-[#7E3805] active:!bg-[#7E3805] disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 
 // الحقول الخطية: بلا إطار صندوقي، خط شعري سفلي يتحول برتقاليًا عند المرور أو التحرير.
 export const FIELD =
@@ -19,7 +19,7 @@ export const FIELD_LABEL = "mb-1 block text-[11px] font-normal text-[#7A766C]";
 export const FIELD_HINT = "mt-1 block text-[10.5px] text-[#7A766C]";
 
 // لوحة الفلاتر: متصلة بالجدول من أعلى (بلا خط سفلي ولا زوايا سفلية).
-export const FILTER_PANEL = "mt-4 rounded-t-lg rounded-b-none border-[#DED8CD] border-b-0 bg-white !shadow-none";
+export const FILTER_PANEL = "mt-0.5 rounded-t-lg rounded-b-none border-[#DED8CD] border-b-0 bg-white !shadow-none";
 
 export const FILTER_PANEL_HEADER = "px-3.5 py-2.5 [&_button]:text-[12px]";
 
