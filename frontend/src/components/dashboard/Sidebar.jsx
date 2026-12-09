@@ -27,7 +27,7 @@ import { useNavigate } from "react-router-dom";
 import Logo from "@/components/dashboard/Logo";
 import AppSwitcher from "@/components/dashboard/AppSwitcher";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
-import useSalesStats from "@/hooks/useSalesStats";
+import useSidebarBadges from "@/hooks/useSidebarBadges";
 import useAvatarUpload from "@/hooks/useAvatarUpload";
 import {
   DropdownMenu,
@@ -117,12 +117,10 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [navigate]);
 
-  // شارات حقيقية: غير المقروء من read model السيرفر، والمخزون من النطاقين
-  const live = useSalesStats();
-  const unread = live?.unread ?? null;
-  const stockIssues = live?.lowStock == null || live?.outOfStock == null
-    ? null
-    : live.lowStock + live.outOfStock;
+  // شارات حقيقية: غير المقروء من read model السيرفر، والمخزون من النطاقين.
+  // Badges-only read (useSidebarBadges): useSalesStats here pulled the
+  // full dashboard analytics + previous window onto every page.
+  const { unread, stockIssues } = useSidebarBadges();
 
   // The pill shows the STORE/brand name, never the email: the account menu
   // is the store's, and the email only appears as the secondary line inside

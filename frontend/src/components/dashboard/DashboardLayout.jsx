@@ -8,6 +8,7 @@ import Header from "./Header";
 import { cn } from "@/lib/utils";
 import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
+import { RoutePageSkeleton } from "@/components/PageSkeletons";
 import { SalesStatsProvider } from "@/hooks/useSalesStats";
 
 export default function DashboardLayout() {
@@ -39,8 +40,11 @@ export default function DashboardLayout() {
     });
   };
 
+  // Shared stats only where a consumer exists (dashboard home, setup):
+  // mounted shell-wide it fired dashboard+overview+previous-window on
+  // every page for the sidebar badges alone (loading-root).
   return (
-    <SalesStatsProvider>
+    <SalesStatsProvider enabled={isDashboardHome || pathname === "/setup"}>
     <div data-dashboard-theme-scope className="min-h-screen bg-background">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
       <div className={cn("transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
@@ -84,10 +88,15 @@ export default function DashboardLayout() {
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
               downloads, instead of the root full-screen fallback. */}
-          <Suspense fallback={<RouteSkeleton />}>
+          <Suspense fallback={isFullHeight ? <RouteSkeleton pathname={pathname} /> : (
+            <div className="mx-auto w-full max-w-[1440px]">
+              <RouteSkeleton pathname={pathname} />
+            </div>
+          )}>
             {/* A40: cap + centre the content column; at 1920 the cards and
                 chart stretched to ~1576px. Full-height surfaces stay
-                edge-to-edge. */}
+                edge-to-edge. The skeleton sits in the same capped column
+                so chunk-wait geometry equals final geometry. */}
             {isFullHeight ? <Outlet /> : (
               <div className="mx-auto w-full max-w-[1440px]">
                 <Outlet />
@@ -101,18 +110,17 @@ export default function DashboardLayout() {
   );
 }
 
-/** Content-area skeleton shown while a lazy route chunk downloads. */
-function RouteSkeleton() {
+/**
+ * Content-area skeleton shown while a lazy route chunk downloads.
+ * Page-matched (PageSkeletons): the same geometry the page's own
+ * data-loading state renders, so chunk-wait and data-wait are one
+ * stage with no layout jump between them.
+ */
+function RouteSkeleton({ pathname }) {
   const t = useOptionalT();
   return (
-    <div role="status" aria-label={t("common.loading", "جارٍ التحميل…")} className="space-y-4 p-1">
-      <div className="h-7 w-48 animate-pulse rounded-lg bg-muted" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />
-        ))}
-      </div>
-      <div className="h-64 animate-pulse rounded-xl bg-muted" />
+    <div role="status" aria-label={t("common.loading", "جارٍ التحميل…")}>
+      <RoutePageSkeleton pathname={pathname} />
     </div>
   );
 }
