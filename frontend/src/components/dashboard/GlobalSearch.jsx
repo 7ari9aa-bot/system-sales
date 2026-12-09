@@ -111,7 +111,7 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
 
   return (
     <div className={cn("relative", className)} ref={wrapRef}>
-      <div className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-muted-foreground focus-within:border-primary/50">
+      <div className="flex h-9 items-center gap-[3px] rounded-lg border border-border bg-surface px-3 text-muted-foreground focus-within:border-primary/50">
         <Search className="h-4 w-4 shrink-0" />
         <input
           role="combobox"
@@ -171,7 +171,7 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
                   onClick={() => pick(hit)}
                   onMouseEnter={() => setActive(i)}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start",
+                    "flex w-full items-center gap-[3px] rounded-lg px-2.5 py-1.5 text-start",
                     i === active ? "bg-surface" : "",
                   )}
                 >

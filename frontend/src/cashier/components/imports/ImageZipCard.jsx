@@ -46,12 +46,12 @@ export default function ImageZipCard({ busy, error, onUpload }) {
           if (file) take(file);
         }}
       />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-[3px]">
         <button
           type="button"
           onClick={() => !busy && input.current?.click()}
           disabled={busy}
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-4 text-[13px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-11 items-center gap-[3px] rounded-xl border border-[#d9d4cd] bg-white px-4 text-[13px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FolderArchive className="h-4 w-4" />}
           {busy ? "جاري رفع الصور…" : "اختر ملف الصور (.zip)"}

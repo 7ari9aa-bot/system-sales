@@ -37,7 +37,7 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
     onClose?.();
   };
 
-  const item = "flex w-full items-center gap-3 px-4 py-2.5 text-[15px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none";
+  const item = "flex w-full items-center gap-[3px] px-4 py-2.5 text-[15px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none";
   return (
     <>
       <input ref={docRef} type="file" accept={DOCUMENT_ACCEPT} className="hidden" data-testid="attach-input-document" onChange={choose(false)} />

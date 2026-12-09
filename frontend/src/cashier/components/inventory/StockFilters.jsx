@@ -48,7 +48,7 @@ export default function StockFilters({ values, onChange, categories = [], brands
       activeCount={[category, brand, season, material, size, color, status, showBranch && warehouse].filter(Boolean).length + (term ? 1 : 0)}
       onReset={() => onChange({ term: "", category: "", brand: "", season: "", material: "", size: "", color: "", status: "", warehouse: "" })}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <Label className={FIELD_LABEL}>بحث بالمنتج أو الكود أو الباركود</Label>
           <div className="relative">

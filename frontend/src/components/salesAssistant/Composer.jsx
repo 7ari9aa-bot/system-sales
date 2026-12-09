@@ -206,7 +206,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
           </p>
         ) : null}
         {photo ? (
-          <span data-testid="assistant-photo-chip" className="mb-2 flex items-center gap-2 text-[12px] text-muted-foreground">
+          <span data-testid="assistant-photo-chip" className="mb-2 flex items-center gap-[3px] text-[12px] text-muted-foreground">
             {photo.imageUrl ? <img src={photo.imageUrl} alt="" className="h-10 w-10 rounded-lg object-cover" /> : null}
             {t("salesAssistant.attach.photoReady")}
             <button type="button" onClick={() => setPhoto(null)} aria-label={t("salesAssistant.attach.photoRemove")}
@@ -216,7 +216,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
           </span>
         ) : null}
         {listening ? (
-          <span data-testid="assistant-listening" className="mb-1 flex items-center gap-1.5 text-[11.5px] font-medium text-primary">
+          <span data-testid="assistant-listening" className="mb-1 flex items-center gap-[3px] text-[11.5px] font-medium text-primary">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" />
             {t("salesAssistant.listening")}
           </span>

@@ -88,7 +88,7 @@ export default function SeasonPicker({ value, onChange, placeholder = "اختر 
 
   if (adding) {
     return (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-[3px]">
         <Input
           autoFocus
           value={seasonName}
@@ -126,7 +126,7 @@ export default function SeasonPicker({ value, onChange, placeholder = "اختر 
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-[3px]">
       <Select
         value={value || NONE}
         onValueChange={(v) => onChange(v === NONE ? "" : v)}

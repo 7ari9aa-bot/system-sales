@@ -148,7 +148,7 @@ export default function NewApp() {
           footer link below the (long) card grid, so owners read the flow as
           having no back/cancel at all. Disabled while creation is in flight
           so a half-created app is never abandoned mid-request. */}
-      <div className="mb-4 flex justify-start">
+      <div className="mb-[3px] flex justify-start">
         <Button
           type="button"
           variant="outline"
@@ -162,7 +162,7 @@ export default function NewApp() {
             : tx(c("إلغاء والرجوع لاختيار التطبيق", "Cancel and back to app choice"), locale)}
         </Button>
       </div>
-      <div className="mb-4 flex items-center gap-1.5" dir={locale === "ar" ? "rtl" : "ltr"} role="list" aria-label={tx(c(`الخطوة ${step - 1} من 2`, `Step ${step - 1} of 2`), locale)}>
+      <div className="mb-[3px] flex items-center gap-[3px]" dir={locale === "ar" ? "rtl" : "ltr"} role="list" aria-label={tx(c(`الخطوة ${step - 1} من 2`, `Step ${step - 1} of 2`), locale)}>
         {[2, 3].map((s) => (
           <div key={s} className="flex-1" role="listitem" aria-current={s === step ? "step" : undefined}>
             <div className={`h-1.5 rounded-full ${s <= step ? "bg-primary" : "bg-border"}`} />
@@ -172,10 +172,10 @@ export default function NewApp() {
           </div>
         ))}
       </div>
-      {error && <div className="auth-error mb-4" dir="auto" role="alert">{error}</div>}
+      {error && <div className="auth-error mb-[3px]" dir="auto" role="alert">{error}</div>}
 
       {step === 2 && (
-        <div className="space-y-3.5">
+        <div className="space-y-[3px]">
           <VerticalCardGrid verticals={verticals} selectedId={vertical} onSelect={setVertical} locale={locale} loading={verticalsStatus === "loading"} />
           {verticalsStatus === "fallback" && (
             <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
@@ -200,7 +200,7 @@ export default function NewApp() {
       )}
 
       {step === 3 && (
-        <form noValidate onSubmit={handleCreate} className="space-y-3.5">
+        <form noValidate onSubmit={handleCreate} className="space-y-[3px]">
           <ShopDataForm vertical={vertical} values={shopData} onChange={(next) => { setShopData(next); setFieldErrors({}); }} locale={locale} errors={fieldErrors} />
           {/* A new app is never a billing surprise: its price is named here,
               before confirming (design §3, §10.4). */}
@@ -218,7 +218,7 @@ export default function NewApp() {
               {tx(c("إعادة تحميل السعر", "Reload the price"), locale)}
             </button>
           )}
-          <div className="flex gap-2">
+          <div className="flex gap-[3px]">
             <Button type="button" variant="outline" className="h-11" disabled={Boolean(createdApp)} onClick={() => setStep(2)}>
               <ArrowLeft className="w-4 h-4 ml-1 rtl:rotate-180" aria-hidden="true" />
               {tx(c("رجوع", "Back"), locale)}
@@ -227,7 +227,7 @@ export default function NewApp() {
               {loading ? (
                 <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{tx(c("جارٍ إنشاء التطبيق...", "Creating the app..."), locale)}</>
               ) : (
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-[3px]">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>{createdApp ? tx(c("الدخول إلى التطبيق", "Enter the app"), locale) : tx(c("إنشاء التطبيق", "Create app"), locale)}</span>
                 </span>

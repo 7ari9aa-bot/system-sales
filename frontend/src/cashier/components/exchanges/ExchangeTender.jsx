@@ -21,14 +21,14 @@ export default function ExchangeTender({ rules, due, lines, onChange }) {
   const patch = (i, next) => onChange(lines.map((l, j) => (j === i ? { ...l, ...next } : l)));
 
   return (
-    <div className="w-full space-y-2 rounded-lg border border-amber-300 bg-amber-50/60 p-2" aria-label="تحصيل فرق الاستبدال">
+    <div className="w-full space-y-[3px] rounded-lg border border-amber-300 bg-amber-50/60 p-2" aria-label="تحصيل فرق الاستبدال">
       <p className="text-[11px] font-bold text-amber-900">
         المطلوب تحصيله من العميل: <span className="num">{fmtMoney(Number(due))}</span>
       </p>
 
       {lines.map((l, i) => (
         <div key={`${l.method}-${i}`} className="space-y-1 rounded-md border border-amber-200 bg-white p-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-[3px]">
             <span className="w-14 text-[12px] font-semibold">{label(l.method)}</span>
             <Input
               dir="ltr"
@@ -75,7 +75,7 @@ export default function ExchangeTender({ rules, due, lines, onChange }) {
       ))}
 
       {unused.length ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-[3px]">
           {unused.map((m) => (
             <Button
               key={m}

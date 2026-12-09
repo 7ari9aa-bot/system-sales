@@ -202,7 +202,7 @@ export default function PurchasesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={25}
+        pageSize={10}
         loading={orders.isLoading}
         loadingLabel="جارٍ تحميل فواتير التوريد…"
         emptyTitle={orders.error ? "تعذّر تحميل الفواتير" : rows.length === 0 ? "لا توجد فواتير توريد بعد" : "لا توجد فواتير توريد مطابقة"}
@@ -223,7 +223,7 @@ export default function PurchasesPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-[3px] text-[12px] text-[#7A766C]">
             <span>
               {fmtInt(visible.length)} فاتورة معروضة • إجمالي المستلم {fmtMoney(summary.total)} • المستحق {fmtMoney(summary.balance)}
             </span>

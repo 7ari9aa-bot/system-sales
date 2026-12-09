@@ -41,7 +41,7 @@ export default function ExchangeSettlementBar({
   const kind = even ? "even" : customerPays ? "pay" : "refund";
 
   return (
-    <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5">
+    <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-[3px] gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5">
       <div className="text-center">
         <p className="text-[12px] font-semibold text-foreground/70">قيمة القطع المرتجعة (تقدير)</p>
         <p className="num font-heading text-[15px] font-bold text-rose-600">{fmtMoney(exchangedValue)}</p>
@@ -56,7 +56,7 @@ export default function ExchangeSettlementBar({
         </p>
       </div>
 
-      <label className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-foreground/80">
+      <label className="flex cursor-pointer items-center gap-[3px] text-[12px] font-semibold text-foreground/80">
         <input type="checkbox" checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-4 w-4 accent-[#F97316]" />
         إرجاع القطع للرف (المخزون)
       </label>
@@ -64,7 +64,7 @@ export default function ExchangeSettlementBar({
       {back.length ? (
         <div className="w-full border-t border-border/60 pt-1" data-testid="exchange-conditions">
           <p className="text-center text-[11px] font-semibold text-foreground/70">حالة القطع الراجعة (تحدد أثرها على المخزون)</p>
-          <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-center justify-center gap-x-[3px] gap-y-1">
             {back.map((l) => (
               <label key={l.variantId} className="flex items-center gap-1 text-[11px]">
                 <span className="max-w-[110px] truncate" title={l.name}>{l.name}</span>
@@ -99,7 +99,7 @@ export default function ExchangeSettlementBar({
 
       {/* الرد: وسيلة الدفع اللي بيرجع عليها الفرق */}
       {recording && !customerPays && !even && !loading && onRefundMethodChange ? (
-        <label className="flex items-center gap-2 text-[11px] font-semibold text-foreground/80">
+        <label className="flex items-center gap-[3px] text-[11px] font-semibold text-foreground/80">
           الفرق يرجع على
           <select
             className="h-8 rounded-md border border-border bg-white px-2 text-[11px]"

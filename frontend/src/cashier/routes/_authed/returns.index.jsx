@@ -208,7 +208,7 @@ function ReturnScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-2 overflow-hidden">
+    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-[3px] overflow-hidden">
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -236,12 +236,12 @@ function ReturnScreen({ session }) {
       {/* Side by side at 2xl the single row sizes to the tables (6 rows each) instead of
           stretching them to the page height; stacked below that, the two rows split the
           available height equally. Either way the page itself never scrolls. */}
-      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 2xl:grid-cols-2 2xl:grid-rows-[minmax(0,auto)]">
-        <div className="flex min-h-0 flex-col gap-1.5">
+      <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-[3px] 2xl:grid-cols-2 2xl:grid-rows-[minmax(0,auto)]">
+        <div className="flex min-h-0 flex-col gap-[3px]">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
-        <div className="flex min-h-0 flex-col gap-1.5">
+        <div className="flex min-h-0 flex-col gap-[3px]">
           <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} />
         </div>

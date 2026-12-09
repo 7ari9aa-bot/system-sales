@@ -85,14 +85,14 @@ export default function ExchangesLogPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={rows}
-        pageSize={8}
+        pageSize={10}
         loading={isLoading}
         loadingLabel="جارٍ تحميل سجل الاستبدال…"
         emptyTitle={isError ? t("cashier.exchanges.log.loadFailed", "تعذّر تحميل سجل الاستبدال") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYet", "لا توجد عمليات استبدال بعد") : t("cashier.exchanges.log.noneMatch", "لا توجد عمليات استبدال مطابقة")}
         emptyDescription={isError ? t("cashier.exchanges.log.loadFailedHint", "تحقق من الاتصال ثم أعد المحاولة.") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYetHint", "أول عملية استبدال تسجّلها ستظهر هنا.") : "حاول تغيير الفلتر أو البحث برقم آخر."}
         emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>إعادة المحاولة</Button> : null}
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-[3px] text-[12px] text-[#7A766C]">
             <span>
               {fmtInt(rows.length)} عملية • تم تحصيل {fmtMoney(rows.reduce((s, r) => s + Math.max(0, settlementOf(r).difference), 0))} • تم رد{" "}
               {fmtMoney(rows.reduce((s, r) => s + Math.max(0, -settlementOf(r).difference), 0))}

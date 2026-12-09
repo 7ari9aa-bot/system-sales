@@ -106,12 +106,11 @@ describe("floating voice circle — content-safe dock", () => {
   });
 });
 
-/** Live-review round 3: the gutter existed only at >=1280px, so a
- *  narrower window (or browser zoom on a wide monitor) put the idle
- *  circle over the dashboard's bottom-right barcode-labels button.
- *  The reservation must start at lg (1024px) in BOTH shells, and the
- *  dashboard main must carry bottom padding past the circle's top
- *  edge (bottom-24 + 44 = 140px) so the last row scrolls clear. */
+/** No-gaps density (HAMED): neither shell reserves a permanent
+ *  voice-circle gutter or bottom void any more — content fills the
+ *  column with a 3px frame and the dismissible idle circle overlays
+ *  the bottom corner. This supersedes the round-3 lg:pr-24/pb-36
+ *  reservation. */
 describe("voice-circle gutter reservation (round 3)", () => {
   const dashboard = readFileSync(
     new URL("../components/dashboard/DashboardLayout.jsx", import.meta.url),
@@ -122,15 +121,16 @@ describe("voice-circle gutter reservation (round 3)", () => {
     "utf8",
   );
 
-  it("dashboard reserves the gutter from lg and pads the bottom clear", () => {
-    expect(dashboard).toContain("lg:pr-24");
-    expect(dashboard).not.toContain("min-[1280px]:pr-24");
-    expect(dashboard).toContain("pb-36");
+  it("dashboard reserves no gutter and no bottom void (3px frame)", () => {
+    expect(dashboard).not.toContain("lg:pr-24");
+    expect(dashboard).not.toContain("pb-36");
+    expect(dashboard).toContain('!isFullHeight && "p-[3px]"');
+    expect(dashboard).not.toContain("max-w-[1440px]");
   });
 
   it("settings reserves no gutter (fidelity round 4, prototype + no-gaps)", () => {
     expect(settingsCss).not.toContain("padding-right: 96px");
     expect(settingsCss).not.toContain("padding-bottom: 144px");
-    expect(settingsCss).toContain("padding: 20px 22px 40px");
+    expect(settingsCss).toContain("padding: 3px");
   });
 });

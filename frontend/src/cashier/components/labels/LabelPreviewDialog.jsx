@@ -66,12 +66,12 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
             </SelectContent>
           </Select>
 
-          <label className="flex min-h-9 items-center gap-1.5">
+          <label className="flex min-h-9 items-center gap-[3px]">
             <Switch checked={showShop} onCheckedChange={setShowShop} className={SWITCH} />
             اسم المحل
           </label>
 
-          <label className="flex min-h-9 items-center gap-1.5">
+          <label className="flex min-h-9 items-center gap-[3px]">
             <Switch checked={showPrice} onCheckedChange={setShowPrice} className={SWITCH} />
             السعر
           </label>
@@ -86,7 +86,7 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
         )}
 
         <div className="max-h-[52vh] overflow-y-auto scroll-slim">
-          <div className={cn("grid gap-2 rounded-lg border border-dashed border-[#DED8CD] bg-[#F7F5F0] p-2.5", PAPER_GRID[paper] ?? PAPER_GRID["38x25"])}>
+          <div className={cn("grid gap-[3px] rounded-lg border border-dashed border-[#DED8CD] bg-[#F7F5F0] p-2.5", PAPER_GRID[paper] ?? PAPER_GRID["38x25"])}>
             {visible.map((label) => (
               <LabelCard key={label.key} label={label} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
             ))}
@@ -103,7 +103,7 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
           <LabelPrintArea labels={labels} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
         )}
 
-        <div className="mt-3 flex gap-2">
+        <div className="mt-3 flex gap-[3px]">
           <Button variant="outline" className={cn(BTN, "min-h-10 flex-1 justify-center")} onClick={() => onOpenChange(false)}>
             إغلاق
           </Button>

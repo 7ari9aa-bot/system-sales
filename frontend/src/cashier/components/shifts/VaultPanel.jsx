@@ -4,6 +4,7 @@ import { posApi } from "@/cashier/api/posApi";
 import SectionCard from "@/cashier/components/ui-kit/SectionCard";
 import { fmtDateTime, fmtMoney, fmtMoneyDeduction } from "@/cashier/lib/format";
 import { useT } from "@/lib/i18n";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 const REASON_KEY = { cash_drop: 1, pay_in: 1, pay_out: 1 };
 
@@ -30,7 +31,7 @@ export default function VaultPanel() {
       {isLoading ? (
         <p role="status" className="text-sm text-muted-foreground">{t("cashier.vault.loading", "جارٍ تحميل حركة الخزنة…")}</p>
       ) : isError ? (
-        <div role="alert" className="flex items-center justify-between gap-3 text-sm text-rose-700">
+        <div role="alert" className="flex items-center justify-between gap-[3px] text-sm text-rose-700">
           <span>{t("cashier.vault.loadFailed", "تعذّر تحميل حركة الخزنة.")}</span>
           <button type="button" className="font-semibold underline" onClick={() => refetch()}>
             إعادة المحاولة
@@ -38,9 +39,9 @@ export default function VaultPanel() {
         </div>
       ) : (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid gap-[3px] sm:grid-cols-3">
             <div className="rounded-xl border border-border p-3">
-              <p className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+              <p className="flex items-center gap-[3px] text-xs font-semibold text-muted-foreground">
                 <Landmark className="h-4 w-4" /> {t("cashier.vault.droppedTotal", "إجمالي المورّد للخزنة")}
               </p>
               <p className="num mt-1 text-lg font-extrabold">{fmtMoney(Number(data?.dropped_total ?? 0))}</p>
@@ -55,41 +56,43 @@ export default function VaultPanel() {
               <p className="num mt-1 text-lg font-extrabold">{fmtMoneyDeduction(Number(data?.pay_out_total ?? 0))}</p>
             </div>
           </div>
-          {movements.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">
-              {t("cashier.vault.empty", "لا توجد حركات يدوية بعد. توريد الخزنة والإيداع والصرف من شاشة الكاشير ستظهر هنا.")}
-            </p>
-          ) : (
-            <div className="mt-3 overflow-x-auto scroll-slim">
+          <div className="mt-3 overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
               <table className="w-full text-sm">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-card">
                   <tr className="text-xs text-muted-foreground">
-                    <th className="px-2 py-1.5 text-start font-semibold">{t("cashier.vault.colTime", "الوقت")}</th>
-                    <th className="px-2 py-1.5 text-start font-semibold">{t("cashier.vault.colMovement", "الحركة")}</th>
-                    <th className="px-2 py-1.5 text-start font-semibold">{t("cashier.vault.colNote", "ملاحظة")}</th>
-                    <th className="px-2 py-1.5 text-end font-semibold">{t("cashier.vault.colAmount", "المبلغ")}</th>
+                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+                    <th className="h-8 px-2.5 py-0 text-start font-semibold">{t("cashier.vault.colTime", "الوقت")}</th>
+                    <th className="h-8 px-2.5 py-0 text-start font-semibold">{t("cashier.vault.colMovement", "الحركة")}</th>
+                    <th className="h-8 px-2.5 py-0 text-start font-semibold">{t("cashier.vault.colNote", "ملاحظة")}</th>
+                    <th className="h-8 px-2.5 py-0 text-end font-semibold">{t("cashier.vault.colAmount", "المبلغ")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {movements.map((m) => (
+                  {movements.map((m, index) => (
                     <tr key={m.id}>
-                      <td className="num px-2 py-2 text-xs text-muted-foreground">{fmtDateTime(m.created_at)}</td>
-                      <td className="px-2 py-2 font-medium">{REASON_KEY[m.reason] ? t(`cashier.vault.reason.${m.reason}`, m.reason) : m.reason}</td>
-                      <td className="max-w-60 truncate px-2 py-2 text-muted-foreground" title={m.notes ?? ""}>
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                      <td className="num h-[34px] px-2.5 py-0 text-xs text-muted-foreground">{fmtDateTime(m.created_at)}</td>
+                      <td className="h-[34px] px-2.5 py-0 font-medium">{REASON_KEY[m.reason] ? t(`cashier.vault.reason.${m.reason}`, m.reason) : m.reason}</td>
+                      <td className="h-[34px] max-w-60 truncate px-2.5 py-0 text-muted-foreground" title={m.notes ?? ""}>
                         {m.notes || "—"}
                       </td>
-                      <td className="num px-2 py-2 text-end font-bold">
+                      <td className="num h-[34px] px-2.5 py-0 text-end font-bold">
                         {m.direction === "in" ? fmtMoney(Number(m.amount)) : fmtMoneyDeduction(Number(m.amount))}
                       </td>
                     </tr>
                   ))}
+                  <TableFillerRows rowCount={movements.length} columns={4} />
                 </tbody>
               </table>
+          </div>
+          {movements.length === 0 ? (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {t("cashier.vault.empty", "لا توجد حركات يدوية بعد. توريد الخزنة والإيداع والصرف من شاشة الكاشير ستظهر هنا.")}
+                </p>
+              ) : null}
               {movements.length >= 50 ? (
                 <p className="mt-2 text-[11px] text-muted-foreground">{t("cashier.vault.latestNote", "يُعرض أحدث 50 حركة؛ الإجماليات أعلاه تشمل كل الحركات.")}</p>
               ) : null}
-            </div>
-          )}
         </>
       )}
     </SectionCard>

@@ -62,11 +62,11 @@ describe("v2 layout system", () => {
     expect(tokens).toContain("--st-surface: #ffffff");
     expect(tokens).toContain("--st-content-max: 1180px");
   });
-  test("section rail ~150px + white card + 46px rows + 20px gaps", () => {
+  test("section rail ~150px + white card + 46px rows + 3px gaps", () => {
     expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*150px/);
     expect(css).toMatch(/\.rs-section-card, \.rs-group\s*\{[^}]*background:\s*var\(--st-surface/);
     expect(css).toMatch(/\.rs-row, \.rs-dense-row\s*\{[^}]*min-height:\s*46px/);
-    expect(css).toMatch(/\.rs-section-stack, \.rs-page-groups[^{]*\{[^}]*gap:\s*20px/);
+    expect(css).toMatch(/\.rs-section-stack, \.rs-page-groups[^{]*\{[^}]*gap:\s*3px/);
     // mobile collapse, no horizontal scroll
     expect(css).toMatch(/@media \(max-width: 920px\)[\s\S]*?\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   });

@@ -106,7 +106,7 @@ function Thinking({ steps = [], trace = null }) {
       role="status"
       aria-live="polite"
       aria-atomic="false"
-      className="space-y-1.5 py-1"
+      className="space-y-[3px] py-1"
     >
       {timed && <TracePanel trace={trace} live />}
       {!timed && steps.length > 0 && (
@@ -116,7 +116,7 @@ function Thinking({ steps = [], trace = null }) {
               key={line}
               data-testid="assistant-step"
               data-done={i < lastIndex ? "true" : "false"}
-              className={`flex items-center gap-2 text-[12.5px] animate-fade-in ${
+              className={`flex items-center gap-[3px] text-[12.5px] animate-fade-in ${
                 i < lastIndex ? "text-muted-foreground/70" : "text-foreground"
               }`}
             >
@@ -130,7 +130,7 @@ function Thinking({ steps = [], trace = null }) {
           ))}
         </ul>
       )}
-      <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-[3px]">
         <span className="inline-flex gap-1">
           <span className="h-1.5 w-1.5 rounded-full bg-primary/70 animate-bounce [animation-delay:-0.25s]" />
           <span className="h-1.5 w-1.5 rounded-full bg-primary/70 animate-bounce [animation-delay:-0.15s]" />
@@ -178,7 +178,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
       aria-live="polite"
       aria-relevant="additions"
       aria-label={t("salesAssistant.logLabel")}
-      className="space-y-3"
+      className="space-y-[3px]"
     >
       {items.map((m) => {
         const isUser = m.role === "user";
@@ -192,7 +192,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
         const textBody =
           m.structured_content?.find?.((b) => b?.type === "text")?.body ?? m.content ?? "";
         return (
-          <div key={m.id} className={`flex gap-3 animate-fade-in ${isUser ? "justify-end" : "justify-start"}`}>
+          <div key={m.id} className={`flex gap-[3px] animate-fade-in ${isUser ? "justify-end" : "justify-start"}`}>
             {!isUser && (
               <span className="mt-1 shrink-0">
                 <Logo size={28} />
@@ -221,7 +221,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                 ) : isGenerating ? (
                   <Thinking steps={m.steps ?? []} trace={m.trace ?? null} />
                 ) : isFailed ? (
-                  <div className="space-y-2.5">
+                  <div className="space-y-[3px]">
                     <p data-testid="assistant-turn-error" className="text-[12.5px] leading-6 text-destructive">
                       {turnErrorText(m.error_code, t)}
                     </p>
@@ -231,7 +231,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                         data-testid="assistant-retry"
                         disabled={retrying}
                         onClick={() => onRetry?.(m)}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50"
+                        className="inline-flex items-center gap-[3px] rounded-xl border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50"
                       >
                         <RotateCcw className={`h-3.5 w-3.5 ${retrying ? "animate-spin" : ""}`} />
                         {retrying ? t("salesAssistant.retrying") : t("salesAssistant.retry")}
@@ -239,7 +239,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                     </div>
                   </div>
                 ) : (
-                  <div dir="auto" className="space-y-2">
+                  <div dir="auto" className="space-y-[3px]">
                     <TracePanel trace={m.trace} />
                     <Markdown
                       components={{
@@ -293,7 +293,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                     {memoryItems.length > 0 ? (
                       <div
                         data-testid="assistant-memory-updated"
-                        className="flex items-start gap-2 rounded-xl bg-primary/5 px-3 py-2 text-[12px] leading-6 text-foreground/80"
+                        className="flex items-start gap-[3px] rounded-xl bg-primary/5 px-3 py-2 text-[12px] leading-6 text-foreground/80"
                       >
                         <span aria-hidden className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
                         <span>
@@ -310,7 +310,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                 )}
               </div>
               {!isGenerating && (
-                <div className={`mt-1 flex items-center gap-2 px-1 ${isUser ? "justify-end" : ""}`}>
+                <div className={`mt-1 flex items-center gap-[3px] px-1 ${isUser ? "justify-end" : ""}`}>
                   <span className="text-[10.5px] text-muted-foreground/70">{ago(m.created_at)}</span>
                   {isVoice ? (
                     <span
@@ -329,7 +329,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
         );
       })}
       {liveTranscript?.lines?.length || liveTranscript?.interim ? (
-        <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-3">
+        <div data-testid="assistant-live-transcript" aria-live="polite" className="space-y-[3px]">
           {liveTranscript.unsaved ? (
             <p data-testid="assistant-live-unsaved" className="text-[12px] font-medium text-warning">
               {t("salesAssistant.liveNotSaved")}
@@ -341,7 +341,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
               <div
                 key={`live-${i}`}
                 data-testid="assistant-live-line"
-                className={`flex gap-3 animate-fade-in ${lineIsUser ? "justify-end" : "justify-start"}`}
+                className={`flex gap-[3px] animate-fade-in ${lineIsUser ? "justify-end" : "justify-start"}`}
               >
                 {!lineIsUser && (
                   <span className="mt-1 shrink-0">
@@ -363,7 +363,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
                       </div>
                     ) : null}
                   </div>
-                  <div className={`mt-1 flex items-center gap-2 px-1 ${lineIsUser ? "justify-end" : ""}`}>
+                  <div className={`mt-1 flex items-center gap-[3px] px-1 ${lineIsUser ? "justify-end" : ""}`}>
                     <span className="inline-flex items-center gap-1 rounded-md bg-surface px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
                       <Mic className="h-3 w-3" />
                       {t("salesAssistant.voiceMarker")}
@@ -378,7 +378,7 @@ export default function MessageList({ messages, outgoing, pending, streaming, on
               data-testid="assistant-live-interim"
               role="status"
               aria-label={t("salesAssistant.liveInterim")}
-              className={`flex gap-3 opacity-60 ${liveTranscript.interim.role === "user" ? "justify-end" : "justify-start"}`}
+              className={`flex gap-[3px] opacity-60 ${liveTranscript.interim.role === "user" ? "justify-end" : "justify-start"}`}
             >
               <div className="max-w-[85%]">
                 <p className="mb-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground">

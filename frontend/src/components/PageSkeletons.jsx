@@ -31,7 +31,7 @@ function Bar({ t, className }) {
 
 function CardSkeleton({ t, span, height }) {
   return (
-    <div aria-hidden="true" className={`flex min-w-0 flex-col gap-2 px-3.5 py-3 ${t.cell} ${span} ${height}`}>
+    <div aria-hidden="true" className={`flex min-w-0 flex-col gap-[3px] px-3.5 py-3 ${t.cell} ${span} ${height}`}>
       <Bar t={t} className="h-3.5 w-2/5" />
       <Bar t={t} className="h-7 w-1/3" />
       <Bar t={t} className="h-3 w-full" />
@@ -83,9 +83,9 @@ export function AnalyticsSkeleton({ boot = false, chrome = true }) {
     <div
       aria-busy="true"
       data-testid="analytics-skeleton"
-      className={`-mx-4 -mt-5 pb-36 pt-3.5 sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6 ${boot ? "" : t.page}`}
+      className={`pt-[3px] ${boot ? "" : t.page}`}
     >
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5">
+      <div className="mb-[3px] flex flex-wrap items-center gap-x-[3px] gap-y-[3px] px-3.5">
         <Bar t={t} className="h-7 w-36" />
         <Bar t={t} className="ms-auto h-8 w-64 max-w-full rounded-full" />
       </div>
@@ -96,7 +96,7 @@ export function AnalyticsSkeleton({ boot = false, chrome = true }) {
 
 function KpiSkeletonCell({ t, className = "" }) {
   return (
-    <div aria-hidden="true" className={`p-4 ${t.cell} ${className}`}>
+    <div aria-hidden="true" className={`p-3 ${t.cell} ${className}`}>
       <div className="flex items-center justify-between">
         <Bar t={t} className="h-3.5 w-20" />
         <Bar t={t} className="h-7 w-7 rounded-lg" />
@@ -114,17 +114,17 @@ export function DashboardSkeleton({ boot = false }) {
     <div
       aria-busy="true"
       data-testid="dashboard-skeleton"
-      className={`-mx-4 -mt-5 grid gap-px border-b ${boot ? "border-transparent" : "border-border"} ${t.line} sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6`}
+      className={`grid gap-px border ${boot ? "border-transparent" : "border-border"} ${t.line}`}
     >
       <div className={`grid grid-cols-2 gap-px ${t.line} xl:grid-cols-5`}>
         {[0, 1, 2, 3, 4].map((i) => (
           <KpiSkeletonCell key={i} t={t} className={i === 4 ? "col-span-2 xl:col-span-1" : ""} />
         ))}
       </div>
-      <div aria-hidden="true" className={`px-4 py-3.5 ${t.cell}`}>
+      <div aria-hidden="true" className={`px-3 py-3 ${t.cell}`}>
         <Bar t={t} className="h-4 w-56 max-w-[60%]" />
         {[0, 1, 2].map((i) => (
-          <div key={i} className="mt-3 flex items-center gap-3.5">
+          <div key={i} className="mt-3 flex items-center gap-[3px]">
             <Bar t={t} className="h-9 w-9 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
               <Bar t={t} className="h-4 w-1/3" />
@@ -134,11 +134,11 @@ export function DashboardSkeleton({ boot = false }) {
         ))}
       </div>
       <div className={`grid grid-cols-1 gap-px ${t.line} xl:grid-cols-3`}>
-        <div aria-hidden="true" className={`min-h-0 px-4 py-3.5 xl:col-span-2 ${t.cell}`}>
+        <div aria-hidden="true" className={`min-h-0 px-3 py-3 xl:col-span-2 ${t.cell}`}>
           <Bar t={t} className="h-4 w-48 max-w-[60%]" />
-          <Bar t={t} className="mt-4 h-[200px] w-full rounded-xl" />
+          <Bar t={t} className="mt-3 h-[200px] w-full rounded-none" />
         </div>
-        <div aria-hidden="true" className={`min-h-0 px-4 py-3.5 xl:col-span-1 ${t.cell}`}>
+        <div aria-hidden="true" className={`min-h-0 px-3 py-3 xl:col-span-1 ${t.cell}`}>
           <Bar t={t} className="h-4 w-40 max-w-[60%]" />
           {[0, 1, 2, 3].map((i) => (
             <Bar key={i} t={t} className="mt-4 h-4 w-full" />
@@ -153,14 +153,14 @@ export function DashboardSkeleton({ boot = false }) {
 export function GenericSkeleton({ boot = false }) {
   const t = tone(boot);
   return (
-    <div aria-busy="true" className="space-y-4 p-1">
+    <div aria-busy="true" className="space-y-[3px]">
       <Bar t={t} className="h-7 w-48 rounded-lg" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-[3px] sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
-          <div key={i} aria-hidden="true" className={`h-28 animate-pulse rounded-xl ${boot ? t.cell : t.bar}`} />
+          <div key={i} aria-hidden="true" className={`h-28 animate-pulse rounded-none ${boot ? t.cell : t.bar}`} />
         ))}
       </div>
-      <div aria-hidden="true" className={`h-64 animate-pulse rounded-xl ${boot ? t.cell : t.bar}`} />
+      <div aria-hidden="true" className={`h-64 animate-pulse rounded-none ${boot ? t.cell : t.bar}`} />
     </div>
   );
 }

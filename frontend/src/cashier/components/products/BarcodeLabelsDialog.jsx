@@ -48,8 +48,8 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-x-[3px] gap-y-[3px]">
+          <div className="flex items-center gap-[3px]">
             <span className="text-xs font-semibold text-muted-foreground">مقاس الورق:</span>
             <div className="w-[190px]">
               <Select value={labelSize} onValueChange={setLabelSize}>
@@ -66,7 +66,7 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
               </Select>
             </div>
           </div>
-          <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+          <label className="flex items-center gap-[3px] text-xs font-semibold text-muted-foreground">
             ملصقات لكل تركيبة
             <input
               type="number"
@@ -79,11 +79,11 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
               className="num h-9 w-16 rounded-md border border-input bg-background px-2 text-center text-sm"
             />
           </label>
-          <label className="flex min-h-9 items-center gap-1.5 text-xs font-medium">
+          <label className="flex min-h-9 items-center gap-[3px] text-xs font-medium">
             <Switch checked={showShop} onCheckedChange={setShowShop} />
             اسم المحل
           </label>
-          <label className="flex min-h-9 items-center gap-1.5 text-xs font-medium">
+          <label className="flex min-h-9 items-center gap-[3px] text-xs font-medium">
             <Switch checked={showPrice} onCheckedChange={setShowPrice} />
             السعر
           </label>
@@ -97,7 +97,7 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
         )}
 
         <div className="max-h-[52vh] overflow-y-auto scroll-slim rounded-xl border border-dashed border-border bg-muted/30 p-3">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-[3px] sm:grid-cols-3">
             {rows.map((row) => (
               <LabelCard
                 key={row.id}
@@ -120,11 +120,11 @@ export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], pro
           <LabelPrintArea labels={labels} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
         )}
 
-        <div className="flex gap-2">
+        <div className="flex gap-[3px]">
           <Button variant="outline" className="min-h-10 flex-1" onClick={() => onOpenChange(false)}>
             إغلاق
           </Button>
-          <Button className="min-h-10 flex-1 gap-2 font-bold" disabled={labels.length === 0} onClick={print}>
+          <Button className="min-h-10 flex-1 gap-[3px] font-bold" disabled={labels.length === 0} onClick={print}>
             <Printer className="h-4 w-4" />
             طباعة {fmtInt(labels.length)} ملصق
           </Button>

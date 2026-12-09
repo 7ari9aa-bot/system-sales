@@ -320,7 +320,7 @@ export default function AnalyticsDetail() {
   };
 
   return (
-    <div className="animate-fade-in -mx-4 -mt-5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
+    <div className="animate-fade-in text-foreground">
       <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 px-4 pt-4 text-[13px] lg:px-6">
         <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
           {t("analytics.detail.back")}
@@ -332,7 +332,7 @@ export default function AnalyticsDetail() {
       <div className="px-4 lg:px-6"><PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} /></div>
 
       {status === "error" && !data ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 border-y border-border bg-card p-4 text-[13px] text-muted-foreground">
+        <div role="alert" className="flex flex-wrap items-center gap-[3px] border-y border-border bg-card p-4 text-[13px] text-muted-foreground">
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
@@ -408,7 +408,7 @@ export default function AnalyticsDetail() {
 
           {view.breakdowns.length ? (
             <Module title={t(`analytics.detail.breakdown.${active?.id || "day"}`)}>
-              <div className="mb-2 flex flex-wrap gap-1.5" role="group">
+              <div className="mb-2 flex flex-wrap gap-[3px]" role="group">
                 {view.breakdowns.map((b, i) => (
                   <button key={`${b.id}-${i}`} type="button" aria-pressed={active === b}
                     onClick={() => setBreakdownId(b.id)}
@@ -450,7 +450,7 @@ export default function AnalyticsDetail() {
             {view.bridge?.length ? (
               <ul className="mb-2 max-w-md divide-y divide-border/60 text-[13px]">
                 {view.bridge.map(([label, value, strong], i) => (
-                  <li key={i} className={cn("flex items-center justify-between gap-2 py-1",
+                  <li key={i} className={cn("flex items-center justify-between gap-[3px] py-1",
                     strong && "font-bold")}>
                     <span className={strong ? "" : "text-muted-foreground"}>{label}</span>
                     <span className="tabular-nums">{value}</span>
@@ -474,19 +474,19 @@ export default function AnalyticsDetail() {
             </div>
           </Module>
 
-          <div className="flex flex-wrap gap-2 bg-card p-3">
+          <div className="flex flex-wrap gap-[3px] bg-card p-3">
             <Link to={`/sales-assistant?q=${encodeURIComponent(t(config.ask, title))}`}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
+              className="inline-flex items-center gap-[3px] rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.ask")}
             </Link>
             <button type="button" onClick={exportCsv}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
+              className="inline-flex items-center gap-[3px] rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
               <Download className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.exportCsv")}
             </button>
             <button type="button" onClick={exportImage}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
+              className="inline-flex items-center gap-[3px] rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
               <ImageDown className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.exportImage")}
             </button>

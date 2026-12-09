@@ -52,12 +52,12 @@ export default function ProductImageCard({
     <div
       className={
         embedded
-          ? "flex flex-col gap-4 rounded-2xl border border-[#e6e1da] bg-[#faf9f7] p-4 sm:p-5 shadow-sm"
+          ? "flex flex-col gap-[3px] rounded-2xl border border-[#e6e1da] bg-[#faf9f7] p-4 sm:p-5 shadow-sm"
           : `${CARD} ${CARD_PAD} ${SIDE}`
       }
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[#eee9e2] pb-3">
-        <div className="flex items-center gap-2">
+      <div className="flex items-center justify-between gap-[3px] border-b border-[#eee9e2] pb-3">
+        <div className="flex items-center gap-[3px]">
           <span className="h-2 w-2 rounded-full bg-[#C2410C]" />
           <span className="font-heading text-[15px] font-bold text-[#2a2622]">صور الموديل</span>
           <div className="relative group/info">
@@ -96,7 +96,7 @@ export default function ProductImageCard({
         {main ? (
           <img src={main} alt="صورة المنتج" className="block h-full w-full object-cover" />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-center text-[13px] text-[#7A766C]">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-[3px] p-6 text-center text-[13px] text-[#7A766C]">
             <ImageOff className="h-8 w-8 text-[#a9a29a]" />
             <span>لا توجد صورة للموديل بعد</span>
             <span className="text-[11px] text-[#8a8277]">اضغط زر الرفع أو اسحب الصور لإضافتها فوراً</span>

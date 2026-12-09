@@ -135,7 +135,7 @@ export default function MessengerVoiceRecorder({
       role="status"
       aria-live="polite"
       dir="ltr"
-      className="flex h-9 items-center gap-2 rounded-full bg-[#f0f2f5] px-2"
+      className="flex h-9 items-center gap-[3px] rounded-full bg-[#f0f2f5] px-2"
     >
       <button
         type="button"
@@ -147,7 +147,7 @@ export default function MessengerVoiceRecorder({
       >
         <Trash2 className="h-4 w-4" />
       </button>
-      <span className="flex flex-1 items-center gap-2 text-[14px] text-[#050505]">
+      <span className="flex flex-1 items-center gap-[3px] text-[14px] text-[#050505]">
         <span aria-hidden="true" className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#e41e3f]" />
         <span data-testid="messenger-voice-time" className="tabular-nums">{clock(seconds)}</span>
         <span className="text-[13px] text-[#65676b]">{w.recording}</span>

@@ -1,6 +1,7 @@
 import { Button } from "@/cashier/components/ui/button";
 import SectionCard from "@/cashier/components/ui-kit/SectionCard";
 import { ROLE_LABEL, useTenantUsers } from "@/cashier/api/useTenantUsers";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 const ROLE_STYLE = {
   owner: "bg-orange-50 text-orange-700 ring-orange-200",
@@ -21,24 +22,26 @@ export default function UsersSettings() {
         </div>
       ) : (
         <>
-          <div className="overflow-x-auto scroll-slim rounded-xl border border-border">
+          <div className="overflow-auto scroll-slim rounded-none border border-border" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
             <table className="w-full min-w-[480px] text-sm">
-              <thead>
-                <tr className="bg-muted/50 text-xs text-muted-foreground">
-                  <th className="px-3 py-2 text-start font-semibold">الاسم</th>
-                  <th className="px-3 py-2 text-start font-semibold">البريد</th>
-                  <th className="px-3 py-2 text-center font-semibold">الدور</th>
+              <thead className="sticky top-0 z-10">
+                <tr className="bg-muted text-xs text-muted-foreground">
+                  <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+                  <th className="h-8 px-2.5 py-0 text-start font-semibold">الاسم</th>
+                  <th className="h-8 px-2.5 py-0 text-start font-semibold">البريد</th>
+                  <th className="h-8 px-2.5 py-0 text-center font-semibold">الدور</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
                 {isPending ? (
-                  <tr><td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">جاري التحميل…</td></tr>
+                  <tr><td colSpan={4} className="h-[34px] px-2.5 py-0 text-center text-muted-foreground">جاري التحميل…</td></tr>
                 ) : (
-                  users.map((u) => (
+                  users.map((u, index) => (
                     <tr key={u.id} className="transition-colors hover:bg-accent/40">
-                      <td className="px-3 py-2 font-medium">{u.name}</td>
-                      <td className="num px-3 py-2 text-xs text-muted-foreground">{u.email}</td>
-                      <td className="px-3 py-2 text-center">
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                      <td className="h-[34px] px-2.5 py-0 font-medium">{u.name}</td>
+                      <td className="num h-[34px] px-2.5 py-0 text-xs text-muted-foreground">{u.email}</td>
+                      <td className="h-[34px] px-2.5 py-0 text-center">
                         <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${ROLE_STYLE[u.role] ?? ROLE_STYLE.staff}`}>
                           {ROLE_LABEL[u.role] ?? u.role}
                         </span>
@@ -46,6 +49,7 @@ export default function UsersSettings() {
                     </tr>
                   ))
                 )}
+                <TableFillerRows rowCount={isPending ? 1 : users.length} columns={3} />
               </tbody>
             </table>
           </div>

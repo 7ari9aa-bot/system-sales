@@ -53,3 +53,12 @@ describe("the tracking screen", () => {
     expect(renderToStaticMarkup(<TrackingView summary={SUMMARY} receipts={[r({})]} total={250} group="" />)).toContain("بنعرض 1 من 250");
   });
 });
+
+describe("ReceiptTracking density contract", () => {
+  it("shows exactly 10 numbered filler rows when empty, capped for scroll", () => {
+    const html = draw([]);
+    expect((html.match(/data-filler-row/g) || []).length).toBe(10);
+    expect(html).toContain("max-height:340px");
+    expect(html).toContain("لا توجد إيصالات هنا");
+  });
+});
