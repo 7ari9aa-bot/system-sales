@@ -1,10 +1,10 @@
 import { expect, test } from "@playwright/test";
 
-// Settings v2 fidelity (HAMED live verdict on PR #184): production settings
-// must match the approved prototype in PIXELS, not just class names —
-// neutral sidebar/inputs, compact search, one 150px rail + readable white
-// card, no squeezed columns, no word-by-word Arabic wrapping, at wide,
-// laptop and mobile widths. Only HTTP transport is mocked.
+// Settings fidelity round 4: settings must match the approved prototype in
+// PIXELS — 248px white sidebar on the physical left with the search inside
+// it, 150px rail + 14 gap, card radius 12 / border #e2e4e6, rows 9x16
+// min-46 with the control at the end, h1 22/700, receipt 1fr + 322px
+// preview, single 920px breakpoint. Only HTTP transport is mocked.
 
 const ORIGIN = process.env.BASE_URL || "http://127.0.0.1:4173";
 
@@ -177,7 +177,7 @@ async function geometry(page) {
       const r = el.getBoundingClientRect();
       return { x: Math.round(r.x), w: Math.round(r.width), h: Math.round(r.height) };
     };
-    const sidebar = document.querySelector("aside");
+    const sidebar = document.querySelector(".rs-settings-sidebar");
     const search = document.querySelector(".rs-search-input");
     const cards = [...document.querySelectorAll(".rs-section-card")].map(rect).filter((r) => r.w > 0);
     const narrowText = [...document.querySelectorAll("main p, main label, main h2, main span")]
@@ -235,7 +235,25 @@ async function geometry(page) {
       ? Math.max(0, Math.round(contentEl.getBoundingClientRect().right - circle.getBoundingClientRect().left))
       : 0;
     const content = document.querySelector(".rs-settings-content");
+    const h1 = document.querySelector("main h1");
+    const railHead = document.querySelector(".rs-section-rail-head");
+    const firstCard = document.querySelector(".rs-section-card");
+    const firstRow = document.querySelector("main .rs-row, main .rs-dense-row, main .rs-agent-field");
+    const preview = document.querySelector(".rs-preview-sticky");
+    const receiptOptions = document.querySelector(".rs-receipt-grid > :first-child");
+    const searchInSidebar = Boolean(sidebar && search && sidebar.contains(search));
     return {
+      sidebarX: sidebar ? Math.round(sidebar.getBoundingClientRect().x) : null,
+      searchInSidebar,
+      h1Font: h1 ? getComputedStyle(h1).fontSize : null,
+      h1Weight: h1 ? getComputedStyle(h1).fontWeight : null,
+      railWidth: railHead ? Math.round(railHead.getBoundingClientRect().width) : null,
+      cardRadius: firstCard ? getComputedStyle(firstCard).borderRadius : null,
+      cardBorder: firstCard ? getComputedStyle(firstCard).borderTopColor : null,
+      rowMinHeight: firstRow ? getComputedStyle(firstRow).minHeight : null,
+      rowPadding: firstRow ? `${getComputedStyle(firstRow).paddingTop} ${getComputedStyle(firstRow).paddingLeft}` : null,
+      previewWidth: preview ? Math.round(preview.getBoundingClientRect().width) : null,
+      receiptOptionsWidth: receiptOptions ? Math.round(receiptOptions.getBoundingClientRect().width) : null,
       contentWidth: content ? Math.round(content.getBoundingClientRect().width) : null,
       sidebarWidth: sidebar ? Math.round(sidebar.getBoundingClientRect().width) : null,
       voidMedian: voids.length ? voids[Math.floor(voids.length / 2)] : null,
@@ -269,37 +287,44 @@ const PAGES = [
   "/settings/all",
 ];
 
-for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864], ["laptop", 1366, 900], ["mobile", 390, 844]]) {
+for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864], ["laptop", 1228, 800], ["mobile", 390, 844]]) {
   for (const route of PAGES) {
     test(`${route} matches the prototype geometry at ${name} ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height });
       await openSettings(page, route);
       const g = await geometry(page);
       expect(g.overflow, `${route} horizontal overflow`).toBeLessThanOrEqual(0);
-      // Neutral sidebar — never the warm beige rgb(239, 236, 230).
-      expect(g.sidebarBg, `${route} sidebar background`).toBe("rgb(244, 244, 245)");
-      expect(g.search.w, `${route} search width`).toBeLessThanOrEqual(width < 500 ? 420 : 348);
+      // Exact prototype tokens: white sidebar, never warm beige.
+      expect(g.sidebarBg, `${route} sidebar background`).toBe("rgb(255, 255, 255)");
+      expect(g.searchInSidebar, `${route} search inside sidebar`).toBe(true);
       expect(g.contentWidth, `${route} content width`).toBeLessThanOrEqual(1180);
-      if (width >= 1280) {
-        expect(g.sidebarWidth, `${route} sidebar width`).toBeLessThanOrEqual(248);
-        // Round 2: no empty left third inside cards, dense rows, and folded
-        // sections are real collapsed rows — never empty dashed rectangles.
-        // كل الإعدادات/barcode cards are single bounded controls by design;
-        // the void gate covers the dense-row pages Luna flagged.
-        if (g.voidMedian !== null && !["/settings/all", "/settings/advanced/barcode"].includes(route)) {
-          expect(g.voidMedian, `${route} card left void`).toBeLessThanOrEqual(route === "/settings/channels" ? 330 : 130);
-        }
-        // Account rows stack input+save; returns helpers wrap at laptop width.
-        if (g.rowMedian !== null && route !== "/settings/account") {
-          expect(g.rowMedian, `${route} median row height`).toBeLessThanOrEqual(width >= 1600 ? 82 : 105);
+      expect(g.h1Font, `${route} h1 size`).toBe("22px");
+      expect(g.h1Weight, `${route} h1 weight`).toBe("700");
+      expect(g.cardRadius, `${route} card radius`).toBe("12px");
+      expect(g.cardBorder, `${route} card border`).toBe("rgb(226, 228, 230)");
+      if (width > 920) {
+        expect(g.sidebarWidth, `${route} sidebar width`).toBe(248);
+        expect(g.sidebarX, `${route} sidebar on physical left`).toBe(0);
+        // 248 - 12*2 padding - 1 border = 223 rendered (prototype CSS math).
+        expect(g.search.w, `${route} search width`).toBe(223);
+        expect(g.search.h, `${route} search height`).toBe(38);
+        // Receipt rail sits above its card (options column), not beside it.
+        if (route !== "/settings/receipt") expect(g.railWidth, `${route} rail width`).toBe(150);
+        if (g.rowMinHeight !== null) {
+          expect(g.rowMinHeight, `${route} row min height`).toBe("46px");
+          expect(g.rowPadding, `${route} row padding`).toBe("9px 16px");
         }
         expect(g.foldedEmpty, `${route} empty folded rectangles`).toBe(0);
         expect(g.overlaps, `${route} text/control overlaps ${JSON.stringify(g.overlapSamples)}`).toBe(0);
         expect(g.foldedDup, `${route} folded title duplicated`).toBe(0);
-        expect(g.circleOverlap, `${route} voice circle covers content`).toBe(0);
-        if (g.rowVoidMax !== null) {
-          expect(g.rowVoidMax, `${route} per-row left void`).toBeLessThanOrEqual(130);
+        if (route === "/settings/receipt") {
+          expect(g.previewWidth, "receipt preview column").toBe(322);
+          expect(g.receiptOptionsWidth, "receipt options width").toBeGreaterThanOrEqual(560);
         }
+      } else {
+        // Single 920 breakpoint: sidebar becomes a top block, nav 2 columns.
+        expect(g.sidebarWidth, `${route} sidebar full width on mobile`).toBe(width);
+        expect(g.search.h, `${route} search height`).toBe(38);
       }
       expect(g.minCardWidth, `${route} narrowest section card`).toBeGreaterThanOrEqual(width < 500 ? 300 : 430);
       expect(g.narrowTextCount, `${route} word-by-word wrapped text`).toBe(0);
@@ -307,20 +332,19 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
   }
 }
 
-test("shop brand colour is a picker and inputs are white", async ({ page }) => {
+test("shop inputs are white prototype fields", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
   await openSettings(page, "/settings/shop");
-  const brand = page.locator("#shop-brand-color");
-  await expect(brand).toHaveAttribute("type", "color");
   const inputBg = await page.locator("#shop-name").evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(inputBg).toBe("rgb(255, 255, 255)");
 });
 
-test("receipt option cards stay readable beside the preview at 1920px", async ({ page }) => {
-  await page.setViewportSize({ width: 1920, height: 1080 });
+test("receipt option cards stay readable beside the preview at 1228px", async ({ page }) => {
+  await page.setViewportSize({ width: 1228, height: 800 });
   await openSettings(page, "/settings/receipt");
   const g = await geometry(page);
-  expect(g.minCardWidth).toBeGreaterThanOrEqual(600);
+  expect(g.previewWidth).toBe(322);
+  expect(g.receiptOptionsWidth).toBeGreaterThanOrEqual(560);
   const headerWidth = await page.locator("#receipt-header").evaluate((el) => el.getBoundingClientRect().width);
   expect(headerWidth).toBeGreaterThanOrEqual(240);
 });

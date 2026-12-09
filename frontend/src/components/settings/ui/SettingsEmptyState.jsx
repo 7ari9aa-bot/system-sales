@@ -9,15 +9,15 @@ import { Inbox } from "lucide-react";
 
 export default function EmptyState({ title, desc, action }) {
   return (
-    <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
-      <span className="grid h-10 w-10 place-items-center rounded-full bg-[var(--st-surface-muted)] text-[var(--st-text-muted)]">
+    <div className="rs-empty-state flex flex-col items-center gap-2">
+      <span className="rs-empty-icon">
         <Inbox className="h-5 w-5" />
       </span>
       {title && (
-        <p className="text-[13px] font-medium text-[var(--st-text)]">{title}</p>
+        <p className="rs-empty-state-title text-[var(--st-text)]">{title}</p>
       )}
       {desc && (
-        <p className="max-w-md text-[12.5px] leading-relaxed text-[var(--st-text-muted)]">{desc}</p>
+        <p className="rs-empty-state-desc max-w-md">{desc}</p>
       )}
       {action && <div className="mt-1">{action}</div>}
     </div>

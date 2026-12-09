@@ -14,13 +14,12 @@
 import React from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useOptionalT } from "@/lib/i18n";
 
 export function SectionRail({ title, desc, id, children, bare = false, className, testId }) {
   return (
-    <section id={id} data-testid={testId} className={cn("rs-section-rail scroll-mt-24", className)}>
+    <section id={id} data-testid={testId} className={cn("rs-section-rail", className)}>
       <div className="rs-section-rail-head">
-        {title ? <h2 className="rs-section-rail-title leading-6 scroll-mt-24">{title}</h2> : null}
+        {title ? <h2 className="rs-section-rail-title">{title}</h2> : null}
         {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
       </div>
       {bare ? (
@@ -33,7 +32,6 @@ export function SectionRail({ title, desc, id, children, bare = false, className
 }
 
 export function FoldedSection({ title, desc, id, defaultOpen = false, children, bare = false, testId, keepMounted = false }) {
-  const t = useOptionalT();
   const [open, setOpen] = React.useState(defaultOpen);
   const ref = React.useRef(null);
   // Search landing: a queued highlight targeting this section (or, when
@@ -64,7 +62,7 @@ export function FoldedSection({ title, desc, id, defaultOpen = false, children, 
   // on mount (the manual-connect form); the default stays lazy so a
   // folded creation panel never fetches.
   return (
-    <section id={id} ref={ref} data-testid={testId} data-open={open} className="rs-folded-section scroll-mt-24">
+    <section id={id} ref={ref} data-testid={testId} data-open={open} className="rs-folded-section">
       <div className="rs-section-card">
         <button
           type="button"
@@ -73,15 +71,14 @@ export function FoldedSection({ title, desc, id, defaultOpen = false, children, 
           className="rs-fold-header"
         >
           <span className="rs-fold-title">{title}</span>
+          {desc ? <span className="rs-fold-desc">{desc}</span> : null}
           <ChevronDown
             aria-hidden="true"
             className={cn("rs-fold-chevron", open && "rs-fold-chevron-open")}
           />
-          {!open ? <span className="rs-fold-closed-hint">{t("settings.folded.hint", "مطوي — اضغط للإظهار")}</span> : null}
-          {desc ? <span className="rs-fold-desc">{desc}</span> : null}
         </button>
         {open || keepMounted ? (
-          <div hidden={!open} className={bare ? "min-w-0" : "rs-card-inner"}>
+          <div hidden={!open} className={bare ? "rs-folded-body min-w-0" : "rs-folded-body rs-card-inner"}>
             {children}
           </div>
         ) : null}

@@ -358,7 +358,7 @@ export function ReturnsSettings() {
               type="button"
               onClick={() => void addReason()}
               disabled={!newReason.trim()}
-              className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+              className="rs-btn rs-btn-primary disabled:opacity-40"
             >
               {t("rd.returns.reasonAdd")}
             </button>
@@ -387,7 +387,7 @@ export function ReturnsSettings() {
           rules.map((r) => (
             <div
               key={r.id}
-              className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px]"
+              className="rs-row"
             >
               <div className="min-w-0 w-[min(420px,100%)]">
                 <p className="text-[14px] font-medium leading-5">{r.name}</p>
@@ -449,7 +449,7 @@ export function ReturnsSettings() {
               value={ruleEnds}
               min={new Date().toISOString().slice(0, 10)}
               onChange={(e) => setRuleEnds(e.target.value)}
-              className="h-[38px] rounded-lg border border-border bg-background px-2 text-[13px]"
+              className="rs-inline-input"
             />
           </label>
           {ruleEnds ? (
@@ -462,7 +462,7 @@ export function ReturnsSettings() {
             id="discount-add"
             onClick={() => void addRule()}
             disabled={ruleBusy || !ruleName.trim() || !Number(rulePct) || Number(rulePct) > 90}
-            className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+            className="rs-btn rs-btn-primary disabled:opacity-40"
           >
             {t("rd.returns.discountAdd")}
           </button>

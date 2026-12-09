@@ -98,7 +98,7 @@ export default function PublishBar({
   return (
     <div
       data-testid="agent-publish-bar"
-      className="space-y-2 rounded-xl border border-border bg-card px-4 py-3"
+      className="rs-publish-bar rs-section-card space-y-2 px-4 py-3"
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium ${statusTone}`}>
@@ -110,13 +110,13 @@ export default function PublishBar({
             </span>
           ) : null}
         </span>
-        <p className="min-w-0 w-[min(640px,100%)] text-[12.5px] leading-6 text-muted-foreground">{statusText}</p>
+        <p className="min-w-0 flex-1 text-[12.5px] leading-6 text-muted-foreground">{statusText}</p>
         <button
           type="button"
           data-testid="agent-publish"
           onClick={onPublish}
           disabled={dirty || publishing}
-          className="shrink-0 rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+          className="rs-btn rs-btn-primary shrink-0 disabled:opacity-50"
         >
           {buttonLabel}
         </button>

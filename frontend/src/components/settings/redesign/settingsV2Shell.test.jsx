@@ -45,7 +45,8 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
   });
   test("sidebar physically left, content direction follows language", () => {
     const sidebar = read("components/settings/redesign/SettingsRedesignSidebar.jsx");
-    expect(sidebar).toContain("left-0");
+    expect(sidebar).toContain("rs-settings-sidebar");
+    expect(read("components/settings/redesign/redesign.css")).toMatch(/\.rs-settings-sidebar\s*\{[^}]*order:\s*1;[^}]*width:\s*248px/);
     // Arabic reads RTL, English LTR — a hardcoded dir="rtl" left the whole
     // English settings sidebar right-to-left (speed round 2, Worker B).
     expect(sidebar).toContain('dir={lang === "ar" ? "rtl" : "ltr"}');
@@ -63,11 +64,11 @@ describe("v2 layout system", () => {
   });
   test("section rail ~150px + white card + 46px rows + 20px gaps", () => {
     expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*150px/);
-    expect(css).toMatch(/\.rs-section-card\s*\{[^}]*background:\s*var\(--st-surface/);
-    expect(css).toMatch(/\.rs-row\s*\{[^}]*min-height:\s*46px/);
-    expect(css).toMatch(/\.rs-section-stack\s*\{[^}]*gap:\s*20px/);
+    expect(css).toMatch(/\.rs-section-card, \.rs-group\s*\{[^}]*background:\s*var\(--st-surface/);
+    expect(css).toMatch(/\.rs-row, \.rs-dense-row\s*\{[^}]*min-height:\s*46px/);
+    expect(css).toMatch(/\.rs-section-stack, \.rs-page-groups[^{]*\{[^}]*gap:\s*20px/);
     // mobile collapse, no horizontal scroll
-    expect(css).toMatch(/@media \(max-width: 860px\)[\s\S]*?\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@media \(max-width: 920px\)[\s\S]*?\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   });
   test("primitives render rail title+desc, folded, empty state", () => {
     const html = renderToString(
@@ -91,7 +92,7 @@ describe("v2 layout system", () => {
   test("compact search, no giant sticky header", () => {
     const layout = read("components/settings/redesign/SettingsRedesignLayout.jsx");
     expect(layout).not.toContain("sticky top-0");
-    expect(css).toMatch(/\.rs-search-input\s*\{[^}]*height:\s*38px/);
+    expect(css).toMatch(/\.rs-search-wrap \.rs-search-input\s*\{[^}]*height:\s*38px/);
   });
 });
 

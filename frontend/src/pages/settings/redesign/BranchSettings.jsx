@@ -168,7 +168,7 @@ export function BranchSettings() {
       <SavedLine saved={saved} error={error} />
 
       <DenseGroup title={t("rd.branch.data")} desc={t("rd.branch.dataDesc")} id="branch-data">
-        <div className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
+        <div className="rs-dense-row">
           <div className="min-w-0 w-[min(420px,100%)]">
             <label htmlFor="branch-name" className="block text-[14px] font-medium leading-5">
               {t("rd.branch.name")}
@@ -179,10 +179,10 @@ export function BranchSettings() {
             value={form?.name ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
             onBlur={saveData}
-            className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="w-full min-w-0"
           />
         </div>
-        <div className="grid items-center gap-x-6 gap-y-1 border-b border-border px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,300px)_minmax(0,420px)] sm:justify-start">
+        <div className="rs-dense-row">
           <div className="min-w-0 w-[min(420px,100%)]">
             <label htmlFor="branch-code" className="block text-[14px] font-medium leading-5">
               {t("rd.branch.code")}
@@ -195,7 +195,7 @@ export function BranchSettings() {
             value={form?.code ?? ""}
             onChange={(e) => setForm((f) => ({ ...f, code: e.target.value.toUpperCase() }))}
             onBlur={saveData}
-            className="h-[38px] w-[160px] max-w-full rounded-lg border border-border bg-background px-3 text-[14px]"
+            className="rs-inline-input" style={{ width: 160 }}
           />
         </div>
         <RowToggle
@@ -257,7 +257,7 @@ export function BranchSettings() {
       </DenseGroup>
 
       <DenseGroup title={t("rd.branch.danger")} desc={t("rd.branch.dangerDesc")} id="branch-danger">
-        <div className="grid items-center gap-x-6 gap-y-1 px-4 py-2 min-h-[48px] sm:grid-cols-[minmax(180px,420px)_auto] sm:justify-start">
+        <div className="rs-dense-row border-b-0">
           <div className="min-w-0 w-[min(420px,100%)]">
             <p className="text-[14px] font-medium leading-5 text-destructive">{t("rd.branch.stop")}</p>
             <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
@@ -268,7 +268,7 @@ export function BranchSettings() {
             type="button"
             onClick={() => setConfirmStop(true)}
             disabled={saving || form?.is_active === false}
-            className="h-[38px] shrink-0 rounded-lg border border-destructive/40 bg-background px-4 text-[13px] font-semibold text-destructive disabled:opacity-40"
+            className="rs-btn rs-btn-ghost shrink-0 text-destructive disabled:opacity-40"
           >
             {form?.is_active === false ? t("rd.branch.stopped") : t("rd.branch.stop")}
           </button>

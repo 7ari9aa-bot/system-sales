@@ -255,9 +255,9 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
     const footer = await screen.findByLabelText("رسالة أسفل الفاتورة");
     fireEvent.change(footer, { target: { value: "نص جديد" } });
     const save = await screen.findByText("حفظ التغييرات");
-    expect(save.className).toContain("whitespace-nowrap");
-    // Bottom padding on the page grid leaves room to scroll past the bar.
-    expect(container.querySelector("[data-testid='receipt-page-grid']").className).toMatch(/pb-/);
+    expect(save.className).toContain("rs-btn-primary"); // nowrap lives in .rs-btn CSS
+    // Prototype content padding (20/22/40) leaves room past the save bar.
+    expect(container.querySelector("[data-testid='receipt-page-grid']").className).toContain("rs-receipt-grid");
   });
 });
 

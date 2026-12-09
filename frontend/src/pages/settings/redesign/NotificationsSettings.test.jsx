@@ -196,26 +196,26 @@ describe("the sound picker on the page (server-backed)", () => {
     );
     renderPage();
     await waitFor(() =>
-      expect(screen.getByTestId("sound-choice-whatsapp-whatsapp-note").checked).toBe(true)
+      expect(screen.getByTestId("sound-choice-whatsapp").value).toBe("whatsapp-note")
     );
-    expect(screen.getByTestId("sound-choice-whatsapp-whatsapp-bubble").checked).toBe(false);
-    expect(screen.getByTestId("sound-choice-messenger-messenger-ding").checked).toBe(true);
-    expect(screen.getByTestId("sound-choice-instagram-instagram-ping").checked).toBe(true);
+    expect(screen.getByTestId("sound-choice-whatsapp").value).not.toBe("whatsapp-bubble");
+    expect(screen.getByTestId("sound-choice-messenger").value).toBe("messenger-ding");
+    expect(screen.getByTestId("sound-choice-instagram").value).toBe("instagram-ping");
   });
 
   test("(d) each channel's default is pre-selected when nothing is saved", async () => {
     settingsState = baseSettingsState({});
     renderPage();
     await waitFor(() =>
-      expect(screen.getByTestId("sound-choice-whatsapp-whatsapp-bubble").checked).toBe(true)
+      expect(screen.getByTestId("sound-choice-whatsapp").value).toBe("whatsapp-bubble")
     );
-    expect(screen.getByTestId("sound-choice-messenger-messenger-ding").checked).toBe(true);
-    expect(screen.getByTestId("sound-choice-instagram-instagram-ping").checked).toBe(true);
+    expect(screen.getByTestId("sound-choice-messenger").value).toBe("messenger-ding");
+    expect(screen.getByTestId("sound-choice-instagram").value).toBe("instagram-ping");
   });
 
   test("(b) picking a tone saves it to the server with a single-key PUT, user scope", async () => {
     renderPage();
-    fireEvent.click(screen.getByTestId("sound-choice-messenger-messenger-soft-ding"));
+    fireEvent.change(screen.getByTestId("sound-choice-messenger"), { target: { value: "messenger-soft-ding" } });
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/settings/notifications.sound.messenger", {
         method: "PUT",
@@ -229,7 +229,7 @@ describe("the sound picker on the page (server-backed)", () => {
 
   test("the choice is never written to localStorage", async () => {
     renderPage();
-    fireEvent.click(screen.getByTestId("sound-choice-whatsapp-whatsapp-note"));
+    fireEvent.change(screen.getByTestId("sound-choice-whatsapp"), { target: { value: "whatsapp-note" } });
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
         "/settings/notifications.sound.whatsapp",

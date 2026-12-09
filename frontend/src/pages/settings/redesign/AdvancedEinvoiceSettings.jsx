@@ -20,6 +20,7 @@ import { api } from "@/lib/api";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import { SettingsNotice, SettingsTextInput } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
+import { ToggleStateWord } from "@/components/settings/redesign/SettingsRow";
 import EtaConnectionPanel from "@/components/settings/EtaConnectionPanel";
 import EtaIdentityPanel from "@/components/settings/EtaIdentityPanel";
 import EtaReceiptsPanel from "@/components/settings/EtaReceiptsPanel";
@@ -152,7 +153,7 @@ export function AdvancedEinvoiceSettings() {
     if (parsed !== warnValue) void saveKey("einvoice.warn_hours_before_deadline", parsed);
   }
 
-  const selectClass = "h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]";
+  const selectClass = "rs-inline-input";
 
   return (
     <SettingsShell title={t("rd.einvoice.title")} subtitle={t("rd.einvoice.desc")}>
@@ -165,6 +166,7 @@ export function AdvancedEinvoiceSettings() {
           label={t("rd.einvoice.connect")}
           desc={t("rd.einvoice.connect.desc")}
         >
+          <ToggleStateWord on={Boolean(store.values["einvoice.eta_enabled"] ?? false)} />
           <Switch
             aria-label={t("rd.einvoice.connect")}
             data-testid="rd-einvoice-connect"
@@ -178,6 +180,7 @@ export function AdvancedEinvoiceSettings() {
           desc={t("rd.einvoice.vat.desc")}
           last
         >
+          <ToggleStateWord on={vatStatus === "registered"} />
           <Switch
             aria-label={t("rd.einvoice.vat")}
             data-testid="rd-einvoice-vat"
@@ -203,6 +206,7 @@ export function AdvancedEinvoiceSettings() {
       <fieldset disabled={store.loaded && !store.values["einvoice.eta_enabled"]} className="min-w-0 border-0 p-0 m-0">
       <div>
         <SettingRow label={t("rd.einvoice.pricesIncludeVat")} desc={t("rd.einvoice.pricesIncludeVat.desc")}>
+          <ToggleStateWord on={Boolean(store.values["einvoice.prices_include_vat"] ?? true)} />
           <Switch
             aria-label={t("rd.einvoice.pricesIncludeVat")}
             data-testid="rd-einvoice-prices_include_vat"
@@ -285,6 +289,7 @@ export function AdvancedEinvoiceSettings() {
           </select>
         </SettingRow>
         <SettingRow label={t("rd.adv.einvoiceConfirmLabel")} desc={t("rd.adv.einvoiceConfirmDesc")}>
+          <ToggleStateWord on={Boolean(store.values["einvoice.settings_confirmed"] ?? false)} />
           <Switch
             aria-label={t("rd.adv.einvoiceConfirmLabel")}
             data-testid="rd-einvoice-settings_confirmed"

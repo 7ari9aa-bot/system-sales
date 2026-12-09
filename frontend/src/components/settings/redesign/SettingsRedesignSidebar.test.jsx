@@ -4,7 +4,7 @@
  * The prototype's sidebar, exactly: profile button on top (owner name + "مالك المحل —
  * حسابي"), 6 nav items (المحل والفروع / الموظفون / الفاتورة والضريبة /
  * المرتجعات والخصومات والولاء / القنوات والرسائل / التنبيهات), collapsed Advanced labelled
- * "إعدادات متقدمة" (one short line).
+ * "متقدمة" (one short line).
  * Sidebar physically LEFT in RTL (prototype + old layout both do this). Advanced is
  * owner-only: hidden entirely for non-owners, never a disabled item.
  */
@@ -80,7 +80,7 @@ describe("redesignProfileRoleLine", () => {
 });
 
 describe("SettingsRedesignSidebar", () => {
-  test("renders the profile button on top with the owner name and role line", () => {
+  test("renders the profile chip at the bottom with the owner name and role line", () => {
     const html = renderSidebar();
     expect(html).toContain("حامد");
     expect(html).toContain("مالك المحل — حسابي");
@@ -124,17 +124,18 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).toMatch(/aria-current="page"/);
   });
 
-  test("sidebar sits on the physical LEFT in RTL: ltr wrapper, left-0", () => {
+  test("sidebar sits on the physical LEFT in RTL: ltr wrapper, order 1", () => {
     const html = renderSidebar();
     expect(html).toContain('dir="ltr"');
-    expect(html).toContain("left-0");
+    expect(html).toContain("rs-settings-sidebar");
   });
 
   test("Advanced toggle is present for the owner, collapsed by default", () => {
     const html = renderSidebar();
-    expect(html).toContain("إعدادات متقدمة");
+    expect(html).toContain("متقدمة");
+    expect(html).not.toContain("إعدادات متقدمة");
     // One short line — the old sentence label wrapped and clipped.
-    expect(html).not.toContain("إعدادات متقدمة: الخطة والفوترة");
+    expect(html).not.toContain("متقدمة: الخطة والفوترة");
     expect(html).toContain('aria-expanded="false"');
     // Collapsed: the Advanced items are not in the markup at all.
     expect(html).not.toContain("الربط البرمجي (للمطوّر)");
@@ -155,7 +156,7 @@ describe("SettingsRedesignSidebar", () => {
 
   test("Advanced is hidden ENTIRELY for a manager — no toggle, no items, no disabled row", () => {
     const html = renderSidebar({ access: MANAGER });
-    expect(html).not.toContain("إعدادات متقدمة");
+    expect(html).not.toContain("متقدمة");
     // الخطة والفوترة is owner/billing_manager-only like Advanced.
     expect(html).not.toContain("الخطة والفوترة");
     expect(html).not.toContain("الفاتورة الإلكترونية");
@@ -166,7 +167,7 @@ describe("SettingsRedesignSidebar", () => {
 
   test("Advanced is hidden entirely for a cashier too", () => {
     const html = renderSidebar({ access: CASHIER });
-    expect(html).not.toContain("إعدادات متقدمة");
+    expect(html).not.toContain("متقدمة");
   });
 
   test("the top-level items still render for a non-owner (only Advanced is hidden)", () => {

@@ -1,151 +1,149 @@
 /**
- * Settings design tokens — the shared visual system for every settings page.
+ * Settings design tokens — prototype tsmym-l-ddt-ljdyd values, exact
+ * (fidelity round 4). Light: bg #f6f6f7, card/sidebar #ffffff,
+ * border #e2e4e6, border-strong #d2d5d9, text #202223, muted #6d7175,
+ * faint #8a8f94, teal #0b6e5d, teal-dark #085548, teal-soft #e6f2ef,
+ * red #b42318, amber #8a5a00, radius 12, subtle shadow.
+ * Dark (app .dark class, which the boot script derives from
+ * prefers-color-scheme when theme=system): bg #17181a, card #222326,
+ * sidebar #1e1f22, border #35373b, strong #44464b, text #eceef0,
+ * muted #a6abb2, faint #83888f, teal #2db89f, soft #123a33.
  *
- * Sources (HAMED's standing instruction: follow the big platforms, don't guess):
- * - Shopify Polaris (admin settings): white cards on a quiet grey canvas, one accent
- *   spent only on links/focus, near-black primary actions, 4px spacing base, 8px card
- *   radii, sentence-case labels. Tokens verified against Polaris's published token set
- *   (bg #f1f1f1, surface #ffffff, text #303030, accent #005bd3, 4px base).
- * - GitHub Primer (the app's base palette): settings flow downward, locked/inherited
- *   values are shown read-only with their source, never hidden.
- * - Notion settings: one surface split into labelled scope groups ("My …" vs workspace),
- *   cost consequences stated at the point of action.
- *
- * Fidelity fix (HAMED live verdict 2026-12-08): the approved prototype is
- * neutral everywhere, INCLUDING the sidebar and every input. The first v2
- * build only set --st-* tokens while the root still carried the warm
- * dashboard theme scope, so bg-sidebar / bg-background / bg-surface kept
- * resolving to beige and production did not match the prototype. Settings
- * therefore overrides the underlying HSL variables too. `:root:has(...)`
- * (not just the settings subtree) keeps Radix portals — selects, dialogs,
- * menus rendered at body level — neutral while settings is mounted.
- *
- * Scope: `[data-settings-ui]` is set on the SettingsLayout root, so the tokens apply to
- * every settings page and to nothing else.
+ * The underlying HSL variables are overridden too, scoped
+ * `:root:has([data-settings-ui])`, so Tailwind utilities (bg-sidebar,
+ * bg-background, border-border, text-muted-foreground, bg-primary…)
+ * and Radix portals at body level resolve to the same palette instead
+ * of the warm dashboard theme.
  */
 :root:has([data-settings-ui]) {
   --background: 0 0% 100%;
-  --foreground: 240 6% 10%;
-  --surface: 240 5% 95%;
+  --foreground: 210 6% 13%;
+  --surface: 240 5% 97%;
   --surface-subtle: 240 5% 97%;
   --card: 0 0% 100%;
-  --card-foreground: 240 6% 10%;
+  --card-foreground: 210 6% 13%;
   --popover: 0 0% 100%;
-  --popover-foreground: 240 6% 10%;
-  --primary: 174 62% 26%;
+  --popover-foreground: 210 6% 13%;
+  --primary: 168 82% 24%;
   --primary-foreground: 0 0% 100%;
-  --primary-soft: 168 42% 92%;
-  --muted: 240 5% 93%;
-  --muted-foreground: 240 4% 42%;
-  --accent: 240 5% 93%;
-  --accent-foreground: 240 6% 10%;
-  --border: 240 6% 89%;
-  --input: 240 6% 84%;
-  --ring: 174 62% 26%;
-  --sidebar-background: 240 5% 96%;
-  --sidebar-foreground: 240 6% 10%;
-  --sidebar-primary: 174 62% 26%;
+  --primary-soft: 168 38% 93%;
+  --secondary: 240 5% 97%;
+  --secondary-foreground: 210 6% 13%;
+  --muted: 240 5% 97%;
+  --muted-foreground: 210 4% 44%;
+  --accent: 168 38% 93%;
+  --accent-foreground: 168 83% 18%;
+  --accent-soft: 168 38% 93%;
+  --border: 210 7% 89%;
+  --input: 214 9% 84%;
+  --ring: 168 82% 24%;
+  --destructive: 4 76% 40%;
+  --destructive-foreground: 0 0% 100%;
+  --warning: 38 100% 27%;
+  --success: 168 82% 24%;
+  --sidebar-background: 0 0% 100%;
+  --sidebar-foreground: 210 6% 13%;
+  --sidebar-primary: 168 82% 24%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 240 5% 92%;
-  --sidebar-accent-foreground: 240 6% 10%;
-  --sidebar-border: 240 6% 89%;
-  --sidebar-ring: 174 62% 26%;
+  --sidebar-accent: 240 5% 97%;
+  --sidebar-accent-foreground: 210 6% 13%;
+  --sidebar-border: 210 7% 89%;
+  --sidebar-ring: 168 82% 24%;
 }
 .dark:has([data-settings-ui]) {
-  --background: 240 6% 10%;
-  --foreground: 240 5% 96%;
-  --surface: 240 5% 16%;
-  --surface-subtle: 240 5% 13%;
-  --card: 240 5% 13%;
-  --card-foreground: 240 5% 96%;
-  --popover: 240 5% 13%;
-  --popover-foreground: 240 5% 96%;
-  --primary: 168 42% 62%;
-  --primary-foreground: 240 6% 10%;
-  --primary-soft: 174 32% 20%;
-  --muted: 240 5% 18%;
-  --muted-foreground: 240 5% 70%;
-  --accent: 240 5% 18%;
-  --accent-foreground: 240 5% 96%;
-  --border: 240 5% 22%;
-  --input: 240 5% 28%;
-  --ring: 168 42% 62%;
-  --sidebar-background: 240 6% 8%;
-  --sidebar-foreground: 240 5% 96%;
-  --sidebar-primary: 168 42% 62%;
-  --sidebar-primary-foreground: 240 6% 10%;
-  --sidebar-accent: 240 5% 16%;
-  --sidebar-accent-foreground: 240 5% 96%;
-  --sidebar-border: 240 5% 22%;
-  --sidebar-ring: 168 42% 62%;
+  --background: 225 6% 14%;
+  --foreground: 210 12% 93%;
+  --surface: 225 6% 10%;
+  --surface-subtle: 225 6% 10%;
+  --card: 225 6% 14%;
+  --card-foreground: 210 12% 93%;
+  --popover: 225 6% 14%;
+  --popover-foreground: 210 12% 93%;
+  --primary: 168 61% 45%;
+  --primary-foreground: 168 52% 15%;
+  --primary-soft: 168 52% 15%;
+  --secondary: 225 6% 10%;
+  --secondary-foreground: 210 12% 93%;
+  --muted: 225 6% 10%;
+  --muted-foreground: 213 7% 67%;
+  --accent: 168 52% 15%;
+  --accent-foreground: 168 61% 45%;
+  --accent-soft: 168 52% 15%;
+  --border: 220 6% 22%;
+  --input: 220 5% 28%;
+  --ring: 168 61% 45%;
+  --destructive: 4 76% 55%;
+  --warning: 38 90% 55%;
+  --success: 168 61% 45%;
+  --sidebar-background: 225 7% 13%;
+  --sidebar-foreground: 210 12% 93%;
+  --sidebar-primary: 168 61% 45%;
+  --sidebar-primary-foreground: 168 52% 15%;
+  --sidebar-accent: 225 6% 10%;
+  --sidebar-accent-foreground: 210 12% 93%;
+  --sidebar-border: 220 6% 22%;
+  --sidebar-ring: 168 61% 45%;
 }
 [data-settings-ui] {
-  /* Surfaces — v2 (HAMED 2026-12-08): neutral light-grey work area,
-     white bordered cards. The warm/beige dashboard floor is gone in
-     settings; it made emptiness look dirty. Dark mode re-aliases the
-     theme below. */
   --st-bg: #f6f6f7;
   --st-surface: #ffffff;
-  --st-surface-muted: #f0f0f1;
+  --st-surface-muted: #f6f6f7;
   --st-surface-subtle: #f6f6f7;
-
-  /* Lines. */
-  --st-border: #e3e3e6;
-  --st-border-strong: #d4d4d8;
-
-  /* Type — one ink, one muted. */
-  --st-text: #18181b;
-  --st-text-muted: #62626b;
-
-  /* ONE accent: the dashboard primary (deep teal in light, near-white ink in dark).
-     It is the only colour a button, link or active nav item may use. Everything else
-     is neutral, except semantic tones (danger/success/warning) on the value they mark. */
-  --st-accent: #0b7a68;
+  --st-sidebar-bg: #ffffff;
+  --st-border: #e2e4e6;
+  --st-border-strong: #d2d5d9;
+  --st-text: #202223;
+  --st-text-muted: #6d7175;
+  --st-text-faint: #8a8f94;
+  --st-accent: #0b6e5d;
+  --st-accent-dark: #085548;
   --st-accent-contrast: #ffffff;
-  --st-accent-soft: #e2f2ee;
-
-  /* Semantic tones — for the value they mark only, never for decoration. */
-  --st-danger: hsl(var(--destructive));
-  --st-danger-contrast: hsl(var(--destructive-foreground));
-  --st-success: hsl(var(--success));
-  --st-success-soft: hsl(var(--success-soft));
-  --st-warning: hsl(var(--warning));
-  --st-warning-soft: hsl(var(--warning-soft));
-
-  /* Focus — visible on every control, same colour as the accent. */
-  --st-focus: hsl(var(--ring));
-
-  /* Shape. */
-  --st-radius-card: 10px;
-  --st-radius-control: 8px;
+  --st-accent-soft: #e6f2ef;
+  --st-danger: #b42318;
+  --st-danger-soft: #fdf0ef;
+  --st-danger-contrast: #ffffff;
+  --st-success: #0b6e5d;
+  --st-success-soft: #e6f2ef;
+  --st-warning: #8a5a00;
+  --st-warning-soft: #fdf6e0;
+  --st-focus: #0b6e5d;
+  --st-radius-card: 12px;
+  --st-radius-control: 9px;
   --st-radius-pill: 999px;
-
-  /* Layout — v2: one disciplined ~1180px column. The 1680px/two-column
-     density round stranded labels 500-1000px from their controls; the
-     approved prototype keeps controls near labels inside white cards. */
   --st-content-max: 1180px;
-  --st-shadow-card: 0 1px 2px rgb(0 0 0 / 0.03);
-
-  /* Spacing scale — 4px base, 8px steps (Polaris). */
+  --st-shadow-card: 0 1px 2px rgba(16, 24, 20, .05), 0 1px 3px rgba(16, 24, 20, .04);
   --st-space-1: 4px;
   --st-space-2: 8px;
   --st-space-3: 12px;
   --st-space-4: 16px;
   --st-space-6: 24px;
   --st-space-8: 32px;
+  font-family: "IBM Plex Sans Arabic", system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--st-text);
 }
-
-/* Dark: neutral charcoal, same one-system geometry. */
 .dark [data-settings-ui], [data-settings-ui].dark {
-  --st-bg: #111113;
-  --st-surface: #1b1b1e;
-  --st-surface-muted: #242428;
-  --st-surface-subtle: #17171a;
-  --st-border: #333338;
-  --st-border-strong: #45454d;
-  --st-text: #f4f4f5;
-  --st-text-muted: #a1a1aa;
-  --st-accent: #5fc4b2;
-  --st-accent-contrast: #10201c;
-  --st-accent-soft: #173d36;
+  --st-bg: #17181a;
+  --st-surface: #222326;
+  --st-surface-muted: #17181a;
+  --st-surface-subtle: #17181a;
+  --st-sidebar-bg: #1e1f22;
+  --st-border: #35373b;
+  --st-border-strong: #44464b;
+  --st-text: #eceef0;
+  --st-text-muted: #a6abb2;
+  --st-text-faint: #83888f;
+  --st-accent: #2db89f;
+  --st-accent-dark: #2db89f;
+  --st-accent-contrast: #123a33;
+  --st-accent-soft: #123a33;
+  --st-danger: #f08a80;
+  --st-danger-soft: #3a1e1c;
+  --st-success: #2db89f;
+  --st-success-soft: #123a33;
+  --st-warning: #e3b341;
+  --st-warning-soft: #38300f;
+  --st-focus: #2db89f;
+  --st-shadow-card: 0 1px 2px rgba(0, 0, 0, .3);
 }

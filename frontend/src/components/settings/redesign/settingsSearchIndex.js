@@ -188,9 +188,9 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/notifications": "الإعدادات / التنبيهات",
   "/settings/account": "الإعدادات / حسابي",
   "/settings/advanced/billing": "الإعدادات / الخطة والفوترة",
-  "/settings/advanced/einvoice": "الإعدادات / إعدادات متقدمة / الفاتورة الإلكترونية",
-  "/settings/advanced/barcode": "الإعدادات / إعدادات متقدمة / الباركود والأجهزة",
-  "/settings/advanced/activity": "الإعدادات / إعدادات متقدمة / سجل النشاط",
+  "/settings/advanced/einvoice": "الإعدادات / متقدمة / الفاتورة الإلكترونية",
+  "/settings/advanced/barcode": "الإعدادات / متقدمة / الباركود والأجهزة",
+  "/settings/advanced/activity": "الإعدادات / متقدمة / سجل النشاط",
 };
 
 /** Fill a fragment entry's missing breadcrumb from its route. */
@@ -279,7 +279,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     synonyms: ["فاتورة إلكترونية", "فاتوره الكترونيه", "ZATCA", "zatca", "هيئة الزكاة", "e-invoice", "einvoice"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-connect",
-    breadcrumb: "الإعدادات / إعدادات متقدمة / الفاتورة الإلكترونية",
+    breadcrumb: "الإعدادات / متقدمة / الفاتورة الإلكترونية",
   },
   {
     id: "advanced-barcode",
@@ -288,7 +288,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     synonyms: ["باركود", "barcode", "طابعة", "printer", "جهاز", "أجهزة", "scanner"],
     route: "/settings/advanced/barcode",
     controlId: "rd-barcode-auto_generate",
-    breadcrumb: "الإعدادات / إعدادات متقدمة / الباركود والأجهزة",
+    breadcrumb: "الإعدادات / متقدمة / الباركود والأجهزة",
   },
   {
     id: "advanced-activity",
@@ -297,7 +297,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     synonyms: ["نشاط", "سجل", "activity", "log", "من فعل"],
     route: "/settings/advanced/activity",
     controlId: "rd-activity-list",
-    breadcrumb: "الإعدادات / إعدادات متقدمة / سجل النشاط",
+    breadcrumb: "الإعدادات / متقدمة / سجل النشاط",
   },
   {
     id: "agents",
@@ -351,7 +351,7 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     synonyms: ["كل الإعدادات", "طلب تغيير", "اعتماد", "موافقة", "all settings"],
     route: "/settings/all",
     controlId: null,
-    breadcrumb: "الإعدادات / إعدادات متقدمة / كل الإعدادات",
+    breadcrumb: "الإعدادات / متقدمة / كل الإعدادات",
   },
   {
     id: "security-policies",
@@ -384,15 +384,15 @@ const BREADCRUMB_KEYS = {
   "الإعدادات / التنبيهات": "rd.search.crumb.notifications",
   "الإعدادات / حسابي": "rd.search.crumb.account",
   "الإعدادات / الخطة والفوترة": "rd.search.crumb.billing",
-  "الإعدادات / إعدادات متقدمة / الفاتورة الإلكترونية": "rd.search.crumb.einvoice",
-  "الإعدادات / إعدادات متقدمة / الباركود والأجهزة": "rd.search.crumb.barcode",
-  "الإعدادات / إعدادات متقدمة / سجل النشاط": "rd.search.crumb.activity",
+  "الإعدادات / متقدمة / الفاتورة الإلكترونية": "rd.search.crumb.einvoice",
+  "الإعدادات / متقدمة / الباركود والأجهزة": "rd.search.crumb.barcode",
+  "الإعدادات / متقدمة / سجل النشاط": "rd.search.crumb.activity",
   "الإعدادات / الوكيل": "rd.search.crumb.agents",
   "الإعدادات / الوكيل / اللهجة": "rd.search.crumb.agentDialect",
   "الإعدادات / الوكيل / التشغيل والموافقات": "rd.search.crumb.agentConsole",
   "الإعدادات / الوكيل / المعرفة": "rd.search.crumb.agentKnowledge",
   "المنتجات / إضافة منتج": "rd.search.crumb.sizes",
-  "الإعدادات / إعدادات متقدمة / كل الإعدادات": "rd.search.crumb.all",
+  "الإعدادات / متقدمة / كل الإعدادات": "rd.search.crumb.all",
   "الإعدادات / حسابي / سياسات أمان المحل": "rd.search.crumb.securityPolicies",
   "الإعدادات / الخطة والفوترة / السنة المالية": "rd.search.crumb.fiscalYear",
   "الإعدادات": "rd.search.crumb.settings"

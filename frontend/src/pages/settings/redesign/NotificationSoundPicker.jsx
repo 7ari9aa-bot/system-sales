@@ -94,9 +94,7 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
           event.preventDefault();
           play(tone);
         }}
-        className={`grid h-9 w-9 shrink-0 place-items-center rounded-full border border-border ${
-          playing === tone.id ? "bg-primary text-primary-foreground" : ""
-        }`}
+        className={`rs-play-btn ${playing === tone.id ? "playing" : ""}`}
       >
         ▶
       </button>
@@ -104,73 +102,48 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
   }
 
   return (
-    <div className="grid items-start gap-x-5 xl:grid-cols-3">
+    <div>
       {SOUND_CHANNELS.map((channel) => {
         const tones = tonesByChannel[channel] || [];
-        // An unknown saved id falls back to the channel's default, never
-        // to silence — the same guarantee the bell gives.
         const current = toneIdForChannel(channel, choices, library.tones);
+        const currentTone = tones.find((tone) => tone.id === current) || tones[0];
         return (
-          <div key={channel} className="mb-3 min-w-0">
-            <div className="py-2 text-[13px] font-medium">
-              {t(`notif.sound.channel.${channel}`)}
+          <div key={channel} className="rs-row">
+            <div className="rs-row-label">
+              <span className="rs-row-label-text">{t(`notif.sound.channel.${channel}`)}</span>
             </div>
-            <div className="divide-y divide-border rounded-lg border border-border">
+            <select
+              aria-label={t(`notif.sound.channel.${channel}`)}
+              data-testid={`sound-choice-${channel}`}
+              value={current}
+              onChange={(event) => {
+                const tone = tones.find((item) => item.id === event.target.value);
+                if (tone) choose(channel, tone);
+              }}
+              className="rs-inline-input"
+              style={{ width: 180 }}
+            >
               {tones.map((tone) => (
-                <div
-                  key={tone.id}
-                  className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40"
-                >
-                  {/* The play button lives OUTSIDE the label: inside it,
-                      previewing a tone also selected it. */}
-                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-                    <input
-                      type="radio"
-                      name={`snd-${channel}`}
-                      value={tone.id}
-                      checked={current === tone.id}
-                      onChange={() => choose(channel, tone)}
-                      data-testid={`sound-choice-${channel}-${tone.id}`}
-                      className="h-[19px] w-[19px] accent-primary"
-                    />
-                    <span className="text-[13.5px]">{toneName(tone)}</span>
-                    {tone.default && (
-                      <span className="text-[12px] text-muted-foreground">
-                        ★ {t("notif.sound.isDefault", { channel: t(`notif.sound.channel.${channel}`) })}
-                      </span>
-                    )}
-                  </label>
-                  {playButton(tone)}
-                </div>
+                <option key={tone.id} value={tone.id} data-testid={`sound-choice-${channel}-${tone.id}`}>
+                  {toneName(tone)}{tone.default ? ` ★` : ""}
+                </option>
               ))}
-            </div>
+            </select>
+            {currentTone ? playButton(currentTone) : null}
           </div>
         );
       })}
-      {(tonesByChannel.shared || []).length > 0 && (
-        <div className="mb-3 min-w-0 xl:col-span-3">
-          <div className="py-2 text-[13px] font-medium">
-            {t("notif.sound.channel.shared")}
-            <span className="block text-[12px] font-normal text-muted-foreground">
-              {t("notif.sound.shared.desc")}
-            </span>
+      {(tonesByChannel.shared || []).map((tone) => (
+        <div key={tone.id} className="rs-row">
+          <div className="rs-row-label">
+            <span className="rs-row-label-text">{t("notif.sound.channel.shared")}</span>
+            <span className="rs-row-helper">{t("notif.sound.shared.desc")}</span>
           </div>
-          <div className="divide-y divide-border rounded-lg border border-border">
-            {tonesByChannel.shared.map((tone) => (
-              <div
-                key={tone.id}
-                className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40"
-              >
-                <span className="text-[13.5px]">{toneName(tone)}</span>
-                {playButton(tone)}
-              </div>
-            ))}
-          </div>
+          <span className="text-[13.5px] text-muted-foreground">{toneName(tone)}</span>
+          {playButton(tone)}
         </div>
-      )}
-      <p className="rounded-lg bg-amber-50 xl:col-span-3 px-3 py-2 text-[12px] leading-relaxed text-amber-900">
-        {t("rd.notif.sounds.note")}
-      </p>
+      ))}
+      <p className="rs-card-foot">{t("rd.notif.sounds.note")}</p>
     </div>
   );
 }

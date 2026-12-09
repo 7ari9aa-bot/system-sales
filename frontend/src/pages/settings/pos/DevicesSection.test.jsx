@@ -54,6 +54,7 @@ const tFn = vi.hoisted(() => (key, fallback) => fallback ?? key);
 
 vi.mock("@/lib/i18n", () => ({
   useT: () => tFn,
+  useOptionalT: () => tFn,
   useI18n: () => ({ lang: "ar" }),
 }));
 

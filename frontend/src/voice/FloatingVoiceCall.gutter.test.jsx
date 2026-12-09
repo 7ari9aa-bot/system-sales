@@ -128,9 +128,9 @@ describe("voice-circle gutter reservation (round 3)", () => {
     expect(dashboard).toContain("pb-36");
   });
 
-  it("settings reserves the same gutter from 1024px", () => {
-    expect(settingsCss).toContain("@media (min-width: 1024px)");
-    expect(settingsCss).toContain("padding-right: 96px");
-    expect(settingsCss).toContain("padding-bottom: 144px");
+  it("settings reserves no gutter (fidelity round 4, prototype + no-gaps)", () => {
+    expect(settingsCss).not.toContain("padding-right: 96px");
+    expect(settingsCss).not.toContain("padding-bottom: 144px");
+    expect(settingsCss).toContain("padding: 20px 22px 40px");
   });
 });

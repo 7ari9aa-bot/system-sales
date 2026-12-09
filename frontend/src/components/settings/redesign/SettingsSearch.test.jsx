@@ -2,7 +2,7 @@
  * Settings search UI — failing-first.
  *
  * A search field at the top of settings on every screen, placeholder
- * "ابحث بكلماتك… مثلاً: الضريبة، الفاتورة، الخصم". Each result shows label + one-line
+ * "ابحث في الإعدادات…". Each result shows label + one-line
  * "what this does" + breadcrumb and jumps STRAIGHT to the control (route + controlId
  * anchor + highlight), not to a category page. "No results" shows the 3 closest
  * settings + a support link, never a dead end. Search works on entries passed as a prop
@@ -59,7 +59,7 @@ const renderSearch = (props = {}) =>
 describe("SettingsSearch rendering", () => {
   test("placeholder is the brief's plain-words prompt", () => {
     const html = renderSearch();
-    expect(html).toContain("ابحث بكلماتك… مثلاً: الضريبة، الفاتورة، الخصم");
+    expect(html).toContain("ابحث في الإعدادات…");
     expect(html).toContain('type="search"');
   });
 

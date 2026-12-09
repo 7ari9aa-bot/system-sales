@@ -1,249 +1,487 @@
 /**
- * Settings redesign shell styles.
+ * Settings redesign styles — ONE consolidated system matching the
+ * approved prototype (tsmym-l-ddt-ljdyd) exactly, fidelity round 4.
+ * No appended override rounds, no class-substring layout rules:
+ * every selector is defined once, at its final value.
  *
- * Brand tokens come from the product theme (index.css / tokens.css) — the teal-green
- * primary (174 62% 26%) and IBM Plex Sans Arabic are already the product's own; nothing
- * here invents a palette. Values resolve through the --st-* tokens scoped by
- * [data-settings-ui], with the prototype's exact numbers as fallback.
- *
- * Row grammar: label at inline-start, grey value + chevron at inline-end, toggle
- * inline, hairlines, compact 48px single-line rows. Density (HAMED 2026-12-08):
- * the shell uses the available width and groups flow into two columns on wide
- * screens — the old ~640–720px form column left half the monitor empty.
- * Sidebar physically LEFT
- * in RTL: the layout wraps the shell in direction:ltr and the sidebar/content restore
- * rtl inside (same trick as the prototype and the old SettingsLayout).
+ * Geometry: sidebar 248px physically LEFT, white; search inside it
+ * (224x38); content padding 20/22/40, column max 1180px; section
+ * rail 150px + 14px gap + white card radius 12; rows min-height 46,
+ * padding 9x16, hairline dividers, control at the inline end;
+ * toggle 44x25 with a state word; one 920px breakpoint where the
+ * sidebar becomes a top block. Tokens live in ui/tokens.css.
  */
 
-/* ===== Wide-screen density: use the monitor, never strand a form ===== */
+/* ===== Shell ===== */
+.rs-settings-layout { display: flex; align-items: flex-start; min-height: 100vh; }
+.rs-settings-sidebar {
+  order: 1; width: 248px; flex: 0 0 248px; position: sticky; top: 0;
+  height: 100vh; overflow-y: auto; background: var(--st-sidebar-bg, #ffffff);
+  border-inline-start: 1px solid var(--st-border, #e2e4e6);
+  display: flex; flex-direction: column;
+}
+.rs-sidebar-inner {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  padding: 16px 12px 18px; gap: 2px;
+}
+.rs-settings-mainwrap { order: 2; flex: 1; min-width: 0; padding: 20px 22px 40px; }
 .rs-settings-content { width: 100%; max-width: var(--st-content-max, 1180px); margin-inline: auto; }
 .rs-page, .rs-shell-page { width: 100%; }
-/* Setting groups sit side by side on wide screens. A grid (not CSS multicol)
-   keeps DOM/tab order identical to the visual row order and never splits a
-   group; items-start means a short group does not stretch to its neighbour. */
-.rs-page-groups, .rs-settings-columns {
-  display: grid; align-items: start; gap: 20px;
-  grid-template-columns: minmax(0, 1fr);
+.rs-section-stack, .rs-page-groups, .rs-settings-columns, .v2-main {
+  display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start;
 }
 .rs-page-groups > .rs-page-message, .rs-settings-columns > .rs-page-message { grid-column: 1 / -1; }
-/* v2 fidelity: no multi-column groups — rail+card is the one system.
-   Receipt options are ONE stack beside the sticky preview. The old
-   viewport-based two-column receipt grid ignored the sidebar, page rail,
-   section rail and preview already consuming width, squeezing cards to
-   163px and wrapping Arabic word-by-word at 1920px (HAMED screenshot). */
-.rs-receipt-groups { display: grid; align-items: start; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-/* Controls live in the adjacent grid column (see DenseRow/SettingRow);
-   they fill that bounded column, never stretch across the card. */
-.rs-dense-control-wide, .rs-setting-control-wide { width: 100%; min-width: 0; }
+[data-settings-ui] :focus-visible { outline: 2px solid var(--st-accent, #0b6e5d); outline-offset: 2px; border-radius: 6px; }
 
-/* ===== Dense rows ===== */
-.rs-group-wrap { margin-bottom: 16px; }
-.rs-group-title {
-  font-size: 13px; font-weight: 700; line-height: 1.6;
-  color: var(--st-text-muted, #5b6a64);
-  margin: 0 2px 8px;
-  /* Never slide under the sticky header when scrolled to. */
-  scroll-margin-top: 84px;
+/* Page head */
+.rs-page-head { margin-bottom: 14px; }
+.rs-page-head h1, .rs-page-title {
+  font-size: 22px; font-weight: 700; letter-spacing: -.2px; margin: 0 0 2px;
+  color: var(--st-text, #202223); line-height: 1.35;
 }
-.rs-group {
-  background: var(--st-surface, #fff);
-  border: 1px solid var(--st-border, #dde4e0);
-  border-radius: 12px;
-  overflow: hidden;
-}
-.rs-row {
-  display: flex; align-items: center; gap: 14px;
-  padding: 9px 16px;
-  border-bottom: 1px solid var(--st-border, #dde4e0);
-  min-height: 46px;
-}
-.rs-row:last-child { border-bottom: 0; }
-.rs-row-drill {
-  cursor: pointer; width: 100%;
-  background: none; border: 0; border-bottom: 1px solid var(--st-border, #dde4e0);
-  text-align: start; color: var(--st-text, #182420); font-size: 15px; font-family: inherit;
-}
-.rs-row-drill:hover { background: var(--st-surface-muted, #eef2f0); }
-.rs-group .rs-row-drill:last-child { border-bottom: 0; }
-.rs-row-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.rs-row-label-text { font-weight: 600; font-size: 14.5px; }
-.rs-row-helper { color: var(--st-text-muted, #5b6a64); font-size: 12.5px; margin-top: 1px; }
-.rs-row-control { flex: none; display: flex; align-items: center; gap: 8px; }
-.rs-row-value { color: var(--st-text-muted, #5b6a64); font-size: 13.5px; white-space: nowrap; }
-.rs-row-chevron { color: var(--st-text-muted, #5b6a64); width: 17px; height: 17px; flex: none; }
+.rs-page-subtitle { font-size: 13.5px; color: var(--st-text-muted, #6d7175); margin: 0; }
 
-/* ===== Switch (prototype geometry: 48x28, knob slides toward the inline-start) ===== */
-.rs-switch { position: relative; width: 48px; height: 28px; flex: none; display: inline-block; }
-/* One switch geometry everywhere in settings (RowToggle, Radix Switch and
-   this CSS switch): physical, off = knob left on a clearly visible grey
-   track, on = knob right on the accent. The old off track was near-white
-   (--muted 90-95% lightness) so an off toggle read as an empty white dot,
-   and this switch flipped the opposite way to RowToggle in RTL. */
-.rs-switch input {
-  -webkit-appearance: none; appearance: none; display: block;
-  width: 48px; height: 28px; margin: 0; cursor: pointer; position: relative;
-  background: #8fa39a; border: 1px solid rgba(24,36,32,.25);
-  border-radius: 99px; transition: background .18s;
-}
-.rs-switch input::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 22px; height: 22px;
-  background: #fff; border-radius: 50%; transition: transform .18s;
-  box-shadow: 0 1px 3px rgba(0,0,0,.35); border: 1px solid rgba(24,36,32,.18);
-}
-.rs-switch input:checked { background: var(--st-accent, #0b7a68); border-color: var(--st-accent, #0b7a68); }
-.rs-switch input:checked::after { transform: translateX(20px); }
-.rs-switch input:focus-visible { outline: 2px solid var(--st-accent, #0b7a68); outline-offset: 2px; }
-.rs-switch input:disabled { opacity: .4; cursor: default; }
-.rs-switch-track { display: none; }
-
-/* ===== Quiet saved pill + explicit save bar (research §3.5) ===== */
-.rs-saved-pill {
-  display: inline-flex; align-items: center; gap: 6px;
-  color: var(--st-accent, #0b7a68); font-size: 13px; font-weight: 600; white-space: nowrap;
-}
-.rs-saved-pill svg { width: 16px; height: 16px; }
-.rs-savebar {
-  position: sticky; bottom: 14px; z-index: 20; margin-top: 18px;
-  background: var(--st-text, #182420); color: var(--st-bg, #f4f6f5); border-radius: 12px;
-  padding: 11px 14px; display: flex; align-items: center; gap: 10px;
-  box-shadow: 0 10px 30px rgba(24,36,32,.14);
-}
-.rs-savebar-message { font-size: 13.5px; font-weight: 600; }
-.rs-savebar-spacer { flex: 1; }
-.rs-btn {
-  border: 1px solid var(--st-border, #dde4e0); background: var(--st-surface, #fff);
-  color: var(--st-text, #182420); border-radius: 9px; padding: 8px 15px;
-  font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 7px;
-  min-height: 40px; cursor: pointer; font-family: inherit;
-}
-.rs-btn-primary {
-  background: var(--st-accent, #0b7a68); border-color: var(--st-accent, #0b7a68);
-  color: var(--st-accent-contrast, #fff);
-}
-.rs-savebar .rs-btn { background: transparent; color: inherit; border-color: rgba(128,128,128,.5); }
-.rs-savebar .rs-btn-primary { background: var(--st-accent, #0b7a68); border-color: var(--st-accent, #0b7a68); color: #fff; }
-
-/* ===== Search (top of settings, every screen) ===== */
-.rs-search-shell { width: min(340px, 100%); flex: 0 1 340px; }
-.rs-search-wrap { position: relative; width: 100%; margin: 8px 0 2px; }
+/* ===== Sidebar search (inside the sidebar, 224x38) ===== */
+.rs-search-shell { width: 100%; }
+.rs-search-wrap { position: relative; width: 100%; margin-bottom: 10px; }
 .rs-search-icon {
-  position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
-  color: var(--st-text-muted, #5b6a64); width: 19px; height: 19px; pointer-events: none;
+  position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%);
+  color: var(--st-text-faint, #8a8f94); width: 16px; height: 16px; pointer-events: none;
 }
-.rs-search-input {
-  width: 100%; height: 38px; border: 1px solid var(--st-border, #e3e3e6); border-radius: 9px;
-  background: var(--st-surface, #fff); padding-inline-start: 42px; padding-inline-end: 14px; font-size: 15px; font-family: inherit;
-  color: var(--st-text, #182420);
+.rs-search-wrap .rs-search-input {
+  width: 100%; height: 38px; border: 1px solid var(--st-border, #e2e4e6); border-radius: 9px;
+  background: var(--st-bg, #f6f6f7); padding-inline-start: 34px; padding-inline-end: 12px;
+  font-size: 13.5px; font-family: inherit; color: var(--st-text, #202223);
 }
-.rs-search-input::placeholder { color: var(--st-text-muted, #84938c); }
+.rs-search-input::placeholder { color: var(--st-text-faint, #8a8f94); }
 .rs-search-results {
-  position: absolute; top: calc(100% + 6px); inset-inline-start: 0;
-  width: min(520px, calc(100vw - 32px)); z-index: 40;
-  background: var(--st-surface, #fff); border: 1px solid var(--st-border, #dde4e0);
-  border-radius: 12px; box-shadow: 0 10px 30px rgba(24,36,32,.14); overflow: hidden;
+  position: absolute; top: calc(100% + 6px); left: 0;
+  width: min(420px, calc(100vw - 32px)); z-index: 40;
+  background: var(--st-surface, #ffffff); border: 1px solid var(--st-border, #e2e4e6);
+  border-radius: 12px; box-shadow: 0 10px 30px rgba(16, 24, 20, .14); overflow: hidden;
 }
 .rs-search-item {
   display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: start;
-  background: none; border: 0; border-bottom: 1px solid var(--st-border, #dde4e0);
-  padding: 11px 14px; color: var(--st-text, #182420); min-height: 52px; cursor: pointer;
+  background: none; border: 0; border-bottom: 1px solid var(--st-border, #e2e4e6);
+  padding: 11px 14px; color: var(--st-text, #202223); min-height: 52px; cursor: pointer;
   font-family: inherit;
 }
 .rs-search-item:last-child { border-bottom: 0; }
-.rs-search-item:hover { background: var(--st-accent-soft, #e2f2ee); }
+.rs-search-item:hover, .rs-search-item-active { background: var(--st-accent-soft, #e6f2ef); }
 .rs-search-item-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
-.rs-search-item-label { font-weight: 600; font-size: 14.5px; }
-.rs-search-item-helper { color: var(--st-text-muted, #5b6a64); font-size: 12.5px; }
+.rs-search-item-label { font-weight: 600; font-size: 14px; }
+.rs-search-item-helper { color: var(--st-text-muted, #6d7175); font-size: 12.5px; }
 .rs-search-item-breadcrumb {
-  color: var(--st-text-muted, #84938c); font-size: 12px;
+  color: var(--st-text-faint, #8a8f94); font-size: 12px;
   margin-inline-start: auto; white-space: nowrap; padding-top: 2px;
 }
-.rs-search-none { padding: 14px; color: var(--st-text-muted, #5b6a64); font-size: 14px; }
-.rs-search-none-title { color: var(--st-text, #182420); font-weight: 600; margin-bottom: 4px; }
+.rs-search-none { padding: 14px; color: var(--st-text-muted, #6d7175); font-size: 14px; }
+.rs-search-none-title { color: var(--st-text, #202223); font-weight: 600; margin-bottom: 4px; }
 .rs-search-none-hint { margin-bottom: 8px; }
-.rs-search-none .rs-search-item { border: 1px solid var(--st-border, #dde4e0); border-radius: 10px; margin-bottom: 6px; }
+.rs-search-none .rs-search-item { border: 1px solid var(--st-border, #e2e4e6); border-radius: 10px; margin-bottom: 6px; }
 .rs-search-support {
-  display: inline-block; margin-top: 6px; color: var(--st-accent, #0b7a68);
+  display: inline-block; margin-top: 6px; color: var(--st-accent, #0b6e5d);
   font-weight: 600; text-decoration: none; font-size: 14px;
 }
 .rs-search-support:hover { text-decoration: underline; }
-
-/* ===== Search-jump highlight: the control flashes amber, then settles ===== */
-.settings-search-flash {
-  animation: rs-flash 2.4s ease;
-  scroll-margin-top: 84px;
-  border-radius: 10px;
-}
+.settings-search-flash { animation: rs-flash 2.4s ease; scroll-margin-top: 24px; border-radius: 10px; }
 @keyframes rs-flash {
-  0%, 65% {
-    background: var(--st-warning-soft, #faf0d7);
-    box-shadow: 0 0 0 2px var(--st-warning, #b7791f) inset;
-  }
+  0%, 65% { background: var(--st-warning-soft, #fdf6e0); box-shadow: 0 0 0 2px var(--st-warning, #8a5a00) inset; }
   100% { background: transparent; box-shadow: 0 0 0 2px transparent inset; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .settings-search-flash { animation: none; background: var(--st-warning-soft, #faf0d7); }
+  .settings-search-flash { animation: none; background: var(--st-warning-soft, #fdf6e0); }
 }
 
-/* ===== Redesign sidebar (physically LEFT in RTL) ===== */
-.rs-sidebar-profile {
+/* ===== Sidebar nav ===== */
+.rs-sidebar-nav { display: flex; flex-direction: column; gap: 2px; }
+.rs-nav-item, .rs-adv-toggle {
   display: flex; align-items: center; gap: 10px; width: 100%;
-  background: none; border: 0; border-radius: 10px; padding: 8px;
-  text-align: start; color: var(--st-text, #182420); cursor: pointer; font-family: inherit;
+  background: none; border: 0; border-radius: 9px; padding: 7px 10px;
+  font-size: 14px; font-weight: 500; color: var(--st-text, #202223);
+  text-align: start; min-height: 38px; cursor: pointer;
+  text-decoration: none; font-family: inherit;
 }
-.rs-sidebar-profile:hover { background: var(--st-surface-muted, #eef2f0); }
-.rs-sidebar-profile.on { background: var(--st-accent-soft, #e2f2ee); }
-.rs-avatar {
-  width: 40px; height: 40px; border-radius: 50%; flex: none;
-  background: var(--st-accent, #0b7a68); color: var(--st-accent-contrast, #fff);
-  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px;
+.rs-nav-item svg, .rs-adv-toggle svg { width: 19px; height: 19px; flex: 0 0 19px; color: var(--st-text-muted, #6d7175); }
+.rs-nav-item:hover, .rs-adv-toggle:hover { background: var(--st-bg, #f6f6f7); }
+.rs-nav-item.on { background: var(--st-accent-soft, #e6f2ef); color: var(--st-accent-dark, #085548); font-weight: 600; }
+.rs-nav-item.on svg { color: var(--st-accent, #0b6e5d); }
+.rs-adv-toggle .rs-nav-chevron {
+  margin-inline-start: auto; width: 15px; height: 15px; flex: 0 0 15px;
+  color: var(--st-text-muted, #6d7175); transition: transform .2s;
 }
-.rs-sidebar-profile-name { font-weight: 600; font-size: 14.5px; line-height: 1.3; display: block; }
-.rs-sidebar-profile-role { color: var(--st-text-muted, #5b6a64); font-size: 12.5px; line-height: 1.3; display: block; }
-.rs-sidebar-label { font-size: 12px; color: var(--st-text-muted, #84938c); font-weight: 600; margin: 16px 8px 6px; }
-.rs-nav-item {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  background: none; border: 0; border-radius: 9px; padding: 9px 10px;
-  font-size: 14.5px; color: var(--st-text, #182420); text-align: start; min-height: 44px;
-  cursor: pointer; text-decoration: none; font-family: inherit;
-}
-.rs-nav-item:hover { background: var(--st-surface-muted, #eef2f0); }
-.rs-nav-item.on { background: var(--st-accent-soft, #e2f2ee); color: var(--st-accent, #0b7a68); font-weight: 600; }
-.rs-nav-item svg { width: 20px; height: 20px; flex: none; }
-.rs-nav-item .rs-nav-chevron { margin-inline-start: auto; color: var(--st-text-muted, #84938c); width: 16px; height: 16px; }
-.rs-nav-item.on .rs-nav-chevron { color: var(--st-accent, #0b7a68); }
-.rs-adv-toggle {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  background: none; border: 0; border-top: 1px solid var(--st-border, #dde4e0);
-  padding: 12px 10px 6px; font-size: 13.5px; color: var(--st-text-muted, #5b6a64); text-align: start;
-  cursor: pointer; font-family: inherit;
-}
-.rs-adv-toggle svg { width: 20px; height: 20px; flex: none; }
-.rs-adv-toggle .rs-nav-chevron { margin-inline-start: auto; transition: transform .2s; width: 16px; height: 16px; }
 .rs-adv-toggle[aria-expanded="true"] .rs-nav-chevron { transform: rotate(180deg); }
-.rs-adv-items { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; }
+.rs-adv-items { display: flex; flex-direction: column; gap: 2px; padding-inline-start: 14px; }
 .rs-adv-item {
   display: flex; align-items: center; gap: 10px; width: 100%;
-  background: none; border: 0; border-radius: 9px; padding: 8px 10px;
-  font-size: 13.5px; color: var(--st-text-muted, #5b6a64); text-align: start; min-height: 40px;
-  cursor: pointer; text-decoration: none; font-family: inherit;
+  background: none; border: 0; border-radius: 9px; padding: 6px 10px;
+  font-size: 13.5px; font-weight: 500; color: var(--st-text, #202223);
+  text-align: start; min-height: 34px; cursor: pointer;
+  text-decoration: none; font-family: inherit;
 }
-.rs-adv-item:hover { background: var(--st-surface-muted, #eef2f0); }
-.rs-adv-item.on { background: var(--st-accent-soft, #e2f2ee); color: var(--st-accent, #0b7a68); font-weight: 600; }
-.rs-adv-item svg { width: 20px; height: 20px; flex: none; }
+.rs-adv-item:hover { background: var(--st-bg, #f6f6f7); }
+.rs-adv-item.on { background: var(--st-accent-soft, #e6f2ef); color: var(--st-accent-dark, #085548); font-weight: 600; }
+.rs-nav-badge {
+  margin-inline-start: auto; background: var(--st-danger, #b42318); color: #fff;
+  font-size: 11px; font-weight: 700; border-radius: 99px; padding: 0 7px; line-height: 20px;
+}
+/* Footer: quiet exit rows, then the profile chip pinned at the bottom. */
+.rs-side-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--st-border, #e2e4e6); }
+.rs-side-foot .rs-nav-item { color: var(--st-text-muted, #6d7175); font-size: 13.5px; }
+.rs-sidebar-profile {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  background: none; border: 0; border-radius: 10px; padding: 6px 8px; min-height: 44px;
+  text-align: start; color: var(--st-text, #202223); cursor: pointer;
+  font-family: inherit; text-decoration: none;
+}
+.rs-sidebar-profile:hover { background: var(--st-bg, #f6f6f7); }
+.rs-sidebar-profile.on { background: var(--st-accent-soft, #e6f2ef); }
+.rs-avatar {
+  width: 36px; height: 36px; border-radius: 50%; flex: none;
+  background: var(--st-accent, #0b6e5d); color: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 700; font-size: 14px;
+}
+.rs-sidebar-profile-name { font-weight: 700; font-size: 13.5px; line-height: 1.3; display: block; }
+.rs-sidebar-profile-role { color: var(--st-text-muted, #6d7175); font-size: 12px; line-height: 1.3; display: block; }
 
-/* ===== Voice-circle safe area =====
-   Fidelity fix: the old 84px inline-start gutter shifted the whole main
-   column 30px away from the header column and compressed every page —
-   the prototype has no such gutter. Bottom padding keeps the last
-   controls scrollable clear of the idle circle (bottom-24 right-6, docked in the 96px right gutter) and the
-   sticky save bar; at wide widths the centred 1180px column already
-   leaves the circle's corner clear. A dragged position is the owner's. */
-.rs-settings-main { padding-bottom: 144px; }
+/* ===== Section rail + card (the one system) ===== */
+.rs-section-rail {
+  display: grid; align-items: start; gap: 14px;
+  grid-template-columns: 150px minmax(0, 1fr);
+}
+.rs-section-rail-head { min-width: 0; padding-top: 2px; }
+.rs-section-rail-title {
+  font-size: 15px; font-weight: 600; line-height: 1.45; margin: 0 0 4px;
+  color: var(--st-text, #202223); scroll-margin-top: 24px;
+}
+.rs-section-rail-desc {
+  font-size: 13px; line-height: 1.6; margin: 0; color: var(--st-text-muted, #6d7175);
+}
+.rs-section-card, .rs-group {
+  background: var(--st-surface, #ffffff);
+  border: 1px solid var(--st-border, #e2e4e6);
+  border-radius: 12px; box-shadow: var(--st-shadow-card);
+  overflow: hidden; min-width: 0;
+}
+.rs-card-inner { min-width: 0; }
+.rs-card-pad { padding: 14px 16px; }
+.rs-card-foot {
+  display: flex; align-items: center; gap: 10px; padding: 8px 16px;
+  background: var(--st-bg, #f6f6f7); border-top: 1px solid var(--st-border, #e2e4e6);
+  font-size: 12.5px; color: var(--st-text-muted, #6d7175);
+}
+.rs-add-bar { display: flex; justify-content: flex-start; padding: 10px 16px; }
+.rs-group-wrap { margin-bottom: 20px; }
+.rs-group-title {
+  font-size: 15px; font-weight: 600; color: var(--st-text, #202223);
+  margin: 0 0 8px; scroll-margin-top: 24px;
+}
+/* No card-in-card: a legacy panel embedded in a rail card flattens. */
+.rs-section-card .settings-card {
+  border: 0; box-shadow: none; border-radius: 0; background: transparent;
+}
+.rs-section-card .settings-card > div { padding-inline: 0; }
 
-/* ===== Page skeleton (transition shape = dense-row shape) ===== */
+/* Folded: in-card panel (grey, hairline top) behind an advanced row. */
+.rs-folded-section { margin-inline-start: 164px; }
+.rs-fold-header {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 46px; padding: 9px 16px; background: var(--st-surface, #ffffff);
+  border: 0; cursor: pointer; font-family: inherit; text-align: start;
+  color: var(--st-text, #202223);
+}
+.rs-fold-header:hover { background: var(--st-bg, #f6f6f7); }
+.rs-fold-title { font-size: 13.5px; font-weight: 600; flex: none; }
+.rs-fold-desc {
+  font-size: 12.5px; color: var(--st-text-muted, #6d7175); flex: 0 1 auto;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.rs-fold-chevron {
+  width: 15px; height: 15px; flex: none; margin-inline-start: auto;
+  color: var(--st-text-muted, #6d7175); transition: transform .2s;
+}
+.rs-fold-chevron-open { transform: rotate(180deg); }
+.rs-folded-body {
+  border-top: 1px solid var(--st-border, #e2e4e6);
+  background: var(--st-bg, #f6f6f7);
+}
+
+/* ===== Rows: single column, control at the end ===== */
+.rs-row, .rs-dense-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 16px; min-height: 46px;
+  border-bottom: 1px solid var(--st-border, #e2e4e6);
+}
+.rs-row:last-child, .rs-dense-row:last-child { border-bottom: 0; }
+.rs-row-label, .rs-dense-row > :first-child { flex: 1 1 220px; min-width: min(220px, 45%); }
+.rs-row-label { display: flex; flex-direction: column; }
+.rs-row-label-text, .rs-dense-label { font-weight: 500; font-size: 14px; line-height: 1.45; display: block; }
+.rs-row-helper, .rs-dense-helper {
+  display: block; color: var(--st-text-muted, #6d7175);
+  font-size: 12.5px; line-height: 1.5; margin-top: 1px;
+}
+.rs-row-control, .rs-dense-row > :last-child:not(:first-child) {
+  flex: none; display: flex; align-items: center; gap: 8px; margin-inline-start: auto;
+}
+.rs-dense-row > .rs-dense-control-wide, .rs-dense-row > .rs-setting-control-wide {
+  flex: 0 1 300px; width: 300px; max-width: 55%; min-width: 0;
+}
+.rs-dense-control-wide > *, .rs-setting-control-wide > * { max-width: 100%; }
+.rs-row-value { color: var(--st-text-muted, #6d7175); font-size: 13.5px; white-space: nowrap; }
+.rs-row-chevron { color: var(--st-text-muted, #6d7175); width: 15px; height: 15px; flex: none; }
+.rs-row-drill {
+  cursor: pointer; width: 100%; background: none; border: 0;
+  border-bottom: 1px solid var(--st-border, #e2e4e6);
+  text-align: start; color: var(--st-text, #202223);
+  font-size: 14px; font-family: inherit; text-decoration: none;
+}
+.rs-row-drill:hover, .rs-drill-row:hover { background: var(--st-bg, #f6f6f7); }
+.rs-group .rs-row-drill:last-child { border-bottom: 0; }
+
+/* ===== Toggle 44x25 + state word ===== */
+.rs-switch { position: relative; width: 44px; height: 25px; flex: none; display: inline-block; }
+.rs-switch input, .rs-toggle-input {
+  -webkit-appearance: none; appearance: none; display: block;
+  width: 44px; height: 25px; min-height: 25px; margin: 0; cursor: pointer; position: relative;
+  background: #c9ccd1; border: 0; border-radius: 99px; transition: background .18s; flex: none;
+}
+.dark [data-settings-ui] .rs-switch input, .dark [data-settings-ui] .rs-toggle-input { background: #4a4d52; }
+.rs-switch input::after, .rs-toggle-input::after {
+  content: ""; position: absolute; top: 2.5px; inset-inline-start: 3px;
+  width: 20px; height: 20px; background: #fff; border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .18s;
+}
+.rs-switch input:checked, .rs-toggle-input:checked { background: var(--st-accent, #0b6e5d); }
+.rs-switch input:dir(rtl):checked::after, .rs-toggle-input:dir(rtl):checked::after { transform: translateX(-18px); }
+.rs-switch input:dir(ltr):checked::after, .rs-toggle-input:dir(ltr):checked::after { transform: translateX(18px); }
+.rs-switch input:disabled, .rs-toggle-input:disabled { opacity: .4; cursor: default; }
+.rs-switch-track { display: none; }
+.rs-state-txt { font-size: 12px; font-weight: 600; min-width: 34px; text-align: center; }
+.rs-state-txt.on { color: var(--st-accent, #0b6e5d); }
+.rs-state-txt.off { color: var(--st-text-faint, #8a8f94); }
+/* Radix switch inside settings takes the same geometry. */
+[data-settings-ui] button[role="switch"] {
+  width: 44px; height: 25px; min-height: 25px; border: 0; padding: 0;
+  background: #c9ccd1; box-shadow: none;
+}
+.dark [data-settings-ui] button[role="switch"] { background: #4a4d52; }
+[data-settings-ui] button[role="switch"][data-state="checked"] { background: var(--st-accent, #0b6e5d); }
+[data-settings-ui] button[role="switch"] > span {
+  width: 20px; height: 20px; border: 0; --tw-translate-x: 0px; --tw-translate-y: 0px; translate: 0px 0px; transform: translateX(2.5px);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25);
+}
+[data-settings-ui] button[role="switch"][data-state="checked"] > span { transform: translateX(21.5px); }
+
+/* ===== Fields & inputs ===== */
+.rs-paired-fields, .v2-paired {
+  display: grid; gap: 10px 14px; padding: 14px 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.rs-labeled-field, .v2-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rs-labeled-field-label, .v2-field label { font-size: 13px; font-weight: 500; }
+.rs-labeled-field-hint { font-size: 12px; color: var(--st-text-muted, #6d7175); }
+[data-settings-ui] input, [data-settings-ui] select, [data-settings-ui] textarea { font-size: 14px; font-family: inherit; }
+.rs-section-card input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]),
+.rs-section-card select,
+.rs-section-card button[role="combobox"] {
+  height: 36px; border: 1px solid var(--st-border-strong, #d2d5d9); border-radius: 8px;
+  background: var(--st-surface, #ffffff); padding-inline: 10px; color: var(--st-text, #202223);
+}
+.rs-paired-fields input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.rs-paired-fields select, .rs-paired-fields button[role="combobox"],
+.rs-labeled-field input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+.rs-labeled-field select, .rs-labeled-field button[role="combobox"],
+.v2-field input, .v2-field select {
+  height: 40px; width: 100%; min-width: 0; border-radius: 9px; padding-inline: 12px;
+}
+.rs-section-card textarea, .rs-labeled-field textarea {
+  border: 1px solid var(--st-border-strong, #d2d5d9); border-radius: 9px;
+  background: var(--st-surface, #ffffff); padding: 10px 12px; min-height: 76px; line-height: 1.6;
+  color: var(--st-text, #202223);
+}
+.rs-section-card input:focus, .rs-section-card select:focus, .rs-section-card textarea:focus {
+  border-color: var(--st-accent, #0b6e5d); outline: 2px solid var(--st-accent-soft, #e6f2ef);
+}
+.rs-inline-input { width: 130px; }
+.rs-inline-input-sm { width: 86px; }
+
+/* ===== Buttons ===== */
+.rs-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border: 1px solid transparent; background: var(--st-surface, #ffffff);
+  color: var(--st-text, #202223); border-radius: 9px; padding: 0 16px; height: 38px;
+  font-size: 13.5px; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap;
+}
+.rs-btn svg { width: 15px; height: 15px; }
+.rs-btn-primary { background: var(--st-accent, #0b6e5d); color: #fff; }
+.rs-btn-primary:hover { background: var(--st-accent-dark, #085548); }
+.rs-btn-ghost { border-color: var(--st-border-strong, #d2d5d9); }
+.rs-btn-ghost:hover { background: var(--st-bg, #f6f6f7); }
+.rs-btn-quiet {
+  background: none; border: 0; color: var(--st-accent, #0b6e5d);
+  font-weight: 600; padding: 0 8px; height: 36px;
+}
+.rs-btn-sm { height: 34px; padding: 0 12px; font-size: 13px; }
+.rs-play-btn {
+  width: 38px; height: 38px; border-radius: 50%; flex: none;
+  border: 1px solid var(--st-border-strong, #d2d5d9);
+  background: var(--st-surface, #ffffff); color: var(--st-accent, #0b6e5d);
+  display: grid; place-items: center; cursor: pointer; font-size: 13px;
+}
+.rs-play-btn.playing { background: var(--st-accent, #0b6e5d); color: #fff; }
+.rs-pick-chip {
+  border: 1px solid var(--st-border-strong, #d2d5d9); border-radius: 99px;
+  padding: 6px 16px; font-size: 13.5px; font-weight: 500; min-height: 36px;
+  background: var(--st-surface, #ffffff); color: var(--st-text, #202223); cursor: pointer;
+  font-family: inherit;
+}
+.rs-pick-chip.sel {
+  background: var(--st-accent-soft, #e6f2ef); border-color: var(--st-accent, #0b6e5d);
+  color: var(--st-accent-dark, #085548); font-weight: 600;
+}
+.rs-pill {
+  font-size: 12px; font-weight: 600; border-radius: 99px; padding: 2px 10px;
+  line-height: 22px; white-space: nowrap; display: inline-flex; align-items: center;
+}
+.rs-pill-green { background: var(--st-success-soft, #e6f2ef); color: var(--st-accent-dark, #085548); }
+.rs-pill-grey { background: var(--st-bg, #f6f6f7); border: 1px solid var(--st-border, #e2e4e6); color: var(--st-text-muted, #6d7175); }
+.rs-pill-amber { background: var(--st-warning-soft, #fdf6e0); color: var(--st-warning, #8a5a00); }
+.rs-pill-red { background: var(--st-danger-soft, #fdf0ef); color: var(--st-danger, #b42318); }
+.rs-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
+.rs-dot-on { background: #1a9e6b; }
+.rs-dot-off { background: #c9ccd1; }
+.rs-dot-warn { background: #e3a008; }
+
+/* Hours rows */
+.rs-hours-row {
+  display: flex; align-items: center; gap: 10px; padding: 7px 16px;
+  min-height: 44px; border-bottom: 1px solid var(--st-border, #e2e4e6);
+}
+.rs-hours-row:last-child { border-bottom: 0; }
+.rs-hours-day { width: 74px; flex: 0 0 74px; font-weight: 500; font-size: 13.5px; }
+.rs-hours-times { margin-inline-start: auto; display: flex; align-items: center; gap: 8px; }
+
+/* Empty state */
+.rs-empty-state { padding: 20px 16px; text-align: center; }
+.rs-empty-state-title { font-size: 14px; font-weight: 600; margin: 0; }
+.rs-empty-state-desc { font-size: 13px; color: var(--st-text-muted, #6d7175); margin: 4px 0 0; }
+.rs-empty-icon {
+  width: 44px; height: 44px; border-radius: 12px; margin: 0 auto 10px;
+  background: var(--st-bg, #f6f6f7); border: 1px solid var(--st-border, #e2e4e6);
+  display: grid; place-items: center; color: var(--st-text-faint, #8a8f94);
+}
+.rs-empty-icon svg { width: 21px; height: 21px; }
+
+/* Channel tiles: 38px, radius 10, brand colours. */
+.rs-chan-ic {
+  width: 38px; height: 38px; border-radius: 10px; color: #fff; flex: none;
+  display: grid; place-items: center;
+}
+.rs-chan-ic svg { width: 20px; height: 20px; }
+.rs-ic-wa { background: #25d366; }
+.rs-ic-ms { background: #0084ff; }
+.rs-ic-ig { background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888); }
+.rs-ic-fb { background: #1877f2; }
+.rs-ic-tg { background: #229ed9; }
+.rs-ic-web { background: #6d28d9; }
+.rs-channel-panel {
+  border-top: 1px solid var(--st-border, #e2e4e6);
+  background: var(--st-bg, #f6f6f7); padding: 14px 16px;
+}
+
+/* Security banner (account): full wrap width, teal-soft. */
+.rs-sec-banner {
+  display: flex; gap: 12px; align-items: flex-start;
+  background: var(--st-accent-soft, #e6f2ef); border: 1px solid var(--st-border, #e2e4e6);
+  border-radius: 12px; padding: 11px 16px;
+}
+.rs-sec-banner svg { width: 20px; height: 20px; color: var(--st-accent, #0b6e5d); flex: none; }
+
+/* ===== Save feedback: bottom toast ===== */
+.rs-save-feedback {
+  position: fixed; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); left: 50%;
+  transform: translateX(-50%); z-index: 60;
+  display: inline-flex; align-items: center; gap: 8px;
+  max-width: min(92vw, 520px);
+  background: #202223; color: #fff; border-radius: 10px; padding: 10px 16px;
+  font-size: 13.5px; font-weight: 600; box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
+}
+.rs-save-feedback > span:first-child { color: #3ddc97; }
+.rs-save-feedback-error { background: var(--st-danger, #b42318); }
+.rs-save-feedback-error > span:first-child { color: #fff; }
+.rs-save-feedback-close {
+  background: none; border: 0; color: inherit; cursor: pointer;
+  font-size: 13px; padding: 2px 4px; font-family: inherit;
+}
+.rs-saved-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--st-accent, #0b6e5d); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.rs-saved-pill svg { width: 16px; height: 16px; }
+/* Explicit-save bar (receipt / PIN): card surface, prototype buttons. */
+.rs-savebar {
+  position: sticky; bottom: 14px; z-index: 20; margin-top: 20px;
+  background: var(--st-surface, #ffffff); color: var(--st-text, #202223);
+  border: 1px solid var(--st-border, #e2e4e6); border-radius: 12px;
+  padding: 8px 16px; display: flex; align-items: center; gap: 10px;
+  box-shadow: var(--st-shadow-card);
+}
+.rs-savebar-message { font-size: 13.5px; font-weight: 600; }
+.rs-savebar-spacer { flex: 1; }
+
+/* ===== Receipt: options 1fr + 322px sticky preview, rail above card ===== */
+.rs-receipt-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) 322px;
+  gap: 16px; align-items: start;
+}
+.rs-receipt-groups { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.rs-receipt-groups .rs-section-rail { display: block; }
+.rs-receipt-groups .rs-section-rail-head { margin-bottom: 8px; }
+.rs-preview-sticky { position: sticky; top: 20px; min-width: 0; }
+.rs-preview-label {
+  font-size: 13px; font-weight: 600; color: var(--st-text-muted, #6d7175);
+  margin: 0 0 8px; text-align: center;
+}
+.rs-receipt-paper {
+  background: #fff; color: #202223; border: 1px solid var(--st-border, #e2e4e6);
+  border-radius: 6px; box-shadow: 0 4px 18px rgba(16, 24, 20, .10);
+  padding: 18px 18px 14px; font-size: 13px; max-width: 322px; margin: 0 auto;
+  position: relative;
+}
+.rs-receipt-paper::after {
+  content: ""; position: absolute; bottom: -7px; left: 6px; right: 6px; height: 7px;
+  background: linear-gradient(-45deg, transparent 5px, #fff 0) 0 0 / 12px 12px repeat-x,
+    linear-gradient(45deg, transparent 5px, #fff 0) 6px 0 / 12px 12px repeat-x;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .08));
+}
+
+/* ===== Agent: dense rows inside the card, no p-4 body ===== */
+.rs-agent-fields { display: block; }
+.rs-agent-fields > * { min-width: 0; }
+.rs-agent-field, .rs-toggle-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 9px 16px; min-height: 46px;
+  border-bottom: 1px solid var(--st-border, #e2e4e6);
+}
+.rs-agent-fields > :last-child { border-bottom: 0; }
+.rs-agent-field > :first-child, .rs-toggle-row > :first-child { flex: 1 1 240px; min-width: min(240px, 45%); }
+.rs-agent-field > :last-child:not(:first-child) {
+  flex: 0 1 420px; width: 420px; max-width: 55%; min-width: 0; margin-inline-start: auto;
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.rs-agent-fields fieldset, .rs-agent-fields form { min-width: 0; }
+.rs-agent-fields input, .rs-agent-fields select, .rs-agent-fields textarea { max-width: 100%; }
+.rs-agent-group-head {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 15px; font-weight: 600; color: var(--st-text, #202223); margin: 0;
+}
+.rs-notif-card-body { padding: 0; }
+.rs-publish-bar { margin-inline-start: 164px; }
+
+/* Skeleton */
 .rs-skeleton {
-  background: var(--st-surface-muted, #eef2f0);
-  border-radius: 6px;
+  background: var(--st-bg, #f6f6f7); border-radius: 6px;
   animation: rs-skeleton-pulse 1.4s ease-in-out infinite;
 }
 @keyframes rs-skeleton-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
@@ -252,445 +490,26 @@
 .rs-skeleton-group-title { width: 120px; height: 14px; margin: 0 2px 8px; }
 .rs-skeleton-label { width: 180px; max-width: 60%; height: 14px; }
 .rs-skeleton-helper { width: 260px; max-width: 85%; height: 11px; margin-top: 6px; }
-.rs-skeleton-control { width: 48px; height: 28px; border-radius: 99px; flex: none; }
+.rs-skeleton-control { width: 44px; height: 25px; border-radius: 99px; flex: none; }
 
-/* ===== Save feedback pill (the one instant-save confirmation) =====
-   Fixed at the bottom centre: visible from any scroll position, clear of
-   the voice circle's right gutter and of the sticky save bar's column. */
-.rs-save-feedback {
-  position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
-  z-index: 60; display: inline-flex; align-items: center; gap: 8px;
-  max-width: min(92vw, 520px);
-  background: var(--st-text, #182420); color: #fff;
-  border-radius: 99px; padding: 9px 16px;
-  font-size: 13.5px; font-weight: 600;
-  box-shadow: 0 10px 30px rgba(24,36,32,.25);
-}
-.rs-save-feedback-error { background: #b3261e; border-radius: 14px; }
-.rs-save-feedback-close {
-  background: none; border: 0; color: inherit; cursor: pointer;
-  font-size: 13px; padding: 2px 4px; font-family: inherit;
-}
-
-/* ===== v2 section rail + card (the ONE system) ===== */
-.rs-section-stack { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
-.rs-section-rail {
-  display: grid; align-items: start; gap: 8px 20px;
-  grid-template-columns: 150px minmax(0, 1fr);
-}
-.rs-section-rail-head { min-width: 0; padding-top: 2px; padding-inline-end: 2px; }
-.rs-section-rail-title {
-  font-size: 14px; font-weight: 700; line-height: 1.65; margin: 0; padding-inline-end: 2px;
-  color: var(--st-text, #182420); scroll-margin-top: 24px;
-}
-.rs-section-rail-desc {
-  font-size: 12.5px; line-height: 1.55; margin: 2px 0 0; padding-inline-end: 2px;
-  color: var(--st-text-muted, #5b6a64);
-}
-.rs-section-card {
-  background: var(--st-surface, #ffffff);
-  border: 1px solid var(--st-border, #e3e3e6);
-  border-radius: 12px; overflow: hidden; min-width: 0;
-}
-.rs-section-card > .rs-row, .rs-section-card .rs-row { padding-inline: 16px; }
-.rs-fold-toggle {
-  display: inline-flex; align-items: center; gap: 6px; background: none;
-  border: 0; padding: 0; cursor: pointer; font-family: inherit; text-align: start;
-}
-.rs-fold-chevron { width: 16px; height: 16px; color: var(--st-text-muted, #5b6a64); transition: transform .18s; }
-.rs-fold-chevron-open { transform: rotate(180deg); }
-.rs-paired-fields {
-  display: grid; gap: 12px 16px; padding: 14px 16px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.rs-labeled-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.rs-labeled-field input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-.rs-labeled-field select, .rs-labeled-field textarea {
-  min-height: 38px; width: 100%; min-width: 0; border: 1px solid var(--st-border, #e3e3e6);
-  border-radius: 8px; background: var(--st-surface, #fff); padding-inline: 12px;
-  font-size: 14px; color: var(--st-text, #18181b);
-}
-.rs-labeled-field textarea { padding-block: 8px; }
-.rs-labeled-field-label { font-size: 13px; font-weight: 600; }
-.rs-labeled-field-hint { font-size: 12px; color: var(--st-text-muted, #5b6a64); }
-.rs-empty-state { padding: 28px 16px; text-align: center; }
-.rs-empty-state-title { font-size: 14px; font-weight: 600; margin: 0; }
-.rs-empty-state-desc { font-size: 13px; color: var(--st-text-muted, #5b6a64); margin: 4px 0 0; }
-@media (max-width: 860px) {
-  .rs-section-rail { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .rs-paired-fields { grid-template-columns: minmax(0, 1fr); }
-  .rs-row { flex-wrap: wrap; }
-}
-
-/* No card-in-card: a legacy panel card embedded in a rail card flattens. */
-.rs-section-card .settings-card {
-  border: 0; box-shadow: none; border-radius: 0; background: transparent;
-}
-.rs-section-card .settings-card > div { padding-inline: 0; }
-
-/* ===== Fidelity round 2 (Luna live review vs prototype) =====
-   Round 1 bounded the control column but left the card's left third empty:
-   label+control occupied ~750px of a 1010px card. The prototype fills the
-   card: dense rows flow in TWO columns inside wide cards (container query,
-   so the receipt options card beside its preview stays one column), folded
-   sections are proper collapsed rows inside the card, search/sidebar are
-   compact, and the voice circle gets a real gutter on the title side. */
-.rs-section-rail { grid-template-columns: 170px minmax(0, 1fr); gap: 8px 20px; }
-.rs-section-rail-desc { font-size: 12.5px; line-height: 1.6; }
-.rs-section-card { container-type: inline-size; }
-.rs-card-inner { min-width: 0; }
-@container (min-width: 840px) {
-  .rs-card-inner {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 0; align-items: stretch;
+/* ===== One breakpoint: 920px, sidebar becomes a top block ===== */
+@media (max-width: 920px) {
+  .rs-settings-layout { flex-direction: column; }
+  .rs-settings-sidebar {
+    order: 0; position: static; width: 100%; flex: none; height: auto;
+    border-inline-start: 0; border-bottom: 1px solid var(--st-border, #e2e4e6);
   }
-  .rs-card-inner > :not(.rs-dense-row):not(.rs-row) { grid-column: 1 / -1; }
-  .rs-card-inner > .rs-dense-row {
-    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px);
-    gap: 2px 12px; padding-inline: 14px;
-  }
-  .rs-card-inner > .rs-dense-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); }
-  .rs-card-inner > .rs-row { padding-inline: 14px; }
-  .rs-card-inner > .rs-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); }
-}
-.rs-row { padding: 7px 16px; gap: 12px; }
-.rs-row-helper { line-height: 1.45; }
-.rs-fold-closed-row {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  min-height: 50px; padding: 8px 16px; background: var(--st-surface, #fff);
-  border: 0; cursor: pointer; font-family: inherit; text-align: right;
-  font-size: 14px; font-weight: 600; color: var(--st-text, #182420);
-}
-.rs-fold-closed-row:hover { background: var(--st-surface-muted, #f4f6f5); }
-.rs-fold-closed-hint { font-size: 12.5px; font-weight: 400; color: var(--st-text-muted, #5b6a64); }
-.rs-fold-closed { border-style: solid; background: var(--st-surface, #fff); }
-.rs-nav-item { min-height: 38px; padding: 7px 10px; font-size: 14px; }
-.rs-adv-item { min-height: 36px; padding: 6px 10px; }
-.rs-adv-toggle { padding: 9px 10px 4px; }
-.rs-sidebar-label { margin: 12px 8px 4px; }
-.rs-avatar { width: 36px; height: 36px; font-size: 15px; }
-.rs-sidebar-profile { padding: 6px 8px; }
-@media (min-width: 1024px) {
-  /* Voice-circle safe gutter: PHYSICAL right, both languages
-     (live-review rounds 2-3; round 3 lowered the gate from 1280px —
-     a narrower window or browser zoom left the circle over content). The idle circle docks at the physical right
-     (SAFE_GUTTER=96 in FloatingVoiceCall.jsx). The old
-     padding-inline-start put this gutter on the right in Arabic but on
-     the LEFT in English, so the English staff table's right edge
-     (Owner/Active/Name) ran under the circle; at 88px the Arabic rail
-     descriptions were also crowded at 1366px. 96px = circle 44 +
-     badge 8 + edge margin 16 + >=16px gap to content, with room to
-     spare. Header and main share it so their columns stay aligned. */
-  .rs-settings-main, .rs-settings-header { padding-right: 96px; }
-}
-@media (max-width: 860px) {
-  .rs-section-rail { grid-template-columns: minmax(0, 1fr); }
-}
-@container (min-width: 840px) {
-  /* Some pages wrap rows in one local Card div; flow those rows two-column too. */
-  .rs-card-inner > *:has(> .rs-dense-row):not(.rs-dense-row):not(:has(> form)) {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch;
-  }
-  .rs-card-inner > * > .rs-dense-row {
-    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px);
-    gap: 2px 12px; padding-inline: 14px;
-  }
-  .rs-card-inner > * > .rs-dense-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); }
-}
-
-@container (min-width: 840px) {
-  .rs-notif-card-body > div:has(> .rs-dense-row):not(:has(> form)) {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch;
-  }
-  .rs-notif-card-body .rs-dense-row {
-    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px); gap: 2px 12px;
-  }
-  .rs-notif-card-body .rs-dense-row:nth-child(odd) { border-inline-end: 1px solid var(--st-border, #e3e3e6); padding-inline-end: 14px; }
-  .rs-notif-card-body .rs-dense-row:nth-child(even) { padding-inline-start: 14px; }
-  .rs-notif-card-body > div > :not(.rs-dense-row) { grid-column: 1 / -1; }
-}
-
-@container (min-width: 840px) {
-  .rs-agent-fields {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 14px 28px; align-items: start;
-  }
-  .rs-agent-fields > * { min-width: 0; margin-top: 0 !important; }
-  .rs-agent-fields > *:has(textarea) { grid-column: 1 / -1; }
-  .rs-agent-fields .rs-agent-field { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-}
-
-/* ===== Fidelity round 3 (Luna live review after PR #188) =====
-   Round 2 verification passed mocked data and failed production:
-   nested two-column grids squeezed rows below their min-content (text
-   overlap), folded sections duplicated their title, the void metric
-   hid per-row emptiness, and the voice gutter was too small at real
-   (scaled) viewports. Fixes are systemic, in the shared primitives. */
-
-/* Folded = collapsed row INSIDE one card: title once, chevron + hint +
-   desc adjacent to it, never stranded at the far edge. Consecutive
-   folded sections sit tight like rows of one list. */
-.rs-fold-header {
-  display: flex; align-items: center; gap: 8px; width: 100%;
-  min-height: 50px; padding: 8px 16px; background: var(--st-surface, #fff);
-  border: 0; cursor: pointer; font-family: inherit; text-align: right;
-  color: var(--st-text, #182420);
-}
-.rs-fold-header:hover { background: var(--st-surface-muted, #f4f6f5); }
-.rs-fold-title { font-size: 14px; font-weight: 700; flex: none; }
-.rs-fold-desc {
-  font-size: 12.5px; color: var(--st-text-muted, #5b6a64);
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.rs-folded-section[data-open="true"] .rs-fold-header {
-  border-bottom: 1px solid var(--st-border, #e3e3e6);
-}
-.rs-section-stack > .rs-folded-section + .rs-folded-section { margin-top: -14px; }
-
-/* Two-column row flow must never squeeze a row below its content:
-   controls shrink/wrap inside their cell instead of overflowing into
-   the neighbouring column (the كل الإعدادات overlap). */
-.rs-card-inner .rs-dense-row > *, .rs-notif-card-body .rs-dense-row > * { min-width: 0; }
-.rs-card-inner .rs-dense-row input, .rs-card-inner .rs-dense-row select,
-.rs-card-inner .rs-dense-row textarea, .rs-card-inner .rs-dense-row button,
-.rs-notif-card-body .rs-dense-row input, .rs-notif-card-body .rs-dense-row select {
-  max-width: 100%;
-}
-.rs-card-inner .rs-dense-row .flex { flex-wrap: wrap; }
-
-/* A lone/odd-last dense row spans the card and its control column
-   widens — no half-card void under a single toggle (shop multi-branch,
-   staff PIN, billing values). */
-@container (min-width: 840px) {
-  .rs-card-inner > .rs-dense-row:only-child,
-  .rs-card-inner > .rs-dense-row:last-child:nth-child(odd),
-  .rs-card-inner > * > .rs-dense-row:only-child,
-  .rs-card-inner > * > .rs-dense-row:last-child:nth-child(odd) {
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(170px, 280px) minmax(0, 1fr);
-  }
-  .rs-card-inner > .rs-dense-row:only-child > :last-child,
-  .rs-card-inner > * > .rs-dense-row:only-child > :last-child { justify-self: end; }
-  .rs-card-inner > .rs-dense-row:only-child > .rs-dense-control-wide { justify-self: stretch; }
-}
-
-/* Agent cards: a fieldset/form already lays out its own two columns —
-   it spans the card instead of being squeezed into one agent-fields
-   column (the customer-agent overlap: grid inside grid inside grid). */
-@container (min-width: 840px) {
-  .rs-agent-fields > fieldset, .rs-agent-fields > form { grid-column: 1 / -1; }
-}
-.rs-agent-fields fieldset { min-width: 0; }
-.rs-agent-field > *, .rs-agent-fields label > * { min-width: 0; }
-
-/* Wide cards fill: bounded max-w forms/boxes (560/576px) inside a 990px
-   card stranded the left half empty (channels Messenger/templates,
-   account email, agent inputs). Inside a wide card they use the card. */
-@container (min-width: 840px) {
-  .rs-section-card [class*="max-w-"] { max-width: none; }
-  .rs-section-card form.grid, .rs-section-card div.grid[class*="max-w-"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 20px;
-  }
-  .rs-section-card form.grid > *, .rs-section-card div.grid[class*="max-w-"] > * { min-width: 0; }
-  .rs-section-card form.grid > div:has(> button),
-  .rs-section-card form.grid > [role="alert"] { grid-column: 1 / -1; }
-}
-
-/* Row fill (round 3): the label/description column stretches and the
-   control sits at the row's inline-end edge — a bounded 280px label +
-   bounded control stranded 250–650px of void on full-width rows and
-   ~157px inside every two-column half-row. */
-@media (min-width: 640px) {
-  .rs-dense-row {
-    grid-template-columns: minmax(170px, 1fr) minmax(0, 400px);
-    justify-content: stretch;
-  }
-  .rs-dense-row > :last-child { justify-self: end; }
-  .rs-dense-row > .rs-dense-control-wide,
-  .rs-dense-row > .rs-setting-control-wide { justify-self: stretch; }
-  /* Hand-built label+control rows with bounded minmax columns. */
-  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field):not(.rs-toggle-row) {
-    grid-template-columns: minmax(0, 1fr) auto;
-    justify-content: stretch;
-  }
-  .rs-section-card [class*="w-[min(420px"] { width: auto; flex: 1 1 auto; }
-}
-@container (min-width: 840px) {
-  .rs-card-inner > .rs-dense-row, .rs-card-inner > * > .rs-dense-row,
-  .rs-notif-card-body .rs-dense-row {
-    grid-template-columns: minmax(130px, 1fr) minmax(0, 190px);
-  }
-  /* Agent single/odd-last field spans the card (memory, dialect). */
-  .rs-agent-fields > :only-child,
-  .rs-agent-fields > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-}
-/* Rows with no control (current device, read-only values): label spans. */
-.rs-dense-row:has(> :last-child:empty) { grid-template-columns: minmax(0, 1fr); }
-.rs-dense-row > :last-child:empty { display: none; }
-.rs-fold-closed-hint { flex: none; white-space: nowrap; }
-.rs-dense-row:has(#receipt-header) { grid-template-columns: minmax(150px, 1fr) minmax(260px, 400px); }
-@media (max-width: 639px) {
-  [data-testid="rd-notif-card-test"] .rs-card-inner > .flex { flex-direction: column; align-items: stretch; }
-}
-
-/* ===== Live-review round 4 (Luna production review after PR #191) =====
-   Round 3's own 1536px agent screenshot already showed the breakage its
-   overlap metric scored 0: «النبرة» clipped, recording/analytics/cost
-   labels wrapping word-per-line over their buttons. Root cause was grid
-   nesting, not data: .rs-agent-fields flowed children into two columns,
-   sections that already lay out two columns (cost caps, analytics,
-   customer) nested a second grid inside one half-card, and the round-3
-   "hand-built rows" rule (.grid[class*="sm:grid-cols-[minmax"] ->
-   1fr + auto, specificity 0-3-0) beat the agent-field rule (0-2-0), so
-   the segmented control took its max-content width and the label column
-   collapsed to the remainder. The overlap metric compared element rects
-   and never measured label-column width or words-per-line, so squeezed
-   text that stayed inside its own box passed.
-
-   Fix, systemic: agent fields are ONE column of label+control rows
-   (control adjacent to its label); a section's own two-column grid is
-   the only second level, and inside it a Field stacks label-above-
-   control. No label column can be squeezed by a control again. */
-.rs-agent-fields {
-  display: grid; grid-template-columns: minmax(0, 1fr);
-  gap: 14px; align-items: start;
-}
-.rs-agent-fields > * { min-width: 0; margin-top: 0 !important; }
-@media (min-width: 640px) {
-  .rs-agent-fields .rs-agent-field {
-    grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
-    gap: 6px 24px; justify-content: stretch;
-  }
-  /* Inside a section's own two-column grid the Field stacks instead. */
-  .rs-agent-fields fieldset .rs-agent-field,
-  .rs-agent-fields .grid .rs-agent-field {
-    grid-template-columns: minmax(0, 1fr); gap: 6px;
-  }
-  /* The round-3 hand-built-row rule must never resize agent fields or
-     toggle rows; other hand-built rows keep a bounded control column so
-     a wide control cannot collapse the label either. */
-  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field):not(.rs-toggle-row) {
-    grid-template-columns: minmax(160px, 1fr) minmax(0, 420px);
-  }
-  .rs-section-card .grid[class*="sm:grid-cols-[minmax"]:not(.rs-agent-field):not(.rs-toggle-row) > :last-child {
-    justify-self: end; min-width: 0; max-width: 100%;
-  }
-}
-/* Segmented choices wrap inside their column, never push it wider. */
-.rs-agent-fields [role="radiogroup"] { max-width: 100%; }
-.rs-agent-fields input, .rs-agent-fields select, .rs-agent-fields textarea {
-  max-width: 100%;
-}
-
-/* Rail: 170px wrapped section titles/descriptions over many lines at
-   real (scaled) widths. 200px keeps titles to one/two lines; the card
-   still clears the 840px two-column container threshold at 1536. */
-.rs-section-rail { grid-template-columns: 200px minmax(0, 1fr); }
-.rs-section-rail-title { font-size: 14.5px; }
-.rs-section-rail-desc { font-size: 12.5px; line-height: 1.6; }
-@media (max-width: 860px) {
-  .rs-section-rail { grid-template-columns: minmax(0, 1fr); }
-}
-
-/* Folded sections are rows of ONE card aligned with the card column —
-   not separate full-width cards (they spanned rail+card, wider than
-   every card above them, with the whole left half empty). Consecutive
-   folded sections share borders/radius like rows of one list; the
-   header reads title -> description -> hint -> chevron at the row end,
-   the same grammar as a drill row. */
-@media (min-width: 861px) {
-  .rs-folded-section { margin-inline-start: 220px; }
-}
-.rs-fold-header { gap: 10px; text-align: start; }
-.rs-fold-title { order: 1; }
-.rs-fold-desc {
-  order: 2; flex: 1 1 auto; white-space: normal; overflow: visible;
-  text-overflow: clip; line-height: 1.55;
-}
-.rs-fold-closed-hint { order: 3; margin-inline-start: auto; }
-.rs-fold-header .rs-fold-chevron { order: 4; flex: none; }
-.rs-fold-desc + .rs-fold-closed-hint { margin-inline-start: 0; }
-.rs-folded-section + .rs-folded-section { margin-top: 0; }
-.rs-section-stack > .rs-folded-section + .rs-folded-section,
-.v2-main > .rs-folded-section + .rs-folded-section { margin-top: -20px; }
-.rs-folded-section:has(+ .rs-folded-section) .rs-section-card {
-  border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
-}
-.rs-folded-section + .rs-folded-section .rs-section-card {
-  border-top-left-radius: 0; border-top-right-radius: 0;
-}
-.rs-folded-section + .rs-folded-section .rs-fold-header {
-  border-top: 1px solid var(--st-border, #e3e3e6);
-}
-
-/* Agent controls fill their column and sit adjacent to the label —
-   bounded inputs stranded at the far edge read as disconnected. */
-.rs-agent-field > div:last-child { justify-self: stretch; min-width: 0; }
-.rs-agent-field input:not([type="checkbox"]):not([type="radio"]):not([type="number"]),
-.rs-agent-field select, .rs-agent-field textarea { width: 100%; }
-
-/* Sidebar labels must not truncate at the compact width. */
-.rs-nav-item { gap: 8px; padding-inline: 8px; font-size: 13.5px; }
-.rs-nav-item svg { width: 18px; height: 18px; }
-.rs-adv-item { gap: 8px; padding-inline: 8px; }
-
-/* ===== Live-review round 5 (folded singles + alignment/bidi) =====
-   A lone folded section was a separate card with a void middle: the
-   description flex-filled the header so hint+chevron stranded at the
-   far edge (hint 690px from the title at 1920), and the card floated
-   20px below the section above it. Consecutive folded sections already
-   read as rows of one card; a single folded section now gets the same
-   row-in-card treatment — it attaches to the card above it (shared
-   border/radius, no gap) and title -> description -> hint -> chevron
-   cluster adjacently at the inline-start, in both directions. */
-/* No wrap on desktop: a long description shrinks with ellipsis on the
-   one header line instead of wrapping the chevron onto its own line.
-   On mobile the description takes its own full line under
-   title + hint + chevron. */
-.rs-fold-header { flex-wrap: nowrap; justify-content: flex-start; }
-@media (max-width: 640px) {
-  .rs-fold-header { flex-wrap: wrap; }
-  .rs-fold-desc { order: 5; flex-basis: 100%; }
-}
-.rs-fold-desc {
-  flex: 0 1 auto; min-width: 0;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.rs-fold-closed-hint { margin-inline-start: 0; }
-.rs-section-rail:has(> .rs-section-card) + .rs-folded-section { margin-top: -20px; }
-.rs-section-rail:has(> .rs-section-card):has(+ .rs-folded-section) > .rs-section-card {
-  border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0;
-}
-.rs-section-rail:has(> .rs-section-card) + .rs-folded-section .rs-section-card {
-  border-top-left-radius: 0; border-top-right-radius: 0;
-}
-.rs-section-rail:has(> .rs-section-card) + .rs-folded-section .rs-fold-header {
-  border-top: 1px solid var(--st-border, #e3e3e6);
-}
-
-/* Alignment system, agent cells: inside a section's own two-column grid
-   a Field stacks label-above-control at the inline-start; a ToggleRow
-   in the same grid used label + switch-at-cell-end, so the analytics
-   master switch floated between the columns and the reply tab's
-   show-prices/show-stock switches landed on different x positions.
-   Toggle cells now stack the same way — switch under its label, at the
-   same inline-start edge as every segmented control in the column.
-   Full-width toggle rows (voice, cost gating) keep switch-at-row-end. */
-.rs-agent-fields fieldset .rs-toggle-row,
-.rs-agent-fields .grid .rs-toggle-row {
-  grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start;
-}
-/* The agent-field label/control columns must win over generic
-   hand-built-row rules: label bounded, control fills the rest adjacent
-   to it (a free-text field stranded narrow at the far edge was the
-   round-3 rule's 1fr+auto beating this rule on specificity). */
-@media (min-width: 640px) {
-  .rs-section-card .rs-agent-fields .rs-agent-field {
-    grid-template-columns: minmax(180px, 260px) minmax(0, 1fr);
-  }
-  .rs-section-card .rs-agent-fields fieldset .rs-agent-field,
-  .rs-section-card .rs-agent-fields .grid .rs-agent-field {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .rs-sidebar-inner { padding: 12px 14px; }
+  .rs-sidebar-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .rs-adv-items { grid-column: 1 / -1; }
+  .rs-side-foot { margin-top: 10px; }
+  .rs-settings-mainwrap { order: 2; padding: 16px 14px 40px; width: 100%; }
+  .rs-section-rail { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .rs-folded-section, .rs-publish-bar { margin-inline-start: 0; }
+  .rs-receipt-grid { grid-template-columns: minmax(0, 1fr); }
+  .rs-preview-sticky { position: static; order: -1; }
+  .rs-paired-fields, .v2-paired { grid-template-columns: minmax(0, 1fr); }
+  .rs-row, .rs-dense-row, .rs-agent-field, .rs-toggle-row { padding: 9px 14px; flex-wrap: wrap; }
+  .rs-hours-row { padding: 7px 14px; flex-wrap: wrap; }
+  .rs-dense-row > .rs-dense-control-wide, .rs-dense-row > .rs-setting-control-wide { flex-basis: 100%; }
 }

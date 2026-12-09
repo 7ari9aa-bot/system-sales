@@ -377,7 +377,7 @@ export function StaffSettings() {
           cashiers.map((m) => (
             <div
               key={m.id}
-              className="flex items-center gap-x-4 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px]"
+              className="rs-row"
             >
               <div className="min-w-0 w-[min(420px,100%)]">
                 <p className="text-[14px] font-medium leading-5">{m.full_name || m.email}</p>
@@ -431,7 +431,7 @@ export function StaffSettings() {
             aria-label={t("rd.staff.inviteRoleLabel")}
             value={effectiveInviteRole}
             onChange={(e) => setInviteRole(e.target.value)}
-            className="h-[38px] shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
+            className="rs-inline-input shrink-0"
           >
             {INVITABLE_ROLES.map((r) => (
               <option key={r} value={r}>{roleLabel(t, r)}</option>
@@ -442,7 +442,7 @@ export function StaffSettings() {
             id="staff-invite"
             onClick={() => void invite()}
             disabled={inviting || !inviteEmail.trim() || !tenantId}
-            className="h-[38px] rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+            className="rs-btn rs-btn-primary disabled:opacity-40"
           >
             {t("rd.staff.inviteSend")}
           </button>
@@ -467,7 +467,7 @@ export function StaffSettings() {
           <div className="border-t border-border">
             <p className="px-4 pt-3 text-[13px] font-semibold text-muted-foreground">{t("rd.staff.pendingInvites")}</p>
             {pendingInvitations.map((inv) => (
-              <div key={inv.id} className="flex items-center gap-x-4 px-4 py-2 min-h-[46px]">
+              <div key={inv.id} className="rs-row">
                 <div className="min-w-0 w-[min(420px,100%)]">
                   <p className="truncate text-[14px] font-medium leading-5">{inv.email}</p>
                   <p className="mt-0.5 text-[12.5px] text-muted-foreground">{t("rd.staff.pendingInviteState", { role: roleLabel(t, inv.role_code) })}</p>

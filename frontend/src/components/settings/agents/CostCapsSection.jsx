@@ -356,7 +356,7 @@ export default function CostCapsSection({ agent, onDirtyChange, initialPolicy = 
                       checked={allowedAliases.includes(m.alias)}
                       disabled={!m.configured}
                       onChange={(e) => toggleAlias(m.alias, e.target.checked)}
-                      className="relative mt-1 h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-muted-foreground/60 bg-muted-foreground/50 transition-colors checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 before:absolute before:left-0.5 before:top-0.5 before:h-[22px] before:w-[22px] before:rounded-full before:border before:border-black/15 before:bg-white before:shadow before:transition-transform before:content-[''] checked:before:translate-x-5"
+                      className="rs-toggle-input mt-1"
                     />
                   </li>
                 ))}

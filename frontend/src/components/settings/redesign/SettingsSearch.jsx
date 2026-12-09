@@ -244,7 +244,7 @@ export default function SettingsSearch({
         type="search"
         autoComplete="off"
         aria-label={t("settings.redesign.search.label", "بحث في الإعدادات")}
-        placeholder={placeholder ?? t("settings.redesign.search.placeholder", "ابحث بكلماتك… مثلاً: الضريبة، الفاتورة، الخصم")}
+        placeholder={placeholder ?? t("settings.redesign.search.placeholder", "ابحث في الإعدادات…")}
         value={query}
         role="combobox"
         aria-expanded={showResults}

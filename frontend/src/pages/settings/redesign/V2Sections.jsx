@@ -13,6 +13,7 @@
  * a search result must never land on a closed fold.
  */
 import React from "react";
+import { ChevronDown } from "lucide-react";
 import { api } from "@/lib/api";
 import { useOptionalT } from "@/lib/i18n";
 import { DenseRow, RowSelect, RowText, RowToggle } from "./RedesignRows";
@@ -23,7 +24,6 @@ export function V2Layout({ children }) {
 }
 
 export function FoldedSection({ id, title, sub, children, defaultOpen = false, lazy = false }) {
-  const t = useOptionalT();
   const [open, setOpen] = React.useState(defaultOpen);
   const [everOpened, setEverOpened] = React.useState(defaultOpen);
   const ref = React.useRef(null);
@@ -42,7 +42,7 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
     return () => window.removeEventListener("v2-open-section", onOpen);
   }, [id]);
   return (
-    <section id={id} ref={ref} className="rs-folded-section scroll-mt-24" data-open={open}>
+    <section id={id} ref={ref} className="rs-folded-section" data-open={open}>
       <div className="rs-section-card">
         <button
           type="button"
@@ -51,13 +51,12 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
           className="rs-fold-header"
         >
           <span className="rs-fold-title">{title}</span>
-          <span aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`}>▾</span>
-          {!open ? <span className="rs-fold-closed-hint">{t("settings.folded.hint", "مطوي — اضغط للإظهار")}</span> : null}
           {sub ? <span className="rs-fold-desc">{sub}</span> : null}
+          <ChevronDown aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`} />
         </button>
         {/* Always mounted (hidden when folded) so search landing can find + open the target control. */}
         {open ? (
-          <div className="rs-card-inner">{!lazy || everOpened ? children : null}</div>
+          <div className="rs-folded-body rs-card-inner">{!lazy || everOpened ? children : null}</div>
         ) : (
           <div hidden>{!lazy || everOpened ? children : null}</div>
         )}
@@ -99,7 +98,7 @@ export function RowNumber({ label, helper, value, unit, min, max, controlId, onS
             onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
-            className="h-[38px] w-[110px] rounded-lg border border-border bg-background px-2 text-center text-[14px]"
+            className="rs-inline-input text-center"
           />
           {unit ? <small className="text-[12px] text-muted-foreground">{unit}</small> : null}
         </span>

@@ -75,7 +75,7 @@ export default function IdentitySection({ agent, canSave, onSave, onDirtyChange 
       <div className="flex items-center gap-3">
         <span
           aria-hidden
-          className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/10 font-display text-[18px] font-semibold text-primary"
+          className="grid h-[46px] w-[46px] shrink-0 place-items-center rounded-[14px] bg-[var(--st-accent)] text-[18px] font-bold text-white"
         >
           {initials(name)}
         </span>

@@ -96,21 +96,23 @@ describe("SettingsRedesignLayoutBody", () => {
     expect(html).toContain("المحل والفروع");
     expect(html).toContain("التنبيهات");
     expect(html).toContain("حامد");
-    expect(html).toContain("ابحث بكلماتك… مثلاً: الضريبة، الفاتورة، الخصم");
+    expect(html).toContain("ابحث في الإعدادات…");
     expect(html).toContain("SHOP PAGE");
   });
 
   test("the content column is RTL while the sidebar stays physically left", () => {
     const html = renderBody();
     expect(html).toContain('dir="ltr"');
-    expect(html).toContain("left-0");
+    expect(html).toContain("rs-settings-sidebar");
     expect(html).toContain('data-settings-content');
   });
 
-  test("header, search and content share the wide density width (no 1060px cap)", () => {
+  test("content uses the 1180 column; search lives in the sidebar (round 4)", () => {
     const html = renderBody();
     expect(html).not.toContain("max-w-[1060px]");
-    expect(html.match(/rs-settings-content/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(html).toContain("rs-settings-content");
+    expect(html).toContain("rs-search-shell");
+    expect(html).not.toContain("rs-settings-header");
   });
 
   test("a cashier opening a shop section sees the denied card, not the page", () => {
