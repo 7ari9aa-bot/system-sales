@@ -77,6 +77,8 @@ function renderCard() {
             <Route path="/dashboard" element={<ProfileCard />} />
             <Route path="/settings/account" element={<div>account page</div>} />
             <Route path="/settings/staff" element={<div>staff page</div>} />
+            <Route path="/notifications" element={<div>notifications page</div>} />
+            <Route path="/settings/notifications" element={<div>notification settings</div>} />
           </Routes>
         </MemoryRouter>
     </I18nProvider>,
@@ -112,7 +114,7 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     expect(await screen.findByText("3")).toBeTruthy();
     // plan chip + bidi-isolated billing plan segment
     expect((await screen.findAllByText("الاحترافية")).length).toBeGreaterThanOrEqual(2);
-    const newAppSub = await screen.findByText(/199 ج\.م \/ شهرياً بعد تجربة 14 يوم/);
+    const newAppSub = await screen.findByText(/199.*ج\.م.*\/ شهرياً بعد تجربة 14 يوم/);
     // single-line ellipsis (truncate = nowrap + overflow-hidden +
     // text-ellipsis), never a second line growing the card
     expect(newAppSub.className).toMatch(/truncate/);
@@ -160,6 +162,14 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: "قائمة الحساب" }), { pointerType: "mouse", button: 0 });
     fireEvent.click(await screen.findByText("حسابي"));
     expect(await screen.findByText("account page")).toBeTruthy();
+  });
+
+  it("notifications tile goes to the full page, never settings", async () => {
+    renderCard();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "قائمة الحساب" }), { pointerType: "mouse", button: 0 });
+    fireEvent.click(await screen.findByText("التنبيهات"));
+    expect(await screen.findByText("notifications page")).toBeTruthy();
+    expect(screen.queryByText("notification settings")).toBeNull();
   });
 
   it("? opens the shortcuts dialog listing Ctrl+, and ?", async () => {
