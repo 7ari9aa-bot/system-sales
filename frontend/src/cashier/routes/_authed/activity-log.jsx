@@ -17,6 +17,9 @@ import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/3dfcc7412_generated_image.png";
+const HERO_ALT = "سجل عمليات المحل";
+
 export default function ActivityLogPage() {
   const t = useOptionalT();
   const L = (k, ar, vars) => localize(t, `cashier.activity.${k}`, ar, vars);
@@ -85,7 +88,7 @@ export default function ActivityLogPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero title={L("pageTitle", "سجل العمليات")}
+        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title={L("pageTitle", "سجل العمليات")}
           description={L("pageDesc", "خط زمني لكل ما يحدث في المحل: البيع والمرتجعات والتوريد ودفعات الموردين والمصروفات وحركات المخزون والورديات")}>
           <Button
             className={BTN}
