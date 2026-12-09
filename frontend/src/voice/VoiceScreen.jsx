@@ -9,7 +9,7 @@ import { ChevronDown, Mic, MicOff } from "lucide-react";
 
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import VoiceStage from "./agent/VoiceStage";
-import VisualDecks from "./visual/VisualDecks";
+const VisualDecks = React.lazy(() => import("./visual/VisualDecks"));
 import { prefersReducedMotion } from "./orb/VoiceOrb";
 import { SCENE_PALETTE } from "./orb/palette";
 
@@ -279,6 +279,7 @@ export default function VoiceScreen({
 
       {/* Visual assistant rail + floating cards: only while the call is
           live — never over a failed/opening screen. */}
+      <React.Suspense fallback={null}>
       <VisualDecks
         visible={state === "live"}
         onVisualFocus={onVisualFocus}
@@ -286,6 +287,7 @@ export default function VoiceScreen({
         onOpenChange={setDeckOpen}
         onSceneCue={setSceneCue}
       />
+      </React.Suspense>
 
       <div
         ref={layerRef}

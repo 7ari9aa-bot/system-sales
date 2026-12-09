@@ -461,8 +461,8 @@ export default function AnalyticsDetail() {
               </ul>
             ) : null}
             <div className="space-y-1 text-[12.5px] leading-relaxed text-muted-foreground">
-              {definition ? <p>{definition}</p> : null}
-              {basis ? <p className="font-medium text-foreground">{basis}</p> : null}
+              {definition ? <p dir="auto" className="text-start">{definition}</p> : null}
+              {basis ? <p dir="auto" className="text-start font-medium text-foreground">{basis}</p> : null}
               <p className="tabular-nums">
                 {t("analytics.basedOn", { n: fmtCount(view.env?.n) })}
                 {view.env?.coverage != null

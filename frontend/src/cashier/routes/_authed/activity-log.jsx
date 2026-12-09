@@ -54,7 +54,6 @@ export default function ActivityLogPage() {
     for (const m of members.data ?? []) if (m.id && m.name) byId.set(m.id, m.name);
     return [...byId].map(([id, name]) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [members.data, rows]);
 
   const counts = summary.data?.counts;

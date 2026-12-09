@@ -17,7 +17,6 @@ import { ArrowUp, AudioLines, ImagePlus, Mic, Plus, Square, VolumeX, X } from "l
 import { useI18n } from "@/lib/i18n";
 import { useVoice } from "@/voice/VoiceProvider";
 import { ATTACH_EXTENSIONS, checkAttachment, mergeAttachment } from "./fileAttach";
-import { uploadPhoto } from "@/voice/visual/decks";
 import {
   dictationState,
   dictationStep,
@@ -153,6 +152,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
     setAttachError(null);
     setPhotoBusy(true);
     try {
+      const { uploadPhoto } = await import("@/voice/visual/decks");
       const card = await uploadPhoto(file);
       setPhoto({ id: card.id, imageUrl: card.imageUrl });
     } catch {
