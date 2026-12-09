@@ -134,7 +134,12 @@ export function normalizeMetric(raw, lang = "ar") {
     // non-empty one, or row-based charts (channel/size/returns) render blank.
     points: normalizePoints(
       raw.series?.length ? raw.series : raw.rows?.length ? raw.rows : raw.points,
-    ).map((pt) =>
+    )
+      // Size/colour card: backend sends size rows in `rows` and colour rows
+      // separately in `colour_rows` — both must render, colour never dropped.
+      .concat(
+        id === "size_colour_mover" ? normalizePoints(raw.colour_rows ?? raw.color_rows) : [],
+      ).map((pt) =>
       id === "channel_split" && CHANNEL_LABELS[pt.label]
         ? { ...pt, label: CHANNEL_LABELS[pt.label][lang] || CHANNEL_LABELS[pt.label].ar }
         : pt,

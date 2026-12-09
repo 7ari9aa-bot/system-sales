@@ -127,4 +127,17 @@ describe("basis + size/colour normalization", () => {
     );
     expect(m.points.map((p) => p.label)).toEqual(["M · أسود", "L · أبيض", "XL · أحمر"]);
   });
+
+  it("backend colour_rows merge into size/colour card points", () => {
+    const m = normalizeMetric(
+      {
+        id: "size_colour_mover", value: 3, unit: "count",
+        rows: [{ label: "M", value: 3, on_hand: 10 }],
+        size_rows: [{ label: "M", value: 3, on_hand: 10 }],
+        colour_rows: [{ label: "أسود", value: 3, on_hand: 10 }],
+      },
+      "ar",
+    );
+    expect(m.points.map((p) => p.label)).toEqual(["M", "أسود"]);
+  });
 });
