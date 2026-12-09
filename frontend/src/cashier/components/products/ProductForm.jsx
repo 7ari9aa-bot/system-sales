@@ -942,12 +942,12 @@ export default function ProductForm({
       <div className={WRAP}>
         {/* تنبيه وجود مسودة محفوظة تلقائياً */}
         {!isEdit && hasDraftNotice && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs font-semibold text-amber-900 animate-up mb-2">
-            <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-[3px] bg-amber-50 border border-amber-200 rounded-2xl p-3.5 text-xs font-semibold text-amber-900 animate-up mb-2">
+            <div className="flex items-center gap-[3px]">
               <Sparkles className="h-4 w-4 text-amber-600" />
               <span>توجد مسودة محفوظة تلقائياً تضم ({models.length}) موديل من جلسة إدخال سابقة.</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-[3px]">
               <button
                 type="button"
                 onClick={() => {
@@ -967,8 +967,8 @@ export default function ProductForm({
 
         {/* شريط التحكم في عدد الموديلات (إدخال فردي أو متعدد من نفس المكان) */}
         {!isEdit && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-[#e6e1da] shadow-sm animate-up">
-            <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-[3px] bg-white p-3.5 sm:p-4 rounded-2xl border border-[#e6e1da] shadow-sm animate-up">
+            <div className="flex items-center gap-[3px]">
               <Layers className="h-5 w-5 text-primary" />
               <span className="text-xs sm:text-sm font-bold text-[#2a2622]">عدد الموديلات المطلوب إدخالها:</span>
               <div className="flex items-center gap-1">
@@ -990,7 +990,7 @@ export default function ProductForm({
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="flex items-center gap-[3px] sm:gap-[3px]">
               <button
                 type="button"
                 onClick={() => addModel()}
@@ -1033,7 +1033,7 @@ export default function ProductForm({
 
         {/* شريط تبويبات الموديلات عند وجود أكثر من موديل مع إبراز حالة الحفظ */}
         {!isEdit && models.length > 1 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none animate-up">
+          <div className="flex items-center gap-[3px] overflow-x-auto pb-1 scrollbar-none animate-up">
             {models.map((m, idx) => {
               const mPieces = (m.rows?.length > 0 ? m.rows : [{ stock: m.totalQuantity }]).reduce((s, r) => s + Number(r.stock || 0), 0);
               const isActive = idx === activeIdx;
@@ -1045,7 +1045,7 @@ export default function ProductForm({
                   key={m.id}
                   onClick={() => setActiveIdx(idx)}
                   className={cn(
-                    "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap cursor-pointer select-none",
+                    "flex items-center gap-[3px] px-3.5 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap cursor-pointer select-none",
                     isActive
                       ? "bg-[#A94C08] text-white border-[#A94C08] shadow-md scale-[1.02]"
                       : isDone
@@ -1089,20 +1089,20 @@ export default function ProductForm({
         )}
 
         {/* الكارت الأول: صور الموديل على اليمين وبيانات الموديل والمواصفات المشتركة على اليسار */}
-        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-4 [animation-delay:.15s]`}>
+        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-[3px] [animation-delay:.15s]`}>
           <div className="flex items-center justify-between border-b border-[#e6e1da] pb-3 mb-1">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-[3px]">
               <span className={DOT} />
               <h2 className={SECTION_TITLE}>
                 {models.length > 1 ? `بيانات الموديل ${activeIdx + 1} من أصل ${models.length}` : "بيانات الموديل"}
               </h2>
             </div>
             {!isEdit && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-[3px]">
                 <button
                   type="button"
                   onClick={() => addModel(activeIdx)}
-                  className="flex items-center gap-1.5 text-xs font-bold text-primary hover:underline cursor-pointer"
+                  className="flex items-center gap-[3px] text-xs font-bold text-primary hover:underline cursor-pointer"
                   title="إنشاء موديل جديد يحمل نفس تفاصيل هذا الموديل مع توليد أكواد جديدة لتغيير الاسم والصور فقط"
                 >
                   <Copy className="h-3.5 w-3.5" />
@@ -1124,8 +1124,8 @@ export default function ProductForm({
 
           {/* حالة الموديل النشط: محفوظ بنجاح / خطأ / صور معلقة */}
           {cur.status === "done" && cur.createdProductId && (
-            <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-2 animate-up">
-              <div className="flex items-center gap-2">
+            <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-[3px] animate-up">
+              <div className="flex items-center gap-[3px]">
                 <span>✓ تم حفظ هذا الموديل بنجاح في النظام وهو متاح الآن في البيع (كود المنتج: {cur.createdProductId})</span>
                 <span className="text-[11px] bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full font-bold">مقفل — لا يقبل التعديل</span>
               </div>
@@ -1147,7 +1147,7 @@ export default function ProductForm({
           )}
 
           {cur.failedPhotos?.length > 0 && (
-            <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-2 animate-up">
+            <div className="bg-amber-50 border border-amber-300 text-amber-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-[3px] animate-up">
               <span>⚠️ تعذّر رفع {cur.failedPhotos.length} صورة لهذا الموديل</span>
               <button
                 type="button"
@@ -1170,7 +1170,7 @@ export default function ProductForm({
 
           {/* أخطاء توزيع مخزون المخازن الإضافية مع إمكانية إعادة المحاولة */}
           {cur.failedDistribution?.length > 0 && (
-            <div className="bg-orange-50 border border-orange-300 text-orange-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-2 animate-up">
+            <div className="bg-orange-50 border border-orange-300 text-orange-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-[3px] animate-up">
               <span>⚠️ تعذّر توزيع رصيد {cur.failedDistribution.length} مخزن إضافي</span>
               <button
                 type="button"
@@ -1205,7 +1205,7 @@ export default function ProductForm({
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-[3px] items-start">
             {/* صور الموديل النشط على اليمين */}
             <div className="lg:col-span-4 xl:col-span-3 order-1">
               <ProductImageCard
@@ -1249,8 +1249,8 @@ export default function ProductForm({
         </div>
 
         {/* الكارت الثاني: الأسعار والألوان والمقاسات بعرض كامل ومريح */}
-        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-7 [animation-delay:.18s]`}>
-          <fieldset disabled={isCurLocked} className={cn("space-y-7", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
+        <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-[3px] [animation-delay:.18s]`}>
+          <fieldset disabled={isCurLocked} className={cn("space-y-[3px]", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
             <ProductPricingSection
               form={formState}
               onPatch={patchWithThreshold}
@@ -1282,9 +1282,9 @@ export default function ProductForm({
             <h2 className={SECTION_TITLE}>جدول التركيبات والمخزون للموديل</h2>
             <span className={SECTION_HINT}>كود صنف وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس{cur.thirdAxis ? ` × ${cur.thirdAxis}` : ""} مع إمكانية تخصيص المقاسات المتوفرة فقط</span>
           </div>
-          <fieldset disabled={isCurLocked} className={cn("mt-[18px] space-y-3", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
+          <fieldset disabled={isCurLocked} className={cn("mt-[18px] space-y-[3px]", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
             {activeWarehouses.length > 0 && (
-              <label className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2">
+              <label className="flex flex-wrap items-center gap-[3px] rounded-xl border border-border bg-muted/30 px-3 py-2">
                 <span className="text-xs font-semibold text-muted-foreground">المخزن الذي سيستلم الرصيد الافتتاحي</span>
                 <select
                   className="h-8 rounded-md border border-input bg-background px-2 text-xs font-semibold"
@@ -1356,8 +1356,8 @@ export default function ProductForm({
         )}
 
         {/* شريط الحفظ المريح والتنقل الذكي مع دعم الاستكمال من حيث توقف */}
-        <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-4 border border-[#e6e1da] bg-white sticky bottom-4 z-10 shadow-lg`}>
-          <div className="flex items-center gap-3">
+        <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-[3px] border border-[#e6e1da] bg-white sticky bottom-4 z-10 shadow-lg`}>
+          <div className="flex items-center gap-[3px]">
             <span className="font-bold text-foreground text-sm">
               {models.length === 1
                 ? (cur.name.trim() || "موديل جديد")
@@ -1371,7 +1371,7 @@ export default function ProductForm({
                   : `(الموديل الحالي: ${totalPiecesActive} قطعة — إجمالي كل الموديلات: ${totalPiecesAllModels} قطعة)`}
             </span>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-[3px]">
             {!canWrite && (
               <span className="text-xs font-semibold text-[#9A958A]" data-testid="product-form-readonly">
                 الحفظ يتطلب صلاحية «products:write» من صاحب المحل — النموذج للعرض فقط.

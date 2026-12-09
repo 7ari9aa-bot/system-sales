@@ -32,7 +32,7 @@ export default function PurchaseFilters({ term, onTerm, supplierId, onSupplier, 
 
   return (
     <FilterPanel className={FILTER_PANEL} headerClassName={FILTER_PANEL_HEADER} contentClassName={FILTER_PANEL_CONTENT} activeCount={activeCount} onReset={onReset}>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid gap-[3px] sm:grid-cols-4">
         <div>
           <Label className={FIELD_LABEL}>بحث برقم الفاتورة أو المورد</Label>
           <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="PO-2026-0001، شركة النيل..." className={FIELD} />

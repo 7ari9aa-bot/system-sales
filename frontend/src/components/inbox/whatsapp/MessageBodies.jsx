@@ -16,7 +16,7 @@ export function PhotoBody({ src, caption, lang, onOpen, className }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <div data-testid="media-failed" role="img" aria-label={w.photoFailed} className="flex h-32 w-56 max-w-full items-center justify-center gap-2 rounded-lg bg-[var(--wa-bg-hover)] text-[13px] text-[color:var(--wa-text-secondary)]">
+      <div data-testid="media-failed" role="img" aria-label={w.photoFailed} className="flex h-32 w-56 max-w-full items-center justify-center gap-[3px] rounded-lg bg-[var(--wa-bg-hover)] text-[13px] text-[color:var(--wa-text-secondary)]">
         <BlockedIcon size={18} />{w.photoFailed}
       </div>
     );
@@ -45,7 +45,7 @@ export function VideoBody({ src, caption, lang }) {
   const [playing, setPlaying] = useState(false);
   if (failed) {
     return (
-      <div data-testid="media-failed" className="flex h-24 w-56 max-w-full items-center justify-center gap-2 rounded-lg bg-[var(--wa-bg-hover)] text-[13px] text-[color:var(--wa-text-secondary)]"><BlockedIcon size={18} />{w.mediaFailed}</div>
+      <div data-testid="media-failed" className="flex h-24 w-56 max-w-full items-center justify-center gap-[3px] rounded-lg bg-[var(--wa-bg-hover)] text-[13px] text-[color:var(--wa-text-secondary)]"><BlockedIcon size={18} />{w.mediaFailed}</div>
     );
   }
   return (
@@ -68,7 +68,7 @@ export function DocumentBody({ src, label, lang, out }) {
   // The real app: a card, then two plain text actions under it, split by a hairline.
   return (
     <div data-testid="document" className="w-64 max-w-full">
-      <div className={cn("flex items-center gap-3 rounded-lg p-2.5", out ? "bg-[var(--wa-bubble-out-inner)]" : "bg-[var(--wa-bg-hover)]")}>
+      <div className={cn("flex items-center gap-[3px] rounded-lg p-2.5", out ? "bg-[var(--wa-bubble-out-inner)]" : "bg-[var(--wa-bg-hover)]")}>
         <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#7f66ff]/15 text-[#7f66ff]"><FileIcon size={22} /></span>
         <span className="min-w-0 flex-1">
           <span dir="auto" className="block truncate text-[13.5px] font-medium">{name}</span>
@@ -91,7 +91,7 @@ export function LocationBody({ body, lang }) {
   const w = t(lang);
   const { title, address } = parseLocation(body);
   return (
-    <div data-testid="location" className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-[var(--wa-bg-hover)] p-2">
+    <div data-testid="location" className="flex w-64 max-w-full items-center gap-[3px] rounded-lg bg-[var(--wa-bg-hover)] p-2">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#ea4335]/15 text-[#ea4335]"><PinIcon size={22} /></span>
       <span className="min-w-0 flex-1" dir="auto">
         <span className="block text-[11.5px] text-[color:var(--wa-text-secondary)]">{w.location}</span>
@@ -106,7 +106,7 @@ export function ContactBody({ body, lang }) {
   const w = t(lang);
   const { name, phone } = parseContact(body);
   return (
-    <div data-testid="contact-card" className="flex w-64 max-w-full items-center gap-3 rounded-lg bg-[var(--wa-bg-hover)] p-2">
+    <div data-testid="contact-card" className="flex w-64 max-w-full items-center gap-[3px] rounded-lg bg-[var(--wa-bg-hover)] p-2">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--wa-divider)] text-[color:var(--wa-text-icon)]"><UserIcon size={22} /></span>
       <span className="min-w-0 flex-1" dir="auto">
         <span className="block text-[11.5px] text-[color:var(--wa-text-secondary)]">{w.contact}</span>
@@ -141,10 +141,10 @@ export function OrderBody({ order, lang }) {
   const items = Array.isArray(order?.items) ? order.items : [];
   return (
     <div data-testid="order-card" className="w-64 max-w-full">
-      <div className="mb-1 flex items-center gap-1.5 font-semibold"><ListIcon size={16} />{w.orderTitle}</div>
+      <div className="mb-1 flex items-center gap-[3px] font-semibold"><ListIcon size={16} />{w.orderTitle}</div>
       <ul className="divide-y divide-[color:var(--wa-divider)] rounded-lg bg-black/5">
         {items.map((it, i) => (
-          <li key={`${it.retailer_id}-${i}`} data-testid="order-line" className="flex items-center justify-between gap-3 px-2 py-1.5 text-[13.5px]">
+          <li key={`${it.retailer_id}-${i}`} data-testid="order-line" className="flex items-center justify-between gap-[3px] px-2 py-1.5 text-[13.5px]">
             <span dir="auto" className="min-w-0 break-words [overflow-wrap:anywhere]">{it.retailer_id}</span>
             <span dir="ltr" aria-label={`${w.orderQty} ${it.quantity}`} className="shrink-0 font-semibold">x {it.quantity}</span>
           </li>
@@ -164,7 +164,7 @@ export function OrderBody({ order, lang }) {
 
 export function UnsupportedBody({ lang }) {
   return (
-    <div data-testid="unsupported" dir="auto" className="flex items-start gap-2 italic text-[color:var(--wa-text-secondary)]">
+    <div data-testid="unsupported" dir="auto" className="flex items-start gap-[3px] italic text-[color:var(--wa-text-secondary)]">
       <BlockedIcon size={16} className="mt-0.5 shrink-0" />
       <span>{t(lang).unsupported}</span>
     </div>
@@ -197,7 +197,7 @@ export function InteractiveBody({ message, lang }) {
         <div className="-mx-1 mt-2 border-t border-[color:var(--wa-divider)]" aria-label={w.choices}>
           {rows.map((r, i) => {
             const cls = cn(
-              "flex items-center justify-center gap-1.5 px-2 py-2 text-center text-[14px] font-medium text-[color:var(--wa-green-link)]",
+              "flex items-center justify-center gap-[3px] px-2 py-2 text-center text-[14px] font-medium text-[color:var(--wa-green-link)]",
               i > 0 && "border-t border-[color:var(--wa-divider)]",
             );
             if (message?.type === "list") {
@@ -206,7 +206,7 @@ export function InteractiveBody({ message, lang }) {
                   <summary className={cn(cls, "cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-black/5")}>
                     {r.icon}<span dir="auto" className="truncate">{r.label}</span>
                   </summary>
-                  <div className="space-y-2 pb-2 pt-1">
+                  <div className="space-y-[3px] pb-2 pt-1">
                     {(action.sections || []).map((sec) => (
                       <div key={sec.title}>
                         <div dir="auto" className="px-2 text-[12px] font-semibold text-[color:var(--wa-text-secondary)]">{sec.title}</div>

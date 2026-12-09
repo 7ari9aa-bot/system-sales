@@ -44,7 +44,7 @@ export default function ModelReorderLevel({ productId, sizes = 0, access: inject
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-[#E3DED4] bg-white px-3 py-2">
+    <div className="flex flex-wrap items-center gap-[3px] rounded-xl border border-[#E3DED4] bg-white px-3 py-2">
       <span className="text-[11px] font-semibold text-[#3B3A36]">حد التنبيه عند نقص الكمية (لكل المقاسات)</span>
       <Input
         inputMode="numeric"

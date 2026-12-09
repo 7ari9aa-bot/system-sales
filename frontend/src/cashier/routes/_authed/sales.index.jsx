@@ -30,9 +30,9 @@ import { useT } from "@/lib/i18n";
 const DEFAULT_FILTERS = { from: "", to: "", term: "", status: "" };
 
 const BTN =
-  "h-10 gap-2 rounded-[10px] border border-[#e3d6c2] bg-white px-[18px] text-[13px] font-bold text-[#0F172A] shadow-none transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#A94C08] hover:bg-[#FFF4E8] hover:text-[#0F172A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)]";
+  "h-10 gap-[3px] rounded-[10px] border border-[#e3d6c2] bg-white px-[18px] text-[13px] font-bold text-[#0F172A] shadow-none transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#A94C08] hover:bg-[#FFF4E8] hover:text-[#0F172A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)]";
 const BTN_PRIMARY =
-  "h-10 gap-2 rounded-[10px] border border-[#A94C08] bg-[#A94C08] px-[18px] text-[13px] font-bold text-white shadow-none transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#A94C08] hover:bg-[#8F4006] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)]";
+  "h-10 gap-[3px] rounded-[10px] border border-[#A94C08] bg-[#A94C08] px-[18px] text-[13px] font-bold text-white shadow-none transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#A94C08] hover:bg-[#8F4006] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)]";
 
 export default function SalesLogPage() {
   const t = useT();
@@ -254,7 +254,7 @@ export default function SalesLogPage() {
       />
       {manualReversals.length ? (
         <div
-          className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
+          className="mb-[3px] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
           data-testid="manual-reversals"
         >
           <span className="font-bold">يجب رد هذا المبلغ يدويًا على الماكينة: </span>
@@ -264,7 +264,7 @@ export default function SalesLogPage() {
           {" — بعد ما تعكس المبلغ على الجهاز سجّل رقم المرجع في لوحة الردود المعلقة."}
         </div>
       ) : null}
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+      <div className="mb-[3px] flex flex-wrap items-end justify-between gap-[3px]">
         <div>
           <h1 className="text-[26px] font-extrabold leading-[1.2] tracking-[-.03em] sm:text-[32px]">سجل المبيعات</h1>
           <p className="mt-1.5 text-[13px] text-[#6b6358]">
@@ -300,7 +300,7 @@ export default function SalesLogPage() {
         </div>
       </div>
 
-      <div className="mb-[18px] flex flex-wrap gap-2.5">
+      <div className="mb-[3px] flex flex-wrap gap-[3px]">
         <Button asChild className={BTN_PRIMARY}>
           <Link to="/cashier/pos">
             <FilePlus2 className="h-4 w-4 shrink-0 !text-white" />
@@ -337,7 +337,7 @@ export default function SalesLogPage() {
         </Button>
       </div>
 
-      <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
+      <div className="mb-[3px] flex flex-wrap items-center gap-[3px] text-[13px]">
         <label htmlFor="sales-shift" className="font-semibold text-[#6b6358]">الوردية</label>
         <select
           id="sales-shift"
@@ -353,7 +353,7 @@ export default function SalesLogPage() {
           ))}
         </select>
         {salesQuery.isError ? (
-          <span role="alert" className="flex items-center gap-2 font-semibold text-rose-600">
+          <span role="alert" className="flex items-center gap-[3px] font-semibold text-rose-600">
             {t("cashier.sales.loadFailed", "تعذّر تحميل الفواتير")}
             <Button variant="outline" size="sm" onClick={() => salesQuery.refetch()}>إعادة المحاولة</Button>
           </span>

@@ -28,3 +28,11 @@ describe("the supplier history credit figure", () => {
     expect(draw(450)).toContain("−450.00");
   });
 });
+
+describe("SupplierHistoryDialog density contract", () => {
+  it("shows 10 numbered filler rows in each table when empty", () => {
+    const html = draw(0);
+    expect((html.match(/data-filler-row/g) || []).length).toBe(20);
+    expect((html.match(/max-height:372px/g) || []).length).toBe(2);
+  });
+});

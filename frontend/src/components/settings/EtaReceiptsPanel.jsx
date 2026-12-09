@@ -21,6 +21,7 @@ import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { groupQuery } from "@/cashier/api/receiptTracking";
 import { cn } from "@/lib/utils";
+import { LIST_SCROLL_MAX_HEIGHT_PX, ListFillerRows } from "@/lib/tableDensity";
 
 const GROUPS = ["", "rejected", "retrying", "waiting", "accepted", "cancelled"];
 
@@ -125,23 +126,25 @@ export function ReceiptsView({ summary, receipts, total, group, onGroup, t }) {
         ))}
       </div>
 
-      {receipts.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">
+      {receipts.length === 0 && (
+        <p className="rounded-none border border-dashed border-border px-2.5 py-1.5 text-center text-[13px] text-muted-foreground">
           {t("settings.einvoice.receipts.empty")}
         </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {receipts.map((r) => (
+      )}
+      {/* Density contract: 10 numbered rows visible, filler when short. */}
+      <ul className="divide-y divide-border overflow-y-auto scroll-slim border border-border" style={{ maxHeight: LIST_SCROLL_MAX_HEIGHT_PX }}>
+          {receipts.map((r, index) => (
             <li
               key={r.id}
-              className={cn("rounded-lg border p-2.5", ROW_TONE[r.attention] ?? ROW_TONE.ok)}
+              className={cn("min-h-[34px] px-2.5 py-1.5", ROW_TONE[r.attention] ?? ROW_TONE.ok)}
               data-attention={r.attention}
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="num w-8 shrink-0 text-center text-xs text-muted-foreground">{index + 1}</span>
                 <span className="font-mono text-[12.5px] font-bold" dir="ltr">
                   {r.invoice_number}
                 </span>
-                <span className="text-[12px]">
+                <span className="ms-auto text-[12px]">
                   {t(STATUS_LABEL_KEYS[r.status] ?? "settings.einvoice.receipts.statusDraft")}
                 </span>
               </div>
@@ -164,8 +167,8 @@ export function ReceiptsView({ summary, receipts, total, group, onGroup, t }) {
               )}
             </li>
           ))}
-        </ul>
-      )}
+          <ListFillerRows rowCount={receipts.length} asListItem />
+      </ul>
       {total > receipts.length && (
         <p className="text-center text-[11px] text-muted-foreground">
           {t("settings.einvoice.receipts.showing", { shown: receipts.length, total })}

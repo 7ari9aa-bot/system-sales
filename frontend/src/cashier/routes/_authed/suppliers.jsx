@@ -189,7 +189,7 @@ export default function SuppliersPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={25}
+        pageSize={10}
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
         emptyTitle={loadError ? t("sup.loadError", "تعذّر تحميل الموردين") : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
@@ -203,7 +203,7 @@ export default function SuppliersPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-[3px] text-[12px] text-[#7A766C]">
             <span>
               {arabicCount(visible.length, { zero: "لا موردين معروضين", one: "مورد واحد معروض", two: "موردان معروضان", few: "موردين معروضين", many: "موردًا معروضًا" })} • إجمالي التوريدات {fmtMoney(shownTotal)} • المستحق {fmtMoney(shownOwed)}
             </span>

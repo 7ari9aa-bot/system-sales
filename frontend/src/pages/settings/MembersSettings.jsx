@@ -7,6 +7,7 @@ import { activeTenantId } from "@/lib/activeTenant";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingsButton, SettingsNotice, SettingsTextInput, Field } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 const ROLE_TONE = { owner: "primary", manager: "warning", staff: "muted", cashier: "muted" };
 
@@ -218,33 +219,35 @@ export default function MembersSettings({ view = "all" }) {
 
       {showMembers && (
       <SettingCard title={t("members.whoHasAccess")} desc={t("members.whoHasAccess.desc")}>
-        <div className="overflow-x-auto">
+        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
           <table className="w-full text-start" data-testid="members-table">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-[var(--st-surface)]">
               <tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b border-border">
-                <th className="py-2.5 font-medium">{t("members.name")}</th>
-                <th className="py-2.5 font-medium hidden sm:table-cell">{t("members.role")}</th>
-                <th className="py-2.5 font-medium">{t("members.status")}</th>
-                <th className="py-2.5 w-8"></th>
+                <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-medium">م</th>
+                <th className="h-8 px-2.5 py-0 font-medium">{t("members.name")}</th>
+                <th className="h-8 px-2.5 py-0 font-medium hidden sm:table-cell">{t("members.role")}</th>
+                <th className="h-8 px-2.5 py-0 font-medium">{t("members.status")}</th>
+                <th className="h-8 px-2.5 py-0 w-8"></th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{t("members.loading")}</td></tr>
+                <tr><td colSpan="5" className="h-[34px] px-2.5 py-0 text-center text-[12.5px] text-muted-foreground">{t("members.loading")}</td></tr>
               ) : members == null ? (
-                <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">
+                <tr><td colSpan="5" className="h-[34px] px-2.5 py-0 text-center text-[12.5px] text-muted-foreground">
                   <span>{t("members.loadErrorLine")}</span>
                   <SettingsButton type="button" variant="secondary" size="sm" onClick={() => void load()} className="ml-3">{t("common.retry", "Retry")}</SettingsButton>
                 </td></tr>
               ) : (
                 <>
-                  {rows.map((member) => {
+                  {rows.map((member, index) => {
                     const isMe = member.id === user?.id;
                     return (
                       <tr key={member.id} className="border-b border-border" data-testid="member-row">
-                        <td className="py-3">
+                        <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                        <td className="h-[34px] px-2.5 py-0">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="h-7 w-7 shrink-0 rounded-full bg-accent/15 text-accent grid place-items-center text-[10.5px] font-semibold">{initials(member)}</span>
+                            <span className="h-6 w-6 shrink-0 rounded-full bg-accent/15 text-accent grid place-items-center text-[10.5px] font-semibold">{initials(member)}</span>
                             <div className="min-w-0">
                               <div className="text-[13px] font-medium truncate">
                                 {member.full_name || member.email}
@@ -254,7 +257,7 @@ export default function MembersSettings({ view = "all" }) {
                             </div>
                           </div>
                         </td>
-                        <td className="py-3 hidden sm:table-cell">
+                        <td className="h-[34px] px-2.5 py-0 hidden sm:table-cell">
                           {member.role_code === "owner" || isMe ? (
                             <Badge tone={ROLE_TONE[member.role_code] || "muted"}>{member.role_code ? t(`members.role.${member.role_code}`) : "—"}</Badge>
                           ) : (
@@ -272,8 +275,8 @@ export default function MembersSettings({ view = "all" }) {
                             </select>
                           )}
                         </td>
-                        <td className="py-3"><span className="text-[12.5px] text-muted-foreground">{t("members.active")}</span></td>
-                        <td className="py-3 text-end">
+                        <td className="h-[34px] px-2.5 py-0"><span className="text-[12.5px] text-muted-foreground">{t("members.active")}</span></td>
+                        <td className="h-[34px] px-2.5 py-0 text-end">
                           {member.role_code !== "owner" && !isMe && (
                             <button
                               type="button"
@@ -290,15 +293,16 @@ export default function MembersSettings({ view = "all" }) {
                       </tr>
                     );
                   })}
-                  {showInvitations ? null : pendingInvitations.map((invitation) => (
-                    <tr key={invitation.id} className="border-b border-border last:border-0" data-testid="invitation-row">
-                      <td className="py-3">
+                  {showInvitations ? null : pendingInvitations.map((invitation, index) => (
+                    <tr key={invitation.id} className="border-b border-border" data-testid="invitation-row">
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{rows.length + index + 1}</td>
+                      <td className="h-[34px] px-2.5 py-0">
                         <div className="text-[13px] font-medium truncate">{invitation.email}</div>
                         <div className="text-[11.5px] text-muted-foreground">{t("members.invitedNotJoined")}</div>
                       </td>
-                      <td className="py-3 hidden sm:table-cell"><Badge tone={ROLE_TONE[invitation.role_code] || "muted"}>{invitation.role_code ? t(`members.role.${invitation.role_code}`) : "—"}</Badge></td>
-                      <td className="py-3"><Badge tone="warning">{t("members.pending")}</Badge></td>
-                      <td className="py-3 text-end">
+                      <td className="h-[34px] px-2.5 py-0 hidden sm:table-cell"><Badge tone={ROLE_TONE[invitation.role_code] || "muted"}>{invitation.role_code ? t(`members.role.${invitation.role_code}`) : "—"}</Badge></td>
+                      <td className="h-[34px] px-2.5 py-0"><Badge tone="warning">{t("members.pending")}</Badge></td>
+                      <td className="h-[34px] px-2.5 py-0 text-end">
                         <button type="button" aria-label={t("members.revokeLabel", { email: invitation.email })} disabled={revoking === invitation.id} onClick={() => revoke(invitation)} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-[var(--st-surface-muted)] text-[var(--st-text-muted)] disabled:opacity-50">
                           <X className="h-4 w-4" />
                         </button>
@@ -306,10 +310,21 @@ export default function MembersSettings({ view = "all" }) {
                     </tr>
                   ))}
                   {rows.length === 0 && pendingInvitations.length === 0 && (
-                    <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{t("members.empty")}</td></tr>
+                    <tr><td colSpan="5" className="h-[34px] px-2.5 py-0 text-center text-[12.5px] text-muted-foreground">{t("members.empty")}</td></tr>
                   )}
                 </>
               )}
+              <TableFillerRows
+                rowCount={
+                  loading || members == null
+                    ? 1
+                    : rows.length +
+                      (showInvitations ? 0 : pendingInvitations.length) +
+                      (rows.length === 0 && pendingInvitations.length === 0 ? 1 : 0)
+                }
+                columns={4}
+                columnClassNames={[undefined, "hidden h-[34px] px-2.5 py-0 text-center text-[13px] sm:table-cell", undefined, undefined]}
+              />
             </tbody>
           </table>
         </div>
@@ -318,28 +333,30 @@ export default function MembersSettings({ view = "all" }) {
 
       {showInvitations && (
         <SettingCard title={t("team.invitations.pending")} desc={t("team.invitations.pending.desc")}>
-          <div className="overflow-x-auto">
+          <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
             <table className="w-full text-start" data-testid="invitations-table">
-              <thead>
+              <thead className="sticky top-0 z-10 bg-[var(--st-surface)]">
                 <tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b border-border">
-                  <th className="py-2.5 font-medium">{t("members.name")}</th>
-                  <th className="py-2.5 font-medium hidden sm:table-cell">{t("members.role")}</th>
-                  <th className="py-2.5 font-medium">{t("members.status")}</th>
-                  <th className="py-2.5 w-8"></th>
+                  <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-medium">م</th>
+                  <th className="h-8 px-2.5 py-0 font-medium">{t("members.name")}</th>
+                  <th className="h-8 px-2.5 py-0 font-medium hidden sm:table-cell">{t("members.role")}</th>
+                  <th className="h-8 px-2.5 py-0 font-medium">{t("members.status")}</th>
+                  <th className="h-8 px-2.5 py-0 w-8"></th>
                 </tr>
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{t("team.loading")}</td></tr>
+                  <tr><td colSpan="5" className="h-[34px] px-2.5 py-0 text-center text-[12.5px] text-muted-foreground">{t("team.loading")}</td></tr>
                 ) : (invitations || []).length === 0 ? (
-                  <tr><td colSpan="4" className="py-6 text-center text-[12.5px] text-muted-foreground">{t("team.invitations.none")}</td></tr>
+                  <tr><td colSpan="5" className="h-[34px] px-2.5 py-0 text-center text-[12.5px] text-muted-foreground">{t("team.invitations.none")}</td></tr>
                 ) : (
-                  (invitations || []).map((invitation) => (
-                    <tr key={invitation.id} className="border-b border-border last:border-0" data-testid="invitation-row">
-                      <td className="py-3 text-[13px] font-medium truncate">{invitation.email}</td>
-                      <td className="py-3 hidden sm:table-cell"><Badge tone={ROLE_TONE[invitation.role_code] || "muted"}>{invitation.role_code ? t(`members.role.${invitation.role_code}`) : "—"}</Badge></td>
-                      <td className="py-3"><Badge tone={invitation.status === "pending" ? "warning" : "muted"}>{t(`team.invitation.status.${invitation.status}`)}</Badge></td>
-                      <td className="py-3 text-end">
+                  (invitations || []).map((invitation, index) => (
+                    <tr key={invitation.id} className="border-b border-border" data-testid="invitation-row">
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                      <td className="h-[34px] px-2.5 py-0 text-[13px] font-medium truncate">{invitation.email}</td>
+                      <td className="h-[34px] px-2.5 py-0 hidden sm:table-cell"><Badge tone={ROLE_TONE[invitation.role_code] || "muted"}>{invitation.role_code ? t(`members.role.${invitation.role_code}`) : "—"}</Badge></td>
+                      <td className="h-[34px] px-2.5 py-0"><Badge tone={invitation.status === "pending" ? "warning" : "muted"}>{t(`team.invitation.status.${invitation.status}`)}</Badge></td>
+                      <td className="h-[34px] px-2.5 py-0 text-end">
                         {invitation.status === "pending" && (
                           <button type="button" aria-label={t("members.revokeLabel", { email: invitation.email })} disabled={revoking === invitation.id} onClick={() => revoke(invitation)} className="h-7 w-7 grid place-items-center rounded-lg hover:bg-[var(--st-surface-muted)] text-[var(--st-text-muted)] disabled:opacity-50">
                             <X className="h-4 w-4" />
@@ -349,6 +366,11 @@ export default function MembersSettings({ view = "all" }) {
                     </tr>
                   ))
                 )}
+                <TableFillerRows
+                  rowCount={loading || (invitations || []).length === 0 ? 1 : (invitations || []).length}
+                  columns={4}
+                  columnClassNames={[undefined, "hidden h-[34px] px-2.5 py-0 text-center text-[13px] sm:table-cell", undefined, undefined]}
+                />
               </tbody>
             </table>
           </div>

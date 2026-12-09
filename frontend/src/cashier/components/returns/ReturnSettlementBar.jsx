@@ -11,14 +11,14 @@ export default function ReturnSettlementBar({ value, restock, onRestockChange, r
   const lang = useOptionalLang();
   const split = conditionSplit(lines, lang);
   return (
-    <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-5 gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5">
+    <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-[3px] gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5">
       <div className="text-center">
         <p className="text-[12px] font-semibold text-foreground/70">{t("cashier.returns.valueEstimate", "قيمة المرتجع (تقدير)")}</p>
         <p className="num font-heading text-[15px] font-bold text-rose-600">{fmtMoney(value)}</p>
       </div>
 
       <label
-        className="flex cursor-pointer items-center gap-2 text-[12px] font-semibold text-foreground/80"
+        className="flex cursor-pointer items-center gap-[3px] text-[12px] font-semibold text-foreground/80"
         title={t("cashier.returns.restockDefaultHint", "الاختيار العام لكل القطع؛ حالة كل قطعة واختيارها الخاص في جدول المرتجع يقدّمان عليه")}
       >
         <input type="checkbox" checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-5 w-5 accent-[#F97316]" />

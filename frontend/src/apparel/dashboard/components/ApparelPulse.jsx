@@ -24,7 +24,7 @@ export default function ApparelPulse() {
     return (
       <div className="grid grid-cols-2 gap-px bg-border xl:grid-cols-5" data-testid="apparel-pulse">
         {usage?.error && (
-          <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
+          <div role="status" className="col-span-full flex items-center justify-between gap-[3px] text-[11.5px] text-muted-foreground">
             <span>{usage.error}</span>
             <button type="button" onClick={usage.retry} className="shrink-0 text-primary hover:underline">
               {isRtl ? "إعادة المحاولة" : "Retry"}
@@ -41,7 +41,7 @@ export default function ApparelPulse() {
   return (
     <div className="grid grid-cols-2 gap-px bg-border xl:grid-cols-5" data-testid="apparel-pulse">
       {live.dashboardError && (
-        <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div role="alert" className="col-span-full flex items-center justify-between gap-[3px] rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{live.dashboardError}</span>
           <button type="button" onClick={live.retryDashboard} className="shrink-0 underline">
             {isRtl ? "إعادة المحاولة" : "Retry"}
@@ -49,7 +49,7 @@ export default function ApparelPulse() {
         </div>
       )}
       {usage?.error && (
-        <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
+        <div role="status" className="col-span-full flex items-center justify-between gap-[3px] text-[11.5px] text-muted-foreground">
           <span>{usage.error}</span>
           <button type="button" onClick={usage.retry} className="shrink-0 text-primary hover:underline">
             {isRtl ? "إعادة المحاولة" : "Retry"}

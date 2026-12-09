@@ -54,7 +54,7 @@ export default function VoidExpenseDialog({ expense, onOpenChange, onSubmit, pen
             {shown}
           </p>
         )}
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-[3px]">
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
             رجوع
           </Button>

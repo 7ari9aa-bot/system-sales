@@ -52,7 +52,7 @@ const TAB_TRIGGER =
 
 function ErrorRetry({ message, onRetry, retryLabel }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center justify-center gap-3 p-6 text-center">
+    <div role="alert" className="flex flex-wrap items-center justify-center gap-[3px] p-[3px] text-center">
       <p className="text-sm font-semibold text-rose-600">{message}</p>
       <button type="button" onClick={onRetry}
         className="rounded-md border border-[#DED8CD] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#33322E] hover:bg-[#F7F5F0]">
@@ -131,15 +131,15 @@ export default function ReportsPage() {
   const periodApplies = tab !== "inventory" && tab !== "deadstock";
   const retryLabel = L("retry", "إعادة المحاولة");
   const loading = (key, ar) => (
-    <p className="p-6 text-center text-sm text-muted-foreground" role="status">{L(key, ar)}</p>
+    <p className="p-[3px] text-center text-sm text-muted-foreground" role="status">{L(key, ar)}</p>
   );
   const notice = (n, onRetry) => (
-    <div className="space-y-2">
+    <div className="space-y-[3px]">
       <p
         className={
           n.tone === "forbidden"
-            ? "border border-[#DED8CD] bg-white px-4 py-6 text-center text-[12.5px] text-[#7A766C]"
-            : "p-6 text-center text-sm font-semibold text-rose-600"
+            ? "border border-[#DED8CD] bg-white p-[3px] text-center text-[12.5px] text-[#7A766C]"
+            : "p-[3px] text-center text-sm font-semibold text-rose-600"
         }
         role="alert"
       >
@@ -173,7 +173,7 @@ export default function ReportsPage() {
           disabled={!periodApplies}
         />
         {!periodApplies ? (
-          <p className="mx-1 mb-2 text-[11.5px] text-[#7A766C]" role="note">
+          <p className="mb-[3px] text-[11.5px] text-[#7A766C]" role="note">
             {L("periodNotApplied", "فلتر الفترة لا ينطبق على هذا التقرير.")}
           </p>
         ) : null}
