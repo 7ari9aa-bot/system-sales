@@ -9,8 +9,8 @@ from pydantic import BaseModel, Field
 
 from ._deps import (
     OrderService,
+    OrdersReadCtx,
     OrdersWriteCtx,
-    TenantCtxDep,
     _history_out,
     _payment_out,
     router,
@@ -60,14 +60,14 @@ async def reconcile_payment(
 
 
 @router.get("/orders/{order_id}/payments")
-async def list_order_payments(ctx: TenantCtxDep, order_id: uuid.UUID):
+async def list_order_payments(ctx: OrdersReadCtx, order_id: uuid.UUID):
     """The payments written against one order, oldest capture first."""
     rows = await OrderService.list_payments(ctx.session, ctx.tenant_id, order_id)
     return [_payment_out(p) for p in rows]
 
 
 @router.get("/orders/{order_id}/status-history")
-async def list_order_status_history(ctx: TenantCtxDep, order_id: uuid.UUID):
+async def list_order_status_history(ctx: OrdersReadCtx, order_id: uuid.UUID):
     """The order's timeline: every transition the status path recorded."""
     rows = await OrderService.list_status_history(ctx.session, ctx.tenant_id, order_id)
     return [_history_out(h) for h in rows]

@@ -552,6 +552,7 @@ class OrderService:
         # knows it (inbox manual order, exchange of a chat order). NULL is
         # honest "not captured"; a named conversation must be this tenant's.
         conversation_id: UUID | None = None,
+        discount_ceiling_pct: object = None,
         # §8: function-scope imports — avoids module-scope service coupling.
     ) -> Order:
         from app.core.tenancy import resolve_tenant_currency
@@ -749,15 +750,20 @@ class OrderService:
         # leave the three components at zero, so a discount or a shipping charge
         # could be stated to the customer and never collected. The components
         # now add up to what the order is worth, or the call is refused.
-        try:
-            totals = compute_totals(
-                subtotal=subtotal,
-                discount=discount_total,
-                shipping=shipping_total,
-                tax=tax_total,
-            )
-        except ValueError as exc:
-            raise ValidationError(str(exc)) from exc
+        # The discount ceiling the caller is held to (the orders API passes
+        # the shop's pos.max_discount_pct; POS enforces its own per-till
+        # ceiling, manager override included, before it gets here). Measured
+        # on the whole discount — typed plus line percentages — as a share
+        # of the gross, exactly as the till measures it, so splitting a
+        # discount across fields cannot walk round it.
+        if discount_ceiling_pct is not None and subtotal > 0:
+            ceiling = to_money(discount_ceiling_pct, "discount_ceiling_pct")
+            applied = typed_discount + line_discounts
+            if applied * Decimal("100") > subtotal * ceiling:
+                raise ValidationError(
+                    f"this discount is above the {ceiling:f}% this shop allows; "
+                    "ask a manager or lower the discount"
+                )
 
         # Tax INSIDE the shelf prices, extracted per line for the tax return and the e-receipt.
         # It never changes grand_total: a shop that turns VAT on charges its customers the same.
@@ -768,6 +774,24 @@ class OrderService:
         tax_plan = await OrderService._plan_included_tax(
             session, tenant_id, prepared, products, order_discount=typed_discount
         )
+        # Shelf prices already carry VAT for a registered shop, so a caller
+        # tax_total added on top charges the tax twice. Refuse it rather
+        # than silently dropping or double-charging; a shop that is not
+        # VAT-registered keeps the caller-stated added tax as before.
+        if tax_plan.total > 0 and tax_total is not None and to_money(tax_total, "tax_total") > 0:
+            raise ValidationError(
+                "tax_total would charge VAT twice: shelf prices already include "
+                "the tax, which is extracted per line"
+            )
+        try:
+            totals = compute_totals(
+                subtotal=subtotal,
+                discount=discount_total,
+                shipping=shipping_total,
+                tax=tax_total,
+            )
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
 
         order = await OrderService._insert_order(
             session,
@@ -1372,6 +1396,7 @@ class OrderService:
         provider: str | None = None,
         currency: str | None = None,
         actor_user_id: UUID | None = None,
+        force_stock_deduction: bool = False,
     ) -> OrderPayment:
         """Capture a payment; a paid pending order becomes confirmed.
 
@@ -1432,8 +1457,12 @@ class OrderService:
         # into a sale (ACTIVE -> CONVERTED) — but only when the shop deducts
         # stock at confirmation. When deduct_stock_on is "ship" or "deliver"
         # the conversion (the real on_hand decrease) is deferred to that step.
+        # A counter (POS) sale hands the goods over now and never ships or
+        # delivers, so deferring to ship/deliver would never deduct at all:
+        # the POS caller forces deduction at the sale. Other channels keep
+        # the shop's orders.deduct_stock_on timing.
         deduct_on = await SettingsService(session, tenant_id).value("orders.deduct_stock_on")
-        if deduct_on == "confirm":
+        if force_stock_deduction or deduct_on == "confirm":
             await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
 
         # §139: money really arrived, so the saga says so.
@@ -1465,6 +1494,7 @@ class OrderService:
         order_id: UUID,
         *,
         actor_user_id: UUID | None = None,
+        force_stock_deduction: bool = False,
     ) -> Order:
         """Record a counter sale as DONE, without recording any payment.
 
@@ -1540,9 +1570,11 @@ class OrderService:
             order.process_state = "stock_reserved"
 
         # §140: convert reservations to a sale now, unless the shop defers the
-        # stock deduction to ship or deliver time.
+        # stock deduction to ship or deliver time. A POS sale is handed over
+        # at the counter and has no ship/deliver step, so its caller forces
+        # the deduction here regardless of that setting.
         deduct_on = await SettingsService(session, tenant_id).value("orders.deduct_stock_on")
-        if deduct_on == "confirm":
+        if force_stock_deduction or deduct_on == "confirm":
             await OrderService._convert_reservations(session, tenant_id, order.id, actor_user_id)
         if order.status == "pending":
             await OrderService._transition(

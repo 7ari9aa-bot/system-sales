@@ -87,7 +87,7 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
         <Button variant="outline" className="flex-1" onClick={onBack} disabled={pending}>
           رجوع للفاتورة
         </Button>
-        <Button className="h-9 flex-1 font-bold" disabled={pending || !(Number(total) > 0) || !plan.ok} onClick={() => onConfirm(plan.payload)} autoFocus>
+        <Button className="h-9 flex-1 font-bold" disabled={pending || !(Number(total) >= 0) || !plan.ok} onClick={() => onConfirm(plan.payload)} autoFocus>
           {pending ? "جارٍ تسجيل البيع…" : "تأكيد البيع وطباعة الفاتورة"}
         </Button>
       </div>

@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { Download, FilePlus2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
 import SalesLogFilters from "@/cashier/components/sales/SalesLogFilters";
@@ -17,7 +17,8 @@ import { useAllShiftSales, useShiftSales } from "@/cashier/api/usePosSale";
 import { useWorkingSession } from "@/cashier/api/useShifts";
 import PendingRefundsPanel from "@/cashier/components/returns/PendingRefundsPanel";
 import { mergePendingRefunds, withoutPendingRefund } from "@/cashier/api/pendingRefunds";
-import { posApi, newIntent } from "@/cashier/api/posApi";
+import { posApi } from "@/cashier/api/posApi";
+import { createIntentStore } from "@/cashier/api/intentStore";
 import { receiptFromApi } from "@/cashier/api/receiptAdapter";
 import { filterRows, totalsOf } from "@/cashier/api/salesLog";
 import { fmtDateTime, fmtInt, fmtMoney, INVOICE_STATUS } from "@/cashier/lib/format";
@@ -34,6 +35,10 @@ const BTN_PRIMARY =
 
 export default function SalesLogPage() {
   const navigate = useNavigate();
+  // One intent per deliberate void: a double tap, a lost-response retry and
+  // the manager-PIN retry all replay the same key, never void twice.
+  const intentsRef = useRef(null);
+  intentsRef.current ??= createIntentStore();
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [logInvoice, setLogInvoice] = useState(null);
   const [receipt, setReceipt] = useState(null);
@@ -99,7 +104,12 @@ export default function SalesLogPage() {
     setVoidPending(true);
     setVoidError(null);
     try {
-      const res = await posApi.voidSale(sessionId, { orderId, reason }, newIntent());
+      const res = await posApi.voidSale(
+        sessionId,
+        { orderId, reason },
+        intentsRef.current.take("void", { sessionId, orderId, reason }),
+      );
+      intentsRef.current.done("void");
       toast.success(`اتلغت الفاتورة ${voidInvoice?.number ?? ""} — مستند الإلغاء ${res?.void_receipt_number ?? ""}`.trim());
       setPendingRefunds((prev) => mergePendingRefunds(prev, res?.awaiting_confirmation));
       setManualReversals(res?.terminal_only ?? []);
@@ -247,14 +257,14 @@ export default function SalesLogPage() {
           {" — بعد ما تعكس المبلغ على الجهاز سجّل رقم المرجع في لوحة الردود المعلقة."}
         </div>
       ) : null}
-      <div className="mb-[22px] flex flex-wrap items-end justify-between gap-6">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[26px] font-extrabold leading-[1.2] tracking-[-.03em] sm:text-[32px]">سجل المبيعات</h1>
           <p className="mt-1.5 text-[13px] text-[#6b6358]">
             {allMode ? "فواتير كل الورديات مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل" : "فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل"}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2.5">
+        <div className="flex flex-wrap border border-[#eadfce] bg-white">
           {[
             { label: "عدد الفواتير", value: `${fmtInt(rows.length)} فاتورة` },
             { label: "إجمالي المبيعات قبل المرتجعات (بعد الخصم)", value: fmtMoney(totals.total) },
@@ -264,7 +274,7 @@ export default function SalesLogPage() {
           ].map((chip) => (
             <div
               key={chip.label}
-              className="min-w-[170px] rounded-xl border border-[#eadfce] bg-white px-4 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.04)]"
+              className="min-w-[170px] flex-1 border-s border-[#eadfce] px-4 py-2.5 first:border-s-0"
             >
               <small className="block text-[11px] font-semibold text-[#7a6f61]">{chip.label}</small>
               {statsPending ? (

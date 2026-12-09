@@ -58,6 +58,12 @@ describe("a till that records payments", () => {
     expect(out.payload.payments[0].amount).toBe("170.50");
   });
 
+  it("a zero-total sale needs no payment line", () => {
+    expect(defaultTender(rules, "0.00")).toEqual([]);
+    expect(buildTender(rules, "0.00", [])).toEqual({ ok: true, payload: {} });
+    expect(buildTender(rules, "0.00", [{ method: "cash", amount: "1.00" }]).ok).toBe(false);
+  });
+
   it("never sends on_account when it was not asked for", () => {
     const out = buildTender(onAccount, "170.00", [{ method: "cash", amount: "170.00" }]);
     expect(out.payload).not.toHaveProperty("on_account");

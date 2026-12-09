@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 784,
-    "sha256": "49a30f72b9a0521e8af3559d917b2f86e3d9ba31a039a5e48dab97d2ad383cf4",
+    "sha256": "0bf3ff9309e7e12814cf0a402a1b8e1c117289e011777fe6c41c3760a425e57c",
     "typed_operations": 438
   },
   "spec": {
@@ -10650,6 +10650,23 @@
                 }
               ],
               "title": "Condition"
+            },
+            "discount_pct": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Discount Pct"
             },
             "quantity": {
               "maximum": 100000.0,
