@@ -43,6 +43,7 @@ async def test_a_shop_that_defined_nothing_sees_the_defaults(db, tenant_ctx) -> 
 
 def test_the_defaults_are_the_lists_the_till_offered_before() -> None:
     assert DEFAULT_SIZE_SETS["clothing"] == ["S", "M", "L", "XL", "XXL"]
+    assert DEFAULT_SIZE_SETS["pants"] == ["28", "30", "32", "34", "36", "38", "40", "42", "44"]
     # The built-in shoes are the full EU range now (settings map G13, phase 6): the old
     # 39–43 was a partial rack, and the size-system setting drives this list.
     assert DEFAULT_SIZE_SETS["shoes"] == [

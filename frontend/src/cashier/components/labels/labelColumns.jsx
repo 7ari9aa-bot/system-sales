@@ -1,9 +1,10 @@
+import { Button } from "@/cashier/components/ui/button";
 import LabelQtyInput from "@/cashier/components/labels/LabelQtyInput";
 import { TD, TH } from "@/cashier/components/labels/labelStyles";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 
 // أعمدة جدول طباعة الملصقات: كل منتج سطر، وعدد الملصقات رقم قابل للتحرير داخل الخلية.
-export default function labelColumns({ labelsOf, uniformQty, setProductQty }) {
+export default function labelColumns({ labelsOf, uniformQty, setProductQty, onDetail }) {
   return [
     {
       key: "name",
@@ -65,12 +66,26 @@ export default function labelColumns({ labelsOf, uniformQty, setProductQty }) {
       render: (p) => {
         const uniform = uniformQty(p);
         return (
-          <LabelQtyInput
-            value={uniform}
-            mixed={uniform === null}
-            label={`عدد الملصقات لكل متغير — ${p.name}`}
-            onChange={(value) => setProductQty(p, value)}
-          />
+          <span className="flex flex-col items-center gap-1">
+            <LabelQtyInput
+              value={uniform}
+              mixed={uniform === null}
+              label={`عدد الملصقات لكل متغير — ${p.name}`}
+              onChange={(value) => setProductQty(p, value)}
+            />
+            {p.variantsCount > 1 && onDetail && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="min-h-9 px-2 text-[11px] font-semibold text-[#A94C08]"
+                aria-label={`تفصيل ملصقات متغيرات ${p.name}`}
+                onClick={() => onDetail(p)}
+              >
+                تفصيل لكل متغير
+              </Button>
+            )}
+          </span>
         );
       },
     },

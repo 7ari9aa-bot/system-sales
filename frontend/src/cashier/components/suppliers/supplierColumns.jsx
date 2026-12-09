@@ -1,12 +1,16 @@
+import { Pencil } from "lucide-react";
+import { Button } from "@/cashier/components/ui/button";
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import SupplierHistoryButton from "@/cashier/components/suppliers/SupplierHistoryButton";
+import { BTN } from "@/cashier/components/ui-kit/ledgerStyles";
 import { CELL_ACCENT, CELL_EMPTY, CELL_MAIN, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { toMinor } from "@/cashier/api/money";
-import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 // أعمدة جدول الموردين. الرصيد جاي من الخادم محسوب من المستندات وبعد خصم المرتجعات المقبولة، فبيتعرض زي ما هو.
 // (خصم المرتجعات هنا مرة تانية كان هيخصمها مرتين.)
-export default function supplierColumns({ onHistory }) {
+export default function supplierColumns({ onHistory, onEdit, canWrite = true, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
   return [
     {
       key: "name",
@@ -15,8 +19,8 @@ export default function supplierColumns({ onHistory }) {
       className: TD,
       render: (s) => (
         <span>
-          <span className="block text-[12px] font-semibold text-[#33322E]">{s.name}</span>
-          <span className={`mt-0.5 block ${CELL_SUB}`}>{s.company}</span>
+          <span className="block max-w-[220px] truncate text-[12px] font-semibold text-[#33322E]" title={s.name}>{s.name}</span>
+          <span className={`mt-0.5 block max-w-[220px] truncate ${CELL_SUB}`} title={s.company}>{s.company}</span>
         </span>
       ),
     },
@@ -26,7 +30,7 @@ export default function supplierColumns({ onHistory }) {
       header: "الهاتف",
       headerClassName: TH,
       className: TD,
-      render: (s) => <span className={CELL_NUM}>{s.phone}</span>,
+      render: (s) => <bdi className={CELL_NUM} dir="ltr">{s.phone || "—"}</bdi>,
     },
     {
       key: "city",
@@ -48,7 +52,7 @@ export default function supplierColumns({ onHistory }) {
       header: "آخر توريد",
       headerClassName: TH,
       className: TD,
-      render: (s) => <span className={`${CELL_NUM} text-[#7A766C]`}>{fmtDate(s.lastDeal)}</span>,
+      render: (s) => <span className={`${CELL_NUM} text-[#7A766C]`}>{fmtDateLong(s.lastDeal)}</span>,
     },
     {
       key: "total",
@@ -85,12 +89,27 @@ export default function supplierColumns({ onHistory }) {
     },
     {
       key: "history",
-      header: "سجل التوريدات",
+      header: "الإجراءات",
       headerClassName: TH,
       className: TD,
       sortable: false,
       align: "center",
-      render: (s) => <SupplierHistoryButton onClick={() => onHistory(s)} />,
+      render: (s) => (
+        <span className="inline-flex items-center gap-1.5">
+          <SupplierHistoryButton onClick={() => onHistory(s)} />
+          {/* التعديل كان ميتًا: الحوار والهوك موجودين وزر يفتحهم مفيش (D-03). */}
+          <Button
+            className={BTN}
+            disabled={!canWrite}
+            title={canWrite ? t("sup.editLabel", { name: s.name, _fallback: "تعديل بيانات {name}" }) : t("sup.editNeedsPermission", "تعديل مورد يتطلب صلاحية «inventory:write» من صاحب المحل.")}
+            aria-label={t("sup.editLabel", { name: s.name, _fallback: "تعديل بيانات {name}" })}
+            onClick={() => onEdit?.(s)}
+          >
+            <Pencil />
+            تعديل
+          </Button>
+        </span>
+      ),
     },
   ];
 }

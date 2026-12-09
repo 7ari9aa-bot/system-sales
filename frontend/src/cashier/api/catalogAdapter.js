@@ -88,12 +88,13 @@ export function variantFromApi(product, variant, balances) {
     image: product.images?.[0]?.url ?? null,
     stock: available(balances, variant.id),
     sellPrice: price(variant.price),
+    productStatus: product.status,
   };
 }
 
-export function buildCatalog(products, balances) {
+export function buildCatalog(products, balances, statuses = ["active"]) {
   return (products ?? [])
-    .filter((p) => p.status === "active")
+    .filter((p) => statuses.includes(p.status))
     .flatMap((p) => (p.variants ?? []).filter((v) => v.is_active).map((v) => variantFromApi(p, v, balances)));
 }
 

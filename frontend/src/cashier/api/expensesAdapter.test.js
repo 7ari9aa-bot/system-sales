@@ -220,3 +220,16 @@ describe("the expense's source decides whether the drawer moves", () => {
     expect("session_id" in built.payload).toBe(false);
   });
 });
+
+describe("expense date range + folded search (deep-audit D-16/D-24)", () => {
+  it("filters by inclusive date range", async () => {
+    const { filterExpenses } = await import("./expensesAdapter");
+    const rows = [
+      { number: "E1", date: "2026-12-01", description: "كهرباء", category: "مرافق", employee: "منى", payment: "cash" },
+      { number: "E2", date: "2026-11-15", description: "إيجار", category: "إيجار", employee: "أحمد", payment: "cash" },
+    ];
+    expect(filterExpenses(rows, { from: "2026-12-01", to: "2026-12-31" }).map((r) => r.number)).toEqual(["E1"]);
+    expect(filterExpenses(rows, { term: "احمد" }).map((r) => r.number)).toEqual(["E2"]);
+    expect(filterExpenses(rows, { term: "كهربا" }).map((r) => r.number)).toEqual(["E1"]);
+  });
+});

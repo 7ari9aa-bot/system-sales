@@ -6,7 +6,7 @@ export const GLOW =
   "pointer-events-none absolute left-[-80px] top-[120px] z-0 h-[320px] w-[320px] rounded-full bg-[radial-gradient(circle,rgba(249,115,22,.18),transparent_70%)] animate-float";
 
 // الرأس: صورة الموديل خلفية + طبقة تدرّج + شريط الأزرار.
-export const HERO = "relative flex h-[240px] flex-col justify-end px-5 py-6 sm:h-[300px] sm:px-12 sm:py-10";
+export const HERO = "relative flex min-h-[150px] flex-col justify-end bg-[#F4F1EC] px-5 py-5 sm:min-h-[150px] sm:px-12 sm:py-7";
 export const HERO_MEDIA = "absolute inset-0 z-0 h-full w-full";
 export const HERO_SCRIM =
   "absolute inset-0 z-[1] bg-[linear-gradient(0deg,rgba(244,242,239,.96)_8%,rgba(244,242,239,.55)_60%,rgba(244,242,239,.2))]";

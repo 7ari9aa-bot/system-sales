@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { posApi } from "./posApi";
+import { api } from "@/lib/api";
 import { createIntentStore } from "./intentStore";
 import { categoriesFromApi, expensesFromApi } from "./expensesAdapter";
 import { SHIFTS_KEY, SHIFT_STATE_KEY } from "./useShifts";
@@ -16,12 +17,38 @@ export function useExpenseCategories() {
   });
 }
 
-/** Expenses newest first, mapped to screen rows. `users` maps user id -> display name. */
-export function useExpenses({ categories = [], users = {} } = {}) {
+/** Expenses newest first, mapped to screen rows. `users` maps user id -> display name.
+ *  `ready` gates on the categories read having settled — gating on
+ *  categories.length alone meant a shop with no categories never loaded its
+ *  expenses at all (deep-audit D-16). */
+export function useExpenses({ categories = [], users = {}, ready = true } = {}) {
   return useQuery({
     queryKey: [...EXPENSES_KEY, categories.map((c) => c.id).join(","), Object.keys(users).length],
     queryFn: async () => expensesFromApi(await posApi.listExpenses(), { categories, users }),
-    enabled: categories.length > 0,
+    enabled: ready,
+  });
+}
+
+/** Member id -> display name, so the employee column resolves everyone, not
+ *  just the signed-in user (D-16). A cashier who cannot read /users keeps the
+ *  self-only map the page passes in. */
+export function useExpenseUsers() {
+  return useQuery({
+    queryKey: ["cashier", "expense-users"],
+    queryFn: async () => {
+      const rows = await api("/users");
+      return Object.fromEntries((Array.isArray(rows) ? rows : []).map((u) => [u.id, u.full_name || u.email]));
+    },
+    retry: false,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useCreateExpenseCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (name) => posApi.createExpenseCategory(name),
+    onSuccess: () => qc.invalidateQueries({ queryKey: EXPENSE_CATEGORIES_KEY }),
   });
 }
 

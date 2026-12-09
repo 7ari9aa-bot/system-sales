@@ -1,10 +1,11 @@
 import { Button } from "@/cashier/components/ui/button";
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import { BTN, CELL_ACCENT, CELL_MAIN, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
-import { fmtDate, fmtMoney } from "@/cashier/lib/format";
+import { fmtMoney } from "@/cashier/lib/format";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 // أعمدة جدول المصروفات. المصروف المسجَّل ما بيتعدّلش ولا بيتحذف: بيتلغي بسبب ويفضل ظاهر بحالة «ملغي».
-export default function expenseColumns({ onVoid }) {
+export default function expenseColumns({ onVoid, canVoid = true, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
   return [
     {
       key: "number",
@@ -14,7 +15,7 @@ export default function expenseColumns({ onVoid }) {
       render: (e) => (
         <span>
           <span className={`block num text-[12px] font-semibold ${e.voided ? "text-[#9A968B] line-through" : "text-[#33322E]"}`}>{e.number}</span>
-          <span className={`mt-0.5 block num ${CELL_SUB}`}>{fmtDate(e.date)}</span>
+          <span className={`mt-0.5 block num ${CELL_SUB}`}>{fmtDateLong(e.date)}</span>
         </span>
       ),
     },
@@ -26,7 +27,7 @@ export default function expenseColumns({ onVoid }) {
       className: TD,
       render: (e) => (
         <span>
-          <span className={CELL_MAIN}>{e.description}</span>
+          <span className={`${CELL_MAIN} block max-w-[280px] truncate`} title={e.description}>{e.description}</span>
           {e.voided && <span className={`mt-0.5 block ${CELL_SUB}`}>سبب الإلغاء: {e.voidReason || "—"}</span>}
         </span>
       ),
@@ -52,7 +53,7 @@ export default function expenseColumns({ onVoid }) {
         e.voided ? (
           <span className={`${CELL_SUB} font-semibold`}>ملغي</span>
         ) : (
-          <Button className={`${BTN} text-[#B3261E] hover:bg-[#FDECEA] hover:text-[#B3261E]`} onClick={() => onVoid(e)}>
+          <Button className={`${BTN} min-h-9 text-[#B3261E] hover:bg-[#FDECEA] hover:text-[#B3261E]`} disabled={!canVoid} title={canVoid ? undefined : t("exp.voidNeedsPermission", "إلغاء مصروف يتطلب صلاحية «inventory:write» من صاحب المحل.")} aria-label={t("exp.voidLabel", { number: e.number, _fallback: "إلغاء المصروف {number}" })} onClick={() => onVoid(e)}>
             إلغاء
           </Button>
         ),

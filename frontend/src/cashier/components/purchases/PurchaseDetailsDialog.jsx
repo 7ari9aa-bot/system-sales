@@ -1,24 +1,31 @@
+import { useState } from "react";
 import { Button } from "@/cashier/components/ui/button";
+import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { toMinor } from "@/cashier/api/money";
 import { PAYMENT_LABEL, RECEIPT_LABEL } from "@/cashier/api/purchasingAdapter";
 import { colorHex } from "@/cashier/lib/uiConstants";
-import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { useOptionalLang, useOptionalT } from "@/lib/i18n";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 // تفاصيل فاتورة توريد: البنود والتكاليف، حالة الاستلام وحالة الدفع منفصلتين، وإجراءاتها.
-export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay, onReceive, onCancel, busy, error }) {
+export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay, onReceive, onCancel, busy, error, canWrite = true }) {
+  const [confirming, setConfirming] = useState(null); // "receive" | "cancel"
+  const t = useOptionalT();
+  const dir = useOptionalLang() === "ar" ? "rtl" : "ltr";
   if (!order) return null;
   const canPay = order.receipt === "received" && toMinor(order.balance) > 0;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-2xl">
+      <DialogContent dir={dir} className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">فاتورة توريد {order.number}</DialogTitle>
           <DialogDescription className="flex flex-wrap items-center gap-2">
             <span>{order.supplierName}</span>
-            <span className="num">{fmtDate(order.date)}</span>
+            <span className="num">{fmtDateLong(order.date)}</span>
             <span className="font-semibold">{RECEIPT_LABEL[order.receipt]}</span>
             {order.receipt === "received" && <span className="font-semibold">• {PAYMENT_LABEL[order.payment]}</span>}
           </DialogDescription>
@@ -62,11 +69,11 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
           </div>
           <div className="rounded-lg bg-emerald-50 px-3 py-2">
             <p className="text-[11px] text-emerald-800">المدفوع</p>
-            <p className="num font-heading text-base font-bold text-emerald-700">{fmtMoney(order.paid)}</p>
+            <p className="num font-heading text-base font-bold text-emerald-700">{order.receipt === "received" ? fmtMoney(order.paid) : "—"}</p>
           </div>
           <div className="rounded-lg bg-amber-50 px-3 py-2">
             <p className="text-[11px] text-amber-800">المتبقي</p>
-            <p className="num font-heading text-base font-bold text-amber-700">{fmtMoney(order.balance)}</p>
+            <p className="num font-heading text-base font-bold text-amber-700">{order.receipt === "received" ? fmtMoney(order.balance) : "—"}</p>
           </div>
         </div>
 
@@ -78,15 +85,34 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
           <div className="flex gap-2">
             {order.receipt === "draft" && (
               <>
-                <Button variant="outline" disabled={busy} onClick={() => onCancel(order)}>إلغاء الفاتورة</Button>
-                <Button className="font-bold" disabled={busy} onClick={() => onReceive(order)}>استلام البضاعة</Button>
+                <Button variant="outline" className="min-h-10" disabled={busy || !canWrite} title={canWrite ? undefined : t("pur.cancelInvoiceNeedsPermission", "إلغاء فاتورة يتطلب صلاحية «inventory:write» من صاحب المحل.")} onClick={() => setConfirming("cancel")}>إلغاء الفاتورة</Button>
+                <Button className="min-h-10 font-bold" disabled={busy || !canWrite} title={canWrite ? undefined : t("pur.receiveNeedsPermission", "استلام البضاعة يتطلب صلاحية «inventory:write» من صاحب المحل.")} onClick={() => setConfirming("receive")}>استلام البضاعة</Button>
               </>
             )}
-            {canPay && <Button className="font-bold" disabled={busy} onClick={() => onPay(order)}>تسجيل دفعة</Button>}
+            {canPay && <Button className="min-h-10 font-bold" disabled={busy || !canWrite} title={canWrite ? undefined : t("pur.payNeedsPermission", "تسجيل دفعة يتطلب صلاحية «inventory:write» من صاحب المحل.")} onClick={() => onPay(order)}>تسجيل دفعة</Button>}
           </div>
         </div>
         {order.receipt === "received" && <p className="text-[11px] text-muted-foreground">لا يمكن إلغاء الفاتورة المستلمة: إن وُجدت بضاعة ستُعاد إلى المورد، فسجّل مرتجع مورد.</p>}
+        {!canWrite && <p className="text-[11px] font-semibold text-[#9A958A]">{t("pur.readOnlyNote", "الاستلام والإلغاء والدفع يتطلبون صلاحية «inventory:write» من صاحب المحل — العرض فقط.")}</p>}
       </DialogContent>
+      <ConfirmDialog
+        open={!!confirming}
+        onOpenChange={(next) => !next && setConfirming(null)}
+        title={confirming === "receive" ? t("pur.confirmReceiveTitle", { number: order.number, _fallback: "استلام بضاعة الفاتورة {number}؟" }) : t("pur.confirmCancelTitle", { number: order.number, _fallback: "إلغاء الفاتورة {number}؟" })}
+        description={
+          confirming === "receive"
+            ? t("pur.confirmReceiveBody", "البضاعة هتدخل المخزن وتدخل تكلفتها في متوسط تكلفة الأصناف. الاستلام لا يمكن التراجع عنه — أي إرجاع بعد كده بيكون بمرتجع مورد.")
+            : t("pur.confirmCancelBody", "الفاتورة المسودة هتتلغي ومش هتدخل أي بضاعة أو تكلفة. الإلغاء لا يمكن التراجع عنه.")
+        }
+        confirmLabel={confirming === "receive" ? "استلام البضاعة" : "إلغاء الفاتورة"}
+        tone={confirming === "receive" ? "primary" : "danger"}
+        onConfirm={() => {
+          const action = confirming;
+          setConfirming(null);
+          if (action === "receive") onReceive(order);
+          else onCancel(order);
+        }}
+      />
     </Dialog>
   );
 }

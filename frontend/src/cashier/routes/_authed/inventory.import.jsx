@@ -83,7 +83,7 @@ export default function InventoryImportPage() {
   const current = STEPS.findIndex((s) => s.key === step);
 
   return (
-    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] flex-col gap-5 bg-[#F4F1EC] px-6 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8">
+    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] flex-col gap-5 bg-[#F4F1EC] px-4 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8"><div className="mx-auto flex w-full max-w-[1650px] flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-heading text-[26px] font-semibold leading-tight sm:text-[30px]">استيراد المنتجات والمخزون</h1>
@@ -154,6 +154,6 @@ export default function InventoryImportPage() {
         <ReviewStep session={session} preview={preview.data} busy={busy} error={error} onBack={() => run(() => save.mutateAsync(mappingBody(session, {}, session.options?.duplicate_policy)))} onStart={onStart} onDownload={onDownload} />
       )}
       {session && step === "run" && <RunStep session={session} busy={busy} error={error} onCancel={onCancel} onDownload={onDownload} onAgain={again} />}
-    </div>
+    </div></div>
   );
 }

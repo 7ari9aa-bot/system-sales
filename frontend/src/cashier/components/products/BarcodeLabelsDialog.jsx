@@ -3,128 +3,130 @@ import { Printer } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
-import BarcodeBars, { getBarcodeDisplayText } from "@/cashier/components/ui-kit/BarcodeBars";
+import { Switch } from "@/cashier/components/ui/switch";
+import { resolveBarcodeFormat } from "@/cashier/components/ui-kit/BarcodeBars";
+import { LabelCard, LabelPrintArea, PAPER_SIZES, labelPrintStyles, useLabelPrinting } from "@/cashier/components/labels/LabelPrintArea";
 import { useShopName } from "@/cashier/lib/useShopName";
-import { fmtMoney } from "@/cashier/lib/format";
+import { useBarcodeFormat } from "@/cashier/lib/useBarcodeFormat";
+import { useOptionalLang } from "@/lib/i18n";
+import { fmtInt } from "@/cashier/lib/format";
 
-// معاينة ملصقات الباركود بمقاسات ورق قياسية (طابعات حرارية 38×25 مم، 50×30 مم، وطابعات عادية A4).
+const FORMAT_LABEL = { code128: "Code-128", ean13: "EAN-13", upc_a: "UPC-A", qr: "QR" };
+
+// ملصقات باركود المنتج من المحرر — نفس مسار طباعة صفحة الملصقات بالظبط
+// (LabelPrintArea): كل الملصقات، مقاس ورق حقيقي، وصيغة باركود المحل (D-01/D-04/D-25).
 export default function BarcodeLabelsDialog({ open, onOpenChange, rows = [], productName = "المنتج" }) {
   const shopName = useShopName();
+  const format = useBarcodeFormat(open);
+  const dir = useOptionalLang() === "en" ? "ltr" : "rtl";
   const [labelSize, setLabelSize] = useState("38x25");
+  const [qty, setQty] = useState(1);
+  const [showShop, setShowShop] = useState(true);
+  const [showPrice, setShowPrice] = useState(true);
+  const { printing, print } = useLabelPrinting();
 
-  function handlePrint() {
-    window.print();
-  }
-
-  // قواعد @page المخصصة بحسب مقاس الورق المحدد
-  const printStyles = `
-    @media print {
-      @page {
-        size: ${labelSize === "38x25" ? "38mm 25mm" : labelSize === "50x30" ? "50mm 30mm" : "A4 portrait"};
-        margin: ${labelSize === "a4" ? "8mm" : "0"};
-      }
-      body * {
-        visibility: hidden !important;
-      }
-      #fihrist-barcode-print-area, #fihrist-barcode-print-area * {
-        visibility: visible !important;
-      }
-      #fihrist-barcode-print-area {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100% !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        background: white !important;
-      }
-      .fihrist-barcode-label-item {
-        box-sizing: border-box !important;
-        page-break-inside: avoid !important;
-        break-inside: avoid !important;
-        ${
-          labelSize === "38x25"
-            ? "width: 38mm !important; height: 25mm !important; padding: 1.5mm !important; page-break-after: always !important; break-after: page !important;"
-            : labelSize === "50x30"
-            ? "width: 50mm !important; height: 30mm !important; padding: 2mm !important; page-break-after: always !important; break-after: page !important;"
-            : "width: 63mm !important; height: 34mm !important; padding: 2.5mm !important; margin: 1.5mm !important; float: right !important;"
-        }
-      }
-    }
-  `;
+  const perRow = Math.min(99, Math.max(1, Number(qty) || 1));
+  const labels = rows.flatMap((row) =>
+    Array.from({ length: perRow }, (_, i) => ({
+      ...row,
+      key: `${row.id}-${i}`,
+      productName,
+      barcode: row.barcode || row.sku || "",
+    })),
+  );
+  const fallbackCount =
+    format === "auto" ? 0 : labels.filter((l) => resolveBarcodeFormat(l.barcode, format) !== format).length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-2xl">
-        <style dangerouslySetInnerHTML={{ __html: printStyles }} />
+      <DialogContent dir={dir} className="max-w-2xl">
+        <style dangerouslySetInnerHTML={{ __html: labelPrintStyles(labelSize) }} />
         <DialogHeader>
           <DialogTitle className="font-heading text-base">طباعة ملصقات الباركود</DialogTitle>
           <DialogDescription>
-            {productName} — {rows.length} ملصقًا • اختر مقاس الملصق المتوافق مع طابعتك ثم اطبع
+            {productName} — {fmtInt(labels.length)} ملصقًا • اختر مقاس الملصق المتوافق مع طابعتك ثم اطبع
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="flex items-center gap-2">
             <span className="text-xs font-semibold text-muted-foreground">مقاس الورق:</span>
             <div className="w-[190px]">
               <Select value={labelSize} onValueChange={setLabelSize}>
-                <SelectTrigger className="h-9">
+                <SelectTrigger className="h-9" aria-label="مقاس الملصق">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="38x25">ملصق حراري ٣٨ × ٢٥ مم</SelectItem>
-                  <SelectItem value="50x30">ملصق حراري ٥٠ × ٣٠ مم</SelectItem>
-                  <SelectItem value="a4">ورق A4 — شبكة ملصقات</SelectItem>
+                  {PAPER_SIZES.map((p) => (
+                    <SelectItem key={p.key} value={p.key}>
+                      {p.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
           </div>
-          <p className="num text-xs text-muted-foreground">إجمالي الملصقات: {rows.length}</p>
+          <label className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
+            ملصقات لكل تركيبة
+            <input
+              type="number"
+              min={1}
+              max={99}
+              inputMode="numeric"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+              aria-label="عدد الملصقات لكل تركيبة"
+              className="num h-9 w-16 rounded-md border border-input bg-background px-2 text-center text-sm"
+            />
+          </label>
+          <label className="flex min-h-9 items-center gap-1.5 text-xs font-medium">
+            <Switch checked={showShop} onCheckedChange={setShowShop} />
+            اسم المحل
+          </label>
+          <label className="flex min-h-9 items-center gap-1.5 text-xs font-medium">
+            <Switch checked={showPrice} onCheckedChange={setShowPrice} />
+            السعر
+          </label>
+          {format !== "auto" && <span className="text-xs text-muted-foreground">صيغة الباركود: {FORMAT_LABEL[format]}</span>}
         </div>
+
+        {fallbackCount > 0 && (
+          <p role="alert" className="num rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] font-semibold text-amber-800">
+            {fmtInt(fallbackCount)} ملصقًا أكوادها لا تنفع بصيغة {FORMAT_LABEL[format]}، فستُطبع بصيغة Code-128 بدلًا منها.
+          </p>
+        )}
 
         <div className="max-h-[52vh] overflow-y-auto scroll-slim rounded-xl border border-dashed border-border bg-muted/30 p-3">
-          <div id="fihrist-barcode-print-area" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {rows.map((row) => {
-              const code = row.barcode || row.sku || "";
-              const displayText = getBarcodeDisplayText(code);
-
-              return (
-                <div
-                  key={row.id}
-                  className="fihrist-barcode-label-item flex flex-col justify-between rounded-lg border border-black/15 bg-white p-2 text-black shadow-xs"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-1">
-                      <p className="truncate text-[10.5px] font-bold text-black">{shopName}</p>
-                      <p className="num text-[10px] font-bold text-black">{fmtMoney(row.sellPrice)}</p>
-                    </div>
-                    <p className="truncate text-[9.5px] text-black/80">{productName}</p>
-                    <p className="text-[9.5px] font-semibold text-black/80">
-                      {[row.color, row.size].filter(Boolean).join(" / ") || "مقاس موحد"}
-                    </p>
-                  </div>
-
-                  <div className="my-1 flex items-center justify-center">
-                    <BarcodeBars code={code} className="h-7 w-full max-w-[140px]" />
-                  </div>
-
-                  <p className="num text-center text-[9px] font-mono tracking-wider text-black">
-                    {displayText}
-                  </p>
-                </div>
-              );
-            })}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {rows.map((row) => (
+              <LabelCard
+                key={row.id}
+                label={{ ...row, productName, barcode: row.barcode || row.sku || "" }}
+                shopName={shopName}
+                showShop={showShop}
+                showPrice={showPrice}
+                format={format}
+              />
+            ))}
           </div>
+          {perRow > 1 && (
+            <p className="num mt-3 text-center text-[11px] text-muted-foreground">
+              المعاينة تعرض ملصقًا واحدًا لكل تركيبة، وستُطبع {fmtInt(perRow)} نسخ من كل تركيبة ({fmtInt(labels.length)} ملصقًا).
+            </p>
+          )}
         </div>
 
+        {printing && (
+          <LabelPrintArea labels={labels} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
+        )}
+
         <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={() => onOpenChange(false)}>
+          <Button variant="outline" className="min-h-10 flex-1" onClick={() => onOpenChange(false)}>
             إغلاق
           </Button>
-          <Button className="flex-1 gap-2 font-bold" onClick={handlePrint}>
+          <Button className="min-h-10 flex-1 gap-2 font-bold" disabled={labels.length === 0} onClick={print}>
             <Printer className="h-4 w-4" />
-            طباعة الملصقات
+            طباعة {fmtInt(labels.length)} ملصق
           </Button>
         </div>
       </DialogContent>
