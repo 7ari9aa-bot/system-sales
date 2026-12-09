@@ -8,7 +8,7 @@ import ReturnOriginalTable from "./ReturnOriginalTable";
 import ReturnSettlementBar from "./ReturnSettlementBar";
 import ReturnTotalsBar from "./ReturnTotalsBar";
 import ReturnHeaderBar from "./ReturnHeaderBar";
-import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_SCROLL_MAX_HEIGHT_PX } from "./returnTableLayout";
+import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
 
 const line = { key: "v1", variantId: "v1", name: "قميص", barcode: "SKU-0001-0101", code: "SKU-0001-0101", qty: 2, maxQty: 2, returnQty: 1, unitNet: 270, total: 540, size: "", color: "", restock: null };
 const wrap = (node) => renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{node}</QueryClientProvider>);
@@ -40,12 +40,16 @@ describe("return tables share one 10-row layout", () => {
     expect(rowCount(h)).toBe(RETURNS_VISIBLE_ROWS);
   });
 
-  it("both tables cap their scroll viewport at the same height", () => {
+  it("both tables are one fixed height with all 10 rows visible, never shrunk", () => {
     const original = wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />);
     const items = wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />);
-    expect(RETURN_TABLE_SCROLL_MAX_HEIGHT_PX).toBe((RETURNS_VISIBLE_ROWS + 2) * 32);
-    expect(original).toContain(`max-height:${RETURN_TABLE_SCROLL_MAX_HEIGHT_PX}px`);
-    expect(items).toContain(`max-height:${RETURN_TABLE_SCROLL_MAX_HEIGHT_PX}px`);
+    expect(RETURN_TABLE_SCROLL_HEIGHT_PX).toBe((RETURNS_VISIBLE_ROWS + 2) * 32);
+    expect(RETURN_TABLE_HEIGHT_PX).toBe(40 + RETURN_TABLE_SCROLL_HEIGHT_PX);
+    for (const h of [original, items]) {
+      expect(h).toContain(`height:${RETURN_TABLE_HEIGHT_PX}px`);
+      expect(h).toContain(`height:${RETURN_TABLE_SCROLL_HEIGHT_PX}px`);
+      expect(h).not.toContain("max-height");
+    }
   });
 
   it("both tables pin their totals row to the bottom of the scroll area", () => {
@@ -154,6 +158,13 @@ describe("the returns page uses the shared row layout, not a viewport fill", () 
     const src = readFileSync(new URL("../../routes/_authed/returns.index.jsx", import.meta.url), "utf8");
     expect(src).toContain("RETURNS_VISIBLE_ROWS");
     expect(src).not.toContain("useFillRowCount");
+    // Tables never squeeze to fit the screen or the bars below them: no fixed-height
+    // page, no 1fr row splitting the available height between the two tables.
+    expect(src).not.toContain("overflow-hidden");
+    expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
+    const shell = readFileSync(new URL("../../../components/dashboard/DashboardLayout.jsx", import.meta.url), "utf8");
+    expect(shell).toContain("(pos|exchanges)");
+    expect(shell).not.toContain("(pos|returns|exchanges)");
   });
 
   it("the page carries the invoice's real customer name, never a hardcoded cash customer", () => {
