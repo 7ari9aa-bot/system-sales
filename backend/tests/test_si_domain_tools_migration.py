@@ -117,7 +117,9 @@ async def test_all_on_becomes_the_seventeen_all_on(conn):
     aid = await _agent(conn, _parents())
     await _drive(conn, "upgrade")
     rows = await _rows(conn, aid)
-    assert set(rows) == set(SI_TOOLS)
+    # The 0902 upgrade produces its seventeen children; si_analytics is
+    # derived later by fe2026120904, not by this migration.
+    assert set(rows) == set(SI_TOOLS) - {"si_analytics"}
     assert all(active for active, _ in rows.values())
 
 
@@ -180,4 +182,5 @@ async def test_downgrade_collapses_back_to_the_three(conn):
 def test_children_match_the_catalog():
     module = _load()
     catalog = {name: tuple(parents) for name, parents, _r, _t in SI_TOOL_CATALOG}
+    catalog.pop("si_analytics")  # fe2026120904, derived from si_sales_metrics
     assert module._CHILDREN == catalog

@@ -63,9 +63,10 @@ def _scripted(monkeypatch, results):
     return calls
 
 
-def test_the_catalog_is_seventeen_domain_tools_over_the_three_parents():
-    assert len(T.SI_TOOLS) == 17
-    assert len(set(T.SI_TOOLS)) == 17
+def test_the_catalog_is_eighteen_domain_tools_over_the_three_parents():
+    # Seventeen split from the mega-tools + si_analytics (fe2026120904).
+    assert len(T.SI_TOOLS) == 18
+    assert len(set(T.SI_TOOLS)) == 18
     parents = {p for _n, ps, _r, _t in T.SI_TOOL_CATALOG for p in ps}
     assert parents == {"si_metric", "si_shop", "si_finance"}
     # si_audience is the only mixed-parent tool (activity + top_customers)
@@ -81,6 +82,9 @@ def test_the_migration_children_match_the_catalog():
     assert module.revision == "fe2026120902"
     assert module.down_revision == "fe2026120901"
     catalog = {name: tuple(parents) for name, parents, _r, _t in T.SI_TOOL_CATALOG}
+    # si_analytics arrived later (fe2026120904, derived from si_sales_metrics);
+    # the 0902 children are the catalog without it.
+    catalog.pop("si_analytics")
     assert module._CHILDREN == catalog
 
 
