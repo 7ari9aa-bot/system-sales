@@ -99,7 +99,7 @@ function BarChart({ points, formatValue }) {
               // The share is a share of the whole, labelled as one — it
               // never replaces or re-units the value beside it.
               <span className="font-normal text-muted-foreground" title="النسبة من الكل">
-                {" "}· {Math.round(Number(p.share) * 10) / 10}%
+                {" "}· {`\u2066${Math.round(Number(p.share) * 10) / 10}%\u2069`}
               </span>
             ) : null}
           </span>
@@ -152,7 +152,7 @@ function DonutChart({ points, formatValue, otherLabel }) {
           <li key={i} className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
             <span className="min-w-0 flex-1 truncate" title={s.label}>{s.label}</span>
-            <span className="shrink-0 font-semibold tabular-nums">{Math.round(s.share)}%</span>
+            <span className="shrink-0 font-semibold tabular-nums">{`\u2066${Math.round(s.share)}%\u2069`}</span>
             <span className="hidden shrink-0 tabular-nums text-muted-foreground [unicode-bidi:isolate] sm:inline">{formatValue(s.value)}</span>
           </li>
         ))}

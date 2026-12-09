@@ -80,8 +80,8 @@ export function sortProductRows(rows = []) {
 /** "١٢٠ – ٢٥٠ ج.م"، أو رقم واحد لو كل التركيبات بنفس السعر، أو شرطة لو مفيش سعر. */
 export function priceRangeLabel(row, format = (n) => String(n)) {
   if (row.priceFrom === null) return "—";
-  if (row.priceFrom === row.priceTo) return `${format(row.priceFrom)} ${currencySign()}`;
-  return `${format(row.priceFrom)} – ${format(row.priceTo)} ${currencySign()}`;
+  if (row.priceFrom === row.priceTo) return `\u2068${format(row.priceFrom)} ${currencySign()}\u2069`;
+  return `\u2068${format(row.priceFrom)} – ${format(row.priceTo)} ${currencySign()}\u2069`;
 }
 
 /** عدّاد الحالات للشرايط فوق الجدول. */

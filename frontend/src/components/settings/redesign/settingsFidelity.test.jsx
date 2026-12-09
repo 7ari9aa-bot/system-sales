@@ -42,6 +42,11 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(css()).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*20px 22px 40px/);
     expect(css()).not.toContain("padding-right: 96px");
     expect(css()).not.toContain("padding-bottom: 144px");
+    // Search results (420px) float over content: the sidebar must not be
+    // the scroll container or overflow clipping cuts Arabic titles.
+    expect(css()).toMatch(/\.rs-settings-sidebar\s*\{[^}]*overflow:\s*visible/);
+    expect(css()).toMatch(/\.rs-sidebar-nav\s*\{[^}]*overflow-y:\s*auto/);
+    expect(css()).toMatch(/\.rs-search-results\s*\{[^}]*max-height:\s*min\(60vh, 520px\)/);
     const layout = read("SettingsRedesignLayout.jsx");
     expect(layout).not.toContain("rs-settings-header");
     expect(layout).not.toContain("hamburger");

@@ -173,7 +173,7 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
       String(currency).toUpperCase() === "USD" && !compact
         ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
         : opts;
-    return `${new Intl.NumberFormat("en-US", amountOpts).format(n)} ${label}`;
+    return `\u2068${new Intl.NumberFormat("en-US", amountOpts).format(n)} ${label}\u2069`;
   }
   try {
     const formatted = new Intl.NumberFormat(activeLocale, {
@@ -181,9 +181,9 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
       currency,
       ...opts,
     }).format(n);
-    return spaceCurrencyCode(formatted);
+    return `\u2068${spaceCurrencyCode(formatted)}\u2069`;
   } catch {
-    return `${currency} ${n.toLocaleString(activeLocale)}`;
+    return `\u2068${currency} ${n.toLocaleString(activeLocale)}\u2069`;
   }
 }
 

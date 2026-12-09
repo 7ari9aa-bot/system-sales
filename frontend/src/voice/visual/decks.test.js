@@ -40,7 +40,7 @@ describe("productCards", () => {
   it("stock is available pieces across variants; price is the cheapest active variant", () => {
     const [dress] = productCards(products, balances);
     expect(dress.sub).toBe("فاضل 100");
-    expect(dress.value).toBe("399.50 ج.م");
+    expect(dress.value).toBe("\u2068399.50 ج.م\u2069");
     expect(dress.imageUrl).toBe("https://img.example/dress.jpg");
   });
 
@@ -114,16 +114,16 @@ describe("reportCards", () => {
       "returns_30d",
       "pieces_30d",
     ]);
-    expect(cards[0].value).toBe("1,900.00 ج.م");
-    expect(cards[1].value).toBe("4,900.30 ج.م");
+    expect(cards[0].value).toBe("\u20681,900.00 ج.م\u2069");
+    expect(cards[1].value).toBe("\u20684,900.30 ج.م\u2069");
     expect(cards[2].value).toBe("11");
-    expect(cards[3].value).toBe("150.25 ج.م");
+    expect(cards[3].value).toBe("\u2068150.25 ج.م\u2069");
     expect(cards[4].value).toBe("22");
   });
 
   it("today with no sales row is an honest zero", () => {
     const cards = reportCards(rows.slice(1), { today });
-    expect(cards[0].value).toBe("0.00 ج.م");
+    expect(cards[0].value).toBe("\u20680.00 ج.م\u2069");
   });
 
   it("the window is the last 30 local days including today", () => {
@@ -145,7 +145,7 @@ describe("expenseCards", () => {
     expect(cards[0]).toMatchObject({
       id: "e1",
       title: "إيجار المحل",
-      value: "5,000.00 ج.م",
+      value: "\u20685,000.00 ج.م\u2069",
       sub: "إيجارات • 2026-12-01",
     });
   });
@@ -157,8 +157,8 @@ describe("supplierCards", () => {
       { id: "s1", name: "أبو علي", company: "للملابس", city: "القاهرة", status: "active", statement: { balance: "12500.00" } },
       { id: "s2", name: "الحاج محمود", company: "", city: "المنصورة", status: "active", statement: { balance: "-300.00" } },
     ]);
-    expect(cards[0]).toMatchObject({ value: "12,500.00 ج.م", valueLabel: "المستحق", sub: "للملابس • القاهرة" });
-    expect(cards[1]).toMatchObject({ value: "-300.00 ج.م", valueLabel: "رصيد لصالح المحل" });
+    expect(cards[0]).toMatchObject({ value: "\u206812,500.00 ج.م\u2069", valueLabel: "المستحق", sub: "للملابس • القاهرة" });
+    expect(cards[1]).toMatchObject({ value: "\u2068-300.00 ج.م\u2069", valueLabel: "رصيد لصالح المحل" });
   });
 });
 
@@ -235,7 +235,7 @@ describe("filterCards + formatMoney", () => {
   it("unreadable money is a dash, not a zero", () => {
     expect(formatMoney("مش رقم")).toBe("—");
     expect(formatMoney(null)).toBe("—");
-    expect(formatMoney("0.10")).toBe("0.10 ج.م");
+    expect(formatMoney("0.10")).toBe("\u20680.10 ج.م\u2069");
   });
 });
 
