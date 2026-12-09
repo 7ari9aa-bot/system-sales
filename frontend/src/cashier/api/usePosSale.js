@@ -446,20 +446,22 @@ export function useExchangesLog() {
 }
 
 /** Sales per shop day for a period (the backend counts each day from the receipts). */
-export function useSalesReport(period) {
+export function useSalesReport(period, enabled = true) {
   const { since, until } = periodRange(period);
   return useQuery({
     queryKey: ["cashier", "sales-report", since, until],
+    enabled,
     staleTime: 0,
     queryFn: async () => salesRows((await posApi.salesReport(since, until)) ?? []),
   });
 }
 
 /** Best sellers for a period (ranked by net revenue on the server). */
-export function useTopProducts(period) {
+export function useTopProducts(period, enabled = true) {
   const { since, until } = periodRange(period);
   return useQuery({
     queryKey: ["cashier", "top-products", since, until],
+    enabled,
     staleTime: 0,
     queryFn: async () => topProductRows((await posApi.topProducts(since, until)) ?? []),
   });

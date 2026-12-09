@@ -3,10 +3,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import FilterPanel from "@/cashier/components/ui-kit/FilterPanel";
 import { FIELD_LABEL, FIELD_SELECT, FILTER_PANEL, FILTER_PANEL_CONTENT, FILTER_PANEL_HEADER } from "@/cashier/components/ui-kit/ledgerStyles";
 import { PERIODS } from "@/cashier/lib/uiConstants";
+import { useId } from "react";
+import { useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
+
 
 // فلاتر التقارير: الفترة الزمنية. (فلتر التصنيف يعود مع تقارير الأصناف والأرباح والمخزون حين تُربط بالخادم.)
-export default function ReportsFilters({ period, onPeriod, onReset }) {
-  const activeCount = 1;
+export default function ReportsFilters({ period, onPeriod, onReset, disabled = false }) {
+  const t = useOptionalT();
+  const id = useId();
+  // Period is the default view, not an active filter: counting it always
+  // showed a reset for a state the owner never changed (E-37).
+  const activeCount = period !== "7d" ? 1 : 0;
 
   return (
     <FilterPanel
@@ -18,15 +26,15 @@ export default function ReportsFilters({ period, onPeriod, onReset }) {
     >
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
-          <Label className={FIELD_LABEL}>الفترة</Label>
-          <Select value={period} onValueChange={onPeriod}>
-            <SelectTrigger className={FIELD_SELECT}>
+          <Label htmlFor={id} className={FIELD_LABEL}>{localize(t, "cashier.reports.filter.period", "الفترة")}</Label>
+          <Select value={period} onValueChange={onPeriod} disabled={disabled}>
+            <SelectTrigger id={id} className={FIELD_SELECT}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {PERIODS.map((p) => (
                 <SelectItem key={p.key} value={p.key}>
-                  {p.label}
+                  {localize(t, `cashier.reports.period.${p.key}`, p.label)}
                 </SelectItem>
               ))}
             </SelectContent>

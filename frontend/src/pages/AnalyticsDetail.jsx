@@ -201,7 +201,11 @@ export default function AnalyticsDetail() {
         return { ...base, headline: fmtMoney(e.value),
           bridge: [...(e.ageing_bands || []).filter((b) => b.band !== "30_59" && b.units > 0)
               .map((b) => [t(`analytics.module.ageing.${b.band}`, b.band), fmtMoney(b.value_at_cost)]),
-            [t("analytics.module.locked", { value: "" }).trim(), fmtMoney(e.value), true]],
+            [t("analytics.module.locked", { value: "" }).trim(), fmtMoney(e.value), true],
+            // 30–59 is shown as a memo, explicitly outside the headline
+            // total, so the bridge parts visibly sum to it (E-35).
+            ...((e.ageing_bands || []).filter((b) => b.band === "30_59" && b.units > 0)
+              .map((b) => [`${t("analytics.module.ageing.30_59", b.band)} · ${t("analytics.module.ageingNotCounted", "مش محسوب في الإجمالي")}`, fmtMoney(b.value_at_cost)]))],
           headlineSub: t("analytics.module.pieces", { n: fmtCount(e.n) }),
           chart: { points: (e.ageing_bands || []).map((b) => ({
               label: t(`analytics.module.ageing.${b.band}`, b.band), value: b.value_at_cost, orders: b.units })),
@@ -211,7 +215,9 @@ export default function AnalyticsDetail() {
             ["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
             ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
       case "size-colour":
-        return { ...base, headline: fmtPct(env.sell_through?.value),
+        // Headline is sell-through, so definition/n/warnings are its too —
+        // not size_curve's (E-35).
+        return { ...base, env: env.sell_through || e, headline: fmtPct(env.sell_through?.value),
           bridge: [[t("analytics.module.soldOf", { sold: fmtCount(env.sell_through?.n),
               total: fmtCount((env.sell_through?.n || 0) +
                 (env.sell_through?.rows || []).reduce((sum, r) => sum + (r.on_hand || 0), 0)) }),
@@ -243,8 +249,12 @@ export default function AnalyticsDetail() {
 
   const title = t(`analytics.detail.question.${config.slug}`, config.slug);
   const active = view?.breakdowns.find((b) => b.id === breakdownId) || view?.breakdowns[0];
-  const basis = view?.env?.basis_label || view?.env?.basis_ar || "";
-  const definition = view?.env?.definition_ar || "";
+  const basis = lang === "en"
+    ? (view?.env?.basis_en || view?.env?.basis_ar || "")
+    : (view?.env?.basis_label || view?.env?.basis_ar || "");
+  const definition = lang === "en"
+    ? (view?.env?.definition_en || view?.env?.definition_ar || "")
+    : (view?.env?.definition_ar || "");
 
   const exportCsv = () => {
     if (!active) return;
@@ -310,7 +320,10 @@ export default function AnalyticsDetail() {
   };
 
   return (
-    <div className="animate-fade-in space-y-3 text-foreground">
+    <div style={{ marginBottom: "-9rem", "--background": "0 0% 92%", "--card": "0 0% 100%",
+        "--border": "0 0% 85%", "--muted": "0 0% 91%", "--muted-foreground": "0 0% 42%",
+        "--primary": "174 77% 26%" }}
+      className="analytics-proto animate-fade-in -mx-4 -mt-5 space-y-3 bg-background px-4 pb-36 pt-3.5 text-foreground sm:-mx-6 sm:px-6 lg:-ml-8 lg:-mr-24 lg:-mt-6 lg:px-8 lg:pr-24">
       <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 text-[13px]">
         <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
           {t("analytics.detail.back")}

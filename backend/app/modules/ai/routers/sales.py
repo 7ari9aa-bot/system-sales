@@ -66,6 +66,41 @@ async def sales_intelligence_gate(ctx: TenantContext = Depends(get_tenant_ctx)):
 
 logger = logging.getLogger(__name__)
 
+
+async def _chat_turn_input(session, ctx, thread, body) -> AssistantTurnInput:
+    """The turn input for a typed question, with its photo if one rode along.
+
+    Same resolution voice uses for the focused photo card: the browser
+    sends only the upload id, the server resolves facts + signed picture
+    tenant-scoped. An unresolvable photo degrades to a plain text turn.
+    """
+    visual_context = None
+    visual_image_urls: tuple[str, ...] = ()
+    photo_id = getattr(body, "photo_id", None)
+    if photo_id is not None:
+        from app.modules.voice.application.visual_context import (
+            VisualContextRef,
+            resolve_visual_context,
+        )
+
+        resolved = await resolve_visual_context(
+            session,
+            tenant_id=ctx.tenant_id,
+            ref=VisualContextRef(deck="photo", item_id=str(photo_id)),
+            permission_codes=getattr(ctx, "permission_codes", None),
+            photo_matcher=AssistantTurnService.match_visual_photo,
+        )
+        if resolved is not None:
+            visual_context = resolved.text
+            visual_image_urls = resolved.image_urls
+    return AssistantTurnInput(
+        tenant_id=ctx.tenant_id,
+        thread_id=thread.id,
+        modality=TEXT,
+        visual_context=visual_context,
+        visual_image_urls=visual_image_urls,
+    )
+
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 # The gate rides on each route, not on the router: the aggregator flattens sub-routers with
@@ -359,7 +394,7 @@ async def send_sales_chat_message(
             session,
             ctx,
             thread,
-            AssistantTurnInput(tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT),
+            await _chat_turn_input(session, ctx, thread, body),
         )
         _mark("turn")
         # Serialised INSIDE the session: the row is detached once it closes.
@@ -470,7 +505,7 @@ async def stream_sales_chat_message(
                     session,
                     ctx,
                     thread,
-                    AssistantTurnInput(tenant_id=ctx.tenant_id, thread_id=thread.id, modality=TEXT),
+                    await _chat_turn_input(session, ctx, thread, body),
                     on_delta=on_delta,
                 )
                 await queue.put(

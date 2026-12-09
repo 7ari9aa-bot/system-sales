@@ -267,6 +267,9 @@ export function Heatmap({ rows, lang, t }) {
   return (
     <div className="overflow-x-auto" dir="ltr">
       <table className="w-full border-separate" style={{ borderSpacing: 2 }}>
+        <caption className="sr-only">
+          {t("analytics.module.busyHours", "ساعات الزحمة")} · {hMin}:00–{hMax + 1}:00
+        </caption>
         <tbody>
           {order.map((dow) => (
             <tr key={dow}>

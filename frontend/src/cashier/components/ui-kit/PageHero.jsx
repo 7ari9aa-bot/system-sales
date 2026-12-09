@@ -4,8 +4,8 @@ import { Image } from "@/cashier/components/ui/image";
 // على الشاشات الصغيرة يترتب المحتوى عموديًا حتى لا تُقتطع الأزرار.
 export default function PageHero({ image, imageAlt, title, description, children }) {
   return (
-    <header className="relative min-h-[150px] overflow-hidden bg-[#33322E]">
-      <Image src={image} alt={imageAlt} fittingType="fill" className="absolute inset-0 h-full w-full object-cover" />
+    <header className="relative min-h-[150px] overflow-hidden bg-[#33322E] print:hidden">
+      {image ? <Image src={image} alt={imageAlt} fittingType="fill" className="absolute inset-0 h-full w-full object-cover" /> : null}
       <div className="absolute inset-0 bg-black/60" />
       <div className="absolute inset-0 bg-[linear-gradient(270deg,rgba(35,32,28,0.92)_0%,rgba(35,32,28,0.85)_50%,rgba(35,32,28,0.75)_100%)]" />
 

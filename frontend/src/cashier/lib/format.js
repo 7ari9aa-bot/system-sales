@@ -197,6 +197,7 @@ export const ACTIVITY_TYPES = {
   sale: { label: "فاتورة بيع", tone: "success" },
   void: { label: "إلغاء فاتورة", tone: "warning" },
   return: { label: "مرتجع عميل", tone: "danger" },
+  exchange: { label: "استبدال", tone: "primary" },
   purchase: { label: "توريد", tone: "info" },
   supplier_return: { label: "مرتجع مورد", tone: "primary" },
   supplier_payment: { label: "دفعة مورد", tone: "violet" },

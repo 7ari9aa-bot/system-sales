@@ -68,7 +68,8 @@ function MiniBars({ values, startLabel, endLabel }) {
   const max = Math.max(...vals, 1);
   return (
     <div>
-      <div aria-hidden="true" className="flex h-16 items-end gap-1" dir="ltr">
+      <div role="img" aria-label={`${startLabel ?? ""} – ${endLabel ?? ""}: ${vals.map((v) => Math.round(v)).join(", ")}`}
+        className="flex h-16 items-end gap-1" dir="ltr">
         {vals.map((v, i) => (
           <span key={i} className="min-w-0 flex-1 rounded-t"
             style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "#e8ebe8" }} />

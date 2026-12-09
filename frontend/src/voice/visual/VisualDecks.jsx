@@ -101,7 +101,7 @@ function RailButton({ deck, label, active, small = false, onClick }) {
       }
     >
       <Icon className={`${small ? "h-3.5 w-3.5" : "h-4 w-4"} shrink-0`} aria-hidden />
-      <span className="hidden sm:inline">{label}</span>
+      <span className="text-[10px] sm:text-sm">{label}</span>
     </button>
   );
 }
@@ -644,7 +644,7 @@ export default function VisualDecks({
           ) : (
             <Camera className="h-4 w-4 shrink-0" aria-hidden />
           )}
-          <span className="hidden sm:inline">
+          <span className="text-[10px] sm:text-sm">
             {uploading ? t("voice.visual.uploading", "بنرفع الصورة…") : deckLabel("photo")}
           </span>
         </button>
@@ -679,7 +679,7 @@ export default function VisualDecks({
           className={`mt-1 flex items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 text-[11px] font-medium text-white/70 sm:justify-start sm:px-3 sm:text-xs ${GLASS} ${GLASS_HOVER}`}
         >
           <Hash className="h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span className="hidden sm:inline">{t("voice.visual.numbers", "أرقام")}</span>
+          <span className="text-[10px] sm:text-sm">{t("voice.visual.numbers", "أرقام")}</span>
           <ChevronDown
             className={`hidden h-3.5 w-3.5 transition sm:block ${
               numbersOpen || NUMBER_DECKS.includes(openDeck) ? "rotate-180" : ""
@@ -760,6 +760,12 @@ export default function VisualDecks({
             ) : null}
             </div>
 
+            {entry?.cards?.truncated ? (
+              <p data-testid="voice-visual-truncated" role="status"
+                className="mb-2 text-center text-[11px] text-white/70">
+                {t("voice.visual.truncated", "القائمة كبيرة، فالمعروض أول جزء منها بس.")}
+              </p>
+            ) : null}
             <div className="relative">
               {entry?.status === "loading" || !entry
                 ? stateCard(
@@ -877,6 +883,7 @@ export default function VisualDecks({
                                           {card.colors.slice(0, 6).map((color) => (
                                             <span
                                               key={color.name}
+                                              role="img"
                                               title={color.name}
                                               aria-label={color.name}
                                               className="h-3.5 w-3.5 rounded-full ring-1 ring-white/70"

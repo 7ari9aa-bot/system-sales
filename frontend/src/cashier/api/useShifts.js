@@ -12,10 +12,10 @@ export const SHIFT_STATE_KEY = ["cashier", "shift-state"];
 const OPEN_CHOICE_KEY = ["cashier", "open-choice"];
 
 /** Ledger of shifts (newest first) with per-method figures from each shift's report. */
-export function useShifts({ employees = {} } = {}) {
+export function useShifts({ employees = {}, enabled = true } = {}) {
   // Names are applied AFTER the rows load (not inside the query), so a member list that arrives
   // later still names them without a refetch.
-  const query = useShiftRows();
+  const query = useShiftRows(enabled);
   // Keyed by the names themselves: callers build `employees` fresh on every render.
   const namesKey = JSON.stringify(employees);
   const names = useMemo(() => JSON.parse(namesKey), [namesKey]);
@@ -37,9 +37,10 @@ export function useShiftList() {
   });
 }
 
-function useShiftRows() {
+function useShiftRows(enabled = true) {
   return useQuery({
     queryKey: SHIFTS_KEY,
+    enabled,
     queryFn: async () => {
       const sessions = await loadAllSessions((q) => posApi.listSessions(q));
       // Only the newest days fetch their report; an older day keeps what its session stores.

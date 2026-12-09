@@ -151,7 +151,10 @@ export default function VoiceScreen({
   // sliding underneath the glass.
   // Tall portrait cards own the middle now: one transcript line while a
   // deck is open, so the words never slide under the glass.
-  const lines = transcriptView(transcript, deckOpen ? 1 : TRANSCRIPT_LINES);
+  const [historyOpen, setHistoryOpen] = React.useState(false);
+  const lines = historyOpen
+    ? transcriptView(transcript, Number.MAX_SAFE_INTEGER)
+    : transcriptView(transcript, deckOpen ? 1 : TRANSCRIPT_LINES);
   // الشاشة كانت rtl مثبتة حتى مع واجهة إنجليزية.
   const direction = useOptionalLang() === "ar" ? "rtl" : "ltr";
 
@@ -286,8 +289,9 @@ export default function VoiceScreen({
 
       <div
         ref={layerRef}
+        style={deckOpen ? { paddingTop: "min(74dvh, calc(100dvh - 230px))" } : undefined}
         className={`voice-layer relative flex h-full w-full flex-col items-center justify-end px-6 ${
-          deckOpen ? "gap-4 pb-6 pt-[74dvh]" : "gap-7 pb-8 pt-16"
+          deckOpen ? "gap-4 pb-6" : "gap-7 pb-8 pt-16"
         }`}
       >
         {transcript?.some((line) => line?.blocks?.length) ? (
@@ -300,7 +304,7 @@ export default function VoiceScreen({
             data-testid="voice-screen-transcript"
             aria-live="polite"
             aria-relevant="additions text"
-            className={`mt-auto w-full max-w-xl space-y-2 text-center ${deckOpen ? "max-h-24 overflow-hidden" : ""}`}
+            className={`mt-auto w-full max-w-xl space-y-2 text-center ${historyOpen ? "max-h-[40dvh] overflow-y-auto" : deckOpen ? "max-h-24 overflow-hidden" : ""}`}
           >
             {lines.map((line, index) => (
               <li
@@ -317,6 +321,19 @@ export default function VoiceScreen({
               </li>
             ))}
           </ul>
+        ) : null}
+        {(transcript?.length ?? 0) > TRANSCRIPT_LINES ? (
+          <button type="button" data-testid="voice-transcript-history"
+            aria-expanded={historyOpen} onClick={() => setHistoryOpen((v) => !v)}
+            className="relative z-20 rounded-full bg-white/10 px-3 py-1.5 text-[12px] text-white/85 backdrop-blur hover:bg-white/20">
+            {historyOpen ? t("voice.transcript.hideHistory", "إخفاء السجل") : t("voice.transcript.history", "سجل الكلام")}
+          </button>
+        ) : null}
+        {state !== "live" ? (
+          <a href="/sales-assistant" data-testid="voice-text-fallback" onClick={onClose}
+            className="relative z-20 rounded-full bg-white/10 px-3 py-1.5 text-[12px] text-white/85 backdrop-blur hover:bg-white/20">
+            {t("voice.textFallback", "اكتب بدل الكلام")}
+          </a>
         ) : null}
         {/* Status/timer paint above the deck card if a short viewport squeezes them together; only this box, never the full layer (deck search/arrows stay clickable). */}
         <div className="relative z-20 mt-auto text-center">

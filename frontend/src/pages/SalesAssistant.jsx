@@ -126,6 +126,12 @@ export default function SalesAssistant() {
   const [includeArchived, setIncludeArchived] = React.useState(false);
   const [drafts, setDrafts] = React.useState({});
   const [panelOpen, setPanelOpen] = React.useState(false);
+  const [isDesktop, setIsDesktop] = React.useState(() => typeof window === "undefined" || window.innerWidth >= 1024);
+  React.useEffect(() => {
+    const onResize = () => setIsDesktop(window.innerWidth >= 1024);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
   const scrollRef = React.useRef(null);
   // The voice call lives in the app-level provider, not on this page: the chat
   // only registers what to do when a call ends (re-read the thread, so the
@@ -205,13 +211,14 @@ export default function SalesAssistant() {
   });
 
   const sendTurn = useMutation({
-    mutationFn: async ({ id, content, idempotency_key }) => {
+    mutationFn: async ({ id, content, idempotency_key, photo_id }) => {
       setStreamingText("");
       try {
         const out = await streamSalesChatMessage({
           threadId: id,
           content,
           idempotencyKey: idempotency_key,
+          photoId: photo_id,
           onDelta: (fragment) => setStreamingText((cur) => (cur ?? "") + fragment),
           onDone: (message) => setStreamingText(message?.content ?? null),
         });
@@ -231,7 +238,7 @@ export default function SalesAssistant() {
         // بروكسي بلع الستريم: نفس السؤال يروح للمسار العادي بدل ما الشاشة تفضل معلّقة.
         return await api(`/ai/sales-chat/threads/${id}/messages`, {
           method: "POST",
-          body: { content, idempotency_key },
+          body: { content, idempotency_key, ...(photo_id ? { photo_id } : {}) },
           timeoutMs: ANSWER_TIMEOUT_MS,
         });
       } finally {
@@ -327,7 +334,37 @@ export default function SalesAssistant() {
 
   const threads = threadsQuery.data ?? [];
   const activeThread = threads.find((th) => th.id === activeId) ?? null;
-  const messages = messagesQuery.data ?? [];
+  // Search filters the list server-side; the open thread's title must not
+  // vanish from the header just because it fell out of the results.
+  const knownTitlesRef = React.useRef(new Map());
+  for (const th of threads) if (th.id && th.title) knownTitlesRef.current.set(th.id, th.title);
+  const activeTitle = activeThread?.title ?? knownTitlesRef.current.get(activeId) ?? null;
+  const [older, setOlder] = React.useState({ threadId: null, rows: [], done: false, busy: false });
+  React.useEffect(() => { setOlder({ threadId: activeId, rows: [], done: false, busy: false }); }, [activeId]);
+  const latestMessages = messagesQuery.data ?? [];
+  const messages = React.useMemo(() => {
+    const byId = new Map();
+    for (const m of [...(older.threadId === activeId ? older.rows : []), ...latestMessages]) byId.set(m.id, m);
+    return [...byId.values()];
+  }, [older, activeId, latestMessages]);
+  const canLoadOlder = !older.done && messages.length >= 100;
+  const loadOlder = async () => {
+    const seqs = messages.map((m) => m.sequence_no).filter((n) => n != null);
+    if (!activeId || !seqs.length || older.busy) return;
+    setOlder((o) => ({ ...o, busy: true }));
+    try {
+      const rows = await api(`/ai/sales-chat/threads/${activeId}/messages?limit=100&before_seq=${Math.min(...seqs)}`);
+      setOlder((o) => ({
+        threadId: activeId,
+        rows: [...rows, ...o.rows],
+        done: rows.length < 100,
+        busy: false,
+      }));
+    } catch {
+      setOlder((o) => ({ ...o, busy: false }));
+      setThreadError(t("salesAssistant.messagesFailed"));
+    }
+  };
   // The finished call's lines the re-fetch has not confirmed yet, for this
   // thread only — a line drops out of this list the moment it appears in the
   // thread, so only genuinely unsaved lines keep the "not saved" mark.
@@ -349,7 +386,7 @@ export default function SalesAssistant() {
     if (el && nearBottomRef.current) el.scrollTop = el.scrollHeight;
   }, [messages.length, busyHere, activeId, streamingText]);
 
-  const send = (content) => {
+  const send = (content, photoId = null) => {
     setSendError(null);
     setDrafts((d) => ({ ...d, [activeId ?? "new"]: "" }));
     setOutgoing({ threadId: activeId, content });
@@ -360,7 +397,7 @@ export default function SalesAssistant() {
         onSuccess: (thread) => {
           setActiveId(thread.id);
           setOutgoing({ threadId: thread.id, content });
-          sendTurn.mutate({ id: thread.id, content, idempotency_key: key, fromNew: true });
+          sendTurn.mutate({ id: thread.id, content, idempotency_key: key, photo_id: photoId, fromNew: true });
         },
         onError: (err) => {
           setOutgoing(null);
@@ -370,7 +407,7 @@ export default function SalesAssistant() {
       });
       return;
     }
-    sendTurn.mutate({ id: activeId, content, idempotency_key: key });
+    sendTurn.mutate({ id: activeId, content, idempotency_key: key, photo_id: photoId });
   };
 
   // «اسأل عن ده» on an analytics card hands its question over as ?q=. The
@@ -428,7 +465,7 @@ export default function SalesAssistant() {
           )}
         </button>
         <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">
-          {activeThread && activeThread.title ? activeThread.title : t("nav.salesAssistant")}
+          {activeTitle ? activeTitle : t("nav.salesAssistant")}
         </h1>
       </div>
 
@@ -490,9 +527,12 @@ export default function SalesAssistant() {
           </div>
         ) : (
           <>
-          {messages.length >= 100 ? (
-            <p role="status" className="py-2 text-center text-[12px] text-muted-foreground">
-              {t("salesAssistant.historyTruncated")}
+          {canLoadOlder ? (
+            <p className="py-2 text-center">
+              <button type="button" data-testid="assistant-load-older" onClick={loadOlder} disabled={older.busy}
+                className="text-[12px] font-semibold text-primary underline disabled:opacity-50">
+                {older.busy ? t("salesAssistant.loadingOlder") : t("salesAssistant.loadOlder")}
+              </button>
             </p>
           ) : null}
           <MessageList
@@ -602,7 +642,7 @@ export default function SalesAssistant() {
       className={`flex h-full min-h-0 w-full overflow-hidden bg-background ${dragging ? "select-none" : ""}`}
     >
       {/* thread sidebar: fixed from lg up, a drawer over a backdrop below. It scrolls on its own. */}
-      {!sidebar.collapsed && (
+      {!sidebar.collapsed && isDesktop && (
         <aside
           data-testid="assistant-sidebar"
           style={{ width: sidebar.width }}
@@ -611,7 +651,7 @@ export default function SalesAssistant() {
           {sidebarBody}
         </aside>
       )}
-      {!sidebar.collapsed && (
+      {!sidebar.collapsed && isDesktop && (
         <div
           role="separator"
           aria-orientation="vertical"
@@ -645,7 +685,7 @@ export default function SalesAssistant() {
         </div>
       )}
 
-        {panelOpen && (
+        {panelOpen && !isDesktop && (
           <div className="fixed inset-0 z-50 flex lg:hidden" role="dialog" aria-modal="true"
             aria-label={t("salesAssistant.threads")}
             onKeyDown={(e) => { if (e.key === "Escape") setPanelOpen(false); }}>

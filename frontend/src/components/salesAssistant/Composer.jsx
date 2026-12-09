@@ -13,10 +13,11 @@
  */
 
 import React from "react";
-import { ArrowUp, AudioLines, Mic, Plus, Square, VolumeX } from "lucide-react";
+import { ArrowUp, AudioLines, ImagePlus, Mic, Plus, Square, VolumeX, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { useVoice } from "@/voice/VoiceProvider";
 import { ATTACH_EXTENSIONS, checkAttachment, mergeAttachment } from "./fileAttach";
+import { uploadPhoto } from "@/voice/visual/decks";
 import {
   dictationState,
   dictationStep,
@@ -48,7 +49,10 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
   const [listening, setListening] = React.useState(false);
   const [voiceError, setVoiceError] = React.useState(null);
   const [attachError, setAttachError] = React.useState(null);
+  const [photo, setPhoto] = React.useState(null); // {id, imageUrl} uploaded, rides with next send
+  const [photoBusy, setPhotoBusy] = React.useState(false);
   const fileRef = React.useRef(null);
+  const photoRef = React.useRef(null);
   const supported = isVoiceSupported();
   const calling = voice.calling;
   const callError = voice.callError;
@@ -140,13 +144,32 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
     ref.current?.focus();
   };
 
+  // A photo uploads through the SAME endpoint the voice visual deck uses;
+  // the turn carries only its id and the server resolves the picture.
+  const onPhoto = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAttachError(null);
+    setPhotoBusy(true);
+    try {
+      const card = await uploadPhoto(file);
+      setPhoto({ id: card.id, imageUrl: card.imageUrl });
+    } catch {
+      setAttachError("salesAssistant.attach.photoFailed");
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
   const toggleMic = () => (listening ? stopListening() : startListening());
 
   const submit = () => {
     const text = value.trim();
     if (!text || disabled) return;
     stopListening();
-    onSend(text);
+    onSend(text, photo?.id ?? null);
+    setPhoto(null);
     ref.current?.focus();
   };
 
@@ -181,6 +204,16 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
           <p data-testid="assistant-call-error" className="mb-1 text-[11.5px] font-medium text-destructive">
             {callError}
           </p>
+        ) : null}
+        {photo ? (
+          <span data-testid="assistant-photo-chip" className="mb-2 flex items-center gap-2 text-[12px] text-muted-foreground">
+            {photo.imageUrl ? <img src={photo.imageUrl} alt="" className="h-10 w-10 rounded-lg object-cover" /> : null}
+            {t("salesAssistant.attach.photoReady")}
+            <button type="button" onClick={() => setPhoto(null)} aria-label={t("salesAssistant.attach.photoRemove")}
+              className="grid h-8 w-8 place-items-center rounded-full hover:bg-surface">
+              <X className="h-4 w-4" />
+            </button>
+          </span>
         ) : null}
         {listening ? (
           <span data-testid="assistant-listening" className="mb-1 flex items-center gap-1.5 text-[11.5px] font-medium text-primary">
@@ -218,6 +251,26 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
             className="hidden"
             tabIndex={-1}
           />
+          <input
+            ref={photoRef}
+            type="file"
+            data-testid="assistant-photo-input"
+            accept="image/*"
+            onChange={onPhoto}
+            className="hidden"
+            tabIndex={-1}
+          />
+          <button
+            type="button"
+            data-testid="assistant-photo"
+            onClick={() => photoRef.current?.click()}
+            disabled={photoBusy}
+            title={t("salesAssistant.attach.photo")}
+            aria-label={t("salesAssistant.attach.photo")}
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-surface hover:text-foreground disabled:opacity-40"
+          >
+            <ImagePlus className="h-[18px] w-[18px]" />
+          </button>
           <button
             type="button"
             data-testid="assistant-attach"

@@ -4,10 +4,14 @@ import ReportTable from "@/cashier/components/reports/ReportTable";
 import { CELL_ACCENT, CELL_MAIN, CELL_NUM } from "@/cashier/components/ui-kit/ledgerStyles";
 import { zReportTotals } from "@/cashier/components/reports/zReportTotals";
 import { SHIFT_STATUS, fmtDate, fmtInt, fmtMoney, fmtMoneyDeduction, fmtMoneyOrDash, fmtTime } from "@/cashier/lib/format";
+import { useOptionalT } from "@/lib/i18n";
+import { localize } from "@/cashier/lib/reportText";
+
 
 // تقرير Z (إغلاق اليوم): ملخص كل يوم في صف واحد، يسجّل ما حدث دون جرد للدرج.
 // رصيد نهاية اليوم = رصيد البداية + الفواتير − المرتجعات (يحسبه الباك إند، والاستبدال داخل الرقمين).
 export default function ZReportSection({ rows }) {
+  const t = useOptionalT();
   const closed = rows.filter((r) => r.status === "closed");
   const open = rows.filter((r) => r.status === "open");
 
@@ -16,7 +20,7 @@ export default function ZReportSection({ rows }) {
   const columns = [
     {
       key: "number",
-      header: "الوردية",
+      header: localize(t, "cashier.reports.col.shift", "الوردية"),
       render: (r) => (
         <div>
           <span className={CELL_MAIN}>{r.number}</span>
@@ -28,24 +32,24 @@ export default function ZReportSection({ rows }) {
     },
     {
       key: "status",
-      header: "الحالة",
+      header: localize(t, "cashier.reports.col.state", "الحالة"),
       render: (r) => (
         <span className={r.status === "open" ? "text-[12px] text-amber-600" : CELL_MAIN}>
-          {SHIFT_STATUS[r.status]?.label ?? r.status}
+          {localize(t, `cashier.reports.shift.${r.status}`, SHIFT_STATUS[r.status]?.label ?? r.status)}
           {r.closedAt && <span className="num block text-[10.5px] text-[#7A766C]">{fmtTime(r.closedAt)}</span>}
         </span>
       ),
     },
-    { key: "invoices", header: "الفواتير", align: "center", render: (r) => <span className={CELL_NUM}>{r.invoices == null ? "—" : fmtInt(r.invoices)}</span> },
-    { key: "openingCash", header: "رصيد البداية", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.openingCash)}</span> },
-    { key: "salesTotal", header: "إجمالي الفواتير (بعد الخصم)", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
-    { key: "returnsTotal", header: "المرتجعات", align: "end", render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span> },
-    { key: "exchangeDifference", header: "فرق الاستبدال", align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.exchangeDifference)}</span> },
-    { key: "closingBalance", header: "رصيد نهاية اليوم", align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
+    { key: "invoices", header: localize(t, "cashier.reports.col.invoices", "الفواتير"), align: "center", render: (r) => <span className={CELL_NUM}>{r.invoices == null ? "—" : fmtInt(r.invoices)}</span> },
+    { key: "openingCash", header: localize(t, "cashier.reports.col.openingCash", "رصيد البداية"), align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.openingCash)}</span> },
+    { key: "salesTotal", header: localize(t, "cashier.reports.col.invoicesTotal", "إجمالي الفواتير (بعد الخصم)"), align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
+    { key: "returnsTotal", header: localize(t, "cashier.reports.col.returns", "المرتجعات"), align: "end", render: (r) => <span className={`${CELL_NUM} text-rose-600`}>{r.returnsTotal == null ? "—" : fmtMoneyDeduction(r.returnsTotal)}</span> },
+    { key: "exchangeDifference", header: localize(t, "cashier.reports.col.exchangeDiff", "فرق الاستبدال"), align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.exchangeDifference)}</span> },
+    { key: "closingBalance", header: localize(t, "cashier.reports.col.closingBalance", "رصيد نهاية اليوم"), align: "end", render: (r) => <span className={CELL_ACCENT}>{fmtMoneyOrDash(r.closingBalance)}</span> },
   ];
 
   const footTotals = {
-    number: "الإجمالي",
+    number: localize(t, "cashier.reports.total", "الإجمالي"),
     invoices: fmtInt(totals.invoices),
     salesTotal: fmtMoney(totals.salesTotal),
     returnsTotal: fmtMoney(totals.returnsTotal),
@@ -57,23 +61,21 @@ export default function ZReportSection({ rows }) {
     <div className="space-y-0">
       <div className="flex items-center justify-between border border-b-0 border-[#DED8CD] bg-white px-3.5 py-2 print:hidden">
         <p className="text-[11px] text-[#7A766C]">
-          {open.length > 0
-            ? `يوجد ${fmtInt(open.length)} يوم مفتوح: أرقامه مبدئية حتى يُغلق.`
-            : "كل الورديات في الفترة مغلقة."}
+          {open.length > 0 ? localize(t, "cashier.reports.zOpenDays", "يوجد {n} يوم مفتوح: أرقامه مبدئية حتى يُغلق.", { n: fmtInt(open.length) }) : localize(t, "cashier.reports.zAllClosed", "كل الورديات في الفترة مغلقة.")}
         </p>
         <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={() => window.print()}>
           <Printer className="h-3.5 w-3.5" />
-          طباعة التقرير
+          {localize(t, "cashier.reports.zPrint", "طباعة التقرير")}
         </Button>
       </div>
 
       <ReportTable
-        title="تقرير Z — إغلاق الأيام"
-        description="لكل يوم: رصيد البداية، إجمالي الفواتير، المرتجعات، فرق الاستبدال، ورصيد نهاية اليوم"
+        title={localize(t, "cashier.reports.zTitle", "تقرير Z — إغلاق الأيام")}
+        description={localize(t, "cashier.reports.zDesc", "لكل يوم: رصيد البداية، إجمالي الفواتير، المرتجعات، فرق الاستبدال، ورصيد نهاية اليوم")}
         columns={columns}
         rows={rows}
         totals={footTotals}
-        footnote={`الورديات: ${fmtInt(rows.length)} • المغلقة: ${fmtInt(closed.length)} • فرق الاستبدال محسوب داخل إجمالي الفواتير والمرتجعات، ويُعرض هنا للتوضيح فقط — لا تُضِفه مرة أخرى`}
+        footnote={localize(t, "cashier.reports.zFootnote", "الورديات: {total} • المغلقة: {closed} • فرق الاستبدال محسوب داخل إجمالي الفواتير والمرتجعات، ويُعرض هنا للتوضيح فقط — لا تُضِفه مرة أخرى", { total: fmtInt(rows.length), closed: fmtInt(closed.length) })}
       />
     </div>
   );
