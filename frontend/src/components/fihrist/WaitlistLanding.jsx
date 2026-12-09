@@ -212,7 +212,7 @@ export function WaitlistLanding({ sector = null, embedded = false }) {
             <button
               type="submit"
               disabled={sending || (turnstileEnabled() && !captchaToken)}
-              className="w-full py-2.5 px-4 rounded-lg bg-primary text-primary-foreground font-medium text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2 mt-4 disabled:opacity-60"
+              className="w-full py-2.5 px-4 rounded-lg font-medium text-sm hover:opacity-90 transition-opacity flex items-center justify-center gap-2 mt-4 disabled:opacity-60" style={{ background: "var(--teal, #4f6b5e)", color: "#fff" }}
             >
               <Send size={15} />
               <span>{sending ? (isAr ? 'جارٍ التسجيل…' : 'Joining…') : (isAr ? 'انضم لقائمة الانتظار' : 'Join Waitlist')}</span>

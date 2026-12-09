@@ -78,7 +78,7 @@ describe("FALLBACK_VERTICALS (signup cards without the server)", () => {
   it("gives every card the exact shape GET /api/v1/apps/verticals returns", () => {
     for (const v of lib.FALLBACK_VERTICALS) {
       expect(Object.keys(v).sort()).toEqual(
-        ["available", "colour_primary", "coming_soon", "description_ar", "icon", "id", "name_ar", "tagline_ar"].sort(),
+        ["available", "colour_primary", "coming_soon", "description_ar", "description_en", "icon", "id", "name_ar", "name_en", "tagline_ar", "tagline_en"].sort(),
       );
       expect(v.name_ar).toBeTruthy();
       expect(v.tagline_ar).toBeTruthy();

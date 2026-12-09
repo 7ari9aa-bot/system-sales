@@ -76,7 +76,7 @@ export function RootRedirect() {
  * dismissible banner offers the switch, preserving path, query and hash.
  */
 export function MarketAutoSwitch() {
-  const { country, locale, basePath } = useCountry();
+  const { country, locale, basePath, isWaitlist } = useCountry();
   const [detected, setDetected] = useState(null);
   const [dismissed, setDismissed] = useState(false);
 
@@ -98,7 +98,7 @@ export function MarketAutoSwitch() {
     };
   }, [country]);
 
-  if (!detected || dismissed) return null;
+  if (!detected || dismissed || isWaitlist) return null;
   const market = LIVE_COUNTRIES.find((m) => m.slug === detected);
   if (!market) return null;
   const isAr = locale !== 'en';
