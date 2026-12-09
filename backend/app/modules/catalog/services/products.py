@@ -187,6 +187,14 @@ class ProductServiceMixin:
                 f"status must be one of {sorted(_PRODUCT_STATUSES)}, got {fields['status']!r}"
             )
 
+        # INV-21: create checked taxonomy ownership, update did not — a
+        # product could be linked to another tenant's category/brand.
+        await ProductServiceMixin.assert_taxonomy(
+            session,
+            tenant_id,
+            category_id=fields.get("category_id"),  # type: ignore[arg-type]
+            brand_id=fields.get("brand_id"),  # type: ignore[arg-type]
+        )
         product = await CatalogService.get_product(session, tenant_id, product_id)
         new_slug = fields.get("slug")
         if new_slug is not None and new_slug != product.slug:

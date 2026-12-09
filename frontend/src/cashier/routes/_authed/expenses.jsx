@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -22,8 +21,6 @@ import { useWorkingSession } from "@/cashier/api/useShifts";
 import { INVENTORY_WRITE, ORDERS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/2115fad41_generated_image.png";
-const HERO_ALT = "درج نقدية مفتوح على منضدة المحل مع فواتير";
 
 const EXPORT_COLUMNS = [
   { header: "رقم المصروف", key: "number" },
@@ -109,7 +106,7 @@ export default function ExpensesPage() {
     canVoid,
     onVoid: (expense) => {
       if (!canVoid) {
-        toast.error(t("exp.voidNeedsPermission", "إلغاء مصروف يتطلب صلاحية «inventory:write» من صاحب المحل."));
+        toast.error("اطلب من صاحب المحل يفتح لك صلاحية إلغاء المصروفات.");
         return;
       }
       voidMut.reset();
@@ -120,7 +117,7 @@ export default function ExpensesPage() {
   return (
     <LedgerPage
       hero={
-        <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
+        <PageHero title="المصروفات" description="تسجيل مصروفات المحل حسب التصنيف والتاريخ والمبلغ وطريقة الدفع">
           <Button
             className={BTN}
             onClick={() => {
@@ -136,10 +133,12 @@ export default function ExpensesPage() {
             disabled={categoriesQ.isLoading || categories.length === 0 || !canWrite}
             title={
               !canWrite
-                ? "تسجيل مصروف يتطلب صلاحية «orders:write» من صاحب المحل."
-                : categories.length === 0 && !categoriesQ.isLoading
-                  ? t("exp.noCategoriesHint", "لا توجد تصنيفات مصروفات بعد — أضف تصنيفًا من الشريط اللي تحت.")
-                  : undefined
+                ? "اطلب من صاحب المحل يفتح لك صلاحية تسجيل المصروفات"
+                : categoriesQ.isLoading
+                  ? "جارٍ تحميل تصنيفات المصروفات…"
+                  : categories.length === 0
+                    ? t("exp.noCategoriesHint", "لا توجد تصنيفات مصروفات بعد — أضف تصنيفًا من الشريط اللي تحت.")
+                    : undefined
             }
             data-testid={canWrite ? undefined : "expense-create-readonly"}
             onClick={() => {
@@ -223,7 +222,7 @@ export default function ExpensesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={filtered}
-        pageSize={12}
+        pageSize={25}
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
         emptyTitle={loadError ? t("exp.loadError", "تعذّر تحميل المصروفات") : rows.length === 0 ? t("exp.empty", "لا توجد مصروفات بعد") : "لا توجد مصروفات مطابقة"}
@@ -238,7 +237,6 @@ export default function ExpensesPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(filtered.length)} مصروفًا • الإجمالي {fmtMoney(shownTotal)}
             </span>

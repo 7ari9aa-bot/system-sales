@@ -34,6 +34,7 @@ import { useBrands } from "@/cashier/api/useCatalogWrite";
 import { INVENTORY_STATUS, fmtInt, fmtMoneyShort } from "@/cashier/lib/format";
 import { resolveOpenProduct } from "@/cashier/lib/inventoryGroups";
 import { exportCsv } from "@/cashier/lib/exportCsv";
+import { POS_OVERRIDE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 
 const EXPORT_COLUMNS = [
@@ -112,15 +113,17 @@ export default function InventoryPage() {
   // سبب الفراغ الحقيقي (موسم مش مسجّل على المنتجات) بدل الرسالة العامة اللي بتضلّع المالك.
   const emptyHint = inventoryEmptyHint({ filters, rows });
   const totals = summary.data;
+  const access = usePermissions();
+  const canMarkdown = mayWrite(access, POS_OVERRIDE);
   const openProduct = resolveOpenProduct(detailsOf, rows);
 
   return (
-    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] min-w-0 flex-col gap-5 overflow-x-hidden bg-[#F4F1EC] px-4 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8">
+    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] min-w-0 flex-col gap-2 overflow-x-hidden bg-[#F4F1EC] px-2 py-2 text-[#3B3A36] sm:-mx-3 sm:px-3">
       {/* ترويسة الشاشة مع شرح واضح ومبسط */}
       <header className="animate-inv-rise flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="font-heading text-[26px] font-semibold leading-tight sm:text-[30px]">إدارة المخزون والجرد</h1>
+            <h1 className="font-heading text-[20px] font-semibold leading-tight">إدارة المخزون والجرد</h1>
             <button
               type="button"
               onClick={toggleGuide}
@@ -142,11 +145,11 @@ export default function InventoryPage() {
             className={BTN}
             onClick={() => {
               exportCsv("المخزون.csv", EXPORT_COLUMNS, rows);
-              toast.success(`تم تصدير ${rows.length} صنفًا بنجاح`);
+              toast.success(`تم تصدير ${rows.length} سطر مقاس ولون بنجاح`);
             }}
           >
             <Download className="h-4 w-4" />
-            تصدير CSV
+            تصدير ملف CSV
           </Button>
           <Button asChild variant="outline" className={BTN}>
             <Link to="/cashier/inventory/import">
@@ -160,7 +163,14 @@ export default function InventoryPage() {
               سجل حركة الأصناف
             </Link>
           </Button>
-          <Button variant="outline" className={BTN} onClick={() => setMarkdownOpen(true)}>
+          <Button
+            variant="outline"
+            className={BTN}
+            disabled={!canMarkdown}
+            title={canMarkdown ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية تخفيض الموسم"}
+            data-testid={canMarkdown ? undefined : "season-markdown-readonly"}
+            onClick={() => setMarkdownOpen(true)}
+          >
             <Percent className="h-4 w-4" />
             تخفيض موسم
           </Button>

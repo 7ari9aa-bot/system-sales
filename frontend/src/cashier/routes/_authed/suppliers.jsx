@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -16,8 +15,6 @@ import { exportCsv } from "@/cashier/lib/exportCsv";
 import { foldedIncludes } from "@/cashier/lib/searchText";
 
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/58b7350d6_generated_image.png";
-const HERO_ALT = "أرفف قماش مطوي في مخزن البوتيك";
 
 const EXPORT_COLUMNS = [
   { header: "المورد", key: "name" },
@@ -104,7 +101,7 @@ export default function SuppliersPage() {
 
   function submitSupplier(body) {
     if (!canWrite) {
-      toast.error("إضافة مورد تتطلب صلاحية «inventory:write» من صاحب المحل.");
+      toast.error("اطلب من صاحب المحل يفتح لك صلاحية إضافة وتعديل الموردين.");
       return;
     }
     const done = () => {
@@ -117,7 +114,7 @@ export default function SuppliersPage() {
 
   function submitPayment(payload) {
     if (!canWrite) {
-      toast.error("سداد المورد يتطلب صلاحية «inventory:write» من صاحب المحل.");
+      toast.error("اطلب من صاحب المحل يفتح لك صلاحية سداد الموردين.");
       return;
     }
     paySupplier.mutate(
@@ -138,15 +135,13 @@ export default function SuppliersPage() {
     <LedgerPage
       hero={
         <PageHero
-          image={HERO_IMAGE}
-          imageAlt={HERO_ALT}
           title="جدول الموردين"
           description="التوريدات، آخر تعامل، والرصيد المستحق لكل مورد بعد خصم مرتجعاته المقبولة — محسوب من المستندات نفسها"
         >
           <Button
             className={BTN_PRIMARY}
             disabled={!canWrite}
-            title={canWrite ? undefined : "إضافة مورد تتطلب صلاحية «inventory:write» من صاحب المحل."}
+            title={canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية إضافة الموردين"}
             data-testid={canWrite ? undefined : "supplier-create-readonly"}
             onClick={openAdd}
           >
@@ -194,7 +189,7 @@ export default function SuppliersPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={12}
+        pageSize={25}
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
         emptyTitle={loadError ? t("sup.loadError", "تعذّر تحميل الموردين") : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
@@ -209,7 +204,6 @@ export default function SuppliersPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {arabicCount(visible.length, { zero: "لا موردين معروضين", one: "مورد واحد معروض", two: "موردان معروضان", few: "موردين معروضين", many: "موردًا معروضًا" })} • إجمالي التوريدات {fmtMoney(shownTotal)} • المستحق {fmtMoney(shownOwed)}
             </span>

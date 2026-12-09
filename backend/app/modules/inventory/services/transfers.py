@@ -182,7 +182,16 @@ class TransferServiceMixin:
         transfer = await TransferServiceMixin.get_transfer(
             session, tenant_id, transfer_id, lock=True
         )
-        if transfer.status not in ("draft", "approved", "picking", "packed"):
+        if transfer.status not in (
+            "draft",
+            "approved",
+            "picking",
+            "packed",
+            # A partial shipment used to strand the remainder forever:
+            # status became in_transit and shipping refused it (INV-11).
+            "in_transit",
+            "partially_received",
+        ):
             raise ConflictError(f"cannot ship transfer in '{transfer.status}' status")
 
         # Auto-approve if draft
@@ -217,12 +226,20 @@ class TransferServiceMixin:
                 else:
                     raise ValidationError("each line requires variant_id or transfer_line_id")
                 qty = _positive_int(item.get("quantity"))
+                to_ship.append((tl, qty))
+            # INV-11: duplicate lines for one variant were each checked
+            # against the same remaining and summed in execution, shipping
+            # more than ordered. Aggregate first, then validate the total.
+            aggregated: dict = {}
+            for tl, qty in to_ship:
+                aggregated[tl.id] = (tl, aggregated.get(tl.id, (tl, 0))[1] + qty)
+            to_ship = list(aggregated.values())
+            for tl, qty in to_ship:
                 remaining = tl.quantity - tl.quantity_shipped
                 if qty > remaining:
                     raise ValidationError(
                         f"cannot ship {qty} of variant {tl.variant_id}; only {remaining} remaining"
                     )
-                to_ship.append((tl, qty))
 
         if not to_ship:
             raise ValidationError("nothing to ship for this transfer")
@@ -332,13 +349,24 @@ class TransferServiceMixin:
                 cond = str(item.get("condition", "good")).lower()
                 if cond not in ("good", "damaged", "short"):
                     raise ValidationError("condition must be one of ('good', 'damaged', 'short')")
+                to_receive.append((tl, qty, cond))
+            aggregated_r: dict = {}
+            for tl, qty, cond in to_receive:
+                key = (tl.id, cond)
+                aggregated_r[key] = (tl, aggregated_r.get(key, (tl, 0, cond))[1] + qty, cond)
+            to_receive = list(aggregated_r.values())
+            # Validate the TOTAL per line across conditions, not each line
+            # against the same pending quantity (INV-11).
+            totals: dict = {}
+            for tl, qty, _cond in to_receive:
+                totals[tl.id] = totals.get(tl.id, 0) + qty
+            for tl, _qty, _cond in to_receive:
                 pending = tl.quantity_shipped - tl.quantity_received
-                if qty > pending:
+                if totals[tl.id] > pending:
                     raise ValidationError(
-                        f"cannot receive {qty} of variant {tl.variant_id}; "
+                        f"cannot receive {totals[tl.id]} of variant {tl.variant_id}; "
                         f"only {pending} in transit"
                     )
-                to_receive.append((tl, qty, cond))
 
         if not to_receive:
             raise ValidationError("nothing to receive for this transfer")
@@ -409,17 +437,21 @@ class TransferServiceMixin:
                 has_exception = True
                 exception_notes.append(f"{cond} {qty} of variant {tl.variant_id}")
 
-        # Check completion
+        # Completion is judged against ORDERED, not shipped (INV-11):
+        # receiving the shipped part of a partial shipment used to mark the
+        # transfer completed though the rest never moved.
+        total_ordered = sum(tl.quantity for tl in t_lines)
         total_shipped = sum(tl.quantity_shipped for tl in t_lines)
         total_received = sum(tl.quantity_received for tl in t_lines)
 
-        if total_received >= total_shipped:
-            if has_exception:
-                transfer.status = "exception"
-                transfer.exception_reason = "; ".join(exception_notes)[:255]
-            else:
-                transfer.status = "completed"
+        if has_exception:
+            transfer.exception_reason = "; ".join(exception_notes)[:255]
+        if total_received >= total_ordered:
+            transfer.status = "exception" if has_exception else "completed"
             transfer.completed_at = _now()
+        elif total_received >= total_shipped and total_shipped < total_ordered:
+            # Everything shipped has arrived; the remainder is still to ship.
+            transfer.status = "partially_received"
         else:
             transfer.status = "partially_received"
 

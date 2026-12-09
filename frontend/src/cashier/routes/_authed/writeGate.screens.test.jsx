@@ -26,7 +26,9 @@ describe("the expenses screen honours orders:write", () => {
   it("disables the create button and names the missing permission", () => {
     expect(expenses).toMatch(/disabled=\{[^}]*!canWrite[^}]*\}/);
     expect(expenses).toContain('data-testid={canWrite ? undefined : "expense-create-readonly"}');
-    expect(expenses).toContain("orders:write");
+    // Plain Arabic, not the raw permission code (audit P1).
+    expect(expenses).toContain("اطلب من صاحب المحل يفتح لك صلاحية تسجيل المصروفات");
+    expect(expenses).not.toContain("«orders:write»");
   });
 
   it("refuses the void before it opens the dialog, not after the request", () => {
@@ -48,11 +50,12 @@ describe("the suppliers screen honours inventory:write", () => {
   it("disables the add button and names the missing permission", () => {
     expect(suppliers).toMatch(/disabled=\{!canWrite\}/);
     expect(suppliers).toContain('data-testid={canWrite ? undefined : "supplier-create-readonly"}');
-    expect(suppliers).toContain("inventory:write");
+    expect(suppliers).toContain("اطلب من صاحب المحل يفتح لك صلاحية إضافة الموردين");
+    expect(suppliers).not.toContain("«inventory:write»");
   });
 
   it("refuses a supplier payment before it is sent", () => {
-    const payGuard = suppliers.indexOf('if (!canWrite) {\n      toast.error("سداد المورد');
+    const payGuard = suppliers.indexOf('if (!canWrite) {\n      toast.error("اطلب من صاحب المحل يفتح لك صلاحية سداد الموردين');
     expect(payGuard).toBeGreaterThan(-1);
     expect(payGuard).toBeLessThan(suppliers.indexOf("paySupplier.mutate"));
   });

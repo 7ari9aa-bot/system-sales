@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -36,8 +35,6 @@ import {
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/933844b43_generated_image.png";
-const HERO_ALT = "صندوق مرتجع مغلق على منضدة المخزن";
 
 const EXPORT_COLUMNS = [
   { header: "رقم المرتجع", key: "number" },
@@ -76,7 +73,7 @@ export default function SupplierReturnsPage() {
   const [confirming, setConfirming] = useState(null); // { ret, accepted }
   const access = usePermissions();
   const canWrite = mayWrite(access, INVENTORY_WRITE);
-  const writeTitle = canWrite ? undefined : t("pur.needsPermission", "يتطلب صلاحية «inventory:write» من صاحب المحل.");
+  const writeTitle = canWrite ? undefined : t("pur.needsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين");
 
   const records = returns.data ?? [];
   const rows = records.filter((r) => {
@@ -92,7 +89,7 @@ export default function SupplierReturnsPage() {
   const decisionError = [accept.error, reject.error].find(Boolean);
 
   function submit(payload) {
-    if (!canWrite) { toast.error(t("sret.createNeedsPermission", "تسجيل مرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
+    if (!canWrite) { toast.error(t("sret.createNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل مرتجعات الموردين.")); return; }
     create.mutate(
       { slot: "create", payload },
       {
@@ -105,7 +102,7 @@ export default function SupplierReturnsPage() {
   }
 
   function decide(ret, accepted) {
-    if (!canWrite) { toast.error(t("sret.decisionNeedsPermission", "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
+    if (!canWrite) { toast.error(t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قبول أو رفض مرتجعات الموردين.")); return; }
     const slot = `${accepted ? "accept" : "reject"}:${ret.id}`;
     if (!accepted) {
       reject.mutate({ slot, id: ret.id }, { onSuccess: () => toast.success(`تم رفض المرتجع ${ret.number}: البضاعة رجعت للمخزن`) });
@@ -137,8 +134,6 @@ export default function SupplierReturnsPage() {
     <LedgerPage
       hero={
         <PageHero
-          image={HERO_IMAGE}
-          imageAlt={HERO_ALT}
           title="مرتجعات الموردين"
           description="البضاعة التي عادت إلى المورد تخرج من المخزن فوراً. والتسوية النقدية تدخل درج الوردية المفتوحة عند القبول، والآجلة تُسجَّل على حساب المورد."
         >
@@ -150,7 +145,7 @@ export default function SupplierReturnsPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير CSV")}</span>
+            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير ملف CSV")}</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
@@ -206,7 +201,7 @@ export default function SupplierReturnsPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={rows}
-        pageSize={12}
+        pageSize={25}
         loading={returns.isLoading}
         loadingLabel="جارٍ تحميل مرتجعات الموردين…"
         emptyTitle={returns.error ? t("sret.loadError", "تعذّر تحميل المرتجعات") : records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
@@ -221,7 +216,6 @@ export default function SupplierReturnsPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(rows.length)} مرتجعًا معروضًا • مقبول بقيمة {fmtMoney(shownAmount)} • {fmtInt(shownQty)} قطعة
             </span>
@@ -234,7 +228,7 @@ export default function SupplierReturnsPage() {
         stats={[
           { label: t("sret.countAll", "عدد المرتجعات (الكل)"), value: fmtInt(summary.count), hint: t("sret.qtyHint", { qty: fmtInt(summary.qty), _fallback: "{qty} قطعة خرجت من المخزن — لا تتغير بالفلاتر" }) },
           { label: t("sret.creditAll", "خصم من الحساب (الكل)"), value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
-          { label: t("sret.cashAll", "تسوية نقدية مسجّلة (الكل)"), value: fmtMoney(summary.cash), hint: "سجل فقط، لا يدخل أي درج" },
+          { label: t("sret.cashAll", "تسوية نقدية (الكل)"), value: fmtMoney(summary.cash), hint: "دخلت درج الوردية عند القبول واتخصمت من المستحق للمورد" },
           { label: t("sret.pendingAll", "بانتظار المورد (الكل)"), value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
         ]}
       />

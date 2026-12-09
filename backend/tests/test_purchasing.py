@@ -259,6 +259,10 @@ async def test_a_draft_moves_nothing_until_it_is_received(db, tenant_ctx) -> Non
     assert po.status == "draft" and po.received_at is None
     assert await _on_hand(db, tenant_ctx, var) == 0
     assert await CostService.get(db, tenant_ctx.tenant_id, var.id) is None
+    # INV-09: approval_required now actually gates receipt — approve first.
+    with pytest.raises(ConflictError, match="approval"):
+        await PurchaseService.receive(db, tenant_ctx.tenant_id, po.id)
+    await PurchaseService.approve(db, tenant_ctx.tenant_id, po.id)
     await PurchaseService.receive(db, tenant_ctx.tenant_id, po.id)
     assert await _on_hand(db, tenant_ctx, var) == 10
 
@@ -440,7 +444,7 @@ async def test_payments_cannot_exceed_what_is_owed_or_target_the_wrong_order(
             db, t, supplier_id=b.id, purchase_order_id=po.id, amount="10", method="card"
         )
     draft = await _po(db, tenant_ctx, a, var, receive=False)
-    with pytest.raises(ConflictError, match="only a received"):
+    with pytest.raises(ConflictError, match="only a purchase order with goods received"):
         await SupplierPaymentService.create(
             db, t, supplier_id=a.id, purchase_order_id=draft.id, amount="10", method="card"
         )
@@ -754,7 +758,7 @@ async def test_return_settlement_and_foreign_orders_are_validated(db, tenant_ctx
             lines=ln,
         )
     draft = await _po(db, tenant_ctx, a, var, receive=False)
-    with pytest.raises(ConflictError, match="received purchase order"):
+    with pytest.raises(ConflictError, match="goods can only be returned"):
         await SupplierReturnService.create(
             db,
             t,

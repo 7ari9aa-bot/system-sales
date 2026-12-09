@@ -24,13 +24,27 @@ from ._deps import (
 router = APIRouter()
 
 
-async def _variant_extras(session, tenant_id, variant_ids) -> dict[str, dict]:
+def _may_see_cost(ctx) -> bool:
+    """INV-06 money gate: purchase cost is owner money-read or manager
+    inventory-write. Any tenant member could read avg cost off the catalog
+    before; frontline staff/cashier now get unit_cost=null (unknown), never
+    the figure and never a fake zero."""
+    return bool(
+        {"purchasing:read", "finance:read", "inventory:write"}
+        & set(getattr(ctx, "permission_codes", set()))
+    )
+
+
+async def _variant_extras(
+    session, tenant_id, variant_ids, *, include_cost: bool = True
+) -> dict[str, dict]:
     """Recorded unit cost + pieces on the shelf, per variant, in two queries.
 
     A parameter-bound read model over ``variant_costs`` / ``inventory_balances``
     (the §137 precedent the receipt and customer-360 reads use), so the
     catalog gains no new cross-module import edge. Cost null means nobody
-    recorded one — it is NOT zero, and the screens must say so.
+    recorded one — it is NOT zero, and the screens must say so. Callers
+    without the money gate get stock only (INV-06).
     """
     from sqlalchemy import text as sa_text
 
@@ -38,18 +52,19 @@ async def _variant_extras(session, tenant_id, variant_ids) -> dict[str, dict]:
     extras: dict[str, dict] = {i: {"unit_cost": None, "stock": 0} for i in ids}
     if not ids:
         return extras
-    cost_rows = (
-        await session.execute(
-            sa_text(
-                "SELECT variant_id, avg_cost FROM variant_costs "
-                "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
-                "AND avg_cost IS NOT NULL"
-            ),
-            {"tid": str(tenant_id), "ids": ids},
-        )
-    ).all()
-    for variant_id, avg_cost in cost_rows:
-        extras[str(variant_id)]["unit_cost"] = str(Decimal(str(avg_cost)))
+    if include_cost:
+        cost_rows = (
+            await session.execute(
+                sa_text(
+                    "SELECT variant_id, avg_cost FROM variant_costs "
+                    "WHERE tenant_id = :tid AND variant_id = ANY(:ids) "
+                    "AND avg_cost IS NOT NULL"
+                ),
+                {"tid": str(tenant_id), "ids": ids},
+            )
+        ).all()
+        for variant_id, avg_cost in cost_rows:
+            extras[str(variant_id)]["unit_cost"] = str(Decimal(str(avg_cost)))
     stock_rows = (
         await session.execute(
             sa_text(
@@ -65,10 +80,13 @@ async def _variant_extras(session, tenant_id, variant_ids) -> dict[str, dict]:
     return extras
 
 
-async def _products_out(session, tenant_id, rows) -> list[dict]:
+async def _products_out(session, tenant_id, rows, *, include_cost: bool = True) -> list[dict]:
     """``_product_out`` for (product, variants, images) rows, extras included."""
     extras = await _variant_extras(
-        session, tenant_id, [v.id for _, variants, _ in rows for v in variants]
+        session,
+        tenant_id,
+        [v.id for _, variants, _ in rows for v in variants],
+        include_cost=include_cost,
     )
     return [
         _product_out(product, variants, images, tenant_id=tenant_id, extras=extras)
@@ -104,6 +122,7 @@ async def list_products(
             )
             for product in products
         ],
+        include_cost=_may_see_cost(ctx),
     )
 
 
@@ -156,6 +175,7 @@ async def products_page(
             )
             for product in products
         ],
+        include_cost=_may_see_cost(ctx),
     )
     start = max(0, int(offset or 0))
     return {
@@ -245,7 +265,18 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
     from app.modules.inventory.service import InventoryService
     from app.modules.inventory.stock_view import StockLevelService
 
+    # INV-06: intake is products:write, but opening stock is an inventory
+    # write and a typed cost is a money write. Neither may ride in on the
+    # catalog permission alone.
     wanted_stock = sum(v.stock for v in body.variants)
+    if wanted_stock and "inventory:write" not in ctx.permission_codes:
+        from app.core.errors import PermissionDeniedError
+
+        raise PermissionDeniedError("missing permission: inventory:write")
+    if any(v.unit_cost is not None for v in body.variants) and not _may_see_cost(ctx):
+        from app.core.errors import PermissionDeniedError
+
+        raise PermissionDeniedError("missing permission: purchasing:read")
     if wanted_stock and body.warehouse_id is None:
         raise ValidationError("رصيد افتتاحي بدون مخزن: لازم warehouse_id مع أي كمية أكبر من صفر")
 
@@ -321,11 +352,13 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
                 body.warehouse_id,
                 direction="in",
                 quantity=v.stock,
-                reason="adjustment",
+                # Opening balance, not a correction (INV-30): adjustment
+                # polluted correction reports with the starting position.
+                reason="opening_stock",
                 actor_user_id=ctx.user.id,
                 # التكلفة بتتسجل مع الحركة لما التاجر يدخلها؛ لو مدخلهاش تفضل NULL
                 # (مجهولة) مش صفر — تقرير الربح بيعتبرها «بلا تكلفة» بدل هامش كاذب.
-                cost_value=v.unit_cost,
+                cost_value=cost,
             )
         made.append((variant, code))
 
@@ -417,6 +450,10 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
             price=body.price,
         )
     if variant is not None and body.cost is not None:
+        if not _may_see_cost(ctx):
+            from app.core.errors import PermissionDeniedError
+
+            raise PermissionDeniedError("missing permission: purchasing:read")
         from app.modules.purchasing.service import CostService
 
         await CostService.set_opening(ctx.session, ctx.tenant_id, variant.id, unit_cost=body.cost)
@@ -438,7 +475,9 @@ async def get_product(ctx: TenantCtxDep, product_id: UUID):
     variants = await CatalogService.list_variants(ctx.session, ctx.tenant_id, product_id)
     images = await CatalogService.list_images(ctx.session, ctx.tenant_id, product_id)
     category, brand = await _taxonomy_objects(ctx.session, ctx.tenant_id, product)
-    extras = await _variant_extras(ctx.session, ctx.tenant_id, [v.id for v in variants])
+    extras = await _variant_extras(
+        ctx.session, ctx.tenant_id, [v.id for v in variants], include_cost=_may_see_cost(ctx)
+    )
     return _product_out(
         product,
         variants,
@@ -462,7 +501,9 @@ async def update_product(product_id: UUID, body: UpdateProductRequest, ctx: Writ
     variants = await CatalogService.list_variants(ctx.session, ctx.tenant_id, product_id)
     images = await CatalogService.list_images(ctx.session, ctx.tenant_id, product_id)
     category, brand = await _taxonomy_objects(ctx.session, ctx.tenant_id, product)
-    extras = await _variant_extras(ctx.session, ctx.tenant_id, [v.id for v in variants])
+    extras = await _variant_extras(
+        ctx.session, ctx.tenant_id, [v.id for v in variants], include_cost=_may_see_cost(ctx)
+    )
     return _product_out(
         product,
         variants,

@@ -2,7 +2,6 @@ import { useMemo, useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
-import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LedgerPage from "@/cashier/components/ui-kit/LedgerPage";
 import LedgerStats from "@/cashier/components/ui-kit/LedgerStats";
@@ -35,8 +34,6 @@ import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useOptionalT } from "@/lib/i18n";
 
-const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/eb4cf191f_generated_image.png";
-const HERO_ALT = "صناديق بضاعة جديدة تصل إلى مخزن البوتيك";
 
 const EXPORT_COLUMNS = [
   { header: "رقم الفاتورة", key: "number" },
@@ -77,17 +74,19 @@ export default function PurchasesPage() {
 
   const access = usePermissions();
   const canWrite = mayWrite(access, INVENTORY_WRITE);
-  const writeTitle = canWrite ? undefined : t("pur.needsPermission", "يتطلب صلاحية «inventory:write» من صاحب المحل.");
+  const writeTitle = canWrite ? undefined : t("pur.needsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل التوريدات");
   const rows = orders.data ?? [];
   const visible = filterOrders(rows, { term, supplierId, receipt, payment });
   const summary = purchasesSummary(visible);
   // Re-read from the list so the dialog shows the new balance right after a payment.
   const details = detailsId ? (rows.find((o) => o.id === detailsId) ?? null) : null;
   const columns = purchaseColumns({ t, onDetails: (o) => setDetailsId(o.id) });
+  // تسجيل/استلام/إلغاء/سداد التوريد على inventory:write في الخادم.
+  const refuseWrite = () => toast.error(t("pur.needsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل التوريدات."));
   const actionError = [receiveOrder.error, cancelOrder.error].find(Boolean);
 
   function submitOrder(payload) {
-    if (!canWrite) { toast.error(t("pur.createNeedsPermission", "تسجيل توريد يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
+    if (!canWrite) return refuseWrite();
     // One intention = one key: a retry after a lost response replays instead of receiving the goods twice.
     createOrder.mutate(
       { slot: "create", payload },
@@ -101,7 +100,7 @@ export default function PurchasesPage() {
   }
 
   function receive(order) {
-    if (!canWrite) { toast.error(t("pur.receiveNeedsPermission", "استلام البضاعة يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
+    if (!canWrite) return refuseWrite();
     receiveOrder.mutate(
       { slot: `receive:${order.id}`, id: order.id },
       { onSuccess: () => toast.success(`تم استلام البضاعة وتحديث المخزن (${order.number})`) },
@@ -109,7 +108,7 @@ export default function PurchasesPage() {
   }
 
   function cancel(order) {
-    if (!canWrite) { toast.error(t("pur.cancelNeedsPermission", "إلغاء الفاتورة يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
+    if (!canWrite) return refuseWrite();
     cancelOrder.mutate(
       { slot: `cancel:${order.id}`, id: order.id },
       {
@@ -122,7 +121,7 @@ export default function PurchasesPage() {
   }
 
   function submitPayment(payload) {
-    if (!canWrite) { toast.error(t("pur.payNeedsPermission", "تسجيل دفعة يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
+    if (!canWrite) return refuseWrite();
     paySupplier.mutate(
       { slot: `pay:${paying.order.id}`, payload },
       {
@@ -143,8 +142,6 @@ export default function PurchasesPage() {
     <LedgerPage
       hero={
         <PageHero
-          image={HERO_IMAGE}
-          imageAlt={HERO_ALT}
           title="جدول فواتير التوريد"
           description="البضاعة الداخلة للمحل: البنود والقطع، تكلفة كل فاتورة، وما سُدَّد وما تبقّى للموردين"
         >
@@ -156,7 +153,7 @@ export default function PurchasesPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير CSV")}</span>
+            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير ملف CSV")}</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
@@ -205,14 +202,21 @@ export default function PurchasesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={visible}
-        pageSize={12}
+        pageSize={25}
         loading={orders.isLoading}
         loadingLabel="جارٍ تحميل فواتير التوريد…"
         emptyTitle={orders.error ? "تعذّر تحميل الفواتير" : rows.length === 0 ? "لا توجد فواتير توريد بعد" : "لا توجد فواتير توريد مطابقة"}
         emptyDescription={orders.error ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "سجّل أول توريد ليدخل المخزن ويُحتسب في تكلفة الأصناف." : "حاول تغيير المورد أو حالة الاستلام أو الدفع."}
         emptyAction={
           !orders.error && rows.length === 0 && canWrite ? (
-          <Button className={BTN_PRIMARY} onClick={() => setFormOpen(true)}>
+          <Button
+            className={BTN_PRIMARY}
+            disabled={!canWrite}
+            onClick={() => {
+              createOrder.reset();
+              setFormOpen(true);
+            }}
+          >
             <Plus />
             تسجيل توريد جديد
           </Button>
@@ -220,7 +224,6 @@ export default function PurchasesPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
-            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-[#DED8CD]" />
             <span>
               {fmtInt(visible.length)} فاتورة معروضة • إجمالي المستلم {fmtMoney(summary.total)} • المستحق {fmtMoney(summary.balance)}
             </span>

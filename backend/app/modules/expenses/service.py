@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -181,6 +181,10 @@ class ExpenseService:
             drawer_session = await ExpenseService._open_drawer(session, tenant_id, session_id)
 
         when = expense_date or datetime.now(UTC).date()
+        if when > datetime.now(UTC).date():
+            # INV-16: a future-dated expense is money that has not left yet;
+            # it corrupts every period total it lands in.
+            raise ValidationError("expense_date cannot be in the future")
         expense = Expense(
             tenant_id=tenant_id,
             number=await NumberingService.next_number(session, tenant_id, "EXP", on=when),
@@ -229,6 +233,7 @@ class ExpenseService:
         *,
         reason: str,
         voided_by: UUID | None = None,
+        session_id: UUID | None = None,
     ) -> Expense:
         reason = (reason or "").strip()
         if not reason:
@@ -247,16 +252,38 @@ class ExpenseService:
         if expense.status == "voided":
             raise ConflictError("this expense is already voided")
 
+        # INV-16: the reversal must not rewrite a CLOSED shift's expected
+        # cash. If the original shift is closed, the cash returns through a
+        # currently open shift the caller names — or the void is refused.
+        reversal_session_id = None
+        if expense.session_id is not None and expense.payment_method == "cash":
+            original_status = (
+                await session.execute(
+                    text("select status from pos_sessions where tenant_id = :t and id = :s"),
+                    {"t": tenant_id, "s": expense.session_id},
+                )
+            ).scalar_one_or_none()
+            if original_status == "OPEN":
+                reversal_session_id = expense.session_id
+            elif session_id is not None:
+                reversal_session_id = (
+                    await ExpenseService._open_drawer(session, tenant_id, session_id)
+                ).id
+            else:
+                raise ConflictError(
+                    "the shift this expense was paid from is closed: "
+                    "name the open shift the cash returns to"
+                )
         expense.status = "voided"
         expense.voided_at = datetime.now(UTC)
         expense.void_reason = reason
         # Voiding does not delete history: the money goes back on the ledger as its own row, so a
         # corrected expense leaves a trail instead of an edited one.
-        if expense.session_id is not None and expense.payment_method == "cash":
+        if reversal_session_id is not None:
             await ExpenseService._drawer_row(
                 session,
                 tenant_id,
-                expense.session_id,
+                reversal_session_id,
                 direction="in",
                 amount=exact_money(expense.amount),
                 expense=expense,

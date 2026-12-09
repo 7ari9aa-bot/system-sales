@@ -32,6 +32,9 @@ export default function ProductEditor({ product }) {
   // تقدم الرفع لكل صورة: الشاشة بتعرض "جاري الرفع/تم/فشل" لكل صورة، والفاشل بيتعاد لوحده.
   const [uploadProgress, setUploadProgress] = useState({});
   const [failedPhotos, setFailedPhotos] = useState([]);
+  // The product just created in add mode: retrying failed photos used to read
+  // product?.id (undefined here) and silently do nothing.
+  const [createdProductId, setCreatedProductId] = useState(null);
 
   async function uploadPhotos(productId, files) {
     if (!files?.length) return true;
@@ -60,7 +63,7 @@ export default function ProductEditor({ product }) {
 
   async function save(values) {
     if (!canWrite) {
-      toast.error("إضافة منتج أو تعديله تتطلب صلاحية «products:write» من صاحب المحل.");
+      toast.error("اطلب من صاحب المحل يفتح لك صلاحية إضافة وتعديل المنتجات.");
       return;
     }
     try {
@@ -146,6 +149,7 @@ export default function ProductEditor({ product }) {
           warehouseId: values.warehouseId,
           idempotencyKey,
         });
+        setCreatedProductId(created?.product?.id ?? null);
         const photosOk = await uploadPhotos(created?.product?.id, values.imageFiles);
         if (photosOk) toast.success("تم حفظ المنتج في النظام وهو متاح الآن في شاشة البيع — وحُفظ الموسم والفئة والماركة للمنتج التالي");
         // التوزيع على مخازن تانية بيتم بعد الحفظ؛ اللي فشل بيتقال بالاسم بدل ما يضيع في صمت.
@@ -174,14 +178,20 @@ export default function ProductEditor({ product }) {
       });
       const hasPhotos = values.imageFiles?.length > 0;
       const photosOk = await uploadPhotos(product.id, values.imageFiles);
-      if (photosOk) toast.success(changed || hasPhotos ? "تم حفظ تعديلات المنتج" : "لا توجد تعديلات لحفظها");
-      navigate("/cashier/products");
+      if (photosOk) {
+        toast.success(changed || hasPhotos ? "تم حفظ تعديلات المنتج" : "لا توجد تعديلات لحفظها");
+        navigate("/cashier/products");
+      }
+      // Photos failed: stay here so «إعادة رفع الصور» is reachable instead of
+      // abandoning the failure state by navigating away.
     } catch (e) {
       toast.error(e?.message ?? "تعذّر حفظ المنتج");
     }
   }
 
   function handleCancel() {
+    // One misclick used to wipe the whole intake (batch models + photos).
+    if (!window.confirm("إلغاء النموذج؟ كل اللي كتبته هيتمسح ومش هيتحفظ.")) return;
     if (isEdit) navigate("/cashier/products");
     else setFormKey((k) => k + 1);
   }
@@ -202,8 +212,11 @@ export default function ProductEditor({ product }) {
         uploadProgress={uploadProgress}
         failedPhotos={failedPhotos.length}
         onRetryFailed={async () => {
-          const id = product?.id;
-          if (!id) return;
+          const id = product?.id ?? createdProductId;
+          if (!id) {
+            toast.error("تعذّر تحديد المنتج لإعادة رفع الصور. افتح المنتج وأضفها من التعديل.");
+            return;
+          }
           setUploadProgress({});
           const { failed } = await retryFailedImages(id, failedPhotos, {
             onProgress: (index, state) => setUploadProgress((prev) => ({ ...prev, [index]: state })),

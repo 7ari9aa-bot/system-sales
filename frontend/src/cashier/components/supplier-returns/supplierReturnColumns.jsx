@@ -105,11 +105,11 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       render: (r) =>
         r.status === "review" ? (
           <span className="inline-flex items-center gap-1.5">
-            <Button className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")} aria-label={t("sret.acceptLabel", { number: r.number, _fallback: "قبول مرتجع {number}" })} onClick={() => onAccept(r)}>
+            <Button className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين")} aria-label={t("sret.acceptLabel", { number: r.number, _fallback: "قبول مرتجع {number}" })} onClick={() => onAccept(r)}>
               <Check />
               قبول
             </Button>
-            <Button variant="outline" className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")} aria-label={t("sret.rejectLabel", { number: r.number, _fallback: "رفض مرتجع {number}" })} onClick={() => onReject(r)}>
+            <Button variant="outline" className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية قرار مرتجعات الموردين")} aria-label={t("sret.rejectLabel", { number: r.number, _fallback: "رفض مرتجع {number}" })} onClick={() => onReject(r)}>
               <X />
               رفض
             </Button>

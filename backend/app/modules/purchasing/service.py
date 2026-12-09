@@ -183,6 +183,18 @@ class SupplierService:
         for key, limit in limits.items():
             if key in fields:
                 setattr(row, key, clean(fields[key], key, limit, required=(key == "name")))
+        if "name" in fields and row.name:
+            existing = (
+                await session.execute(
+                    select(Supplier.id).where(
+                        Supplier.tenant_id == tenant_id,
+                        Supplier.id != supplier_id,
+                        func.lower(Supplier.name) == row.name.lower(),
+                    )
+                )
+            ).first()
+            if existing:
+                raise ConflictError(f"a supplier named '{row.name}' already exists")
         if "status" in fields and fields["status"] is not None:
             if fields["status"] not in ("active", "inactive"):
                 raise ValidationError("status must be active or inactive")
@@ -200,40 +212,88 @@ class SupplierService:
         return list((await session.execute(q.order_by(Supplier.name, Supplier.id))).scalars())
 
     @staticmethod
-    async def statement(session: AsyncSession, tenant_id: UUID, supplier_id: UUID) -> dict:
-        """Derived figures for one supplier. Nothing here is stored, so it cannot drift."""
-        await SupplierService.get(session, tenant_id, supplier_id)
-        received = (
+    async def received_value(
+        session: AsyncSession, tenant_id: UUID, order: PurchaseOrder
+    ) -> Decimal:
+        """What the shop actually owes for goods that ARRIVED on one order.
+
+        Posted goods-receipt lines that entered stock (good/quarantine) at the
+        receipt cost are the truth: rejected lines never entered stock and are
+        never owed, and a receipt price that differs from the order price is
+        what the supplier charged. Quantity received outside a goods receipt
+        (the direct full-receive path) is valued at the order line cost.
+        Legacy orders received before quantity_received was maintained (status
+        received, no receipt, lines still 0) keep their order total.
+        """
+        if order.status not in ("received", "partially_received"):
+            return Decimal("0.00")
+        lines = await PurchaseService._lines_in(session, tenant_id, order.id)
+        gr_rows = (
             await session.execute(
                 select(
-                    func.coalesce(func.sum(PurchaseOrder.total), 0),
-                    func.count(),
-                    func.max(PurchaseOrder.order_date),
-                ).where(
-                    PurchaseOrder.tenant_id == tenant_id,
-                    PurchaseOrder.supplier_id == supplier_id,
-                    PurchaseOrder.status == "received",
-                )
-            )
-        ).one()
-        partial_received = (
-            await session.execute(
-                select(
+                    GoodsReceiptLine.purchase_order_line_id,
+                    GoodsReceiptLine.condition,
+                    func.coalesce(func.sum(GoodsReceiptLine.quantity), 0),
                     func.coalesce(
-                        func.sum(PurchaseOrderLine.quantity_received * PurchaseOrderLine.unit_cost),
-                        0,
+                        func.sum(GoodsReceiptLine.quantity * GoodsReceiptLine.unit_cost), 0
                     ),
-                    func.count(func.distinct(PurchaseOrder.id)),
-                    func.max(PurchaseOrder.order_date),
                 )
-                .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
+                .join(GoodsReceipt, GoodsReceipt.id == GoodsReceiptLine.goods_receipt_id)
                 .where(
-                    PurchaseOrder.tenant_id == tenant_id,
-                    PurchaseOrder.supplier_id == supplier_id,
-                    PurchaseOrder.status == "partially_received",
+                    GoodsReceiptLine.tenant_id == tenant_id,
+                    GoodsReceipt.tenant_id == tenant_id,
+                    GoodsReceipt.purchase_order_id == order.id,
+                    GoodsReceipt.status == "posted",
                 )
+                .group_by(GoodsReceiptLine.purchase_order_line_id, GoodsReceiptLine.condition)
             )
-        ).one()
+        ).all()
+        gr_qty: dict[UUID, int] = {}
+        gr_value = Decimal("0")
+        for pol_id, condition, qty, value in gr_rows:
+            gr_qty[pol_id] = gr_qty.get(pol_id, 0) + int(qty)
+            if condition in ("good", "quarantine"):
+                gr_value += Decimal(value)
+        if (
+            not gr_rows
+            and order.status == "received"
+            and all(not (ln.quantity_received or 0) for ln in lines)
+        ):
+            return Decimal(order.total).quantize(_CENT)
+        direct_value = Decimal("0")
+        for ln in lines:
+            direct_qty = max(0, (ln.quantity_received or 0) - gr_qty.get(ln.id, 0))
+            direct_value += Decimal(direct_qty) * Decimal(ln.unit_cost)
+        return (gr_value + direct_value).quantize(_CENT)
+
+    @staticmethod
+    async def statement(session: AsyncSession, tenant_id: UUID, supplier_id: UUID) -> dict:
+        """Derived figures for one supplier. Nothing here is stored, so it cannot drift.
+
+        Owed = goods that arrived (posted receipt good/quarantine lines at
+        receipt cost + direct-received quantity at order cost) - net payments
+        - accepted credit returns - accepted cash returns. A cash refund the
+        supplier handed back settles that part of the debt exactly like a
+        credit does; counting only credit left the amount owed after the cash
+        was already in the drawer (paying the order afterwards paid twice).
+        A `replace` return settles nothing until the replacement arrives as
+        its own receipt/order.
+        """
+        await SupplierService.get(session, tenant_id, supplier_id)
+        orders = list(
+            (
+                await session.execute(
+                    select(PurchaseOrder).where(
+                        PurchaseOrder.tenant_id == tenant_id,
+                        PurchaseOrder.supplier_id == supplier_id,
+                        PurchaseOrder.status.in_(["received", "partially_received"]),
+                    )
+                )
+            ).scalars()
+        )
+        total = Decimal("0")
+        for order in orders:
+            total += await SupplierService.received_value(session, tenant_id, order)
         paid_rows = (
             await session.execute(
                 select(
@@ -250,16 +310,24 @@ class SupplierService:
         paid = Decimal("0")
         for is_payment, amount in paid_rows:
             paid += Decimal(amount) if is_payment else -Decimal(amount)
-        credit = (
+        return_rows = (
             await session.execute(
-                select(func.coalesce(func.sum(SupplierReturn.total), 0)).where(
+                select(
+                    SupplierReturn.settlement,
+                    func.coalesce(func.sum(SupplierReturn.total), 0),
+                )
+                .where(
                     SupplierReturn.tenant_id == tenant_id,
                     SupplierReturn.supplier_id == supplier_id,
                     SupplierReturn.status == "accepted",
-                    SupplierReturn.settlement == "credit",
+                    SupplierReturn.settlement.in_(["credit", "cash"]),
                 )
+                .group_by(SupplierReturn.settlement)
             )
-        ).scalar_one()
+        ).all()
+        settled = {str(k): Decimal(v) for k, v in return_rows}
+        credit = settled.get("credit", Decimal("0")).quantize(_CENT)
+        cash = settled.get("cash", Decimal("0")).quantize(_CENT)
         items = (
             await session.execute(
                 select(func.count(func.distinct(PurchaseOrderLine.variant_id)))
@@ -271,21 +339,19 @@ class SupplierService:
                 )
             )
         ).scalar_one()
-        dates = [d for d in (received[2], partial_received[2]) if d is not None]
-        last_date = max(dates) if dates else None
-        total = (Decimal(received[0]) + Decimal(partial_received[0])).quantize(_CENT)
-        orders_cnt = int(received[1]) + int(partial_received[1])
+        last_date = max((o.order_date for o in orders), default=None)
+        total = total.quantize(_CENT)
         paid = paid.quantize(_CENT)
-        credit = Decimal(credit).quantize(_CENT)
         return {
             "total_supplied": total,
-            "orders_count": orders_cnt,
+            "orders_count": len(orders),
             "last_order_date": last_date,
             "items_count": int(items),
             "paid": paid,
             "credit_returns": credit,
+            "cash_returns": cash,
             # What the shop still owes. Negative = the supplier owes the shop (overpaid / credit).
-            "balance": (total - paid - credit).quantize(_CENT),
+            "balance": (total - paid - credit - cash).quantize(_CENT),
         }
 
 
@@ -604,6 +670,48 @@ class PurchaseService:
         )
 
     @staticmethod
+    async def _assert_approved_for_receipt(session, tenant_id, order) -> None:
+        """A draft held by the approval setting/threshold cannot receive stock."""
+        if order.status != "draft":
+            return
+        approval_required = await SettingsService(session, tenant_id).value(
+            "purchasing.approval_required"
+        )
+        threshold = await SettingsService(session, tenant_id).value("purchasing.approval_threshold")
+        if approval_required or (threshold and Decimal(order.total) >= Decimal(str(threshold))):
+            raise ConflictError(
+                "this purchase order is still a draft awaiting approval; "
+                "it cannot be received before it is approved"
+            )
+
+    @staticmethod
+    async def approve(
+        session: AsyncSession,
+        tenant_id: UUID,
+        po_id: UUID,
+        actor_user_id: UUID | None = None,
+    ) -> PurchaseOrder:
+        """The approval transition the approval setting always promised (INV-09)."""
+        order = (
+            await session.execute(
+                select(PurchaseOrder)
+                .where(PurchaseOrder.tenant_id == tenant_id, PurchaseOrder.id == po_id)
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            raise NotFoundError("purchase order not found")
+        if order.status != "draft":
+            raise ConflictError(
+                f"only a draft purchase order can be approved (it is {order.status})"
+            )
+        order.status = "approved"
+        order.approved_at = datetime.now(UTC)
+        order.approved_by_user_id = actor_user_id
+        await session.flush()
+        return order
+
+    @staticmethod
     async def receive(
         session: AsyncSession,
         tenant_id: UUID,
@@ -624,8 +732,16 @@ class PurchaseService:
             raise ConflictError("this purchase order is already received")
         if order.status == "cancelled":
             raise ConflictError("a cancelled purchase order cannot be received")
+        await PurchaseService._assert_approved_for_receipt(session, tenant_id, order)
 
         lines = await PurchaseService._lines_in(session, tenant_id, order.id)
+        # INV-01: a partially received order (goods receipt) still owes only
+        # the REMAINING quantity per line. Moving the full ordered quantity
+        # again double-counted stock, average cost and FIFO layers for units
+        # already on the shelf.
+        remaining = {ln.id: max(0, ln.quantity - (ln.quantity_received or 0)) for ln in lines}
+        if lines and not any(remaining.values()):
+            raise ConflictError("this purchase order is already fully received")
         # When quality check on receipt is enabled, a goods receipt must be
         # posted through the quality inspection flow, not applied directly here.
         quality_required = await SettingsService(session, tenant_id).value(
@@ -639,6 +755,9 @@ class PurchaseService:
         # Variants in a stable order: two receipts that share variants lock them in the same order,
         # so they queue instead of deadlocking.
         for line in sorted(lines, key=lambda x: str(x.variant_id)):
+            qty = remaining[line.id]
+            if qty <= 0:
+                continue
             await CostService._locked(session, tenant_id, line.variant_id)
             before = await CostService.total_on_hand(session, tenant_id, line.variant_id)
             await _inventory().move(
@@ -647,7 +766,7 @@ class PurchaseService:
                 line.variant_id,
                 order.warehouse_id,
                 direction="in",
-                quantity=line.quantity,
+                quantity=qty,
                 reason="purchase",
                 reference_type="purchase_order",
                 reference_id=order.id,
@@ -657,7 +776,7 @@ class PurchaseService:
                 session,
                 tenant_id,
                 line.variant_id,
-                qty=line.quantity,
+                qty=qty,
                 unit_cost=Decimal(line.unit_cost),
                 purchase_order_id=order.id,
                 on_hand_before=before,
@@ -669,11 +788,12 @@ class PurchaseService:
                 tenant_id,
                 variant_id=line.variant_id,
                 warehouse_id=order.warehouse_id,
-                quantity=line.quantity,
+                quantity=qty,
                 unit_cost=Decimal(line.unit_cost),
                 source_type="purchase_order",
                 source_id=order.id,
             )
+            line.quantity_received = (line.quantity_received or 0) + qty
         order.status = "received"
         order.received_at = datetime.now(UTC)
         await session.flush()
@@ -692,18 +812,40 @@ class PurchaseService:
             raise NotFoundError("purchase order not found")
         if order.status == "cancelled":
             raise ConflictError("this purchase order is already cancelled")
-        if order.status == "received":
+        if order.status in ("received", "partially_received"):
             # Cancelling a received order would have to take its stock back off the shelf and unwind
             # the average cost. That is only honest while nothing else has touched those variants;
-            # the correct, auditable way once stock moved is a supplier return.
+            # the correct, auditable way once stock moved is a supplier return. A PARTIALLY
+            # received order is the same: cancelling it kept the stock and erased the payable
+            # from the supplier statement (INV-03).
             raise ConflictError(
                 "a received purchase order cannot be cancelled: register a supplier return instead"
+            )
+        cancel_lines = await PurchaseService._lines_in(session, tenant_id, order.id)
+        if any((ln.quantity_received or 0) > 0 for ln in cancel_lines):
+            raise ConflictError(
+                "goods have already arrived on this purchase order: "
+                "register a supplier return instead of cancelling it"
             )
         paid = await PurchaseService.paid_for(session, tenant_id, order.id)
         if paid > 0:
             raise ConflictError(
                 "this purchase order has payments: reverse them before cancelling it"
             )
+        # Draft receipts against a cancelled order must not stay postable.
+        draft_receipts = list(
+            (
+                await session.execute(
+                    select(GoodsReceipt).where(
+                        GoodsReceipt.tenant_id == tenant_id,
+                        GoodsReceipt.purchase_order_id == order.id,
+                        GoodsReceipt.status == "draft",
+                    )
+                )
+            ).scalars()
+        )
+        for receipt in draft_receipts:
+            receipt.status = "cancelled"
         order.status = "cancelled"
         order.cancelled_at = datetime.now(UTC)
         await session.flush()
@@ -804,15 +946,17 @@ class SupplierPaymentService:
             order = await PurchaseService.get(session, tenant_id, purchase_order_id)
             if order.supplier_id != supplier_id:
                 raise ValidationError("that purchase order belongs to another supplier")
-            if order.status != "received":
-                raise ConflictError("only a received purchase order can be paid")
+            if order.status not in ("received", "partially_received"):
+                raise ConflictError("only a purchase order with goods received can be paid")
             # Serialise payers of one order, then check against what is really still owed.
+            # A partial delivery is payable for what arrived (INV-10): owed is the
+            # received value, not the full order total.
             await session.execute(
                 select(PurchaseOrder.id).where(PurchaseOrder.id == order.id).with_for_update()
             )
-            owed = Decimal(order.total) - await PurchaseService.paid_for(
-                session, tenant_id, order.id
-            )
+            owed = await SupplierService.received_value(
+                session, tenant_id, order
+            ) - await PurchaseService.paid_for(session, tenant_id, order.id)
             if value > owed:
                 raise ConflictError(
                     f"the payment ({value}) is more than what is still owed on the order ({owed})"
@@ -857,6 +1001,86 @@ class SupplierPaymentService:
             )
             await session.flush()
         return payment
+
+    @staticmethod
+    async def reverse(
+        session: AsyncSession,
+        tenant_id: UUID,
+        payment_id: UUID,
+        *,
+        session_id: UUID | None = None,
+        created_by: UUID | None = None,
+        note: str | None = None,
+    ) -> SupplierPayment:
+        """Undo a mistaken payment with its own reversing row (INV-10).
+
+        The model/statement always supported reversal rows and PO cancel told
+        the shop to "reverse them first", but nothing could create one.
+        Cash that left a drawer comes back into a drawer: name the open shift
+        it returns to (the original shift may be closed by now).
+        """
+        # No FOR UPDATE: supplier_payments is append-only (UPDATE revoked
+        # from the app role). The unique (tenant, reverses_payment_id)
+        # constraint is the concurrency guard against a double reversal.
+        original = (
+            await session.execute(
+                select(SupplierPayment).where(
+                    SupplierPayment.tenant_id == tenant_id,
+                    SupplierPayment.id == payment_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if original is None:
+            raise NotFoundError("supplier payment not found")
+        if original.reverses_payment_id is not None:
+            raise ConflictError("a reversal cannot itself be reversed")
+        existing = (
+            await session.execute(
+                select(SupplierPayment.id).where(
+                    SupplierPayment.tenant_id == tenant_id,
+                    SupplierPayment.reverses_payment_id == payment_id,
+                )
+            )
+        ).first()
+        if existing:
+            raise ConflictError("this payment has already been reversed")
+        drawer_session = None
+        if session_id is not None:
+            if original.method != "cash":
+                raise ValidationError("only a cash payment reversal returns money to a cash drawer")
+            drawer_session = await _open_drawer(session, tenant_id, session_id)
+        elif original.session_id is not None:
+            raise ValidationError(
+                "this payment left a cash drawer: name the open shift the cash returns to"
+            )
+        reversal = SupplierPayment(
+            tenant_id=tenant_id,
+            supplier_id=original.supplier_id,
+            purchase_order_id=original.purchase_order_id,
+            amount=original.amount,
+            method=original.method,
+            paid_on=datetime.now(UTC).date(),
+            session_id=drawer_session.id if drawer_session is not None else None,
+            reverses_payment_id=original.id,
+            note=(note or "reversal of mistaken payment")[:255],
+            created_by_user_id=created_by,
+        )
+        session.add(reversal)
+        await session.flush()
+        if drawer_session is not None:
+            await _drawer_row(
+                session,
+                tenant_id,
+                drawer_session.id,
+                direction="in",
+                amount=exact_money(original.amount),
+                reference_type="supplier_payment_reversal",
+                reference_id=reversal.id,
+                notes="supplier payment reversal",
+                actor_user_id=created_by,
+            )
+            await session.flush()
+        return reversal
 
 
 class SupplierReturnService:
@@ -941,7 +1165,9 @@ class SupplierReturnService:
             SupplierReturnLine,
         )
 
-        await SupplierService.get(session, tenant_id, supplier_id)
+        supplier = await SupplierService.get(session, tenant_id, supplier_id)
+        if supplier.status != "active":
+            raise ConflictError("this supplier is inactive")
         if settlement not in RETURN_SETTLEMENTS:
             raise ValidationError(f"settlement must be one of {sorted(RETURN_SETTLEMENTS)}")
         if not lines:
@@ -952,11 +1178,26 @@ class SupplierReturnService:
 
         order = None
         if purchase_order_id is not None:
-            order = await PurchaseService.get(session, tenant_id, purchase_order_id)
+            # Lock the order row BEFORE the returned-so-far cap is read, or two
+            # concurrent returns both pass the cap (INV-08).
+            order = (
+                await session.execute(
+                    select(PurchaseOrder)
+                    .where(
+                        PurchaseOrder.tenant_id == tenant_id,
+                        PurchaseOrder.id == purchase_order_id,
+                    )
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if order is None:
+                raise NotFoundError("purchase order not found")
             if order.supplier_id != supplier_id:
                 raise ValidationError("that purchase order belongs to another supplier")
-            if order.status != "received":
-                raise ConflictError("goods can only be returned against a received purchase order")
+            if order.status not in ("received", "partially_received"):
+                raise ConflictError(
+                    "goods can only be returned against a purchase order that arrived"
+                )
         warehouse = (
             await _inventory().get_warehouse(session, tenant_id, order.warehouse_id)
             if order
@@ -966,7 +1207,13 @@ class SupplierReturnService:
         bought: dict[UUID, tuple[int, Decimal]] = {}
         if order:
             for pl in await PurchaseService._lines_in(session, tenant_id, order.id):
-                bought[pl.variant_id] = (pl.quantity, Decimal(pl.unit_cost))
+                # Only what ARRIVED can go back. Legacy fully-received orders
+                # predate quantity_received maintenance (lines read 0): their
+                # bought quantity is the ordered quantity.
+                arrived = pl.quantity_received or 0
+                if order.status == "received" and arrived == 0:
+                    arrived = pl.quantity
+                bought[pl.variant_id] = (arrived, Decimal(pl.unit_cost))
 
         clean: list[tuple[UUID, int, Decimal, Decimal]] = []
         seen: set[UUID] = set()
@@ -1002,6 +1249,11 @@ class SupplierReturnService:
                 cost = money(raw.get("unit_cost"), f"line {index} unit_cost")
             clean.append((variant_id, qty, cost, (cost * qty).quantize(_CENT)))
 
+        if order is None:
+            found = await existing_variant_ids(session, tenant_id, seen)
+            missing = seen - found
+            if missing:
+                raise NotFoundError(f"variant not found: {sorted(str(m) for m in missing)[0]}")
         when = return_date or datetime.now(UTC).date()
         ret = SupplierReturn(
             tenant_id=tenant_id,
@@ -1043,6 +1295,17 @@ class SupplierReturnService:
                 reference_type="supplier_return",
                 reference_id=ret.id,
                 actor_user_id=created_by,
+            )
+            # The FIFO layers leave with the goods (INV-08): leaving them
+            # valued returned stock and let later sales consume ghost layers.
+            # Partial: legacy stock may have no layers to consume.
+            await _inventory().ValuationService.consume_fifo(
+                session,
+                tenant_id,
+                variant_id=variant_id,
+                warehouse_id=warehouse.id,
+                quantity=qty,
+                allow_partial=True,
             )
         await session.flush()
         return ret
@@ -1107,6 +1370,16 @@ class SupplierReturnService:
                 reason="supplier_return_reversal",
                 reference_type="supplier_return",
                 reference_id=ret.id,
+            )
+            await _inventory().ValuationService.create_cost_layer(
+                session,
+                tenant_id,
+                variant_id=line.variant_id,
+                warehouse_id=ret.warehouse_id,
+                quantity=line.quantity,
+                unit_cost=Decimal(line.unit_cost),
+                source_type="supplier_return_reversal",
+                source_id=ret.id,
             )
         ret.status = "rejected"
         ret.decided_at = datetime.now(UTC)
@@ -1199,6 +1472,7 @@ class GoodsReceiptService:
             raise ConflictError("cannot receive against a cancelled purchase order")
         if order.status == "received":
             raise ConflictError("this purchase order is already fully received")
+        await PurchaseService._assert_approved_for_receipt(session, tenant_id, order)
 
         if not lines:
             raise ValidationError("a goods receipt needs at least one line")
@@ -1373,6 +1647,54 @@ class GoodsReceiptService:
             ).scalars()
         )
 
+        # INV-02: a draft does not reserve its quantity, so EVERYTHING create
+        # checked is re-checked here, under the order lock, at the moment
+        # stock and money move. Two drafts for the full remaining quantity
+        # used to both post (double stock/cost); a receipt drafted before the
+        # order was cancelled posted against the cancelled order.
+        if order.status == "cancelled":
+            raise ConflictError("cannot receive against a cancelled purchase order")
+        await PurchaseService._assert_approved_for_receipt(session, tenant_id, order)
+        over_receipt_allowed = bool(
+            await SettingsService(session, tenant_id).value("purchasing.allow_over_receipt")
+        )
+        partial_allowed = bool(
+            await SettingsService(session, tenant_id).value("purchasing.allow_partial_receipt")
+        )
+        po_lines_locked = {
+            pl.id: pl
+            for pl in (
+                await session.execute(
+                    select(PurchaseOrderLine)
+                    .where(
+                        PurchaseOrderLine.tenant_id == tenant_id,
+                        PurchaseOrderLine.purchase_order_id == order.id,
+                    )
+                    .with_for_update()
+                )
+            ).scalars()
+        }
+        wanted: dict[UUID, int] = {}
+        for gr_line in gr_lines:
+            wanted[gr_line.purchase_order_line_id] = (
+                wanted.get(gr_line.purchase_order_line_id, 0) + gr_line.quantity
+            )
+        for pol_id, qty in wanted.items():
+            po_line = po_lines_locked.get(pol_id)
+            if po_line is None:
+                raise NotFoundError("goods receipt line does not belong to this purchase order")
+            remaining = po_line.quantity - (po_line.quantity_received or 0)
+            if qty > remaining and not over_receipt_allowed:
+                raise ConflictError(
+                    f"receiving {qty} but only {remaining} remain on the purchase order line "
+                    f"(ordered {po_line.quantity}, already received "
+                    f"{po_line.quantity_received or 0}); another receipt may have posted first"
+                )
+            if qty < remaining and not partial_allowed:
+                raise ConflictError(
+                    "purchasing.allow_partial_receipt is off: receive the full remaining quantity"
+                )
+
         for gr_line in sorted(gr_lines, key=lambda x: str(x.variant_id)):
             if gr_line.condition == "reject":
                 po_line = (
@@ -1476,6 +1798,8 @@ class GoodsReceiptService:
         session: AsyncSession,
         tenant_id: UUID,
         receipt_id: UUID,
+        *,
+        actor_user_id: UUID | None = None,
     ) -> GoodsReceipt:
         receipt = (
             await session.execute(

@@ -101,8 +101,9 @@ export default function supplierColumns({ onHistory, onEdit, canWrite = true, t 
           <Button
             className={BTN}
             disabled={!canWrite}
-            title={canWrite ? t("sup.editLabel", { name: s.name, _fallback: "تعديل بيانات {name}" }) : t("sup.editNeedsPermission", "تعديل مورد يتطلب صلاحية «inventory:write» من صاحب المحل.")}
+            title={canWrite ? t("sup.editLabel", { name: s.name, _fallback: "تعديل بيانات {name}" }) : t("sup.editNeedsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تعديل الموردين")}
             aria-label={t("sup.editLabel", { name: s.name, _fallback: "تعديل بيانات {name}" })}
+            data-testid={canWrite ? `supplier-edit-${s.id}` : undefined}
             onClick={() => onEdit?.(s)}
           >
             <Pencil />

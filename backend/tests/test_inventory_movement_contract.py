@@ -66,6 +66,14 @@ SERVICE_ONLY_REASONS = {
     "supplier_return_reversal",
     "opening_stock",
     "void",
+    # INV-04: a hand-typed purchase/sale/return/transfer would forge a document
+    # movement with no document behind it; only adjustment/damage are manual.
+    "purchase",
+    "sale",
+    "return",
+    "return_reversal",
+    "transfer_in",
+    "transfer_out",
 }
 AVAILABILITY_REASONS = {"reservation", "reservation_release"}
 

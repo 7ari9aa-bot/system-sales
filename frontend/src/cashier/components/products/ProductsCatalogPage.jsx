@@ -21,6 +21,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { newProductHref } from "@/products/intake/intakeDraft";
 import { fmtInt, fmtNumber } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
+import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
@@ -67,6 +68,9 @@ export default function ProductsCatalogPage() {
   const brands = useBrands();
   const seasons = useStockSeasons();
   const setStatus = useSetProductStatus();
+  const access = usePermissions();
+  const canWrite = mayWrite(access, PRODUCTS_WRITE);
+  const writeTitle = canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية إضافة وأرشفة المنتجات";
 
   const rows = products.data?.rows ?? [];
   const total = products.data?.total ?? 0;
@@ -107,6 +111,10 @@ export default function ProductsCatalogPage() {
   useEffect(() => () => window.clearTimeout(confirmTimer.current), []);
 
   async function changeStatus(row, status) {
+    if (!canWrite) {
+      toast.error("اطلب من صاحب المحل يفتح لك صلاحية أرشفة المنتجات.");
+      return;
+    }
     if (confirming !== row.id) {
       // Armed confirm disarms itself: a stray click minutes later must not
       // archive the product (deep-audit D-13).
@@ -128,8 +136,8 @@ export default function ProductsCatalogPage() {
   }
 
   return (
-    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#F4F1EC] px-4 py-6 text-[#3A342D] sm:-mx-3 sm:px-9 sm:py-8">
-      <div className="mx-auto flex w-full max-w-[1650px] flex-col gap-5">
+    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#F4F1EC] px-2 py-2 text-[#3A342D] sm:-mx-3 sm:px-3">
+      <div className="mx-auto flex w-full max-w-[1650px] flex-col gap-2">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-heading text-[26px] font-bold text-[#2a2622]">{t("products.title", "المنتجات")}</h1>
@@ -170,10 +178,21 @@ export default function ProductsCatalogPage() {
                 <span>{t("catalog.table", "جدول")}</span>
               </button>
             </div>
-            <Link to="/cashier/inventory/import" className={GHOST}>
+            <Link
+              to="/cashier/inventory/import"
+              className={`${GHOST} ${canWrite ? "" : "pointer-events-none opacity-50"}`}
+              aria-disabled={!canWrite}
+              title={writeTitle}
+            >
               <Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}
             </Link>
-            <Link to={addHref} data-testid="catalog-add-product" className={PRIMARY}>
+            <Link
+              to={addHref}
+              data-testid={canWrite ? "catalog-add-product" : "catalog-add-product-readonly"}
+              className={`${PRIMARY} ${canWrite ? "" : "pointer-events-none opacity-50"}`}
+              aria-disabled={!canWrite}
+              title={writeTitle}
+            >
               <Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}
             </Link>
           </div>
@@ -374,7 +393,7 @@ export default function ProductsCatalogPage() {
                     {row.status === "archived" ? (
                       <button
                         type="button"
-                        onClick={() => changeStatus(row, "active")}
+                        disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")}
                         aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد رجوع {title} للبيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
                         className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
                       >
@@ -384,7 +403,7 @@ export default function ProductsCatalogPage() {
                     ) : (
                       <button
                         type="button"
-                        onClick={() => changeStatus(row, "archived")}
+                        disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")}
                         aria-label={confirming === row.id ? t("catalog.confirmArchiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد أرشفة {title}" }) : t("catalog.archiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "أرشفة {title}" })}
                         className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                           confirming === row.id
@@ -449,11 +468,11 @@ export default function ProductsCatalogPage() {
                             <Pencil className="h-3.5 w-3.5" /> {t("catalog.edit", "تعديل")}
                           </Link>
                           {row.status === "archived" ? (
-                            <button type="button" onClick={() => changeStatus(row, "active")} className="inline-flex items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] hover:border-[#1e7a3c]">
+                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")} className="inline-flex items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] hover:border-[#1e7a3c]">
                               <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.restore", "رجّعه للبيع")}
                             </button>
                           ) : (
-                            <button type="button" onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]" : "border-[#d9d4cd] text-[#6b6358] hover:border-[#A94C08] hover:text-[#A94C08]"}`}>
+                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]" : "border-[#d9d4cd] text-[#6b6358] hover:border-[#A94C08] hover:text-[#A94C08]"}`}>
                               <Archive className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmArchive", "تأكيد الأرشفة؟") : t("catalog.archive", "أرشفة")}
                             </button>
                           )}

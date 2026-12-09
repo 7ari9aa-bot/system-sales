@@ -27,6 +27,12 @@ from app.modules.errors import ValidationError
 #: The sets and colours the till has always offered. Returned as copies, never the originals.
 DEFAULT_SIZE_SETS: dict[str, list[str]] = {
     "clothing": ["S", "M", "L", "XL", "XXL"],
+    # Numeric waist sizes (INV-15): a jeans shop had to hand-build this set
+    # or abuse a third axis («مقاس البنطلون» live gap). Even sizes 28-44,
+    # the range EG/SA wholesale actually stocks.
+    "pants": ["28", "30", "32", "34", "36", "38", "40", "42", "44"],
+    # Abaya lengths, the other numeric clothing axis in EG/SA.
+    "abaya": ["52", "54", "56", "58", "60"],
     "kids": ["2 سنة", "4 سنوات", "6 سنوات", "8 سنوات"],
     "shoes": ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47"],
     # Trousers/jeans waist sizes (deep-audit D-08): numeric, even steps.

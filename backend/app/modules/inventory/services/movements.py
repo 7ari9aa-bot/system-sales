@@ -65,7 +65,12 @@ class MovementServiceMixin:
                 f"direction {direction!r} is a reservation row: write it with "
                 "reserve()/release(), which moves the balance as well"
             )
-        quantity = _positive_int(quantity)
+        # Adjust-to-zero is a real count ("عدّيت ولقيت صفر", INV-18); every
+        # other direction still needs a positive quantity.
+        if direction == "adjust" and quantity == 0 and not isinstance(quantity, bool):
+            quantity = 0
+        else:
+            quantity = _positive_int(quantity)
 
         await BalanceServiceMixin._get_variant(session, tenant_id, variant_id)
         await BalanceServiceMixin._get_warehouse(session, tenant_id, warehouse_id)
@@ -101,6 +106,21 @@ class MovementServiceMixin:
                     f"for orders (available unreserved={balance.on_hand - balance.reserved})"
                 )
 
+        # INV-12: quarantined is a SUBSET of on_hand. Selling/transferring
+        # below the quarantined count left quarantined > on_hand and poisoned
+        # available/reserve math. Damage write-off and supplier return are
+        # how quarantined goods legitimately leave, so they consume the
+        # quarantine first; an absolute count clamps it to what was counted.
+        quarantined = getattr(balance, "quarantined", 0) or 0
+        if new_on_hand < quarantined:
+            if direction == "adjust" or reason in ("damage", "supplier_return"):
+                balance.quarantined = max(0, new_on_hand)
+            else:
+                raise InsufficientStockError(
+                    f"cannot move {quantity} units out for {reason}: "
+                    f"{quarantined} units are quarantined (not sellable) of "
+                    f"{balance.on_hand} on hand"
+                )
         balance.on_hand = new_on_hand
         return await MovementServiceMixin._append(
             session,
