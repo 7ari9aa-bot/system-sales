@@ -44,7 +44,6 @@ from ._common import (
     _open_contact_issues,
 )
 
-
 # ONE definition of "top customer" (B-28): net lifetime value at or above this
 # amount, in the store currency. The list, the segment filter, the summary
 # aggregate and the drawer badge all read this same threshold; the drawer used

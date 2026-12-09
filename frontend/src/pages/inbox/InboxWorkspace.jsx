@@ -225,6 +225,13 @@ export default function InboxWorkspace({ embedded = false }) {
               isTelegram && "telegram-transient-scrollbar",
               isTelegram && telegramListScrolling && "is-scrolling"
             )}
+            onKeyDown={(event) => {
+              // B-39: arrow keys move between conversations.
+              if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+              const index = visibleConversations.findIndex((row) => row.id === current?.id);
+              const next = visibleConversations[index + (event.key === "ArrowDown" ? 1 : -1)];
+              if (next) { event.preventDefault(); selectConversation(next); }
+            }}
             onScroll={(event) => {
               const node = event.currentTarget;
               if (isTelegram) {

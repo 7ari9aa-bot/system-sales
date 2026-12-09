@@ -413,7 +413,7 @@ export default function Customers() {
                 const isBlockedCust = Boolean(customer.is_blocked);
 
                 return (
-                  <tr key={customer.id} className="hover:bg-surface/50 transition-colors group [content-visibility:auto]">
+                  <tr key={customer.id} onClick={() => setSelected(customer)} className="cursor-pointer hover:bg-surface/50 transition-colors group [content-visibility:auto]">
                     {/* Customer Name & Avatar */}
                     <td className="px-5 py-3.5 text-start">
                       <button
@@ -467,7 +467,7 @@ export default function Customers() {
                     </td>
 
                     {/* Actions */}
-                    <td className="px-5 py-3.5 text-center">
+                    <td className="px-5 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"

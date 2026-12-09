@@ -160,7 +160,7 @@ const ACTION_FAMILIES = [
   [/order/i, "تنفيذ إجراء على طلب", "Act on an order"],
 ];
 
-export function approvalActionLabel(action, lang = "ar") {
+export function approvalActionSentence(action, lang = "ar") {
   const raw = String(action || "").trim();
   if (!raw) return lang === "ar" ? "إجراء يحتاج موافقتك" : "An action needs your approval";
   for (const [pattern, ar, en] of ACTION_FAMILIES) {

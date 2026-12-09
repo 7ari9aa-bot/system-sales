@@ -25,6 +25,8 @@ const CHAT_LIST_MAX_WIDTH = 560;
 const CHAT_PANE_MIN_WIDTH = 360;
 const CHAT_LIST_DEFAULT_WIDTH = 350;
 const CHAT_LIST_WIDTH_STORAGE_KEY = "fihrist:inboxChatListWidth";
+// Per-user keys (B-33): a shared machine must not leak one member's layout/themes to the next.
+const userKey = (base, userId) => (userId ? `${base}:${userId}` : base);
 const MESSENGER_THEME_STORAGE_KEY = "fihrist:messengerChatThemes";
 const WHATSAPP_AVATAR_COLORS = ["#f3d7c5", "#ddd9f2", "#d4e9dd", "#f2dce0", "#d6e6f4", "#efe8c9", "#dce2ef"];
 
@@ -195,7 +197,7 @@ export function InboxProvider({ children }) {
   const [chatListWidth, setChatListWidth] = useState(() => {
     if (typeof window === "undefined") return CHAT_LIST_DEFAULT_WIDTH;
     try {
-      const saved = Number(window.localStorage.getItem(CHAT_LIST_WIDTH_STORAGE_KEY));
+      const saved = Number(window.localStorage.getItem(userKey(CHAT_LIST_WIDTH_STORAGE_KEY, user?.id)));
       return Number.isFinite(saved) && saved >= CHAT_LIST_MIN_WIDTH
         ? clampChatListWidth(saved)
         : CHAT_LIST_DEFAULT_WIDTH;
@@ -207,7 +209,7 @@ export function InboxProvider({ children }) {
   const [messengerThemes, setMessengerThemes] = useState(() => {
     if (typeof window === "undefined") return {};
     try {
-      const saved = JSON.parse(window.localStorage.getItem(MESSENGER_THEME_STORAGE_KEY) || "{}");
+      const saved = JSON.parse(window.localStorage.getItem(userKey(MESSENGER_THEME_STORAGE_KEY, user?.id)) || "{}");
       return saved && typeof saved === "object" && !Array.isArray(saved) ? saved : {};
     } catch {
       return {};
@@ -261,7 +263,7 @@ export function InboxProvider({ children }) {
     const maxWidth = Math.max(CHAT_LIST_MIN_WIDTH, Math.min(CHAT_LIST_MAX_WIDTH, containerWidth - CHAT_PANE_MIN_WIDTH - 5));
     const next = clampChatListWidth(nextWidth, maxWidth);
     setChatListWidth(next);
-    try { window.localStorage.setItem(CHAT_LIST_WIDTH_STORAGE_KEY, String(next)); } catch {}
+    try { window.localStorage.setItem(userKey(CHAT_LIST_WIDTH_STORAGE_KEY, user?.id), String(next)); } catch {}
   };
 
   const handleResizePointerDown = (event) => {
@@ -302,8 +304,8 @@ export function InboxProvider({ children }) {
   };
 
   useEffect(() => {
-    try { window.localStorage.setItem(MESSENGER_THEME_STORAGE_KEY, JSON.stringify(messengerThemes)); } catch {}
-  }, [messengerThemes]);
+    try { window.localStorage.setItem(userKey(MESSENGER_THEME_STORAGE_KEY, user?.id), JSON.stringify(messengerThemes)); } catch {}
+  }, [messengerThemes, user?.id]);
 
   // B-05: paging is PER CHANNEL. One global first-50 across all channels
   // starved quiet channels behind a busy WhatsApp, and search/filter/counts

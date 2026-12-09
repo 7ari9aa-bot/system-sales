@@ -783,7 +783,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                       {orders.map((order) => (
                         <div
                           key={order.id}
-                          className="rounded-xl border border-border bg-card p-4 hover:border-primary/40 transition-colors space-y-3"
+                          className="rounded-xl border border-border bg-card p-4 space-y-3"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>

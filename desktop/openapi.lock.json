@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 784,
-    "sha256": "49a30f72b9a0521e8af3559d917b2f86e3d9ba31a039a5e48dab97d2ad383cf4",
+    "sha256": "f5f3cd2199e18619d18bda0ec8401138798c86db33d4674b33a26945028cd20d",
     "typed_operations": 438
   },
   "spec": {
@@ -7772,8 +7772,18 @@
                   "type": "null"
                 }
               ],
-              "description": "Opaque (created_at, id) keyset position; pass it back as `cursor`. The list sorts on that pair on EVERY page (P7).",
+              "description": "Opaque keyset position for the requested sort; pass it back as `cursor` with the same segment/sort/search.",
               "title": "Next Cursor"
+            },
+            "summary": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CustomerSummaryStats"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -7852,6 +7862,17 @@
         "CustomerSummary": {
           "description": "The one customer shape the list, the PATCH echo and the merge echo share.",
           "properties": {
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
             "email": {
               "anyOf": [
                 {
@@ -7900,6 +7921,55 @@
             "is_blocked"
           ],
           "title": "CustomerSummary",
+          "type": "object"
+        },
+        "CustomerSummaryStats": {
+          "description": "Whole-book aggregates (B-04) — never sums of the loaded page.",
+          "properties": {
+            "active": {
+              "title": "Active",
+              "type": "integer"
+            },
+            "average_lifetime_value": {
+              "title": "Average Lifetime Value",
+              "type": "string"
+            },
+            "blocked": {
+              "title": "Blocked",
+              "type": "integer"
+            },
+            "has_phone": {
+              "title": "Has Phone",
+              "type": "integer"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            },
+            "total_lifetime_value": {
+              "title": "Total Lifetime Value",
+              "type": "string"
+            },
+            "vip": {
+              "title": "Vip",
+              "type": "integer"
+            },
+            "vip_threshold": {
+              "title": "Vip Threshold",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total",
+            "active",
+            "blocked",
+            "vip",
+            "has_phone",
+            "total_lifetime_value",
+            "average_lifetime_value",
+            "vip_threshold"
+          ],
+          "title": "CustomerSummaryStats",
           "type": "object"
         },
         "CustomerUpdate": {
@@ -51076,6 +51146,7 @@
       },
       "/api/v1/customers": {
         "get": {
+          "description": "One page plus whole-book summary aggregates (B-04).\n\n``segment`` (all|vip|active|blocked|has_phone) and ``sort``\n(newest|ltv_desc|name_asc) run in SQL over the whole book; the summary\nis computed over every live customer regardless of page/search, so the\nheadline numbers are totals in fact, not sums of the loaded rows.",
           "operationId": "list_customers_api_v1_customers_get",
           "parameters": [
             {
@@ -51108,6 +51179,32 @@
                   }
                 ],
                 "title": "Tag"
+              }
+            },
+            {
+              "in": "query",
+              "name": "segment",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Segment"
+              }
+            },
+            {
+              "in": "query",
+              "name": "sort",
+              "required": false,
+              "schema": {
+                "default": "newest",
+                "title": "Sort",
+                "type": "string"
               }
             },
             {
@@ -64136,6 +64233,42 @@
               "schema": {
                 "default": false,
                 "title": "Archived",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "query",
+              "name": "unread_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Unread Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "waiting_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Waiting Only",
                 "type": "boolean"
               }
             },

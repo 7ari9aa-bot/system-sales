@@ -227,9 +227,7 @@ async def inbox_query(
     # must not be sums of this page. Only on the first page — a cursor page
     # does not need them and polling refreshes them with the first page.
     counts = (
-        await InboxQuery.counts(
-            ctx.session, ctx.tenant_id, channels=await _allowed_channels(ctx)
-        )
+        await InboxQuery.counts(ctx.session, ctx.tenant_id, channels=await _allowed_channels(ctx))
         if cursor is None
         else None
     )

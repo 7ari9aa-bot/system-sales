@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isSafeMediaLink, safeMediaUrl } from "@/lib/safeMediaUrl";
-import { approvalActionLabel, approvalPayloadLines } from "@/lib/approvalPayload";
+import { approvalActionSentence, approvalPayloadLines } from "@/lib/approvalPayload";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
 import { MESSENGER_CHAT_THEMES } from "@/lib/channels";
 
@@ -494,7 +494,7 @@ export default function ChannelChat({
 
       {/* Messenger Theme Dialog */}
       {isMessenger && themePickerOpen && (
-        <div role="dialog" aria-label={lang === "ar" ? "ثيم المحادثة" : "Chat theme"} className="absolute left-3 top-[60px] z-30 w-[280px] rounded-xl border border-[#e4e6eb] bg-white p-3 shadow-[0_8px_28px_rgba(0,0,0,0.16)]">
+        <div role="dialog" aria-label={lang === "ar" ? "ثيم المحادثة" : "Chat theme"} onKeyDown={(e) => { if (e.key === "Escape") setThemePickerOpen(false); }} className="absolute left-3 top-[60px] z-30 w-[280px] rounded-xl border border-[#e4e6eb] bg-white p-3 shadow-[0_8px_28px_rgba(0,0,0,0.16)]">
           <div className="mb-1 text-[13px] font-semibold text-[#050505]">{lang === "ar" ? "لون المحادثة" : "Chat color"}</div>
           <p className="mb-2.5 text-[11px] text-[#65676b]">{lang === "ar" ? "يتغير الشكل في واجهة الرسائل." : "Changes the appearance in this inbox."}</p>
           <div className="grid grid-cols-2 gap-1">
@@ -661,7 +661,7 @@ export default function ChannelChat({
         )}
 
       </div>
-      {isWhatsApp && awayFromBottom && (
+      {awayFromBottom && (
         <div className="pointer-events-none relative z-20 h-0">
           <button
             type="button"
@@ -787,7 +787,7 @@ export default function ChannelChat({
               { background: "#FFF8E1", border: "1px solid #FFE082", color: "#8a6d00" }}
           >
             <div className="font-medium mb-1">{t("inbox.approval.title")}{approvalCount > 1 ? (lang === "ar" ? ` (${approvalCount} موافقات معلّقة — تُعرض واحدة تلو الأخرى)` : ` (${approvalCount} pending — shown one at a time)`) : ""}</div>
-            <p className="opacity-90" title={approval.action}>{approvalActionLabel(approval.action, lang)}</p>
+            <p className="opacity-90" title={approval.action}>{approvalActionSentence(approval.action, lang)}</p>
             {approval.payload?.arguments && approvalPayloadLines(approval.payload.arguments, t).length > 0 && (
               <dl className="mt-2 space-y-0.5 text-[11px]">
                 {approvalPayloadLines(approval.payload.arguments, t).map(({ key, label, display, children }) => (
@@ -983,7 +983,7 @@ export default function ChannelChat({
                 <button
                   type="button"
                   data-testid="ig-send-heart"
-                  onClick={() => { void onSend?.(conversation.id, "", { heart: true }); }}
+                  onClick={() => { if (window.confirm(lang === "ar" ? "إرسال قلب لهذا العميل؟" : "Send a heart to this customer?")) void onSend?.(conversation.id, "", { heart: true }); }}
                   disabled={sending}
                   aria-label={lang === "ar" ? "إرسال قلب" : "Send a heart"}
                   title={lang === "ar" ? "إرسال قلب" : "Send a heart"}
@@ -1140,7 +1140,7 @@ export default function ChannelChat({
               // Messenger keeps a thumbs-up in the send slot while the box is empty.
               <button
                 type="button"
-                onClick={() => { void submitMessage("👍"); }}
+                onClick={() => { if (window.confirm(lang === "ar" ? "إرسال إعجاب لهذا العميل؟" : "Send a like to this customer?")) void submitMessage("👍"); }}
                 disabled={sending}
                 aria-label={lang === "ar" ? "إرسال إعجاب" : "Send a like"}
                 title={lang === "ar" ? "إرسال إعجاب" : "Send a like"}

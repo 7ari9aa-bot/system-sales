@@ -117,9 +117,7 @@ async def test_segment_and_ltv_sort_run_over_the_whole_book(db: AsyncSession, te
     )
     await db.flush()
 
-    blocked = await CustomerService.list_customers(
-        db, tenant_id, search=marker, segment="blocked"
-    )
+    blocked = await CustomerService.list_customers(db, tenant_id, search=marker, segment="blocked")
     assert [c.name for c in blocked] == [f"B04 seg mid {marker}"]
 
     vip = await CustomerService.list_customers(db, tenant_id, search=marker, segment="vip")
@@ -142,23 +140,17 @@ async def test_segment_and_ltv_sort_run_over_the_whole_book(db: AsyncSession, te
     )
     assert [c.name for c in page2] == [f"B04 seg low {marker}"]
 
-    by_name = await CustomerService.list_customers(
-        db, tenant_id, search=marker, sort="name_asc"
-    )
+    by_name = await CustomerService.list_customers(db, tenant_id, search=marker, sort="name_asc")
     assert [c.name for c in by_name] == sorted(c.name for c in by_name)
 
 
 # ----------------------------------------------------------------- inbox DB
 
 
-async def test_inbox_search_and_counts_cover_the_whole_channel(
-    db: AsyncSession, tenant_ctx
-):
+async def test_inbox_search_and_counts_cover_the_whole_channel(db: AsyncSession, tenant_ctx):
     tenant_id = tenant_ctx.tenant_id
     marker = uuid.uuid4().hex[:8]
-    customer = _customer(
-        tenant_id, f"B05 seeker {marker}", phone=f"+2011{marker[:7]}2"
-    )
+    customer = _customer(tenant_id, f"B05 seeker {marker}", phone=f"+2011{marker[:7]}2")
     other = _customer(tenant_id, f"B05 other {marker}")
     db.add_all([customer, other])
     await db.flush()
@@ -190,13 +182,9 @@ async def test_inbox_search_and_counts_cover_the_whole_channel(
     await db.flush()
 
     # Search by name fragment and by phone digits, scoped to the channel.
-    by_name = await InboxQuery.page(
-        db, tenant_id, channel="telegram", search=f"seeker {marker}"
-    )
+    by_name = await InboxQuery.page(db, tenant_id, channel="telegram", search=f"seeker {marker}")
     assert [row["customer_id"] for row in by_name] == [str(customer.id)]
-    by_digits = await InboxQuery.page(
-        db, tenant_id, channel="telegram", search=marker[:7]
-    )
+    by_digits = await InboxQuery.page(db, tenant_id, channel="telegram", search=marker[:7])
     assert str(customer.id) in {row["customer_id"] for row in by_digits}
     # A LIKE wildcard in the term must not widen the search.
     wildcard = await InboxQuery.page(db, tenant_id, channel="telegram", search="%")
