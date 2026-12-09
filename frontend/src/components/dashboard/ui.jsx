@@ -11,9 +11,9 @@ export function Skeleton({ className }) {
   return <div aria-hidden="true" className={cn("skeleton rounded-xl", className)} />;
 }
 
-export function KpiSkeleton() {
+export function KpiSkeleton({ className }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
+    <div className={cn("bg-card p-4", className)}>
       <div className="flex items-center justify-between">
         <Skeleton className="h-3.5 w-20" />
         <Skeleton className="h-7 w-7 rounded-lg" />
@@ -56,7 +56,7 @@ export function SectionCard({
   testid = undefined,
 }) {
   return (
-    <section data-testid={testid} className={cn("min-w-0 rounded-2xl bg-card border border-border", className)}>
+    <section data-testid={testid} className={cn("min-w-0 bg-card", className)}>
       {(title || action) &&
       <div className={cn("flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5", headerClassName)}>
           {title && <h2 className="font-display text-[15px] font-semibold leading-snug" title={title}>{title}</h2>}
@@ -84,7 +84,7 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
     <Link
       to={to}
       aria-label={[label, value, sub].filter(Boolean).join(" — ")}
-      className={cn("group relative rounded-2xl bg-card border border-border p-4 hover:border-primary/40 hover:shadow-sm transition-all", className)}>
+      className={cn("group relative bg-card p-4 hover:bg-surface transition-colors", className)}>
       
       <div className="flex items-center justify-between">
         <span className="text-[12.5px] font-medium text-muted-foreground leading-snug" title={label}>{label}</span>

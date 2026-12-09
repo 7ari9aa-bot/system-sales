@@ -23,11 +23,11 @@ export default function ApparelInventorySnapshot() {
       className="h-full flex flex-col justify-between"
     >
       <div>
-        <div className="space-y-2.5 mt-1">
+        <div className="mt-1 divide-y divide-border">
           {/* Active SKUs / Sizes */}
           <Link
             to="/cashier/products"
-            className="group flex items-center justify-between rounded-xl border border-border bg-card hover:bg-accent/30 p-3 transition-colors"
+            className="group flex items-center justify-between px-1 py-2.5 transition-colors hover:bg-accent/30"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-muted-foreground group-hover:text-foreground">
               <Shirt className="h-4 w-4 text-blue-500" />
@@ -44,7 +44,7 @@ export default function ApparelInventorySnapshot() {
           {/* Low Stock Sizes */}
           <Link
             to="/cashier/inventory?status=low"
-            className="group flex items-center justify-between rounded-xl border border-warning/30 bg-warning/5 hover:bg-warning/10 p-3 transition-colors"
+            className="group flex items-center justify-between bg-warning/5 px-1 py-2.5 transition-colors hover:bg-warning/10"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-warning">
               <AlertTriangle className="h-4 w-4 text-warning" />
@@ -61,7 +61,7 @@ export default function ApparelInventorySnapshot() {
           {/* Out of Stock Sizes */}
           <Link
             to="/cashier/inventory?status=out"
-            className="group flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive/5 hover:bg-destructive/10 p-3 transition-colors"
+            className="group flex items-center justify-between bg-destructive/5 px-1 py-2.5 transition-colors hover:bg-destructive/10"
           >
             <div className="flex items-center gap-2.5 text-[12.5px] text-destructive">
               <PackageX className="h-4 w-4 text-destructive" />

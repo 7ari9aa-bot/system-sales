@@ -22,7 +22,7 @@ export default function ApparelPulse() {
 
   if (!live) {
     return (
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5" data-testid="apparel-pulse">
+      <div className="grid grid-cols-2 gap-px bg-border xl:grid-cols-5" data-testid="apparel-pulse">
         {usage?.error && (
           <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
             <span>{usage.error}</span>
@@ -32,14 +32,14 @@ export default function ApparelPulse() {
           </div>
         )}
         {[0, 1, 2, 3, 4].map((i) => (
-          <KpiSkeleton key={i} />
+          <KpiSkeleton key={i} className={i === 4 ? "col-span-2 xl:col-span-1" : undefined} />
         ))}
       </div>
     );
   }
 
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5" data-testid="apparel-pulse">
+    <div className="grid grid-cols-2 gap-px bg-border xl:grid-cols-5" data-testid="apparel-pulse">
       {live.dashboardError && (
         <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{live.dashboardError}</span>
@@ -102,8 +102,7 @@ export default function ApparelPulse() {
       />
 
       {/* AI Compute Spend */}
-      <KpiCard
-        className="col-span-2 md:col-span-2 xl:col-span-1"
+      <KpiCard className="col-span-2 xl:col-span-1"
         label={isRtl ? "تكلفة الذكاء الاصطناعي" : "AI cost"}
         value={aiCost == null ? "—" : formatCurrency(Number(aiCost), false, "USD")}
         sub={isRtl ? "خلال هذا الشهر" : "This Month"}

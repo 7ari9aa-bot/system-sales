@@ -1099,12 +1099,9 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
  * strip and the attention list, aria-current on nav links), so the components
  * stay data-driven and only the presentation lives here.
  */
-/* The Instagram pages draw Instagram, not dashboard cards. */
-[data-dashboard-theme-scope] main :is(section, .rounded-2xl):not([data-instagram-app] *) {
-  border-radius: 16px;
-  border: 1px solid hsl(var(--border));
-  box-shadow: 0 1px 2px rgba(40, 30, 10, 0.04), 0 4px 12px -6px rgba(40, 30, 10, 0.06);
-}
+/* NO-GAPS (HAMED 2026-12-09): no floating cards — panels are edge-to-edge
+   hairline-divided, so the theme no longer forces radius/border/shadow on
+   every section in main. Components draw their own hairlines. */
 
 [data-dashboard-theme-scope] aside nav a[aria-current="page"] {
   background: hsl(var(--primary) / 0.09);
@@ -1184,12 +1181,11 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
 [data-dashboard-theme-scope] ul:has(> li[data-testid^="attention-"]) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 10px;
+  gap: 1px;
+  background: hsl(var(--border));
 }
 
 [data-dashboard-theme-scope] ul:has(> li[data-testid^="attention-"]) > li {
-  border-radius: 14px;
-  border: 1px solid hsl(var(--border));
   background: hsl(var(--card));
   padding: 8px 10px;
 }
