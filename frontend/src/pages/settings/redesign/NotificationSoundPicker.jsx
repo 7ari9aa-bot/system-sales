@@ -117,27 +117,31 @@ export default function NotificationSoundPicker({ choices, onChoiceChange }) {
             </div>
             <div className="divide-y divide-border rounded-lg border border-border">
               {tones.map((tone) => (
-                <label
+                <div
                   key={tone.id}
-                  className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/40"
+                  className="flex items-center gap-3 px-3 py-2 hover:bg-muted/40"
                 >
-                  <input
-                    type="radio"
-                    name={`snd-${channel}`}
-                    value={tone.id}
-                    checked={current === tone.id}
-                    onChange={() => choose(channel, tone)}
-                    data-testid={`sound-choice-${channel}-${tone.id}`}
-                    className="h-[19px] w-[19px] accent-primary"
-                  />
-                  <span className="text-[13.5px]">{toneName(tone)}</span>
+                  {/* The play button lives OUTSIDE the label: inside it,
+                      previewing a tone also selected it. */}
+                  <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                    <input
+                      type="radio"
+                      name={`snd-${channel}`}
+                      value={tone.id}
+                      checked={current === tone.id}
+                      onChange={() => choose(channel, tone)}
+                      data-testid={`sound-choice-${channel}-${tone.id}`}
+                      className="h-[19px] w-[19px] accent-primary"
+                    />
+                    <span className="text-[13.5px]">{toneName(tone)}</span>
+                    {tone.default && (
+                      <span className="text-[12px] text-muted-foreground">
+                        ★ {t("notif.sound.isDefault", { channel: t(`notif.sound.channel.${channel}`) })}
+                      </span>
+                    )}
+                  </label>
                   {playButton(tone)}
-                  {tone.default && (
-                    <span className="text-[12px] text-muted-foreground">
-                      ★ {t("notif.sound.isDefault", { channel: t(`notif.sound.channel.${channel}`) })}
-                    </span>
-                  )}
-                </label>
+                </div>
               ))}
             </div>
           </div>
