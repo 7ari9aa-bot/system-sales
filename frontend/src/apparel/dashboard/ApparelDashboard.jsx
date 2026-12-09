@@ -22,6 +22,7 @@ export default function ApparelDashboard() {
 
   return (
     <div className="space-y-4 animate-fade-in xl:space-y-5" data-testid="apparel-dashboard">
+      <h1 className="sr-only">لوحة تحكم متجر الملابس — آخر 30 يوماً</h1>
       {/* Apparel KPIs (Pulse) */}
       <ApparelPulse />
 
