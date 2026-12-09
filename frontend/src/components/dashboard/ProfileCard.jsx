@@ -113,7 +113,7 @@ function Segmented({ label, value, options, onChange }) {
             className={cn(
               "min-h-[23px] rounded-full px-2 text-[11px] font-semibold leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b7a68]",
               selected
-                ? "bg-[#0b7a68] text-white dark:bg-[#2fbfa3] dark:text-[#10201c]"
+                ? "bg-white font-bold text-[#0b7a68] shadow-[0_1px_4px_rgba(28,35,33,0.18)] dark:bg-[#343b38] dark:text-[#2fbfa3] dark:shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
                 : "text-[#71807a] hover:text-[#1c2321] dark:text-[#9aa7a1] dark:hover:text-[#edf2f0]",
             )}
           >
@@ -235,24 +235,48 @@ export default function ProfileCard({ collapsed = false, onClose }) {
   const periodEnd = subscription?.current_period_end
     ? new Date(subscription.current_period_end)
     : null;
-  const billingSub = planName
-    ? [
-        planName,
-        subscription?.status
-          ? t(`settings.billing.plan.statuses.${subscription.status}`, subscription.status)
-          : null,
-        periodEnd && !Number.isNaN(periodEnd.getTime())
-          ? `${t(
-              subscription?.status === "trialing"
-                ? "account.card.trialEnds"
-                : "account.card.renews",
-              subscription?.status === "trialing" ? "التجربة تنتهي" : "التجديد",
-            )} ${periodEnd.toLocaleDateString(isAr ? "ar-EG" : "en-GB")}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(" • ")
-    : t("account.card.billingSub", "خطتك وفواتيرك وتجديدك");
+  // Bidi-clean billing line: plan/status are isolated with <bdi> and
+  // the date is an LTR-isolated run, so an Arabic-Indic date can
+  // never be reordered by the surrounding RTL text (it rendered
+  // year-first before this).
+  const billingStatus = subscription?.status
+    ? t(`settings.billing.plan.statuses.${subscription.status}`, subscription.status)
+    : null;
+  const billingDate =
+    periodEnd && !Number.isNaN(periodEnd.getTime())
+      ? // ar-EG embeds RLM marks that reorder the segments even
+        // inside an LTR isolate; strip bidi controls so the isolated
+        // run renders day/month/year in logical order.
+        periodEnd
+          .toLocaleDateString(isAr ? "ar-EG" : "en-GB")
+          .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+      : null;
+  const billingDateLabel = t(
+    subscription?.status === "trialing" ? "account.card.trialEnds" : "account.card.renews",
+    subscription?.status === "trialing" ? "التجربة تنتهي" : "التجديد",
+  );
+  const billingSub = planName ? (
+    <>
+      <bdi>{planName}</bdi>
+      {billingStatus ? (
+        <>
+          {" • "}
+          <bdi>{billingStatus}</bdi>
+        </>
+      ) : null}
+      {billingDate ? (
+        <>
+          {" • "}
+          {billingDateLabel}{" "}
+          <bdi dir="ltr" className="[unicode-bidi:isolate]">
+            {billingDate}
+          </bdi>
+        </>
+      ) : null}
+    </>
+  ) : (
+    t("account.card.billingSub", "خطتك وفواتيرك وتجديدك")
+  );
 
   const tiles = [
     { id: "account", icon: CircleUserRound, label: t("settings.redesign.nav.account", "حسابي"), onSelect: go("/settings/account") },
@@ -475,10 +499,10 @@ export default function ProfileCard({ collapsed = false, onClose }) {
             {gates.billing ? (
               <DropdownMenuItem
                 onSelect={go("/settings/advanced/billing")}
-                className="mt-1 w-full flex-nowrap min-h-[31px] gap-2 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+                className="mt-1 w-full flex-nowrap items-center min-h-[31px] gap-2 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
               >
-                <Wallet className="shrink-0 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
-                <span className="min-w-0 flex-1">
+                <Wallet className="shrink-0 self-center text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
+                <span className="min-w-0 flex-1 self-center">
                   <span className="block truncate text-[12.5px] font-semibold leading-4">
                     {t("settings.redesign.nav.plan", "الخطة والفوترة")}
                   </span>
@@ -487,17 +511,17 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                   </span>
                 </span>
                 <ChevronLeft
-                  className={cn("h-4 w-4 shrink-0 text-[#71807a] dark:text-[#9aa7a1]", !isAr && "rotate-180")}
+                  className={cn("h-4 w-4 shrink-0 self-center text-[#71807a] dark:text-[#9aa7a1]", !isAr && "rotate-180")}
                   aria-hidden="true"
                 />
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem
               onSelect={go("/settings")}
-              className="w-full flex-nowrap min-h-[31px] gap-2 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+              className="w-full flex-nowrap items-center min-h-[31px] gap-2 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
             >
-              <Settings className="shrink-0 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
-              <span className="min-w-0 flex-1">
+              <Settings className="shrink-0 self-center text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
+              <span className="min-w-0 flex-1 self-center">
                 <span className="block truncate text-[12.5px] font-semibold leading-4">
                   {t("settings.redesign.nav.all", "كل الإعدادات")}
                 </span>
@@ -505,12 +529,18 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                   {t("account.card.allSettingsSub", "المحل، القنوات، الفريق، الإشعارات")}
                 </span>
               </span>
+              {/* Same row, before the chevron, vertically centred,
+                  never wrapping under the title/sub. */}
               <kbd
                 dir="ltr"
-                className="shrink-0 rounded border border-[#e3dbcd] bg-[#efe9dd] px-1 font-mono text-[10px] leading-4 text-[#71807a] dark:border-[#343b38] dark:bg-[#2b302d] dark:text-[#9aa7a1]"
+                className="shrink-0 self-center whitespace-nowrap rounded border border-[#e3dbcd] bg-[#efe9dd] px-1 font-mono text-[10px] leading-4 text-[#71807a] dark:border-[#343b38] dark:bg-[#2b302d] dark:text-[#9aa7a1]"
               >
                 Ctrl ,
               </kbd>
+              <ChevronLeft
+                className={cn("h-4 w-4 shrink-0 self-center text-[#71807a] dark:text-[#9aa7a1]", !isAr && "rotate-180")}
+                aria-hidden="true"
+              />
             </DropdownMenuItem>
           </div>
 

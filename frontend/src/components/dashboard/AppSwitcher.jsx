@@ -171,11 +171,18 @@ export default function AppSwitcher({ onNavigate, currentPlan = null, newAppSub 
           <span aria-hidden="true" className={cn(TILE, "bg-[#e4f3ef] dark:bg-[#123730]")}>
             <Plus className="h-3.5 w-3.5" />
           </span>
-          <span className="min-w-0 flex-1 text-start">
+          <span className="min-w-0 flex-1 overflow-hidden text-start">
             <span className="block truncate text-[12.5px] font-semibold leading-4">
               {t("account.card.newApp", "تطبيق جديد")}
             </span>
-            {newAppSub ? <span className={cn("block truncate", SUB)}>{newAppSub}</span> : null}
+            {newAppSub ? (
+              <span
+                title={newAppSub}
+                className={cn("block max-w-full truncate", SUB)}
+              >
+                {newAppSub}
+              </span>
+            ) : null}
           </span>
         </DropdownMenuItem>
       </div>

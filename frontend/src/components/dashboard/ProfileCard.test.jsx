@@ -110,8 +110,32 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     expect(screen.getByText("تطبيق جديد")).toBeTruthy();
     // real numbers only: unread badge 3, pro chip, starter price line
     expect(await screen.findByText("3")).toBeTruthy();
-    expect(await screen.findByText("الاحترافية")).toBeTruthy();
-    expect(await screen.findByText(/199 ج\.م \/ شهرياً بعد تجربة 14 يوم/)).toBeTruthy();
+    // plan chip + bidi-isolated billing plan segment
+    expect((await screen.findAllByText("الاحترافية")).length).toBeGreaterThanOrEqual(2);
+    const newAppSub = await screen.findByText(/199 ج\.م \/ شهرياً بعد تجربة 14 يوم/);
+    // single-line ellipsis (truncate = nowrap + overflow-hidden +
+    // text-ellipsis), never a second line growing the card
+    expect(newAppSub.className).toMatch(/truncate/);
+    expect(newAppSub.className).toMatch(/max-w-full/);
+    expect(newAppSub.getAttribute("title")).toMatch(/199/);
+    // billing date is an LTR bidi-isolated run inside the RTL line
+    const dateRun = card.querySelector('bdi[dir="ltr"]');
+    expect(dateRun).toBeTruthy();
+    expect(dateRun.textContent).toMatch(/٢٠٢٦|2026/);
+    // كل الإعدادات: kbd on the same row, before the chevron, centred, no wrap
+    const kbd = screen.getByText("Ctrl ,");
+    expect(kbd.className).toMatch(/whitespace-nowrap/);
+    expect(kbd.className).toMatch(/self-center/);
+    expect(kbd.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
+    expect(kbd.nextElementSibling?.getAttribute("class")).toMatch(/self-center/);
+    // segmented active = white pill + teal text + shadow (prototype),
+    // never the teal-filled pill
+    const activeTheme = screen.getByRole("radio", { name: "فاتح" });
+    expect(activeTheme.getAttribute("aria-checked")).toBe("true");
+    expect(activeTheme.className).toContain("bg-white");
+    expect(activeTheme.className).toContain("text-[#0b7a68]");
+    expect(activeTheme.className).toMatch(/shadow-/);
+    expect(activeTheme.className).not.toContain("bg-[#0b7a68]");
     // tiles + full rows + prefs + logout all present at once
     for (const label of [
       "حسابي",
