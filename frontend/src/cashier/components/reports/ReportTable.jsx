@@ -12,9 +12,9 @@ export default function ReportTable({ title, description, columns, rows, totals,
   return (
     <div className={cn(LEDGER, "[&_tbody_tr:last-child]:border-b-0")}>
       {(title || description) && (
-        <div className="border-b border-[#DED8CD] px-3.5 py-2">
-          {title && <h2 className="font-heading text-[13px] font-bold text-[#33322E]">{title}</h2>}
-          {description && <p className="mt-0.5 text-[11px] text-[#7A766C]">{description}</p>}
+        <div className="border-b border-border px-3.5 py-2">
+          {title && <h2 className="font-heading text-[13px] font-bold text-foreground">{title}</h2>}
+          {description && <p className="mt-0.5 text-[11px] text-muted-foreground">{description}</p>}
         </div>
       )}
 
@@ -33,7 +33,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
           <tbody>
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-3.5 py-10 text-center text-[12px] text-[#7A766C]">
+                <td colSpan={columns.length} className="px-3.5 py-10 text-center text-[12px] text-muted-foreground">
                   {localize(t, "cashier.reports.noDataPeriod", "لا توجد بيانات في هذه الفترة.")}
                 </td>
               </tr>
@@ -51,9 +51,9 @@ export default function ReportTable({ title, description, columns, rows, totals,
           </tbody>
           {totals && rows.length > 0 && (
             <tfoot>
-              <tr className="border-t-2 border-t-[#33322E] bg-[#F7F5F0]">
+              <tr className="border-t-2 border-t-[#33322E] bg-muted">
                 {columns.map((c) => (
-                  <td key={c.key} className={cn("num whitespace-nowrap px-2.5 py-2.5 text-[12px] font-semibold text-[#33322E]", align(c.align))}>
+                  <td key={c.key} className={cn("num whitespace-nowrap px-2.5 py-2.5 text-[12px] font-semibold text-foreground", align(c.align))}>
                     {totals[c.key] ?? ""}
                   </td>
                 ))}
@@ -63,7 +63,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
         </table>
       </div>
 
-      {footnote && <p className="num border-t border-[#DED8CD] px-3.5 py-2 text-[11px] text-[#7A766C]">{footnote}</p>}
+      {footnote && <p className="num border-t border-border px-3.5 py-2 text-[11px] text-muted-foreground">{footnote}</p>}
     </div>
   );
 }

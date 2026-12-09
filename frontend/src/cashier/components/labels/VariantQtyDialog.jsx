@@ -19,17 +19,17 @@ export default function VariantQtyDialog({ product, counts, onChange, onOpenChan
   const total = product.variants.reduce((s, v) => s + (counts[v.id] ?? 0), 0);
   return (
     <Dialog open={!!product} onOpenChange={onOpenChange}>
-      <DialogContent dir={dir} className="max-w-lg rounded-lg border-[#DED8CD] bg-white p-4 text-[#33322E]">
+      <DialogContent dir={dir} className="max-w-lg rounded-lg border-border bg-card p-4 text-foreground">
         <DialogHeader>
           <DialogTitle className="font-heading text-[15px] font-semibold">ملصقات كل متغير — {product.name}</DialogTitle>
-          <DialogDescription className="num text-[12px] text-[#7A766C]">
+          <DialogDescription className="num text-[12px] text-muted-foreground">
             عدد مختلف لكل لون ومقاس. الإجمالي {fmtInt(total)} ملصقًا.
           </DialogDescription>
         </DialogHeader>
         <div className="max-h-[50vh] overflow-y-auto scroll-slim">
           <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-[#F7F5F0]">
-              <tr className="text-[11px] text-[#7A766C]">
+            <thead className="sticky top-0 bg-muted">
+              <tr className="text-[11px] text-muted-foreground">
                 <th className="px-2 py-2 text-start font-semibold">اللون / المقاس</th>
                 <th className="px-2 py-2 text-center font-semibold">الرصيد</th>
                 <th className="px-2 py-2 text-center font-semibold">الملصقات</th>
@@ -40,7 +40,7 @@ export default function VariantQtyDialog({ product, counts, onChange, onOpenChan
                 <tr key={v.id}>
                   <td className="px-2 py-1.5">
                     <span className="block text-[12px] font-semibold">{[v.color, v.size].filter(Boolean).join(" / ") || "مقاس موحد"}</span>
-                    <span className="num block text-[11px] text-[#7A766C]">{v.barcode || t("lbl.noBarcode", "بلا باركود")}</span>
+                    <span className="num block text-[11px] text-muted-foreground">{v.barcode || t("lbl.noBarcode", "بلا باركود")}</span>
                   </td>
                   <td className="num px-2 py-1.5 text-center">{fmtInt(v.stock ?? 0)}</td>
                   <td className="px-2 py-1.5">

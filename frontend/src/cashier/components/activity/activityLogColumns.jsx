@@ -15,7 +15,7 @@ export default function activityLogColumns(t) {
       render: (r) => (
         <span className="flex items-center gap-2">
           <StatusBadge kind="activity" value={r.type} label={localize(t, `cashier.activity.type.${r.type}`, ACTIVITY_TYPES[r.type]?.label ?? r.type)} />
-          <span className="num text-[11px] text-[#7A766C]">{r.doc}</span>
+          <span className="num text-[11px] text-muted-foreground">{r.doc}</span>
         </span>
       ),
     },
@@ -24,7 +24,7 @@ export default function activityLogColumns(t) {
       header: L("col.details", "التفاصيل"),
       headerClassName: TH,
       className: TD,
-      render: (r) => <span className="block max-w-[420px] text-xs text-[#33322E]">{r.details}</span>,
+      render: (r) => <span className="block max-w-[420px] text-xs text-foreground">{r.details}</span>,
     },
     {
       key: "amount",
@@ -35,9 +35,9 @@ export default function activityLogColumns(t) {
       // وردية اتقفلت من غير عدّ نقدي ملهاش قيمة: «—» مش «0.00» اللي بيبان كأنه مبلغ حقيقي.
       render: (r) =>
         r.quantity != null ? (
-          <span className="num text-xs text-[#33322E]">{L("pieces", "{n} قطعة", { n: fmtInt(r.quantity) })}</span>
+          <span className="num text-xs text-foreground">{L("pieces", "{n} قطعة", { n: fmtInt(r.quantity) })}</span>
         ) : (
-          <span className="num text-xs text-[#33322E]">{fmtMoneyOrDash(r.amount)}</span>
+          <span className="num text-xs text-foreground">{fmtMoneyOrDash(r.amount)}</span>
         ),
     },
     {
@@ -45,8 +45,8 @@ export default function activityLogColumns(t) {
       header: L("col.employee", "الموظف"),
       headerClassName: TH,
       className: TD,
-      render: (r) => <span className="text-xs text-[#33322E]">{r.employee || "—"}</span>,
+      render: (r) => <span className="text-xs text-foreground">{r.employee || "—"}</span>,
     },
-    { key: "date", header: L("col.datetime", "التاريخ والوقت"), headerClassName: TH, className: TD, render: (r) => <span className="num text-xs text-[#33322E]">{fmtDateTime(r.date)}</span> },
+    { key: "date", header: L("col.datetime", "التاريخ والوقت"), headerClassName: TH, className: TD, render: (r) => <span className="num text-xs text-foreground">{fmtDateTime(r.date)}</span> },
   ];
 }

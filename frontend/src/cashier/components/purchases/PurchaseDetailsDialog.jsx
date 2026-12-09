@@ -93,7 +93,7 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
           </div>
         </div>
         {order.receipt === "received" && <p className="text-[11px] text-muted-foreground">لا يمكن إلغاء الفاتورة المستلمة: إن وُجدت بضاعة ستُعاد إلى المورد، فسجّل مرتجع مورد.</p>}
-        {!canWrite && <p className="text-[11px] font-semibold text-[#9A958A]">{t("pur.readOnlyNote", "الاستلام والإلغاء والدفع يتطلبون صلاحية «inventory:write» من صاحب المحل — العرض فقط.")}</p>}
+        {!canWrite && <p className="text-[11px] font-semibold text-muted-foreground">{t("pur.readOnlyNote", "الاستلام والإلغاء والدفع يتطلبون صلاحية «inventory:write» من صاحب المحل — العرض فقط.")}</p>}
       </DialogContent>
       <ConfirmDialog
         open={!!confirming}

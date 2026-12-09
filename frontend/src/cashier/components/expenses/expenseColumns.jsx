@@ -14,7 +14,7 @@ export default function expenseColumns({ onVoid, canVoid = true, t = (k, f) => (
       className: TD,
       render: (e) => (
         <span>
-          <span className={`block num text-[12px] font-semibold ${e.voided ? "text-[#9A968B] line-through" : "text-[#33322E]"}`}>{e.number}</span>
+          <span className={`block num text-[12px] font-semibold ${e.voided ? "text-muted-foreground line-through" : "text-foreground"}`}>{e.number}</span>
           <span className={`mt-0.5 block num ${CELL_SUB}`}>{fmtDateLong(e.date)}</span>
         </span>
       ),

@@ -97,8 +97,8 @@ export default function ActivityLogPage() {
                 : L("exported", "تم تصدير {n} عملية", { n: rows.length }));
             }}
           >
-            <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">{L("export", "تصدير السجل")}</span>
+            <Download className="h-4 w-4 shrink-0 !text-foreground" />
+            <span className="!text-foreground font-medium">{L("export", "تصدير السجل")}</span>
           </Button>
         </PageHero>
       }
@@ -161,7 +161,7 @@ export default function ActivityLogPage() {
           )
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <span>
               {L("shown", "{n} عملية معروضة • مرتبة من الأحدث للأقدم", { n: fmtInt(rows.length) })}
               {feed.hasNextPage ? L("more", " • يوجد المزيد") : ""}

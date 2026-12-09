@@ -144,8 +144,8 @@ export default function SupplierReturnsPage() {
               toast.success(`تم تصدير ${rows.length} مرتجعًا`);
             }}
           >
-            <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير ملف CSV")}</span>
+            <Download className="h-4 w-4 shrink-0 !text-foreground" />
+            <span className="!text-foreground font-medium">{t("pur.exportCsv", "تصدير ملف CSV")}</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
@@ -215,7 +215,7 @@ export default function SupplierReturnsPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <span>
               {fmtInt(rows.length)} مرتجعًا معروضًا • مقبول بقيمة {fmtMoney(shownAmount)} • {fmtInt(shownQty)} قطعة
             </span>

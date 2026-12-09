@@ -115,13 +115,13 @@ export default function PrinterSetupDialog({ open, onOpenChange }) {
 
         <div className="space-y-4 py-2">
           {errorMsg ? (
-            <p role="alert" className="text-xs font-semibold text-rose-600 bg-rose-50 dark:bg-rose-950/30 p-2 rounded">
+            <p role="alert" className="text-xs font-semibold text-rose-600 bg-rose-50 p-2 rounded">
               {errorMsg}
             </p>
           ) : null}
 
           {statusMsg ? (
-            <p className="text-xs font-semibold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30 p-2 rounded">
+            <p className="text-xs font-semibold text-emerald-600 bg-emerald-50 p-2 rounded">
               {statusMsg}
             </p>
           ) : null}
@@ -171,7 +171,7 @@ export default function PrinterSetupDialog({ open, onOpenChange }) {
               <Button
                 type="button"
                 variant="ghost"
-                className="w-full text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                className="w-full text-rose-600 hover:text-rose-700 hover:bg-rose-50"
                 onClick={handleDisconnect}
                 disabled={loading}
               >
@@ -181,7 +181,7 @@ export default function PrinterSetupDialog({ open, onOpenChange }) {
           )}
         </div>
 
-        <div className="flex justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
+        <div className="flex justify-end pt-2 border-t border-border">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             إغلاق
           </Button>

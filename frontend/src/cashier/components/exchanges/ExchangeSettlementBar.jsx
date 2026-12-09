@@ -102,7 +102,7 @@ export default function ExchangeSettlementBar({
         <label className="flex items-center gap-2 text-[11px] font-semibold text-foreground/80">
           الفرق يرجع على
           <select
-            className="h-8 rounded-md border border-border bg-white px-2 text-[11px]"
+            className="h-8 rounded-md border border-border bg-card px-2 text-[11px]"
             value={refundMethod}
             onChange={(e) => onRefundMethodChange(e.target.value)}
             aria-label="وسيلة رد الفرق"

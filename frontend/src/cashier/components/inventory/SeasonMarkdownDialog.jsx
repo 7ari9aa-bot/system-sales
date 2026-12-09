@@ -22,7 +22,7 @@ import {
   unknownCostNote,
 } from "@/cashier/components/inventory/seasonMarkdownView";
 
-const SUB = "mt-0.5 block text-[11px] text-[#7A766C]";
+const SUB = "mt-0.5 block text-[11px] text-muted-foreground";
 const NOTE = "border px-3.5 py-2.5 text-[11.5px] font-medium";
 
 /**
@@ -172,7 +172,7 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
         )}
 
         {shown && shown.rows.length === 0 && (
-          <p className="border border-[#DED8CD] bg-white px-3.5 py-6 text-center text-[12px] text-[#7A766C]" role="status">
+          <p className="border border-border bg-card px-3.5 py-6 text-center text-[12px] text-muted-foreground" role="status">
             لا توجد مقاسات نشطة مسجلة في هذا الموسم بالفلتر المختار.
           </p>
         )}
@@ -181,7 +181,7 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
           <div className="space-y-3">
             {warning && <p className={`${NOTE} border-rose-300 bg-rose-50 text-rose-700`} role="alert">{warning}</p>}
             {unknown && <p className={`${NOTE} border-amber-300 bg-amber-50 text-amber-800`} role="status">{unknown}</p>}
-            {floor && <p className={`${NOTE} border-[#DED8CD] bg-white text-[#7A766C]`} role="status">{floor}</p>}
+            {floor && <p className={`${NOTE} border-border bg-card text-muted-foreground`} role="status">{floor}</p>}
             <ReportTable
               title={`معاينة تخفيض ${shown.percent}٪ على ${shown.season}`}
               description={previewSummary(shown.totals)}

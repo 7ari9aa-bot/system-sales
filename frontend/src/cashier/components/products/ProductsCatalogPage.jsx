@@ -27,13 +27,13 @@ import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermi
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
 
 const PRIMARY =
-  "inline-flex h-11 items-center gap-2 rounded-xl border border-[#A94C08] bg-[#A94C08] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors hover:bg-[#8F4006] hover:border-[#8F4006] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
+  "inline-flex h-11 items-center gap-2 rounded-xl border border-primary bg-[#A94C08] px-5 text-[14px] font-bold text-white shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors hover:bg-[#8F4006] hover:border-[#8F4006] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 const GHOST =
-  "inline-flex h-11 items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-4 text-[14px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]";
+  "inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 text-[14px] font-semibold text-foreground transition-colors hover:border-primary hover:text-primary";
 const FIELD =
-  "h-11 rounded-xl border border-[#ddd7cf] bg-white px-3 text-[14px] text-[#2a2622] outline-none transition-[border-color,box-shadow] focus:border-[#A94C08] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]";
-const TH = "px-4 py-3 text-start text-[12px] font-semibold text-[#8a8277]";
-const TD = "px-4 py-3 text-start text-[13px] text-[#3a342d] align-middle";
+  "h-11 rounded-xl border border-border bg-card px-3 text-[14px] text-foreground outline-none transition-[border-color,box-shadow] focus:border-primary focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]";
+const TH = "px-4 py-3 text-start text-[12px] font-semibold text-muted-foreground";
+const TD = "px-4 py-3 text-start text-[13px] text-foreground align-middle";
 
 const STATUS_ORDER = ["", "active", "draft", "archived"];
 
@@ -136,26 +136,26 @@ export default function ProductsCatalogPage() {
   }
 
   return (
-    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#F4F1EC] px-2 py-2 text-[#3A342D] sm:-mx-3 sm:px-3">
+    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-muted px-2 py-2 text-foreground sm:-mx-3 sm:px-3">
       <div className="mx-auto flex w-full max-w-[1650px] flex-col gap-2">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h1 className="font-heading text-[26px] font-bold text-[#2a2622]">{t("products.title", "المنتجات")}</h1>
-            <p className="mt-1 text-[13px] text-[#8a8277]">
+            <h1 className="font-heading text-[26px] font-bold text-foreground">{t("products.title", "المنتجات")}</h1>
+            <p className="mt-1 text-[13px] text-muted-foreground">
               {countsPending
                 ? t("catalog.loading", "جاري تحميل المنتجات…")
                 : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${fmtInt(total)} منتج · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center rounded-xl border border-[#d9d4cd] bg-white p-1 shadow-xs">
+            <div className="flex items-center rounded-xl border border-border bg-card p-1 shadow-xs">
               <button
                 type="button"
                 onClick={() => changeViewMode("cards")}
                 className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "cards"
                     ? "bg-[#A94C08] text-white shadow-xs"
-                    : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
                 }`}
                 title={t("catalog.viewCards", "عرض الكروت")}
                 aria-pressed={viewMode === "cards"}
@@ -169,7 +169,7 @@ export default function ProductsCatalogPage() {
                 className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "table"
                     ? "bg-[#A94C08] text-white shadow-xs"
-                    : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
                 }`}
                 title={t("catalog.viewTable", "عرض الجدول")}
                 aria-pressed={viewMode === "table"}
@@ -198,10 +198,10 @@ export default function ProductsCatalogPage() {
           </div>
         </header>
 
-        <div className="rounded-[18px] border border-[#e6e1da] bg-white p-4 shadow-[0_1px_2px_rgba(40,30,20,.05)] sm:p-5">
+        <div className="rounded-[18px] border border-border bg-card p-4 shadow-[0_1px_2px_rgba(40,30,20,.05)] sm:p-5">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#a9a29a]" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 value={filters.term}
                 onChange={(e) => patch({ term: e.target.value })}
@@ -244,13 +244,13 @@ export default function ProductsCatalogPage() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-[18px] border border-[#e6e1da] bg-white shadow-[0_1px_2px_rgba(40,30,20,.05)]">
+        <div className="overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_1px_2px_rgba(40,30,20,.05)]">
           {products.isError && rows.length === 0 ? (
             // A failed load is not an empty catalog: saying "no products"
             // here tells the owner their products are gone.
             <div role="alert" className="flex flex-col items-center gap-3 p-10 text-center">
-              <p className="text-[15px] font-semibold text-[#2a2622]">{t("catalog.loadError", "تعذّر تحميل المنتجات")}</p>
-              <p className="max-w-[420px] text-[13px] text-[#8a8277]">
+              <p className="text-[15px] font-semibold text-foreground">{t("catalog.loadError", "تعذّر تحميل المنتجات")}</p>
+              <p className="max-w-[420px] text-[13px] text-muted-foreground">
                 {t("catalog.loadErrorBody", "المنتجات موجودة، بس التحميل وقف. اتأكد من الاتصال وحاول تاني.")}
               </p>
               <button type="button" onClick={() => products.refetch()} className={PRIMARY}>
@@ -258,7 +258,7 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
           ) : pagePending ? (
-            <p className="p-8 text-center text-[13px] text-[#8a8277]">{t("catalog.loading", "جاري تحميل المنتجات…")}</p>
+            <p className="p-8 text-center text-[13px] text-muted-foreground">{t("catalog.loading", "جاري تحميل المنتجات…")}</p>
           ) : rows.length === 0 ? (
             <div className="flex flex-col items-center gap-3 p-10 text-center">
               {(() => {
@@ -269,10 +269,10 @@ export default function ProductsCatalogPage() {
                 const filtered = Boolean(filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== "active");
                 return (
                   <>
-                    <p className="text-[15px] font-semibold text-[#2a2622]">
+                    <p className="text-[15px] font-semibold text-foreground">
                       {filtered ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر") : t("catalog.empty", "لسه مفيش منتجات معروضة للبيع")}
                     </p>
-                    <p className="max-w-[420px] text-[13px] text-[#8a8277]">
+                    <p className="max-w-[420px] text-[13px] text-muted-foreground">
                       {filtered
                         ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث تانية، أو امسح الفلاتر عشان تشوف كل منتجاتك بما فيها المسودة والمؤرشفة.")
                         : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. لو عندك منتجات مسودة أو مؤرشفة، امسح الفلاتر عشان تشوفها.")}
@@ -297,12 +297,12 @@ export default function ProductsCatalogPage() {
               {rows.map((row) => (
                 <div
                   key={row.id}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#e6e1da] bg-white shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#A94C08]/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"
                 >
                   {/* مكان الصورة المخصص للمنتج */}
                   <Link
                     to={`/cashier/products/${row.id}/edit`}
-                    className={`relative block w-full overflow-hidden border-b border-[#eee9e2] bg-[#f8f6f3] ${row.imageUrl ? "aspect-[4/3]" : "h-24 sm:h-28"}`}
+                    className={`relative block w-full overflow-hidden border-b border-border bg-[#f8f6f3] ${row.imageUrl ? "aspect-[4/3]" : "h-24 sm:h-28"}`}
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     {row.imageUrl ? (
@@ -314,10 +314,10 @@ export default function ProductsCatalogPage() {
                       />
                     ) : (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] bg-white text-[#a9a29a] shadow-xs transition-colors group-hover:border-[#A94C08]/50 group-hover:text-[#A94C08]">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] bg-card text-muted-foreground shadow-xs transition-colors group-hover:border-primary/50 group-hover:text-primary">
                           <ImageIcon className="h-6 w-6 stroke-[1.75]" />
                         </div>
-                        <span className="text-[11px] font-semibold text-[#8a8277] group-hover:text-[#2a2622]">
+                        <span className="text-[11px] font-semibold text-muted-foreground group-hover:text-foreground">
                           {t("catalog.imagePlaceholder", "مكان مخصص لصورة الموديل")}
                         </span>
                       </div>
@@ -345,13 +345,13 @@ export default function ProductsCatalogPage() {
                     <div>
                       <Link
                         to={`/cashier/products/${row.id}/edit`}
-                        className="line-clamp-1 font-heading text-[15px] font-bold text-[#2a2622] transition-colors hover:text-[#A94C08]"
+                        className="line-clamp-1 font-heading text-[15px] font-bold text-foreground transition-colors hover:text-primary"
                         title={row.title || t("catalog.unnamed", "بلا اسم")}
                       >
                         {row.title || t("catalog.unnamed", "بلا اسم")}
                       </Link>
 
-                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-[#8a8277]">
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
                         <span className="min-w-0">
                           <span className="block truncate font-mono font-medium" title={row.skus[0] ?? row.slug}>
                             {row.skus[0] ?? row.slug}
@@ -369,23 +369,23 @@ export default function ProductsCatalogPage() {
 
                     <div className="mt-4 flex items-baseline justify-between gap-2 border-t border-[#f4f1ec] pt-3">
                       <div>
-                        <span className="text-[11px] font-medium text-[#8a8277]">{t("catalog.priceLabel", "السعر: ")}</span>
-                        <span className="font-heading text-[15px] font-bold text-[#2a2622]">
+                        <span className="text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر: ")}</span>
+                        <span className="font-heading text-[15px] font-bold text-foreground">
                           {priceRangeLabel(row, (n) => fmtNumber(n, 2))}
                         </span>
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-md border border-[#eee9e2] bg-[#faf9f7] px-2 py-0.5 text-[11px] font-semibold text-[#6b6358]">
-                        <Layers className="h-3 w-3 text-[#a9a29a]" />
+                      <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                        <Layers className="h-3 w-3 text-muted-foreground" />
                         {fmtInt(row.variantCount)} {row.variantCount === 1 ? t("catalog.variantOne", "تركيبة") : t("catalog.variantMany", "تركيبات")} · {fmtInt(row.stockPieces ?? 0)} {t("catalog.pieces", "قطعة")}
                       </span>
                     </div>
                   </div>
 
                   {/* الإجراءات السريعة */}
-                  <div className="flex items-center gap-2 border-t border-[#f2eee9] bg-[#faf9f7] px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 border-t border-[#f2eee9] bg-background px-3.5 py-2.5">
                     <Link
                       to={`/cashier/products/${row.id}/edit`}
-                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#d9d4cd] bg-white py-1.5 text-[12px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]"
+                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-card py-1.5 text-[12px] font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       {t("catalog.edit", "تعديل")}
@@ -407,8 +407,8 @@ export default function ProductsCatalogPage() {
                         aria-label={confirming === row.id ? t("catalog.confirmArchiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد أرشفة {title}" }) : t("catalog.archiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "أرشفة {title}" })}
                         className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                           confirming === row.id
-                            ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]"
-                            : "border-[#d9d4cd] bg-white text-[#6b6358] hover:border-[#A94C08] hover:text-[#A94C08]"
+                            ? "border-primary bg-[#fff1e6] text-[#B45309]"
+                            : "border-border bg-card text-muted-foreground hover:border-primary hover:text-primary"
                         }`}
                       >
                         <Archive className="h-3.5 w-3.5" />
@@ -422,7 +422,7 @@ export default function ProductsCatalogPage() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[900px] border-collapse">
-                <thead className="border-b border-[#eee9e2] bg-[#faf9f7]">
+                <thead className="border-b border-border bg-background">
                   <tr>
                     <th className={TH}>{t("catalog.colProduct", "المنتج")}</th>
                     <th className={TH}>{t("catalog.category", "التصنيف")}</th>
@@ -443,11 +443,11 @@ export default function ProductsCatalogPage() {
                           {row.imageUrl ? (
                             <img src={row.imageUrl} alt="" className="h-10 w-10 rounded-lg object-cover" />
                           ) : (
-                            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#f4f1ec] text-[11px] text-[#a9a29a]">{t("catalog.noImage", "بلا صورة")}</span>
+                            <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted text-[11px] text-muted-foreground">{t("catalog.noImage", "بلا صورة")}</span>
                           )}
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-[#2a2622]">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
-                            <p className="truncate text-[11px] text-[#8a8277]" title={row.skus[0] ?? row.slug}>{row.skus[0] ?? row.slug}{row.skus.length > 1 ? ` +${fmtInt(row.skus.length - 1)}` : ""}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
+                            <p className="truncate font-semibold text-foreground">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
+                            <p className="truncate text-[11px] text-muted-foreground" title={row.skus[0] ?? row.slug}>{row.skus[0] ?? row.slug}{row.skus.length > 1 ? ` +${fmtInt(row.skus.length - 1)}` : ""}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
                           </div>
                         </div>
                       </td>
@@ -464,7 +464,7 @@ export default function ProductsCatalogPage() {
                       </td>
                       <td className={TD}>
                         <div className="flex items-center gap-2">
-                          <Link to={`/cashier/products/${row.id}/edit`} className="inline-flex items-center gap-1 rounded-lg border border-[#d9d4cd] px-2.5 py-1.5 text-[12px] font-semibold text-[#3a342d] hover:border-[#A94C08] hover:text-[#A94C08]">
+                          <Link to={`/cashier/products/${row.id}/edit`} className="inline-flex items-center gap-1 rounded-lg border border-border px-2.5 py-1.5 text-[12px] font-semibold text-foreground hover:border-primary hover:text-primary">
                             <Pencil className="h-3.5 w-3.5" /> {t("catalog.edit", "تعديل")}
                           </Link>
                           {row.status === "archived" ? (
@@ -472,7 +472,7 @@ export default function ProductsCatalogPage() {
                               <RotateCcw className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmRestore", "تأكيد الرجوع؟") : t("catalog.restore", "رجّعه للبيع")}
                             </button>
                           ) : (
-                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]" : "border-[#d9d4cd] text-[#6b6358] hover:border-[#A94C08] hover:text-[#A94C08]"}`}>
+                            <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-primary bg-[#fff1e6] text-[#B45309]" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}>
                               <Archive className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmArchive", "تأكيد الأرشفة؟") : t("catalog.archive", "أرشفة")}
                             </button>
                           )}
@@ -485,8 +485,8 @@ export default function ProductsCatalogPage() {
             </div>
           )}
           {total > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eee9e2] bg-[#faf9f7] px-4 py-3">
-              <p className="text-[12px] text-[#8a8277]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background px-4 py-3">
+              <p className="text-[12px] text-muted-foreground">
                 {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${fmtInt(total)} منتج` })}
               </p>
               <div className="flex items-center gap-2">
@@ -498,7 +498,7 @@ export default function ProductsCatalogPage() {
                 >
                   {t("catalog.prev", "السابق")}
                 </button>
-                <span className="text-[12px] font-semibold text-[#6b6358]">
+                <span className="text-[12px] font-semibold text-muted-foreground">
                   {t("catalog.pageOf", { page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `صفحة ${fmtInt(page + 1)} من ${fmtInt(pages)}` })}
                 </span>
                 <button

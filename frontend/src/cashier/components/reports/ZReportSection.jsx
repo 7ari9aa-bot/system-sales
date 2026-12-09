@@ -24,7 +24,7 @@ export default function ZReportSection({ rows }) {
       render: (r) => (
         <div>
           <span className={CELL_MAIN}>{r.number}</span>
-          <span className="num block text-[10.5px] text-[#7A766C]">
+          <span className="num block text-[10.5px] text-muted-foreground">
             {fmtDate(r.date)} • {r.employee}
           </span>
         </div>
@@ -36,7 +36,7 @@ export default function ZReportSection({ rows }) {
       render: (r) => (
         <span className={r.status === "open" ? "text-[12px] text-amber-600" : CELL_MAIN}>
           {localize(t, `cashier.reports.shift.${r.status}`, SHIFT_STATUS[r.status]?.label ?? r.status)}
-          {r.closedAt && <span className="num block text-[10.5px] text-[#7A766C]">{fmtTime(r.closedAt)}</span>}
+          {r.closedAt && <span className="num block text-[10.5px] text-muted-foreground">{fmtTime(r.closedAt)}</span>}
         </span>
       ),
     },
@@ -59,8 +59,8 @@ export default function ZReportSection({ rows }) {
 
   return (
     <div className="space-y-0">
-      <div className="flex items-center justify-between border border-b-0 border-[#DED8CD] bg-white px-3.5 py-2 print:hidden">
-        <p className="text-[11px] text-[#7A766C]">
+      <div className="flex items-center justify-between border border-b-0 border-border bg-card px-3.5 py-2 print:hidden">
+        <p className="text-[11px] text-muted-foreground">
           {open.length > 0 ? localize(t, "cashier.reports.zOpenDays", "يوجد {n} يوم مفتوح: أرقامه مبدئية حتى يُغلق.", { n: fmtInt(open.length) }) : localize(t, "cashier.reports.zAllClosed", "كل الورديات في الفترة مغلقة.")}
         </p>
         <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={() => window.print()}>

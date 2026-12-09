@@ -9,6 +9,7 @@ import { startErrorTelemetry } from '@/lib/errorTelemetry'
 import { getTokens, prefetchAnalytics, prefetchDashboard, primeSessionCheck } from '@/lib/api'
 import '@/index.css'
 import '@/components/inbox/whatsapp/whatsapp-theme.css'
+import '@/components/inbox/channel-theme.css'
 
 // الحارس: أي خطأ جافاسكريبت أو promise مرفوض بيتصطاد ويظهر في الشارة
 // بدل ما يضيع صامت في الكونسول.

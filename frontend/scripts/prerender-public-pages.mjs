@@ -122,11 +122,12 @@ async function main() {
   const generated = [];
   try {
     const { default: Fihrist, metaFor } = await vite.ssrLoadModule('/src/pages/Fihrist.jsx');
+    const { ThemeProvider } = await vite.ssrLoadModule('/src/lib/themeContext.jsx');
 
     for (const route of ALL_LOCALIZED_ROUTES) {
       globalThis.window.location.pathname = route.path;
       globalThis.window.location.href = absoluteUrl(route.path);
-      const markup = renderToStaticMarkup(React.createElement(Fihrist));
+      const markup = renderToStaticMarkup(React.createElement(ThemeProvider, null, React.createElement(Fihrist)));
       const title = metaFor(route.key, 'title')?.[route.locale];
       const description = metaFor(route.key, 'description')?.[route.locale];
       assert.ok(title && description, `Missing ${route.locale} SEO copy for ${route.path}`);

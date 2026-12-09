@@ -3,10 +3,10 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from "lucide-react";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { cn } from "@/cashier/lib/utils";
 
-const TH = "whitespace-nowrap bg-[#F6F0E6] px-[14px] py-3 text-right align-middle text-[11px] font-bold text-[#6b6358]";
+const TH = "whitespace-nowrap bg-[#F6F0E6] px-[14px] py-3 text-right align-middle text-[11px] font-bold text-muted-foreground";
 const TD = "num whitespace-nowrap border-t border-[#efe7da] px-[14px] py-[13px] text-[13px]";
 const PAGE_BTN =
-  "rounded-[10px] border border-[#e3d6c2] bg-white px-[14px] py-[6px] text-[12px] font-bold text-[#0F172A] transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#F97316] hover:bg-[#FFF4E8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] disabled:cursor-not-allowed disabled:opacity-50";
+  "rounded-[10px] border border-[#e3d6c2] bg-card px-[14px] py-[6px] text-[12px] font-bold text-foreground transition-[background-color,box-shadow,border-color] duration-150 hover:border-[#F97316] hover:bg-[#FFF4E8] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] disabled:cursor-not-allowed disabled:opacity-50";
 
 // جدول سجل المبيعات: رأس رملي، صفوف بخطوط رفيعة، ظهور متتابع، وشريط برتقالي على حافة الصف عند المرور.
 // columns: [{ key, header, render?, sortValue?, align?, className? }]
@@ -51,7 +51,7 @@ export default function SalesLogTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-b-[14px] border-[1.5px] border-t border-[#F97316] bg-white shadow-[0_18px_40px_-28px_rgba(15,23,42,.3)]">
+    <div className="overflow-hidden rounded-b-[14px] border-[1.5px] border-t border-[#F97316] bg-card shadow-[0_18px_40px_-28px_rgba(15,23,42,.3)]">
       {rows.length === 0 ? (
         loading ? (
           <div role="status" aria-busy="true" aria-live="polite" data-testid="sales-log-loading">
@@ -152,14 +152,14 @@ export default function SalesLogTable({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#efe7da] bg-[#FFFDFA] px-4 py-3">
-            <p className="num text-[11px] text-[#7a6f61]">
+            <p className="num text-[11px] text-muted-foreground">
               عرض {start + 1}–{Math.min(start + pageSize, sorted.length)} من {sorted.length} نتيجة
             </p>
             <div className="flex items-center gap-2">
               <button type="button" className={PAGE_BTN} disabled={current === 1} onClick={() => setPage(current - 1)}>
                 السابق
               </button>
-              <span className="num text-[12px] font-semibold text-[#7a6f61]">
+              <span className="num text-[12px] font-semibold text-muted-foreground">
                 صفحة {current} من {totalPages}
               </span>
               <button

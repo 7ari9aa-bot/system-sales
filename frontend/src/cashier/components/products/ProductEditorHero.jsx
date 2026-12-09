@@ -18,10 +18,10 @@ export default function ProductEditorHero({ title, subtitle, sku, canPrint, onPr
 
       <div className="relative z-[2]">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 title={title} className="font-heading line-clamp-2 max-w-full text-[24px] font-extrabold leading-[1.2] tracking-[-.03em] text-[#2a2622] sm:text-[30px]">{title}</h1>
-          {sku && <span className="num rounded-lg border border-[#d9d4cd] bg-white/70 px-2.5 py-1 text-xs font-semibold text-[#6b6358]">{sku}</span>}
+          <h1 title={title} className="font-heading line-clamp-2 max-w-full text-[24px] font-extrabold leading-[1.2] tracking-[-.03em] text-foreground sm:text-[30px]">{title}</h1>
+          {sku && <span className="num rounded-lg border border-border bg-card/70 px-2.5 py-1 text-xs font-semibold text-muted-foreground">{sku}</span>}
         </div>
-        <p className="mt-1.5 max-w-[760px] text-[14px] text-[#6b6358]">{subtitle}</p>
+        <p className="mt-1.5 max-w-[760px] text-[14px] text-muted-foreground">{subtitle}</p>
 
         <div className={HERO_BAR}>
           <button type="button" className={HERO_BTN} disabled={!canPrint} onClick={onPrintLabels}>

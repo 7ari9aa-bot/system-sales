@@ -27,6 +27,7 @@ const store = () => {
 
 const { LanguageProvider } = await import("@/lib/marketing-i18n");
 const { AuthProvider } = await import("@/lib/AuthContext");
+const { ThemeProvider } = await import("@/lib/themeContext");
 const { default: ForgotPassword } = await import("./ForgotPassword");
 const { default: Login } = await import("./Login");
 const { default: Register } = await import("./Register");
@@ -43,11 +44,11 @@ describe.each(Object.entries(pages))("%s", (name, Page) => {
   it("renders without throwing", () => {
     const html = renderToString(
       <LanguageProvider>
-        <MemoryRouter initialEntries={["/x?token=t&email=a%40b.test"]}>
+        <ThemeProvider><MemoryRouter initialEntries={["/x?token=t&email=a%40b.test"]}>
           <AuthProvider>
             <Page />
           </AuthProvider>
-        </MemoryRouter>
+        </MemoryRouter></ThemeProvider>
       </LanguageProvider>,
     );
     expect(html.length, `${name} rendered nothing`).toBeGreaterThan(200);

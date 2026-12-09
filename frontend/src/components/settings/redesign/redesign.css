@@ -122,7 +122,7 @@
 .rs-adv-item:hover { background: var(--st-bg, #f6f6f7); }
 .rs-adv-item.on { background: var(--st-accent-soft, #e6f2ef); color: var(--st-accent-dark, #085548); font-weight: 600; }
 .rs-nav-badge {
-  margin-inline-start: auto; background: var(--st-danger, #b42318); color: #fff;
+  margin-inline-start: auto; background: var(--st-danger, #b42318); color: var(--st-danger-contrast, #fff);
   font-size: 11px; font-weight: 700; border-radius: 99px; padding: 0 7px; line-height: 20px;
 }
 /* Footer: quiet exit rows, then the profile chip pinned at the bottom. */
@@ -138,7 +138,7 @@
 .rs-sidebar-profile.on { background: var(--st-accent-soft, #e6f2ef); }
 .rs-avatar {
   width: 36px; height: 36px; border-radius: 50%; flex: none;
-  background: var(--st-accent, #0b6e5d); color: #fff;
+  background: var(--st-accent, #0b6e5d); color: var(--st-accent-contrast, #fff);
   display: flex; align-items: center; justify-content: center;
   font-weight: 700; font-size: 14px;
 }
@@ -314,7 +314,7 @@
   font-size: 13.5px; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap;
 }
 .rs-btn svg { width: 15px; height: 15px; }
-.rs-btn-primary { background: var(--st-accent, #0b6e5d); color: #fff; }
+.rs-btn-primary { background: var(--st-accent, #0b6e5d); color: var(--st-accent-contrast, #fff); }
 .rs-btn-primary:hover { background: var(--st-accent-dark, #085548); }
 .rs-btn-ghost { border-color: var(--st-border-strong, #d2d5d9); }
 .rs-btn-ghost:hover { background: var(--st-bg, #f6f6f7); }
@@ -329,7 +329,7 @@
   background: var(--st-surface, #ffffff); color: var(--st-accent, #0b6e5d);
   display: grid; place-items: center; cursor: pointer; font-size: 13px;
 }
-.rs-play-btn.playing { background: var(--st-accent, #0b6e5d); color: #fff; }
+.rs-play-btn.playing { background: var(--st-accent, #0b6e5d); color: var(--st-accent-contrast, #fff); }
 .rs-pick-chip {
   border: 1px solid var(--st-border-strong, #d2d5d9); border-radius: 99px;
   padding: 6px 16px; font-size: 13.5px; font-weight: 500; min-height: 36px;
@@ -409,7 +409,7 @@
 }
 .rs-save-feedback > span:first-child { color: #3ddc97; }
 .rs-save-feedback-error { background: var(--st-danger, #b42318); }
-.rs-save-feedback-error > span:first-child { color: #fff; }
+.rs-save-feedback-error > span:first-child { color: var(--st-danger-contrast, #fff); }
 .rs-save-feedback-close {
   background: none; border: 0; color: inherit; cursor: pointer;
   font-size: 13px; padding: 2px 4px; font-family: inherit;

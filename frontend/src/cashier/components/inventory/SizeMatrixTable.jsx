@@ -96,7 +96,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
   return (
     <div className="flex flex-col gap-3">
       {/* شريط أدوات مصفوفة المقاسات */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white p-3 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -134,7 +134,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
       </div>
 
       {/* جدول مصفوفة المقاسات */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-white shadow-xs">
+      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
         <table className="w-full text-start text-xs">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-muted-foreground">
@@ -180,7 +180,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                       </span>
                     )}
                     {m.curveStatus === "balanced" && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400" title="جميع مقاسات الموديل متوفرة">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-600" title="جميع مقاسات الموديل متوفرة">
                         <CheckCircle2 className="h-3 w-3" />
                         سيريا مكتملة
                       </span>

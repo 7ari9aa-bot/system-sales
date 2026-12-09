@@ -957,7 +957,7 @@ export default function ProductForm({
                   setActiveIdx(0);
                   toast.info("تم مسح المسودة والبدء من جديد");
                 }}
-                className="px-3 py-1 rounded-lg border border-amber-300 bg-white text-amber-800 hover:bg-amber-100 cursor-pointer font-bold"
+                className="px-3 py-1 rounded-lg border border-amber-300 bg-card text-amber-800 hover:bg-amber-100 cursor-pointer font-bold"
               >
                 مسح المسودة والبدء من جديد
               </button>
@@ -967,10 +967,10 @@ export default function ProductForm({
 
         {/* شريط التحكم في عدد الموديلات (إدخال فردي أو متعدد من نفس المكان) */}
         {!isEdit && (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 sm:p-4 rounded-2xl border border-[#e6e1da] shadow-sm animate-up">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-card p-3.5 sm:p-4 rounded-2xl border border-border shadow-sm animate-up">
             <div className="flex items-center gap-2.5">
               <Layers className="h-5 w-5 text-primary" />
-              <span className="text-xs sm:text-sm font-bold text-[#2a2622]">عدد الموديلات المطلوب إدخالها:</span>
+              <span className="text-xs sm:text-sm font-bold text-foreground">عدد الموديلات المطلوب إدخالها:</span>
               <div className="flex items-center gap-1">
                 <input
                   type="number"
@@ -984,9 +984,9 @@ export default function ProductForm({
                       handleSetModelsCount(val);
                     }
                   }}
-                  className="w-14 h-8 rounded-lg border border-[#d9d4cd] text-center font-bold text-xs bg-background"
+                  className="w-14 h-8 rounded-lg border border-border text-center font-bold text-xs bg-background"
                 />
-                <span className="text-xs text-[#6b6358]">موديل</span>
+                <span className="text-xs text-muted-foreground">موديل</span>
               </div>
             </div>
 
@@ -1002,28 +1002,28 @@ export default function ProductForm({
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(1)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 1 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 1 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
               >
                 موديل واحد
               </button>
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(5)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 5 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 5 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
               >
                 5 موديلات
               </button>
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(10)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 10 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 10 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
               >
                 10 موديلات
               </button>
               <button
                 type="button"
                 onClick={() => handleSetModelsCount(20)}
-                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 20 ? "border-primary bg-primary text-white" : "border-[#d9d4cd] bg-white text-[#6b6358] hover:bg-[#faf9f7]")}
+                className={cn("min-h-9 px-2.5 rounded-lg border text-xs font-bold transition-all cursor-pointer", models.length === 20 ? "border-primary bg-primary text-white" : "border-border bg-card text-muted-foreground hover:bg-background")}
               >
                 20 موديل
               </button>
@@ -1047,12 +1047,12 @@ export default function ProductForm({
                   className={cn(
                     "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold border transition-all whitespace-nowrap cursor-pointer select-none",
                     isActive
-                      ? "bg-[#A94C08] text-white border-[#A94C08] shadow-md scale-[1.02]"
+                      ? "bg-[#A94C08] text-white border-primary shadow-md scale-[1.02]"
                       : isDone
                         ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
                         : isError
                           ? "bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100"
-                          : "bg-white text-[#4a4237] border-[#d9d4cd] hover:border-primary/50 hover:bg-[#faf9f7]"
+                          : "bg-card text-[#4a4237] border-border hover:border-primary/50 hover:bg-background"
                   )}
                 >
                   {isDone && <span className="text-[11px] font-bold">✓</span>}
@@ -1090,7 +1090,7 @@ export default function ProductForm({
 
         {/* الكارت الأول: صور الموديل على اليمين وبيانات الموديل والمواصفات المشتركة على اليسار */}
         <div className={`${CARD} ${CARD_PAD} flex animate-up flex-col gap-4 [animation-delay:.15s]`}>
-          <div className="flex items-center justify-between border-b border-[#e6e1da] pb-3 mb-1">
+          <div className="flex items-center justify-between border-b border-border pb-3 mb-1">
             <div className="flex items-center gap-2">
               <span className={DOT} />
               <h2 className={SECTION_TITLE}>
@@ -1356,7 +1356,7 @@ export default function ProductForm({
         )}
 
         {/* شريط الحفظ المريح والتنقل الذكي مع دعم الاستكمال من حيث توقف */}
-        <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-4 border border-[#e6e1da] bg-white sticky bottom-4 z-10 shadow-lg`}>
+        <div className={`${CARD} p-5 flex flex-wrap items-center justify-between gap-4 border border-border bg-card sticky bottom-4 z-10 shadow-lg`}>
           <div className="flex items-center gap-3">
             <span className="font-bold text-foreground text-sm">
               {models.length === 1
@@ -1373,13 +1373,13 @@ export default function ProductForm({
           </div>
           <div className="flex items-center gap-3">
             {!canWrite && (
-              <span className="text-xs font-semibold text-[#9A958A]" data-testid="product-form-readonly">
+              <span className="text-xs font-semibold text-muted-foreground" data-testid="product-form-readonly">
                 الحفظ يتطلب صلاحية «products:write» من صاحب المحل — النموذج للعرض فقط.
               </span>
             )}
             <button
               type="button"
-              className="h-11 px-5 rounded-xl border border-[#d9d4cd] bg-white text-sm font-semibold text-[#3a342d] hover:bg-[#f6f2ec] transition-colors cursor-pointer"
+              className="h-11 px-5 rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-[#f6f2ec] transition-colors cursor-pointer"
               onClick={onCancel}
             >
               إلغاء

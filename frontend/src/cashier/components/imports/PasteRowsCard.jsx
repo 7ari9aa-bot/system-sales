@@ -36,21 +36,21 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
         spellCheck={false}
         aria-label="الصق صفوف المنتجات"
         placeholder={"اسم المنتج\tالمقاس\tاللون\tالسعر\tSKU\tالكمية\nتيشيرت قطن\tM\tأسود\t250\tTEE-M\t4"}
-        className="w-full resize-y rounded-xl border border-[#ddd7cf] bg-[#faf9f7] px-3 py-2 font-mono text-[12px] leading-6 text-[#2a2622] outline-none transition-[border-color,box-shadow] focus:border-[#A94C08] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]"
+        className="w-full resize-y rounded-xl border border-border bg-background px-3 py-2 font-mono text-[12px] leading-6 text-foreground outline-none transition-[border-color,box-shadow] focus:border-primary focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)]"
       />
 
       {preview.rows.length > 0 && (
-        <div className="mt-3 overflow-hidden rounded-xl border border-[#eee9e2]">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee9e2] bg-[#faf9f7] px-3 py-2 text-[12px] text-[#6b6358]">
+        <div className="mt-3 overflow-hidden rounded-xl border border-border">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background px-3 py-2 text-[12px] text-muted-foreground">
             <span>
               {preview.rows.length} سطر · {preview.productCount} منتج ·{" "}
               {preview.problems.length ? `${preview.problems.length} مشكلة` : "لا توجد مشاكل ظاهرة"}
             </span>
-            <span className="text-[#a9a29a]">الأعمدة المفهومة: {preview.columns.length}</span>
+            <span className="text-muted-foreground">الأعمدة المفهومة: {preview.columns.length}</span>
           </div>
           <div className="max-h-[220px] overflow-auto">
             <table className="w-full border-collapse text-[12px]">
-              <thead className="bg-white text-[#8a8277]">
+              <thead className="bg-card text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 text-right font-semibold">سطر</th>
                   <th className="px-3 py-2 text-right font-semibold">المنتج</th>
@@ -63,7 +63,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
               <tbody>
                 {preview.rows.slice(0, 50).map((row) => (
                   <tr key={row.line} className="border-t border-[#f2eee9]">
-                    <td className="px-3 py-1.5 text-[#a9a29a]">{row.line}</td>
+                    <td className="px-3 py-1.5 text-muted-foreground">{row.line}</td>
                     <td className="px-3 py-1.5">{row.title || "—"}</td>
                     <td className="px-3 py-1.5">{row.sku || "—"}</td>
                     <td className="px-3 py-1.5">{[row.color, row.size].filter(Boolean).join(" / ") || "—"}</td>
@@ -95,7 +95,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
           type="button"
           onClick={submit}
           disabled={busy || !preview.ready}
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#A94C08] bg-[#A94C08] px-5 text-[14px] font-bold text-white transition-colors hover:border-[#8F4006] hover:bg-[#8F4006] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex h-11 items-center gap-2 rounded-xl border border-primary bg-[#A94C08] px-5 text-[14px] font-bold text-white transition-colors hover:border-[#8F4006] hover:bg-[#8F4006] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardPaste className="h-4 w-4" />}
           {busy ? "جاري التحويل…" : "حوّلها لمراجعة الاستيراد"}
@@ -103,7 +103,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
         <button
           type="button"
           onClick={() => setText("")}
-          className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#d9d4cd] bg-white px-4 text-[13px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]"
+          className="inline-flex h-11 items-center gap-2 rounded-xl border border-border bg-card px-4 text-[13px] font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
         >
           مسح
         </button>

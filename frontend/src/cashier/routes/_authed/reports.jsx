@@ -48,14 +48,14 @@ const REPORTS = [
 ];
 
 const TAB_TRIGGER =
-  "rounded-md px-3 py-1.5 text-[12px] font-normal text-[#7A766C] transition-colors hover:bg-[#FDEBD8] hover:text-[#33322E] data-[state=active]:bg-[#33322E] data-[state=active]:text-[#F7F5F0] data-[state=active]:shadow-none";
+  "rounded-md px-3 py-1.5 text-[12px] font-normal text-muted-foreground transition-colors hover:bg-primary-soft hover:text-foreground data-[state=active]:bg-[#33322E] data-[state=active]:text-[#F7F5F0] data-[state=active]:shadow-none";
 
 function ErrorRetry({ message, onRetry, retryLabel }) {
   return (
     <div role="alert" className="flex flex-wrap items-center justify-center gap-3 p-6 text-center">
       <p className="text-sm font-semibold text-rose-600">{message}</p>
       <button type="button" onClick={onRetry}
-        className="rounded-md border border-[#DED8CD] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#33322E] hover:bg-[#F7F5F0]">
+        className="rounded-md border border-border bg-card px-3 py-1.5 text-[12px] font-semibold text-foreground hover:bg-muted">
         {retryLabel}
       </button>
     </div>
@@ -138,7 +138,7 @@ export default function ReportsPage() {
       <p
         className={
           n.tone === "forbidden"
-            ? "border border-[#DED8CD] bg-white px-4 py-6 text-center text-[12.5px] text-[#7A766C]"
+            ? "border border-border bg-card px-4 py-6 text-center text-[12.5px] text-muted-foreground"
             : "p-6 text-center text-sm font-semibold text-rose-600"
         }
         role="alert"
@@ -148,7 +148,7 @@ export default function ReportsPage() {
       {n.tone !== "forbidden" ? (
         <p className="text-center">
           <button type="button" onClick={onRetry}
-            className="rounded-md border border-[#DED8CD] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#33322E] hover:bg-[#F7F5F0]">
+            className="rounded-md border border-border bg-card px-3 py-1.5 text-[12px] font-semibold text-foreground hover:bg-muted">
             {retryLabel}
           </button>
         </p>
@@ -173,14 +173,14 @@ export default function ReportsPage() {
           disabled={!periodApplies}
         />
         {!periodApplies ? (
-          <p className="mx-1 mb-2 text-[11.5px] text-[#7A766C]" role="note">
+          <p className="mx-1 mb-2 text-[11.5px] text-muted-foreground" role="note">
             {L("periodNotApplied", "فلتر الفترة لا ينطبق على هذا التقرير.")}
           </p>
         ) : null}
       </div>
 
       <Tabs value={tab} onValueChange={setTab} dir={lang === "ar" ? "rtl" : "ltr"}>
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border border-[#DED8CD] border-b-0 bg-white p-1.5 print:hidden">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border border-border border-b-0 bg-card p-1.5 print:hidden">
           {REPORTS.map((report) => (
             <TabsTrigger key={report.key} value={report.key} className={TAB_TRIGGER}>
               {L(`tab.${report.key}`, report.label)}

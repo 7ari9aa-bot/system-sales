@@ -175,7 +175,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
               </p>
               <Link
                 to="/cashier/pos?held=1"
-                className="mt-2 inline-flex h-8 items-center rounded-md border border-amber-300 bg-white px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                className="mt-2 inline-flex h-8 items-center rounded-md border border-amber-300 bg-card px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
               >
                 مراجعة الفواتير المعلقة
               </Link>

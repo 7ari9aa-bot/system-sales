@@ -350,7 +350,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   {profile.name || (isAr ? "عميل غير مسمى" : "Unnamed Customer")}
                 </h3>
                 {isVip && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-500/15 text-amber-600 border border-amber-500/30">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30">
                     <Sparkles className="h-3 w-3" /> {isAr ? "عميل مميز" : "Top customer"}
                   </span>
                 )}
@@ -387,7 +387,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               className={cn(
                 "min-h-10 px-2.5 rounded-lg border text-[12px] font-medium flex items-center gap-1 transition-colors",
                 isBlocked
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20"
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20"
                   : "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20"
               )}
             >

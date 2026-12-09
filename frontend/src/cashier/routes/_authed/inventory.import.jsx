@@ -83,13 +83,13 @@ export default function InventoryImportPage() {
   const current = STEPS.findIndex((s) => s.key === step);
 
   return (
-    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] flex-col gap-5 bg-[#F4F1EC] px-4 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8"><div className="mx-auto flex w-full max-w-[1650px] flex-col gap-5">
+    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] flex-col gap-5 bg-muted px-4 py-6 text-foreground sm:-mx-3 sm:px-9 sm:py-8"><div className="mx-auto flex w-full max-w-[1650px] flex-col gap-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="font-heading text-[26px] font-semibold leading-tight sm:text-[30px]">استيراد المنتجات والمخزون</h1>
-          <p className="mt-1.5 text-[13px] text-[#7A766C]">من ملف Excel أو ملف CSV: منتجات وأصناف ورصيد أول المدة</p>
+          <p className="mt-1.5 text-[13px] text-muted-foreground">من ملف Excel أو ملف CSV: منتجات وأصناف ورصيد أول المدة</p>
         </div>
-        <Link to="/cashier/inventory" className="inline-flex items-center gap-1.5 text-[13px] text-[#7A766C] hover:text-[#A94C08]">
+        <Link to="/cashier/inventory" className="inline-flex items-center gap-1.5 text-[13px] text-muted-foreground hover:text-primary">
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
           المخزون
         </Link>
@@ -100,7 +100,7 @@ export default function InventoryImportPage() {
           <li
             key={s.key}
             aria-current={i === current ? "step" : undefined}
-            className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] ${i === current ? "border-[#A94C08] bg-[#FDF3EA] font-semibold" : i < current ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border text-muted-foreground"}`}
+            className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-[12px] ${i === current ? "border-primary bg-[#FDF3EA] font-semibold" : i < current ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-border text-muted-foreground"}`}
           >
             {i < current ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <span>{i + 1}</span>}
             {s.label}

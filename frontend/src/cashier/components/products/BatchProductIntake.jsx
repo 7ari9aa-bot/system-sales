@@ -495,7 +495,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
       {/* الكارت 1: إعدادات الدفعة المشتركة */}
       <div className={`${CARD} ${CARD_PAD} flex flex-col gap-4`}>
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee9e2] pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <span className="h-2 w-2 rounded-full bg-[#C2410C]" />
             <h2 className="font-heading text-base font-bold text-foreground">بيانات الدفعة المشتركة (تُطبّق على كل الموديلات)</h2>
@@ -586,7 +586,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
           </FormField>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[13px] font-semibold text-[#6b6358]">عدد الموديلات في هذه الدفعة</span>
+            <span className="text-[13px] font-semibold text-muted-foreground">عدد الموديلات في هذه الدفعة</span>
             <div className="flex items-center gap-1.5">
               <Input
                 type="number"
@@ -644,10 +644,10 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
             return (
               <div
                 key={item.id}
-                className="rounded-2xl border border-[#e6e1da] bg-white p-4 sm:p-5 shadow-sm transition-all hover:border-primary/50 relative"
+                className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-sm transition-all hover:border-primary/50 relative"
               >
                 {/* رأس كارت الموديل */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eee9e2] pb-3 mb-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3 mb-4">
                   <div className="flex items-center gap-2.5">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10 text-primary font-bold text-xs">
                       #{index + 1}
@@ -706,7 +706,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                   {/* رفع صورة الموديل السريعة (يمين في RTL) */}
                   <div className="lg:col-span-3">
-                    <label className="flex flex-col items-center justify-center aspect-[4/3] rounded-xl border-2 border-dashed border-[#ddd7cf] bg-[#faf9f7] hover:border-primary cursor-pointer overflow-hidden relative group transition-colors">
+                    <label className="flex flex-col items-center justify-center aspect-[4/3] rounded-xl border-2 border-dashed border-border bg-background hover:border-primary cursor-pointer overflow-hidden relative group transition-colors">
                       {item.imageUrl ? (
                         <>
                           <img src={item.imageUrl} alt="صورة الموديل" className="h-full w-full object-cover" />
@@ -809,7 +809,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                               key={q}
                               type="button"
                               onClick={() => handleApplyPack(item.id, q)}
-                              className="h-5 px-1.5 rounded border border-border bg-white text-[10px] font-bold hover:bg-primary/10 hover:text-primary transition-colors"
+                              className="h-5 px-1.5 rounded border border-border bg-card text-[10px] font-bold hover:bg-primary/10 hover:text-primary transition-colors"
                               title={`تحديد ${q} قطعة لكل مقاس`}
                             >
                               {q}
@@ -820,7 +820,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
                       <div className="flex flex-wrap gap-2 pt-1">
                         {currentSizes.map((sz) => (
-                          <label key={sz} className="flex flex-col items-center gap-1 bg-white px-2 py-1.5 rounded-lg border border-border shadow-xs">
+                          <label key={sz} className="flex flex-col items-center gap-1 bg-card px-2 py-1.5 rounded-lg border border-border shadow-xs">
                             <span className="text-[11px] font-bold text-foreground">{sz}</span>
                             <input
                               type="number"
@@ -883,7 +883,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
                                             min={0}
                                             value={item.colorMatrix?.[col]?.[sz] ?? item.sizeStock?.[sz] ?? 0}
                                             onChange={(e) => updateCellQuantity(item.id, col, sz, e.target.value)}
-                                            className="h-7 w-12 rounded border border-border bg-white text-center text-xs font-semibold focus:border-primary focus:outline-none"
+                                            className="h-7 w-12 rounded border border-border bg-card text-center text-xs font-semibold focus:border-primary focus:outline-none"
                                             disabled={item.status === "done"}
                                           />
                                         </td>
@@ -909,7 +909,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
       </div>
 
       {/* شريط الإجراءات السفلي المريح */}
-      <div className={`${CARD} p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 border border-[#e6e1da] bg-white sticky bottom-4 z-20 shadow-xl`}>
+      <div className={`${CARD} p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 border border-border bg-card sticky bottom-4 z-20 shadow-xl`}>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2">
             <span className="font-bold text-foreground text-sm sm:text-base">ملخص الدفعة:</span>
@@ -932,7 +932,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
           <button
             type="button"
             onClick={onSwitchToSingle}
-            className="h-11 px-4 rounded-xl border border-border bg-white text-xs sm:text-sm font-semibold text-foreground hover:bg-muted"
+            className="h-11 px-4 rounded-xl border border-border bg-card text-xs sm:text-sm font-semibold text-foreground hover:bg-muted"
           >
             إلغاء
           </button>

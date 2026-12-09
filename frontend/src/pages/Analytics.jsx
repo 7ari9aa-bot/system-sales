@@ -34,7 +34,9 @@ export default function Analytics() {
   return <AnalyticsOverview />;
 }
 
-const TEAL = "#0f766e";
+// Through --primary so bars follow the .analytics-proto scope: teal in
+// light, the lighter teal in dark (a fixed #0f766e is 2.94:1 on dark card).
+const TEAL = "hsl(var(--primary))";
 const cardCls = "flex min-w-0 flex-col gap-2 bg-card px-3.5 py-3";
 const mutCls = "text-muted-foreground";
 
@@ -73,7 +75,7 @@ function MiniBars({ values, startLabel, endLabel }) {
         className="flex h-16 items-end gap-1" dir="ltr">
         {vals.map((v, i) => (
           <span key={i} className="min-w-0 flex-1 rounded-t"
-            style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "#e8ebe8" }} />
+            style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "hsl(var(--muted))" }} />
         ))}
       </div>
       <div className={cn("mt-0.5 flex justify-between text-[11.5px]", mutCls)}>
@@ -191,7 +193,7 @@ function AnalyticsOverview() {
       sub: popPct != null && prevOrders >= 10
         ? `${popPct >= 0 ? "▲" : "▼"} ${fmtPct(Math.abs(popPct))} ${t("analytics.delta.vsPrevious")}`
         : t("analytics.ov.prevValue", { value: fmtMoney(prevNet) }),
-      cls: (popPct ?? (net ?? 0) - (prevNet ?? 0)) >= 0 ? "text-emerald-600" : "text-red-600" },
+      cls: (popPct ?? (net ?? 0) - (prevNet ?? 0)) >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400" },
     { slug: "orders-aov", label: t("analytics.kpi.orders"), value: fmtCount(orders),
       sub: t("analytics.ov.aovSub", { value: fmtMoney(env.aov?.value) }) },
     { slug: "profit", label: t("analytics.ov.profit"), value: profitSetup ? "—" : fmtMoney(profit),
@@ -200,12 +202,12 @@ function AnalyticsOverview() {
         : coverage != null ? t("analytics.kpi.profitCoverage", { pct: Math.round(coverage) }) : null },
     { slug: "returns", label: t("analytics.kpi.returns"), value: fmtMoney(returns.refunded),
       sub: returns.value != null ? t("analytics.ov.returnsSub", { value: fmtPct(returns.value) }) : null,
-      cls: "text-red-600" },
+      cls: "text-red-600 dark:text-red-400" },
     { slug: "dead-stock", label: t("analytics.ov.dead"), value: fmtMoney(dead.value),
       sub: env.sell_through?.value != null
         ? t(sparse ? "analytics.ov.movingSub" : "analytics.ov.movingSubRich",
           { value: fmtPct(env.sell_through.value) }) : null,
-      cls: "text-amber-600" },
+      cls: "text-amber-600 dark:text-amber-400" },
     { slug: "channels", label: t("analytics.ov.bestChannel"),
       value: bestChannel && bestChannel.value > 0
         ? (bestChannel.code === "pos" ? t("analytics.ov.shop") : bestChannel.label) : "—",
@@ -263,9 +265,7 @@ function AnalyticsOverview() {
   });
 
   return (
-    <div style={{ marginBottom: "-9rem", "--background": "0 0% 92%", "--card": "0 0% 100%",
-        "--border": "0 0% 85%", "--muted": "0 0% 91%", "--muted-foreground": "0 0% 42%",
-        "--primary": "174 77% 26%" }} className="analytics-proto -mx-4 -mt-5 bg-background pb-36 pt-3.5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
+    <div style={{ marginBottom: "-9rem" }} className="analytics-proto -mx-4 -mt-5 bg-background pb-36 pt-3.5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5">
         <h1 className="text-xl font-bold">{t("analytics.title")}</h1>
         <PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />
@@ -399,7 +399,7 @@ function AnalyticsOverview() {
                 {sellByProduct.map((r) => (
                   <BarRow key={r.label} label={r.label} pct={r.pct}
                   value={`${fmtPct(r.pct)} · ${fmtCount(r.sold)}/${fmtCount(r.total)}`}
-                    color={r.pct >= 50 ? TEAL : r.pct >= 15 ? "#d97706" : "#dc2626"} />
+                    color={r.pct >= 50 ? TEAL : r.pct >= 15 ? "hsl(var(--warning))" : "hsl(var(--destructive))"} />
                 ))}
               </div>
               <Rows rows={[
@@ -463,7 +463,7 @@ function AnalyticsOverview() {
                     <span key={h} title={`${h}:00 — ${v}`}
                       className={cn("flex h-6 items-end justify-center rounded pb-0.5 text-[10px] tabular-nums",
                         v ? "text-foreground" : cn("bg-muted", mutCls))}
-                      style={v ? { background: `rgba(15,118,110,${0.15 + (v / hourMax) * 0.7})` } : undefined}>
+                      style={v ? { background: `hsl(var(--primary) / ${0.15 + (v / hourMax) * 0.7})` } : undefined}>
                       {h}
                     </span>
                   );

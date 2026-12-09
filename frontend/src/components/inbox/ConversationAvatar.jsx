@@ -16,6 +16,7 @@ export default function ConversationAvatar({ conversation, className, initialsCl
   const [imageFailed, setImageFailed] = useState(false);
   const isWhatsApp = conversation?.channel === "whatsapp";
   const isInstagram = conversation?.channel === "instagram";
+  const isWebChat = conversation?.channel === "webchat";
   const imageUrl = conversation?.avatarUrl || conversation?.profileImageUrl || conversation?.avatar || "";
 
   useEffect(() => {
@@ -26,7 +27,7 @@ export default function ConversationAvatar({ conversation, className, initialsCl
     <div
       aria-hidden="true"
       className={cn("relative grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold", className)}
-      style={isWhatsApp ? { background: "var(--wa-avatar-bg)", color: "var(--wa-avatar-fg)" } : { background: conversation?.color || "#d9e2e9", color: "#fff" }}
+      style={isWhatsApp ? { background: "var(--wa-avatar-bg)", color: "var(--wa-avatar-fg)" } : { background: conversation?.color || "hsl(var(--primary))", color: isWebChat || !conversation?.color ? "hsl(var(--primary-foreground))" : "#fff" }}
     >
       {isInstagram ? <IgDefaultAvatar className="h-full w-full" /> : isWhatsApp ? <PersonGlyph /> : <span className={initialsClassName}>{conversation?.initials || "—"}</span>}
       {imageUrl && !imageFailed && (

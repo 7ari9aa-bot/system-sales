@@ -23,7 +23,7 @@ export default function ChannelAttachPreview({ channel, file, kind, busy = false
 
   return (
     <div role="dialog" aria-modal="true" aria-label={ar ? "معاينة" : "Preview"} data-testid="channel-attach-preview" dir={ar ? "rtl" : "ltr"}
-      className="absolute inset-0 z-40 flex flex-col bg-white" onKeyDown={(e) => { if (e.key === "Escape" && !busy) onCancel?.(); }}>
+      className="absolute inset-0 z-40 flex flex-col bg-white text-[#050505]" onKeyDown={(e) => { if (e.key === "Escape" && !busy) onCancel?.(); }}>
       <div className="flex h-14 shrink-0 items-center gap-3 border-b border-[#e4e6eb] px-4">
         <button type="button" onClick={onCancel} disabled={busy} aria-label={ar ? "إلغاء" : "Cancel"} data-testid="channel-attach-cancel"
           className="grid h-9 w-9 place-items-center rounded-full text-[20px] leading-none text-[#65676b] hover:bg-[#f0f2f5] disabled:opacity-40">×</button>
@@ -44,7 +44,7 @@ export default function ChannelAttachPreview({ channel, file, kind, busy = false
         <input value={caption} onChange={(e) => setCaption(e.target.value)} disabled={busy} dir="auto" data-testid="channel-attach-caption"
           placeholder={ar ? "أضف نصًا (اختياري)" : "Add a caption (optional)"}
           onKeyDown={(e) => { if (e.key === "Enter" && !busy) { e.preventDefault(); onSend?.(caption.trim()); } }}
-          className="h-10 min-w-0 flex-1 rounded-full border border-[#e4e6eb] bg-white px-4 text-[14px] outline-none focus:border-[#0084ff] disabled:opacity-60" />
+          className="h-10 min-w-0 flex-1 rounded-full border border-[#e4e6eb] bg-white px-4 text-[14px] text-[#050505] outline-none placeholder:text-[#65676b] focus:border-[#0084ff] disabled:opacity-60" />
         <button type="button" data-testid="channel-attach-send" disabled={busy} onClick={() => onSend?.(caption.trim())}
           style={{ background: theme.accent }} className="h-10 shrink-0 rounded-full px-5 text-[14px] font-semibold text-white hover:opacity-90 disabled:opacity-40">
           {busy ? (ar ? "جارٍ الرفع..." : "Uploading...") : error ? (ar ? "إعادة المحاولة" : "Try again") : (ar ? "إرسال" : "Send")}

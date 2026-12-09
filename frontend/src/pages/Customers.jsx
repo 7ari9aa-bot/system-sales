@@ -220,7 +220,7 @@ export default function Customers() {
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-4 flex items-center gap-3.5 shadow-2xs">
-          <span className="h-11 w-11 rounded-xl bg-amber-500/15 text-amber-600 grid place-items-center shrink-0">
+          <span className="h-11 w-11 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 grid place-items-center shrink-0">
             <Sparkles className="h-5 w-5" />
           </span>
           <div className="min-w-0">
@@ -232,7 +232,7 @@ export default function Customers() {
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-4 flex items-center gap-3.5 shadow-2xs">
-          <span className="h-11 w-11 rounded-xl bg-emerald-500/15 text-emerald-600 grid place-items-center shrink-0">
+          <span className="h-11 w-11 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 grid place-items-center shrink-0">
             <TrendingUp className="h-5 w-5" />
           </span>
           <div className="min-w-0">
@@ -244,7 +244,7 @@ export default function Customers() {
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-4 flex items-center gap-3.5 shadow-2xs">
-          <span className="h-11 w-11 rounded-xl bg-blue-500/15 text-blue-600 grid place-items-center shrink-0">
+          <span className="h-11 w-11 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 grid place-items-center shrink-0">
             <CreditCard className="h-5 w-5" />
           </span>
           <div className="min-w-0">
@@ -370,7 +370,7 @@ export default function Customers() {
                 <div className="flex gap-2 ps-[52px]">
                   <button type="button" onClick={() => setSelected(customer)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "سجل العميل" : "Customer record"}</button>
                   {wa && (
-                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600"><MessageCircle className="h-4 w-4" /></a>
+                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><MessageCircle className="h-4 w-4" /></a>
                   )}
                   <button type="button" onClick={() => navigate(`/inbox?customer=${customer.id}`)} aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`} className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><Inbox className="h-4 w-4" /></button>
                 </div>
@@ -483,7 +483,7 @@ export default function Customers() {
                             rel="noreferrer"
                             title={isAr ? "محادثة واتساب" : "WhatsApp Chat"}
                             aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`}
-                            className="h-10 w-10 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 grid place-items-center transition-colors"
+                            className="h-10 w-10 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 grid place-items-center transition-colors"
                           >
                             <MessageCircle className="h-4 w-4" />
                           </a>

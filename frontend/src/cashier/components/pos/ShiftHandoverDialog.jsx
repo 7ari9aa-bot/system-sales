@@ -47,14 +47,14 @@ export default function ShiftHandoverDialog({
         </DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
-            <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-200">
+            <label className="block text-xs font-semibold mb-1 text-foreground">
               {t("pos.handover.newCashier")}
             </label>
             {isLoading ? (
-              <p className="text-sm text-slate-500">جارٍ التحميل…</p>
+              <p className="text-sm text-muted-foreground">جارٍ التحميل…</p>
             ) : (
               <select
-                className="w-full h-10 px-3 rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm"
+                className="w-full h-10 px-3 rounded-md border border-border bg-card text-sm"
                 value={selectedUserId}
                 onChange={(e) => setSelectedUserId(e.target.value)}
                 required
@@ -70,28 +70,28 @@ export default function ShiftHandoverDialog({
           </div>
 
           {drawerOn ? (
-            <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
-              <p className="text-xs text-slate-600 dark:text-slate-300">
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <p className="text-xs text-muted-foreground">
                 {t("pos.handover.expected")}: <b className="num">{expectedCash ?? "—"}</b>
               </p>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="handover-counted">
+              <label className="block text-xs font-semibold text-foreground" htmlFor="handover-counted">
                 {t("pos.handover.counted")}
               </label>
               <input
                 id="handover-counted"
                 dir="ltr"
                 inputMode="decimal"
-                className="num h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+                className="num h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
                 value={counted}
                 onChange={(e) => setCounted(e.target.value)}
                 required
               />
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-200" htmlFor="handover-reason">
+              <label className="block text-xs font-semibold text-foreground" htmlFor="handover-reason">
                 {t("pos.handover.reason")}
               </label>
               <input
                 id="handover-reason"
-                className="h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm dark:border-slate-700 dark:bg-slate-900"
+                className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="مطلوب إن وُجد فرق"
