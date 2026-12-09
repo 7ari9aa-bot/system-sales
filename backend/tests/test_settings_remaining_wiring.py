@@ -50,46 +50,13 @@ async def test_handoff_enabled_gate_returns_disabled():
         settings_mod.SettingsService = saved  # type: ignore[assignment]
 
 
-async def test_analytics_agent_disabled_returns_unsupported():
-    """When analytics_agent.enabled is False, run_sales_analysis returns UNSUPPORTED_ANALYSIS."""
-    from app.modules.ai.agents.sales_intelligence.agent import AnalysisResult, run_sales_analysis
-    from app.modules.analytics.contracts import Outcome
+async def test_analytics_agent_disabled_is_an_honest_error_not_canned_prose():
+    """Disabled is a system state: the turn fails with its reason instead of
+    a hard-coded sentence dressed as the assistant's own answer."""
+    import pytest
 
-    class FakeSettingsService:
-        def __init__(self, session, tid):
-            pass
-
-        async def value(self, key):
-            if key == "analytics_agent.enabled":
-                return False
-            return None
-
-    import app.modules.settings.service as settings_mod
-
-    saved = settings_mod.SettingsService
-    settings_mod.SettingsService = FakeSettingsService  # type: ignore[assignment]
-    try:
-        result = await run_sales_analysis(
-            None,  # session
-            uuid.uuid4(),
-            agent_id=uuid.uuid4(),
-            question="test question",
-        )
-        assert isinstance(result, AnalysisResult)
-        assert result.outcome == Outcome.UNSUPPORTED_ANALYSIS
-    finally:
-        settings_mod.SettingsService = saved  # type: ignore[assignment]
-
-
-async def test_disabled_answer_is_arabic_and_names_the_way_back_on():
-    """The gate's refusal is the shop's first impression, so it speaks the shop's language.
-
-    On production the owner typed «كام مبيعات الشهر ده؟» into the assistant and got
-    "The analytics agent is disabled in settings." — English, inside an Arabic RTL chat,
-    with no number, no reason and no next step. This pins both halves of the fix: the
-    sentence is Arabic and it tells the merchant where the switch is."""
+    from app.core.errors import ExternalProviderError
     from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
-    from app.modules.analytics.contracts import Outcome
 
     class FakeSettingsService:
         def __init__(self, session, tid):
@@ -105,21 +72,13 @@ async def test_disabled_answer_is_arabic_and_names_the_way_back_on():
     saved = settings_mod.SettingsService
     settings_mod.SettingsService = FakeSettingsService  # type: ignore[assignment]
     try:
-        result = await run_sales_analysis(
-            None,
-            uuid.uuid4(),
-            agent_id=uuid.uuid4(),
-            question="كام مبيعات الشهر ده؟",
-        )
+        with pytest.raises(ExternalProviderError) as exc:
+            await run_sales_analysis(
+                None, uuid.uuid4(), agent_id=uuid.uuid4(), question="كام مبيعات الشهر ده؟"
+            )
+        assert exc.value.details.get("reason") == "assistant_disabled"
     finally:
         settings_mod.SettingsService = saved  # type: ignore[assignment]
-
-    assert result.outcome == Outcome.UNSUPPORTED_ANALYSIS
-    answer = result.answer
-    english = [ch for ch in answer if "a" <= ch.lower() <= "z"]
-    assert not english, f"English leaked into the answer: {answer!r}"
-    assert "الإعدادات" in answer, "the merchant is not told where the switch is"
-    assert "متوقف" in answer or "مقفول" in answer
 
 
 def test_a_fresh_shop_is_not_switched_off():

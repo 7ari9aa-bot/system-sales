@@ -11,12 +11,9 @@ import re
 from pathlib import Path
 
 import pytest
-from app.modules.ai.chat.scope import _REFUSALS
 
-from app.modules.ai.agents.sales_intelligence.response import _SAFE_HEADER
 from app.modules.ai.budget import AIBudgetExhaustedError
 from app.modules.ai.chat.turns import _owner_facing_failure
-from app.modules.ai.owner_memory_chat import _HEAD, _OFF_HEAD, _WHY_NOT
 from app.modules.ai.routers.owner_memory import _MESSAGES
 
 # كلمات ما بتبانش في فصحى مكتوبة: كل واحدة منها علامة عامية مصرية.
@@ -153,15 +150,13 @@ def _colloquial_hits(text: str) -> list[str]:
 
 
 def _backend_messages() -> dict[str, str]:
+    # Canned memory replies are gone (memory is a brain tool now); the
+    # remaining code-written owner messages are the budget failure and the
+    # memory API's own messages.
     messages = {
-        "safe_header": _SAFE_HEADER,
         "budget": _owner_facing_failure(AIBudgetExhaustedError("x")).message,
-        "memory_head": _HEAD,
-        "memory_off_head": _OFF_HEAD,
     }
-    messages.update({f"refusal.{k}": v for k, v in _REFUSALS.items()})
     messages.update({f"memory_api.{k}": v for k, v in _MESSAGES.items()})
-    messages.update({f"memory_chat.{k}": v for k, v in _WHY_NOT.items()})
     return messages
 
 

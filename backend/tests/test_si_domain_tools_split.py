@@ -65,8 +65,8 @@ def _scripted(monkeypatch, results):
 
 def test_the_catalog_is_eighteen_domain_tools_over_the_three_parents():
     # Seventeen split from the mega-tools + si_analytics (fe2026120904).
-    assert len(T.SI_TOOLS) == 18
-    assert len(set(T.SI_TOOLS)) == 18
+    assert len(T.SI_TOOLS) == 19
+    assert len(set(T.SI_TOOLS)) == 19
     parents = {p for _n, ps, _r, _t in T.SI_TOOL_CATALOG for p in ps}
     assert parents == {"si_metric", "si_shop", "si_finance"}
     # si_audience is the only mixed-parent tool (activity + top_customers)
