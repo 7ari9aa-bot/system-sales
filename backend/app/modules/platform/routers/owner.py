@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, text
 
 from app.core.db import bind_tenant
+from app.core.metrics import POOL_DLQ_STREAMS
 from app.core.redis import get_redis
 from app.modules.identity.models import Role, Tenant, TenantUser, User
 from app.modules.platform.channel_specs.registry import list_connection_specs
@@ -210,12 +211,7 @@ async def _subsystems(session, tenants: list[Tenant]) -> list[dict[str, Any]]:
     try:
         client = get_redis()
         depth = 0
-        for stream in (
-            "message.events.dlq",
-            "notification.events.dlq",
-            "webhook.events.dlq",
-            "platform.events.dlq",
-        ):
+        for stream in POOL_DLQ_STREAMS:
             depth += int(await client.xlen(stream) or 0)
         status = "down" if depth >= 50 else "degraded" if depth >= 1 else "healthy"
         rows.append({"name": "dlq", "status": status, "detail": f"{depth} dead-lettered events"})
