@@ -221,13 +221,11 @@ describe("ReceiptSettings preview reflects reality (settings-quality slice C)", 
     });
     expect(preview().textContent).toContain("التبديل خلال أسبوع");
 
-    // Logo toggle: preview must NOT fake a logo (no upload backend).
-    fireEvent.click(screen.getByLabelText("إظهار الشعار في الفاتورة"));
-    expect(preview().textContent).not.toContain("مكان الشعار");
-    expect(screen.getByText(/الشعار مش هيظهر/)).toBeTruthy();
+    // No logo toggle: no logo upload exists, so no fake control.
+    expect(screen.queryByLabelText("إظهار الشعار في الفاتورة")).toBeNull();
 
     // Copies + paper width caption.
-    fireEvent.click(screen.getByLabelText("طباعة نسختين من كل فاتورة"));
+    fireEvent.change(screen.getByLabelText("عدد النسخ"), { target: { value: "2" } });
     expect(container.textContent).toContain("نسختين");
     fireEvent.change(screen.getByLabelText("عرض الورق"), { target: { value: "58mm" } });
     expect(container.textContent).toContain("58 مم");

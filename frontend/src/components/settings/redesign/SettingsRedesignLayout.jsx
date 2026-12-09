@@ -72,6 +72,9 @@ export function redesignSectionForPath(pathname) {
   if (path === "/settings/account") return { personal: true };
   // Advanced + كل الإعدادات are owner-only by design — the guard must say
   // so, not just the sidebar hiding them (direct URL walked in before).
+  if (path === "/settings/advanced/billing") {
+    return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
+  }
   if (path.startsWith("/settings/advanced/") || path === "/settings/all" || path === "/settings/einvoice/receipts") {
     return { permission: SETTINGS_READ, roles: ["owner"] };
   }

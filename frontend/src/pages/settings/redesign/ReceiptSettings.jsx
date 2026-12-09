@@ -117,7 +117,7 @@ function ReceiptPreview({ values, currency, shopName }) {
   const footer = String(values["print.footer_text"] || "").trim();
   const prefix = String(values["print.invoice_prefix"] || "").trim() || "POS";
   const paper = PAPER_WIDTH_CLASS[values["print.paper_width"]] ? values["print.paper_width"] : "80mm";
-  const copies = Number(values["print.copies"]) >= 2 ? 2 : 1;
+  const copies = Math.min(5, Math.max(1, Number(values["print.copies"]) || 1));
   return (
     <div>
       <div

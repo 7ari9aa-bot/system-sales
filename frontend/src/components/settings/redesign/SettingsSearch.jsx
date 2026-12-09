@@ -203,7 +203,7 @@ export default function SettingsSearch({
   );
   const { pathname } = useLocation();
   const [query, setQuery] = React.useState(initialQuery);
-  const [open, setOpen] = React.useState(false);
+  const [open, setOpen] = React.useState(Boolean(initialQuery));
   const [active, setActive] = React.useState(0);
   const wrapRef = React.useRef(null);
   React.useEffect(() => { setQuery(""); setOpen(false); }, [pathname]);

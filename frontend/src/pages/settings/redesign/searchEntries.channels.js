@@ -258,7 +258,7 @@ export const channelsSearchEntries = [
     id: "rd-barcode-auto-generate",
     label: "توليد الباركود تلقائياً",
     helper: "توليد باركود تلقائي لكل صنف جديد",
-    synonyms: ["توليد باركود", "auto generate barcode", "باركود تلقائي", "صنف جديد"],
+    synonyms: ["باركود", "barcode", "توليد باركود", "auto generate barcode", "باركود تلقائي", "صنف جديد"],
     route: "/settings/advanced/barcode",
     controlId: "rd-barcode-auto_generate",
   },

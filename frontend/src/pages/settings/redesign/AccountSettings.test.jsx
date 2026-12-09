@@ -65,6 +65,7 @@ beforeEach(() => {
   registryState = {
     values: { "team.session_timeout_minutes": 10 },
     loading: false,
+    loaded: true,
     error: "",
     savedKey: "",
     savingKey: "",

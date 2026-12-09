@@ -156,8 +156,8 @@ describe("SettingsRedesignSidebar", () => {
   test("Advanced is hidden ENTIRELY for a manager — no toggle, no items, no disabled row", () => {
     const html = renderSidebar({ access: MANAGER });
     expect(html).not.toContain("إعدادات متقدمة");
-    // الخطة والفوترة is top-level in v2 — visible; Advanced items are not.
-    expect(html).toContain("الخطة والفوترة");
+    // الخطة والفوترة is owner/billing_manager-only like Advanced.
+    expect(html).not.toContain("الخطة والفوترة");
     expect(html).not.toContain("الفاتورة الإلكترونية");
     expect(html).not.toContain("كل الإعدادات");
     expect(html).not.toContain("الربط البرمجي");

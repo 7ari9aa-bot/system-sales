@@ -106,7 +106,7 @@ export default function SettingsRedesignSidebar({
   // the server's 403s decide, as everywhere else.
   const navItems = REDESIGN_NAV_ITEMS.filter((item) => {
     if (!access) return true;
-    if (item.id === "plan") return isRedesignOwner(access);
+    if (item.id === "plan") return isRedesignOwner(access) || access.roleCode === "billing_manager";
     return access.permissions?.has("settings:read");
   });
   const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);

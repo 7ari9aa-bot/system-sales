@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, test, vi, beforeEach } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
-import AdvancedBarcodeSettings, { BARCODE_FORMATS } from "./AdvancedBarcodeSettings";
+import AdvancedBarcodeSettings from "./AdvancedBarcodeSettings";
 
 let registryState;
 vi.mock("./useRegistryAutosave", () => ({
@@ -23,11 +23,9 @@ vi.mock("./useRegistryAutosave", () => ({
 
 beforeEach(() => {
   registryState = {
-    values: {
-      "print.barcode_format": "code128",
-      "catalog.barcode_auto_generate": false,
-    },
+    values: { "catalog.barcode_auto_generate": false },
     loading: false,
+    loaded: true,
     error: "",
     savedKey: "",
     savingKey: "",
@@ -49,16 +47,15 @@ const render = () =>
     </MemoryRouter>
   );
 
-describe("barcode formats", () => {
-  test("the four real formats, matching the registry's allowed values", () => {
-    expect(BARCODE_FORMATS.map((f) => f.value)).toEqual(["code128", "ean13", "upc_a", "qr"]);
+describe("barcode format control removed", () => {
+  test("print.barcode_format has no consumer — no format control is sold", () => {
+    expect(render()).not.toContain('data-testid="rd-barcode-format"');
   });
 });
 
 describe("AdvancedBarcodeSettings (redesign)", () => {
-  test("renders barcode format + auto-generate", () => {
+  test("renders auto-generate", () => {
     const html = render();
-    expect(html).toContain('data-testid="rd-barcode-format"');
     expect(html).toContain('data-testid="rd-barcode-auto_generate"');
   });
 
