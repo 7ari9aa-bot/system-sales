@@ -136,6 +136,11 @@ async def whatsapp_signup_start(
     consent happens with the store owner's Meta account. The app SECRET stays
     on the server and is used only at completion time.
     """
+    # Plan gate BEFORE Meta's Embedded Signup window opens (same rule as
+    # every channel start): never let the owner finish consent, then refuse.
+    from app.modules.billing.service import EntitlementService
+
+    await EntitlementService.ensure_channel_connectable(ctx.session, ctx.tenant_id, "whatsapp")
     app_id, _secret, config_id = _whatsapp_config()
     return WhatsAppSignupStartOut(app_id=app_id, config_id=config_id, graph_version=_GRAPH_VERSION)
 

@@ -120,6 +120,7 @@ def test_instagram_names_its_own_scopes() -> None:
     missing = _by_key(report)["permissions"]["detail"]["missing"]
     # instagram_manage_insights joined the required set: the post view calls /{media_id}/insights.
     assert missing == [
+        "instagram_basic",
         "instagram_manage_comments",
         "instagram_content_publish",
         "instagram_manage_insights",

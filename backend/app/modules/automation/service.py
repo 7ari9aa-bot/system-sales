@@ -340,6 +340,36 @@ class WorkflowService:
         return execution
 
     @staticmethod
+    async def cancel_staged(
+        session: AsyncSession, tenant_id: uuid.UUID, execution_id: uuid.UUID, *, reason: str
+    ) -> WorkflowExecution:
+        """Terminal-cancel a staged (still ``running``) execution.
+
+        For the worker path when the merchant paused/archived the workflow
+        after the event staged it: ``run_execution`` refuses with Conflict
+        (the manual door's contract), and without this the row would sit in
+        ``running`` forever — neither executed nor honestly finished.
+        """
+        execution = (
+            await session.execute(
+                select(WorkflowExecution)
+                .where(
+                    WorkflowExecution.tenant_id == tenant_id,
+                    WorkflowExecution.id == execution_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
+        if execution is None:
+            raise NotFoundError("execution not found")
+        if execution.status == "running":
+            execution.status = "cancelled"
+            execution.error = reason[:500]
+            execution.finished_at = datetime.now(UTC)
+            await session.flush()
+        return execution
+
+    @staticmethod
     async def _notify_step(
         session: AsyncSession,
         tenant_id: uuid.UUID,

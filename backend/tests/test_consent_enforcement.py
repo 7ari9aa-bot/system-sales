@@ -213,11 +213,13 @@ async def test_the_consent_lookup_is_tenant_scoped_in_sql():
     sql, params = _consent_calls(session)[0]
     assert "tenant_id = :tenant_id" in sql
     assert "customer_id = :customer_id" in sql
-    assert "channel = :channel" in sql
+    # facebook/messenger are one Meta surface: the lookup reads both
+    # spellings so an opt-out recorded under either governs the send.
+    assert "channel = ANY" in sql
     assert "purpose = :purpose" in sql
     assert params["tenant_id"] == tenant_id
     assert params["customer_id"] == session.conversation.customer_id
-    assert params["channel"] == session.conversation.channel
+    assert session.conversation.channel in params["channels"]
 
 
 # ------------------------------------------------------- the send path (DB) --

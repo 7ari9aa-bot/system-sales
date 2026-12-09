@@ -132,6 +132,9 @@ INSTAGRAM_LOGIN_GRAPH = "https://graph.instagram.com"
 INSTAGRAM_LOGIN_REQUIRED_SCOPES = (
     "instagram_business_basic",
     "instagram_business_manage_messages",
+    "instagram_business_manage_comments",
+    "instagram_business_content_publish",
+    "instagram_business_manage_insights",
 )
 
 #: Past this long without any webhook a connected channel is worth a second look. A quiet shop is
