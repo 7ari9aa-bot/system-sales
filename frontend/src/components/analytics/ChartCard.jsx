@@ -97,7 +97,7 @@ function SizeStrip({ points, formatValue }) {
         const intensity = Math.abs(Number(p.value)) / max;
         return (
           <li key={i} title={`${p.label}: ${formatValue(p.value)}`}
-            className="flex min-w-[52px] flex-1 basis-[52px] flex-col items-center gap-0.5 rounded-lg border border-border px-1 py-1.5 text-center"
+            className="flex min-w-[52px] max-w-[84px] flex-1 basis-[52px] flex-col items-center gap-0.5 rounded-lg border border-border px-1 py-1.5 text-center"
             style={{ backgroundColor: `color-mix(in srgb, currentColor ${Math.round(intensity * 28)}%, transparent)` }}>
             <span className="max-w-full truncate text-[12px] font-bold">{p.label}</span>
             <span className="max-w-full truncate text-[11px] tabular-nums text-muted-foreground">{formatValue(p.value)}</span>
@@ -133,7 +133,7 @@ function DonutChart({ points, formatValue, otherLabel }) {
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
             <span className="min-w-0 flex-1 truncate" title={s.label}>{s.label}</span>
             <span className="shrink-0 font-semibold tabular-nums">{Math.round(s.share)}%</span>
-            <span className="hidden shrink-0 tabular-nums text-muted-foreground sm:inline">{formatValue(s.value)}</span>
+            <span className="hidden shrink-0 tabular-nums text-muted-foreground [unicode-bidi:isolate] sm:inline">{formatValue(s.value)}</span>
           </li>
         ))}
       </ul>

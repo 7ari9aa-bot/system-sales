@@ -21,7 +21,7 @@ export const CARD_ORDER = [
   { id: "net_sales", chart: "line" },
   { id: "gross_profit", chart: "bar" },
   { id: "orders_aov", chart: "bar" },
-  { id: "sell_through", chart: "size-strip" },
+  { id: "sell_through", chart: "bar" },
   { id: "returns", chart: "line" },
   { id: "channel_split", chart: "donut" },
   { id: "size_colour_mover", chart: "size-strip" },
@@ -81,6 +81,7 @@ export function normalizeMetric(raw, lang = "ar") {
     value: num(raw.value),
     secondaryValue: num(raw.secondary_value ?? raw.secondaryValue),
     unit: raw.unit || "count",
+    pointsUnit: raw.points_unit || raw.series_unit || (id === "channel_split" ? "currency" : raw.unit || "count"),
     secondaryUnit: raw.secondary_unit || null,
     n: num(raw.n),
     coverage: num(raw.coverage),
@@ -119,7 +120,7 @@ export function normalizeCardsResponse(raw, lang = "ar") {
   const cards = CARD_ORDER.map(({ id, chart }) => ({
     chart,
     metric: byId.get(id) ?? {
-      id, value: null, secondaryValue: null, unit: "count", secondaryUnit: null,
+      id, value: null, secondaryValue: null, unit: "count", pointsUnit: "count", secondaryUnit: null,
       n: null, coverage: null, comparison: null, definition: null,
       headline: null, freshness: raw?.freshness ?? null, points: [],
       warnings: [], insufficient: { reason: null, teach: null },

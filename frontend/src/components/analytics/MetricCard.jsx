@@ -118,7 +118,7 @@ export default function MetricCard({ metric, chart, periodLabel }) {
           <ChartCard embedded spec={{
             type: chart,
             points: metric.points,
-            formatValue: (v) => formatMetricValue(v, metric.unit === "percent" ? "count" : metric.unit, lang),
+            formatValue: (v) => formatMetricValue(v, metric.pointsUnit || metric.unit, lang),
           }} />
         </>
       )}
