@@ -27,15 +27,13 @@
 import React from "react";
 import { Check, Loader2, Pause, Play, Volume2 } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
-import AgentSection, { Field, Segmented, ToggleRow } from "./AgentSection";
+import AgentSection, { Field } from "./AgentSection";
 import { useAgentDraft } from "./useAgentDraft";
 import { shortlistFirst, voiceById, voiceDisplayName } from "@/voice/voiceCatalog";
 import { useOptionalVoice } from "@/voice/VoiceProvider";
 import {
   DEFAULT_VOICE_ID,
-  VOICE_SPEEDS,
   fetchVoicePreviewUrl,
-  normalizeVoiceSettings,
 } from "@/lib/agentSettings";
 
 /** Provider language/region names, in the owner's language. The catalog (and
@@ -94,10 +92,11 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
   const { curated, rest } = shortlistFirst(voices);
   const [showAll, setShowAll] = React.useState(false);
   const [voiceId, setVoiceId, voiceDirty, markVoiceSaved] = useAgentDraft(agent?.id, () => agent?.voice_id || DEFAULT_VOICE_ID);
-  const [settings, setSettings, settingsDirty, markSettingsSaved] = useAgentDraft(agent?.id, () =>
-    normalizeVoiceSettings(agent?.voice_settings),
-  );
-  const dirty = voiceDirty || settingsDirty;
+  // Speed/auto-play/background/interruptions were stored but read by
+  // NOTHING at call time — four operable controls with zero effect.
+  // Removed until the call path actually consumes them; the stored
+  // voice_settings are left untouched (not sent, not cleared).
+  const dirty = voiceDirty;
 
   React.useEffect(() => {
     onDirtyChange?.(agent?.id, "voice", dirty);
@@ -179,10 +178,9 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
   };
 
   const save = async () => {
-    const result = await onSave({ voice_id: voiceId, voice_settings: settings });
+    const result = await onSave({ voice_id: voiceId });
     if (!result?.unstored?.length) {
       markVoiceSaved(voiceId);
-      markSettingsSaved(settings);
     }
     return result;
   };
@@ -209,7 +207,7 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
   return (
     <AgentSection
       id="agent-voice"
-      draftKey={`${voiceId}|${JSON.stringify(settings)}`}
+      draftKey={voiceId}
       testId="agent-voice"
       title={t("agentSettings.sections.voice")}
       desc={t("agentSettings.voice.desc")}
@@ -324,35 +322,6 @@ export default function VoiceSection({ agent, voices, voicesFromServer, canSave,
           {t(`agentSettings.voice.speaksAs.${speaksAsKey}`)}
         </p>
       </Field>
-      <Field label={t("agentSettings.voice.speed")}>
-        <Segmented
-          ariaLabel={t("agentSettings.voice.speed")}
-          value={settings.speed}
-          onChange={(speed) => setSettings((cur) => ({ ...cur, speed }))}
-          options={VOICE_SPEEDS.map((value) => ({
-            value,
-            label: t(`agentSettings.voice.speed.${value}`),
-          }))}
-        />
-      </Field>
-      <ToggleRow
-        label={t("agentSettings.voice.autoPlay")}
-        hint={t("agentSettings.voice.autoPlayHint")}
-        checked={settings.auto_play}
-        onChange={(auto_play) => setSettings((cur) => ({ ...cur, auto_play }))}
-      />
-      <ToggleRow
-        label={t("agentSettings.voice.background")}
-        hint={t("agentSettings.voice.backgroundHint")}
-        checked={settings.background}
-        onChange={(background) => setSettings((cur) => ({ ...cur, background }))}
-      />
-      <ToggleRow
-        label={t("agentSettings.voice.allowInterruptions")}
-        hint={t("agentSettings.voice.allowInterruptionsHint")}
-        checked={settings.allow_interruptions}
-        onChange={(allow_interruptions) => setSettings((cur) => ({ ...cur, allow_interruptions }))}
-      />
     </AgentSection>
   );
 }

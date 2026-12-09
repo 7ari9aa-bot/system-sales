@@ -159,10 +159,9 @@ describe("settings fidelity root-cause guards", () => {
     expect(cost).not.toContain("{Math.round(ratio)}%");
   });
 
-  test("brand colour is a colour picker, not a raw hex text row", () => {
+  test("no dead brand-colour control (organization.brand_color has no reader)", () => {
     const shop = read("../../../pages/settings/redesign/ShopSettings.jsx");
-    expect(shop).toContain('id="shop-brand-color"');
-    expect(shop).toContain('type="color"');
+    expect(shop).not.toContain('id="shop-brand-color"');
     expect(shop).toContain("PairedFields");
   });
 

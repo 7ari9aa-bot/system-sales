@@ -64,10 +64,12 @@ export function validateWeek(week, lang = "ar") {
       errors.push(lang === "en"
         ? `${name} is open with no times — enter opening and closing times or mark it “Closed”.`
         : `يوم ${d.ar} مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه «مغلق».`);
-    } else if (day.close <= day.open) {
+    } else if (day.close === day.open) {
+      // close < open is an overnight close (12:00–02:00, common in Egypt):
+      // valid, and formatHoursText says so. Only equal times are nonsense.
       errors.push(lang === "en"
-        ? `${name}: closing time must be after opening time.`
-        : `يوم ${d.ar}: وقت الإغلاق لازم يكون بعد وقت الفتح.`);
+        ? `${name}: opening and closing times cannot be the same.`
+        : `يوم ${d.ar}: وقت الفتح ووقت الإغلاق ماينفعش يكونوا نفس الوقت.`);
     }
   }
   return errors;
@@ -86,7 +88,7 @@ export function formatHoursText(week) {
     const day = week[d.key];
     return day.closed
       ? `${d.ar}: مغلق`
-      : `${d.ar}: من ${fmtTime(day.open)} إلى ${fmtTime(day.close)}`;
+      : `${d.ar}: من ${fmtTime(day.open)} إلى ${fmtTime(day.close)}${day.close < day.open ? " (بعد منتصف الليل)" : ""}`;
   });
   return `ساعات العمل:\n${lines.join("\n")}`;
 }
@@ -126,7 +128,7 @@ function parseRange(text) {
   if (!closeHint && match[3] && Number(match[4]) <= Number(match[1])) closeHint = "بالليل";
   const open = to24(match[1], match[2], match[3]);
   const close = to24(match[4], match[5], closeHint);
-  if (!open || !close || close <= open) return null;
+  if (!open || !close || close === open) return null; // close<open = overnight
   return { closed: false, open, close };
 }
 

@@ -257,19 +257,15 @@ describe("ShopSettings", () => {
 });
 
 describe("ShopSettings v2 completeness (audit)", () => {
-  it("tenant rename is distinct from trade_name; brand_color saves", async () => {
+  it("tenant rename is distinct from trade_name; no dead brand-colour control", async () => {
     setupApi();
     renderPage();
     const brand = await screen.findByLabelText("اسم النشاط في النظام");
     fireEvent.change(brand, { target: { value: "نور جروب" } });
     fireEvent.blur(brand);
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/name", { method: "PUT", body: { name: "نور جروب" } }));
-    const color = screen.getByLabelText("لون العلامة التجارية");
-    // Fidelity: the brand colour is a colour picker (swatch), not raw hex text.
-    expect(color.getAttribute("type")).toBe("color");
-    fireEvent.change(color, { target: { value: "#112233" } });
-    fireEvent.blur(color);
-    await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "organization.brand_color": "#112233" } }) })));
+    // organization.brand_color has no reader — the control is gone.
+    expect(screen.queryByLabelText("لون العلامة التجارية")).toBeNull();
   });
 
   it("folded inventory/purchasing/catalog sections save registry keys; policies + honest notes", async () => {

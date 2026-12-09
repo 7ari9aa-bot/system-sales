@@ -69,14 +69,17 @@ describe("redesignSectionForPath", () => {
       "/settings/returns",
       "/settings/channels",
       "/settings/notifications",
-      "/settings/advanced/billing",
     ]) {
       expect(redesignSectionForPath(path)).toEqual({ permission: "settings:read" });
     }
     expect(redesignSectionForPath("/settings/account")).toEqual({ personal: true });
     // v2: agent + كل الإعدادات are nav items, guarded like shop routes.
     expect(redesignSectionForPath("/settings/agents")).toEqual({ permission: "settings:read" });
-    expect(redesignSectionForPath("/settings/all")).toEqual({ permission: "settings:read" });
+    expect(redesignSectionForPath("/settings/all")).toEqual({ permission: "settings:read", roles: ["owner"] });
+    // Advanced is owner-only in the guard, not just hidden in nav;
+    // billing also admits billing_manager (old manifest roles).
+    expect(redesignSectionForPath("/settings/advanced/barcode")).toEqual({ permission: "settings:read", roles: ["owner"] });
+    expect(redesignSectionForPath("/settings/advanced/billing")).toEqual({ permission: "settings:read", roles: ["owner", "billing_manager"] });
     expect(redesignSectionForPath("/dashboard")).toBeNull();
   });
 

@@ -883,7 +883,11 @@ class SettingsService:
         if request.status != "pending_approval":
             raise ValidationError(f"change request is {request.status}, not pending_approval")
         if request.submitted_by is not None and request.submitted_by == reviewer_id:
-            raise ValidationError("you cannot approve your own change request (§172)")
+            if await self._has_other_approver(reviewer_id):
+                raise ValidationError("you cannot approve your own change request (§172)")
+            # Sole approver: no second admin exists, so the guard would
+            # deadlock the shop forever. Self-approval is allowed and the
+            # audit row below records who decided.
 
         # The value may have moved while the request waited. Applying the old proposal
         # would undo the newer change, so the request is closed as stale instead.
@@ -962,7 +966,8 @@ class SettingsService:
         if request.status != "pending_approval":
             raise ValidationError(f"change request is {request.status}, not pending_approval")
         if request.submitted_by is not None and request.submitted_by == reviewer_id:
-            raise ValidationError("you cannot reject your own change request (§172)")
+            if await self._has_other_approver(reviewer_id):
+                raise ValidationError("you cannot reject your own change request (§172)")
 
         request.status = "rejected"
         request.reviewed_by = reviewer_id
@@ -983,6 +988,34 @@ class SettingsService:
         )
         await self._reload_timestamps(request)
         return request
+
+    async def _has_other_approver(self, reviewer_id: uuid.UUID) -> bool:
+        """Another member who could review (settings:approve/write).
+
+        Membership truth is workspace_memberships, with tenant_users as the
+        legacy mirror other readers still join — count both, distinct users.
+        """
+        row = (
+            await self._session.execute(
+                text(
+                    """
+                    SELECT count(DISTINCT m.user_id) FROM (
+                        SELECT user_id, role_id FROM workspace_memberships
+                         WHERE tenant_id = :tid
+                        UNION
+                        SELECT user_id, role_id FROM tenant_users
+                         WHERE tenant_id = :tid
+                    ) m
+                    JOIN role_permissions rp ON rp.role_id = m.role_id
+                    JOIN permissions p ON p.id = rp.permission_id
+                    WHERE p.code IN ('settings:approve', 'settings:write')
+                      AND m.user_id <> :uid
+                    """
+                ),
+                {"tid": str(self._tenant_id), "uid": str(reviewer_id)},
+            )
+        ).scalar_one()
+        return int(row or 0) > 0
 
     async def list_change_requests(
         self,

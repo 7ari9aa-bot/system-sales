@@ -5,6 +5,7 @@ import AnnouncementBanner from "./AnnouncementBanner";
 import ActivitySetupGate from "@/cashier/components/setup/ActivitySetupGate";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
+import GlobalSearch from "./GlobalSearch";
 import { cn } from "@/lib/utils";
 import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
@@ -24,6 +25,25 @@ export default function DashboardLayout() {
   const isCashierWorkSurface = /^\/cashier\/(pos|returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Mobile drawer: Esc closes + focus trap, like the settings drawer.
+  useEffect(() => {
+    if (!sidebarOpen) return undefined;
+    const aside = document.getElementById("main-sidebar");
+    const focusables = () => (aside ? [...aside.querySelectorAll("a[href],button:not([disabled])")] : []);
+    focusables()[0]?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+      if (e.key === "Tab") {
+        const items = focusables();
+        if (!items.length) return;
+        const first = items[0], last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sidebarOpen]);
   // Warm the heaviest next routes once the shell has settled (idle only,
   // never on save-data/slow connections — see routePrefetch).
   useEffect(() => { scheduleIdlePrefetch(); }, []);
@@ -49,17 +69,20 @@ export default function DashboardLayout() {
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} collapsed={collapsed} onToggleCollapse={toggleCollapsed} />
       <div className={cn("transition-[padding] duration-300", collapsed ? "lg:pl-[68px]" : "lg:pl-[248px]")}>
         {isDashboardHome ? (
-          <Header onMenu={() => setSidebarOpen(true)} />
+          <Header onMenu={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
         ) : (
-          <div className="flex h-12 items-center px-4 sm:px-6 lg:hidden">
+          <div className="flex h-12 items-center gap-2 px-4 sm:px-6 lg:hidden">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
               aria-label={lang === "ar" ? "فتح القائمة" : "Open navigation menu"}
-              className="grid h-9 w-9 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-surface"
+              aria-expanded={sidebarOpen}
+              aria-controls="main-sidebar"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-surface"
             >
               <Menu className="h-5 w-5" />
             </button>
+            <GlobalSearch className="min-w-0 flex-1" />
           </div>
         )}
         {/* The platform's live announcement — never on the full-height work
