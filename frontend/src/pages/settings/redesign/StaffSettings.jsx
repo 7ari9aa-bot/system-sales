@@ -246,7 +246,7 @@ export function StaffSettings() {
       if (invitation?.token) {
         setCreatedInvite({
           email: invitation.email || email,
-          url: `${window.location.origin}/accept-invitation?token=${invitation.token}`,
+          url: `${window.location.origin}/accept-invitation#token=${invitation.token}`,
         });
       }
       setInviteNotice(t("rd.staff.inviteSent", { email, role: roleLabel(t, effectiveInviteRole) }));

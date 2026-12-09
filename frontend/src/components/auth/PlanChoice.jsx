@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { CheckCircle2 } from "lucide-react";
 import {
   PLAN_CODES,
@@ -26,12 +26,27 @@ const tx = (copy, locale) => copy[locale];
  */
 export default function PlanChoice({ plans, status, selected, onSelect, locale = "ar", country = "EG", onRetry }) {
   const isAr = locale !== "en";
+  const groupRef = useRef(null);
+  // Radio-group keyboard pattern: one tab stop, arrows move + select.
+  const onKeyDown = (event) => {
+    if (!["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+    const radios = [...(groupRef.current?.querySelectorAll('[role="radio"]') || [])];
+    if (!radios.length) return;
+    event.preventDefault();
+    const current = radios.indexOf(document.activeElement);
+    const next =
+      event.key === "Home" ? 0
+      : event.key === "End" ? radios.length - 1
+      : (current + (event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1) + radios.length) % radios.length;
+    radios[next].focus();
+    radios[next].click();
+  };
   const ready = status === "ready" && Array.isArray(plans) && plans.length > 0;
   const cards = ready ? plans : PLAN_CODES.map((code) => ({ code }));
 
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label={tx(c("اختر الباقة", "Choose your plan"), locale)}>
+      <div ref={groupRef} onKeyDown={onKeyDown} className="grid grid-cols-1 gap-2" role="radiogroup" aria-label={tx(c("اختر الباقة", "Choose your plan"), locale)}>
         {cards.map((plan) => {
           const code = plan.code;
           const isSelected = selected === code;
@@ -42,6 +57,7 @@ export default function PlanChoice({ plans, status, selected, onSelect, locale =
               key={code}
               type="button"
               role="radio"
+              tabIndex={isSelected ? 0 : -1}
               aria-checked={isSelected}
               aria-label={isAr ? `${planDisplayName(code, locale)} (${planEnglishName(code)})` : planDisplayName(code, locale)}
               onClick={() => onSelect(code)}
@@ -57,7 +73,7 @@ export default function PlanChoice({ plans, status, selected, onSelect, locale =
                     {isAr && <span className="text-[11px] text-muted-foreground" dir="ltr">{planEnglishName(code)}</span>}
                     {code === "pro" && (
                       <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10.5px] font-bold text-primary">
-                        {tx(c("الأكثر اختياراً", "Most popular"), locale)}
+                        {tx(c("موصى بها للفرق المتنامية", "Recommended for growing teams"), locale)}
                       </span>
                     )}
                   </span>
@@ -87,7 +103,7 @@ export default function PlanChoice({ plans, status, selected, onSelect, locale =
                   )}
                 </span>
               )}
-              {ready && code !== "enterprise" && code !== "starter" && (
+              {ready && code !== "enterprise" && (
                 <span className="mt-1 block text-[11.5px] font-semibold text-primary" dir="auto">
                   {tx(c(`تجربة مجانية ${TRIAL_DAYS} يوماً — بدون دفع الآن`, `${TRIAL_DAYS}-day free trial — no payment now`), locale)}
                 </span>
@@ -118,8 +134,12 @@ export default function PlanChoice({ plans, status, selected, onSelect, locale =
       <p className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">
         {tx(
           c(
-            `ستبدأ بتجربة مجانية ${TRIAL_DAYS} يوماً على الباقة المختارة — ويمكنك تغييرها أو إلغاؤها لاحقاً من الإعدادات.`,
-            `You'll start with a ${TRIAL_DAYS}-day free trial on the chosen plan — you can change or cancel it later from Settings.`,
+            selected === "enterprise"
+              ? `ستبدأ بتجربة مجانية ${TRIAL_DAYS} يوماً على باقة البداية، ونتواصل معك لترتيب باقة الشركات — ويمكنك التغيير أو الإلغاء لاحقاً من الإعدادات.`
+              : `ستبدأ بتجربة مجانية ${TRIAL_DAYS} يوماً على الباقة المختارة — ويمكنك تغييرها أو إلغاؤها لاحقاً من الإعدادات.`,
+            selected === "enterprise"
+              ? `You'll start with a ${TRIAL_DAYS}-day free trial on Starter while we arrange the Enterprise plan — change or cancel later from Settings.`
+              : `You'll start with a ${TRIAL_DAYS}-day free trial on the chosen plan — you can change or cancel it later from Settings.`,
           ),
           locale,
         )}

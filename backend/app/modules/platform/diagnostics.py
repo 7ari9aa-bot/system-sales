@@ -387,7 +387,8 @@ class SystemDiagnosticsService:
     async def check_outbox_stuck_events(cls, session: AsyncSession) -> dict[str, Any]:
         """Detect events stuck in 'publishing' or events with exhausted attempts."""
         try:
-            # Events in 'publishing' whose lease expired (> 5 minutes ago)
+            # Events in 'publishing' older than 5 minutes (created_at is the
+            # only age the table carries; the relay reclaim uses the same)
             threshold = datetime.now(UTC) - timedelta(minutes=5)
             stuck_rows = (
                 await session.execute(
@@ -397,7 +398,7 @@ class SystemDiagnosticsService:
                         OutboxEvent.attempts,
                         OutboxEvent.last_error,
                     )
-                    .where(OutboxEvent.status == "publishing", OutboxEvent.updated_at < threshold)
+                    .where(OutboxEvent.status == "publishing", OutboxEvent.created_at < threshold)
                     .limit(10)
                 )
             ).all()
@@ -864,9 +865,19 @@ class SystemDiagnosticsService:
 
         # 1. Reclaim stranded outbox rows
         threshold = datetime.now(UTC) - timedelta(minutes=5)
+        # outbox_events has no updated_at (and no tenant_id — it is a system
+        # table): age is measured from created_at, exactly as the relay's own
+        # stranded reclaim does, and FOR UPDATE SKIP LOCKED walks past rows a
+        # live relay holds claimed so remediation can never double-publish
+        # work already in flight (core/events/outbox.py _RECLAIM_STRANDED_SQL).
+        stranded = (
+            sa.select(OutboxEvent.id)
+            .where(OutboxEvent.status == "publishing", OutboxEvent.created_at < threshold)
+            .with_for_update(skip_locked=True)
+        )
         stmt = (
             sa.update(OutboxEvent)
-            .where(OutboxEvent.status == "publishing", OutboxEvent.updated_at < threshold)
+            .where(OutboxEvent.id.in_(stranded))
             .values(status="pending", attempts=0, not_before=None)
             .returning(OutboxEvent.id)
         )

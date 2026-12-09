@@ -94,11 +94,15 @@ export default function VerifyEmail() {
       setLastSentAt(Date.now());
       return;
     }
-    if (emailParam) void sendCode(emailParam);
+    // With Turnstile on, an auto-send before any token exists only paints
+    // "couldn't send" for a send nobody asked for (A20): wait for the user
+    // to complete the check and press resend.
+    if (emailParam && !turnstileEnabled()) void sendCode(emailParam);
   }, []);
 
   const handleVerify = async (event) => {
     event.preventDefault();
+    if (state === "expired" || state === "locked") return;
     setError("");
     setVerifying(true);
     try {
@@ -171,13 +175,35 @@ export default function VerifyEmail() {
                 required
                 maxLength={254}
                 value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                className="auth-input"
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setCode("");
+                  setState("enter");
+                  setError("");
+                  setLastSentAt(null);
+                  setCooldown(0);
+                  setResendNotice("");
+                  setResendError("");
+                }}
+                className="auth-input auth-input--plain"
               />
             </div>
             <div className="space-y-2">
               <Label dir="auto">{tx(c("كود التأكيد", "Verification code"), locale)}</Label>
-              <CodeBoxes value={code} onChange={(next) => setCode(sanitiseCode(next))} locale={locale} autoFocus />
+              <CodeBoxes
+                value={code}
+                onChange={(next) => {
+                  const clean = sanitiseCode(next);
+                  setCode(clean);
+                  if (isCompleteCode(clean) && state === "enter" && !verifying) {
+                    // Auto-submit the completed code (big-platform pattern).
+                    setTimeout(() => document.getElementById("verify-submit")?.click(), 0);
+                  }
+                }}
+                locale={locale}
+                autoFocus
+                disabled={state === "expired" || state === "locked"}
+              />
               <p className="text-[11.5px] leading-relaxed text-muted-foreground" dir="auto">
                 {tx(
                   c(
@@ -189,7 +215,7 @@ export default function VerifyEmail() {
               </p>
             </div>
             {error && <div className="auth-error" role="alert" dir="auto">{error}</div>}
-            <Button type="submit" className="auth-btn-primary w-full" disabled={verifying || !isCompleteCode(code)}>
+            <Button id="verify-submit" type="submit" className="auth-btn-primary w-full" disabled={verifying || !isCompleteCode(code) || state === "expired" || state === "locked"}>
               {verifying ? (
                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{tx(c("جارٍ التحقق...", "Verifying..."), locale)}</>
               ) : tx(c("تأكيد الكود", "Confirm code"), locale)}
@@ -200,6 +226,11 @@ export default function VerifyEmail() {
             {resendNotice && <p className="text-[12.5px] text-muted-foreground" role="status" dir="auto">{resendNotice}</p>}
             {resendError && <div className="auth-error" role="alert" dir="auto">{resendError}</div>}
             <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="resend-verification" />
+            {turnstileEnabled() && !captchaToken && cooldown === 0 && (
+              <p className="text-[11.5px] text-muted-foreground" role="status" dir="auto">
+                {tx(c("أكمل التحقق الأمني عشان تقدر تطلب كوداً جديداً.", "Complete the security check to request a new code."), locale)}
+              </p>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -214,7 +245,7 @@ export default function VerifyEmail() {
                   : tx(c("أرسل كوداً جديداً", "Resend a new code"), locale)}
             </Button>
           </div>
-          <Link to="/login" className="auth-link inline-flex mt-4">
+          <Link to={loginHref} className="auth-link inline-flex mt-4">
             {tx(c("رجوع لتسجيل الدخول", "Back to sign in"), locale)}
           </Link>
         </>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Search,
   Loader2,
@@ -19,6 +19,8 @@ import { formatCurrency } from "@/lib/dashboardData";
 import { api, apiCached, peekCache } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import CustomerDrawer from "@/components/customers/CustomerDrawer";
+import { whatsappHref } from "@/lib/phoneLinks";
+import { customerInitials, isTopCustomer } from "@/lib/customerIdentity";
 import { cn } from "@/lib/utils";
 
 export default function Customers() {
@@ -31,9 +33,10 @@ export default function Customers() {
   const [query, setQuery] = useState("");
   const [filterSegment, setFilterSegment] = useState("all"); // all | vip | active | blocked | has_phone
   const [sortBy, setSortBy] = useState("ltv_desc"); // ltv_desc | newest | name_asc
-  const [customers, setCustomers] = useState(() => peekCache("/customers?limit=150")?.items ?? null);
+  const [customers, setCustomers] = useState(() => peekCache("/customers?limit=150&segment=all&sort=ltv_desc")?.items ?? null);
+  const [summary, setSummary] = useState(() => peekCache("/customers?limit=150&segment=all&sort=ltv_desc")?.summary ?? null);
   const [selected, setSelected] = useState(null);
-  const [nextCursor, setNextCursor] = useState(() => peekCache("/customers?limit=150")?.next_cursor ?? null);
+  const [nextCursor, setNextCursor] = useState(() => peekCache("/customers?limit=150&segment=all&sort=ltv_desc")?.next_cursor ?? null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [reloadAttempt, setReloadAttempt] = useState(0);
   const [error, setError] = useState(null);
@@ -80,7 +83,15 @@ export default function Customers() {
           email: newEmail.trim() || null,
         },
       });
-      setCustomers((prev) => [created, ...(prev || [])]);
+      // Only prepend when the new row belongs in the current view; the
+      // summary always refreshes from the server (B-04/B-29).
+      const matchesView = !debouncedQuery
+        && (filterSegment === "all"
+          || (filterSegment === "active" && !created.is_blocked)
+          || (filterSegment === "has_phone" && created.phone)
+          || (filterSegment === "vip" && isTopCustomer(created.lifetime_value)));
+      if (matchesView) setCustomers((prev) => [created, ...(prev || [])]);
+      setReloadAttempt((a) => a + 1);
       setShowAddForm(false);
       setNewName("");
       setNewPhone("");
@@ -113,7 +124,7 @@ export default function Customers() {
     let alive = true;
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({ limit: "150" });
+    const params = new URLSearchParams({ limit: "150", segment: filterSegment, sort: sortBy });
     if (debouncedQuery) params.set("search", debouncedQuery);
     // ttlMs 0: always the network answer, but the response warms the cache
     // the next visit seeds from (peekCache above).
@@ -122,11 +133,12 @@ export default function Customers() {
         if (!alive) return;
         setCustomers(response?.items || []);
         setNextCursor(response?.next_cursor || null);
+        if (response?.summary) setSummary(response.summary);
       })
       .catch((e) => alive && setError(e?.message || (isAr ? "تعذر تحميل قائمة العملاء." : "Could not load customers.")))
       .finally(() => alive && setLoading(false));
     return () => { alive = false; };
-  }, [reloadAttempt, isAr, debouncedQuery]);
+  }, [reloadAttempt, isAr, debouncedQuery, filterSegment, sortBy]);
 
   // Handle local customer updates from drawer (e.g. block/unblock)
   function handleCustomerUpdated(updated) {
@@ -138,62 +150,33 @@ export default function Customers() {
     }
   }
 
-  const statsPending = customers === null && !error;
-  const statsUnknown = customers === null && Boolean(error);
+  const statsPending = summary === null && !error;
+  const statsUnknown = summary === null && Boolean(error);
   const statValue = (value) =>
     statsPending ? (
       <span role="status" aria-label={isAr ? "جارٍ تحميل إحصائيات العملاء" : "Loading customer stats"} className="block h-6 w-16 animate-pulse rounded-md bg-muted" />
     ) : statsUnknown ? "—" : value;
 
-  // Summary Metrics
-  const metrics = useMemo(() => {
-    const list = customers || [];
-    const total = list.length;
-    const active = list.filter((c) => !c.is_blocked).length;
-    const blocked = list.filter((c) => c.is_blocked).length;
-    const totalLtv = list.reduce((sum, c) => sum + (Number(c.lifetime_value) || 0), 0);
-    const avgLtv = total > 0 ? totalLtv / total : 0;
-    const vips = list.filter((c) => (Number(c.lifetime_value) || 0) >= 1000).length;
-    return { total, active, blocked, totalLtv, avgLtv, vips };
-  }, [customers]);
-
-  // Filtered and Sorted list
-  const filtered = useMemo(() => {
-    // The search term already ran on the server; segment + sort below work
-    // on the returned page.
-    let list = customers || [];
-
-    if (filterSegment === "vip") {
-      list = list.filter((c) => (Number(c.lifetime_value) || 0) >= 1000);
-    } else if (filterSegment === "active") {
-      list = list.filter((c) => !c.is_blocked);
-    } else if (filterSegment === "blocked") {
-      list = list.filter((c) => c.is_blocked);
-    } else if (filterSegment === "has_phone") {
-      list = list.filter((c) => Boolean(c.phone));
-    }
-
-    // Sort
-    return [...list].sort((a, b) => {
-      if (sortBy === "ltv_desc") {
-        return (Number(b.lifetime_value) || 0) - (Number(a.lifetime_value) || 0);
+  // B-04: headline numbers are the SERVER's whole-book aggregates, never
+  // sums of the loaded page (and a search does not re-base them).
+  const metrics = summary
+    ? {
+        total: summary.total,
+        active: summary.active,
+        blocked: summary.blocked,
+        totalLtv: Math.round(Number(summary.total_lifetime_value) || 0),
+        avgLtv: Math.round(Number(summary.average_lifetime_value) || 0),
+        vips: summary.vip,
       }
-      if (sortBy === "newest") {
-        return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-      }
-      if (sortBy === "name_asc") {
-        return String(a.name || "").localeCompare(String(b.name || ""));
-      }
-      return 0;
-    });
-  }, [customers, filterSegment, sortBy]);
+    : null;
+  const filtered = customers || [];
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     setError(null);
     try {
-      const params = new URLSearchParams({ limit: "100", cursor: nextCursor });
+      const params = new URLSearchParams({ limit: "100", cursor: nextCursor, segment: filterSegment, sort: sortBy });
       if (debouncedQuery) params.set("search", debouncedQuery);
       const response = await api(`/customers?${params.toString()}`);
       setCustomers((previous) => [...(previous || []), ...(response?.items || [])]);
@@ -206,10 +189,10 @@ export default function Customers() {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="mx-auto w-full max-w-[1400px] space-y-6 animate-fade-in">
       <PageHeader
         title={isAr ? "العملاء" : t("customers.title")}
-        subtitle={isAr ? "سجل شامل لكل من تواصل واشترى من متجرك عبر الكاشير والقنوات." : t("customers.subtitle")}
+        subtitle={isAr ? "سجل عملاء متجرك المسجلين — مشترياتهم وبيانات تواصلهم في مكان واحد." : t("customers.subtitle")}
         actions={
           <button
             type="button"
@@ -231,7 +214,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي العملاء" : "Total Customers"}</div>
             <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(<>{metrics.total}{nextCursor ? "+" : ""}</>)}
+              {statValue(metrics?.total ?? "—")}
             </div>
           </div>
         </div>
@@ -243,7 +226,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "كبار العملاء" : "Top customers"}</div>
             <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(metrics.vips)}
+              {statValue(metrics?.vips ?? "—")}
             </div>
           </div>
         </div>
@@ -255,7 +238,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي مشترياتهم" : "Total spent"}</div>
             <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(formatCurrency(metrics.totalLtv))}
+              {statValue(metrics ? formatCurrency(metrics.totalLtv) : "—")}
             </div>
           </div>
         </div>
@@ -267,7 +250,7 @@ export default function Customers() {
           <div className="min-w-0">
             <div className="text-[12px] text-muted-foreground">{isAr ? "متوسط قيمة العميل" : "Avg spent"}</div>
             <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(formatCurrency(metrics.avgLtv))}
+              {statValue(metrics ? formatCurrency(metrics.avgLtv) : "—")}
             </div>
           </div>
         </div>
@@ -278,23 +261,29 @@ export default function Customers() {
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           {/* Search */}
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label={t("customers.search")}
               placeholder={isAr ? "ابحث بالاسم، رقم الهاتف، أو البريد الإلكتروني…" : t("customers.search")}
-              className="h-9 w-full pl-9 pr-3 rounded-xl bg-surface border border-border text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="h-10 w-full ps-9 pe-9 rounded-xl bg-surface border border-border text-[13px] placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             />
+            {query && (
+              <button type="button" onClick={() => setQuery("")} aria-label={isAr ? "مسح البحث" : "Clear search"} className="absolute end-1.5 top-1/2 grid h-7 w-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-black/5">
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           {/* Sort selection */}
           <div className="flex items-center gap-2 shrink-0">
             <ArrowUpDown className="h-4 w-4 text-muted-foreground shrink-0" />
             <select
+              aria-label={isAr ? "ترتيب العملاء" : "Sort customers"}
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="h-9 rounded-xl border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
+              className="h-10 rounded-xl border border-border bg-surface px-3 text-[12.5px] font-medium text-foreground outline-none focus:ring-2 focus:ring-primary/30"
             >
               <option value="ltv_desc">{isAr ? "الأعلى إنفاقاً أولاً" : "Highest spenders first"}</option>
               <option value="newest">{isAr ? "الأحدث تسجيلاً" : "Newest"}</option>
@@ -311,7 +300,7 @@ export default function Customers() {
           </span>
           {[
             { id: "all", label: isAr ? "جميع العملاء" : "All" },
-            { id: "vip", label: isAr ? "⭐ كبار العملاء" : "⭐ Top customers" },
+            { id: "vip", label: isAr ? "★ كبار العملاء" : "★ Top customers" },
             { id: "active", label: isAr ? "النشطين" : "Active" },
             { id: "blocked", label: isAr ? "المحظورين" : "Blocked" },
             { id: "has_phone", label: isAr ? "لديهم هاتف مسجل" : "With Phone" },
@@ -319,9 +308,10 @@ export default function Customers() {
             <button
               key={seg.id}
               type="button"
+              aria-pressed={filterSegment === seg.id}
               onClick={() => setFilterSegment(seg.id)}
               className={cn(
-                "px-3 py-1 rounded-lg text-[12px] font-medium transition-colors",
+                "min-h-9 px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors",
                 filterSegment === seg.id
                   ? "bg-primary text-primary-foreground font-semibold"
                   : "bg-surface hover:bg-surface/80 text-muted-foreground hover:text-foreground border border-border/60"
@@ -331,10 +321,17 @@ export default function Customers() {
             </button>
           ))}
           <span className="ms-auto text-[11.5px] text-muted-foreground">
-            {customers === null ? "" : isAr ? `عرض ${filtered.length} من أصل ${metrics.total}${nextCursor ? "+" : ""}` : `Showing ${filtered.length} of ${metrics.total}${nextCursor ? "+" : ""}`}
+            {customers === null ? "" : isAr ? `عرض ${filtered.length}${nextCursor ? " (يوجد المزيد)" : ""} — إجمالي العملاء ${metrics?.total ?? "—"}` : `Showing ${filtered.length}${nextCursor ? " (more available)" : ""} — ${metrics?.total ?? "—"} customers in total`}
           </span>
         </div>
       </div>
+
+      {loading && customers !== null && (
+        <p role="status" className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {isAr ? "جارٍ تحديث القائمة…" : "Updating the list…"}
+        </p>
+      )}
 
       {error && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -351,7 +348,37 @@ export default function Customers() {
 
       {/* Rich Table */}
       <div className="rounded-2xl bg-card border border-border overflow-hidden shadow-2xs">
-        <div className="overflow-x-auto">
+        {/* B-15: cards on mobile — the 760px table cut contact/status/actions off-screen. */}
+        <div className="divide-y divide-border sm:hidden">
+          {filtered.map((customer) => {
+            const wa = !customer.is_blocked ? whatsappHref(customer.phone) : null;
+            return (
+              <div key={customer.id} className="space-y-2 p-4">
+                <button type="button" onClick={() => setSelected(customer)} className="flex w-full items-center gap-3 text-start">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-[13px] font-bold text-primary">{customerInitials(customer.name)}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold" title={customer.name}>{customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}{isTopCustomer(customer.lifetime_value) ? <span className="text-amber-500"> ★</span> : null}</span>
+                    <span className="block truncate text-[12px] text-muted-foreground" dir="ltr">{customer.phone || customer.email || "—"}</span>
+                  </span>
+                  <span className="shrink-0 text-end">
+                    <span className="block text-[14px] font-bold tabular-nums">{formatCurrency(Math.round(Number(customer.lifetime_value) || 0))}</span>
+                    {customer.is_blocked
+                      ? <Badge tone="destructive">{isAr ? "محظور" : "Blocked"}</Badge>
+                      : <Badge tone="success">{isAr ? "نشط" : "Active"}</Badge>}
+                  </span>
+                </button>
+                <div className="flex gap-2 ps-[52px]">
+                  <button type="button" onClick={() => setSelected(customer)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "سجل العميل" : "Customer record"}</button>
+                  {wa && (
+                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600"><MessageCircle className="h-4 w-4" /></a>
+                  )}
+                  <button type="button" onClick={() => navigate(`/inbox?customer=${customer.id}`)} aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`} className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><Inbox className="h-4 w-4" /></button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[760px] table-fixed text-left">
             <colgroup>
               <col style={{ width: "32%" }} />
@@ -382,11 +409,11 @@ export default function Customers() {
                 ))}
               {filtered.map((customer) => {
                 const ltvVal = Number(customer.lifetime_value || 0);
-                const isVipCust = ltvVal >= 1000;
+                const isVipCust = isTopCustomer(ltvVal);
                 const isBlockedCust = Boolean(customer.is_blocked);
 
                 return (
-                  <tr key={customer.id} className="hover:bg-surface/50 transition-colors group [content-visibility:auto]">
+                  <tr key={customer.id} onClick={() => setSelected(customer)} className="cursor-pointer hover:bg-surface/50 transition-colors group [content-visibility:auto]">
                     {/* Customer Name & Avatar */}
                     <td className="px-5 py-3.5 text-start">
                       <button
@@ -395,19 +422,21 @@ export default function Customers() {
                         className="flex items-center gap-3 text-start w-full group/btn"
                       >
                         <span className="h-10 w-10 rounded-2xl bg-primary/10 text-primary grid place-items-center text-[13px] font-bold shrink-0 transition-transform group-hover/btn:scale-105">
-                          {String(customer.name || "—").trim().split(/\s+/).map((p) => p[0]).join("").slice(0, 2).toUpperCase()}
+                          {customerInitials(customer.name)}
                         </span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-[14px] font-semibold text-foreground group-hover/btn:text-primary transition-colors truncate">
+                            <span title={customer.name} className="text-[14px] font-semibold text-foreground group-hover/btn:text-primary transition-colors truncate">
                               {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
                             </span>
                             {isVipCust && (
                               <span title={isAr ? "عميل كبير" : "Top customer"} className="text-amber-500 shrink-0 text-[11px]">★</span>
                             )}
                           </div>
-                          <div className="text-[11.5px] text-muted-foreground flex items-center gap-2 mt-0.5">
-                            <span>ID: {String(customer.id).slice(0, 8)}</span>
+                          <div className="text-[11.5px] text-muted-foreground mt-0.5">
+                            {customer.created_at
+                              ? (isAr ? "مسجل منذ " : "Since ") + new Date(customer.created_at).toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en-US", { day: "numeric", month: "short", year: "numeric" })
+                              : ""}
                           </div>
                         </div>
                       </button>
@@ -438,31 +467,33 @@ export default function Customers() {
                     </td>
 
                     {/* Actions */}
-                    <td className="px-5 py-3.5 text-center">
+                    <td className="px-5 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setSelected(customer)}
-                          className="h-8 px-2.5 rounded-lg border border-border bg-card hover:bg-surface text-[11.5px] font-semibold text-foreground transition-colors"
+                          className="min-h-10 px-2.5 rounded-lg border border-border bg-card hover:bg-surface text-[11.5px] font-semibold text-foreground transition-colors"
                         >
-                          {isAr ? "البروفايل والسجل" : "360 Profile"}
+                          {isAr ? "سجل العميل" : "Customer record"}
                         </button>
-                        {customer.phone && (
+                        {!customer.is_blocked && whatsappHref(customer.phone) && (
                           <a
-                            href={`https://wa.me/${customer.phone.replace(/[^0-9]/g, "")}`}
+                            href={whatsappHref(customer.phone)}
                             target="_blank"
                             rel="noreferrer"
                             title={isAr ? "محادثة واتساب" : "WhatsApp Chat"}
-                            className="h-8 w-8 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 grid place-items-center transition-colors"
+                            aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`}
+                            className="h-10 w-10 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 grid place-items-center transition-colors"
                           >
                             <MessageCircle className="h-4 w-4" />
                           </a>
                         )}
                         <button
                           type="button"
-                          onClick={() => navigate("/inbox")}
-                          title={isAr ? "الانتقال إلى المحادثات" : "Go to Inbox"}
-                          className="h-8 w-8 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary grid place-items-center transition-colors"
+                          onClick={() => navigate(`/inbox?customer=${customer.id}`)}
+                          title={isAr ? "محادثات هذا العميل" : "This customer's conversations"}
+                          aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`}
+                          className="h-10 w-10 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary grid place-items-center transition-colors"
                         >
                           <Inbox className="h-4 w-4" />
                         </button>
@@ -480,14 +511,34 @@ export default function Customers() {
         )}
 
         {customers !== null && filtered.length === 0 && (
-          <div className="py-16 text-center space-y-2">
+          <div className="py-16 text-center space-y-3 px-4">
             <Users className="h-8 w-8 mx-auto text-muted-foreground/50" />
-            <div className="text-[14px] font-semibold text-foreground">
-              {query ? (isAr ? `لا يوجد عملاء يطابقون "${query}"` : t("customers.empty", { q: query })) : (isAr ? "لا يوجد عملاء في هذه الفئة" : t("customers.none"))}
-            </div>
-            <p className="text-[12px] text-muted-foreground">
-              {isAr ? "حاول تغيير كلمات البحث أو تصنيف الفلتر أعلاه." : "Try adjusting your search or filters."}
-            </p>
+            {metrics?.total === 0 && !query && filterSegment === "all" ? (
+              <>
+                <div className="text-[14px] font-semibold text-foreground">
+                  {isAr ? "لسه مفيش عملاء مسجلين" : "No customers yet"}
+                </div>
+                <p className="text-[12px] text-muted-foreground">
+                  {isAr ? "أضف أول عميل، أو هيظهر هنا تلقائياً أول ما يشتري من الكاشير أو يبعت رسالة." : "Add your first customer, or they will appear here after a purchase or a message."}
+                </p>
+                <button type="button" onClick={() => { setAddError(null); setShowAddForm(true); }} className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90">
+                  <Plus className="h-4 w-4" />
+                  {isAr ? "إضافة عميل" : "Add Customer"}
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="text-[14px] font-semibold text-foreground">
+                  {query ? (isAr ? `لا يوجد عملاء يطابقون "${query}"` : t("customers.empty", { q: query })) : (isAr ? "لا يوجد عملاء في هذه الفئة" : t("customers.none"))}
+                </div>
+                <p className="text-[12px] text-muted-foreground">
+                  {isAr ? "حاول تغيير كلمات البحث أو تصنيف الفلتر أعلاه." : "Try adjusting your search or filters."}
+                </p>
+                <button type="button" onClick={() => { setQuery(""); setFilterSegment("all"); }} className="text-[12.5px] font-medium text-primary hover:underline">
+                  {isAr ? "عرض كل العملاء" : "Show all customers"}
+                </button>
+              </>
+            )}
           </div>
         )}
 
@@ -538,6 +589,7 @@ export default function Customers() {
                   {isAr ? "الاسم" : "Name"} *
                 </span>
                 <input
+                  autoComplete="name"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder={isAr ? "اسم العميل" : "Customer name"}
@@ -552,9 +604,14 @@ export default function Customers() {
                   {isAr ? "رقم الهاتف" : "Phone"}
                 </span>
                 <input
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder={isAr ? "01xxxxxxxxx" : "01xxxxxxxxx"}
+                  pattern="[+0-9][0-9 \-]{6,20}"
+                  title={isAr ? "رقم هاتف صحيح بالأرقام فقط" : "A valid phone number, digits only"}
                   dir="ltr"
                   maxLength={31}
                   className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
@@ -566,6 +623,7 @@ export default function Customers() {
                 </span>
                 <input
                   type="email"
+                  autoComplete="email"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="name@example.com"
@@ -606,6 +664,7 @@ export default function Customers() {
 
       {/* Customer 360 Drawer */}
       <CustomerDrawer
+        key={selected?.id || "none"}
         customer={selected}
         onClose={() => {
           setSelected(null);

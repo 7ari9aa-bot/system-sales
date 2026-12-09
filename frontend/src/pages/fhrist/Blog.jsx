@@ -5,6 +5,7 @@ import { BLOG_POSTS, BLOG_INDEX } from '@/lib/blog-content'
 import { SOLUTIONS } from '@/lib/solutions-content'
 import { localizePath } from '@/lib/locale-paths'
 import { useCountry } from '@/lib/CountryContext'
+import PageNotFound from '@/lib/PageNotFound'
 
 const cardFor = (slug, post, locale, country) => ({
   icon: BookOpen,
@@ -49,14 +50,14 @@ const renderBlock = (block, index, locale) => {
 export default function BlogPost({ slug, locale }) {
   const { country } = useCountry()
   const post = BLOG_POSTS[slug]
-  if (!post) return null
+  if (!post) return <PageNotFound />
   const related = (post.related || []).filter((key) => BLOG_POSTS[key]).map((key) => cardFor(key, BLOG_POSTS[key], locale, country))
   const solution = SOLUTIONS[post.solution]
   return (
     <>
       <DetailHero
         locale={locale}
-        kicker={tx(c(`مقال · ${post.minutes} دقائق قراءة`, `Article · ${post.minutes} min read`), locale)}
+        kicker={c(`مقال · ${post.minutes} دقائق قراءة`, `Article · ${post.minutes} min read`)}
         title={post.h1}
         body={post.lede}
         icon={BookOpen}

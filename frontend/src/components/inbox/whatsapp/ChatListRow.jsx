@@ -19,6 +19,7 @@ const KIND_GLYPH = { image: CameraIcon, video: CameraIcon, sticker: CameraIcon, 
 export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0, onOpen, onChange, ConversationAvatar }) {
   const w = WORDS[lang] || WORDS.en;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuUp, setMenuUp] = useState(false);
   const unread = isUnread(row);
   const count = badgeCount(row);
   const muted = isMuted(row);
@@ -84,13 +85,13 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
           aria-label={w.options}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((v) => !v)}
-          className={cn("grid h-10 w-10 place-items-center rounded-full text-[color:var(--wa-text-icon)] sm:h-6 sm:w-6 hover:bg-[var(--wa-bg-hover)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] group-hover/row:opacity-100", menuOpen ? "opacity-100" : "opacity-0 [@media(hover:none)]:opacity-100")}
+          onClick={(event) => { setMenuUp(event.currentTarget.getBoundingClientRect().top > window.innerHeight / 2); setMenuOpen((v) => !v); }}
+          className={cn("grid h-10 w-10 place-items-center rounded-full text-[color:var(--wa-text-icon)] sm:h-8 sm:w-8 hover:bg-[var(--wa-bg-hover)] focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)] group-hover/row:opacity-100", menuOpen ? "opacity-100" : "opacity-0 [@media(hover:none)]:opacity-100")}
         >
           <ChevronDownIcon size={16} />
         </button>
         {menuOpen && (
-          <div className="absolute end-1 top-full z-30">
+          <div className={cn("absolute end-1 z-30", menuUp ? "bottom-full" : "top-full")}>
             <ChatListMenu row={row} lang={lang} pinnedCount={pinnedCount} onChange={onChange} onClose={() => setMenuOpen(false)} />
           </div>
         )}

@@ -8,24 +8,24 @@ import { cn } from "@/lib/utils";
 const WORDS = {
   ar: {
     title: "معلومات جهة الاتصال", close: "إغلاق", aboutPhone: "رقم الهاتف", windowOpen: "يمكنك الرد مجانًا. تتبقى", windowClosing: "تنتهي نافذة الرد بعد", windowClosed: "انتهت نافذة الرد. الرد بقالب معتمد فقط", windowNever: "لم يراسلنا العميل بعد", media: "الوسائط", docs: "المستندات", links: "الروابط",
-    mediaLinksDocs: "الوسائط والروابط والمستندات", none: "لا يوجد شيء مشترك بعد",
+    mediaLinksDocs: "الوسائط والروابط والمستندات في الرسائل المحمّلة", none: "لا يوجد شيء مشترك بعد",
     noMedia: "لا توجد وسائط مشتركة", noDocs: "لا توجد مستندات", noLinks: "لا توجد روابط",
     chatSettings: "إعدادات المحادثة", mute: "كتم الإشعارات", unmute: "إلغاء كتم الإشعارات", mutedForever: "مكتومة دائمًا",
     pin: "تثبيت المحادثة", unpin: "إلغاء التثبيت", archive: "أرشفة المحادثة", unarchive: "إلغاء الأرشفة",
-    markUnread: "تعليم كغير مقروءة", sharedNote: "هذه الإعدادات مشتركة بين كل موظفي المتجر ولا تظهر للعميل.",
-    store: "سجل العميل في المتجر", spent: "إجمالي المشتريات", openProfile: "عرض ملف العميل", lastSeen: "آخر نشاط",
+    markUnread: "تعليم كغير مقروءة", markRead: "تعليم كمقروءة", sharedNote: "هذه الإعدادات مشتركة بين كل موظفي المتجر ولا تظهر للعميل.",
+    store: "سجل العميل في المتجر", spent: "صافي الإنفاق (بعد المرتجعات)", openProfile: "عرض ملف العميل", lastSeen: "آخر نشاط",
     noBuy: "ممنوع من الشراء", noBuyHint: "لا يستطيع إتمام عمليات شراء. لا يؤثر على الرسائل.", allowBuy: "السماح بالشراء", blockBuy: "منع من الشراء",
     "8h": "8 ساعات", "1w": "أسبوع", always: "دائمًا", muteFor: "كتم لمدة",
     email: "البريد الإلكتروني", phone: "رقم الهاتف", open: "فتح",
   },
   en: {
     title: "Contact info", aboutPhone: "Phone number", windowOpen: "You can reply freely. Left:", windowClosing: "Reply window ends in", windowClosed: "Reply window closed. Approved templates only", windowNever: "The customer has not written yet", close: "Close", media: "Media", docs: "Docs", links: "Links",
-    mediaLinksDocs: "Media, links and docs", none: "Nothing shared yet",
+    mediaLinksDocs: "Media, links and docs in loaded messages", none: "Nothing shared yet",
     noMedia: "No shared media", noDocs: "No documents", noLinks: "No links",
     chatSettings: "Chat settings", mute: "Mute notifications", unmute: "Unmute notifications", mutedForever: "Muted always",
     pin: "Pin chat", unpin: "Unpin chat", archive: "Archive chat", unarchive: "Unarchive chat",
-    markUnread: "Mark as unread", sharedNote: "These settings are shared by everyone on your team and are never shown to the customer.",
-    store: "Store customer record", spent: "Lifetime spend", openProfile: "Open customer profile", lastSeen: "Last active",
+    markUnread: "Mark as unread", markRead: "Mark as read", sharedNote: "These settings are shared by everyone on your team and are never shown to the customer.",
+    store: "Store customer record", spent: "Net spend (after returns)", openProfile: "Open customer profile", lastSeen: "Last active",
     noBuy: "Blocked from buying", noBuyHint: "Cannot complete purchases. Messages are not affected.", allowBuy: "Allow purchases", blockBuy: "Block purchases",
     "8h": "8 hours", "1w": "1 week", always: "Always", muteFor: "Mute for",
     email: "Email", phone: "Phone", open: "Open",
@@ -149,7 +149,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
           </div>
           <div className="py-3" data-testid="info-body">
             {tab === "media" && (media.length ? (
-              <div data-testid="info-media-strip" className="flex gap-1 overflow-hidden">
+              <div data-testid="info-media-strip" className="flex gap-1 overflow-x-auto scrollbar-thin pb-1">
                 {media.slice(0, 30).map((item) => (
                   <button key={item.id} type="button" data-testid="info-media" onClick={() => onOpenImage?.(item.id)} className="h-[72px] w-[72px] shrink-0 overflow-hidden rounded bg-[var(--wa-bg-chip)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
                     {item.kind === "video" ? <video src={item.url} className="h-full w-full object-cover" muted preload="metadata" /> : <img src={item.url} alt="" loading="lazy" className="h-full w-full object-cover" />}
@@ -186,7 +186,7 @@ export default function ContactInfoPanel({ conversation, lang = "ar", now, custo
                 : <Row icon={MuteIcon} testId="info-mute" label={w.mute} onClick={() => setMuteOpen(true)} />}
               <Row icon={PushPinIcon} testId="info-pin" label={pinned ? w.unpin : w.pin} onClick={set({ pinned: !pinned })} />
               <Row icon={ArchiveIcon} testId="info-archive" label={archived ? w.unarchive : w.archive} onClick={set({ archived: !archived })} />
-              <Row icon={UnreadIcon} testId="info-unread" label={w.markUnread} onClick={set({ marked_unread: true })} />
+              <Row icon={UnreadIcon} testId="info-unread" label={conversation.markedUnread ? w.markRead : w.markUnread} onClick={set({ marked_unread: !conversation.markedUnread })} />
               <p className="pb-2 pt-1 text-[12px] text-[color:var(--wa-text-secondary)]">{w.sharedNote}</p>
             </>
           )}

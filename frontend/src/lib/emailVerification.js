@@ -37,7 +37,12 @@ export function isCompleteCode(value) {
  *  login MFA input already does for its 6-digit code). */
 export function sanitiseCode(value) {
   if (typeof value !== "string") return "";
-  return value.replace(/\D/g, "").slice(0, VERIFICATION_CODE_LENGTH);
+  // Arabic-Indic (٠١٢٣) and Extended Arabic-Indic (۰۱۲۳) digits from Arabic
+  // keyboards normalise to ASCII instead of silently vanishing (A22).
+  const normalised = value
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+  return normalised.replace(/\D/g, "").slice(0, VERIFICATION_CODE_LENGTH);
 }
 
 /** Seconds left before the resend button unlocks. Never negative. */

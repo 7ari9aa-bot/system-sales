@@ -9,8 +9,11 @@ WORKDIR /app
 # Dependency layer first so it stays cached while app code changes.
 # With only pyproject.toml present the wheel contains no modules — this
 # resolves and installs the dependencies; the app itself runs from /app.
-COPY backend/pyproject.toml ./
-RUN pip install --no-cache-dir .
+COPY backend/pyproject.toml backend/constraints.txt ./
+# Same pinned closure CI verifies (constraints.txt): floating ranges here
+# shipped untested dependency versions to production while CI tested the
+# pins — the two must not be able to disagree.
+RUN pip install --no-cache-dir . -c constraints.txt
 
 COPY backend/app ./app
 COPY backend/alembic.ini ./
