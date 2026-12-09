@@ -161,8 +161,9 @@ class RevenueSummaryOut(BaseModel):
     """``GET /analytics/revenue/summary`` — gross and net for one window.
 
     Shape honesty (§167/ADR-053): ``net_revenue`` is ``gross_revenue -
-    refunded_amount`` floored at zero, and whatever could not be subtracted in
-    this window comes back as ``refund_excess`` rather than disappearing. No key
+    refunded_amount`` exactly (negative on a returns-heavy window), and the
+    part of the refunds beyond the window's gross also comes back as
+    ``refund_excess``. No key
     is ever named plain ``revenue``. The averages are money too, so they are
     strings beside the count that is an integer.
     """

@@ -6,7 +6,7 @@ import re
 import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -83,24 +83,35 @@ LOW_STOCK_THRESHOLD = 2
 
 
 def _money(value: object) -> Decimal:
-    """Coerce a NUMERIC(14,2) aggregate to Decimal at money scale."""
-    return Decimal(str(value or 0)).quantize(MONEY_SCALE)
+    """Coerce a NUMERIC(14,2) aggregate to Decimal at money scale.
+
+    HALF_UP, the same rule ``metric_service._money`` uses: the default
+    context rounding (HALF_EVEN) made the summary and the cards disagree
+    by a piastre on exact-half aggregates.
+    """
+    return Decimal(str(value or 0)).quantize(MONEY_SCALE, rounding=ROUND_HALF_UP)
 
 
 def net_of(gross: object, refunded: object) -> tuple[Decimal, Decimal]:
-    """``(net_revenue, refund_excess)`` for one window."""
+    """``(net_revenue, refund_excess)`` for one window.
+
+    Net is NOT floored at zero (review2, Shopify/Square ladder): a
+    returns-heavy day is negative information, and flooring it broke the
+    bridge every surface prints (``gross - refunded = net``) and hid the
+    excess inside a fake zero. ``refund_excess`` still names the part of
+    the refunds that exceeded the window's gross, for callers that want
+    the magnitude stated separately.
+    """
     collected, returned = _money(gross), _money(refunded)
     net = collected - returned
-    if net < ZERO:
-        return ZERO, -net
-    return net, ZERO
+    return net, -net if net < ZERO else ZERO
 
 
 def _aov(money: Decimal, count: int) -> Decimal:
     """Average order value for one money family."""
     if count == 0:
         return ZERO
-    return (money / Decimal(count)).quantize(MONEY_SCALE)
+    return (money / Decimal(count)).quantize(MONEY_SCALE, rounding=ROUND_HALF_UP)
 
 
 async def tenant_timezone(session: AsyncSession, tenant_id: uuid.UUID) -> str | None:
