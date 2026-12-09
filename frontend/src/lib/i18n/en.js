@@ -3024,7 +3024,7 @@ export default {
   "nav.reports": "Reports",
   "nav.activityLog": "Activity log",
   "catalog.loading": "Loading products…",
-  "catalog.summary": "{total} matching products · showing {from}–{to} · page {page} of {pages}",
+  "catalog.summary": "{total} products · showing {from}–{to}",
   "catalog.viewCards": "Card view",
   "catalog.cards": "Cards",
   "catalog.viewTable": "Table view",

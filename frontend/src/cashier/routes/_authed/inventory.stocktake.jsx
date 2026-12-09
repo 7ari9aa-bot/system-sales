@@ -13,7 +13,7 @@ const Notice = ({ children, role }) => (
 export default function StocktakePage() {
   const openId = useOpenStocktakeId();
   const start = useOpenStocktake();
-  const { sheet, known, isLoading, error } = useStocktakeSheet(openId.data);
+  const { sheet, known, isLoading, error, refetch: refetchSheet } = useStocktakeSheet(openId.data);
 
   let body;
   if (openId.isLoading || (openId.data && isLoading)) {
@@ -22,7 +22,19 @@ export default function StocktakePage() {
     const denied = (openId.error ?? error)?.status === 403;
     body = (
       <Notice role="alert">
-        {denied ? "الجرد من صلاحيات المدير أو المالك فقط. يُرجى مراجعة إدارة المتجر لفتح الجرد." : "تعذّر تحميل بيانات الجرد، يُرجى المحاولة مرة أخرى."}
+        <p>{denied ? "الجرد من صلاحيات المدير أو المالك فقط. يُرجى مراجعة إدارة المتجر لفتح الجرد." : "تعذّر تحميل بيانات الجرد، يُرجى المحاولة مرة أخرى."}</p>
+        {!denied && (
+          <Button
+            variant="outline"
+            className="mt-3 min-h-10"
+            onClick={() => {
+              openId.refetch?.();
+              refetchSheet?.();
+            }}
+          >
+            إعادة المحاولة
+          </Button>
+        )}
       </Notice>
     );
   } else if (!openId.data || !sheet) {

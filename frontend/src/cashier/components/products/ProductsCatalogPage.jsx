@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   Image as ImageIcon,
@@ -103,11 +103,19 @@ export default function ProductsCatalogPage() {
     return () => clearTimeout(id);
   }, [filters.term]);
 
+  const confirmTimer = useRef(null);
+  useEffect(() => () => window.clearTimeout(confirmTimer.current), []);
+
   async function changeStatus(row, status) {
     if (confirming !== row.id) {
+      // Armed confirm disarms itself: a stray click minutes later must not
+      // archive the product (deep-audit D-13).
       setConfirming(row.id);
+      window.clearTimeout(confirmTimer.current);
+      confirmTimer.current = window.setTimeout(() => setConfirming(null), 4000);
       return;
     }
+    window.clearTimeout(confirmTimer.current);
     setConfirming(null);
     try {
       await setStatus.mutateAsync({ id: row.id, status });
@@ -120,15 +128,15 @@ export default function ProductsCatalogPage() {
   }
 
   return (
-    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#F4F1EC] px-6 py-6 text-[#3A342D] sm:-mx-3 sm:px-9 sm:py-8">
-      <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-5">
+    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#F4F1EC] px-4 py-6 text-[#3A342D] sm:-mx-3 sm:px-9 sm:py-8">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-heading text-[26px] font-bold text-[#2a2622]">{t("products.title", "المنتجات")}</h1>
             <p className="mt-1 text-[13px] text-[#8a8277]">
               {countsPending
                 ? t("catalog.loading", "جاري تحميل المنتجات…")
-                : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${fmtInt(total)} منتج مطابق · يُعرض ${fmtInt(from)}–${fmtInt(to)} · صفحة ${fmtInt(page + 1)} من ${fmtInt(pages)}` })}
+                : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${fmtInt(total)} منتج · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -136,7 +144,7 @@ export default function ProductsCatalogPage() {
               <button
                 type="button"
                 onClick={() => changeViewMode("cards")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "cards"
                     ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
@@ -150,7 +158,7 @@ export default function ProductsCatalogPage() {
               <button
                 type="button"
                 onClick={() => changeViewMode("table")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
+                className={`inline-flex min-h-9 items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "table"
                     ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-[#6b6358] hover:text-[#2a2622] hover:bg-[#f4f1ec]"
@@ -266,7 +274,7 @@ export default function ProductsCatalogPage() {
             </div>
           ) : viewMode === "cards" ? (
             /* عرض الكروت مع مساحة بارزة للصورة */
-            <div className="grid grid-cols-1 gap-4.5 p-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 sm:p-5">
+            <div className="grid grid-cols-2 gap-3 p-3 sm:gap-4 sm:p-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {rows.map((row) => (
                 <div
                   key={row.id}
@@ -275,7 +283,7 @@ export default function ProductsCatalogPage() {
                   {/* مكان الصورة المخصص للمنتج */}
                   <Link
                     to={`/cashier/products/${row.id}/edit`}
-                    className="relative block aspect-[4/3] w-full overflow-hidden border-b border-[#eee9e2] bg-[#f8f6f3]"
+                    className={`relative block w-full overflow-hidden border-b border-[#eee9e2] bg-[#f8f6f3] ${row.imageUrl ? "aspect-[4/3]" : "h-24 sm:h-28"}`}
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
                     {row.imageUrl ? (
@@ -307,7 +315,7 @@ export default function ProductsCatalogPage() {
 
                     {/* شارة الموسم أو الخامة أعلى اليسار */}
                     {(row.season || row.material) && (
-                      <span className="absolute top-2.5 end-2.5 max-w-[65%] truncate rounded-full border border-black/10 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-md">
+                      <span title={[row.season, row.material].filter(Boolean).join(" / ")} className="absolute top-2.5 end-2.5 max-w-[55%] truncate rounded-full border border-black/10 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-md">
                         {[row.season, row.material].filter(Boolean).join(" / ")}
                       </span>
                     )}
@@ -325,8 +333,16 @@ export default function ProductsCatalogPage() {
                       </Link>
 
                       <div className="mt-1.5 flex items-center justify-between gap-2 text-[12px] text-[#8a8277]">
-                        <span className="truncate font-mono font-medium">{row.skus[0] ?? row.slug}</span>
-                        <span className="truncate">
+                        <span className="min-w-0">
+                          <span className="block truncate font-mono font-medium" title={row.skus[0] ?? row.slug}>
+                            {row.skus[0] ?? row.slug}
+                            {row.skus.length > 1 ? ` +${fmtInt(row.skus.length - 1)}` : ""}
+                          </span>
+                          {row.barcodes?.[0] && (
+                            <span className="num block truncate text-[11px]" title={row.barcodes[0]}>{row.barcodes[0]}</span>
+                          )}
+                        </span>
+                        <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}>
                           {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ") || "—"}
                         </span>
                       </div>
@@ -336,7 +352,7 @@ export default function ProductsCatalogPage() {
                       <div>
                         <span className="text-[11px] font-medium text-[#8a8277]">{t("catalog.priceLabel", "السعر: ")}</span>
                         <span className="font-heading text-[15px] font-bold text-[#2a2622]">
-                          {priceRangeLabel(row, (n) => fmtNumber(n, Number.isInteger(n) ? 0 : 2))}
+                          {priceRangeLabel(row, (n) => fmtNumber(n, 2))}
                         </span>
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md border border-[#eee9e2] bg-[#faf9f7] px-2 py-0.5 text-[11px] font-semibold text-[#6b6358]">
@@ -350,7 +366,7 @@ export default function ProductsCatalogPage() {
                   <div className="flex items-center gap-2 border-t border-[#f2eee9] bg-[#faf9f7] px-3.5 py-2.5">
                     <Link
                       to={`/cashier/products/${row.id}/edit`}
-                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#d9d4cd] bg-white py-1.5 text-[12px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]"
+                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#d9d4cd] bg-white py-1.5 text-[12px] font-semibold text-[#3a342d] transition-colors hover:border-[#A94C08] hover:text-[#A94C08]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       {t("catalog.edit", "تعديل")}
@@ -359,7 +375,8 @@ export default function ProductsCatalogPage() {
                       <button
                         type="button"
                         onClick={() => changeStatus(row, "active")}
-                        className="inline-flex items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
+                        aria-label={`${confirming === row.id ? "تأكيد رجوع" : "رجّع"} ${row.title || "المنتج"} للبيع`}
+                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
                         {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.restore", "رجّعه للبيع")}
@@ -368,7 +385,8 @@ export default function ProductsCatalogPage() {
                       <button
                         type="button"
                         onClick={() => changeStatus(row, "archived")}
-                        className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                        aria-label={`${confirming === row.id ? "تأكيد أرشفة" : "أرشفة"} ${row.title || "المنتج"}`}
+                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                           confirming === row.id
                             ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]"
                             : "border-[#d9d4cd] bg-white text-[#6b6358] hover:border-[#A94C08] hover:text-[#A94C08]"
@@ -410,7 +428,7 @@ export default function ProductsCatalogPage() {
                           )}
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-[#2a2622]">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
-                            <p className="truncate text-[11px] text-[#8a8277]">{row.skus[0] ?? row.slug}</p>
+                            <p className="truncate text-[11px] text-[#8a8277]" title={row.skus[0] ?? row.slug}>{row.skus[0] ?? row.slug}{row.skus.length > 1 ? ` +${fmtInt(row.skus.length - 1)}` : ""}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
                           </div>
                         </div>
                       </td>
@@ -419,7 +437,7 @@ export default function ProductsCatalogPage() {
                       <td className={TD}>{[row.season, row.material].filter(Boolean).join(" / ") || "—"}</td>
                       <td className={`${TD} num`}>{fmtInt(row.variantCount)}</td>
                       <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
-                      <td className={`${TD} num`}>{priceRangeLabel(row, (n) => fmtNumber(n, Number.isInteger(n) ? 0 : 2))}</td>
+                      <td className={`${TD} num`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
                       <td className={TD}>
                         <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
                           {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}

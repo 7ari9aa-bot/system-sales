@@ -113,7 +113,7 @@ export default function InventoryPage() {
   const openProduct = resolveOpenProduct(detailsOf, rows);
 
   return (
-    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] flex-col gap-5 bg-[#F4F1EC] px-6 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8">
+    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] min-w-0 flex-col gap-5 overflow-x-clip bg-[#F4F1EC] px-4 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8">
       {/* ترويسة الشاشة مع شرح واضح ومبسط */}
       <header className="animate-inv-rise flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -144,7 +144,7 @@ export default function InventoryPage() {
             }}
           >
             <Download className="h-4 w-4" />
-            تصدير ملف Excel
+            تصدير CSV
           </Button>
           <Button asChild variant="outline" className={BTN}>
             <Link to="/cashier/inventory/import">
@@ -210,12 +210,12 @@ export default function InventoryPage() {
       {/* لوحة المؤشرات والإحصائيات بلغة فصحى واضحة وشروحات مبسطة */}
       <div className="animate-inv-rise grid gap-3.5 [animation-delay:.1s] sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="إجمالي القطع المتوفرة بالمحل"
+          label="إجمالي القطع المتوفرة بالمحل (الكل)"
           value={totals ? fmtInt(totals.pieces) : "…"}
-          hint={`${fmtInt(rows.length)} صنف ومقاس مسجل في النتائج`}
+          hint="كل المحل — لا يتغير بفلاتر البحث تحت"
         />
         <Stat
-          label="قيمة المخزون بسعر الشراء (التكلفة)"
+          label="قيمة المخزون بسعر الشراء (التكلفة، الكل)"
           value={totals ? fmtMoneyShort(totals.costValue) : "…"}
           hint={
             totals?.unknownCost
@@ -224,18 +224,19 @@ export default function InventoryPage() {
           }
         />
         <Stat
-          label="قيمة البيع الإجمالية المتوقعة"
+          label="قيمة البيع الإجمالية المتوقعة (الكل)"
           value={totals ? fmtMoneyShort(totals.retailValue) : "…"}
           hint="الإيراد المتوقع عند بيع كل الكميات الحالية"
         />
         <Stat
-          label="أصناف قاربت على النفاد"
+          label="أصناف قاربت على النفاد (الكل)"
           value={totals ? fmtInt(totals.alerts) : "…"}
           hint={totals ? `${fmtInt(totals.out)} صنفاً نفد تماماً • ${fmtInt(totals.low)} صنفاً منخفضاً` : ""}
         />
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
         <StockFilters
           values={filters}
           onChange={setFilters}
@@ -245,12 +246,14 @@ export default function InventoryPage() {
           materials={materials.data ?? []}
           warehouses={warehouses.data ?? []}
         />
-        <div className="flex items-center gap-1 rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
+        </div>
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-white p-1 shrink-0 self-start mt-1">
           <Button
             type="button"
             variant={viewMode === "matrix" ? "default" : "ghost"}
             size="sm"
-            className="h-8 gap-1.5 text-xs font-semibold"
+            className="min-h-9 gap-1.5 text-xs font-semibold"
+            aria-pressed={viewMode === "matrix"}
             onClick={() => setViewMode("matrix")}
           >
             <TableProperties className="h-3.5 w-3.5" />
@@ -260,7 +263,8 @@ export default function InventoryPage() {
             type="button"
             variant={viewMode === "grid" ? "default" : "ghost"}
             size="sm"
-            className="h-8 gap-1.5 text-xs font-semibold"
+            className="min-h-9 gap-1.5 text-xs font-semibold"
+            aria-pressed={viewMode === "grid"}
             onClick={() => setViewMode("grid")}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
@@ -279,10 +283,15 @@ export default function InventoryPage() {
         </div>
       ) : stock.isPending ? (
         <InventoryGridSkeleton />
-      ) : viewMode === "matrix" ? (
+      ) : (
+        <>
+          <p className="num -mb-2 text-[12px] text-[#7A766C]">نتائج الفلاتر: {fmtInt(rows.length)} صنف ومقاس معروض تحت — الأرقام اللي فوق للمحل كله.</p>
+          {viewMode === "matrix" ? (
         <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} emptyHint={emptyHint} />
       ) : (
-        <InventoryProductGrid rows={rows} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
+            <InventoryProductGrid rows={rows} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
+          )}
+        </>
       )}
 
       <ProductDetailsDialog

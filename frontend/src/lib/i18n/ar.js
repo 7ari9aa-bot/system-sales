@@ -3024,7 +3024,7 @@ export default {
   "nav.reports": "التقارير",
   "nav.activityLog": "سجل العمليات",
   "catalog.loading": "جاري تحميل المنتجات…",
-  "catalog.summary": "{total} منتج مطابق · يُعرض {from}–{to} · صفحة {page} من {pages}",
+  "catalog.summary": "{total} منتج · يُعرض {from}–{to}",
   "catalog.viewCards": "عرض الكروت",
   "catalog.cards": "كروت",
   "catalog.viewTable": "عرض الجدول",
