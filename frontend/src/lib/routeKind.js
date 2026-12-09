@@ -5,7 +5,7 @@
 // marketing landing ended up downloading (and awaiting) the dashboard
 // dictionary it never renders with.
 export const DASHBOARD_ROUTE_PREFIXES = [
-  '/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/products',
+  '/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/notifications', '/products',
   '/inventory', '/pos', '/cashier', '/sales-assistant', '/marketing',
   '/analytics', '/owner', '/usage', '/website', '/settings', '/choose-app',
   '/apps/new', '/setup', '/orders', '/plans',
