@@ -29,7 +29,7 @@ describe("toProductRow reads the catalogue, not the stock", () => {
     const row = toProductRow(raw());
     expect(row.variantCount).toBe(2);
     expect([row.priceFrom, row.priceTo]).toEqual([200, 250]);
-    expect(priceRangeLabel(row)).toBe("200 – 250 ج.م");
+    expect(priceRangeLabel(row)).toBe("\u2068200 – 250 ج.م\u2069");
   });
 
   it("keeps a product that has no stock anywhere: it is still a product", () => {
@@ -39,7 +39,7 @@ describe("toProductRow reads the catalogue, not the stock", () => {
 
   it("shows one price when every variant costs the same, and a dash when there is none", () => {
     expect(priceRangeLabel(toProductRow(raw({ variants: [{ sku: "A", price: "150.00" }] })))).toBe(
-      "150 ج.م",
+      "\u2068150 ج.م\u2069",
     );
     expect(priceRangeLabel(toProductRow(raw({ variants: [] })))).toBe("—");
   });

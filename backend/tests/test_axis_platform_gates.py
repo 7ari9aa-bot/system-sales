@@ -44,16 +44,13 @@ def _permission_codes(routes, path: str, method: str) -> set[str]:
     raise AssertionError(f"{method} {path} is not routed")
 
 
-def test_diagnostics_read_needs_settings_read() -> None:
-    assert _permission_codes(platform_router.routes, "/platform/diagnostics", "GET") == {
-        "settings:read"
-    }
+def test_diagnostics_is_platform_admin_plane_not_tenant_rbac() -> None:
+    # Global report/remediation: tenant settings:* must not open it.
+    from app.modules.platform.routers import health
 
-
-def test_diagnostics_remediate_needs_settings_write() -> None:
-    assert _permission_codes(platform_router.routes, "/platform/diagnostics/remediate", "POST") == {
-        "settings:write"
-    }
+    assert "_require_platform_admin(ctx)" in inspect.getsource(health.system_diagnostics)
+    assert "_require_platform_admin(ctx)" in inspect.getsource(health.remediate_system_issues)
+    assert _permission_codes(platform_router.routes, "/platform/diagnostics", "GET") == set()
 
 
 def test_restore_job_read_needs_settings_read() -> None:
@@ -76,6 +73,10 @@ def test_authority_reads_need_settings_read() -> None:
 def test_diagnostics_never_references_a_column_outbox_does_not_have() -> None:
     source = inspect.getsource(diag)
     assert "OutboxEvent.updated_at" not in source
+    from app.modules.platform.routers import health, owner
+
+    assert "OutboxEvent.updated_at" not in inspect.getsource(health)
+    assert "POOL_DLQ_STREAMS" in inspect.getsource(owner)
     # The reclaim must walk past rows a live relay holds claimed.
     assert "skip_locked=True" in inspect.getsource(diag.SystemDiagnosticsService.auto_remediate)
 
