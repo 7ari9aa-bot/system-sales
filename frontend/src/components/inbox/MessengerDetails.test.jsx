@@ -3,13 +3,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test } from "vitest";
 import ChannelContactDrawer from "./ChannelContactDrawer";
 
-const render = (messages = []) =>
+const render = (messages = [], extra = {}) =>
   renderToStaticMarkup(
     React.createElement(ChannelContactDrawer, {
       isOpen: true,
       onClose() {},
+      onOpenCustomerProfile() {},
+      ...extra,
       channel: { id: "messenger", name: "Messenger" },
-      conversation: { id: "c1", customer: "Ahmed Adel", channel: "messenger", messages },
+      conversation: { id: "c1", customerId: "cust-1", customer: "Ahmed Adel", channel: "messenger", messages },
       lang: "ar",
     }),
   );
@@ -22,6 +24,11 @@ describe("the Messenger details panel", () => {
     expect(html).toContain('data-testid="messenger-action-profile"');
     expect(html).toContain('data-testid="messenger-action-search"');
     expect(html).toContain('data-testid="messenger-section-media"');
+  });
+
+  test("no customer record handler, no profile action (B-03)", () => {
+    const html = render([], { onOpenCustomerProfile: undefined });
+    expect(html).not.toContain('data-testid="messenger-action-profile"');
   });
 
   test("invents nothing: no phone number, no mute, no encryption claim", () => {

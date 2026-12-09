@@ -46,7 +46,7 @@ function Rail({ compact, onCreate }) {
         <NavLink to="/instagram/activity" className={({ isActive }) => item(isActive)}>
           {({ isActive }) => <>
             <span className="relative transition-transform group-hover:scale-105"><IgHeart filled={isActive} /><Badge count={unanswered} dot /></span>
-            {label(isArabic ? "الإشعارات" : "Notifications")}
+            {label(isArabic ? "التعليقات والإشارات" : "Comments & mentions")}
           </>}
         </NavLink>
         {onCreate && (
