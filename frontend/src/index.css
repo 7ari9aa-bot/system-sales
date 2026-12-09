@@ -1240,3 +1240,20 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
    Inside the Facebook app a paragraph is 15px on a 20px line, as on facebook.com; a leading class on
    the element can still change it where the layer-less rule above would otherwise win. */
 :where([data-testid="facebook-app"]) p{line-height:var(--tw-leading,1.3333)}
+
+/* Deep-audit A03/A19: auth geometry. On wide screens the art panel is capped
+   instead of taking half of 1920px for a 420px form; on phones it collapses
+   to a slim brand bar (the form's own brand line is then the only brand).
+   Code boxes and icon-less auth inputs get symmetric padding — the 38px
+   icon gutter pushed centred digits off-centre (content box <= 0). */
+@media(min-width:1280px){
+  .auth-art-panel{flex:0 0 560px}
+  .auth-form-side{flex:1}
+}
+@media(max-width:900px){
+  .auth-art-panel{min-height:0;padding:18px 24px}
+  .auth-art-phrases{display:none}
+  .auth-brand-mobile{display:none}
+}
+.auth-input--plain{padding:0 12px}
+.auth-code-box{padding:0;text-align:center}

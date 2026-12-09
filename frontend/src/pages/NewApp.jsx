@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { useAuthLocale } from "@/lib/authLocale";
 import { useNavigate } from "react-router-dom";
 import { Plus, Loader2, CheckCircle2, ArrowLeft, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
@@ -24,7 +25,7 @@ const tx = (copy, locale) => copy[locale];
 export default function NewApp() {
   const { switchApp } = useAuth();
   const navigate = useNavigate();
-  const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
+  const locale = useAuthLocale();
   const [step, setStep] = useState(2);
   const [verticals, setVerticals] = useState([]);
   const [vertical, setVertical] = useState("");

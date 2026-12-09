@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { useAuthLocale } from "@/lib/authLocale";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -14,7 +15,7 @@ import ShopDataForm from "@/components/auth/ShopDataForm";
 import { safeReturnTo } from "@/lib/authReturnTo";
 import { googleAuthorizeUrl, googleErrorMessage } from "@/lib/googleAuth";
 import { COUNTRIES, registerPayload } from "@/lib/registerPayload";
-import { fetchVerticals, isVerticalAvailable, normaliseVerticalId } from "@/lib/apps";
+import { fetchVerticalsResult, isVerticalAvailable, normaliseVerticalId, verticalName } from "@/lib/apps";
 import { authErrorText } from "@/lib/errorMessages";
 import { validateIdentityStep, validateShopDataStep } from "@/lib/signupValidation";
 
@@ -36,6 +37,20 @@ function FieldError({ id, message }) {
 // via lib/planCatalogue — never a second hardcoded copy here. Unknown
 // codes register on starter exactly as before.
 
+// Wizard draft (deep-audit A06): refresh / browser-back / switching to the
+// email app must not restart signup. sessionStorage (tab-scoped, gone when
+// the tab closes), NEVER the password, terms or captcha token.
+const DRAFT_KEY = "fihrist:register-draft";
+function readDraft() {
+  try {
+    const raw = window.sessionStorage.getItem(DRAFT_KEY);
+    const draft = raw ? JSON.parse(raw) : null;
+    return draft && typeof draft === "object" ? draft : {};
+  } catch {
+    return {};
+  }
+}
+
 const STEP_TITLES = [
   { ar: "من أنت؟", en: "Who are you?" },
   { ar: "اختر تطبيقك", en: "Choose your app" },
@@ -50,13 +65,18 @@ export default function Register() {
   const planFromUrl = searchParams.get("plan") || "";
   const countryFromUrl = searchParams.get("country") || "";
 
-  const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
-  const [step, setStep] = useState(1);
+  const locale = useAuthLocale();
+  const [draft] = useState(readDraft);
+  const [step, setStep] = useState(() => {
+    const fromHash = Number(new URLSearchParams(window.location.hash.slice(1)).get("step"));
+    if (fromHash >= 1 && fromHash <= 4) return fromHash;
+    return draft.step >= 1 && draft.step <= 4 ? draft.step : 1;
+  });
 
   // Step 1 — who are you (email + password; Google is on the last step,
   // once the shop name it must carry already exists).
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [fullName, setFullName] = useState(draft.fullName || "");
+  const [email, setEmail] = useState(draft.email || "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -69,33 +89,44 @@ export default function Register() {
   // Step 2 — the app card. NO default: nothing is pre-selected, the
   // customer must click the card themselves (design §2, §6.4).
   const [verticals, setVerticals] = useState([]);
-  const [vertical, setVertical] = useState("");
+  const [verticalsStatus, setVerticalsStatus] = useState("loading"); // loading|server|fallback
+  const [verticalsRetry, setVerticalsRetry] = useState(0);
+  const [vertical, setVertical] = useState(draft.vertical || "");
   useEffect(() => {
     let alive = true;
-    fetchVerticals().then((list) => {
+    setVerticalsStatus("loading");
+    fetchVerticalsResult().then(({ verticals: list, source }) => {
       if (!alive) return;
       setVerticals(list);
+      setVerticalsStatus(source);
       const fromUrl = normaliseVerticalId(sectorFromUrl);
       const match = list.find((v) => v.id === fromUrl && isVerticalAvailable(v));
       if (match) setVertical(match.id);
+      // A restored choice the server no longer offers is dropped, not
+      // carried to a submit-time rejection.
+      setVertical((current) =>
+        current && !list.some((v) => v.id === current && isVerticalAvailable(v)) ? "" : current,
+      );
     });
     return () => { alive = false; };
-  }, [sectorFromUrl]);
+  }, [sectorFromUrl, verticalsRetry]);
 
   // Step 3 — shop data, varying by the chosen app.
   const [shopData, setShopData] = useState({
-    shopName: "",
-    country: COUNTRIES.some((k) => k.code === countryFromUrl) ? countryFromUrl : "EG",
-    city: "",
-    phone: "",
-    branches: "1",
-    tables: "",
-    serviceModel: "dine-in",
-    licenceNumber: "",
+    shopName: draft.shopData?.shopName || "",
+    country: COUNTRIES.some((k) => k.code === countryFromUrl)
+      ? countryFromUrl
+      : draft.shopData?.country || "EG",
+    city: draft.shopData?.city || "",
+    phone: draft.shopData?.phone || "",
+    branches: draft.shopData?.branches || "1",
+    tables: draft.shopData?.tables || "",
+    serviceModel: draft.shopData?.serviceModel || "dine-in",
+    licenceNumber: draft.shopData?.licenceNumber || "",
   });
 
   // Step 4 — plan (shown AFTER the customer sees what they get, not before).
-  const [plan, setPlan] = useState(PLAN_CODES.includes(planFromUrl) ? planFromUrl : "starter");
+  const [plan, setPlan] = useState(PLAN_CODES.includes(planFromUrl) ? planFromUrl : draft.plan || "starter");
   const [terms, setTerms] = useState(false);
   // Plan catalogue for the shop country (finding 4): fetched when the
   // plan step is reached, refetched if the country changed on step 3.
@@ -120,8 +151,24 @@ export default function Register() {
   // readable message, instead of on /login where the name cannot be
   // supplied at all.
   const [error, setError] = useState(() => googleErrorMessage(window.location.search, locale));
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
   const [captchaToken, setCaptchaToken] = useState(null);
   const [captchaReset, setCaptchaReset] = useState(0);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ step, fullName, email, vertical, shopData, plan }),
+      );
+    } catch { /* private mode: the wizard still works in-memory */ }
+    const url = new URL(window.location.href);
+    url.hash = `step=${step}`;
+    window.history.replaceState(window.history.state, "", url);
+  }, [step, fullName, email, vertical, shopData, plan]);
 
   const selectedVertical = verticals.find((v) => v.id === vertical) || null;
   // After the code is verified the owner lands on the setup checklist
@@ -202,7 +249,6 @@ export default function Register() {
     }
     setLoading(true);
     try {
-      localStorage.setItem("fihrist_active_sector", vertical);
       await register(registerPayload({
         email, password, captchaToken,
         shopName: shopData.shopName, country: shopData.country, terms,
@@ -214,6 +260,7 @@ export default function Register() {
       // the account is created, the code is sent, and the owner types it
       // on the next screen instead of auto-landing on the dashboard
       // unverified. `sent=1` tells that screen the code is already on its way.
+      try { window.sessionStorage.removeItem(DRAFT_KEY); } catch { /* noop */ }
       navigate(`/verify-email?email=${encodeURIComponent(email.trim())}&sent=1&returnTo=${encodeURIComponent(setupDestination)}`);
     } catch (err) {
       setError(authErrorText(err, c("فشل التسجيل", "Registration failed"), locale));
@@ -232,25 +279,30 @@ export default function Register() {
       footer={
         <>
           {tx(c("لديك حساب بالفعل؟ ", "Already have an account? "), locale)}
-          <Link to={"/login" + (safeReturnTo() !== "/" ? "?returnTo=" + encodeURIComponent(safeReturnTo()) : "")} className="auth-link">{tx(c("تسجيل الدخول", "Log in"), locale)}</Link>
+          <Link to={"/login" + (safeReturnTo() !== "/dashboard" ? "?returnTo=" + encodeURIComponent(safeReturnTo()) : "")} className="auth-link">{tx(c("تسجيل الدخول", "Log in"), locale)}</Link>
         </>
       }
     >
       {/* Progress: 4 steps, under 5 minutes. Step 5 (setup checklist) runs after login. */}
       {/* AuthLayout pins the document to LTR, so the indicator must state its
           own direction: Arabic reads step 1 from the right. */}
-      <div className="mb-4 flex items-center gap-1.5" dir={locale === "ar" ? "rtl" : "ltr"} aria-label={tx(c(`الخطوة ${step} من 4`, `Step ${step} of 4`), locale)}>
+      <div className="mb-4 flex items-center gap-1.5" dir={locale === "ar" ? "rtl" : "ltr"} role="list" aria-label={tx(c(`الخطوة ${step} من 4`, `Step ${step} of 4`), locale)}>
+        <span className="sr-only">{tx(c(`الخطوة ${step} من 4: ${tx(STEP_TITLES[step - 1], locale)}`, `Step ${step} of 4: ${tx(STEP_TITLES[step - 1], locale)}`), locale)}</span>
         {STEP_TITLES.map((title, i) => (
-          <div key={i} className="flex-1">
+          <div key={i} className="flex-1" role="listitem" aria-current={i + 1 === step ? "step" : undefined}>
             <div className={`h-1.5 rounded-full ${i + 1 <= step ? "bg-primary" : "bg-border"}`} />
-            <div className={`mt-1.5 text-[12.5px] leading-snug ${i + 1 === step ? "font-bold text-foreground" : "text-muted-foreground"}`} dir="auto" aria-current={i + 1 === step ? "step" : undefined}>
+            <div className={`mt-1.5 text-[12.5px] leading-snug ${i + 1 === step ? "font-bold text-foreground" : "text-muted-foreground"}`} dir="auto">
               {tx(title, locale)}
             </div>
           </div>
         ))}
       </div>
 
-      {error && <div className="auth-error mb-4" dir="auto">{error}</div>}
+      {error && (
+        <div id="register-error" className="auth-error mb-4" dir="auto" role="alert" tabIndex={-1} ref={errorRef}>
+          {error}
+        </div>
+      )}
 
       {step === 1 && (
         <form noValidate onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
@@ -305,13 +357,21 @@ export default function Register() {
 
       {step === 2 && (
         <div className="space-y-3.5">
-          <VerticalCardGrid verticals={verticals} selectedId={vertical} onSelect={setVertical} locale={locale} />
+          <VerticalCardGrid verticals={verticals} selectedId={vertical} onSelect={setVertical} locale={locale} loading={verticalsStatus === "loading"} />
+          {verticalsStatus === "fallback" && (
+            <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
+              {tx(c("تعذّر تحميل قائمة التطبيقات من الخادم — دي الخيارات القياسية، وهنأكد التوفر عند إنشاء الحساب.", "Couldn't load the app list from the server — these are the standard options, and availability is confirmed when the account is created."), locale)}{" "}
+              <button type="button" className="auth-link font-semibold" onClick={() => setVerticalsRetry((n) => n + 1)}>
+                {tx(c("حاول مرة أخرى", "Retry"), locale)}
+              </button>
+            </p>
+          )}
           {/* §1 rule 1, before confirming: one vertical per app, forever.
               A second app is always possible — this one never changes. */}
           {selectedVertical && (
             <p className="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-[12.5px] leading-relaxed text-amber-700 dark:text-amber-300" role="note" dir="auto">
               {tx(
-                c(`يمكنك إضافة تطبيق آخر لاحقًا، لكن هذا التطبيق سيبقى تطبيق ${selectedVertical.name_ar}.`, `You can add another app later, but this app will always stay a ${selectedVertical.name_ar} app.`),
+                c(`يمكنك إضافة تطبيق آخر لاحقًا، لكن هذا التطبيق سيبقى تطبيق ${selectedVertical.name_ar}.`, `You can add another app later, but this app will always stay a ${verticalName(selectedVertical, "en")} app.`),
                 locale,
               )}
             </p>
@@ -356,7 +416,7 @@ export default function Register() {
           />
 
           <div className="flex items-start gap-2 text-xs pt-1">
-            <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5" />
+            <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" aria-describedby={error ? "register-error" : undefined} />
             <label htmlFor="terms" dir="auto">
               {tx(c("أوافق على ", "I agree to the "), locale)}
               <a href={legal.terms} target="_blank" rel="noopener noreferrer" className="auth-link font-semibold" onClick={(e) => e.stopPropagation()}>
@@ -370,6 +430,11 @@ export default function Register() {
           </div>
 
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />
+          {turnstileEnabled() && !captchaToken && (
+            <p className="text-[11.5px] text-muted-foreground" role="status" dir="auto">
+              {tx(c("أكمل التحقق الأمني فوق عشان زر إنشاء الحساب يشتغل. لو التحقق مش ظاهر، حدّث الصفحة.", "Complete the security check above to enable account creation. If it doesn't appear, refresh the page."), locale)}
+            </p>
+          )}
 
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="h-11" onClick={() => setStep(3)}>
@@ -393,19 +458,19 @@ export default function Register() {
             <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
           </div>
 
-          <a
-            href={googleAuthorizeUrl(setupDestination, undefined, shopData.shopName, { sector: vertical, plan, country: shopData.country })}
+          <button
+            type="button"
             onClick={handleGoogleSignup}
             className="flex items-center justify-center gap-2 w-full rounded-md border border-border bg-background px-4 py-2.5 text-xs sm:text-sm font-medium transition-colors hover:bg-accent"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" className="shrink-0" aria-hidden="true">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
               <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
               <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
               <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
             </svg>
             {tx(c("التسجيل السريع بجوجل", "Sign up with Google"), locale)}
-          </a>
+          </button>
           <p className="text-[11px] text-center text-muted-foreground" dir="auto">
             {tx(c("التسجيل بجوجل ينشئ حسابك بنفس التطبيق والباقة المختارين أعلاه.", "Signing up with Google creates your account with the app and plan chosen above."), locale)}
           </p>

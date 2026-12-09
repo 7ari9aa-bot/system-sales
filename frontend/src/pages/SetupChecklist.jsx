@@ -1,4 +1,5 @@
 import React from "react";
+import { useAuthLocale } from "@/lib/authLocale";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { PackagePlus, Palette, MessageCircle, KeyRound, Receipt, ArrowRight } from "lucide-react";
 import { resolveReturnTo } from "@/lib/authReturnTo";
@@ -24,7 +25,7 @@ export default function SetupChecklist() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = resolveReturnTo(searchParams.get("returnTo"));
-  const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
+  const locale = useAuthLocale();
 
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-8">

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useMemo, useEffect } from "react";
+import { getAuthLocale, setAuthLocale } from "@/lib/authLocale";
 
 /**
  * Dictionaries load per language (site-speed round, 2026-12-08).
@@ -44,8 +45,16 @@ const STORAGE_KEY = "salesos.lang";
 
 export function initialLang() {
   if (typeof window === "undefined") return "en";
+  // One locale store: a language chosen on the auth/marketing pages is the
+  // dashboard's language too (deep-audit A15). Only a browser that never
+  // chose anywhere keeps the old English dashboard default.
   try {
-    return localStorage.getItem(STORAGE_KEY) || "en";
+    const stored = localStorage.getItem(STORAGE_KEY);
+    if (stored) return stored;
+    if (localStorage.getItem("fh_locale") || localStorage.getItem("fihrist.locale")) {
+      return getAuthLocale();
+    }
+    return "en";
   } catch {
     return "en";
   }
@@ -103,7 +112,7 @@ export function I18nProvider({ children, forceLang }) {
 
   useEffect(() => {
     if (forceLang) return;
-    localStorage.setItem(STORAGE_KEY, lang);
+    setAuthLocale(lang);
     document.documentElement.setAttribute("data-lang", lang);
     // The document language follows the UI language too: native date/time
     // inputs render in it, and screen readers announce content in it.

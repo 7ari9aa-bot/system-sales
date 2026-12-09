@@ -206,9 +206,11 @@ describe("resolveActiveSector — the dashboard resolver reads the app entity", 
     expect(resolved.isRestaurants).toBe(true);
     expect(resolved.isApparel).toBe(false);
   });
-  it("falls back to the single tenant's sector, then the stored sector, then general", () => {
+  it("falls back to the single tenant's sector, then general — never a stored sector", () => {
     expect(lib.resolveActiveSector({ tenants: [tenant({ sector: "retail" })] }, null).sector).toBe("retail");
-    expect(lib.resolveActiveSector({ tenants: [] }, "apparel").sector).toBe("apparel");
+    // Deep-audit A38: a previous account's stored sector must not leak into
+    // this account's dashboard.
+    expect(lib.resolveActiveSector({ tenants: [] }, "apparel").sector).toBe("general");
     expect(lib.resolveActiveSector({ tenants: [] }, null).sector).toBe("general");
     expect(lib.resolveActiveSector(null, null).sector).toBe("general");
   });

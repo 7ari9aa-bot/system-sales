@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useAuthLocale } from "@/lib/authLocale";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Plus, Store } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
@@ -20,7 +21,7 @@ export default function ChooseApp() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = resolveReturnTo(searchParams.get("returnTo"));
-  const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
+  const locale = useAuthLocale();
   const apps = userApps(user);
   const [enteringId, setEnteringId] = useState(null);
 
