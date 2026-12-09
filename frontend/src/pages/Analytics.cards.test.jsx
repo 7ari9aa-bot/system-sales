@@ -6,33 +6,21 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
-import { normalizeCardsResponse } from "@/lib/analyticsApi";
+import { normalizeAnalyticsResponse } from "@/lib/analyticsApi";
+import { richPayload, sparsePayload } from "@/lib/analyticsFixture";
 
 const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
 vi.mock("@/lib/analyticsApi", async (importOriginal) => ({
   ...(await importOriginal()),
+  fetchAnalytics: fetchMock,
   fetchAnalyticsCards: fetchMock,
 }));
 
 const { default: Analytics } = await import("./Analytics");
 
-const RICH = normalizeCardsResponse({
-  freshness: "2026-12-09T08:30:00Z",
-  items: [
-    { id: "net_sales", value: 98400, unit: "currency", n: 412, comparison: { delta_pct: 13.1 },
-      definition: "بعد الخصومات والمرتجعات", freshness: "2026-12-09T08:30:00Z",
-      series: [{ label: "أسبوع ١", value: 21000 }, { label: "أسبوع ٤", value: 27000 }] },
-    { id: "gross_profit", value: 31200, unit: "currency", secondary_value: 31.7, secondary_unit: "percent",
-      n: 412, coverage: 62, warnings: [{ code: "cost_coverage_low" }],
-      series: [{ label: "أسبوع ١", value: 7000 }] },
-    { id: "channel_split", value: 45, unit: "percent", n: 412,
-      rows: [{ label: "الكاشير", value: 44280 }, { label: "واتساب", value: 34000 }, { label: "إنستجرام", value: 20120 }] },
-  ],
-}, "ar");
-
-function renderPage() {
+function renderPage(entry = "/analytics") {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[entry]}>
       <I18nProvider forceLang="ar">
         <Analytics />
       </I18nProvider>
@@ -43,40 +31,75 @@ function renderPage() {
 beforeEach(() => { fetchMock.mockReset(); });
 afterEach(cleanup);
 
-describe("Analytics cards page", () => {
-  it("loading shows skeletons, never a fake zero", () => {
+describe("Analytics overview redesign", () => {
+  it("loading shows dense skeletons, never a fake zero", () => {
     fetchMock.mockImplementation(() => new Promise(() => {}));
     const { container } = renderPage();
-    expect(container.querySelector("[aria-busy=true]").querySelectorAll(".animate-pulse")).toHaveLength(7);
+    expect(container.querySelector("[aria-busy=true]")).toBeTruthy();
     expect(container.textContent).not.toContain("0 ج.م");
   });
 
-  it("renders seven cards; missing metrics teach instead of inventing", async () => {
-    fetchMock.mockResolvedValue(RICH);
+  it("rich: answer sentence, insight chips, KPI strip, sections", async () => {
+    fetchMock.mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
     const { container } = renderPage();
-    await waitFor(() => expect(screen.getByText("صافي المبيعات")).toBeTruthy());
-    for (const title of ["الربح والهامش", "الطلبات ومتوسط الفاتورة", "اللي بيتحرك والراكد",
-      "المرتجعات", "المبيعات حسب القناة", "أكتر مقاس ولون بيتحركوا"]) {
-      expect(screen.getByText(title)).toBeTruthy();
+    await waitFor(() => expect(container.textContent).toContain("184,250"));
+    // Answer bar with measured change + n
+    expect(container.textContent).toContain("أعلى 18%");
+    expect(container.textContent).toContain("712");
+    // Insight chips link to detail
+    const chip = screen.getByText(/محبوسة في/);
+    expect(chip.closest("a").getAttribute("href")).toContain("/analytics/dead-stock");
+    // KPI strip tiles + delta with absolute + baseline words
+    for (const label of ["صافي المبيعات", "ربح البضاعة", "الطلبات", "متوسط الطلب", "المرتجعات"]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
-    expect(container.textContent).toContain("سجّل كل مرتجع وسببه");
-    expect(container.textContent).toContain("الربح تقريبي");
-    expect(screen.getAllByText("اسأل عن ده")).toHaveLength(7);
+    expect(container.textContent).toContain("عن الفترة اللي فاتت");
+    // Dense sections + two product lists + ageing
+    for (const title of ["المبيعات", "المنتجات", "المخزون", "الأكثر مبيعًا",
+      "الأكثر ربحًا", "البضاعة الراكدة", "القنوات", "ساعات الزحمة"]) {
+      expect(screen.getAllByText(title).length).toBeGreaterThan(0);
+    }
+    expect(container.textContent).toContain("راكد 90+ يوم");
+    expect(container.textContent).toContain("باع 250 من 350");
+    // No pies
+    expect(container.querySelector("circle")).toBeNull();
   });
 
-  it("period selector refetches with the chosen period", async () => {
-    fetchMock.mockResolvedValue(RICH);
-    renderPage();
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("30d", "ar"));
-    fireEvent.click(screen.getByText("آخر ٧ أيام"));
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("7d", "ar"));
+  it("sparse (net 450, orders 2, returns 110): counts and money, no % deltas/rankings", async () => {
+    fetchMock.mockResolvedValue(normalizeAnalyticsResponse(sparsePayload(), "ar"));
+    const { container } = renderPage();
+    await waitFor(() => expect(container.textContent).toContain("450"));
+    expect(container.textContent).toContain("عندك 2 طلب");
+    expect(container.textContent).toContain("110");
+    expect(container.textContent).toContain("225");
+    expect(container.textContent).toContain("لسه بدري على المقارنة");
+    // Return rate % suppressed at sparse tier; numerator/denominator shown
+    expect(container.textContent).toContain("2 من 3 قطعة");
+    expect(container.textContent).not.toContain("19.6%");
+  });
+
+  it("period lives in the URL and refetches", async () => {
+    fetchMock.mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
+    renderPage("/analytics?period=30d");
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("30d", "ar", expect.anything()));
+    fireEvent.click(screen.getByText("النهارده"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("today", "ar", expect.anything()));
+  });
+
+  it("KPI tile switches the main chart", async () => {
+    fetchMock.mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
+    const { container } = renderPage();
+    await waitFor(() => expect(container.textContent).toContain("184,250"));
+    fireEvent.click(screen.getAllByText("الطلبات")[0].closest("button"));
+    await waitFor(() => expect(container.textContent).toContain("الطلبات — آخر ٧ أيام"));
   });
 
   it("error state offers retry and recovers", async () => {
-    fetchMock.mockRejectedValueOnce(new Error("boom")).mockResolvedValue(RICH);
-    renderPage();
+    fetchMock.mockRejectedValueOnce(new Error("boom"))
+      .mockResolvedValue(normalizeAnalyticsResponse(richPayload(), "ar"));
+    const { container } = renderPage();
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     fireEvent.click(screen.getByText(/إعادة|حاول|Retry/));
-    await waitFor(() => expect(screen.getByText("صافي المبيعات")).toBeTruthy());
+    await waitFor(() => expect(container.textContent).toContain("184,250"));
   });
 });

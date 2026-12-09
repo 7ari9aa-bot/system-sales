@@ -8,22 +8,78 @@ another tenant.
 
 from __future__ import annotations
 
+import calendar
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Query
 
 from app.modules.analytics import metric_service, registry, schemas
+from app.modules.analytics.services._common import tenant_timezone
+from app.modules.analytics.timekit import resolve_timezone
 
 from ._deps import TenantCtxDep, router
 
 Days = Annotated[int, Query(ge=1, le=366, description="Window length in days, ending now")]
 
 
-def _window(days: int) -> tuple[datetime, datetime]:
-    until = datetime.now(UTC)
+def _window(days: int, now: datetime | None = None) -> tuple[datetime, datetime]:
+    until = now or datetime.now(UTC)
     return until - timedelta(days=days), until
+
+
+def resolve_window(
+    period: str | None,
+    days: int,
+    tz_name: str,
+    *,
+    custom_since: date | None = None,
+    custom_until: date | None = None,
+    now: datetime | None = None,
+) -> tuple[datetime, datetime, datetime, datetime, str]:
+    """(since, until, prev_since, prev_until, comparison_code) in UTC.
+
+    Period boundaries are merchant-local days. Comparison rules (research):
+    today -> same weekday last week up to the same hour (never vs a full
+    yesterday); month -> previous month up to the same elapsed time;
+    everything else -> the equal-length window immediately before.
+    """
+    zone = ZoneInfo(tz_name)
+    now = now or datetime.now(UTC)
+    local_now = now.astimezone(zone)
+
+    def local_midnight(d: date) -> datetime:
+        return datetime(d.year, d.month, d.day, tzinfo=zone).astimezone(UTC)
+
+    if period == "today":
+        since = local_midnight(local_now.date())
+        return since, now, since - timedelta(days=7), now - timedelta(days=7), "same_weekday"
+    if period == "month":
+        since = local_midnight(local_now.date().replace(day=1))
+        prev_last = since.astimezone(zone).date() - timedelta(days=1)
+        prev_since = local_midnight(prev_last.replace(day=1))
+        prev_days = calendar.monthrange(
+            prev_since.astimezone(zone).year, prev_since.astimezone(zone).month
+        )[1]
+        prev_until = min(prev_since + (now - since), prev_since + timedelta(days=prev_days))
+        return since, now, prev_since, prev_until, "previous_period"
+    if period == "custom":
+        if custom_since is None or custom_until is None or custom_until < custom_since:
+            raise HTTPException(status_code=422, detail="custom period needs since<=until dates")
+        if (custom_until - custom_since).days > 365:
+            raise HTTPException(status_code=422, detail="custom period is at most 366 days")
+        since = local_midnight(custom_since)
+        until = local_midnight(custom_until + timedelta(days=1))
+        length = until - since
+        return since, until, since - length, since, "previous_period"
+    if period in ("7d", "30d", "90d"):
+        days = int(period[:-1])
+    elif period is not None:
+        raise HTTPException(status_code=422, detail="period must be today|7d|30d|90d|month|custom")
+    since, until = _window(days, now=now)
+    return since, until, since - (until - since), since, "previous_period"
 
 
 @router.get("/catalog", response_model=schemas.MetricCatalogOut)
@@ -36,32 +92,37 @@ async def metric_catalog(ctx: TenantCtxDep) -> dict[str, Any]:
 async def analytics_cards(
     ctx: TenantCtxDep,
     days: Days = 30,
-    period: Annotated[str | None, Query(description="7d|30d|90d|month (cards page)")] = None,
+    period: Annotated[
+        str | None, Query(description="today|7d|30d|90d|month|custom (analytics pages)")
+    ] = None,
+    since_date: Annotated[date | None, Query(alias="since", description="custom start day")] = None,
+    until_date: Annotated[date | None, Query(alias="until", description="custom end day")] = None,
 ) -> dict[str, Any]:
     """All P0 cards for the window, from the single metric service.
 
     ``cards`` is the envelope dict keyed by metric id; ``items`` is the
-    same numbers in the cards-page shape (7 cards, page order).
+    same numbers in the cards-page shape (7 cards, page order). The
+    redesign payload adds ``previous`` (comparison-window envelopes for
+    KPI deltas + dashed series), ``annotations`` and ranked ``insights``.
     """
-    if period in ("7d", "30d", "90d"):
-        days = int(period[:-1])
-        since, until = _window(days)
-    elif period == "month":
-        until = datetime.now(UTC)
-        since = until.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-        days = max(1, (until - since).days)
-    elif period is not None:
-        raise HTTPException(status_code=422, detail="period must be 7d|30d|90d|month")
-    else:
-        since, until = _window(days)
     session, tenant_id = ctx.session, ctx.tenant_id
+    tz_name = str(resolve_timezone(None, tenant_timezone=await tenant_timezone(session, tenant_id)))
+    since, until, prev_since, prev_until, comparison_code = resolve_window(
+        period, days, tz_name, custom_since=since_date, custom_until=until_date
+    )
+    days = max(1, (until - since).days)
     cards: dict[str, Any] = {}
     cards.update(await metric_service.sales_summary(session, tenant_id, since=since, until=until))
     cards["net_sales_trend"] = await metric_service.net_sales_trend(
-        session, tenant_id, since=since, until=until
+        session, tenant_id, since=since, until=until, timezone=tz_name
     )
     cards["period_over_period"] = await metric_service.period_over_period(
-        session, tenant_id, since=since, until=until
+        session,
+        tenant_id,
+        since=since,
+        until=until,
+        prev_since=prev_since,
+        prev_until=prev_until,
     )
     cards.update(await metric_service.top_products(session, tenant_id, since=since, until=until))
     cards["gross_margin"] = await metric_service.gross_margin(
@@ -81,18 +142,49 @@ async def analytics_cards(
     cards["channel_sales"] = await metric_service.channel_sales(
         session, tenant_id, since=since, until=until
     )
-    cards.update(await metric_service.branch_cashier(session, tenant_id, since=since, until=until))
+    cards.update(
+        await metric_service.branch_cashier(
+            session, tenant_id, since=since, until=until, timezone=tz_name
+        )
+    )
     cards["chat_funnel"] = await metric_service.chat_funnel(
         session, tenant_id, since=since, until=until
     )
     cards["inventory_snapshot"] = await metric_service.get_metric(
         session, tenant_id, "inventory_snapshot", since=since, until=until
     )
+    previous: dict[str, Any] = {}
+    previous.update(
+        await metric_service.sales_summary(session, tenant_id, since=prev_since, until=prev_until)
+    )
+    previous["gross_margin"] = await metric_service.gross_margin(
+        session, tenant_id, since=prev_since, until=prev_until
+    )
+    previous["return_rate"] = await metric_service.return_analysis(
+        session, tenant_id, since=prev_since, until=prev_until
+    )
+    previous["net_sales_trend"] = await metric_service.net_sales_trend(
+        session, tenant_id, since=prev_since, until=prev_until, timezone=tz_name
+    )
     return {
-        "period": {"since": since.isoformat(), "until": until.isoformat(), "days": days},
+        "period": {
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "days": days,
+            "code": period or f"{days}d",
+        },
+        "comparison": {
+            "since": prev_since.isoformat(),
+            "until": prev_until.isoformat(),
+            "code": comparison_code,
+        },
+        "timezone": tz_name,
         "freshness": datetime.now(UTC).isoformat(),
         "currency": cards["net_sales"].get("currency"),
         "cards": cards,
+        "previous": previous,
+        "annotations": metric_service.islamic_annotations(since, until),
+        "insights": metric_service.rank_insights(cards, previous),
         "items": frontend_cards(cards),
     }
 

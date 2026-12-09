@@ -187,7 +187,7 @@ const DashboardRoutes = () => (
             redirects it to /assistant); the settings console stays at
             /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
         <Route path="/sales-assistant" element={<SalesAssistant />} />
-        <Route path="/analytics" element={<Analytics />} />
+        <Route path="/analytics/:metricId?" element={<Analytics />} />
         <Route path="/owner" element={<OwnerConsole />} />
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />

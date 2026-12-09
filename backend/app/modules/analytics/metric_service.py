@@ -189,6 +189,7 @@ async def net_sales_trend(
             "date": str(r.get("date") or r.get("day")),
             "net": _money(r.get("net") or r.get("net_revenue")),
             "gross": _money(r.get("gross") or r.get("gross_revenue")),
+            "refunded": _money(r.get("refunded") or r.get("refunded_amount")),
             "orders": int(r.get("orders_count") or r.get("orders") or 0),
         }
         for r in series
@@ -200,11 +201,22 @@ async def net_sales_trend(
 
 
 async def period_over_period(
-    session: AsyncSession, tenant_id: uuid.UUID, *, since: datetime, until: datetime
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    since: datetime,
+    until: datetime,
+    prev_since: datetime | None = None,
+    prev_until: datetime | None = None,
 ) -> dict:
+    # Default comparison is the equal-length window before; the pages pass
+    # their stated comparison (today = same weekday last week, same hour)
+    # so the headline delta and the KPI strip never disagree.
     length = until - since
+    prev_since = prev_since or since - length
+    prev_until = prev_until or since
     current = await sales_summary(session, tenant_id, since=since, until=until)
-    previous = await sales_summary(session, tenant_id, since=since - length, until=since)
+    previous = await sales_summary(session, tenant_id, since=prev_since, until=prev_until)
     cur = Decimal(current["net_sales"]["value"])
     prev = Decimal(previous["net_sales"]["value"])
     base_orders = previous["orders_count"]["value"]
@@ -238,7 +250,7 @@ async def period_over_period(
             "delta": _money(cur - prev),
             "current_orders": current_orders,
             "previous_orders": base_orders,
-            "previous_period": {"since": (since - length).isoformat(), "until": since.isoformat()},
+            "previous_period": {"since": prev_since.isoformat(), "until": prev_until.isoformat()},
         },
     )
 
@@ -546,6 +558,9 @@ async def dead_stock(
 ) -> dict:
     now = now or datetime.now(UTC)
     cutoff = now - timedelta(days=days)
+    # Ageing bands need the 30-59 band too; the headline/rows stay on the
+    # registered >=days definition so the number never silently changes.
+    band_cutoff = now - timedelta(days=30)
     rows = await _rows(
         session,
         """
@@ -571,12 +586,35 @@ async def dead_stock(
          WHERE st.on_hand > 0 AND (ls.last_sold_at IS NULL OR ls.last_sold_at < :cutoff)
          ORDER BY st.on_hand * COALESCE(vc.avg_cost, 0) DESC LIMIT :limit
         """,
-        {"tenant_id": str(tenant_id), "cutoff": cutoff, "limit": limit},
+        {"tenant_id": str(tenant_id), "cutoff": band_cutoff, "limit": max(limit, 500)},
     )
     shaped, total_value, uncosted = [], ZERO, 0
+    bands = {
+        "30_59": {"units": 0, "value_at_cost": ZERO},
+        "60_89": {"units": 0, "value_at_cost": ZERO},
+        "90_plus": {"units": 0, "value_at_cost": ZERO},
+        "never_sold": {"units": 0, "value_at_cost": ZERO},
+    }
     for r in rows:
         on_hand = int(r["on_hand"] or 0)
         value = Decimal(str(r["avg_cost"] or 0)) * on_hand
+        last = r["last_sold_at"]
+        age_days = (now - last).days if last else None
+        band = (
+            "never_sold"
+            if age_days is None
+            else "30_59"
+            if age_days < 60
+            else "60_89"
+            if age_days < 90
+            else "90_plus"
+        )
+        bands[band]["units"] += on_hand
+        bands[band]["value_at_cost"] += value
+        # Headline definition unchanged: no sale in >=days (never-sold counts,
+        # as registered); the 30-59 band is ageing context only.
+        if age_days is not None and age_days < days:
+            continue
         if r["avg_cost"] is None:
             uncosted += on_hand
         total_value += value
@@ -587,9 +625,11 @@ async def dead_stock(
                 "variant_title": r["variant_title"],
                 "on_hand": on_hand,
                 "value_at_cost": _money(value) if r["avg_cost"] is not None else None,
-                "last_sold_at": r["last_sold_at"].isoformat() if r["last_sold_at"] else None,
+                "last_sold_at": last.isoformat() if last else None,
+                "age_days": age_days,
             }
         )
+    shaped = shaped[:limit]
     return envelope(
         "dead_stock",
         since=cutoff,
@@ -603,7 +643,13 @@ async def dead_stock(
         warnings=(
             [f"{uncosted} قطعة راكدة تكلفتها مش مسجلة، فقيمتها مش في الإجمالي."] if uncosted else []
         ),
-        extra={"days": days},
+        extra={
+            "days": days,
+            "ageing_bands": [
+                {"band": k, "units": v["units"], "value_at_cost": _money(v["value_at_cost"])}
+                for k, v in bands.items()
+            ],
+        },
     )
 
 
@@ -828,10 +874,20 @@ async def branch_cashier(
     )
     cashiers = await _rows(
         session,
-        f"""SELECT COALESCE(r.sold_by_user_id, s.cashier_user_id) AS cashier_id,
+        """SELECT COALESCE(r.sold_by_user_id, s.cashier_user_id) AS cashier_id,
+                   u.full_name AS cashier_name,
                    COUNT(*) AS receipts, COUNT(DISTINCT r.session_id) AS shifts,
-                   SUM(o.grand_total) AS sales {base}
-             GROUP BY cashier_id ORDER BY sales DESC""",
+                   SUM(o.grand_total) AS sales
+              FROM pos_receipts r
+              JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
+              JOIN pos_sessions s ON s.id = r.session_id AND s.tenant_id = r.tenant_id
+              JOIN pos_registers g ON g.id = s.register_id AND g.tenant_id = r.tenant_id
+              LEFT JOIN warehouses w ON w.id = g.warehouse_id AND w.tenant_id = r.tenant_id
+              LEFT JOIN users u ON u.id = COALESCE(r.sold_by_user_id, s.cashier_user_id)
+             WHERE r.tenant_id = :tenant_id AND r.kind = 'sale'
+               AND o.status <> 'cancelled' AND o.deleted_at IS NULL
+               AND r.issued_at >= :since AND r.issued_at < :until
+             GROUP BY cashier_id, u.full_name ORDER BY sales DESC""",
         _params(tenant_id, since, until),
     )
     hours = await _rows(
@@ -854,6 +910,7 @@ async def branch_cashier(
     cashier_rows = [
         {
             "cashier_id": str(r["cashier_id"]) if r["cashier_id"] else None,
+            "cashier_name": r.get("cashier_name"),
             "receipts": int(r["receipts"] or 0),
             "shifts": int(r["shifts"] or 0),
             "sales": _money(r["sales"]),
@@ -1000,3 +1057,183 @@ async def get_metric(
 
         return await rollups.latest_snapshot_summary(session, tenant_id, since=since, until=until)
     raise KeyError(f"metric {metric_id} registered but not implemented")
+
+
+# ---------------------------------------------------------------------------
+# Chart annotations + deterministic insight ranking (overview Layer 0).
+# Insights are measured facts ranked by significance x impact — the UI
+# renders them from code+params through i18n; nothing here is generated
+# prose and no number is invented. Sparse tiers suppress candidates whose
+# n cannot support the claim (research: 1-9 counts only, no %/ranking).
+# ---------------------------------------------------------------------------
+
+
+def _islamic_to_gregorian(year: int, month: int, day: int):
+    """Tabular (arithmetic) Islamic calendar -> Gregorian date.
+
+    Moon-sighting can shift the observed day by one; surfaces label these
+    annotations approximate. Deterministic calendar math, no lookup table
+    that silently expires.
+    """
+    import math
+    from datetime import date
+
+    jd = (
+        day
+        + math.ceil(29.5 * (month - 1))
+        + (year - 1) * 354
+        + math.floor((3 + 11 * year) / 30)
+        + 1948439.5
+        - 1
+    )
+    ell = int(jd + 68569)
+    n = (4 * ell) // 146097
+    ell = ell - (146097 * n + 3) // 4
+    i = (4000 * (ell + 1)) // 1461001
+    ell = ell - (1461 * i) // 4 + 31
+    j = (80 * ell) // 2447
+    d = ell - (2447 * j) // 80
+    ell = j // 11
+    m = j + 2 - 12 * ell
+    y = 100 * (n - 49) + i + ell
+    return date(y, m, d)
+
+
+def islamic_annotations(since: datetime, until: datetime) -> list[dict]:
+    """Ramadan start / Eid al-Fitr / Eid al-Adha markers inside the window."""
+    events = ((9, 1, "ramadan_start"), (10, 1, "eid_fitr"), (12, 10, "eid_adha"))
+    out: list[dict] = []
+    # Hijri year is ~354 days; scan the plausible span around the window.
+    start_year = int((since.year - 622) * 33 / 32) - 1
+    for hy in range(start_year, start_year + 4):
+        for month, day, code in events:
+            when = _islamic_to_gregorian(hy, month, day)
+            if since.date() <= when < until.date() or (
+                since.date() <= when and when.isoformat() == until.date().isoformat()
+            ):
+                out.append({"date": when.isoformat(), "code": code, "approximate": True})
+    return sorted(out, key=lambda a: a["date"])
+
+
+def _dec(value: Any) -> Decimal:
+    try:
+        return Decimal(str(value))
+    except Exception:
+        return ZERO
+
+
+def rank_insights(cards: dict[str, Any], previous: dict[str, Any]) -> list[dict]:
+    """Max 3 insight chips, ranked deterministically from real envelopes."""
+    candidates: list[dict] = []
+
+    def add(code: str, metric_id: str, score: float, n: int, params: dict) -> None:
+        candidates.append(
+            {
+                "code": code,
+                "metric_id": metric_id,
+                "score": round(score, 1),
+                "n": n,
+                "params": params,
+            }
+        )
+
+    orders = int(cards.get("orders_count", {}).get("value") or 0)
+    prev_orders = int(previous.get("orders_count", {}).get("value") or 0)
+    pop = cards.get("period_over_period", {})
+    pct = pop.get("value")
+    if pct is not None and orders >= 10 and prev_orders >= 10 and abs(_dec(pct)) >= 5:
+        add(
+            "net_change",
+            "net-sales",
+            min(abs(float(_dec(pct))), 60) + min(orders, 100) / 10,
+            orders,
+            {
+                "pct": str(abs(_dec(pct))),
+                "direction": "up" if _dec(pct) >= 0 else "down",
+                "delta": pop.get("delta"),
+            },
+        )
+
+    returns = cards.get("return_rate", {})
+    rate, sold = returns.get("value"), int(returns.get("n") or 0)
+    if rate is not None and sold >= 10 and _dec(rate) >= 10:
+        add(
+            "returns_high",
+            "returns",
+            float(_dec(rate)) + 10,
+            sold,
+            {
+                "pct": str(rate),
+                "returned": returns.get("returned_units"),
+                "sold": sold,
+                "refunded": returns.get("refunded"),
+            },
+        )
+
+    dead = cards.get("dead_stock", {})
+    dead_value, dead_units = _dec(dead.get("value")), int(dead.get("n") or 0)
+    net = _dec(cards.get("net_sales", {}).get("value"))
+    if dead_value > 0 and dead_units >= 5:
+        impact = 40.0 if net <= 0 else min(50.0, float(dead_value / net) * 50)
+        add(
+            "dead_stock_locked",
+            "dead-stock",
+            impact + 5,
+            dead_units,
+            {"value": dead.get("value"), "units": dead_units},
+        )
+
+    margin = cards.get("gross_margin", {})
+    coverage = margin.get("coverage")
+    if coverage is not None and int(margin.get("n") or 0) >= 1 and _dec(coverage) < 80:
+        add(
+            "cost_coverage",
+            "profit",
+            60 - float(_dec(coverage)) / 2,
+            int(margin.get("n") or 0),
+            {"coverage": str(coverage)},
+        )
+
+    channel_rows = cards.get("channel_sales", {}).get("rows") or []
+    if channel_rows and orders >= 10:
+        top = channel_rows[0]
+        share = _dec(top.get("share_pct"))
+        if share >= 60:
+            add(
+                "channel_concentration",
+                "channels",
+                float(share) - 30,
+                orders,
+                {"channel": top.get("channel"), "pct": str(share)},
+            )
+
+    for row in cards.get("size_curve", {}).get("by_size") or []:
+        if int(row.get("on_hand") or 0) == 0 and int(row.get("units_sold") or 0) >= 5:
+            add(
+                "size_sold_out",
+                "size-colour",
+                30 + min(int(row["units_sold"]), 30),
+                int(row["units_sold"]),
+                {"size": row.get("label"), "sold": int(row["units_sold"])},
+            )
+            break
+
+    busy = cards.get("busy_hours", {})
+    busy_rows = busy.get("rows") or []
+    receipts = int(busy.get("n") or 0)
+    if busy_rows and receipts >= 30:
+        peak = max(busy_rows, key=lambda r: int(r.get("receipts") or 0))
+        add(
+            "busy_peak",
+            "busy-hours",
+            20 + min(receipts, 100) / 5,
+            receipts,
+            {
+                "weekday": peak.get("weekday"),
+                "hour": peak.get("hour"),
+                "receipts": peak.get("receipts"),
+            },
+        )
+
+    candidates.sort(key=lambda c: (-c["score"], c["code"]))
+    return candidates[:3]
