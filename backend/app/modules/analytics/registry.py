@@ -20,6 +20,12 @@ Pinned decisions (changing one bumps ``REGISTRY_VERSION``):
 * COD refusal is not a return. No refusal capture exists yet (audit
   2026-12-09), so ``cod_refusal_rate`` is registered as unavailable
   with the capture it needs — it never borrows return numbers.
+* Review2 (v4): net sales can be negative on a returns-heavy window
+  (no zero floor — the bridge must sum); item revenue is ex-VAT
+  (``total - tax_included``, frozen per line) so margin/channel match
+  their stated basis; dead-stock ageing starts at
+  max(last sale, first stocked) so new arrivals are not dead; PoP %
+  needs both periods at min-n and a positive base.
 * Every metric carries a minimum-n honesty threshold and a freshness
   tier. Below min-n a computable real number still shows, WITH its n
   and a small-n caveat — hiding real invoices reads as "no data".
@@ -32,7 +38,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-REGISTRY_VERSION = "3"
+REGISTRY_VERSION = "4"
 
 
 @dataclass(frozen=True)
@@ -73,11 +79,14 @@ _SPECS: tuple[MetricSpec, ...] = (
         "period_over_period",
         "المقارنة بالفترة اللي فاتت",
         "صافي مبيعات الفترة مقارنة بالفترة اللي قبلها بنفس الطول، بالفرق والنسبة وعدد الطلبات.",
-        "(net_sales - previous net_sales) and pct, pct suppressed when base orders < 20",
+        "(net_sales - previous net_sales) and pct, pct suppressed unless both "
+        "periods >= 20 orders and previous net > 0",
         "pct",
         (),
         min_n=20,
-        warnings=("النسبة بتتخفى لو طلبات الفترة اللي فاتت أقل من ٢٠، ويظهر الفرق بس.",),
+        warnings=(
+            "النسبة بتتخفى لو طلبات أي فترة أقل من ٢٠ أو صافي اللي فاتت مش موجب، ويظهر الفرق بس.",
+        ),
     ),
     MetricSpec(
         "orders_count",
@@ -112,8 +121,9 @@ _SPECS: tuple[MetricSpec, ...] = (
         "هامش الربح",
         "من كل ١٠٠ جنيه قيمة بضاعة مباعة بعد المرتجعات، كام بيتبقى بعد تكلفة البضاعة، قبل "
         "الشحن والضريبة. بيتحسب بس لما التكلفة مسجلة.",
-        "(item revenue - all refunds - booked cost at sale + restocked return "
-        "cost) / (item revenue - all refunds); refused when cost coverage < 80%",
+        "(ex-VAT item revenue - ex-VAT refunds - booked cost at sale + restocked "
+        "return cost) / (ex-VAT item revenue - ex-VAT refunds); refused when cost "
+        "coverage < 80% or net item revenue <= 0",
         "pct",
         ("product", "category", "channel"),
         min_n=10,
@@ -161,7 +171,8 @@ _SPECS: tuple[MetricSpec, ...] = (
         "dead_stock",
         "البضاعة الراكدة",
         "قطع على الرف ما اتبعتش من فترة طويلة، وقيمتها بسعر التكلفة عشان تعرف الفلوس المركونة.",
-        "on_hand > 0 and no sale in N days (default 60); value at avg cost",
+        "on_hand > 0 and max(last sale, first stocked) older than N days "
+        "(default 60); value at avg cost",
         "money",
         ("variant", "category", "branch"),
         min_n=1,
@@ -207,7 +218,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "المبيعات حسب القناة",
         "قيمة البضاعة بعد المرتجعات من كل قناة: المحل، واتساب، ماسنجر، "
         "إنستجرام، الموقع، من غير شحن وضريبة.",
-        "item value net of till + web refunds, grouped by orders.channel, excl. "
+        "ex-VAT item value net of till + web refunds, grouped by orders.channel, excl. "
         "shipping/tax (null channel stated as unrecorded)",
         "money",
         ("channel",),
@@ -238,7 +249,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "busy_hours",
         "ساعات الزحمة",
         "المبيعات والفواتير حسب ساعة اليوم ويوم الأسبوع، بتوقيت المحل.",
-        "pos sale receipts + orders bucketed by local hour x weekday",
+        "pos sale receipts bucketed by shop-local hour x weekday (till only)",
         "count",
         ("hour", "weekday"),
         min_n=20,

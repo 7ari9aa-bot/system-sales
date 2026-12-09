@@ -189,7 +189,7 @@ async def sales_summary(
             "upt",
             since=since,
             until=until,
-            value=str((Decimal(units) / orders).quantize(_CENT)) if orders else None,
+            value=str((Decimal(units) / orders).quantize(_CENT, ROUND_HALF_UP)) if orders else None,
             n=orders,
             status="ok" if orders else "insufficient_data",
             warnings=["عدد الطلبات قليل، فالمتوسط تقريبي."] if small else [],
@@ -287,11 +287,20 @@ async def period_over_period(
     prev = Decimal(previous["net_sales"]["value"])
     base_orders = previous["orders_count"]["value"]
     current_orders = current["orders_count"]["value"]
-    pct = _pct(cur - prev, prev) if base_orders >= POP_MIN_BASE_ORDERS else None
+    # A % needs BOTH periods at min-n and a positive base: with net no
+    # longer floored, a negative base would invert the sign of the change
+    # (going from -100 to +50 is not "-150%"), and a tiny current period
+    # against a big base is noise dressed as a trend.
+    pct = (
+        _pct(cur - prev, prev)
+        if base_orders >= POP_MIN_BASE_ORDERS and current_orders >= POP_MIN_BASE_ORDERS and prev > 0
+        else None
+    )
     warnings = []
     if pct is None:
         warnings.append(
-            "طلبات الفترة اللي فاتت أقل من ٢٠، فالنسبة مش معروضة والفرق بس هو اللي يتشاف."
+            "النسبة مش معروضة لإن طلبات واحدة من الفترتين أقل من ٢٠ أو صافي "
+            "الفترة اللي فاتت مش موجب، والفرق بس هو اللي يتشاف."
         )
     if min(current_orders, base_orders) < POP_MIN_BASE_ORDERS:
         # Sparse comparison honesty, in the envelope the model and the
@@ -326,7 +335,7 @@ _ITEM_SALES_CTE = f"""
         SELECT i.variant_id, v.product_id, p.title AS product_title,
                p.category_id, c.name AS category_name, v.title AS variant_title,
                {_SIZE_SQL} AS size, {_COLOUR_SQL} AS colour,
-               SUM(i.quantity) AS units, SUM(i.total) AS net_revenue
+               SUM(i.quantity) AS units, SUM(i.total - i.tax_included) AS net_revenue
           FROM order_items i
           JOIN orders o ON o.id = i.order_id
           JOIN product_variants v ON v.id = i.variant_id AND v.tenant_id = i.tenant_id
@@ -358,20 +367,31 @@ _ITEM_SALES_CTE = f"""
         -- items by item value — the only honest split the data supports,
         -- and the total still equals the refunded money exactly.
         SELECT variant_id, SUM(refund) AS refund FROM (
-            SELECT rl.variant_id, rl.refund_total AS refund
+            SELECT rl.variant_id,
+                   rl.refund_total * COALESCE(ot.ex_tax_ratio, 1) AS refund
               FROM pos_return_lines rl
               JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+              LEFT JOIN (
+                  SELECT order_id, variant_id,
+                         SUM(total - tax_included) / NULLIF(SUM(total), 0) AS ex_tax_ratio
+                    FROM order_items WHERE tenant_id = :tenant_id
+                   GROUP BY order_id, variant_id
+              ) ot ON ot.order_id = rl.order_id AND ot.variant_id = rl.variant_id
              WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
                AND r.issued_at >= :since AND r.issued_at < :until
             UNION ALL
             SELECT i.variant_id,
-                   wr.refund * i.total / NULLIF(ot.item_total, 0) AS refund
+                   -- Ex-VAT share of the refund: the refund money includes
+                   -- the tax (and any shipping) inside grand_total, so the
+                   -- item-revenue deduction is refund x ex-VAT item value /
+                   -- grand_total. A full refund then deducts exactly the
+                   -- ex-VAT item total, matching the sales side.
+                   wr.refund * (i.total - i.tax_included)
+                       / NULLIF(o.grand_total, 0) AS refund
               FROM web_refunds wr
+              JOIN orders o ON o.id = wr.order_id AND o.tenant_id = :tenant_id
               JOIN order_items i
                 ON i.order_id = wr.order_id AND i.tenant_id = :tenant_id
-              JOIN (SELECT order_id, SUM(total) AS item_total FROM order_items
-                     WHERE tenant_id = :tenant_id GROUP BY order_id) ot
-                ON ot.order_id = wr.order_id
         ) allocated GROUP BY variant_id
     ),
     returned_cost AS (
@@ -392,6 +412,15 @@ _ITEM_SALES_CTE = f"""
                 OR (m.reason = 'return_reversal' AND m.direction = 'out'))
            AND m.created_at >= :since AND m.created_at < :until
          GROUP BY m.variant_id
+    ),
+    item_keys AS (
+        -- Every variant that sold, came back, or restocked in the window.
+        -- Reading from item_sales alone dropped a variant whose only
+        -- activity was a return of an earlier sale: its refund vanished
+        -- from product revenue and margin (review2).
+        SELECT variant_id FROM item_sales
+        UNION SELECT variant_id FROM item_returns
+        UNION SELECT variant_id FROM returned_cost
     ),
     item_cost AS (
         SELECT m.variant_id,
@@ -426,19 +455,28 @@ async def top_products(
         session,
         _ITEM_SALES_CTE
         + """
-        SELECT s.product_id, s.product_title, s.category_name,
-               SUM(s.units) AS units,
-               SUM(s.net_revenue) - COALESCE(SUM(t.refund), 0) AS net_revenue,
-               SUM(COALESCE(k.cost, 0)) AS cost,
-               SUM(COALESCE(k.units_without_cost, 0)) AS units_without_cost
-          FROM item_sales s LEFT JOIN item_cost k ON k.variant_id = s.variant_id
-          LEFT JOIN item_returns t ON t.variant_id = s.variant_id
-         GROUP BY s.product_id, s.product_title, s.category_name
+        SELECT v.product_id, p.title AS product_title, c.name AS category_name,
+               COALESCE(SUM(s.units), 0) AS units,
+               COALESCE(SUM(s.net_revenue), 0) - COALESCE(SUM(t.refund), 0) AS net_revenue,
+               SUM(CASE WHEN k.variant_id IS NOT NULL THEN COALESCE(k.cost, 0)
+                        ELSE -COALESCE(rc.credit, 0) END) AS cost,
+               SUM(COALESCE(k.units_without_cost, 0)) AS units_without_cost,
+               SUM(COALESCE(k.units_cost_estimated, 0)) AS units_cost_estimated
+          FROM item_keys keys
+          JOIN product_variants v ON v.id = keys.variant_id AND v.tenant_id = :tenant_id
+          JOIN products p ON p.id = v.product_id AND p.tenant_id = :tenant_id
+          LEFT JOIN categories c ON c.id = p.category_id AND c.tenant_id = :tenant_id
+          LEFT JOIN item_sales s ON s.variant_id = keys.variant_id
+          LEFT JOIN item_cost k ON k.variant_id = keys.variant_id
+          LEFT JOIN item_returns t ON t.variant_id = keys.variant_id
+          LEFT JOIN returned_cost rc ON rc.variant_id = keys.variant_id
+         GROUP BY v.product_id, p.title, c.name
         """,
         _params(tenant_id, since, until),
     )
     total_units = sum(int(r["units"] or 0) for r in rows)
     uncosted = sum(int(r["units_without_cost"] or 0) for r in rows)
+    estimated = sum(int(r["units_cost_estimated"] or 0) for r in rows)
     coverage = _pct(total_units - uncosted, total_units)
 
     def shape(r: dict) -> dict:
@@ -451,12 +489,25 @@ async def top_products(
             "net_revenue": _money(r["net_revenue"]),
             "gross_profit": _money(profit),
             "units_without_cost": int(r["units_without_cost"] or 0),
+            "units_cost_estimated": int(r["units_cost_estimated"] or 0),
         }
 
     shaped = [shape(r) for r in rows]
-    best = sorted(shaped, key=lambda r: (-r["units"], -Decimal(r["net_revenue"])))[:limit]
+    best = sorted(
+        [r for r in shaped if r["units"] > 0],
+        key=lambda r: (-r["units"], -Decimal(r["net_revenue"])),
+    )[:limit]
+    # Profit ranking uses the same cost-coverage gate as the margin: a
+    # product with half its units uncosted had its profit flattered by
+    # the missing cost and could top the list on invented margin.
     profitable = sorted(
-        [r for r in shaped if r["units_without_cost"] < r["units"]],
+        [
+            r
+            for r in shaped
+            if r["units"] > 0
+            and Decimal(r["units"] - r["units_without_cost"]) / Decimal(r["units"])
+            >= COST_COVERAGE_GATE
+        ],
         key=lambda r: -Decimal(r["gross_profit"]),
     )[:limit]
     return {
@@ -476,7 +527,13 @@ async def top_products(
             n=total_units,
             coverage=coverage,
             rows=profitable,
-            warnings=(["الربح محسوب بس للمنتجات اللي تكلفتها مسجلة."] if uncosted else []),
+            warnings=(["الربح محسوب بس للمنتجات اللي تكلفتها مسجلة."] if uncosted else [])
+            + (
+                [f"تكلفة {estimated} قطعة مقدّرة من متوسط التكلفة الحالي، مش مسجلة وقت البيع."]
+                if estimated
+                else []
+            ),
+            extra={"units_cost_estimated": estimated},
         ),
     }
 
@@ -491,35 +548,50 @@ async def gross_margin(
 ) -> dict:
     if group_by not in ("category", "product"):
         raise ValueError("group_by must be category or product")
-    key = "s.category_name" if group_by == "category" else "s.product_title"
+    key = "c.name" if group_by == "category" else "p.title"
     rows = await _rows(
         session,
         _ITEM_SALES_CTE
         + f"""
-        SELECT {key} AS label, SUM(s.units) AS units,
-               SUM(s.net_revenue) - COALESCE(SUM(t.refund), 0) AS net_revenue,
-               SUM(COALESCE(k.cost, 0)) AS cost,
-               SUM(COALESCE(k.units_without_cost, 0)) AS units_without_cost
-          FROM item_sales s LEFT JOIN item_cost k ON k.variant_id = s.variant_id
-          LEFT JOIN item_returns t ON t.variant_id = s.variant_id
+        SELECT {key} AS label, COALESCE(SUM(s.units), 0) AS units,
+               COALESCE(SUM(s.net_revenue), 0) - COALESCE(SUM(t.refund), 0) AS net_revenue,
+               SUM(CASE WHEN k.variant_id IS NOT NULL THEN COALESCE(k.cost, 0)
+                        ELSE -COALESCE(rc.credit, 0) END) AS cost,
+               SUM(COALESCE(k.units_without_cost, 0)) AS units_without_cost,
+               SUM(COALESCE(k.units_cost_estimated, 0)) AS units_cost_estimated
+          FROM item_keys keys
+          JOIN product_variants v ON v.id = keys.variant_id AND v.tenant_id = :tenant_id
+          JOIN products p ON p.id = v.product_id AND p.tenant_id = :tenant_id
+          LEFT JOIN categories c ON c.id = p.category_id AND c.tenant_id = :tenant_id
+          LEFT JOIN item_sales s ON s.variant_id = keys.variant_id
+          LEFT JOIN item_cost k ON k.variant_id = keys.variant_id
+          LEFT JOIN item_returns t ON t.variant_id = keys.variant_id
+          LEFT JOIN returned_cost rc ON rc.variant_id = keys.variant_id
          GROUP BY label ORDER BY net_revenue DESC
         """,
         _params(tenant_id, since, until),
     )
     total_units = sum(int(r["units"] or 0) for r in rows)
     uncosted = sum(int(r["units_without_cost"] or 0) for r in rows)
+    estimated = sum(int(r["units_cost_estimated"] or 0) for r in rows)
     coverage = _pct(total_units - uncosted, total_units)
     revenue = sum(Decimal(str(r["net_revenue"] or 0)) for r in rows)
     cost = sum(Decimal(str(r["cost"] or 0)) for r in rows)
+    # A margin % on zero/negative net item revenue (returns of earlier
+    # sales exceeding this window's sales) is arithmetic noise, not a
+    # margin: refuse the % and state the money instead.
     gated = (
         total_units == 0
+        or revenue <= 0
         or Decimal(total_units - uncosted) / Decimal(total_units) < COST_COVERAGE_GATE
     )
     shaped = []
     for r in rows:
         rev, cst = Decimal(str(r["net_revenue"] or 0)), Decimal(str(r["cost"] or 0))
         units, unc = int(r["units"] or 0), int(r["units_without_cost"] or 0)
-        row_gated = units == 0 or Decimal(units - unc) / Decimal(units) < COST_COVERAGE_GATE
+        row_gated = (
+            units == 0 or rev <= 0 or Decimal(units - unc) / Decimal(units) < COST_COVERAGE_GATE
+        )
         shaped.append(
             {
                 "label": r["label"],
@@ -528,6 +600,7 @@ async def gross_margin(
                 "gross_profit": None if row_gated else _money(rev - cst),
                 "margin_pct": None if row_gated else _pct(rev - cst, rev),
                 "units_without_cost": unc,
+                "units_cost_estimated": int(r["units_cost_estimated"] or 0),
             }
         )
     return envelope(
@@ -540,17 +613,29 @@ async def gross_margin(
         rows=shaped,
         status="insufficient_data" if gated else "ok",
         warnings=(
-            [
-                f"التكلفة مش مسجلة لـ {uncosted} قطعة من {total_units}، "
-                "فسجّل تكلفة منتجاتك عشان الهامش يتحسب بدقة."
-            ]
-            if gated and total_units
-            else (["القطع المباعة قليلة، فالهامش تقريبي."] if total_units < 10 else [])
+            (
+                [
+                    f"التكلفة مش مسجلة لـ {uncosted} قطعة من {total_units}، "
+                    "فسجّل تكلفة منتجاتك عشان الهامش يتحسب بدقة."
+                ]
+                if gated and total_units and uncosted
+                else (
+                    ["المرتجعات في الفترة أكبر من قيمة البضاعة المباعة فيها، فالهامش مش بيتحسب."]
+                    if gated and revenue <= 0 and rows
+                    else (["القطع المباعة قليلة، فالهامش تقريبي."] if total_units < 10 else [])
+                )
+            )
+            + (
+                [f"تكلفة {estimated} قطعة مقدّرة من متوسط التكلفة الحالي، مش مسجلة وقت البيع."]
+                if estimated
+                else []
+            )
         ),
         extra={
             "gross_profit": None if gated else _money(revenue - cost),
             "net_revenue": _money(revenue),
             "group_by": group_by,
+            "units_cost_estimated": estimated,
         },
     )
 
@@ -564,12 +649,17 @@ async def variant_performance(
     product_id: uuid.UUID | None = None,
     limit: int = 200,
 ) -> dict:
-    """Sell-through + size curve + colour split, pinned denominator."""
-    rows = await _rows(
-        session,
-        f"""
+    """Sell-through + size curve + colour split, pinned denominator.
+
+    Totals and curves aggregate over EVERY variant in SQL; only the
+    displayed rows are limited. The old read summed the LIMIT-200 slice,
+    so a catalogue past 200 variants silently understated the headline
+    and both curves (review2, same truncation class dead-stock fixed).
+    """
+    cte = f"""
         WITH sold AS (
-            SELECT i.variant_id, SUM(i.quantity) AS units, SUM(i.total) AS net_revenue
+            SELECT i.variant_id, SUM(i.quantity) AS units,
+                   SUM(i.total - i.tax_included) AS net_revenue
               FROM order_items i JOIN orders o ON o.id = i.order_id
              WHERE i.tenant_id = :tenant_id AND {_SALE_ORDER}
              GROUP BY i.variant_id
@@ -606,28 +696,62 @@ async def variant_performance(
         received AS (
             SELECT variant_id, SUM(quantity) AS units FROM goods_receipt_lines
              WHERE tenant_id = :tenant_id GROUP BY variant_id
-        )
-        SELECT v.id AS variant_id, v.product_id, p.title AS product_title,
-               v.title AS variant_title, {_SIZE_SQL} AS size, {_COLOUR_SQL} AS colour,
-               COALESCE(s.units, 0) - COALESCE(rt.units, 0) AS units_sold,
-               COALESCE(s.net_revenue, 0) AS net_revenue,
-               COALESCE(st.on_hand, 0) AS on_hand,
-               COALESCE(rc.units, 0) AS units_received
-          FROM product_variants v
-          JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id
-          LEFT JOIN sold s ON s.variant_id = v.id
-          LEFT JOIN returned rt ON rt.variant_id = v.id
-          LEFT JOIN stock st ON st.variant_id = v.id
-          LEFT JOIN received rc ON rc.variant_id = v.id
-         WHERE v.tenant_id = :tenant_id
-           AND (COALESCE(s.units, 0) > 0 OR COALESCE(st.on_hand, 0) > 0)
-           AND (CAST(:product_id AS uuid) IS NULL OR v.product_id = CAST(:product_id AS uuid))
-         ORDER BY units_sold DESC LIMIT :limit
-        """,
-        _params(
-            tenant_id, since, until, product_id=str(product_id) if product_id else None, limit=limit
         ),
+        perf AS (
+            SELECT v.id AS variant_id, v.product_id, p.title AS product_title,
+                   v.title AS variant_title, {_SIZE_SQL} AS size, {_COLOUR_SQL} AS colour,
+                   COALESCE(s.units, 0) - COALESCE(rt.units, 0) AS units_sold,
+                   COALESCE(s.net_revenue, 0) AS net_revenue,
+                   COALESCE(st.on_hand, 0) AS on_hand,
+                   COALESCE(rc.units, 0) AS units_received
+              FROM product_variants v
+              JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id
+              LEFT JOIN sold s ON s.variant_id = v.id
+              LEFT JOIN returned rt ON rt.variant_id = v.id
+              LEFT JOIN stock st ON st.variant_id = v.id
+              LEFT JOIN received rc ON rc.variant_id = v.id
+             WHERE v.tenant_id = :tenant_id
+               AND (COALESCE(s.units, 0) > 0 OR COALESCE(st.on_hand, 0) > 0
+                    OR COALESCE(rt.units, 0) > 0)
+               AND (CAST(:product_id AS uuid) IS NULL
+                    OR v.product_id = CAST(:product_id AS uuid))
+        )
+    """
+    params = _params(tenant_id, since, until, product_id=str(product_id) if product_id else None)
+    rows = await _rows(
+        session,
+        cte + "SELECT * FROM perf ORDER BY units_sold DESC LIMIT :limit",
+        {**params, "limit": limit},
     )
+    agg = await _rows(
+        session,
+        cte
+        + """SELECT COALESCE(SUM(units_sold), 0) AS total_sold,
+                    COALESCE(SUM(on_hand), 0) AS total_hand,
+                    COUNT(*) AS total_variants
+               FROM perf""",
+        params,
+    )
+    curve_rows = await _rows(
+        session,
+        cte
+        + """SELECT 'size' AS kind, COALESCE(size, 'غير مسجل') AS label,
+                    SUM(units_sold) AS units_sold, SUM(on_hand) AS on_hand
+               FROM perf GROUP BY size
+             UNION ALL
+             SELECT 'colour', COALESCE(colour, 'غير مسجل'),
+                    SUM(units_sold), SUM(on_hand)
+               FROM perf GROUP BY colour""",
+        params,
+    )
+
+    def pct(sold: int, on_hand: int) -> str | None:
+        # Returns of earlier sales can push a window's net sold below
+        # zero; a negative sell-through % is not a rate. Counts still show.
+        if sold < 0 or sold + on_hand <= 0:
+            return None
+        return _pct(sold, sold + on_hand)
+
     shaped = []
     for r in rows:
         sold, on_hand = int(r["units_sold"] or 0), int(r["on_hand"] or 0)
@@ -643,31 +767,49 @@ async def variant_performance(
                 "on_hand": on_hand,
                 "units_received": int(r["units_received"] or 0),
                 "net_revenue": _money(r["net_revenue"]),
-                "sell_through_pct": _pct(sold, sold + on_hand),
+                "sell_through_pct": pct(sold, on_hand),
             }
         )
 
-    def curve(key: str) -> list[dict]:
-        buckets: dict[str, dict] = {}
-        for r in shaped:
-            label = r[key] or "غير مسجل"
-            b = buckets.setdefault(label, {"label": label, "units_sold": 0, "on_hand": 0})
-            b["units_sold"] += r["units_sold"]
-            b["on_hand"] += r["on_hand"]
-        for b in buckets.values():
-            b["sell_through_pct"] = _pct(b["units_sold"], b["units_sold"] + b["on_hand"])
-        return sorted(buckets.values(), key=lambda b: -b["units_sold"])
+    def curve(kind: str) -> list[dict]:
+        out = []
+        for r in curve_rows:
+            if r["kind"] != kind:
+                continue
+            sold, on_hand = int(r["units_sold"] or 0), int(r["on_hand"] or 0)
+            out.append(
+                {
+                    "label": r["label"],
+                    "units_sold": sold,
+                    "on_hand": on_hand,
+                    "sell_through_pct": pct(sold, on_hand),
+                }
+            )
+        return sorted(out, key=lambda b: -b["units_sold"])
 
-    total_sold = sum(r["units_sold"] for r in shaped)
-    total_hand = sum(r["on_hand"] for r in shaped)
+    total_sold = int(agg[0]["total_sold"] or 0)
+    total_hand = int(agg[0]["total_hand"] or 0)
+    total_variants = int(agg[0]["total_variants"] or 0)
+    warnings = (
+        ["المرتجعات في الفترة أكبر من القطع المباعة فيها، فنسبة التصريف مش معروضة."]
+        if total_sold < 0
+        else []
+    )
     return {
         "sell_through": envelope(
             "sell_through",
             since=since,
             until=until,
-            value=_pct(total_sold, total_sold + total_hand),
+            value=pct(total_sold, total_hand),
             n=total_sold,
             rows=shaped,
+            warnings=warnings,
+            extra={
+                "total_variants": total_variants,
+                "rows_returned": len(shaped),
+                "truncated": total_variants > len(shaped),
+                "units_on_hand": total_hand,
+            },
         ),
         "size_curve": envelope(
             "size_curve",
@@ -675,8 +817,9 @@ async def variant_performance(
             until=until,
             value=None,
             n=total_sold,
-            status="ok" if shaped else "insufficient_data",
+            status="ok" if total_variants else "insufficient_data",
             rows=[],
+            warnings=warnings,
             extra={"by_size": curve("size"), "by_colour": curve("colour")},
         ),
     }
@@ -697,7 +840,8 @@ async def dead_stock(
     band_cutoff = now - timedelta(days=30)
     base = """
         WITH stock AS (
-            SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand
+            SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand,
+                   MIN(created_at) AS balance_since
               FROM inventory_balances WHERE tenant_id = :tenant_id GROUP BY variant_id
         ),
         last_sale AS (
@@ -707,18 +851,45 @@ async def dead_stock(
                AND o.deleted_at IS NULL
              GROUP BY i.variant_id
         ),
+        first_stocked AS (
+            -- When the variant first reached the shelf. A variant received
+            -- yesterday that has not sold yet is NEW, not dead: ageing
+            -- starts at max(last sale, first stocked), never at creation
+            -- of the catalogue row alone (review2).
+            SELECT variant_id, MIN(at) AS first_stocked_at FROM (
+                SELECT m.variant_id, m.created_at AS at
+                  FROM inventory_movements m
+                 WHERE m.tenant_id = :tenant_id AND m.direction = 'in'
+                   AND m.reason IN ('purchase', 'opening_stock', 'transfer_in')
+                UNION ALL
+                SELECT gl.variant_id, gl.created_at
+                  FROM goods_receipt_lines gl
+                  JOIN goods_receipts gr
+                    ON gr.id = gl.goods_receipt_id AND gr.tenant_id = gl.tenant_id
+                 WHERE gl.tenant_id = :tenant_id AND gr.status = 'posted'
+            ) arrivals GROUP BY variant_id
+        ),
         dead AS (
             SELECT st.variant_id, st.on_hand, vc.avg_cost, ls.last_sold_at,
+                   fs.first_stocked_at,
+                   COALESCE(GREATEST(ls.last_sold_at, fs.first_stocked_at),
+                            st.balance_since) AS age_ref,
                    CASE WHEN ls.last_sold_at IS NULL THEN 'never_sold'
-                        WHEN ls.last_sold_at >= :cutoff60 THEN '30_59'
-                        WHEN ls.last_sold_at >= :cutoff90 THEN '60_89'
+                        WHEN GREATEST(ls.last_sold_at,
+                                      COALESCE(fs.first_stocked_at, ls.last_sold_at))
+                             >= :cutoff60 THEN '30_59'
+                        WHEN GREATEST(ls.last_sold_at,
+                                      COALESCE(fs.first_stocked_at, ls.last_sold_at))
+                             >= :cutoff90 THEN '60_89'
                         ELSE '90_plus' END AS band
               FROM stock st
               LEFT JOIN variant_costs vc
                 ON vc.tenant_id = :tenant_id AND vc.variant_id = st.variant_id
               LEFT JOIN last_sale ls ON ls.variant_id = st.variant_id
+              LEFT JOIN first_stocked fs ON fs.variant_id = st.variant_id
              WHERE st.on_hand > 0
-               AND (ls.last_sold_at IS NULL OR ls.last_sold_at < :band_cutoff)
+               AND COALESCE(GREATEST(ls.last_sold_at, fs.first_stocked_at),
+                            st.balance_since) < :band_cutoff
         )
     """
     params = {
@@ -738,14 +909,14 @@ async def dead_stock(
         SELECT band, COUNT(*) AS balances, SUM(on_hand) AS units,
                SUM(on_hand * COALESCE(avg_cost, 0)) AS value_at_cost,
                SUM(CASE WHEN avg_cost IS NULL THEN on_hand ELSE 0 END) AS uncosted_units,
-               SUM(CASE WHEN last_sold_at IS NULL OR last_sold_at < :headline_cutoff
+               SUM(CASE WHEN age_ref < :headline_cutoff
                         THEN on_hand ELSE 0 END) AS headline_units,
-               SUM(CASE WHEN last_sold_at IS NULL OR last_sold_at < :headline_cutoff
+               SUM(CASE WHEN age_ref < :headline_cutoff
                         THEN on_hand * COALESCE(avg_cost, 0) ELSE 0 END) AS headline_value,
-               SUM(CASE WHEN (last_sold_at IS NULL OR last_sold_at < :headline_cutoff)
+               SUM(CASE WHEN (age_ref < :headline_cutoff)
                          AND avg_cost IS NULL THEN on_hand ELSE 0 END)
                    AS headline_uncosted,
-               SUM(CASE WHEN last_sold_at IS NULL OR last_sold_at < :headline_cutoff
+               SUM(CASE WHEN age_ref < :headline_cutoff
                         THEN 1 ELSE 0 END) AS headline_balances
           FROM dead GROUP BY band
         """,
@@ -770,11 +941,11 @@ async def dead_stock(
         base
         + """
         SELECT d.variant_id, p.title AS product_title, v.title AS variant_title,
-               d.on_hand, d.avg_cost, d.last_sold_at
+               d.on_hand, d.avg_cost, d.last_sold_at, d.first_stocked_at, d.age_ref
           FROM dead d
           JOIN product_variants v ON v.id = d.variant_id AND v.tenant_id = :tenant_id
           JOIN products p ON p.id = v.product_id AND p.tenant_id = :tenant_id
-         WHERE d.last_sold_at IS NULL OR d.last_sold_at < :headline_cutoff
+         WHERE d.age_ref < :headline_cutoff
          ORDER BY d.on_hand * COALESCE(d.avg_cost, 0) DESC LIMIT :limit
         """,
         {**params, "limit": limit},
@@ -792,7 +963,10 @@ async def dead_stock(
                 "on_hand": on_hand,
                 "value_at_cost": _money(value) if r["avg_cost"] is not None else None,
                 "last_sold_at": last.isoformat() if last else None,
-                "age_days": (now - last).days if last else None,
+                "first_stocked_at": (
+                    r["first_stocked_at"].isoformat() if r["first_stocked_at"] else None
+                ),
+                "age_days": (now - r["age_ref"]).days if r["age_ref"] else None,
             }
         )
     return envelope(
@@ -838,24 +1012,56 @@ async def weeks_of_supply(
              GROUP BY i.variant_id
         ),
         stock AS (
-            SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand
+            SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand,
+                   MIN(created_at) AS balance_since
               FROM inventory_balances WHERE tenant_id = :tenant_id GROUP BY variant_id
+        ),
+        first_stocked AS (
+            SELECT variant_id, MIN(created_at) AS first_stocked_at
+              FROM inventory_movements
+             WHERE tenant_id = :tenant_id AND direction = 'in'
+               AND reason IN ('purchase', 'opening_stock', 'transfer_in')
+             GROUP BY variant_id
         )
         SELECT v.id AS variant_id, p.title AS product_title, v.title AS variant_title,
-               COALESCE(st.on_hand, 0) AS on_hand, COALESCE(s.units, 0) AS units_56d
+               COALESCE(st.on_hand, 0) AS on_hand, COALESCE(s.units, 0) AS units_56d,
+               COALESCE(fs.first_stocked_at, st.balance_since) AS first_stocked_at
           FROM product_variants v
           JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id
           LEFT JOIN stock st ON st.variant_id = v.id
           LEFT JOIN sold s ON s.variant_id = v.id
+          LEFT JOIN first_stocked fs ON fs.variant_id = v.id
          WHERE v.tenant_id = :tenant_id AND COALESCE(st.on_hand, 0) > 0
          ORDER BY on_hand DESC LIMIT :limit
         """,
         _params(tenant_id, since, now, limit=limit),
     )
+    totals = await _rows(
+        session,
+        f"""
+        WITH sold AS (
+            SELECT i.variant_id, SUM(i.quantity) AS units
+              FROM order_items i JOIN orders o ON o.id = i.order_id
+             WHERE i.tenant_id = :tenant_id AND {_SALE_ORDER}
+             GROUP BY i.variant_id
+        ),
+        stock AS (
+            SELECT variant_id, SUM(GREATEST(on_hand - quarantined, 0)) AS on_hand
+              FROM inventory_balances WHERE tenant_id = :tenant_id GROUP BY variant_id
+        )
+        SELECT COUNT(*) AS variants, COALESCE(SUM(st.on_hand), 0) AS on_hand,
+               COALESCE(SUM(s.units), 0) AS units_56d
+          FROM stock st LEFT JOIN sold s ON s.variant_id = st.variant_id
+         WHERE st.on_hand > 0
+        """,
+        _params(tenant_id, since, now),
+    )
     shaped = []
     for r in rows:
         on_hand, units = int(r["on_hand"] or 0), int(r["units_56d"] or 0)
-        weeks = (Decimal(on_hand) * 8 / units).quantize(_TENTH) if units else None
+        weeks = (Decimal(on_hand) * 8 / units).quantize(_TENTH, ROUND_HALF_UP) if units else None
+        first = r["first_stocked_at"]
+        is_new = first is not None and (now - first).days < 14
         shaped.append(
             {
                 "variant_id": str(r["variant_id"]),
@@ -864,7 +1070,12 @@ async def weeks_of_supply(
                 "on_hand": on_hand,
                 "units_sold_56d": units,
                 "weeks_of_supply": str(weeks) if weeks is not None else None,
-                "state": "not_selling" if units == 0 else "selling",
+                # Stock that arrived in the last fortnight has no velocity
+                # history yet; calling it not_selling is a false alarm.
+                "state": "new_stock"
+                if units == 0 and is_new
+                else ("not_selling" if units == 0 else "selling"),
+                "first_stocked_at": first.isoformat() if first else None,
             }
         )
     return envelope(
@@ -872,9 +1083,17 @@ async def weeks_of_supply(
         since=since,
         until=now,
         value=None,
-        n=sum(r["units_sold_56d"] for r in shaped),
+        # n and totals cover every stocked variant, not the displayed
+        # LIMIT slice (same truncation class as sell-through/dead-stock).
+        n=int(totals[0]["units_56d"] or 0),
         rows=shaped,
         status="ok" if shaped else "insufficient_data",
+        extra={
+            "total_variants": int(totals[0]["variants"] or 0),
+            "rows_returned": len(shaped),
+            "truncated": int(totals[0]["variants"] or 0) > len(shaped),
+            "units_on_hand": int(totals[0]["on_hand"] or 0),
+        },
     )
 
 
@@ -1062,7 +1281,7 @@ async def channel_sales(
                 SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded') AS channel,
                        COUNT(DISTINCT o.id) AS orders,
                        COALESCE(SUM(i.quantity), 0) AS units,
-                       COALESCE(SUM(i.total), 0) AS item_revenue
+                       COALESCE(SUM(i.total - i.tax_included), 0) AS item_revenue
                   FROM orders o LEFT JOIN order_items i
                     ON i.order_id = o.id AND i.tenant_id = o.tenant_id
                  WHERE {_SALE_ORDER}
@@ -1073,19 +1292,32 @@ async def channel_sales(
                 -- revenue readers, so nothing subtracts twice).
                 SELECT channel, SUM(refund) AS refund FROM (
                     SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded') AS channel,
-                           rl.refund_total AS refund
+                           rl.refund_total * COALESCE(ot.ex_tax_ratio, 1) AS refund
                       FROM pos_return_lines rl
                       JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
                       JOIN orders o ON o.id = r.order_id AND o.tenant_id = rl.tenant_id
+                      LEFT JOIN (
+                          SELECT order_id, variant_id,
+                                 SUM(total - tax_included) / NULLIF(SUM(total), 0)
+                                     AS ex_tax_ratio
+                            FROM order_items WHERE tenant_id = :tenant_id
+                           GROUP BY order_id, variant_id
+                      ) ot ON ot.order_id = rl.order_id AND ot.variant_id = rl.variant_id
                      WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
                        AND r.issued_at >= :since AND r.issued_at < :until
                     UNION ALL
                     SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded'),
-                           f.amount
+                           f.amount * COALESCE(ot.ex_tax_total, 0)
+                               / NULLIF(o.grand_total, 0)
                       FROM refunds f
                       JOIN order_payments pay
                         ON pay.id = f.payment_id AND pay.tenant_id = f.tenant_id
                       JOIN orders o ON o.id = pay.order_id AND o.tenant_id = f.tenant_id
+                      LEFT JOIN (
+                          SELECT order_id, SUM(total - tax_included) AS ex_tax_total
+                            FROM order_items WHERE tenant_id = :tenant_id
+                           GROUP BY order_id
+                      ) ot ON ot.order_id = o.id
                      WHERE f.tenant_id = :tenant_id AND f.status IN {_REFUND_STATUSES}
                        AND COALESCE(f.processed_at, f.created_at) >= :since
                        AND COALESCE(f.processed_at, f.created_at) < :until
@@ -1116,8 +1348,9 @@ async def channel_sales(
     total = sum(Decimal(r["net_item_revenue"]) for r in shaped)
     for r in shaped:
         # Share of net ITEM revenue (excl. shipping/tax) — the label says
-        # exactly that, never "% of net sales".
-        r["share_pct"] = _pct(Decimal(r["net_item_revenue"]), total)
+        # exactly that, never "% of net sales". No share when the total
+        # is not positive (returns-only window): the % would invert.
+        r["share_pct"] = _pct(Decimal(r["net_item_revenue"]), total) if total > 0 else None
     return envelope(
         "channel_sales",
         since=since,
@@ -1134,8 +1367,15 @@ async def branch_cashier(
     *,
     since: datetime,
     until: datetime,
-    timezone: str = "Africa/Cairo",
+    timezone: str | None = None,
 ) -> dict:
+    if timezone is None:
+        # The shop's own zone (tenant -> deployment -> UTC). A hard-coded
+        # Africa/Cairo default bucketed a Saudi shop's busy hours an hour
+        # off whenever the assistant asked without a zone (review2).
+        from app.modules.analytics.services._common import resolve_report_timezone
+
+        timezone = str(await resolve_report_timezone(session, tenant_id))
     base = """
         FROM pos_receipts r
         JOIN orders o ON o.id = r.order_id AND o.tenant_id = r.tenant_id
@@ -1268,6 +1508,7 @@ async def chat_funnel(
         n=chats,
         coverage=_pct(linked, orders),
         status="ok" if chats >= 20 else "insufficient_data",
+        warnings=([f"المحادثات {chats} بس، فالنسبة تقريبية ومش حكم ثابت."] if chats < 20 else []),
         extra={"chats": chats, "linked_orders": linked, "orders": orders},
     )
 
@@ -1328,7 +1569,7 @@ async def get_metric(
                 tenant_id,
                 since=since,
                 until=until,
-                timezone=kwargs.get("timezone") or "Africa/Cairo",
+                timezone=kwargs.get("timezone"),
             )
         )[metric_id]
     if metric_id == "chat_funnel":
