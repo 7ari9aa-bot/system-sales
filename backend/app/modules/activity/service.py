@@ -259,24 +259,65 @@ class ActivityService:
         session: AsyncSession,
         tenant_id: UUID,
         *,
+        kinds: tuple[str, ...] | None = None,
+        actor_id: UUID | None = None,
         date_from: datetime | None = None,
         date_to: datetime | None = None,
-    ) -> dict[str, int]:
-        """How many events of each kind in the window (the cards above the table)."""
-        union = _union(KINDS)
+        search: str | None = None,
+        today_from: datetime | None = None,
+        today_to: datetime | None = None,
+    ) -> dict:
+        """Counts for the SAME filters the feed shows (E-27).
+
+        The cards used to count only the date window while the table also
+        filtered by kind/employee/search, and "today"/"employees"/"last"
+        were computed from whichever page happened to be loaded. One
+        aggregate over the filtered union answers all four honestly.
+        """
+        wanted = [k for k in (kinds or KINDS) if k in _SOURCES]
+        empty = {"counts": {k: 0 for k in KINDS}, "today": 0, "actors": 0, "last_at": None}
+        if not wanted:
+            return empty
+        union = _union(wanted)
         where = ["1=1"]
         params: dict = {"tenant": tenant_id}
+        if actor_id:
+            where.append("f.actor_id = :actor")
+            params["actor"] = actor_id
         if date_from:
             where.append("f.occurred_at >= :dfrom")
             params["dfrom"] = date_from
         if date_to:
             where.append("f.occurred_at < :dto")
             params["dto"] = date_to
-        sql = (  # noqa: S608 - only whitelisted fragments are interpolated; values are bound
-            f"SELECT f.kind, count(*) AS n FROM ({union}) f "
-            f"WHERE {' AND '.join(where)} GROUP BY f.kind"
+        if search and search.strip():
+            where.append(
+                "(f.doc ILIKE :q ESCAPE '\\' OR f.detail ILIKE :q ESCAPE '\\' "
+                "OR u.full_name ILIKE :q ESCAPE '\\')"
+            )
+            params["q"] = like_pattern(search.strip())
+        params["tfrom"] = today_from
+        params["tto"] = today_to
+        base = (
+            f"FROM (SELECT *, kind || ':' || ref_id::text || ':' || doc AS ekey "
+            f"FROM ({union}) base) f LEFT JOIN users u ON u.id = f.actor_id "
+            f"WHERE {' AND '.join(where)}"
         )
+        kind_sql = f"SELECT f.kind, count(*) AS n {base} GROUP BY f.kind"  # noqa: S608
         got = {
-            r["kind"]: int(r["n"]) for r in (await session.execute(text(sql), params)).mappings()
+            r["kind"]: int(r["n"])
+            for r in (await session.execute(text(kind_sql), params)).mappings()
         }
-        return {k: got.get(k, 0) for k in KINDS}
+        agg_sql = (  # noqa: S608 - whitelisted fragments; values bound
+            "SELECT count(*) FILTER (WHERE CAST(:tfrom AS timestamptz) IS NOT NULL "
+            "AND f.occurred_at >= CAST(:tfrom AS timestamptz) "
+            "AND f.occurred_at < CAST(:tto AS timestamptz)) AS today, "
+            "count(DISTINCT f.actor_id) AS actors, max(f.occurred_at) AS last_at " + base
+        )
+        agg = (await session.execute(text(agg_sql), params)).mappings().one()
+        return {
+            "counts": {k: got.get(k, 0) for k in KINDS},
+            "today": int(agg["today"] or 0),
+            "actors": int(agg["actors"] or 0),
+            "last_at": agg["last_at"].isoformat() if agg["last_at"] else None,
+        }

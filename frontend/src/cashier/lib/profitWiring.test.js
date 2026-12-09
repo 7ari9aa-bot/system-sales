@@ -32,12 +32,12 @@ describe("the profit tab is on the reports page and asks for what the owner pick
   });
 
   it("the filter box is given the shop's own materials, so it can offer them", () => {
-    expect(page).toMatch(/const materialsQuery = useStockMaterials\(\)/);
+    expect(page).toMatch(/const materialsQuery = useStockMaterials\(filterListsEnabled\)/);
     expect(page).toMatch(/materials=\{materialsQuery\.data \?\? \[\]\}/);
   });
 
   it("a refused or failed request shows its notice instead of a table, and the table gets the rows and totals", () => {
-    expect(page).toMatch(/profitErrorNotice\(profitQueryResult\.error\)/);
+    expect(page).toMatch(/profitErrorNotice\(profitQueryResult\.error, t\)/);
     expect(page).toMatch(/rows=\{profitQueryResult\.data\?\.rows \?\? \[\]\}/);
     expect(page).toMatch(/totals=\{profitQueryResult\.data\?\.totals \?\? null\}/);
   });

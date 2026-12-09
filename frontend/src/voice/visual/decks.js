@@ -327,14 +327,31 @@ export function filterCards(cards, query) {
 }
 
 /** Load one deck from the real APIs. Lazy: only called on first open. */
+/** Page through an offset endpoint until a short page; capped so a huge
+ *  catalog cannot hang the call. `truncated` says the cap was hit, so the
+ *  deck can say so instead of silently showing wrong stock (E-32). */
+async function fetchAllPages(apiFn, path, pageSize, maxPages = 10) {
+  const rows = [];
+  for (let page = 0; page < maxPages; page += 1) {
+    const sep = path.includes("?") ? "&" : "?";
+    const payload = await apiFn(`${path}${sep}limit=${pageSize}&offset=${page * pageSize}`);
+    const batch = rowsOf(payload);
+    rows.push(...batch);
+    if (batch.length < pageSize) return { rows, truncated: false };
+  }
+  return { rows, truncated: true };
+}
+
 export async function loadDeck(deck, { apiFn = api, today = new Date(), labels = {} } = {}) {
   switch (deck) {
     case "products": {
       const [products, balances] = await Promise.all([
-        apiFn("/products?limit=100"),
-        apiFn("/inventory/balances?limit=500"),
+        fetchAllPages(apiFn, "/products", 100),
+        fetchAllPages(apiFn, "/inventory/balances", 500),
       ]);
-      return productCards(products, balances, labels);
+      const cards = productCards(products.rows, balances.rows, labels);
+      cards.truncated = products.truncated || balances.truncated;
+      return cards;
     }
     case "reports": {
       const { since, until } = reportRange(today);
@@ -343,10 +360,12 @@ export async function loadDeck(deck, { apiFn = api, today = new Date(), labels =
     }
     case "expenses": {
       const [expenses, categories] = await Promise.all([
-        apiFn("/expenses?limit=100"),
+        fetchAllPages(apiFn, "/expenses", 100),
         apiFn("/expenses/categories"),
       ]);
-      return expenseCards(expenses, categories);
+      const cards = expenseCards(expenses.rows, categories);
+      cards.truncated = expenses.truncated;
+      return cards;
     }
     case "suppliers": {
       const suppliers = await apiFn("/suppliers");

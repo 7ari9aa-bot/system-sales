@@ -51,6 +51,9 @@ class FeedOut(BaseModel):
 
 class SummaryOut(BaseModel):
     counts: dict[str, int]
+    today: int = 0
+    actors: int = 0
+    last_at: str | None = None
 
 
 async def window_for(
@@ -147,10 +150,39 @@ async def feed(
 
 
 @router.get("/summary", response_model=SummaryOut)
-async def summary(ctx: ReadCtx, date_from: date | None = None, date_to: date | None = None):
+async def summary(
+    ctx: ReadCtx,
+    kinds: Annotated[str | None, Query(description="comma separated; default all")] = None,
+    actor_id: uuid.UUID | None = None,
+    date_from: date | None = None,
+    date_to: date | None = None,
+    q: Annotated[str | None, Query(max_length=80)] = None,
+):
     start, end = await window_for(ctx.session, ctx.tenant_id, date_from, date_to)
+    # "Today" in the merchant's own day, same zone chain as the date filter.
+    from datetime import UTC
+    from datetime import datetime as _dt
+    from zoneinfo import ZoneInfo
+
+    from app.modules.analytics.timekit import merchant_day_window, resolve_timezone
+    from app.modules.identity.models import Tenant
+
+    own = (
+        await ctx.session.execute(select(Tenant.timezone).where(Tenant.id == ctx.tenant_id))
+    ).scalar_one_or_none()
+    zone = resolve_timezone(tenant_timezone=own)
+    today_local = _dt.now(UTC).astimezone(ZoneInfo(str(zone))).date()
+    today_from, today_to = merchant_day_window(today_local, str(zone))
     return SummaryOut(
-        counts=await ActivityService.summary(
-            ctx.session, ctx.tenant_id, date_from=start, date_to=end
+        **await ActivityService.summary(
+            ctx.session,
+            ctx.tenant_id,
+            kinds=_kinds(kinds),
+            actor_id=actor_id,
+            date_from=start,
+            date_to=end,
+            search=q,
+            today_from=today_from,
+            today_to=today_to,
         )
     )

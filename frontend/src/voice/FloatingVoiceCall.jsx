@@ -472,6 +472,11 @@ export default function FloatingVoiceCall() {
       : voice.callError || t("voice.floating.connecting");
 
   const lines = transcriptView(voice.transcript ?? []);
+  const transcriptRef = React.useRef(null);
+  React.useEffect(() => {
+    const el = transcriptRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [lines.length, voice.interim]);
   const contentDir = lang === "ar" ? "rtl" : "ltr";
 
   // Whether a 288px card is showing: the live panel or one of the status
@@ -662,6 +667,7 @@ export default function FloatingVoiceCall() {
           </div>
           {lines.length || voice.interim ? (
             <ul
+              ref={transcriptRef}
               data-testid="floating-voice-transcript"
               aria-live="polite"
               aria-relevant="additions text"
@@ -691,7 +697,7 @@ export default function FloatingVoiceCall() {
               aria-pressed={voice.muted}
               aria-label={voice.muted ? t("voice.floating.unmute") : t("voice.floating.mute")}
               title={voice.muted ? t("voice.floating.unmute") : t("voice.floating.mute")}
-              className={`grid h-8 w-8 place-items-center rounded-full transition-colors ${
+              className={`grid h-10 w-10 place-items-center rounded-full transition-colors ${
                 voice.muted
                   ? "bg-destructive/15 text-destructive"
                   : "text-muted-foreground hover:bg-surface hover:text-foreground"
@@ -705,7 +711,7 @@ export default function FloatingVoiceCall() {
               onClick={() => voice.setExpanded(true)}
               aria-label={t("voice.floating.expand")}
               title={t("voice.floating.expand")}
-              className="flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+              className="flex h-10 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
             >
               <Maximize2 className="h-4 w-4" />
               {t("voice.floating.expandFull", "ملء الشاشة")}
@@ -716,7 +722,7 @@ export default function FloatingVoiceCall() {
               onClick={() => voice.endCall()}
               aria-label={t("voice.end", "إنهاء المكالمة")}
               title={t("voice.end", "إنهاء المكالمة")}
-              className="grid h-8 w-8 place-items-center rounded-full bg-destructive/15 text-destructive transition-colors hover:bg-destructive/25"
+              className="grid h-10 w-10 place-items-center rounded-full bg-destructive/15 text-destructive transition-colors hover:bg-destructive/25"
             >
               <PhoneOff className="h-4 w-4" />
             </button>

@@ -99,4 +99,14 @@ describe("Analytics detail template", () => {
       unmount();
     }
   });
+
+  it("products: most-profitable breakdown tab actually activates (E-04)", async () => {
+    const { container } = renderDetail("products");
+    await waitFor(() => expect(container.textContent).toContain("حسب الربح"));
+    fireEvent.click(screen.getByText("حسب الربح"));
+    await waitFor(() => {
+      const pressed = [...container.querySelectorAll("button[aria-pressed='true']")];
+      expect(pressed.map((b) => b.textContent)).toContain("حسب الربح");
+    });
+  });
 });

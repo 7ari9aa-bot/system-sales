@@ -18,12 +18,16 @@ export function useActivity(filters) {
 }
 
 /** Counts per kind for the window (the cards under the table). Cheap: one GROUP BY. */
-export function useActivitySummary({ from = "", to = "" } = {}) {
+export function useActivitySummary(filters = {}) {
+  const { term = "", type = "", employeeId = "", from = "", to = "" } = filters;
   const p = new URLSearchParams();
+  if (term.trim()) p.set("q", term.trim());
+  if (type) p.set("kinds", type);
+  if (employeeId) p.set("actor_id", employeeId);
   if (from) p.set("date_from", from);
   if (to) p.set("date_to", to);
   return useQuery({
-    queryKey: [...ACTIVITY_KEY, "summary", from, to],
-    queryFn: async () => (await posApi.activitySummary(p.toString()))?.counts ?? {},
+    queryKey: [...ACTIVITY_KEY, "summary", term, type, employeeId, from, to],
+    queryFn: async () => (await posApi.activitySummary(p.toString())) ?? { counts: {} },
   });
 }
