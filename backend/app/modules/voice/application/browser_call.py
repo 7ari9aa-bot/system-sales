@@ -97,7 +97,12 @@ def _partial_sender(send_transcript: TranscriptSender | None):
     return send
 
 
-async def _tell(send_transcript: TranscriptSender | None, role: str, text: str) -> None:
+async def _tell(
+    send_transcript: TranscriptSender | None,
+    role: str,
+    text: str,
+    blocks: list | None = None,
+) -> None:
     """Hand one line of the conversation to the browser. Never fails the turn.
 
     The call screen used to show an orb and nothing else: the caller spoke, heard an answer, and
@@ -108,7 +113,13 @@ async def _tell(send_transcript: TranscriptSender | None, role: str, text: str) 
     if send_transcript is None or not (text or "").strip():
         return
     try:
-        await send_transcript({"type": "transcript", "status": "final", "role": role, "text": text})
+        frame = {"type": "transcript", "status": "final", "role": role, "text": text}
+        if blocks is not None:
+            # The same stored blocks the chat turn carries (kpi/chart/...),
+            # so a spoken analytics answer renders its chart on the call
+            # screen exactly as the typed one does in the thread.
+            frame["blocks"] = blocks
+        await send_transcript(frame)
     except Exception:  # noqa: BLE001 - the answer matters more than the caption
         logger.debug("voice.transcript_send_failed role=%s", role, exc_info=True)
 
@@ -163,7 +174,8 @@ def _turn_runner(
             )
             await session.commit()
             answer = str(result.content or "")
-            await _tell(send_transcript, "assistant", answer)
+            stored_blocks = getattr(result.message, "structured_content", None) or []
+            await _tell(send_transcript, "assistant", answer, blocks=list(stored_blocks))
             # Reverse direction: when the answer is about exactly one named
             # product/supplier, focus its card on the owner's screen. Only
             # when the owner has no card focused — a closed deck, an open

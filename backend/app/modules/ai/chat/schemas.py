@@ -59,6 +59,36 @@ class KpiBlock(BaseModel):
     window: str
 
 
+class ChartPoint(BaseModel):
+    label: str
+    # Strings, like every money figure on the wire; the renderer parses
+    # for geometry only. share is the point's pct of the whole, when the
+    # read measured one.
+    value: str
+    share: str | None = None
+
+
+class ChartBlock(BaseModel):
+    """The canonical chart block the frontend renders (ChartCard spec).
+
+    Flat by contract with the frontend worker: chart_type picks the
+    geometry, headline/n/coverage/basis_label/warnings ride beside the
+    points so the card never has to guess what basis a number is on.
+    """
+
+    type: Literal["chart"]
+    chart_type: Literal["line", "bar", "size-strip", "donut"]
+    title: str
+    subtitle: str
+    headline: str | None = None
+    unit: Literal["currency", "percent", "count"]
+    points: list[ChartPoint]
+    n: int = 0
+    coverage: str | None = None
+    basis_label: str = ""
+    warnings: list[str] = []
+
+
 class FindingsBlock(BaseModel):
     type: Literal["findings"]
     items: list[Finding]
@@ -77,7 +107,7 @@ class RefsBlock(BaseModel):
 
 
 Blocks = Annotated[
-    TextBlock | KpiBlock | FindingsBlock | NoticeBlock | RefsBlock,
+    TextBlock | KpiBlock | ChartBlock | FindingsBlock | NoticeBlock | RefsBlock,
     Field(discriminator="type"),
 ]
 

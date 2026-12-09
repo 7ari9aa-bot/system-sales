@@ -86,6 +86,19 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "top_customers": "customers",
         },
     ),
+    "si_analytics": (
+        "view",
+        {
+            "list_metrics": "status",
+            "get_metric": "why",
+            "compare_periods": "why",
+            "top_products": "sales",
+            "variant_performance": "stock",
+            "dead_stock": "stock",
+            "return_analysis": "returns",
+            "channel_funnel": "activity",
+        },
+    ),
     "si_data_status": ("view", {}),
     "si_best_sellers": ("view", {}),
     "si_inventory": (

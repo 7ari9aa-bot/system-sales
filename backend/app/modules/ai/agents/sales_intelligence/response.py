@@ -23,7 +23,7 @@ import re
 from decimal import Decimal, InvalidOperation
 
 from app.modules.analytics.contracts import AnswerDraft, Finding
-from app.modules.analytics.numbers import NUMERAL_RE, free_numerals
+from app.modules.analytics.numbers import NUMERAL_RE, check_grounding, free_numerals
 from app.modules.analytics.validators import validate_response
 
 # ٠-٩ → 0-9 and the Arabic decimal separator → a dot, so the same number in
@@ -367,6 +367,7 @@ def validate_answer(
     item_only: set[str] | None = None,
     stock_totals: set[str] | None = None,
     window_days: set[str] | None = None,
+    tool_payloads: list | None = None,
 ) -> list[str]:
     """§10.3 v1 — the deterministic gates on the model's answer.
 
@@ -395,6 +396,19 @@ def validate_answer(
     for numeral in free_numerals(folded):
         if _is_free(numeral):
             problems.append(f"free number in answer: {numeral}")
+    if tool_payloads:
+        # Second deterministic pass, the metric tools' own checker over the
+        # raw tool payloads (rounding-tolerant), augmented with the derived
+        # numbers the gate already proved so arithmetic over two measured
+        # facts is not refused twice. Anything it flags that the free-number
+        # pass missed joins the same rewrite flow — one gate, two readers.
+        grounded = check_grounding(
+            folded, [*tool_payloads, {"derived_allowed": sorted(allowed_numbers)}]
+        )
+        for claim in grounded["ungrounded"]:
+            problem = f"free number in answer: {claim}"
+            if problem not in problems and _is_free(claim.strip(".,%")):
+                problems.append(problem)
     problems.extend(item_figure_stated_as_total(folded, item_only or set()))
     problems.extend(stock_total_contradiction(folded, stock_totals or set()))
     for finding in findings:

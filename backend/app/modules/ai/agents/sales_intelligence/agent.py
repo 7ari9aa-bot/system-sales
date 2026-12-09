@@ -127,6 +127,9 @@ class AnalysisResult:
     # decides them (stock ask → the available count, never the price card
     # beside it). None keeps every fact under the card rules in chat/turns.
     card_facts: list[dict] | None = None
+    # Chart specs the metric reads earned (metric_tools.chart_for), stored
+    # on the same turn row chat and voice share, rendered as chart blocks.
+    chart_blocks: list[dict] = field(default_factory=list)
     # The shop's currency, so a money card can say ج.م instead of nothing.
     currency: str = "EGP"
 
@@ -246,6 +249,7 @@ def _rebuild_evidence(tool_calls_made: list[dict]) -> dict[str, list[dict]]:
     drivers: list[dict] = []
     summaries: list[dict] = []
     tool_results: list[dict] = []
+    charts: list[dict] = []
     for call in tool_calls_made:
         if str(call.get("name", "")) not in _si_tools.SI_TOOLS or call.get("status") != "ok":
             continue
@@ -258,6 +262,8 @@ def _rebuild_evidence(tool_calls_made: list[dict]) -> dict[str, list[dict]]:
         if res.get("summary"):
             s = res.get("summary")
             summaries.append(s if isinstance(s, dict) else {"summary": s})
+        if isinstance(res.get("chart"), dict):
+            charts.append(res["chart"])
     return {
         "facts": facts,
         "comparisons": comparisons,
@@ -265,6 +271,7 @@ def _rebuild_evidence(tool_calls_made: list[dict]) -> dict[str, list[dict]]:
         "drivers": drivers,
         "summaries": summaries,
         "tool_results": tool_results,
+        "charts": charts,
     }
 
 
@@ -470,6 +477,13 @@ def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] |
     under the generic card rules in chat/turns.
     """
     capabilities = {str(r.get("capability") or "") for r in tool_results if isinstance(r, dict)}
+
+    if any(c.startswith("analytics_") for c in capabilities):
+        # The metric envelope's own headline value(s) prove an analytics
+        # answer; row facts and n/coverage facts are support, not cards.
+        headline = [f for f in facts if f.get("headline")]
+        if headline:
+            return headline
 
     def only(*metrics: str) -> list[dict]:
         return [f for f in facts if str(f.get("metric") or "") in metrics]
@@ -838,6 +852,7 @@ async def run_sales_analysis(
         item_only=item_only,
         stock_totals=stock_totals,
         window_days=window_days_from_evidence(evidence),
+        tool_payloads=[*evidence["tool_results"], evidence["facts"]],
     )
     rewritten: str | None = None
     if problems:
@@ -927,6 +942,7 @@ async def run_sales_analysis(
         prompt_version=str(agent_ver),
         show_kpi_cards=bool(payloads),
         card_facts=_card_facts_for(payloads, evidence["tool_results"]),
+        chart_blocks=evidence.get("charts") or [],
         currency=merchant_currency,
     )
 
