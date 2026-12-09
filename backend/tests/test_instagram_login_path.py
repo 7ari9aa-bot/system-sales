@@ -22,9 +22,9 @@ def test_the_authorize_url_is_instagrams_own_and_asks_for_no_page_scope():
     assert url.startswith("https://www.instagram.com/oauth/authorize?")
     assert "client_id=ig-app" in url
     assert "instagram_business_manage_messages" in url
-    assert "instagram_business_manage_insights" in url
-    # Facebook-family name in this dialog = invalid scope / dropped insights
-    assert "instagram_manage_insights" not in url.replace("instagram_business_manage_insights", "")
+    # insights is gated off by default: requesting it before the Instagram
+    # product exists on the Meta app kills the whole dialog (Invalid Scopes)
+    assert "instagram_business_manage_insights" not in url
     # the whole point: a Page permission here would make Meta reject the dialog
     assert "pages_" not in url
     assert "instagram_business_account" not in url

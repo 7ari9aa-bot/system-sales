@@ -618,6 +618,24 @@ class FacebookService:
         session, tenant_id, credentials: dict, comment_id: str, text: str, *, user_id=None
     ) -> str:
         row = await FacebookService.get_comment(session, tenant_id, comment_id)
+        # Meta's rules, enforced server-side (they were UI-only): one private
+        # reply per comment, within 7 days, never to our own/hidden/removed
+        # comment. A second send would be refused by Meta after the owner
+        # already believed it went.
+        from datetime import timedelta
+
+        if row.private_replied_at is not None:
+            raise ConflictError("this comment already received its one private reply")
+        if row.is_page_reply:
+            raise ConflictError("a private reply cannot answer the Page's own comment")
+        if row.status in ("hidden", "removed"):
+            raise ConflictError("a private reply cannot answer a hidden or removed comment")
+        commented = row.commented_at
+        if commented is not None:
+            if commented.tzinfo is None:
+                commented = commented.replace(tzinfo=UTC)
+            if datetime.now(UTC) - commented > timedelta(days=7):
+                raise ConflictError("the 7-day private-reply window for this comment has closed")
         try:
             message_id = await facebook_pages.private_reply(credentials, comment_id, text)
         except ValueError as exc:

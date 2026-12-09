@@ -210,6 +210,28 @@ class IngestService:
                 text("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))"),
                 {"k": f"ingest:{scope}:{message.channel_message_id}"},
             )
+        # Edited message (Telegram edited_message): update the stored row,
+        # never a second turn. The dedupe key is the same scoped id, so this
+        # must run BEFORE the already-processed check swallows it.
+        raw_meta = (message.raw or {}).get("_telegram") if isinstance(message.raw, dict) else None
+        if isinstance(raw_meta, dict) and raw_meta.get("edited") and message.channel_message_id:
+            existing_row = (
+                await session.execute(
+                    select(Message).where(
+                        Message.tenant_id == tenant_id,
+                        Message.channel_message_id == message.channel_message_id,
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing_row is not None:
+                if message.body and message.body != existing_row.body:
+                    meta = dict(existing_row.provider_metadata or {})
+                    meta.setdefault("original_body", existing_row.body)
+                    existing_row.provider_metadata = meta
+                    existing_row.body = message.body
+                existing_row.edited = True
+                await session.flush()
+                return existing_row.conversation_id
         if await cls.already_processed(session, scope, message.channel_message_id):
             return None
 
@@ -251,9 +273,32 @@ class IngestService:
             # person in. Only the fields Meta sent, checked, so a hostile payload cannot put
             # anything else on the screen.
             provider_metadata = {**(provider_metadata or {}), "referral": referral}
-            if str(referral.get("source") or "").upper() == "ADS" or referral.get("ad_id"):
+            if (
+                str(referral.get("source") or "").upper() == "ADS"
+                or referral.get("ad_id")
+                or referral.get("ctwa_clid")
+            ):
                 provider_metadata["from_ad"] = True
 
+        inbound_media_bytes = None
+        if message.channel == "telegram" and isinstance(raw_meta, dict) and raw_meta.get("file_id"):
+            # Resolve via getFile with the tenant's bot token and hand BYTES
+            # to the media pipeline; the download URL embeds the token.
+            try:
+                from app.modules.conversations.gateway.base import ProviderCredentials
+                from app.modules.conversations.gateway.registry import get_adapter
+
+                creds = await _channel_credentials(session, tenant_id, "telegram") or {}
+                adapter = get_adapter("telegram")
+                inbound_media_bytes = await adapter.resolve_media(
+                    ProviderCredentials(creds), str(raw_meta["file_id"])
+                )
+                if not message.media_type and inbound_media_bytes[1]:
+                    message.media_type = inbound_media_bytes[1]
+            except Exception:  # noqa: BLE001 - media is a bonus, message is not
+                logger.warning("ingest.telegram_media_failed tenant=%s", tenant_id, exc_info=True)
+                if not message.body:
+                    message.body = "[وسائط تيليجرام تعذر تحميلها]"
         created = await ConversationService.add_message(
             session,
             tenant_id,
@@ -268,6 +313,7 @@ class IngestService:
             provider_metadata=provider_metadata,
             channel_message_id=message.channel_message_id,
             payload={"raw": message.raw} if message.raw else None,
+            inbound_media_bytes=inbound_media_bytes,
         )
         await cls.mark_processed(
             session,
@@ -1476,6 +1522,27 @@ class IngestService:
             if allowed_from is None:
                 continue  # unknown/arbitrary provider status — never written raw
             values: dict = {"status": receipt.status}
+            # Persist WhatsApp pricing/conversation facts on the row: they are
+            # the only record of what Meta billed this message as.
+            pricing = getattr(receipt, "pricing", None)
+            conversation = getattr(receipt, "conversation", None)
+            if pricing or conversation:
+                row = (
+                    await session.execute(
+                        select(Message).where(
+                            Message.tenant_id == tenant_id,
+                            Message.channel_message_id == receipt.channel_message_id,
+                            Message.direction == "outbound",
+                        )
+                    )
+                ).scalar_one_or_none()
+                if row is not None:
+                    meta = dict(row.provider_metadata or {})
+                    if pricing:
+                        meta["whatsapp_pricing"] = pricing
+                    if conversation:
+                        meta["whatsapp_conversation"] = conversation
+                    row.provider_metadata = meta
             if receipt.error:
                 values["error"] = receipt.error
             elif receipt.status in ("delivered", "read"):
@@ -1567,7 +1634,18 @@ class IngestService:
 
     #: The referral fields worth showing, and the longest each may be. Meta's own keys; anything
     #: else in the object is dropped rather than passed through.
-    _REFERRAL_FIELDS = ("source", "type", "ref", "ad_id", "ref_source", "headline", "ctwa_clid")
+    _REFERRAL_FIELDS = (
+        "source",
+        "type",
+        "ref",
+        "ad_id",
+        "ref_source",
+        "headline",
+        "ctwa_clid",
+        "source_type",
+        "source_url",
+        "body",
+    )
 
     @classmethod
     def _referral_details(cls, message) -> dict | None:
@@ -1579,7 +1657,7 @@ class IngestService:
         headline Meta sent were thrown away.
         """
         raw = message.raw if isinstance(message.raw, dict) else {}
-        for key in ("_messenger", "_ig"):
+        for key in ("_messenger", "_ig", "_whatsapp"):
             extra = raw.get(key)
             if not isinstance(extra, dict):
                 continue
@@ -1741,6 +1819,8 @@ async def _apply_account_signals(
                 health["messaging_limit"] = {
                     "event": signal.get("event") or "",
                     "limit": signal.get("limit") or "",
+                    "current_limit": signal.get("current_limit") or "",
+                    "quality_rating": signal.get("quality_rating") or "",
                     "at": now,
                 }
         integration.webhook_health = health

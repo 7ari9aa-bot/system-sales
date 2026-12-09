@@ -27,7 +27,11 @@ def test_the_messaging_channels_ask_for_read_receipts():
 def test_messenger_gets_chat_fields_and_facebook_only_manages_the_page():
     base = "messages,messaging_postbacks,messaging_referrals,message_deliveries,message_reads"
     # A customer's reaction is the Page field `message_reactions`; Instagram's is not a Page field.
-    messenger = base + ",message_reactions,message_echoes,messaging_handovers,message_edits"
+    messenger = (
+        base
+        + ",message_reactions,message_echoes,messaging_handovers,message_edits"
+        + ",messaging_policy_enforcement,standby"
+    )
     assert subscribed_fields("messenger") == messenger
     # Facebook Management asks ONLY for Page-management fields: comments arrive on `feed`, a tag of
     # the Page on `mention`. Messenger's fields need pages_messaging, which this grant lacks.
@@ -76,14 +80,13 @@ def test_a_connection_with_every_instagram_scope_lacks_none():
         "instagram_manage_messages",
         "instagram_manage_comments",
         "instagram_content_publish",
-        "instagram_manage_insights",
     ]
     assert missing_instagram_scopes(granted) == []
 
 
 def test_a_connection_missing_one_instagram_scope_names_it():
     assert missing_instagram_scopes(
-        ["instagram_basic", "instagram_manage_messages", "instagram_manage_comments", "instagram_manage_insights"]
+        ["instagram_basic", "instagram_manage_messages", "instagram_manage_comments"]
     ) == ["instagram_content_publish"]
 
 
@@ -93,5 +96,4 @@ def test_a_connection_that_recorded_no_scopes_lacks_all_of_them():
         "instagram_manage_messages",
         "instagram_manage_comments",
         "instagram_content_publish",
-        "instagram_manage_insights",
     ]

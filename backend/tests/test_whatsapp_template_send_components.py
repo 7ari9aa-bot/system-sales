@@ -104,7 +104,7 @@ def test_button_shapes_match_what_meta_documents():
         ({"header_params": ["a", "b"]}, "exactly one variable"),
         (
             {"header_params": ["a"], "header_media": {"type": "image", "link": "https://x"}},
-            "not both",
+            "one only",
         ),
         ({"header_media": {"type": "gif", "link": "https://x"}}, "image, video or document"),
         ({"header_media": {"type": "image", "link": "http://x/a.png"}}, "https"),
@@ -134,7 +134,7 @@ def test_button_shapes_match_what_meta_documents():
         ({"button_params": [{"index": 0, "type": "url", "text": "x" * 2001}]}, "over 2000"),
         (
             {"button_params": [{"index": 0, "type": "phone", "text": "1"}]},
-            "quick_reply, url or flow",
+            "copy_code or catalog",
         ),
     ],
 )

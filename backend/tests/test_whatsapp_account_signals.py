@@ -71,7 +71,13 @@ def test_a_ban_and_a_violation_are_restrictions_with_their_own_detail():
 
 def test_a_limit_change_is_informational_and_uses_the_new_field():
     assert adapter.parse_account_signals(LIMIT) == [
-        {"kind": "limit", "event": "UPGRADE", "limit": "TIER_10K"}
+        {
+            "kind": "limit",
+            "event": "UPGRADE",
+            "limit": "TIER_10K",
+            "quality_rating": "",
+            "current_limit": "",
+        }
     ]
 
 
@@ -173,7 +179,18 @@ async def test_a_restriction_never_moves_a_channel_that_is_not_live(status):
 @pytest.mark.asyncio
 async def test_a_limit_change_is_noted_without_touching_status_or_failures():
     row = _integration("active", {"consecutive_failures": 0})
-    await _apply(row, [{"kind": "limit", "event": "UPGRADE", "limit": "TIER_10K"}])
+    await _apply(
+        row,
+        [
+            {
+                "kind": "limit",
+                "event": "UPGRADE",
+                "limit": "TIER_10K",
+                "quality_rating": "",
+                "current_limit": "",
+            }
+        ],
+    )
     assert row.status == "active"
     assert row.webhook_health["messaging_limit"]["limit"] == "TIER_10K"
     assert row.webhook_health["consecutive_failures"] == 0

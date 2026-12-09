@@ -173,7 +173,7 @@ export function friendlyChannelError(raw, isAr) {
       ? "مرّت أكثر من ٢٤ ساعة على آخر رسالة من العميل — أرسل قالبًا معتمدًا بدل الرسالة العادية."
       : "More than 24 hours passed since the customer's last message — send an approved template instead.";
   }
-  if (detail.includes("plan does not include this channel")) {
+  if (detail.includes("plan does not include") || detail.includes("لا تشمل قناة")) {
     return isAr
       ? "باقتك الحالية لا تشمل هذه القناة، فلم يبدأ الربط أصلًا. رقِّ باقتك من الإعدادات ← الخطة والفوترة، ثم ارجع واربط القناة."
       : "Your current plan does not include this channel, so linking never started. Upgrade in Settings → Billing, then come back and connect it.";
@@ -245,7 +245,7 @@ export function friendlyMetaError(raw, isAr) {
       ? "إعداد تطبيق Meta عندنا غير مكتمل لهذه القناة (منتج/صلاحيات إنستجرام أو بيانات التطبيق). دي مش مشكلة في حسابك — أعد المحاولة لاحقًا، وإن تكررت تواصل مع الدعم واذكر اسم القناة."
       : "Our Meta app setup is incomplete for this channel (Instagram product/permissions or app credentials). This is not your account — retry later, and if it repeats contact support naming the channel.";
   }
-  if (detail.includes("plan does not include this channel")) {
+  if (detail.includes("plan does not include") || detail.includes("لا تشمل قناة")) {
     return friendlyChannelError(detail, isAr);
   }
   if (detail.includes("Invalid Scopes") || detail.includes("instagram_basic")) {
@@ -475,8 +475,8 @@ export function whatsappLoginOutcome(response, isAr) {
   if (code) return { code };
   return {
     error: new Error(isAr
-      ? "لم يكتمل الربط في نافذة فيسبوك. إن توقفت النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فهذا إعداد تطبيق ميتا نفسه (التحقق من النشاط التجاري وTech Provider ومراجعة التطبيق) وليس عطلًا هنا، وتفاصيله في docs/META_SETUP.md. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
-      : "The Facebook window closed before the connect finished. If it stopped on \"can't onboard customers right now\", that is the Meta app's own setup (business verification, Tech Provider, App Review), not a fault here; see docs/META_SETUP.md. If it said \"App not active\", the app is switched off. Otherwise try again."),
+      ? "لم يكتمل الربط في نافذة فيسبوك. إن توقفت النافذة عند عبارة «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك مسجّل Tester/Admin على تطبيق ميتا (التطبيق يعمل حاليًا في وضع التطوير، فلا يربط إلا حسابات الاختبار) وليس عطلًا هنا، وتفاصيله في docs/META_SETUP.md. وإن ظهرت «App not active» فالتطبيق غير مفعّل. غير ذلك أعد المحاولة."
+      : "The Facebook window closed before the connect finished. If it stopped on \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (it currently runs in development mode, so only test accounts can connect); see docs/META_SETUP.md. If it said \"App not active\", the app is switched off. Otherwise try again."),
   };
 }
 
@@ -488,8 +488,8 @@ export const CONNECTING_HINT_AFTER_MS = 45_000;
 export function connectingHint(elapsedMs, channelId, isAr) {
   if (channelId !== "whatsapp" || elapsedMs < CONNECTING_HINT_AFTER_MS) return "";
   return isAr
-    ? "لو توقفت نافذة فيسبوك عند رسالة من ميتا مثل «ليس بإمكان التطبيق تأهيل العملاء الآن» فهذا إعداد تطبيق ميتا (التحقق من النشاط التجاري وTech Provider ومراجعة التطبيق) وليس عطلًا هنا. أغلق النافذة وراجع docs/META_SETUP.md، وانسخ Session ID من أسفلها لدعم ميتا."
-    : "If the Facebook window stopped on a message from Meta such as \"can't onboard customers right now\", that is the Meta app's own setup (business verification, Tech Provider, App Review), not a fault here. Close the window, see docs/META_SETUP.md, and copy the Session ID at its bottom for Meta Support.";
+    ? "لو توقفت نافذة فيسبوك عند رسالة من ميتا مثل «ليس بإمكان التطبيق تأهيل العملاء الآن» فتأكد أن حسابك Tester/Admin على تطبيق ميتا (وضع التطوير: حسابات الاختبار فقط) وليس عطلًا هنا. أغلق النافذة وراجع docs/META_SETUP.md، وانسخ Session ID من أسفلها لدعم ميتا."
+    : "If the Facebook window stopped on a message from Meta such as \"can't onboard customers right now\", make sure your account is a Tester/Admin on the Meta app (development mode: test accounts only). Close the window, see docs/META_SETUP.md, and copy the Session ID at its bottom for Meta Support.";
 }
 
 export function openCenteredPopup(url, name, w = 600, h = 700) {

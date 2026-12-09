@@ -245,9 +245,10 @@ class MediaService:
         tenant_id: uuid.UUID,
         *,
         message: Message,
-        media_url: str,
+        media_url: str | None = None,
         declared_media_type: str | None = None,
         storage: MediaStorage | None = None,
+        fetched: FetchedMedia | None = None,
     ) -> Attachment | None:
         """Persist `media_url` and link the resulting Attachment to `message`.
 
@@ -273,7 +274,7 @@ class MediaService:
         is contained the same way but leaves the row `pending` — see
         `_scan_media`.
         """
-        if not media_url:
+        if not media_url and fetched is None:
             return None
         storage = storage or get_storage()
 
@@ -315,7 +316,8 @@ class MediaService:
         attachment.provider_url = media_url
 
         try:
-            fetched = await storage.fetch(media_url, max_bytes=MAX_MEDIA_BYTES)
+            if fetched is None:
+                fetched = await storage.fetch(media_url, max_bytes=MAX_MEDIA_BYTES)
             mime = check_media_policy(content_type=fetched.content_type, size=len(fetched.data))
             stored = await storage.store(fetched, prefix="media", original_url=media_url)
         except ValidationError as exc:

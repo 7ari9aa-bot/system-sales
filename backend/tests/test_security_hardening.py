@@ -256,8 +256,12 @@ async def test_ingest_dedupe_scope_includes_tenant(monkeypatch) -> None:
         body="hello",
     )
 
+    class _Session:
+        async def execute(self, *_a, **_k):
+            return None
+
     result = await IngestService.ingest(
-        None,
+        _Session(),
         tenant_id=tenant_id,
         message=message,
         idempotency_scope="webhook:webchat",
@@ -308,13 +312,13 @@ async def test_webchat_list_messages_enforces_widget_and_tenant(monkeypatch) -> 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp1 = await client.get(
             f"/api/v1/webchat/{public_key}/messages",
-            params={"session_token": bad_tenant_token},
+            headers={"x-session-token": bad_tenant_token},
         )
         assert resp1.status_code == 403
 
         resp2 = await client.get(
             f"/api/v1/webchat/{public_key}/messages",
-            params={"session_token": bad_widget_token},
+            headers={"x-session-token": bad_widget_token},
         )
         assert resp2.status_code == 403
 
@@ -378,7 +382,8 @@ async def test_webchat_list_messages_polling_success(monkeypatch) -> None:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         resp = await client.get(
             f"/api/v1/webchat/{public_key}/messages",
-            params={"session_token": token, "after": cursor_str},
+            params={"after": cursor_str},
+            headers={"x-session-token": token},
         )
         assert resp.status_code == 200
         data = resp.json()

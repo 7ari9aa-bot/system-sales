@@ -44,6 +44,27 @@ _MEDIA_CONTENT: dict[str, str] = {
 }
 
 
+def _split_4096(text: str) -> list[str]:
+    """Telegram caps sendMessage at 4096 chars; split preferring whitespace."""
+    limit = 4096
+    if len(text) <= limit:
+        return [text]
+    chunks, rest = [], text
+    while len(rest) > limit:
+        cut = rest.rfind("\n", 0, limit + 1)
+        if cut < limit // 2:
+            cut = rest.rfind(" ", 0, limit + 1)
+        if cut < limit // 2:
+            chunks.append(rest[:limit])
+            rest = rest[limit:]
+        else:
+            chunks.append(rest[:cut])
+            rest = rest[cut + 1 :]
+    if rest:
+        chunks.append(rest)
+    return chunks
+
+
 class TelegramAdapter(ChannelAdapter):
     name = "telegram"
 
@@ -68,51 +89,144 @@ class TelegramAdapter(ChannelAdapter):
         return query.get("tenant_key") or query.get("public_key")
 
     def parse_inbound(self, payload: dict) -> list[InboundMessage]:
-        messages: list[InboundMessage] = []
-        update_message = payload.get("message") or payload.get("edited_message") or {}
+        edited = bool(payload.get("edited_message") or payload.get("edited_channel_post"))
+        update_message = (
+            payload.get("message")
+            or payload.get("edited_message")
+            or payload.get("channel_post")
+            or payload.get("edited_channel_post")
+            or {}
+        )
         chat = update_message.get("chat", {})
-        if not chat:
+        if not chat or update_message.get("message_id") is None:
             return []
-        sender = update_message.get("from", {})
+        # Service messages (joins, pins, title changes) are not customer turns.
+        if any(
+            k in update_message
+            for k in ("new_chat_members", "left_chat_member", "pinned_message", "new_chat_title")
+        ):
+            return []
+        sender = update_message.get("from", {}) or {}
         caption = update_message.get("caption")
-        media, content_type = self._extract_media(update_message)
-        reply_to = (update_message.get("reply_to_message") or {}).get("message_id")
+        media_kind, content_type, file_id, mime = self._extract_media(update_message)
         chat_id = str(chat.get("id"))
-        messages.append(
+        # message_id is unique ONLY within its chat: unscoped, the same id
+        # from two customers collided and the second message was dropped.
+        scoped_id = f"{chat_id}:{update_message.get('message_id')}"
+        reply = (update_message.get("reply_to_message") or {}).get("message_id")
+        body = update_message.get("text") or caption
+        if body is None and file_id is None:
+            body, content_type = self._placeholder(update_message)
+            if body is None:
+                return []
+        name = " ".join(
+            x for x in (sender.get("first_name"), sender.get("last_name")) if x
+        ) or chat.get("title")
+        raw = {
+            **update_message,
+            "_telegram": {
+                "chat_id": chat_id,
+                "chat_type": chat.get("type"),
+                "edited": edited,
+                **({"file_id": file_id, "media_kind": media_kind} if file_id else {}),
+            },
+        }
+        return [
             InboundMessage(
                 channel=self.name,
-                # Telegram message_id is sequential PER CHAT, not global: two
-                # customers both send message 5. The bare id was deduped
-                # tenant-wide, so the second customer's message was silently
-                # dropped as a duplicate of the first. Namespace by chat —
-                # the same (chat_id, message_id) pair the Bot API itself
-                # uses to name a message.
-                channel_message_id=f"{chat_id}:{update_message.get('message_id')}",
+                channel_message_id=scoped_id,
                 customer_ref=chat_id,
-                customer_name=sender.get("first_name") or chat.get("title"),
-                body=update_message.get("text") or caption,
-                media_url=media,
+                customer_name=name,
+                username=sender.get("username"),
+                body=body,
+                media_url=None,
+                media_type=mime,
                 content_type=content_type,
-                reply_to_message_id=f"{chat_id}:{reply_to}" if reply_to is not None else None,
-                raw=update_message,
+                reply_to_message_id=f"{chat_id}:{reply}" if reply is not None else None,
+                raw=raw,
             )
-        )
-        return messages
+        ]
+
+    @staticmethod
+    def _placeholder(msg: dict) -> tuple[str | None, str]:
+        """Honest placeholder for types with no media file to fetch."""
+        if isinstance(msg.get("location"), dict):
+            loc = msg["location"]
+            return f"[موقع: {loc.get('latitude')}, {loc.get('longitude')}]", "location"
+        if isinstance(msg.get("venue"), dict):
+            v = msg["venue"]
+            return f"[مكان: {v.get('title') or ''} {v.get('address') or ''}]".strip(), "location"
+        if isinstance(msg.get("contact"), dict):
+            c = msg["contact"]
+            name = " ".join(x for x in (c.get("first_name"), c.get("last_name")) if x)
+            return f"[جهة اتصال: {name} {c.get('phone_number') or ''}]".strip(), "contact"
+        if isinstance(msg.get("poll"), dict):
+            return f"[استطلاع: {msg['poll'].get('question') or ''}]", "unsupported"
+        if isinstance(msg.get("dice"), dict):
+            return f"[نرد: {msg['dice'].get('value')}]", "unsupported"
+        for kind, label in (
+            ("game", "لعبة"),
+            ("invoice", "فاتورة"),
+            ("successful_payment", "دفعة ناجحة"),
+            ("web_app_data", "بيانات تطبيق"),
+            ("story", "قصة"),
+        ):
+            if kind in msg:
+                return f"[{label}]", "unsupported"
+        return None, "text"
 
     def parse_status_updates(self, payload: dict) -> list[StatusUpdate]:
         return []  # Bot API has no delivery receipts
 
-    def _extract_media(self, update_message: dict) -> tuple[str | None, str]:
-        """→ (media marker, canonical content type) for the first media kind.
+    def _extract_media(self, msg: dict) -> tuple[str | None, str, str | None, str | None]:
+        """(kind, canonical content_type, file_id, mime) for the first media kind.
 
-        The marker ("telegram:<kind>") is fetched to durable storage via
-        getFile at ingest; the content type is the §155 canonical value the
-        model column stores.
+        The file_id is resolved via getFile at ingest (the download URL embeds
+        the bot token, so it must never be stored as a media_url).
         """
         for kind, content_type in _MEDIA_CONTENT.items():
-            if kind in update_message:
-                return f"telegram:{kind}", content_type
-        return None, "text"
+            if kind not in msg:
+                continue
+            node = msg[kind]
+            if kind == "photo" and isinstance(node, list) and node:
+                node = max(node, key=lambda s: (s or {}).get("file_size") or 0)
+            if isinstance(node, dict) and node.get("file_id"):
+                return kind, content_type, str(node["file_id"]), node.get("mime_type")
+        sticker = msg.get("sticker")
+        if isinstance(sticker, dict) and sticker.get("file_id"):
+            return "sticker", "image", str(sticker["file_id"]), "image/webp"
+        return None, "text", None, None
+
+    async def resolve_media(
+        self, credentials: ProviderCredentials, file_id: str, _client=None
+    ) -> tuple[bytes, str | None]:
+        """getFile -> download (<=20MB Bot API limit). Returns (bytes, mime).
+
+        The download URL embeds the bot token: it is used here and never
+        returned, stored or logged.
+        """
+        token = credentials.get("bot_token") or credentials.get("api_key")
+        if not token:
+            raise ExternalProviderError("telegram integration missing bot_token")
+
+        async def _run(client: httpx.AsyncClient) -> tuple[bytes, str | None]:
+            resp = await client.get(f"{API_BASE}/bot{token}/getFile", params={"file_id": file_id})
+            data = parse_provider_body(resp, "telegram getFile")
+            result = data.get("result") or {}
+            file_path = result.get("file_path")
+            if resp.status_code >= 400 or not data.get("ok") or not file_path:
+                raise ExternalProviderError("telegram getFile refused the file")
+            if (result.get("file_size") or 0) > 20 * 1024 * 1024:
+                raise ExternalProviderError("telegram file exceeds the 20MB bot download limit")
+            dl = await client.get(f"{API_BASE}/file/bot{token}/{file_path}")
+            if dl.status_code >= 400 or len(dl.content) > 20 * 1024 * 1024:
+                raise ExternalProviderError("telegram file download failed")
+            return dl.content, dl.headers.get("content-type")
+
+        if _client is not None:
+            return await _run(_client)
+        async with httpx.AsyncClient(timeout=30) as client:
+            return await _run(client)
 
     async def send(
         self,
@@ -125,6 +239,10 @@ class TelegramAdapter(ChannelAdapter):
         if not token:
             raise ExternalProviderError("telegram integration missing bot_token")
         markup = message.meta.get("reply_markup")
+        reply_to = str(message.meta.get("reply_to_provider_id") or "")
+        # Stored ids are chat-scoped ("<chat>:<id>"); Bot API wants the bare id.
+        reply_id = reply_to.rsplit(":", 1)[-1] if reply_to else ""
+        reply_params = {"message_id": int(reply_id)} if reply_id.isdigit() else None
         # (Bot API method, its parameters) for each call this message needs, in order.
         calls: list[tuple[str, dict]] = []
         if message.media_url:
@@ -148,15 +266,20 @@ class TelegramAdapter(ChannelAdapter):
                 params["reply_markup"] = markup
             calls.append((method, params))
             if caption:
-                text: dict = {"chat_id": message.customer_ref, "text": caption}
+                for chunk in _split_4096(caption):
+                    text = {"chat_id": message.customer_ref, "text": chunk}
+                    calls.append(("sendMessage", text))
                 if markup:
-                    text["reply_markup"] = markup
-                calls.append(("sendMessage", text))
+                    calls[-1][1]["reply_markup"] = markup
         else:
-            payload: dict = {"chat_id": message.customer_ref, "text": message.body or "[media]"}
+            chunks = _split_4096(message.body or "[media]")
+            for chunk in chunks:
+                calls.append(("sendMessage", {"chat_id": message.customer_ref, "text": chunk}))
             if markup:
-                payload["reply_markup"] = markup
-            calls.append(("sendMessage", payload))
+                calls[-1][1]["reply_markup"] = markup
+
+        if reply_params and calls:
+            calls[0][1]["reply_parameters"] = reply_params
 
         async def _call(client: httpx.AsyncClient, method: str, payload: dict) -> str:
             response = await client.post(f"{API_BASE}/bot{token}/{method}", json=payload)
@@ -182,8 +305,6 @@ class TelegramAdapter(ChannelAdapter):
                 ) from exc
             if not message_id:
                 raise ExternalProviderError("telegram send: empty message id in response")
-            # Same chat-namespaced id parse_inbound mints (see there): the
-            # bare per-chat sequence collides across customers tenant-wide.
             return f"{message.customer_ref}:{message_id}"
 
         async def _post() -> str:

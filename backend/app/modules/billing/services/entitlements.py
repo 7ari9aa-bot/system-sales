@@ -67,9 +67,19 @@ class EntitlementService:
         session: AsyncSession, tenant_id: uuid.UUID, channel: str | None
     ) -> None:
         if not await EntitlementService.channel_allowed(session, tenant_id, channel):
+            names = {
+                "whatsapp": "واتساب",
+                "messenger": "ماسنجر",
+                "facebook": "صفحة فيسبوك",
+                "instagram": "إنستجرام",
+                "telegram": "تيليجرام",
+                "webchat": "شات الموقع",
+            }
+            name = names.get(channel or "", "هذه القناة")
             raise RateLimitExceededError(
-                "plan does not include this channel",
-                details={"channel": channel},
+                f"خطتك الحالية لا تشمل قناة {name}. رقّي الخطة من صفحة الفوترة "
+                "لإضافة القناة، ثم ارجع واربطها.",
+                details={"channel": channel, "upgrade_required": True},
             )
 
     @staticmethod

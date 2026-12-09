@@ -73,8 +73,26 @@ _INSTAGRAM_SCOPES = (
     # private, publish a post, and read the media insights the post view shows. A store
     # connected before this must reconnect once to grant them; the DM scopes above are
     # unchanged, so existing chats keep working.
-    "instagram_manage_comments,instagram_content_publish,instagram_manage_insights"
+    "instagram_manage_comments,instagram_content_publish"
 )
+
+
+def _instagram_scopes() -> str:
+    """Instagram-via-Facebook scopes; insights only when the app supports it.
+
+    Each channel requests ONLY its own scopes (HAMED 2026-12-09): Messenger,
+    Facebook Page and Instagram are separable plans/permissions, never a
+    union. The pages_* entries here are the Facebook-login prerequisites
+    for reaching the IG account linked to a Page, not Facebook-channel
+    management scopes.
+    """
+    from app.core.config import get_settings
+
+    if getattr(get_settings(), "meta_instagram_insights_enabled", False):
+        return _INSTAGRAM_SCOPES + ",instagram_manage_insights"
+    return _INSTAGRAM_SCOPES
+
+
 # Webhook fields the PAGE subscription asks for, per channel. Only fields that exist on Meta's
 # `page` object are listed. Instagram's own fields (comments, mentions, message_reactions,
 # messaging_seen, live_comments) are NOT Page fields: Meta states that `subscribed_fields` on
@@ -93,8 +111,15 @@ _BASE_SUBSCRIBED_FIELDS = (
 # All three are Page fields. Without them the events never reach us at all, so a staff reply
 # typed outside FIHRIST could not appear in the thread no matter what the parser did.
 _HUMAN_INBOX_SUBSCRIBED_FIELDS = "message_echoes,messaging_handovers,message_edits"
+# messaging_policy_enforcement: Meta warning/blocking the Page. The parser
+# existed but the field was never subscribed, so it could never arrive.
+# standby: events while another app owns the thread (handover) — routed and
+# parsed, so they must be subscribed too.
 _MESSENGER_SUBSCRIBED_FIELDS = (
-    _BASE_SUBSCRIBED_FIELDS + ",message_reactions," + _HUMAN_INBOX_SUBSCRIBED_FIELDS
+    _BASE_SUBSCRIBED_FIELDS
+    + ",message_reactions,"
+    + _HUMAN_INBOX_SUBSCRIBED_FIELDS
+    + ",messaging_policy_enforcement,standby"
 )
 _FACEBOOK_SUBSCRIBED_FIELDS = "feed,mention"
 _SUBSCRIBED_FIELDS = {
@@ -219,7 +244,7 @@ def _build_authorize_url(
         params["override_default_response_type"] = "true"
     else:
         if provider == "instagram":
-            params["scope"] = _INSTAGRAM_SCOPES
+            params["scope"] = _instagram_scopes()
         elif provider == "facebook":
             params["scope"] = FACEBOOK_SCOPES
         else:  # messenger: the page-messaging grant only
@@ -1016,13 +1041,20 @@ async def _connect_page(
 
     from app.core.meta_tokens import token_expiry
 
+    refreshable = bool(provider == "instagram" and _config_id and expires_in)
     credentials["_meta"] = {
         "source_access_token": user_token,
         "page_id": str(page["id"]),
-        "expires_at": token_expiry(expires_in),
+        # A Page token minted from a long-lived user token does not expire;
+        # recording the USER token's ~60d expiry as the channel expiry made a
+        # healthy Page read "expired" at day 60. Only the refreshable
+        # Instagram system-user credential carries a real expiry; the user
+        # grant's data-access expiry is kept apart.
+        "expires_at": token_expiry(expires_in) if refreshable else None,
+        "data_access_expires_at": token_expiry(expires_in),
         # Only Instagram is linked through a Business Login configuration; for Messenger and
         # Facebook the Instagram setting says nothing about their token.
-        "refreshable": bool(provider == "instagram" and _config_id and expires_in),
+        "refreshable": refreshable,
     }
 
     verified_at = datetime.now(UTC).isoformat()
@@ -1118,7 +1150,13 @@ def _popup_html(result: dict, frontend_origin: str) -> str:
         icon_html = '<svg class="icon error-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>'  # noqa: E501
 
         s = str(error_val)
-        if "Invalid Scopes" in s or "instagram_basic" in s:
+        if "Invalid platform app" in s:
+            subtitle_text = (
+                "تسجيل دخول إنستجرام المباشر غير مفعّل في إعدادات تطبيق Meta "
+                "(Instagram product / platform app). فعّله من لوحة مطوري Meta أو اربط "
+                "إنستجرام عن طريق فيسبوك."
+            )
+        elif "Invalid Scopes" in s or "instagram_basic" in s:
             subtitle_text = "تطبيق Meta ينقصه صلاحيات إنستجرام: يرجى إضافة منتج Instagram Graph API وصلاحيات instagram_basic وinstagram_manage_messages في لوحة مطوري Meta."  # noqa: E501
         elif "access_denied" in s:
             subtitle_text = "أُلغيت الموافقة أو أن حسابك ليس مطوراً/مسؤولاً في تطبيق فيسبوك."

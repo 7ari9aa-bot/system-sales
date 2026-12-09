@@ -46,6 +46,26 @@ MAX_QUICK_REPLIES = 13
 QUICK_REPLY_TITLE_CHARS = 20
 
 
+def _split_text(text: str, limit: int) -> list[str]:
+    """Split into <=limit chunks, preferring a whitespace break near the end."""
+    if len(text) <= limit:
+        return [text] if text else []
+    chunks: list[str] = []
+    rest = text
+    while len(rest) > limit:
+        cut = rest.rfind(" ", 0, limit + 1)
+        if cut < limit // 2:
+            cut = limit
+            chunks.append(rest[:cut])
+            rest = rest[cut:]
+        else:
+            chunks.append(rest[:cut])
+            rest = rest[cut + 1 :]
+    if rest:
+        chunks.append(rest)
+    return chunks
+
+
 class MessengerAdapter(ChannelAdapter):
     """Facebook Messenger adapter via Meta Graph API.
 
@@ -177,6 +197,13 @@ class MessengerAdapter(ChannelAdapter):
             for event in entry.get("messaging", []) or []:
                 if isinstance(event, dict):
                     yield event
+            # Standby: delivered while another app owns the thread. It is the
+            # same event shape; dropping it lost customer messages sent while
+            # Meta's inbox (or another app) held thread control. The marker
+            # lets ingest/UI know we were not the owner when it arrived.
+            for event in entry.get("standby", []) or []:
+                if isinstance(event, dict):
+                    yield {**event, "_standby": True}
 
     def parse_comments(self, payload: dict) -> list[InboundComment]:
         """Public page/post comments ride the SAME signed webhook envelope —
@@ -715,9 +742,17 @@ class MessengerAdapter(ChannelAdapter):
                 }
             )
             if message.body:
-                payloads.append({"recipient": recipient, "message": {"text": message.body}})
+                for chunk in _split_text(message.body, 2000):
+                    payloads.append({"recipient": recipient, "message": {"text": chunk}})
         else:
-            text_message: dict[str, Any] = {"text": message.body or ""}
+            # Meta caps a Messenger text at 2000 characters; a longer reply
+            # was refused whole. Split on whitespace where possible; quick
+            # replies ride only under the LAST chunk (the chips belong to the
+            # end of what the customer reads).
+            chunks = _split_text(message.body or "", 2000)
+            for chunk in chunks[:-1]:
+                payloads.append({"recipient": recipient, "message": {"text": chunk}})
+            text_message: dict[str, Any] = {"text": chunks[-1] if chunks else ""}
             quick = (message.meta or {}).get("quick_replies") or []
             if quick:
                 # The chips sit under the text; the title is also the payload, so a tap comes back

@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 787,
-    "sha256": "77b47a99ca7686c5afd9b305b58c006bcfb6af2a3a203a6707050661ac77b4d7",
+    "operations": 788,
+    "sha256": "1705010362c92e72451a62103304b3f6ffc3462ad91e2b5dff8b3dddaadc5903",
     "typed_operations": 439
   },
   "spec": {
@@ -24397,6 +24397,21 @@
               ],
               "title": "Media Id"
             },
+            "quick_replies": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 13,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quick Replies"
+            },
             "reply_to_message_id": {
               "anyOf": [
                 {
@@ -30502,18 +30517,6 @@
               ],
               "title": "Client Message Id"
             },
-            "session_token": {
-              "anyOf": [
-                {
-                  "maxLength": 4096,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Session Token"
-            },
             "visitor_name": {
               "anyOf": [
                 {
@@ -31265,6 +31268,18 @@
               "default": "whatsapp",
               "title": "Provider",
               "type": "string"
+            },
+            "quality": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quality"
             },
             "ready": {
               "default": false,
@@ -66126,6 +66141,112 @@
             }
           },
           "summary": "Retry Meta Cleanup",
+          "tags": [
+            "platform"
+          ]
+        }
+      },
+      "/api/v1/integrations/{integration_id}/rotate-key": {
+        "post": {
+          "description": "Mint a fresh webchat public key; the old key stops resolving at once.\n\nVisitor session tokens are bound to the widget key, so rotation also\nends existing visitor sessions — that is the point when a key leaked.",
+          "operationId": "rotate_webchat_key_api_v1_integrations__integration_id__rotate_key_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "integration_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Integration Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Rotate Webchat Key",
           "tags": [
             "platform"
           ]
@@ -115489,23 +115610,6 @@
               "schema": {
                 "title": "Public Key",
                 "type": "string"
-              }
-            },
-            {
-              "in": "query",
-              "name": "session_token",
-              "required": false,
-              "schema": {
-                "anyOf": [
-                  {
-                    "maxLength": 4096,
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Session Token"
               }
             },
             {

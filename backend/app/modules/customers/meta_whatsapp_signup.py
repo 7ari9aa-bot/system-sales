@@ -180,6 +180,60 @@ async def _exchange_code_for_token(
     return token, token_expiry(payload.get("expires_in"))
 
 
+WHATSAPP_REQUIRED_SCOPES = (
+    "whatsapp_business_messaging",
+    "whatsapp_business_management",
+)
+
+
+async def _verify_granted_scopes(
+    http: httpx.AsyncClient, *, app_id: str, app_secret: str, token: str
+) -> list[str]:
+    """What the owner actually granted, via debug_token — checked at link.
+
+    Embedded Signup can finish with a scope unticked; the channel then looked
+    connected and failed on the first template/management call. A debug_token
+    failure is retryable, a missing scope is named.
+    """
+    try:
+        response = await http.get(
+            f"{_GRAPH}/debug_token",
+            params={"input_token": token, "access_token": f"{app_id}|{app_secret}"},
+        )
+    except httpx.RequestError:
+        raise ExternalProviderError(
+            "Could not verify the WhatsApp permissions Meta granted. Try again.",
+            retryable=True,
+        ) from None
+    if response.status_code == 429 or response.status_code >= 500:
+        raise ExternalProviderError(
+            "Meta is temporarily unavailable while verifying WhatsApp permissions.",
+            retryable=True,
+        )
+    try:
+        payload = response.json()
+    except ValueError:
+        raise ExternalProviderError(
+            "Meta returned an invalid permission response.", retryable=True
+        ) from None
+    data = payload.get("data") if isinstance(payload, dict) else None
+    if not response.is_success or not isinstance(data, dict) or data.get("is_valid") is False:
+        raise ValidationError(
+            "Meta could not validate the WhatsApp grant. Reopen signup and try again."
+        )
+    granted = {str(s) for s in data.get("scopes") or []}
+    for entry in data.get("granular_scopes") or []:
+        if isinstance(entry, dict) and entry.get("scope"):
+            granted.add(str(entry["scope"]))
+    missing = [s for s in WHATSAPP_REQUIRED_SCOPES if s not in granted]
+    if missing:
+        raise ValidationError(
+            "لم تُمنح كل صلاحيات واتساب المطلوبة "
+            f"({', '.join(missing)}). أعد الربط وفعّل كل الصلاحيات."
+        )
+    return sorted(granted)
+
+
 async def _phone_display_name(
     http: httpx.AsyncClient, *, phone_number_id: str, token: str
 ) -> str | None:
@@ -797,6 +851,9 @@ async def whatsapp_signup_complete(
         token, token_expires_at = await _exchange_code_for_token(
             http, app_id=app_id, app_secret=app_secret, code=body.code
         )
+        granted_scopes = await _verify_granted_scopes(
+            http, app_id=app_id, app_secret=app_secret, token=token
+        )
         await _verify_phone_belongs_to_waba(
             http,
             waba_id=body.waba_id,
@@ -840,9 +897,12 @@ async def whatsapp_signup_complete(
         "coexistence_status": coexistence_status,
         "is_on_biz_app": platform_facts["is_on_biz_app"],
         "platform_type": platform_facts["platform_type"],
-        "_connection": _verification_metadata(
-            verified_at=verified_at, display_name=display_name or verified.display_name
-        ),
+        "_connection": {
+            **_verification_metadata(
+                verified_at=verified_at, display_name=display_name or verified.display_name
+            ),
+            "granted_scopes": granted_scopes,
+        },
     }
     if coexistence_status == COEXISTENCE_VERIFIED:
         # The clock Meta's 24-hour sync window runs from (contacts + history requests must be
@@ -1036,6 +1096,8 @@ class WhatsAppCoexistenceStatusOut(BaseModel):
     needs_attention: bool = False
     #: How much of the number's 20-per-second send budget is in use, and what 130429 means.
     throughput: dict | None = None
+    #: Last phone_number_quality_update Meta sent (quality rating + limit tier).
+    quality: dict | None = None
     contacts: WhatsAppSyncRunOut | None = None
     history: WhatsAppSyncRunOut | None = None
 
@@ -1097,6 +1159,9 @@ async def whatsapp_coexistence_status(
         deadline_at=snapshot["deadline_at"],
         needs_attention=snapshot["needs_attention"],
         throughput=throughput,
+        quality=health.get("messaging_limit")
+        if isinstance(health.get("messaging_limit"), dict)
+        else None,
         contacts=snapshot["contacts"],
         history=snapshot["history"],
     )
