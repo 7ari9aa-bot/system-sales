@@ -108,6 +108,43 @@ class EntitlementService:
             await EntitlementService.ensure_channel_allowed(session, tenant_id, channel)
 
     @staticmethod
+    def channel_required_plans(plans) -> dict:
+        """Lowest plan that opens each channel, from the live catalogue.
+
+        The channels settings page renders a lock + this plan's name on a
+        channel the current plan excludes (HAMED 2026-12-09), so the map
+        is computed server-side from the same `features.channels`
+        allowlists the entitlement gate enforces — never restated in the
+        frontend. Ladder order is the catalogue order; unknown codes sort
+        after it by price.
+        """
+        ladder = {"starter": 0, "basic": 1, "pro": 2, "business": 3, "enterprise": 4}
+        ordered = sorted(
+            plans,
+            key=lambda p: (ladder.get(p.code, 99), float(p.price or 0), p.code),
+        )
+        required: dict[str, dict] = {}
+        for plan in ordered:
+            channels = (plan.features or {}).get("channels")
+            names = (
+                ["whatsapp", "messenger", "facebook", "instagram", "telegram", "webchat"]
+                if channels == "*"
+                else channels
+                if isinstance(channels, list)
+                else []
+            )
+            for channel in names:
+                required.setdefault(channel, {"code": plan.code, "name": plan.name})
+        return required
+
+    @staticmethod
+    async def channel_plans(session: AsyncSession) -> dict:
+        plans = (
+            (await session.execute(select(Plan).where(Plan.is_active.is_(True)))).scalars().all()
+        )
+        return EntitlementService.channel_required_plans(plans)
+
+    @staticmethod
     async def can(session: AsyncSession, tenant_id: uuid.UUID, capability: str) -> bool:
         """Canonical capability checks. Unknown capabilities are allowed by
         default; known ones consult plan entitlements + tenant status.
