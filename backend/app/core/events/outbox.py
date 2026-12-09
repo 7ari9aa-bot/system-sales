@@ -70,6 +70,18 @@ from app.core.events.schemas import EventEnvelope, deserialize
 
 logger = logging.getLogger(__name__)
 
+#: Automation fan-out. Business events land on per-aggregate streams
+#: (``{aggregate}.events``), so a workflow listening for ``order.created``
+#: had no stream to subscribe to and ``execute_for_event`` had no caller —
+#: automation was API-only and never fired. The relay therefore publishes a
+#: second copy of every business event to this one stream, which the
+#: automation worker consumes. Events automation itself emits are excluded
+#: (the loop guard ``WorkflowService`` also enforces): a workflow must never
+#: trigger on its own output. Delivery stays at-least-once; the worker
+#: dedupes on the stable outbox id, exactly like every other consumer.
+AUTOMATION_STREAM = "automation.events"
+_AUTOMATION_SKIP_PREFIXES = ("notification.", "webhook.", "workflow.")
+
 # P-02: the failed-row cool-down is a bounded exponential in ``attempts``,
 # stamped into ``not_before`` when a row fails and read back by the claim. The
 # base is the operator-configurable re-queue interval
@@ -459,6 +471,13 @@ class OutboxRelay:
                         payload = _loads(row["payload"])
                         meta = _loads(row["meta"])
                         await self._bus.publish(row["stream"], payload, meta)
+                        event_type = str(
+                            meta.get("type") or payload.get("event_type") or ""
+                        ).lower()
+                        if row["stream"] != AUTOMATION_STREAM and not event_type.startswith(
+                            _AUTOMATION_SKIP_PREFIXES
+                        ):
+                            await self._bus.publish(AUTOMATION_STREAM, payload, meta)
                     except Exception as exc:  # noqa: BLE001 — one bad event must not stop the relay
                         logger.exception("outbox.relay.publish_failed id=%s", row["id"])
                         last_error = str(exc)[:500]

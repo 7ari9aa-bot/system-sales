@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { ArrowLeftRight, Download } from "lucide-react";
 import { toast } from "sonner";
+import { useOptionalT } from "@/lib/i18n";
 import { Button } from "@/cashier/components/ui/button";
 import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
@@ -15,6 +16,7 @@ import { useAllMovements } from "@/cashier/api/useMovements";
 import { movementTotals } from "@/cashier/api/movementsAdapter";
 import { MOVEMENT_TYPES, fmtDateTime, fmtInt, localDay } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
+import { foldedIncludes } from "@/cashier/lib/searchText";
 
 
 const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/3dfcc7412_generated_image.png";
@@ -35,6 +37,7 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function MovementsPage() {
+  const t = useOptionalT();
   const [term, setTerm] = useState("");
   const [type, setType] = useState("");
   const [from, setFrom] = useState("");
@@ -44,8 +47,8 @@ export default function MovementsPage() {
   // dates, totals and the export all describe every movement the shop has, not the newest window.
   const { data: loaded = [], isPending, error: loadError, refetch } = useAllMovements({ reason: type });
   const rows = loaded.filter((m) => {
-    const t = term.trim().toLowerCase();
-    if (t && !(m.productName.toLowerCase().includes(t) || m.sku.toLowerCase().includes(t) || m.doc.toLowerCase().includes(t))) return false;
+    const needle = term.trim();
+    if (needle && !(foldedIncludes(m.productName, needle) || foldedIncludes(m.sku, needle) || foldedIncludes(m.doc, needle))) return false;
     const day = localDay(m.date);
     if (from && day < from) return false;
     if (to && day > to) return false;
@@ -73,7 +76,7 @@ export default function MovementsPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير ملف Excel</span>
+            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير CSV")}</span>
           </Button>
           <Button asChild className={BTN}>
             <Link to="/cashier/inventory">
@@ -114,13 +117,23 @@ export default function MovementsPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={rows}
-        pageSize={10}
+        pageSize={12}
         loading={isPending}
         loadingLabel="جارٍ تحميل الحركات…"
-        emptyTitle="لا توجد حركات مطابقة"
-        emptyDescription={isPending ? "" : "حاول تغيير نوع الحركة أو نطاق التاريخ."}
+        emptyTitle={loadError ? t("mov.loadError", "تعذّر تحميل الحركات") : "لا توجد حركات مطابقة"}
+        emptyDescription={loadError ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : isPending ? "" : t("mov.emptyFilteredBody", "حاول تغيير كلمة البحث أو نوع الحركة أو نطاق التاريخ.")}
         emptyAction={
-          <Button variant="outline" size="sm" onClick={() => setType("")}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-9"
+            onClick={() => {
+              setTerm("");
+              setType("");
+              setFrom("");
+              setTo("");
+            }}
+          >
             مسح الفلاتر
           </Button>
         }
@@ -135,6 +148,7 @@ export default function MovementsPage() {
       />
 
       <LedgerStats
+        loading={isPending}
         stats={[
           { label: "عدد الحركات", value: fmtInt(rows.length), hint: `${fmtInt(totals.docs)} مستندًا مرتبطًا`, accent: true },
           { label: "إجمالي الداخل", value: fmtInt(totals.in), hint: "توريد ومرتجعات وتحويلات" },

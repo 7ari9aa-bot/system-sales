@@ -247,6 +247,13 @@ async def meta_oauth_start(
     """
     if provider not in _OAUTH_PROVIDERS:
         raise ValidationError(f"Meta OAuth covers {' and '.join(_OAUTH_PROVIDERS)} only.")
+    # Plan gate BEFORE Meta's dialog: an owner whose plan excludes this
+    # channel must hear it here, with the upgrade path, not after granting
+    # consent. Per-channel by name — Messenger ≠ Facebook plan-wise.
+    from app.modules.billing.service import EntitlementService
+
+    channel = "instagram" if provider == _INSTAGRAM_LOGIN_PROVIDER else provider
+    await EntitlementService.ensure_channel_connectable(ctx.session, ctx.tenant_id, channel)
     if provider == _INSTAGRAM_LOGIN_PROVIDER:
         app_id, _secret, redirect_uri = _instagram_login_config()
         config_id = ""

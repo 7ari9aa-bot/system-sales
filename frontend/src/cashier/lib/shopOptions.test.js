@@ -33,7 +33,7 @@ describe("normaliseOptions", () => {
 describe("size choices", () => {
   it("labels built-in sets in Arabic and the shop's own sets by name", () => {
     expect(sizePresetChoices({ clothing: ["S"], men: ["46"] })).toEqual([
-      { key: "clothing", label: "ملابس (S — XXL)" },
+      { key: "clothing", label: "ملابس" },
       { key: "men", label: "men" },
     ]);
   });

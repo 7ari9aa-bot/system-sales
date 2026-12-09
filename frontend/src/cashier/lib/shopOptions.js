@@ -4,9 +4,10 @@
 import { COLORS, SIZE_SETS } from "@/cashier/lib/uiConstants";
 
 const DEFAULT_LABELS = {
-  clothing: "ملابس (S — XXL)",
-  kids: "مقاسات أطفال",
-  shoes: "مقاسات أحذية",
+  clothing: "ملابس",
+  kids: "أطفال",
+  shoes: "أحذية",
+  pants: "بنطلون",
   one: "مقاس واحد",
 };
 const FALLBACK_HEX = "#A1A1AA";

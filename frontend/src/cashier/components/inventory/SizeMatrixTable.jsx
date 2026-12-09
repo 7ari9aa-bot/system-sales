@@ -6,6 +6,7 @@ import { Input } from "@/cashier/components/ui/input";
 import { Badge } from "@/cashier/components/ui/badge";
 import { sizeRank } from "@/cashier/lib/variantPicker";
 import { fmtInt } from "@/cashier/lib/format";
+import { foldedIncludes } from "@/cashier/lib/searchText";
 
 /**
  * مصفوفة المقاسات والنواقص لتجار الملابس.
@@ -14,6 +15,7 @@ import { fmtInt } from "@/cashier/lib/format";
 export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = "" }) {
   const [filterBrokenOnly, setFilterBrokenOnly] = useState(false);
   const [search, setSearch] = useState("");
+  const [shown, setShown] = useState(40);
 
   // تجميع الصفوف حسب الموديل
   const modelMatrix = useMemo(() => {
@@ -81,11 +83,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
     return modelMatrix.filter((m) => {
       if (filterBrokenOnly && m.curveStatus !== "broken") return false;
       if (search.trim()) {
-        const q = search.toLowerCase();
-        const matchName = m.name.toLowerCase().includes(q);
-        const matchMat = m.material.toLowerCase().includes(q);
-        const matchSeason = m.season.toLowerCase().includes(q);
-        if (!matchName && !matchMat && !matchSeason) return false;
+        if (!foldedIncludes(m.name, search) && !foldedIncludes(m.material, search) && !foldedIncludes(m.season, search)) return false;
       }
       return true;
     });
@@ -96,7 +94,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
   }, [modelMatrix]);
 
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-3">
       {/* شريط أدوات مصفوفة المقاسات */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-white p-3 shadow-xs">
         <div className="flex flex-wrap items-center gap-2">
@@ -104,7 +102,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
             type="button"
             variant={filterBrokenOnly ? "default" : "outline"}
             size="sm"
-            className="text-xs h-8 gap-1.5 font-semibold"
+            className="text-xs min-h-9 gap-1.5 font-semibold"
             onClick={() => setFilterBrokenOnly(!filterBrokenOnly)}
           >
             <AlertCircle className="h-3.5 w-3.5" />
@@ -130,7 +128,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="بحث باسم الموديل أو الخامة أو الموسم…"
-            className="h-8 text-xs pe-8"
+            className="h-9 text-xs pe-8"
           />
         </div>
       </div>
@@ -159,7 +157,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                 </td>
               </tr>
             ) : (
-              filtered.map((m) => (
+              filtered.slice(0, shown).map((m) => (
                 <tr key={m.id} className="hover:bg-muted/30 transition-colors">
                   {/* الموديل */}
                   <td className="px-4 py-3 min-w-[200px]">
@@ -242,12 +240,12 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="h-7 text-xs text-primary font-semibold"
+                        className="min-h-9 text-xs text-primary font-semibold"
                         onClick={() => onOpenModel?.(m.id)}
                       >
                         تفاصيل الموديل
                       </Button>
-                      <Button asChild variant="outline" size="sm" className="h-7 text-xs">
+                      <Button asChild variant="outline" size="sm" className="min-h-9 text-xs">
                         <Link to="/cashier/purchases">
                           <Layers className="h-3 w-3 me-1" />
                           توريد بضاعة جديدة
@@ -261,6 +259,11 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
           </tbody>
         </table>
       </div>
+      {filtered.length > shown && (
+        <Button variant="outline" className="min-h-10 self-center" onClick={() => setShown((n) => n + 40)}>
+          عرض المزيد ({fmtInt(filtered.length - shown)} موديل متبقٍ)
+        </Button>
+      )}
     </div>
   );
 }

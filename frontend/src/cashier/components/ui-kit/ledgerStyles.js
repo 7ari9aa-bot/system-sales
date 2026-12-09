@@ -9,10 +9,10 @@ export const BTN_PRIMARY =
 
 // الحقول الخطية: بلا إطار صندوقي، خط شعري سفلي يتحول برتقاليًا عند المرور أو التحرير.
 export const FIELD =
-  "h-8 rounded-none border-x-0 border-t-0 border-b border-b-[#DED8CD] bg-transparent px-0.5 text-[12px] text-[#33322E] shadow-none transition-[border-color] duration-200 placeholder:text-[#7A766C] hover:border-b-[#A94C08] focus-visible:border-b-[#A94C08] focus-visible:ring-0 focus-visible:outline-none md:text-[12px]";
+  "h-9 rounded-none border-x-0 border-t-0 border-b border-b-[#DED8CD] bg-transparent px-0.5 text-[12px] text-[#33322E] shadow-none transition-colors duration-200 placeholder:text-[#7A766C] hover:border-b-[#A94C08] focus-visible:border-b-[#A94C08] focus-visible:ring-0 focus-visible:outline-none md:text-[12px]";
 
 export const FIELD_SELECT =
-  "h-8 w-full justify-between rounded-none border-x-0 border-t-0 border-b border-b-[#DED8CD] bg-transparent px-0.5 text-[12px] text-[#33322E] shadow-none transition-[border-color] duration-200 hover:border-b-[#A94C08] focus:border-b-[#A94C08] focus:ring-0 focus-visible:outline-none data-[placeholder]:text-[#7A766C]";
+  "h-9 w-full justify-between rounded-none border-x-0 border-t-0 border-b border-b-[#DED8CD] bg-transparent px-0.5 text-[12px] text-[#33322E] shadow-none transition-colors duration-200 hover:border-b-[#A94C08] focus:border-b-[#A94C08] focus:ring-0 focus-visible:outline-none data-[placeholder]:text-[#7A766C]";
 
 export const FIELD_LABEL = "mb-1 block text-[11px] font-normal text-[#7A766C]";
 

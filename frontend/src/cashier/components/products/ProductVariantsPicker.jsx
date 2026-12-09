@@ -32,6 +32,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
   const [newColorName, setNewColorName] = useState("");
   const [newColorHex, setNewColorHex] = useState("#A45A2A");
   const [newThirdValue, setNewThirdValue] = useState("");
+  const [newSize, setNewSize] = useState("");
   const migratedRef = useRef(false);
 
   // One-time migration of the old browser list into the backend palette.
@@ -97,6 +98,21 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
     setIsAddingColor(false);
   }
 
+  // Custom sizes (deep-audit D-08): a shop whose saved preset has no pants
+  // numbers — or any size the preset lacks — types it here, exactly like
+  // the mobile intake's free-text axis. Selected non-preset sizes render
+  // as removable chips so they are never invisible.
+  const customSizes = sizes.filter((s) => !presetSizes.includes(s));
+  function addCustomSize() {
+    const value = newSize
+      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+      .trim()
+      .replace(/\s+/g, " ");
+    if (!value) return;
+    if (!sizes.includes(value)) onToggleSize(value);
+    setNewSize("");
+  }
+
   return (
     <div className={SECTION}>
       <div className={SECTION_HEAD}>
@@ -125,7 +141,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
             className="flex h-[46px] items-center gap-1.5 rounded-[11px] border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd]"
           >
             <Plus className="h-4 w-4" />
-            + إضافة لون مخصص
+            إضافة لون مخصص
           </button>
         </div>
 
@@ -215,6 +231,39 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               {s}
             </button>
           ))}
+          {customSizes.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed="true"
+              aria-label={`إزالة المقاس المخصص ${s}`}
+              title="مقاس مخصص — اضغط للإزالة"
+              onClick={() => onToggleSize(s)}
+              className={cn(CHIP, CHIP_ON)}
+            >
+              {s} <X className="h-3.5 w-3.5" />
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={newSize}
+            onChange={(e) => setNewSize(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomSize(); } }}
+            placeholder="مقاس مخصص — مثال: 32 أو 34 أو XXL"
+            aria-label="مقاس مخصص"
+            className="num h-10 w-56 rounded-lg border border-[#ddd7cf] bg-white px-3 text-sm focus:border-[#C2410C] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={addCustomSize}
+            disabled={!newSize.trim()}
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-dashed border-[#C2410C] bg-[#fff6ee] px-3 text-[13px] font-bold text-[#C2410C] transition-colors hover:bg-[#ffeedd] disabled:opacity-50"
+          >
+            <Plus className="h-4 w-4" />
+            إضافة مقاس
+          </button>
         </div>
       </FormField>
 

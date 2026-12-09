@@ -31,6 +31,7 @@ export function useStocktakeSheet(id) {
     known: stock.data ?? [],
     isLoading: detail.isLoading || stock.isLoading,
     error: detail.error ?? stock.error,
+    refetch: () => Promise.all([detail.refetch(), stock.refetch()]),
   };
 }
 
