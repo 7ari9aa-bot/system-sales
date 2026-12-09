@@ -96,6 +96,20 @@ assert.equal(
   shellRule.headers.find((h) => h.key === "Cache-Control")?.value,
   "public, max-age=0, stale-while-revalidate=86400",
 );
+// Boot-white root cause (2026-12-09): headers match the REQUEST path,
+// not the rewrite destination, so an /index.html-only rule left
+// /dashboard on the platform default must-revalidate (measured on
+// production). Every app-route shell rule must carry the same value.
+const appShellRules = production.headers?.filter((rule) =>
+  rule.source.includes("dashboard") && rule.source.includes("settings"),
+);
+assert.equal(appShellRules?.length, 2, "app routes must carry shell cache rules (bare + nested)");
+for (const rule of appShellRules) {
+  assert.equal(
+    rule.headers.find((h) => h.key === "Cache-Control")?.value,
+    "public, max-age=0, stale-while-revalidate=86400",
+  );
+}
 // The SPA rewrite must never swallow asset misses: a purged chunk must 404
 // as a chunk, not answer 200 with index.html (HTML parse error in disguise).
 assert.equal(

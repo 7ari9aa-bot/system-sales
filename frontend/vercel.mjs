@@ -102,7 +102,7 @@ export function createVercelConfig({
         headers: [
           {
             key: "Content-Security-Policy",
-            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-D+esof+IOYd2aDlkQGJfdoeqvb/AZztdTwZ5mihHd6A=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
+            value: `default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'sha256-MWRkQnUjqd7OWXmhT00KwC5xMgt+nQhuqCAnYfDF9Xw=' 'sha256-mb+/N/pFGMNrqN8igk1x7nxiVngfoBEGluDAqGMuP/Y=' https://connect.facebook.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src ${connectSources}; frame-src 'self' https://www.facebook.com https://web.facebook.com; worker-src 'self' blob:; upgrade-insecure-requests`,
           },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "X-Content-Type-Options", value: "nosniff" },
@@ -142,6 +142,27 @@ export function createVercelConfig({
       // API-side), so serving it stale leaks nothing.
       {
         source: "/index.html",
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=0, stale-while-revalidate=86400" },
+        ],
+      },
+      // Boot-white root cause (2026-12-09): the rule above only matched
+      // the literal /index.html URL. App navigations arrive as
+      // /dashboard, /settings, ... and Vercel matches headers against
+      // the REQUEST path, not the rewrite destination — production
+      // proved it: /index.html carried stale-while-revalidate while
+      // /dashboard carried max-age=0, must-revalidate (the platform
+      // default), so every repeat navigation without a controlling
+      // service worker white-waited on revalidation. The shell rule
+      // must name the app routes themselves, mirroring the rewrites.
+      {
+        source: `/(${APP_PATH_PREFIXES.join("|")})/:path*`,
+        headers: [
+          { key: "Cache-Control", value: "public, max-age=0, stale-while-revalidate=86400" },
+        ],
+      },
+      {
+        source: `/(${APP_PATH_PREFIXES.join("|")})`,
         headers: [
           { key: "Cache-Control", value: "public, max-age=0, stale-while-revalidate=86400" },
         ],

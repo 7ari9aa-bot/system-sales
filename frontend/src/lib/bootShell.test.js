@@ -108,7 +108,20 @@ describe("boot shell", () => {
     const sw = readFileSync(new URL("../../public/sw.js", import.meta.url), "utf8");
     expect(sw).toContain('request.mode !== "navigate"');
     expect(sw).toContain('request.cache === "no-store"');
-    expect(main).toContain("serviceWorker.register('/sw.js')");
+    // Registration is in the inline boot script (head parse), never
+    // load-gated in the entry bundle: a refresh before window load
+    // left no worker installed and the white wait returned
+    // (2026-12-09). updateViaCache:'none' so worker updates are
+    // checked against the network, not a stale HTTP cache entry.
+    expect(html).toContain("navigator.serviceWorker.register('/sw.js',{updateViaCache:'none'})");
+    expect(main).not.toContain("serviceWorker.register");
+    expect(main).not.toContain("window.addEventListener('load'");
+    // The shell cache rule must name the app routes, not only
+    // /index.html: Vercel matches headers on the request path, so
+    // /dashboard shipped must-revalidate while /index.html shipped
+    // stale-while-revalidate (measured on production 2026-12-09).
+    expect(vercel).toContain('source: `/(${APP_PATH_PREFIXES.join("|")})/:path*`');
+    expect(vercel).toContain('source: `/(${APP_PATH_PREFIXES.join("|")})`');
     expect(vercel).toContain('source: "/sw.js"');
   });
 
