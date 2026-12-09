@@ -258,6 +258,102 @@ def phone_candidates(
     return [canonical] if canonical == fallback else [canonical, fallback]
 
 
+def _phone_like(raw: str | None) -> str | None:
+    """The compact spelling when ``raw`` is only a phone number, else None.
+
+    Separators and Arabic-Indic digits are presentation, not identity, so
+    they come off here; anything with letters in it is a name or a code,
+    not a phone search, and answers None rather than a guessed number.
+    """
+    if raw is None:
+        return None
+    value = _SEPARATORS.sub("", raw.translate(_ARABIC_DIGITS)).strip()
+    if not value:
+        return None
+    body = value[1:] if value.startswith("+") else value
+    return value if body.isdigit() else None
+
+
+def phone_search_candidates(raw: str | None) -> list[str]:
+    """Canonical forms a SEARCH for this number may match, every market.
+
+    ``phone_candidates`` answers an identity question — which stored row IS
+    this person — so it reads a local number in ONE market (Egypt by
+    default) and must never widen: resolving «0512345678» as Saudi there
+    could adopt the wrong customer. A search asks the opposite question —
+    which rows might the searcher mean — and the searcher does not say
+    which market they typed in: a Saudi shop's «0512345678» is stored
+    ``+966512345678``, and reading it only as Egyptian (``+20512345678``)
+    told the owner the customer does not exist (live 2026-12-09). So a
+    search tries the canonical form under every supported market, plus
+    the raw spelling for rows written before canonicalisation. Search
+    only: never use this to resolve or write an identity.
+    """
+    value = _phone_like(raw)
+    if value is None:
+        return []
+    out: list[str] = []
+    for country in list_countries(include_hidden=True):
+        try:
+            canonical = normalize_phone(value, default_country_code=country.code)
+        except ContactNormalizationError:
+            continue
+        if canonical and canonical not in out:
+            out.append(canonical)
+    if value not in out:
+        out.append(value)
+    return out
+
+
+def phone_search_digits(raw: str | None) -> str | None:
+    """The digit run a stored phone must contain for this search, or None.
+
+    Stored phones are canonical (``+201012345678`` / ``+966512345678``) or,
+    on legacy rows, the local spelling verbatim (``01012345678`` /
+    ``0512345678``). The national significant number — canonical minus
+    country code, local minus trunk zero — is a substring of BOTH, so one
+    contains-match on the digit-stripped stored value finds the person
+    however either side was typed. The old search compared the last ten
+    digits, which is the Egyptian national number by accident and the
+    Saudi local number trunk-zero-and-all, so Saudi local searches never
+    matched the canonical row.
+
+    A partial number (too short to canonicalise) still searches: one
+    leading trunk zero comes off, because the canonical form never
+    carries it. Fewer than six digits is not a phone search.
+    """
+    value = _phone_like(raw)
+    if value is None:
+        return None
+    digits = value.lstrip("+")
+    if len(digits) < 6:
+        return None
+    nationals: list[str] = []
+    for canonical in phone_search_candidates(value):
+        if not canonical.startswith("+"):
+            continue
+        canonical_digits = canonical[1:]
+        for country in sorted(
+            list_countries(include_hidden=True), key=lambda c: -len(c.phone_code)
+        ):
+            if canonical_digits.startswith(country.phone_code):
+                national = canonical_digits[len(country.phone_code) :]
+                if len(national) in country.phone_national_lengths:
+                    if national not in nationals:
+                        nationals.append(national)
+                    break
+    if nationals:
+        # Ambiguous local spellings (an Egyptian landline length is also a
+        # Saudi national length) yield the same national run; when they do
+        # not, the longest is the most specific substring to require.
+        return max(nationals, key=len)
+    if value.startswith("+") or value.startswith(_INTL_DIAL_PREFIX):
+        # A complete number from a market we do not model: its last ten
+        # digits sit inside both the canonical and the local stored form.
+        return digits[-10:]
+    return digits[1:] if digits.startswith(_TRUNK_PREFIX) else digits
+
+
 def email_candidates(raw: str | None) -> list[str]:
     """Canonical email first, raw spelling second — see ``phone_candidates``."""
     if raw is None or not raw.strip():

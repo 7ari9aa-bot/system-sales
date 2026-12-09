@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text as _sql
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -887,6 +887,18 @@ _FINANCE_REPORTS = ("expenses", "expense_items", "profit", "purchasing", "purcha
 _EXPENSES_LIMIT = (8, 25)
 
 
+def _query_as_text(value: object) -> object:
+    """A lookup query the model sent as a JSON number is still a query.
+
+    Phone numbers are the classic case: «01012345678» arrives as the
+    number 1012345678, trunk zero already eaten by JSON itself. Refusing
+    it as a type error turned a findable customer into a failed tool
+    call the answer round could only paraphrase. The digits are the
+    search; contact_norm reads the national form back.
+    """
+    return str(value) if isinstance(value, int) and not isinstance(value, bool) else value
+
+
 class SIFinanceArgs(BaseModel):
     """The shop's own money. ``report`` says which side of it."""
 
@@ -897,6 +909,11 @@ class SIFinanceArgs(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=25)
     # suppliers/purchases/expense_items: a name, company, contact, phone or number to narrow to
     query: str | None = Field(default=None, max_length=120)
+
+    @field_validator("query", mode="before")
+    @classmethod
+    def _query_text(cls, value: object) -> object:
+        return _query_as_text(value)
 
 
 async def _si_finance(
@@ -1035,6 +1052,11 @@ class SIShopArgs(BaseModel):
     season: str | None = Field(default=None, max_length=40)
     # chats only: narrow to one channel (whatsapp/instagram/messenger/telegram/facebook/webchat)
     channel: str | None = Field(default=None, max_length=31)
+
+    @field_validator("query", mode="before")
+    @classmethod
+    def _query_text(cls, value: object) -> object:
+        return _query_as_text(value)
 
 
 async def _si_shop(
@@ -3308,7 +3330,8 @@ _FIND_ORDER_SQL = (
     "c.phone AS customer_phone, COUNT(*) OVER () AS total_matches "
     "FROM orders o JOIN customers c ON c.id = o.customer_id AND c.tenant_id = o.tenant_id "
     "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
-    "AND (o.number ~* :code OR c.name ~* :text OR regexp_replace(COALESCE(c.phone, ''), "
+    "AND (o.number ~* :code OR c.name ~* :text{name_tokens} "
+    "OR regexp_replace(COALESCE(c.phone, ''), "
     "'[^0-9]', '', 'g') LIKE :digits ESCAPE '\\' "
     "OR EXISTS (SELECT 1 FROM pos_receipts pr WHERE pr.tenant_id = o.tenant_id "
     "AND pr.order_id = o.id AND pr.number ~* :code) "
@@ -3339,7 +3362,7 @@ _FIND_CUSTOMER_SQL = (
     "AND o.status <> 'cancelled') AS last_order_at "
     "FROM customers c WHERE c.tenant_id = :tenant_id AND c.deleted_at IS NULL "
     "AND c.merged_into_customer_id IS NULL "
-    "AND (c.name ~* :text OR c.email ILIKE :email ESCAPE '\\' OR "
+    "AND (c.name ~* :text{name_tokens} OR c.email ILIKE :email ESCAPE '\\' OR "
     "regexp_replace(COALESCE(c.phone, ''), '[^0-9]', '', 'g') LIKE :digits ESCAPE '\\') "
     "ORDER BY c.last_seen_at DESC NULLS LAST, c.name LIMIT :limit"
 )
@@ -3350,18 +3373,24 @@ def _lookup_terms(query: str) -> dict | None:
 
     Digits are matched against the phone only when the query has some; a query with no digits
     binds a pattern that cannot match, so a name search never matches every phone by accident."""
+    from app.core.contact_norm import phone_search_digits
     from app.core.sql import arabic_regex, like_pattern, normalize_digits
 
     text = normalize_digits(query).strip()
     if len(text) < _MIN_LOOKUP_CHARS:
         return None
     digits = "".join(ch for ch in text if ch.isdigit())
-    # An Egyptian number is typed 01001234567 and stored +201001234567: compare the last 10 digits.
+    # The phone run is normalised by the same layer that canonicalises
+    # stored numbers (contact_norm): local, +CC, 00CC, bare-CC and
+    # spaced/dashed spellings of an Egyptian or Saudi number all reduce
+    # to the national digits the stored form contains. Comparing the
+    # last ten typed digits only ever worked for Egypt.
+    phone = phone_search_digits(("+" if "+" in text else "") + digits) if digits else None
     return {
         "code": arabic_regex(text),
         "text": arabic_regex(text),
         "email": like_pattern(text),
-        "digits": like_pattern(digits[-10:]) if len(digits) >= _MIN_LOOKUP_CHARS + 4 else "",
+        "digits": like_pattern(phone) if phone else "",
     }
 
 
@@ -3393,6 +3422,25 @@ def _name_matches(query: str, *fields: str | None) -> bool:
         return False
     haystack = " ".join(str(f or "") for f in fields).casefold()
     return all(token.casefold() in haystack for token in tokens)
+
+
+def _name_token_clause(query: str, column: str) -> tuple[str, dict]:
+    """Token-AND name match beside the whole-phrase match, for a person.
+
+    «أحمد محمد» must find «أحمد علي محمد» and «محمد أحمد» must find him too:
+    a whole-phrase substring breaks on a middle name and on word order,
+    the same failure the product read already fixed with ``_name_tokens``.
+    Digit tokens are not name words (a phone in the query matches by the
+    phone clause), so they never join the AND.
+    """
+    from app.core.sql import arabic_regex
+
+    tokens = [t for t in _name_tokens(query) if not t.isdigit()][:4]
+    if len(tokens) < 2:
+        return "", {}
+    params = {f"ntok{i}": arabic_regex(token) for i, token in enumerate(tokens)}
+    clause = " OR (" + " AND ".join(f"{column} ~* :{name}" for name in params) + ")"
+    return clause, params
 
 
 def _untrusted_text(text: str | None) -> str | None:
@@ -3446,20 +3494,72 @@ async def _si_find_order(
             "limitations": ["type at least two characters of the order number, name or phone"],
             "facts": [],
         }
+    name_clause, name_params = _name_token_clause(query, "c.name")
     rows = (
         await session.execute(
-            _sql(_FIND_ORDER_SQL),
-            {"tenant_id": str(tenant_id), **terms, "limit": limit},
+            _sql(_FIND_ORDER_SQL.replace("{name_tokens}", name_clause)),
+            {"tenant_id": str(tenant_id), **terms, **name_params, "limit": limit},
         )
     ).all()
     if not rows:
+        # No order matched — but the PERSON may still be in the records.
+        # «رقم 010… اشترى ايه؟» lands here when the model picks this view
+        # for a customer who never bought, and a bare "no order matches"
+        # was paraphrased live as "the number is not in the shop's
+        # records" over a customer who exists. Surface the customer match
+        # as data so the answer can tell the two apart.
+        customer_clause, customer_params = _name_token_clause(query, "c.name")
+        customer_rows = (
+            await session.execute(
+                _sql(_FIND_CUSTOMER_SQL.replace("{name_tokens}", customer_clause)),
+                {
+                    "tenant_id": str(tenant_id),
+                    "text": terms["text"],
+                    "email": terms["email"],
+                    "digits": terms["digits"],
+                    **customer_params,
+                    "limit": limit,
+                },
+            )
+        ).all()
+        from app.modules.ai.agents.sales_intelligence.permissions import held
+
+        pii = "pii:read" in held()
+        customer_matches = [
+            {
+                "customer_id": r.customer_id,
+                "name": _untrusted_text(r.name),
+                "phone": r.phone if pii else None,
+                "phone_hint": _mask_phone(r.phone),
+                "order_count": int(r.order_count),
+                "total_spent": f"{Decimal(str(r.spent)):.2f}",
+            }
+            for r in customer_rows
+        ]
+        limitations = ["no order matches that number, name or phone"]
+        if customer_matches:
+            limitations.append(
+                "the customer exists in this shop's records (see customer_matches) "
+                "but has no matching order — do not say the person or number "
+                "is not in the records"
+            )
+        facts = _typed_facts(
+            _evidence_store(),
+            await _lookup_window(session, tenant_id),
+            "find_order",
+            [
+                ("customer_order_count", int(r.order_count), "count", {"c": r.customer_id})
+                for r in customer_rows
+            ],
+        )
         return {
             "capability": "find_order",
             "status": "no_match",
             "matches": [],
+            "customer_matches": customer_matches,
             "total_matches": 0,
-            "limitations": ["no order matches that number, name or phone"],
-            "facts": [],
+            "limitations": limitations,
+            "facts": facts,
         }
     from app.modules.ai.agents.sales_intelligence.permissions import held
 
@@ -3649,14 +3749,16 @@ async def _si_find_customer(
             "limitations": ["type at least two characters of the name, phone or email"],
             "facts": [],
         }
+    name_clause, name_params = _name_token_clause(query, "c.name")
     rows = (
         await session.execute(
-            _sql(_FIND_CUSTOMER_SQL),
+            _sql(_FIND_CUSTOMER_SQL.replace("{name_tokens}", name_clause)),
             {
                 "tenant_id": str(tenant_id),
                 "text": terms["text"],
                 "email": terms["email"],
                 "digits": terms["digits"],
+                **name_params,
                 "limit": limit,
             },
         )
@@ -3823,6 +3925,15 @@ async def _si_find_customer(
     limitations = [
         "spend counts every order that was not cancelled or deleted, whatever its payment state"
     ]
+    if any(int(r.order_count) == 0 for r in rows):
+        # A matched customer with no orders EXISTS and bought nothing.
+        # Stated plainly because an empty recent_orders list was
+        # paraphrased live as "not in the shop's records" (2026-12-09).
+        limitations.append(
+            "a matched customer with order_count 0 exists in this shop's "
+            "records and has no orders — say they have not bought yet, "
+            "never that the person or number is not in the records"
+        )
     if total_matches > len(matches):
         limitations.append(f"showing {len(matches)} of {total_matches} matching customers")
     numbers = []
@@ -5930,9 +6041,10 @@ def register_si_tools() -> None:
                 "supplier balances live in a different ledger, never here); "
                 "order = ONE invoice/order in full by order number, POS receipt number, "
                 "customer name, phone or a product on it (needs query; items, discount, "
-                "payments, receipts, returns, shipment); "
+                "payments, receipts, returns, shipment) — for a specific invoice; "
                 "customer = ONE person in full by name, phone or email (needs query; spend, "
-                "recent orders, conversations, channels, notes); "
+                "recent orders, conversations, channels, notes) — for 'what did this "
+                "person/number buy', including a person who has bought nothing yet; "
                 "product = ONE product in full by name or SKU (needs query; variants, prices, "
                 "stock per branch, sold; cost only with purchasing permission); "
                 "chats = search ALL inbox conversations on every channel by person name, "
