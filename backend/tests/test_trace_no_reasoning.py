@@ -74,14 +74,14 @@ def test_client_trace_strips_reasoning_at_any_depth():
     events = [
         _model_end(
             nested={"reasoning_content": MARKER, "kept": 1},
-            calls=[{"tool": "si_metric", "thinking": MARKER}],
+            calls=[{"tool": "si_sales_metrics", "thinking": MARKER}],
         ),
         {"id": 0, "kind": "summary", "total_ms": 4000, "reasons": ["slow"]},
     ]
     stripped = client_trace(events)
     assert MARKER not in json.dumps(stripped)
     assert stripped[0]["nested"] == {"kept": 1}
-    assert stripped[0]["calls"] == [{"tool": "si_metric"}]
+    assert stripped[0]["calls"] == [{"tool": "si_sales_metrics"}]
     assert stripped[1] == {"id": 0, "kind": "summary", "total_ms": 4000, "reasons": ["slow"]}
 
 
@@ -93,7 +93,7 @@ def test_client_trace_strips_reasoning_inside_a_json_string():
 
 
 def test_client_trace_leaves_a_clean_trace_alone():
-    clean = [{"id": 1, "kind": "tool", "phase": "end", "ms": 5, "tool": "si_metric"}]
+    clean = [{"id": 1, "kind": "tool", "phase": "end", "ms": 5, "tool": "si_sales_metrics"}]
     assert client_trace(clean) == clean
     assert client_trace(None) is None
 

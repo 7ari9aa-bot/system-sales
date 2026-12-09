@@ -16,6 +16,7 @@ the standing rule is that no reply is prepared, so each answer is still written 
 from __future__ import annotations
 
 from app.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT as P
+from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
 
 # phrases that would turn an instruction into a prepared reply the model could copy to the owner
 CANNED = ("أهلا بيك", "أهلاً بيك", "تحت أمرك", "إزاي أقدر أساعدك", "كيف يمكنني مساعدتك")
@@ -70,7 +71,7 @@ def test_it_tells_the_model_to_check_what_was_recorded_before_claiming_there_is_
 
 
 def test_no_internal_or_tool_names_are_written_for_the_owner():
-    for name in ("si_metric", "si_why", "si_activity", "si_finance", "si_stock_status"):
+    for name in (*SI_TOOLS, "si_metric", "si_shop", "si_finance"):
         assert name not in P, f"{name} would be shown to the owner"
 
 

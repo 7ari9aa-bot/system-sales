@@ -24,7 +24,7 @@ QUESTION = "كام مبيعات الشهر ده؟"
 ANSWER = "المبيعات في الفترة دي صفر، ومفيش أوردرات مسجلة."
 # A question the deterministic router cannot route (a comparison returns
 # None), so no tool is prefetched and the model drives every tool call. The
-# shared QUESTION is routed to si_metric before the first model call, which
+# shared QUESTION is routed to si_sales_metrics before the first model call, which
 # is why "no tool" tests that use it still show a sales step.
 UNROUTED_QUESTION = "قارن مبيعات الشهر ده بالشهر اللي فات"
 
@@ -197,10 +197,10 @@ async def test_the_step_is_on_the_row_while_the_tool_runs_and_the_answer_is_unch
     thread = await _thread_with_question(db, tenant_ctx)
     _script(
         monkeypatch,
-        ("si_metric", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
+        ("si_sales_metrics", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
     )
     seen_inside: dict = {}
-    real = si_tools._si_metric
+    real = si_tools._metric_read
 
     async def spy(*args, **kwargs):
         row = await _the_answer_row(db, thread)
@@ -208,10 +208,10 @@ async def test_the_step_is_on_the_row_while_the_tool_runs_and_the_answer_is_unch
         seen_inside["progress"] = list(row.progress or [])
         return await real(*args, **kwargs)
 
-    monkeypatch.setattr(si_tools, "_si_metric", spy)
+    monkeypatch.setattr(si_tools, "_metric_read", spy)
     from app.modules.ai.tools import TOOLS
 
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_sales_metrics", None)
     si_tools.register_si_tools()
 
     answer = await turns.run_chat_turn(db, _ctx(tenant_ctx), thread)
@@ -226,7 +226,7 @@ async def test_the_step_is_on_the_row_while_the_tool_runs_and_the_answer_is_unch
 async def test_two_tools_show_two_steps_in_the_order_they_started(
     db, tenant_ctx, monkeypatch, writer_on_the_test_session
 ):
-    # UNROUTED_QUESTION: the shared QUESTION is routed to si_metric before the
+    # UNROUTED_QUESTION: the shared QUESTION is routed to si_sales_metrics before the
     # first model call, which makes that first turn the answer turn — a model
     # tool call there is discarded, so the second tool could never run. With
     # no route the model drives both tools, and both calls ride ONE turn: the
@@ -235,13 +235,13 @@ async def test_two_tools_show_two_steps_in_the_order_they_started(
     _script(
         monkeypatch,
         [
-            ("si_metric", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
-            ("si_shop", {"view": "stock"}),
+            ("si_sales_metrics", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
+            ("si_inventory", {"view": "stock"}),
         ],
     )
     from app.modules.ai.tools import TOOLS
 
-    for name in ("si_metric", "si_shop"):
+    for name in ("si_sales_metrics", "si_inventory"):
         TOOLS.pop(name, None)
     si_tools.register_si_tools()
 
@@ -258,7 +258,7 @@ async def test_a_writer_that_cannot_write_never_changes_the_answer(
     thread = await _thread_with_question(db, tenant_ctx)
     _script(
         monkeypatch,
-        ("si_metric", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
+        ("si_sales_metrics", {"mode": "value", "metric_name": "orders_placed", "days": 30}),
     )
 
     def broken():
@@ -267,7 +267,7 @@ async def test_a_writer_that_cannot_write_never_changes_the_answer(
     monkeypatch.setattr(progress_module.core_db, "get_sessionmaker", broken)
     from app.modules.ai.tools import TOOLS
 
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_sales_metrics", None)
     si_tools.register_si_tools()
 
     answer = await turns.run_chat_turn(db, _ctx(tenant_ctx), thread)
@@ -279,7 +279,7 @@ async def test_a_writer_that_cannot_write_never_changes_the_answer(
 async def test_a_question_with_no_tool_has_no_steps(
     db, tenant_ctx, monkeypatch, writer_on_the_test_session
 ):
-    # UNROUTED_QUESTION: the shared QUESTION is routed to si_metric before the
+    # UNROUTED_QUESTION: the shared QUESTION is routed to si_sales_metrics before the
     # first model call, so the assistant really does read the sales — a step
     # is correct there, and "no tool" is false. A comparison is unroutable,
     # so genuinely nothing runs.

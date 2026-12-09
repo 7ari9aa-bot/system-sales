@@ -386,7 +386,7 @@ def test_the_money_tool_is_registered_gated_low_risk_and_allowed():
     from app.modules.ai.core.registry import AgentRegistry
 
     si.register_si_tools()
-    for name in ("si_finance",):
+    for name in ("si_expenses_profit", "si_purchasing"):
         spec = TOOLS[name]
         assert spec.risk_level == "LOW"
         assert name in known_actions()

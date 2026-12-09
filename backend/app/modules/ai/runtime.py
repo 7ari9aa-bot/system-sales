@@ -1221,11 +1221,24 @@ class AgentRunner:
         max_tool_calls = limits["max_tool_calls"]
         hit_limit: str | None = None
 
+        # The kind's declared loop shape (registry definition): how many tool
+        # rounds may precede the answer round, and a call cap for the kind.
+        # Kinds that declare nothing keep the historical one decision round.
+        from app.modules.ai.core.registry import AgentRegistry
+
+        _definition = AgentRegistry.get_or_none(agent.kind)
+        max_tool_rounds = max(1, _definition.max_tool_rounds) if _definition else 1
+        if _definition is not None and _definition.max_tool_calls is not None:
+            max_tool_calls = min(max_tool_calls, _definition.max_tool_calls)
+        parallel_tool_calls = bool(_definition and _definition.parallel_tool_calls)
+        tool_rounds_used = 0
+        tools_exhausted = False
+        final_instruction_sent = False
+
         awaiting_approval = False
         # A natural completion sets this False; if the loop ends any other way
         # the step budget ran out mid-tool-loop (the max_steps timeout, §134).
         exhausted = True
-        tool_results_seen = False
         # One retry chain per run for an empty/failed model reply: an empty
         # completion is a provider failure, never an answer (see
         # _retry_answer for the alias order).
@@ -1326,15 +1339,23 @@ class AgentRunner:
                 if customer_audio_part
                 else self._alias_for(agent)
             )
-            # The LAST allowed step is an answer step: no tools. A model that keeps
-            # searching ("no match" -> retry -> retry ...) would otherwise spend the whole
-            # budget, never write a word, and the run would end as a silent handover.
-            # With tools withdrawn it has to tell the customer what it found, which for an
-            # empty search is exactly the right answer ("we don't carry that").
-            # One decision round (parallel tool calls) and one answer round:
-            # the model chooses every read itself in the first round.
-            final_step = _iteration > 0
-            if final_step:
+            # The answer step offers no tools. It comes when the kind's tool
+            # rounds are spent (one decision round for most kinds; the owner
+            # assistant declares up to four, so it can drill down — search,
+            # then read the match — and self-correct from a tool error), when
+            # the call budget is spent, or on the last allowed step of a
+            # multi-round kind. A model that keeps searching ("no match" ->
+            # retry -> retry ...) would otherwise spend the whole budget,
+            # never write a word, and the run would end as a silent handover.
+            # With tools withdrawn it has to tell the customer what it found,
+            # which for an empty search is exactly the right answer.
+            final_step = (
+                tool_rounds_used >= max_tool_rounds
+                or tools_exhausted
+                or (max_tool_rounds > 1 and _iteration >= limits["max_steps"] - 1)
+            )
+            if final_step and not final_instruction_sent:
+                final_instruction_sent = True
                 messages.append({"role": "system", "content": _FINAL_STEP_INSTRUCTION})
             try:
                 chat_result = await asyncio.wait_for(
@@ -1356,19 +1377,20 @@ class AgentRunner:
                         # against 68 tokens and 2.1s with reasoning off. Tool-offer rounds keep
                         # their reasoning, because switching it off there stopped the model
                         # calling any tool at all.
-                        # Reasoning off as soon as a tool result is in the conversation, and
-                        # never on the first look. Measured on production (6b82b1f1): with the
+                        # Reasoning off only on the answer round, never on a tool
+                        # round. Measured on production (6b82b1f1): with the
                         # switch off on the first round the model answered a sales question
                         # with no tool call at all, the figures gate rejected the draft and the
                         # owner got the canned «مفيش نتيجة واضحة» reply in 2.6s. Fast and empty
-                        # is worse than slow and right. The first round keeps its reasoning so
-                        # the tool choice and its arguments are correct; the round that only
+                        # is worse than slow and right. Every tool round keeps its reasoning
+                        # so the tool choice and its arguments are correct — including
+                        # drill-down rounds after a result; the round that only
                         # writes the answer out pays nothing for a pass it has nothing to decide.
-                        disable_reasoning=tool_results_seen,
-                        # The first look keeps a private pass, but at the lowest effort: on
+                        disable_reasoning=final_step,
+                        # Tool rounds keep a private pass, but at the lowest effort: on
                         # production it was 9.5s of a 17s reply, and the effort ladder measures
                         # 3.8s at the default against 1.7s at "minimal" for the same tool call.
-                        reasoning_effort=None if tool_results_seen else "minimal",
+                        reasoning_effort=None if final_step else "minimal",
                         agent_id=agent.id,
                         run_id=run.id,
                     ),
@@ -1478,7 +1500,7 @@ class AgentRunner:
                     str(m.get("content"))[:600] for m in messages if m.get("role") == "tool"
                 )
                 # The cut above drops whatever sits past 600 characters, and the data-recorded
-                # summary rides at the END of an si_metric result (tools.py:
+                # summary rides at the END of a sales-metrics result (tools.py:
                 # _with_data_recorded). That summary is the one part the answer round must
                 # still see: it is why the model need not spend a round asking what data the
                 # shop has recorded. It is short (one row per source, no counts), so it is
@@ -1557,27 +1579,30 @@ class AgentRunner:
                 "tool_calls": [_assistant_tool_call(tc) for tc in chat_result.tool_calls],
             }
             messages.append(assistant_msg)
-            tool_results_seen = True
-            answered_ids: set[str] = set()
-            for tc in chat_result.tool_calls:
-                if len(tool_calls_made) >= max_tool_calls:
-                    hit_limit = "max_tool_calls"
-                    break
-                outcome = await self._execute_tool(
-                    session,
-                    tenant_id,
-                    run=run,
-                    agent=agent,
-                    agent_tools=agent_tools,
-                    request=tc,
-                    customer_id=customer_id,
-                    conversation_id=conversation_id,
-                    inbound_message_id=inbound_message_id,
-                    customer_image_url=customer_image_url,
-                    vision_state=vision_state,
-                )
+            tool_rounds_used += 1
+            # The call budget bounds the round: calls past it are answered
+            # with a skip result (providers reject tool_calls without tool
+            # responses) and the next step is the answer round with the
+            # results in hand, not a timeout that throws them away.
+            budget_left = max(0, max_tool_calls - len(tool_calls_made))
+            round_calls = chat_result.tool_calls[:budget_left]
+            skipped_calls = chat_result.tool_calls[budget_left:]
+            outcomes = await self._execute_tool_round(
+                session,
+                tenant_id,
+                run=run,
+                agent=agent,
+                agent_tools=agent_tools,
+                requests=round_calls,
+                parallel=parallel_tool_calls,
+                customer_id=customer_id,
+                conversation_id=conversation_id,
+                inbound_message_id=inbound_message_id,
+                customer_image_url=customer_image_url,
+                vision_state=vision_state,
+            )
+            for tc, outcome in zip(round_calls, outcomes, strict=False):
                 tool_calls_made.append(outcome)
-                answered_ids.add(tc.id)
                 messages.append(
                     {
                         "role": "tool",
@@ -1591,23 +1616,18 @@ class AgentRunner:
                     # (duplicate approvals, extra spend) and answered the
                     # customer as if the blocked action had happened.
                     awaiting_approval = True
-                    break
             if awaiting_approval:
                 break
-            if hit_limit == "max_tool_calls":
-                # OpenAI-compatible providers reject an assistant message
-                # with tool_calls that lack tool responses — synthesize a
-                # skip result for every unanswered id before the loop ends.
-                for tc in chat_result.tool_calls:
-                    if tc.id not in answered_ids:
-                        messages.append(
-                            {
-                                "role": "tool",
-                                "tool_call_id": tc.id,
-                                "content": json.dumps({"skipped": "tool call limit reached"}),
-                            }
-                        )
-                break
+            for tc in skipped_calls:
+                messages.append(
+                    {
+                        "role": "tool",
+                        "tool_call_id": tc.id,
+                        "content": json.dumps({"skipped": "tool call limit reached"}),
+                    }
+                )
+            if skipped_calls or len(tool_calls_made) >= max_tool_calls:
+                tools_exhausted = True
             content = chat_result.content or content
 
         if awaiting_approval:
@@ -2019,35 +2039,40 @@ class AgentRunner:
         media = await media_payload_for_ids(session, tenant_id, image_ids[:4])
         return media, shown
 
-    async def _execute_tool(
+    async def _prepare_tool_call(
         self,
         session: AsyncSession,
         tenant_id: uuid.UUID,
         *,
         run: AgentRun,
-        agent: Agent | None = None,
+        agent: Agent | None,
         agent_tools: list[AgentTool],
         request: ToolCallRequest,
-        customer_id: uuid.UUID | None = None,
-        conversation_id: uuid.UUID | None = None,
-        inbound_message_id: uuid.UUID | str | None = None,
-        customer_image_url: str | None = None,
-        vision_state: dict | None = None,
+        customer_id: uuid.UUID | None,
+        conversation_id: uuid.UUID | None,
+        inbound_message_id: uuid.UUID | str | None,
+        customer_image_url: str | None,
+        vision_state: dict | None,
     ) -> dict[str, Any]:
-        """Run one requested tool call under the agent's policy; record the row.
+        """Everything about a call that is decided before its handler runs.
 
-        §132: HIGH-risk tools (§15) require a durable human approval BEFORE
-        execution — the run suspends as WAITING_APPROVAL. The tool's context
-        pins the conversation's customer server-side (§132 scope binding).
-
-        §15-16: idempotency — a call that EXECUTED claims a key (semantic for
-        side-effecting tools, per-run for reads), so a retried run or replayed
-        event that re-issues it finds the prior ToolCall row and returns its
-        result without executing the handler twice. See
-        compute_tool_idempotency_key for what does NOT claim one.
+        Read-only and serial: the idempotency probe, authorization, policy and
+        argument validation. Splitting this from execution is what lets a
+        round of independent read calls run their handlers concurrently while
+        every bookkeeping write stays serial on the run's session.
         """
         from app.modules.ai.tools import get_tool
 
+        prepared: dict[str, Any] = {
+            "request": request,
+            "agent_tool": None,
+            "spec": None,
+            "kwargs": None,
+            "tool_context": None,
+            "status": "ok",
+            "error": None,
+            "immediate": None,
+        }
         # §15-16: idempotency pre-check. If this exact call already EXECUTED,
         # return the prior result and do not run the handler again. The unique
         # constraint on (tenant_id, idempotency_key) makes the check-then-insert
@@ -2057,6 +2082,7 @@ class AgentRunner:
         # real status before the insert — see compute_tool_idempotency_key for why
         # a parked (awaiting_approval) row must not claim one.
         spec_for_key = get_tool(request.name)
+        prepared["spec_for_key"] = spec_for_key
         idempotency_probe = compute_tool_idempotency_key(
             risk_level=spec_for_key.risk_level if spec_for_key else "LOW",
             conversation_id=conversation_id,
@@ -2082,155 +2108,41 @@ class AgentRunner:
                 request.name,
                 idempotency_probe,
             )
-            return {
+            prepared["immediate"] = {
                 "name": prior.name,
                 "status": prior.status,
                 "error": prior.error,
                 "result": prior.result,
             }
+            return prepared
 
         agent_tool = next((t for t in agent_tools if t.name == request.name), None)
-        status = "ok"
-        result: dict | None = None
-        error: str | None = None
-        duration_ms: int | None = None
+        prepared["agent_tool"] = agent_tool
 
         from app.modules.ai.core.registry import AgentRegistry
 
         agent_kind = agent.kind if agent else None
-
         if agent_kind and not AgentRegistry.is_tool_authorized(agent_kind, request.name):
-            status = "denied"
-            error = f"tool '{request.name}' is not authorized for agent kind '{agent_kind}'"
+            prepared["status"] = "denied"
+            prepared["error"] = (
+                f"tool '{request.name}' is not authorized for agent kind '{agent_kind}'"
+            )
         elif agent_tool is None:
-            status = "denied"
-            error = "tool not enabled for this agent"
+            prepared["status"] = "denied"
+            prepared["error"] = "tool not enabled for this agent"
         elif request.name in ((agent_tool.policy or {}).get("denied") or []):
-            status = "denied"
-            error = "tool denied by policy"
+            prepared["status"] = "denied"
+            prepared["error"] = "tool denied by policy"
         else:
             spec = get_tool(request.name)
             if spec is None:
-                status = "error"
-                error = f"unknown tool: {request.name}"
+                prepared["status"] = "error"
+                prepared["error"] = f"unknown tool: {request.name}"
             else:
-                started = datetime.now(UTC)
+                prepared["spec"] = spec
                 try:
                     kwargs = spec.args_schema(**(request.arguments or {})).model_dump()
-                    # §132 scope binding: only handlers that declare `context`
-                    # receive the server-side customer/conversation binding.
-                    import inspect
-
-                    tool_context: dict[str, str | None] | None = None
-                    if "context" in inspect.signature(spec.handler).parameters:
-                        tool_context = {
-                            "customer_id": str(customer_id) if customer_id else None,
-                            "conversation_id": (str(conversation_id) if conversation_id else None),
-                        }
-                        if customer_image_url:
-                            # §12/§132: the customer's photo is server-bound —
-                            # the tool reads it from here, never from args.
-                            tool_context["customer_image"] = customer_image_url
-                        if vision_state:
-                            # The coordinator's server-side photo verdict: the
-                            # classified kind gates find_product_by_image (the
-                            # model cannot re-propose a kind the server
-                            # refused), and a precomputed MatchResult is
-                            # reused so the paid pipeline runs once per photo.
-                            if vision_state.get("classified_kind") is not None:
-                                tool_context["image_kind_classified"] = str(
-                                    vision_state["classified_kind"]
-                                )
-                            if vision_state.get("match") is not None:
-                                tool_context["vision_match"] = vision_state["match"]
-                        kwargs["context"] = tool_context
-                    # §135: HIGH-risk tools suspend the run until a human
-                    # approves. The approval row is durable — the run resumes
-                    # (or dies) on the decision. No current customer tool is
-                    # HIGH; the path stays for the platform's future agents.
-                    from app.modules.ai.approvals import ApprovalService
-                    from app.modules.ai.tools import requires_approval
-
-                    if await requires_approval(
-                        spec, tool_context, autonomy=getattr(agent, "autonomy", None)
-                    ):
-                        # §135 + G-02: the approval is bound to THESE arguments.
-                        # The payload recorded on the request is what a human
-                        # approved, and the resume must present the identical
-                        # payload — otherwise it is not the action that was
-                        # approved, whatever the action name says.
-                        #
-                        # The signed image URL is the one volatile piece: it is
-                        # re-minted with a fresh expiry on every run, so
-                        # keeping it in the payload would make the resume's
-                        # hash differ from the grant's and strand the flow.
-                        # It is transport, not the decision — excluded.
-                        approval_args = {k: v for k, v in kwargs.items() if k != "context"}
-                        if tool_context is not None:
-                            approval_args["context"] = {
-                                k: v for k, v in tool_context.items() if k != "customer_image"
-                            }
-                        approval_payload = {"arguments": approval_args}
-                        granted = await ApprovalService.find_granted(
-                            session,
-                            tenant_id,
-                            conversation_id=conversation_id,
-                            action=request.name,
-                            payload=approval_payload,
-                        )
-                        # An approval a human already granted for this exact
-                        # conversation+action+arguments is the resume path:
-                        # execute ONCE and consume it, so one approval can never
-                        # authorize repeated executions. A new customer message
-                        # since it was granted makes it stale — the context it
-                        # was decided on no longer holds, so re-evaluate rather
-                        # than auto-continue.
-                        if (
-                            granted is not None
-                            and conversation_id is not None
-                            and await ApprovalService.is_stale_for_conversation(
-                                session,
-                                conversation_id,
-                                since=(granted.decided_at or granted.created_at),
-                            )
-                        ):
-                            granted = None
-                        if granted is not None:
-                            await ApprovalService.consume(session, granted)
-                            # The savepoint wraps the HANDLER ONLY: if it fails,
-                            # its partial writes roll back but the approval
-                            # stays consumed — a retry needs a fresh human
-                            # grant instead of silently re-using this one.
-                            async with session.begin_nested():
-                                result = await spec.handler(session, tenant_id, **kwargs)
-                        else:
-                            # The action has NOT happened. Park the run and
-                            # return WITHOUT calling the handler — executing
-                            # here would run a HIGH-risk tool (create order,
-                            # refund, delete) with no human in the loop while
-                            # the UI showed "waiting for approval".
-                            await ApprovalService.request(
-                                session,
-                                tenant_id,
-                                run_id=run.id,
-                                conversation_id=conversation_id,
-                                entity_type="tool",
-                                entity_id=request.name,
-                                action=request.name,
-                                risk_level="HIGH",
-                                payload=approval_payload,
-                            )
-                            run.status = "WAITING_APPROVAL"
-                            status = "awaiting_approval"
-                            result = {"awaiting_approval": True}
-                    else:
-                        # Same containment for the no-approval path: a failing
-                        # tool must not poison the run's transaction — the
-                        # failed ToolCall row below has to be writable.
-                        async with session.begin_nested():
-                            result = await spec.handler(session, tenant_id, **kwargs)
                 except PydanticValidationError as exc:
-                    status = "error"
                     # Name the field: "Extra inputs are not permitted" alone does
                     # not tell the model WHICH argument to drop, so it retries
                     # blind. Only the field path goes back, never the value
@@ -2238,54 +2150,223 @@ class AgentRunner:
                     first = exc.errors()[0]
                     field = ".".join(str(part) for part in first.get("loc", ()))
                     reason = first.get("msg", str(exc))
-                    error = (
+                    prepared["status"] = "error"
+                    prepared["error"] = (
                         f"invalid tool arguments: {field}: {reason}"
                         if field
                         else f"invalid tool arguments: {reason}"
                     )
-                except ExternalProviderError as exc:
-                    # Provider failures are NOT designed outcomes: the
-                    # exception text can carry the provider's response body
-                    # (which may echo request content). The model gets a
-                    # fixed category, the full text goes to the logs, and the
-                    # trace row stays inspectable without leaking bodies.
-                    status = "error"
-                    error = f"model provider rejected the call ({exc.code})"
-                    logger.warning(
-                        "ai.tool_provider_error tool=%s detail=%s",
-                        request.name,
-                        str(exc)[:500],
+                    return prepared
+                # §132 scope binding: only handlers that declare `context`
+                # receive the server-side customer/conversation binding.
+                import inspect
+
+                tool_context: dict[str, str | None] | None = None
+                if "context" in inspect.signature(spec.handler).parameters:
+                    tool_context = {
+                        "customer_id": str(customer_id) if customer_id else None,
+                        "conversation_id": (str(conversation_id) if conversation_id else None),
+                    }
+                    if customer_image_url:
+                        # §12/§132: the customer's photo is server-bound —
+                        # the tool reads it from here, never from args.
+                        tool_context["customer_image"] = customer_image_url
+                    if vision_state:
+                        # The coordinator's server-side photo verdict: the
+                        # classified kind gates find_product_by_image (the
+                        # model cannot re-propose a kind the server
+                        # refused), and a precomputed MatchResult is
+                        # reused so the paid pipeline runs once per photo.
+                        if vision_state.get("classified_kind") is not None:
+                            tool_context["image_kind_classified"] = str(
+                                vision_state["classified_kind"]
+                            )
+                        if vision_state.get("match") is not None:
+                            tool_context["vision_match"] = vision_state["match"]
+                    kwargs["context"] = tool_context
+                prepared["kwargs"] = kwargs
+                prepared["tool_context"] = tool_context
+        return prepared
+
+    async def _run_prepared_tool_call(
+        self,
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        run: AgentRun,
+        agent: Agent | None,
+        prepared: dict[str, Any],
+        conversation_id: uuid.UUID | None,
+        handler_session: AsyncSession | None = None,
+    ) -> dict[str, Any]:
+        """Execute one prepared call; returns its outcome fields, unrecorded.
+
+        ``session`` is the run's session (approvals and their rows live
+        there). ``handler_session``, when given, is the session the handler
+        itself runs on — a parallel read gets its own, because an async
+        session is not concurrency-safe and the run row is uncommitted, so
+        bookkeeping cannot move off the run session.
+        """
+        request = prepared["request"]
+        status = prepared["status"]
+        error = prepared["error"]
+        result: dict | None = None
+        duration_ms: int | None = None
+        spec = prepared["spec"]
+        if spec is not None and status == "ok":
+            kwargs = prepared["kwargs"]
+            tool_context = prepared["tool_context"]
+            run_on = handler_session if handler_session is not None else session
+            started = datetime.now(UTC)
+            try:
+                # §135: HIGH-risk tools suspend the run until a human
+                # approves. The approval row is durable — the run resumes
+                # (or dies) on the decision. No current customer tool is
+                # HIGH; the path stays for the platform's future agents.
+                from app.modules.ai.approvals import ApprovalService
+                from app.modules.ai.tools import requires_approval
+
+                if await requires_approval(
+                    spec, tool_context, autonomy=getattr(agent, "autonomy", None)
+                ):
+                    # §135 + G-02: the approval is bound to THESE arguments.
+                    # The payload recorded on the request is what a human
+                    # approved, and the resume must present the identical
+                    # payload — otherwise it is not the action that was
+                    # approved, whatever the action name says.
+                    #
+                    # The signed image URL is the one volatile piece: it is
+                    # re-minted with a fresh expiry on every run, so
+                    # keeping it in the payload would make the resume's
+                    # hash differ from the grant's and strand the flow.
+                    # It is transport, not the decision — excluded.
+                    approval_args = {k: v for k, v in kwargs.items() if k != "context"}
+                    if tool_context is not None:
+                        approval_args["context"] = {
+                            k: v for k, v in tool_context.items() if k != "customer_image"
+                        }
+                    approval_payload = {"arguments": approval_args}
+                    granted = await ApprovalService.find_granted(
+                        session,
+                        tenant_id,
+                        conversation_id=conversation_id,
+                        action=request.name,
+                        payload=approval_payload,
                     )
-                except DomainError as exc:
-                    # Designed outcome: a tool MEANT to say this (insufficient
-                    # stock, unknown id, duplicate SKU). The message is data
-                    # the model may act on — it never carries internals.
-                    status = "error"
-                    error = str(exc)
-                except AIBudgetFallbackRequested as exc:
-                    # Designed outcome too (§42 on_exceed == "fallback"): the
-                    # budget gate refused the call because a cap is exhausted.
-                    # It is a plain Exception, not a DomainError, so without
-                    # this guard it fell into the generic branch below and the
-                    # model heard "tool failed unexpectedly" — retrying blind
-                    # against a budget that cannot move. The explicit budget
-                    # story is the data the model needs to stop and report.
-                    status = "error"
-                    error = str(exc)
-                except Exception:
-                    # Unexpected failure. The exception text may carry SQL
-                    # fragments, connection strings, filesystem paths, keys
-                    # or provider bodies — NONE of it enters the model's
-                    # context; the model gets the fixed generic outcome and
-                    # the full traceback goes to the logs for a human.
-                    status = "error"
-                    error = "tool failed unexpectedly"
-                    logger.exception(
-                        "ai tool call failed",
-                        extra={"tool": request.name, "run_id": str(run.id)},
-                    )
+                    # An approval a human already granted for this exact
+                    # conversation+action+arguments is the resume path:
+                    # execute ONCE and consume it, so one approval can never
+                    # authorize repeated executions. A new customer message
+                    # since it was granted makes it stale — the context it
+                    # was decided on no longer holds, so re-evaluate rather
+                    # than auto-continue.
+                    if (
+                        granted is not None
+                        and conversation_id is not None
+                        and await ApprovalService.is_stale_for_conversation(
+                            session,
+                            conversation_id,
+                            since=(granted.decided_at or granted.created_at),
+                        )
+                    ):
+                        granted = None
+                    if granted is not None:
+                        await ApprovalService.consume(session, granted)
+                        # The savepoint wraps the HANDLER ONLY: if it fails,
+                        # its partial writes roll back but the approval
+                        # stays consumed — a retry needs a fresh human
+                        # grant instead of silently re-using this one.
+                        async with run_on.begin_nested():
+                            result = await spec.handler(run_on, tenant_id, **kwargs)
+                    else:
+                        # The action has NOT happened. Park the run and
+                        # return WITHOUT calling the handler — executing
+                        # here would run a HIGH-risk tool (create order,
+                        # refund, delete) with no human in the loop while
+                        # the UI showed "waiting for approval".
+                        await ApprovalService.request(
+                            session,
+                            tenant_id,
+                            run_id=run.id,
+                            conversation_id=conversation_id,
+                            entity_type="tool",
+                            entity_id=request.name,
+                            action=request.name,
+                            risk_level="HIGH",
+                            payload=approval_payload,
+                        )
+                        run.status = "WAITING_APPROVAL"
+                        status = "awaiting_approval"
+                        result = {"awaiting_approval": True}
                 else:
-                    duration_ms = int((datetime.now(UTC) - started).total_seconds() * 1000)
+                    # Same containment for the no-approval path: a failing
+                    # tool must not poison the run's transaction — the
+                    # failed ToolCall row below has to be writable.
+                    async with run_on.begin_nested():
+                        result = await spec.handler(run_on, tenant_id, **kwargs)
+            except ExternalProviderError as exc:
+                # Provider failures are NOT designed outcomes: the
+                # exception text can carry the provider's response body
+                # (which may echo request content). The model gets a
+                # fixed category, the full text goes to the logs, and the
+                # trace row stays inspectable without leaking bodies.
+                status = "error"
+                error = f"model provider rejected the call ({exc.code})"
+                logger.warning(
+                    "ai.tool_provider_error tool=%s detail=%s",
+                    request.name,
+                    str(exc)[:500],
+                )
+            except DomainError as exc:
+                # Designed outcome: a tool MEANT to say this (insufficient
+                # stock, unknown id, duplicate SKU). The message is data
+                # the model may act on — it never carries internals.
+                status = "error"
+                error = str(exc)
+            except AIBudgetFallbackRequested as exc:
+                # Designed outcome too (§42 on_exceed == "fallback"): the
+                # budget gate refused the call because a cap is exhausted.
+                # It is a plain Exception, not a DomainError, so without
+                # this guard it fell into the generic branch below and the
+                # model heard "tool failed unexpectedly" — retrying blind
+                # against a budget that cannot move. The explicit budget
+                # story is the data the model needs to stop and report.
+                status = "error"
+                error = str(exc)
+            except Exception:
+                # Unexpected failure. The exception text may carry SQL
+                # fragments, connection strings, filesystem paths, keys
+                # or provider bodies — NONE of it enters the model's
+                # context; the model gets the fixed generic outcome and
+                # the full traceback goes to the logs for a human.
+                status = "error"
+                error = "tool failed unexpectedly"
+                logger.exception(
+                    "ai tool call failed",
+                    extra={"tool": request.name, "run_id": str(run.id)},
+                )
+            else:
+                duration_ms = int((datetime.now(UTC) - started).total_seconds() * 1000)
+        return {"status": status, "error": error, "result": result, "duration_ms": duration_ms}
+
+    async def _record_tool_call(
+        self,
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        run: AgentRun,
+        prepared: dict[str, Any],
+        outcome: dict[str, Any],
+        conversation_id: uuid.UUID | None,
+        inbound_message_id: uuid.UUID | str | None,
+    ) -> dict[str, Any]:
+        """Write the ToolCall row on the run's session and shape the outcome."""
+        request = prepared["request"]
+        agent_tool = prepared["agent_tool"]
+        spec_for_key = prepared["spec_for_key"]
+        status = outcome["status"]
+        error = outcome["error"]
+        result = outcome["result"]
         # The key the audit row claims. A call that never executed (parked on an
         # approval, or denied) claims none — that is what lets the approved
         # resume write its own row under the same semantic key.
@@ -2315,7 +2396,7 @@ class AgentRunner:
                         idempotency_key=idempotency_key,
                         status=status,
                         error=error,
-                        duration_ms=duration_ms if status == "ok" else None,
+                        duration_ms=outcome["duration_ms"] if status == "ok" else None,
                     )
                 )
                 await session.flush()
@@ -2354,3 +2435,204 @@ class AgentRunner:
             "result": result,
             "args": request.arguments or {},
         }
+
+    async def _execute_tool(
+        self,
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        run: AgentRun,
+        agent: Agent | None = None,
+        agent_tools: list[AgentTool],
+        request: ToolCallRequest,
+        customer_id: uuid.UUID | None = None,
+        conversation_id: uuid.UUID | None = None,
+        inbound_message_id: uuid.UUID | str | None = None,
+        customer_image_url: str | None = None,
+        vision_state: dict | None = None,
+    ) -> dict[str, Any]:
+        """Run one requested tool call under the agent's policy; record the row.
+
+        §132: HIGH-risk tools (§15) require a durable human approval BEFORE
+        execution — the run suspends as WAITING_APPROVAL. The tool's context
+        pins the conversation's customer server-side (§132 scope binding).
+
+        §15-16: idempotency — a call that EXECUTED claims a key (semantic for
+        side-effecting tools, per-run for reads), so a retried run or replayed
+        event that re-issues it finds the prior ToolCall row and returns its
+        result without executing the handler twice. See
+        compute_tool_idempotency_key for what does NOT claim one.
+        """
+        prepared = await self._prepare_tool_call(
+            session,
+            tenant_id,
+            run=run,
+            agent=agent,
+            agent_tools=agent_tools,
+            request=request,
+            customer_id=customer_id,
+            conversation_id=conversation_id,
+            inbound_message_id=inbound_message_id,
+            customer_image_url=customer_image_url,
+            vision_state=vision_state,
+        )
+        if prepared["immediate"] is not None:
+            return prepared["immediate"]
+        outcome = await self._run_prepared_tool_call(
+            session,
+            tenant_id,
+            run=run,
+            agent=agent,
+            prepared=prepared,
+            conversation_id=conversation_id,
+        )
+        return await self._record_tool_call(
+            session,
+            tenant_id,
+            run=run,
+            prepared=prepared,
+            outcome=outcome,
+            conversation_id=conversation_id,
+            inbound_message_id=inbound_message_id,
+        )
+
+    async def _execute_tool_round(
+        self,
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        *,
+        run: AgentRun,
+        agent: Agent | None,
+        agent_tools: list[AgentTool],
+        requests: list[ToolCallRequest],
+        parallel: bool,
+        customer_id: uuid.UUID | None = None,
+        conversation_id: uuid.UUID | None = None,
+        inbound_message_id: uuid.UUID | str | None = None,
+        customer_image_url: str | None = None,
+        vision_state: dict | None = None,
+    ) -> list[dict[str, Any]]:
+        """Execute one round of tool calls, in request order in the result.
+
+        Independent calls are the ones the model issued together. When the
+        kind opted into parallel calls and every call in the round is a
+        plain LOW read (no approval can be required of it), their handlers
+        run concurrently, each on its own tenant-bound session; preparation
+        and recording stay serial on the run's session, so idempotency,
+        policy and the audit rows behave exactly as the serial path. Any
+        other round — one call, a denied/unknown name, anything approval-
+        bound — runs serially and stops at an approval park, as before.
+        """
+        prepared_calls = []
+        for request in requests:
+            prepared_calls.append(
+                await self._prepare_tool_call(
+                    session,
+                    tenant_id,
+                    run=run,
+                    agent=agent,
+                    agent_tools=agent_tools,
+                    request=request,
+                    customer_id=customer_id,
+                    conversation_id=conversation_id,
+                    inbound_message_id=inbound_message_id,
+                    customer_image_url=customer_image_url,
+                    vision_state=vision_state,
+                )
+            )
+
+        def _plain_read(prepared: dict[str, Any]) -> bool:
+            from app.modules.ai.tools import _money_action_for_tool, _mutating_verb_for_tool
+
+            spec = prepared["spec"]
+            return prepared["immediate"] is not None or (
+                spec is not None
+                and prepared["status"] == "ok"
+                and spec.risk_level == "LOW"
+                and _mutating_verb_for_tool(spec.name) is None
+                and _money_action_for_tool(spec.name) is None
+            )
+
+        outcomes: list[dict[str, Any]] = []
+        # Parallel handlers need their own sessions from the SAME engine the
+        # run session is bound to. A session bound to a single connection
+        # (a savepoint-scoped test session) cannot spawn siblings that see
+        # its uncommitted rows, so that shape stays serial.
+        from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+        handler_factory = (
+            async_sessionmaker(bind=session.bind, expire_on_commit=False)
+            if isinstance(session.bind, AsyncEngine)
+            else None
+        )
+        if (
+            parallel
+            and handler_factory is not None
+            and len(prepared_calls) > 1
+            and all(map(_plain_read, prepared_calls))
+        ):
+            from app.core.db import bind_tenant
+
+            async def _run_one(prepared: dict[str, Any]) -> dict[str, Any]:
+                if prepared["immediate"] is not None:
+                    return prepared["immediate"]
+                async with handler_factory() as handler_session:
+                    await bind_tenant(handler_session, tenant_id)
+                    outcome = await self._run_prepared_tool_call(
+                        session,
+                        tenant_id,
+                        run=run,
+                        agent=agent,
+                        prepared=prepared,
+                        conversation_id=conversation_id,
+                        handler_session=handler_session,
+                    )
+                return outcome
+
+            raw_outcomes = await asyncio.gather(
+                *(_run_one(prepared) for prepared in prepared_calls)
+            )
+            for prepared, outcome in zip(prepared_calls, raw_outcomes, strict=True):
+                if prepared["immediate"] is not None:
+                    outcomes.append(outcome)
+                else:
+                    outcomes.append(
+                        await self._record_tool_call(
+                            session,
+                            tenant_id,
+                            run=run,
+                            prepared=prepared,
+                            outcome=outcome,
+                            conversation_id=conversation_id,
+                            inbound_message_id=inbound_message_id,
+                        )
+                    )
+            return outcomes
+
+        for prepared in prepared_calls:
+            if prepared["immediate"] is not None:
+                outcomes.append(prepared["immediate"])
+                continue
+            outcome = await self._run_prepared_tool_call(
+                session,
+                tenant_id,
+                run=run,
+                agent=agent,
+                prepared=prepared,
+                conversation_id=conversation_id,
+            )
+            outcomes.append(
+                await self._record_tool_call(
+                    session,
+                    tenant_id,
+                    run=run,
+                    prepared=prepared,
+                    outcome=outcome,
+                    conversation_id=conversation_id,
+                    inbound_message_id=inbound_message_id,
+                )
+            )
+            if outcome["status"] == "awaiting_approval":
+                # §135: suspend — later calls in the round do not run.
+                break
+        return outcomes

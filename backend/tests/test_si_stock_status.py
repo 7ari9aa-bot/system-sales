@@ -279,14 +279,14 @@ def test_it_is_registered_and_gated_by_the_inventory_permission():
     tools.register_si_tools()
     from app.modules.ai.agents.sales_intelligence.tools import _SHOP_VIEWS
 
-    assert get_tool("si_shop") is not None
+    assert get_tool("si_inventory") is not None
     assert _SHOP_VIEWS["stock"][0] == "inventory:read"
 
 
 def test_the_agent_kind_allows_the_tool():
     from app.modules.ai.core.registry import AgentRegistry
 
-    assert AgentRegistry.is_tool_authorized("sales_intelligence", "si_shop")
+    assert AgentRegistry.is_tool_authorized("sales_intelligence", "si_inventory")
 
 
 async def _sell(db, tenant_id, variant, *, days_ago, status="fulfilled", deleted=False):

@@ -11,10 +11,10 @@ import re
 from pathlib import Path
 
 import pytest
+from app.modules.ai.chat.scope import _REFUSALS
 
 from app.modules.ai.agents.sales_intelligence.response import _SAFE_HEADER
 from app.modules.ai.budget import AIBudgetExhaustedError
-from app.modules.ai.chat.scope import _REFUSALS
 from app.modules.ai.chat.turns import _owner_facing_failure
 from app.modules.ai.owner_memory_chat import _HEAD, _OFF_HEAD, _WHY_NOT
 from app.modules.ai.routers.owner_memory import _MESSAGES

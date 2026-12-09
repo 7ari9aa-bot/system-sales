@@ -80,7 +80,7 @@ async def test_every_registered_tool_is_wrapped():
     from app.modules.ai.agents.sales_intelligence import tools as si
     from app.modules.ai.tools import TOOLS
 
-    TOOLS.pop("si_shop", None)
+    TOOLS.pop("si_audience", None)
     si.register_si_tools()
     names = [n for n in TOOLS if n.startswith("si_")]
     assert names
@@ -114,10 +114,10 @@ async def test_the_real_top_customers_tool_carries_it_with_its_measured_total(db
         )
     )
     await db.flush()
-    TOOLS.pop("si_shop", None)
+    TOOLS.pop("si_audience", None)
     si.register_si_tools()
     with asking_with({"customers:read", "orders:read"}):
-        out = await TOOLS["si_shop"].handler(db, t, view="top_customers", days=30, limit=5)
+        out = await TOOLS["si_audience"].handler(db, t, view="top_customers", days=30, limit=5)
     assert MEASURED_FIGURES_NOTE in out["limitations"]
     measured = {f["metric"]: f["value"] for f in out["facts"]}
     assert measured["customers_who_ordered"] == "1"

@@ -1,9 +1,9 @@
-"""`si_metric`: ONE tool the model picks for "a number", "vs before", "split by", "what is it".
+"""`si_sales_metrics`: the tool the model picks for "a number", "vs before", "split by",
+"what is it".
 
-Four tools (`si_get_metric`, `si_compare_periods`, `si_breakdown`, `si_explain_metric`) were four
-choices the model had to weigh on every question. They are one thin adapter now: `mode` picks
-which tested computation runs, and the computation itself is untouched. These tests pin that the
-adapter routes each mode to the right one and passes the right arguments, and that the four old
+It is one of seventeen domain tools split from the three mega-tools: `mode` picks which
+tested computation runs, and the computation itself is untouched. These tests pin that the
+adapter routes each mode to the right one and passes the right arguments, and that the old
 names are gone so an agent is never offered both.
 """
 
@@ -44,14 +44,14 @@ OLD = ("si_get_metric", "si_compare_periods", "si_breakdown", "si_explain_metric
 
 
 def test_the_four_old_tools_are_replaced_by_one():
-    assert "si_metric" in T.SI_TOOLS
+    assert "si_sales_metrics" in T.SI_TOOLS
     for name in OLD:
-        assert name not in T.SI_TOOLS, f"{name} must not be offered next to si_metric"
+        assert name not in T.SI_TOOLS, f"{name} must not be offered next to si_sales_metrics"
 
 
-def test_si_metric_is_registered_with_no_permission_requirement():
+def test_si_sales_metrics_is_registered_with_no_permission_requirement():
     T.register_si_tools()
-    spec = get_tool("si_metric")
+    spec = get_tool("si_sales_metrics")
     assert spec is not None
     # The four it replaces had no requirement; the merge must not add or drop one.
     assert spec.requires is None
@@ -61,17 +61,17 @@ def test_si_metric_is_registered_with_no_permission_requirement():
 def test_the_description_names_every_mode_and_when_to_use_it():
     """The model picks a mode from this text alone, so each mode needs its own use-when sentence."""
     T.register_si_tools()
-    text = get_tool("si_metric").description
+    text = get_tool("si_sales_metrics").description
     for mode in ("value", "compare", "split", "explain"):
-        assert f"{mode} = " in text, f"the model is never told what mode={mode} is for"
+        assert f"mode={mode}" in text, f"the model is never told what mode={mode} is for"
     # explain must be fenced off from "fetch a number", the confusion it would otherwise invite
-    assert "never to fetch a number" in text
+    assert "never a number" in text
     # each mode says what it MEANS and when to pick it, not just its name
     for meaning in (
-        "one metric's number for the last N days",
-        "this window against the one before",
-        "one metric divided by dimension",
-        "what the metric means and how it is counted",
+        "reads the figure for the last N days",
+        "against the one before it",
+        "divides one metric by dimension",
+        "says what a metric means",
     ):
         assert meaning in text, f"the description lost: {meaning!r}"
     assert "days" in text and "dimension" in text
@@ -81,14 +81,11 @@ def test_the_description_does_not_send_a_customer_ranking_through_split():
     """Seen live: "who is my best customer" went to split by customer, which no metric allows, and
     cost a full model round. The text must say where that question goes."""
     T.register_si_tools()
-    text = get_tool("si_metric").description
-    assert "cannot rank customers" in text
+    text = get_tool("si_sales_metrics").description
     # ranking goes to the read that ranks by spend; one customer goes to the lookup
-    assert "si_shop view=top_customers" in text
-    assert "view=customer for one" in text
-    # the old wording ("who the audience is") told the owner nothing about what it fetches
-    assert "who the audience is" not in text
-    assert "who contacted the shop" in text
+    assert "si_audience" in text
+    assert "si_order_lookup" in text
+    assert "best sellers" in text
 
 
 async def _orders(db, tenant_id, *, n, days_ago, total, tag):
@@ -113,13 +110,13 @@ async def _orders(db, tenant_id, *, n, days_ago, total, tag):
 async def test_value_mode_matches_the_old_get_metric(db, tenant_ctx):
     await _orders(db, tenant_ctx.tenant_id, n=4, days_ago=3, total="50.00", tag="a")
     # a metric outside the core sales bundle is exactly the old read, nothing added
-    new = await T._si_metric(
+    new = await T._metric_read(
         db, tenant_ctx.tenant_id, mode="value", metric_name="discount_amount", days=30
     )
     old = await T._si_get_metric(db, tenant_ctx.tenant_id, metric_name="discount_amount", days=30)
     assert _same(new, old)
     # a core one is the old read PLUS its siblings, and its own facts are unchanged inside
-    core = await T._si_metric(
+    core = await T._metric_read(
         db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed", days=30
     )
     mine = await T._si_get_metric(db, tenant_ctx.tenant_id, metric_name="orders_placed", days=30)
@@ -131,7 +128,7 @@ async def test_value_mode_matches_the_old_get_metric(db, tenant_ctx):
 async def test_compare_mode_matches_the_old_compare_periods(db, tenant_ctx):
     await _orders(db, tenant_ctx.tenant_id, n=6, days_ago=5, total="200.00", tag="cur")
     await _orders(db, tenant_ctx.tenant_id, n=3, days_ago=40, total="100.00", tag="prev")
-    new = await T._si_metric(
+    new = await T._metric_read(
         db, tenant_ctx.tenant_id, mode="compare", metric_name="orders_placed", days=30
     )
     old = await T._si_compare_periods(
@@ -145,7 +142,7 @@ async def test_compare_mode_matches_the_old_compare_periods(db, tenant_ctx):
 
 async def test_split_mode_matches_the_old_breakdown_and_passes_the_dimension(db, tenant_ctx):
     await _orders(db, tenant_ctx.tenant_id, n=4, days_ago=3, total="50.00", tag="a")
-    new = await T._si_metric(
+    new = await T._metric_read(
         db,
         tenant_ctx.tenant_id,
         mode="split",
@@ -170,13 +167,13 @@ async def test_split_mode_uses_the_dimension_it_was_given_not_always_channel(db,
     for something else. Both halves are asserted here.
     """
     await _orders(db, tenant_ctx.tenant_id, n=3, days_ago=3, total="50.00", tag="g")
-    channel = await T._si_metric(
+    channel = await T._metric_read(
         db, tenant_ctx.tenant_id, mode="split", metric_name="orders_placed", dimension="channel"
     )
     assert channel["dimensions"][0]["dimension"] == "channel"
 
     with pytest.raises(UnsupportedFilter):
-        await T._si_metric(
+        await T._metric_read(
             db,
             tenant_ctx.tenant_id,
             mode="split",
@@ -204,10 +201,10 @@ async def test_value_mode_passes_the_channel_filter_through(db, tenant_ctx):
         )
     await db.flush()
 
-    everything = await T._si_metric(
+    everything = await T._metric_read(
         db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed", days=30
     )
-    only_wa = await T._si_metric(
+    only_wa = await T._metric_read(
         db,
         tenant_ctx.tenant_id,
         mode="value",
@@ -220,27 +217,29 @@ async def test_value_mode_passes_the_channel_filter_through(db, tenant_ctx):
 
 
 async def test_explain_mode_matches_the_old_explain_metric(db, tenant_ctx):
-    new = await T._si_metric(db, tenant_ctx.tenant_id, mode="explain", metric_name="orders_placed")
+    new = await T._metric_read(
+        db, tenant_ctx.tenant_id, mode="explain", metric_name="orders_placed"
+    )
     old = await T._si_explain_metric(db, tenant_ctx.tenant_id, metric_name="orders_placed")
     assert _same(new, old)
 
 
 async def test_an_unknown_mode_is_refused_with_the_valid_ones(db, tenant_ctx):
     with pytest.raises((ValidationError, ValueError)) as exc:
-        await T._si_metric(db, tenant_ctx.tenant_id, mode="forecast", metric_name="orders_placed")
+        await T._metric_read(db, tenant_ctx.tenant_id, mode="forecast", metric_name="orders_placed")
     for mode in ("value", "compare", "split", "explain"):
         assert mode in str(exc.value)
 
 
 def test_args_schema_rejects_an_unknown_mode():
     with pytest.raises(Exception):  # noqa: B017 - pydantic ValidationError
-        T.SIMetricArgs(mode="forecast", metric_name="orders_placed")
+        T.SalesMetricsArgs(mode="forecast", metric_name="orders_placed")
 
 
 def test_args_schema_defaults_are_the_old_defaults():
-    a = T.SIMetricArgs(mode="value", metric_name="orders_placed")
+    a = T.SalesMetricsArgs(mode="value", metric_name="orders_placed")
     assert a.days == 30
-    assert a.dimension == "channel"
+    assert a.dimension is None  # split defaults it to channel in the handler
     assert a.channel is None
 
 
@@ -253,60 +252,44 @@ def test_the_comparison_helper_still_catches_a_real_difference():
     assert not _same(base, {"facts": [{"value": "4", "computed_at": "t1", "extra": 1}]})
 
 
-# --- a parameter that belongs to another mode must not cost the model a round ---------------------
-# Seen live: "مصاريف الشهر ده" sent mode=status with focus="expenses". The schema refused the whole
-# call (focus is only drivers/seasonality/customers/fulfillment), so the model spent a full round
-# (4-6 s, ~3.7k tokens) on an error and then made the call again. A parameter the chosen mode does
-# not use is harmless; one the mode DOES use must still be exact.
+# --- a parameter that belongs to another mode is refused in the schema ---------------------------
+# The mega-tool tolerated a stray focus/view because refusing cost the model's only round.
+# The split tools have small schemas and the bounded loop returns the schema error as a tool
+# result the model can correct, so a conditional argument is refused loudly instead of being
+# silently ignored — the model learns the shape instead of believing the argument applied.
 
 
-def test_schema_accepts_a_focus_or_view_from_another_mode():
-    a = T.SIMetricArgs(mode="status", focus="expenses")
-    assert a.mode == "status" and a.focus == "expenses"
-    b = T.SIMetricArgs(mode="value", metric_name="orders_placed", view="products")
-    assert b.view == "products"
-
-
-@pytest.mark.asyncio
-async def test_an_unused_focus_does_not_change_what_status_returns(db, tenant_ctx):
-    clean = await T._si_metric(db, tenant_ctx.tenant_id, mode="status")
-    extra = await T._si_metric(db, tenant_ctx.tenant_id, mode="status", focus="expenses")
-    assert _same(extra, clean)
-
-
-@pytest.mark.asyncio
-async def test_an_unused_view_does_not_change_what_value_returns(db, tenant_ctx):
-    clean = await T._si_metric(db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed")
-    extra = await T._si_metric(
-        db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed", view="stock"
-    )
-    assert _same(extra, clean)
+def test_schema_refuses_arguments_from_another_mode():
+    with pytest.raises(Exception):  # noqa: B017 - pydantic ValidationError
+        T.SalesMetricsArgs(mode="value", metric_name="orders_placed", dimension="channel")
+    with pytest.raises(Exception):  # noqa: B017
+        T.SalesMetricsArgs(mode="compare", metric_name="orders_placed", channel="whatsapp")
+    with pytest.raises(Exception):  # noqa: B017 - one-sided dates are never silently dropped
+        T.SalesMetricsArgs(mode="value", metric_name="orders_placed", start_date="2026-11-01")
+    with pytest.raises(Exception):  # noqa: B017 - metric_name is required, visibly
+        T.SalesMetricsArgs(mode="value")
 
 
 @pytest.mark.asyncio
 async def test_why_still_refuses_a_wrong_focus_and_names_the_valid_ones(db, tenant_ctx):
     with pytest.raises(ValidationError) as exc:
-        await T._si_metric(db, tenant_ctx.tenant_id, mode="why", focus="expenses")
+        await T._si_why(db, tenant_ctx.tenant_id, focus="expenses")
     for focus in ("drivers", "seasonality", "customers", "fulfillment"):
         assert focus in str(exc.value)
-    with pytest.raises(ValidationError):
-        await T._si_metric(db, tenant_ctx.tenant_id, mode="why")
 
 
 @pytest.mark.asyncio
 async def test_activity_still_refuses_a_wrong_view_and_names_the_valid_ones(db, tenant_ctx):
     with pytest.raises(ValidationError) as exc:
-        await T._si_metric(db, tenant_ctx.tenant_id, mode="activity", view="orders")
+        await T._si_activity(db, tenant_ctx.tenant_id, view="orders")
     for view in ("customers", "channels", "comments"):
         assert view in str(exc.value)
-    with pytest.raises(ValidationError):
-        await T._si_metric(db, tenant_ctx.tenant_id, mode="activity")
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("focus", ["drivers", "seasonality", "customers", "fulfillment"])
 async def test_every_valid_focus_still_runs(db, tenant_ctx, focus):
-    out = await T._si_metric(db, tenant_ctx.tenant_id, mode="why", focus=focus)
+    out = await T._si_why(db, tenant_ctx.tenant_id, focus=focus)
     assert isinstance(out, dict)
 
 
@@ -314,7 +297,7 @@ async def test_every_valid_focus_still_runs(db, tenant_ctx, focus):
 def _the_owner_asking():
     """These tests are about the numbers, not the gate: they ask as a shop owner may.
 
-    ``si_metric`` now guards money metrics with ``finance:read`` the way ``si_finance`` does, so a
+    The sales-metrics tool guards money metrics with ``finance:read``, so a
     test that reads revenue has to say who is asking. The refusal itself is pinned in
     ``tests/test_si_money_metrics_need_finance.py``.
     """

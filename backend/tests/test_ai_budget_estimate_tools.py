@@ -13,7 +13,9 @@ from app.modules.ai import gateway as gw
 
 def test_the_estimate_counts_the_tool_schemas():
     messages = [{"role": "user", "content": "كام بعت الشهر ده؟"}]
-    tools = [{"type": "function", "function": {"name": "si_metric", "description": "x" * 4000}}]
+    tools = [
+        {"type": "function", "function": {"name": "si_sales_metrics", "description": "x" * 4000}}
+    ]
 
     without = gw._estimate_input_tokens(messages)
     with_tools = gw._estimate_input_tokens(messages, tools)
@@ -27,7 +29,9 @@ def test_the_reservation_holds_what_the_call_will_spend():
     import asyncio
 
     messages = [{"role": "user", "content": "كام بعت الشهر ده؟"}]
-    tools = [{"type": "function", "function": {"name": "si_metric", "description": "x" * 4000}}]
+    tools = [
+        {"type": "function", "function": {"name": "si_sales_metrics", "description": "x" * 4000}}
+    ]
     captured: dict = {}
 
     class _Boom(RuntimeError):

@@ -1,4 +1,4 @@
-"""``si_shop view=top_customers``: "who is my best customer?" is answered by who SPENT the most.
+"""``si_audience view=top_customers``: "who is my best customer?" is answered by who SPENT the most.
 
 Seen live: the question had no tool. The model fell back to the list of who messaged the shop, which
 is a different question, and then guessed order searches for single letters (a 70 s answer). The
@@ -17,8 +17,8 @@ import pytest
 from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.agents.sales_intelligence.tools import (
+    _shop_read,
     _si_find_customer,
-    _si_shop,
     _si_top_customers,
 )
 from app.modules.customers.models import Customer
@@ -219,7 +219,7 @@ async def test_the_shop_tool_routes_top_customers_to_the_read(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     await _order(db, t, await _customer(db, t, "Routed"), total=77)
     with asking_with({"customers:read"}):
-        r = await _si_shop(db, t, view="top_customers", days=30, limit=5)
+        r = await _shop_read(db, t, view="top_customers", days=30, limit=5)
     assert r["capability"] == "top_customers"
     assert _names(r) == ["Routed"]
 
@@ -229,16 +229,16 @@ async def test_the_shop_tool_refuses_top_customers_without_the_customers_permiss
     await _order(db, t, await _customer(db, t, "Hidden"), total=77)
     for held in (None, set(), {"orders:read"}, {"finance:read"}):
         with asking_with(held), pytest.raises(ValidationError):
-            await _si_shop(db, t, view="top_customers", days=30, limit=5)
+            await _shop_read(db, t, view="top_customers", days=30, limit=5)
 
 
 async def test_the_shop_tool_keeps_the_ceilings_of_the_new_view(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     with asking_with({"customers:read"}):
         with pytest.raises(ValidationError):
-            await _si_shop(db, t, view="top_customers", days=367, limit=5)
+            await _shop_read(db, t, view="top_customers", days=367, limit=5)
         with pytest.raises(ValidationError):
-            await _si_shop(db, t, view="top_customers", days=30, limit=21)
+            await _shop_read(db, t, view="top_customers", days=30, limit=21)
 
 
 def test_the_ranking_query_is_tenant_scoped_in_the_sql_itself():

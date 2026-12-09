@@ -190,4 +190,4 @@ async def test_the_drawer_needs_the_money_permission(db, tenant_ctx):
     """A drawer difference is money: order-read is not enough."""
     with asking_with({"orders:read"}):
         with pytest.raises(ValidationError):
-            await si_tools._si_shop(db, tenant_ctx.tenant_id, view="drawer", days=30, limit=10)
+            await si_tools._shop_read(db, tenant_ctx.tenant_id, view="drawer", days=30, limit=10)

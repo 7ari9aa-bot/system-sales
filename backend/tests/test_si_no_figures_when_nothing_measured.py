@@ -83,18 +83,18 @@ def test_the_note_forbids_figures_periods_and_dates():
 
 async def test_the_real_cashier_tool_for_a_shop_with_no_register_carries_it(db, tenant_ctx):
     """The wiring: through the registered tool, as the model reaches it (the production case)."""
-    TOOLS.pop("si_shop", None)
+    TOOLS.pop("si_cashier", None)
     si.register_si_tools()
-    handler = TOOLS["si_shop"].handler
+    handler = TOOLS["si_cashier"].handler
     with asking_with({"orders:read"}):
-        out = await handler(db, tenant_ctx.tenant_id, view="cashier", days=30)
+        out = await handler(db, tenant_ctx.tenant_id, days=30)
     assert out["status"] == "no_data"
     assert NO_FIGURES_NOTE in out["limitations"]
     assert "no cashier register is set up yet, so there are no till sales" in out["limitations"]
 
 
 async def test_every_registered_tool_is_wrapped():
-    TOOLS.pop("si_shop", None)
+    TOOLS.pop("si_cashier", None)
     si.register_si_tools()
     names = [n for n in TOOLS if n.startswith("si_")]
     assert names
@@ -132,10 +132,10 @@ async def _round(db, tenant_ctx, monkeypatch):
     await SettingsService(db, tenant_ctx.tenant_id).set(
         "analytics_agent.enabled", True, scope="tenant"
     )
-    TOOLS.pop("si_shop", None)
+    TOOLS.pop("si_cashier", None)
     si.register_si_tools()
     agent = await _seed(db, tenant_ctx.tenant_id)
-    db.add(AgentTool(tenant_id=tenant_ctx.tenant_id, agent_id=agent.id, name="si_shop"))
+    db.add(AgentTool(tenant_id=tenant_ctx.tenant_id, agent_id=agent.id, name="si_cashier"))
     await db.flush()
 
     seen: list[list[dict]] = []
@@ -148,8 +148,8 @@ async def _round(db, tenant_ctx, monkeypatch):
                 tool_calls=[
                     ToolCallRequest(
                         id="c1",
-                        name="si_shop",
-                        arguments={"view": "cashier", "days": 30, "limit": 15},
+                        name="si_cashier",
+                        arguments={"days": 30, "limit": 15},
                     )
                 ],
                 tokens_in=1,
@@ -195,16 +195,20 @@ async def test_an_asker_without_the_permission_gets_a_refusal_not_the_records(db
 
     from app.core.errors import ValidationError
 
-    TOOLS.pop("si_shop", None)
+    TOOLS.pop("si_cashier", None)
     si.register_si_tools()
-    handler = TOOLS["si_shop"].handler
+    handler = TOOLS["si_cashier"].handler
     with asking_with({"analytics:read"}), pytest.raises(ValidationError, match="not allowed"):
-        await handler(db, tenant_ctx.tenant_id, view="cashier", days=30)
+        await handler(db, tenant_ctx.tenant_id, days=30)
     # unknown asker: fails closed, never open
+    TOOLS.pop("si_inventory", None)
+    si.register_si_tools()
     with asking_with(None), pytest.raises(ValidationError, match="not allowed"):
-        await handler(db, tenant_ctx.tenant_id, view="stock")
+        await TOOLS["si_inventory"].handler(db, tenant_ctx.tenant_id, view="stock")
+    TOOLS.pop("si_customer_lookup", None)
+    si.register_si_tools()
     with pytest.raises(ValidationError, match="not allowed"):  # no block at all
-        await handler(db, tenant_ctx.tenant_id, view="customer", query="x")
+        await TOOLS["si_customer_lookup"].handler(db, tenant_ctx.tenant_id, query="x")
 
 
 async def test_a_measured_zero_through_the_metric_tool_is_not_told_to_hide_its_figures(
@@ -212,10 +216,10 @@ async def test_a_measured_zero_through_the_metric_tool_is_not_told_to_hide_its_f
 ):
     """The warning is for a read that measured NOTHING. A shop that really sold zero in a window it
     measured has a figure to state, and must not be told to leave the number and period out."""
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_sales_metrics", None)
     si.register_si_tools()
     with asking_with(set()):
-        out = await TOOLS["si_metric"].handler(
+        out = await TOOLS["si_sales_metrics"].handler(
             db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed", days=30
         )
     assert NO_FIGURES_NOTE not in (out.get("limitations") or []), out.get("status")

@@ -22,7 +22,7 @@ const ROUND1 = [
   ev(1, "model", "start", { purpose: "answer" }),
   ev(1, "model", "end", { ms: 4200, ok: true, tokens_out: 80, reasoning: "السؤال عن مقارنة، هنادي أداة المبيعات مرتين.", answered: false }),
 ];
-const READ = [ev(2, "tool", "start", { tool: "si_metric", step: "بقرا مبيعاتك" }), ev(2, "tool", "end", { ms: 350, ok: true })];
+const READ = [ev(2, "tool", "start", { tool: "si_sales_metrics", step: "بقرا مبيعاتك" }), ev(2, "tool", "end", { ms: 350, ok: true })];
 const ROUND2 = [
   ev(3, "model", "start", { purpose: "answer" }),
   ev(3, "model", "end", { ms: 6100, ok: true, tokens_out: 900, reasoning: "الرقمين جاهزين، هكتب المقارنة.", reasoning_cut: true, answered: true }),
@@ -134,7 +134,7 @@ test("the reply-speed panel shows the measured split, the causes and the slowest
         days: 7, answers: 12, untraced: 3, median_total_ms: 17200, avg_total_ms: 21000, avg_model_ms: 16400,
         avg_tools_ms: 600, avg_other_ms: 4000, avg_rounds: 3.1,
         causes: [{ code: "repeat_source", text: "رجع لنفس المصدر كذا مرة بطلبات مختلفة", answers: 7 }],
-        slowest: [{ question: "قارن مبيعات الشهر", total_ms: 53900, model_ms: 48000, rounds: 5, reasons: ["رجع لنفس المصدر 6 مرات بطلبات مختلفة (si_metric)"] }],
+        slowest: [{ question: "قارن مبيعات الشهر", total_ms: 53900, model_ms: 48000, rounds: 5, reasons: ["رجع لنفس المصدر 6 مرات بطلبات مختلفة (si_sales_metrics)"] }],
       },
     });
   });

@@ -52,7 +52,7 @@ async def _names(db, agent_id: uuid.UUID) -> dict[str, bool]:
 
 
 async def test_an_agent_created_with_one_tool_gets_all_of_them_when_asked(db, tenant_ctx):
-    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
 
     await run_sales_analysis(db, tenant_ctx.tenant_id, agent_id=agent.id, question="المخزون؟")
 
@@ -60,7 +60,7 @@ async def test_an_agent_created_with_one_tool_gets_all_of_them_when_asked(db, te
 
 
 async def test_a_tool_the_shop_switched_off_stays_off(db, tenant_ctx):
-    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
     row = (await db.execute(select(AgentTool).where(AgentTool.agent_id == agent.id))).scalar_one()
     row.is_active = False
     await db.flush()
@@ -68,12 +68,12 @@ async def test_a_tool_the_shop_switched_off_stays_off(db, tenant_ctx):
     await run_sales_analysis(db, tenant_ctx.tenant_id, agent_id=agent.id, question="؟")
 
     names = await _names(db, agent.id)
-    assert names["si_metric"] is False, "an owner's off switch was turned back on"
+    assert names["si_sales_metrics"] is False, "an owner's off switch was turned back on"
     assert set(names) == set(SI_TOOLS)
 
 
 async def test_a_policy_set_by_the_shop_is_kept(db, tenant_ctx):
-    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
     row = (await db.execute(select(AgentTool).where(AgentTool.agent_id == agent.id))).scalar_one()
     row.policy = {"max_calls": 2}
     await db.flush()
@@ -82,14 +82,16 @@ async def test_a_policy_set_by_the_shop_is_kept(db, tenant_ctx):
 
     row = (
         await db.execute(
-            select(AgentTool).where(AgentTool.agent_id == agent.id, AgentTool.name == "si_metric")
+            select(AgentTool).where(
+                AgentTool.agent_id == agent.id, AgentTool.name == "si_sales_metrics"
+            )
         )
     ).scalar_one()
     assert row.policy == {"max_calls": 2}
 
 
 async def test_asking_twice_does_not_duplicate_anything(db, tenant_ctx):
-    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
 
     await run_sales_analysis(db, tenant_ctx.tenant_id, agent_id=agent.id, question="1")
     await run_sales_analysis(db, tenant_ctx.tenant_id, agent_id=agent.id, question="2")
@@ -101,7 +103,7 @@ async def test_asking_twice_does_not_duplicate_anything(db, tenant_ctx):
 
 async def test_the_customer_agent_never_receives_an_owner_tool(db, tenant_ctx):
     """Another agent in the same shop is not touched by the owner assistant's attach."""
-    owner = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    owner = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
     customer = await _agent(db, tenant_ctx.tenant_id, "customer", ("search_catalog",))
 
     await run_sales_analysis(db, tenant_ctx.tenant_id, agent_id=owner.id, question="؟")
@@ -111,7 +113,7 @@ async def test_the_customer_agent_never_receives_an_owner_tool(db, tenant_ctx):
 
 async def test_another_shops_agent_is_not_touched(db, tenant_ctx):
     other_tenant = uuid.uuid4()
-    mine = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    mine = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
 
     await run_sales_analysis(db, tenant_ctx.tenant_id, agent_id=mine.id, question="؟")
 
@@ -134,7 +136,7 @@ async def _offered(db, tenant_ctx, monkeypatch, permissions) -> set[str]:
         )
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
-    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
     await run_sales_analysis(
         db,
         tenant_ctx.tenant_id,
@@ -151,11 +153,21 @@ async def test_an_employee_without_finance_access_is_never_shown_the_money_tools
     """Attaching the rows must not widen what a person may see: the permission still hides them."""
     shown = await _offered(db, tenant_ctx, monkeypatch, set())
 
-    # all three are offered to everyone: the permission is checked by each read, when it runs
-    assert shown == {"si_metric", "si_shop", "si_finance"}
+    # only the ungated tools are offered: every gated tool is hidden, not refused later
+    assert shown == {"si_sales_metrics", "si_sales_analysis", "si_audience", "si_data_status"}
 
 
 async def test_an_asker_with_the_permission_is_shown_the_tool(db, tenant_ctx, monkeypatch):
     shown = await _offered(db, tenant_ctx, monkeypatch, {"finance:read", "orders:read"})
 
-    assert shown == {"si_finance", "si_shop", "si_metric"}
+    assert shown == {
+        "si_sales_metrics",
+        "si_sales_analysis",
+        "si_audience",
+        "si_data_status",
+        "si_best_sellers",
+        "si_order_lookup",
+        "si_cashier",
+        "si_shop_money",
+        "si_expenses_profit",
+    }

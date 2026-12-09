@@ -1,10 +1,10 @@
-"""`si_why`: ONE tool for "why did it change / who buys / when / how are deliveries".
+"""`si_sales_analysis`: "why did it change / who buys / when / how are deliveries".
 
 `si_analyze_drivers`, `si_analyze_seasonality`, `si_analyze_customers` and `si_analyze_fulfillment`
-were four more choices for the model on every question. They are one thin router now: `focus`
-picks which tested analysis runs, the analyses themselves are untouched. These tests pin that each
+were four more choices for the model on every question. `focus` picks which
+tested analysis runs; the analyses themselves are untouched. These tests pin that each
 focus reaches the right one with the right arguments, that none of the four old names is offered
-next to it, and that no permission was added or dropped by the merge.
+next to it, and that no permission was added or dropped by the split.
 """
 
 from __future__ import annotations
@@ -44,16 +44,16 @@ def _same(new, old) -> bool:
     return new == old
 
 
-def test_the_four_old_tools_are_replaced_by_the_metric_tool():
-    assert "si_metric" in T.SI_TOOLS
-    assert "si_why" not in T.SI_TOOLS, "the why reads are a mode of the metric tool now"
+def test_the_four_old_tools_are_replaced_by_the_analysis_tool():
+    assert "si_sales_analysis" in T.SI_TOOLS
+    assert "si_why" not in T.SI_TOOLS
     for name in OLD:
         assert name not in T.SI_TOOLS, f"{name} must not be offered"
 
 
 def test_the_why_reads_need_no_permission_and_are_low_risk():
     T.register_si_tools()
-    spec = get_tool("si_metric")
+    spec = get_tool("si_sales_analysis")
     assert spec is not None
     # the four it replaces had no requirement; the merge must not add or drop one
     assert spec.requires is None
@@ -62,16 +62,16 @@ def test_the_why_reads_need_no_permission_and_are_low_risk():
 
 def test_the_description_says_what_each_focus_is_for():
     T.register_si_tools()
-    text = get_tool("si_metric").description
+    text = get_tool("si_sales_analysis").description
     for focus in FOCUSES:
-        assert f"{focus} (" in text, f"the model is never told what focus={focus} is for"
+        assert f"focus={focus}" in text, f"the model is never told what focus={focus} is for"
     assert "days" in text and "minimum_volume" in text
     # each focus says what it MEANS and when to pick it, not just its name
     for meaning in (
-        "why revenue moved",
-        "more orders or a bigger basket",
+        "Why the store as a whole moved",
+        "more orders from a bigger basket",
         "which weekdays are strong",
-        "new versus returning",
+        "new against",
         "delivery and rejection per carrier",
     ):
         assert meaning in text, f"the description lost: {meaning!r}"
@@ -79,20 +79,20 @@ def test_the_description_says_what_each_focus_is_for():
 
 def test_args_schema_rejects_an_unknown_focus_and_keeps_the_old_defaults():
     with pytest.raises(Exception):  # noqa: B017 - pydantic ValidationError
-        T.SIWhyArgs(focus="forecast")
-    a = T.SIWhyArgs(focus="fulfillment")
-    assert a.days == 30 and a.minimum_volume == 10
+        T.SalesAnalysisArgs(focus="forecast")
+    a = T.SalesAnalysisArgs(focus="fulfillment")
+    assert a.days == 30 and a.minimum_volume is None  # handler defaults it to 10
 
 
 def test_args_schema_keeps_the_old_bounds():
     with pytest.raises(Exception):  # noqa: B017
-        T.SIWhyArgs(focus="drivers", days=0)
+        T.SalesAnalysisArgs(focus="drivers", days=0)
     with pytest.raises(Exception):  # noqa: B017
-        T.SIWhyArgs(focus="drivers", days=91)
+        T.SalesAnalysisArgs(focus="drivers", days=91)
     with pytest.raises(Exception):  # noqa: B017
-        T.SIWhyArgs(focus="fulfillment", minimum_volume=0)
+        T.SalesAnalysisArgs(focus="fulfillment", minimum_volume=0)
     with pytest.raises(Exception):  # noqa: B017
-        T.SIWhyArgs(focus="fulfillment", minimum_volume=101)
+        T.SalesAnalysisArgs(focus="fulfillment", minimum_volume=101)
 
 
 async def _orders(db, tenant_id, *, n, days_ago, total, tag):

@@ -49,13 +49,13 @@ def test_registry_registration_and_queries() -> None:
     for transacting in ("create_order", "add_task", "add_tag"):
         assert AgentRegistry.is_tool_authorized("customer", transacting) is False
     # Customer agent must NEVER be authorized for sales intelligence tools
-    for owner_tool in ("si_metric", "si_shop", "si_finance"):
+    for owner_tool in ("si_sales_metrics", "si_inventory", "si_expenses_profit"):
         assert AgentRegistry.is_tool_authorized("customer", owner_tool) is False, owner_tool
     assert AgentRegistry.is_tool_authorized("customer", "unknown_tool_xyz") is False
 
     # Sales Intelligence authorization checks
     assert AgentRegistry.get("sales_intelligence") is not None
-    for owner_tool in ("si_metric", "si_shop", "si_finance"):
+    for owner_tool in ("si_sales_metrics", "si_inventory", "si_expenses_profit"):
         assert AgentRegistry.is_tool_authorized("sales_intelligence", owner_tool) is True
     assert AgentRegistry.is_tool_authorized("sales_intelligence", "create_order") is False
 
@@ -702,7 +702,7 @@ def test_worker_process_discovers_registry() -> None:
             "assert 'customer' in AgentRegistry.kinds(), 'customer missing in worker'\n"
             "assert 'sales_intelligence' in AgentRegistry.kinds(), 'sales_intelligence missing'\n"
             "assert not AgentRegistry.is_tool_authorized('customer', 'create_order')\n"
-            "assert AgentRegistry.is_tool_authorized('sales_intelligence', 'si_metric')\n"
+            "assert AgentRegistry.is_tool_authorized('sales_intelligence', 'si_sales_metrics')\n"
         ),
     ]
     res = subprocess.run(cmd, capture_output=True, text=True)
@@ -921,7 +921,7 @@ def test_evidence_reconstruction_and_store_from() -> None:
 
     tool_calls = [
         {
-            "name": "si_metric",
+            "name": "si_sales_metrics",
             "status": "ok",
             "result": {
                 "facts": [
@@ -947,7 +947,7 @@ def test_evidence_reconstruction_and_store_from() -> None:
             },
         },
         {
-            "name": "si_metric",
+            "name": "si_sales_metrics",
             "status": "ok",
             "result": {
                 "comparisons": [
@@ -968,7 +968,7 @@ def test_evidence_reconstruction_and_store_from() -> None:
             },
         },
         {
-            "name": "si_why",
+            "name": "si_sales_analysis",
             "status": "ok",
             "result": {
                 "drivers": [

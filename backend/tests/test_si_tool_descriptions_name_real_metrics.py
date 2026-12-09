@@ -17,7 +17,7 @@ from app.modules.ai.agents.sales_intelligence.tools import (
 )
 from app.modules.ai.tools import get_tool
 
-METRIC_TOOLS = ("si_metric",)
+METRIC_TOOLS = ("si_sales_metrics",)
 
 
 def _descriptions() -> dict[str, str]:

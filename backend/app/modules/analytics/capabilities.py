@@ -361,11 +361,17 @@ async def breakdown_metric(
     metric_name: str,
     dimension: str = "channel",
     days: int = 30,
+    period: AnalysisPeriod | None = None,
 ) -> CapabilityResult:
-    """One metric split by one dimension — an INDEPENDENT decomposition."""
+    """One metric split by one dimension — an INDEPENDENT decomposition.
+
+    ``period`` lets the caller name the window itself (a calendar month) instead of a
+    trailing day count, exactly as compare_periods does; without it the trailing
+    ``days`` window is measured."""
 
     started = time.monotonic()
-    period = _period_window(datetime.now(UTC), days=days)
+    if period is None:
+        period = _period_window(datetime.now(UTC), days=days)
     rows = await compute_breakdown(
         session,
         context.tenant_id,

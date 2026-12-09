@@ -61,27 +61,27 @@ PERMISSIONS = {
 # code contains no such mapping.
 _SCRIPT = {
     "بعت بكام النهارده؟": (
-        [("si_metric", {"mode": "value", "metric_name": "delivered_revenue", "days": 1})],
+        [("si_sales_metrics", {"mode": "value", "metric_name": "delivered_revenue", "days": 1})],
         "بعت النهارده بـ560 ج.م إجمالي، وصافي بعد المرتجعات 450 ج.م.",
         ("560", "450"),
     ),
     "القميص الكتان فاضل منه كام؟": (
-        [("si_shop", {"view": "product", "query": "القميص الكتان"})],
+        [("si_product_lookup", {"view": "product", "query": "القميص الكتان"})],
         "القميص الكتان فاضل منه 35 قطعة.",
         ("35",),
     ),
     "رقم 01012345678 اشترى ايه قبل كده؟": (
-        [("si_shop", {"view": "customer", "query": "01012345678"})],
+        [("si_customer_lookup", {"query": "01012345678"})],
         "أحمد اشترى قبل كده بـ560 ج.م.",
         ("560",),
     ),
     "اشترينا من المتحدة للملابس بكام؟": (
-        [("si_finance", {"report": "purchases", "query": "المتحدة", "days": 366})],
+        [("si_purchasing", {"view": "purchases", "query": "المتحدة", "days": 366})],
         "اشترينا من المتحدة بـ0 ج.م، مفيش مشتريات مسجلة منها.",
         ("0",),
     ),
     "إيجنت العملاء عمل ايه النهارده؟": (
-        [("si_shop", {"view": "reply_agent", "days": 1})],
+        [("si_reply_agent", {"days": 1})],
         "إيجنت العملاء اشتغل النهارده 3 مرات.",
         ("3",),
     ),
@@ -91,7 +91,7 @@ _SCRIPT = {
         ("المرتجع", "فاتورة"),
     ),
     "ليه واتساب مش شغال عندي؟": (
-        [("si_shop", {"view": "channels"})],
+        [("si_shop_admin", {"view": "channels"})],
         "واتساب مش مربوط عندك أصلاً. اربطه من «الإعدادات ← القنوات والرسائل».",
         ("مش مربوط",),
     ),
@@ -462,7 +462,10 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
     for model in (chat_model, voice_model):
         assert [c["alias"] for c in model.calls] == ["strong", "strong"]
         assert model.calls[0]["tools"], "decision round must offer tools"
-        assert model.calls[1]["tools"] is None, "answer round writes"
+        # The bounded loop offers tools again for drill-down; the model
+        # choosing to answer ends the turn. Tools are withdrawn only on
+        # the forced final round after the budget is spent.
+        assert model.calls[1]["tools"], "drill-down round must offer the same tools"
         _assert_call_controls(model)
 
     # Same tool schemas offered to both carriers.

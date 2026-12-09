@@ -2,7 +2,8 @@
 
 The model called the data-status read in 79% of the questions (23 of 29), each time a model round
 of its own (about 5 s and 3.7 thousand tokens) to read 250 tokens. The summary is attached to the
-result of si_metric instead, under its own key. These tests pin that it arrives, that it is limited
+result of the metric-descendant tools instead, under its own key. These tests pin
+that it arrives, that it is limited
 to what the asker may read, that it opens no door in the number gate, and that a failure to read
 it never costs the owner the answer."""
 
@@ -163,13 +164,14 @@ async def test_the_status_read_itself_is_returned_untouched(status_is):
         assert await _handler(result)(None, uuid.uuid4()) == result
 
 
-async def test_the_mode_alone_is_enough_to_leave_a_status_read_untouched(status_is):
-    """A status result that lost its capability label is still a status read: asked by mode."""
+async def test_the_capability_label_leaves_a_status_read_untouched(status_is):
+    """The status tool is not wrapped at all now; a status-shaped result reaching a
+    wrapped tool is still recognised by its capability label and left untouched."""
     status_is(_status(orders=True))
-    unlabeled = {"status": "ok", "summary": {"sources": []}}
+    labeled = {"status": "ok", "capability": "get_data_status", "summary": {"sources": []}}
     with asking_with(ALL):
-        out = await _handler(unlabeled)(None, uuid.uuid4(), mode="status")
-    assert out == unlabeled
+        out = await _handler(labeled)(None, uuid.uuid4(), mode="value")
+    assert out == labeled
 
 
 async def test_a_failure_to_read_the_status_leaves_the_result_as_it_was(status_is):
@@ -195,24 +197,27 @@ async def test_a_non_dict_result_passes_through(status_is):
 # ------------------------------------ wiring --------------------------------------------------
 
 
-def test_only_si_metric_carries_it():
-    TOOLS.pop("si_metric", None)
-    for n in ("si_shop", "si_finance"):
+def test_only_the_metric_descendants_carry_it():
+    carriers = {"si_sales_metrics", "si_sales_analysis", "si_audience"}
+    for n in carriers | {"si_data_status", "si_inventory", "si_expenses_profit"}:
         TOOLS.pop(n, None)
     si.register_si_tools()
-    assert getattr(TOOLS["si_metric"].handler, "attaches_data_recorded", False)
-    # the other two already answer one named read; their results stay as they were
-    for n in ("si_shop", "si_finance"):
+    for n in carriers:
+        assert getattr(TOOLS[n].handler, "attaches_data_recorded", False), n
+    # the status tool IS the summary; other domains answer one named read as before
+    for n in ("si_data_status", "si_inventory", "si_expenses_profit"):
         assert not getattr(TOOLS[n].handler, "attaches_data_recorded", False), n
 
 
-async def test_the_registered_tool_attaches_it_for_every_mode_but_status(db, tenant_ctx):
-    TOOLS.pop("si_metric", None)
+async def test_the_registered_tools_attach_it_except_the_status_tool(db, tenant_ctx):
+    for n in ("si_sales_metrics", "si_data_status"):
+        TOOLS.pop(n, None)
     si.register_si_tools()
-    handler = TOOLS["si_metric"].handler
     with asking_with(ALL):
-        status = await handler(db, tenant_ctx.tenant_id, mode="status")
-        value = await handler(db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed")
+        status = await TOOLS["si_data_status"].handler(db, tenant_ctx.tenant_id)
+        value = await TOOLS["si_sales_metrics"].handler(
+            db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed"
+        )
     assert "data_recorded" not in status
     assert "data_recorded" in value
     assert {r["source"] for r in value["data_recorded"]} >= {"orders", "inventory", "customers"}
@@ -221,10 +226,10 @@ async def test_the_registered_tool_attaches_it_for_every_mode_but_status(db, ten
 def test_the_description_tells_the_model_not_to_ask_for_what_it_already_has():
     """Seen live: the model asked for the status in 79% of the questions. With the summary attached
     that round is wasted unless the description says so."""
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_data_status", None)
     si.register_si_tools()
-    text = TOOLS["si_metric"].description
-    assert "data_recorded" in text
+    text = TOOLS["si_data_status"].description
+    assert "already carries this summary" in text
     assert "only when the owner asks what data you have" in text
     # the old advice ("when an answer comes back empty or surprising") sent it back for it
     assert "empty or surprising" not in text
@@ -246,7 +251,7 @@ async def _round(db, tenant_ctx, monkeypatch, *, first_draft):
     await SettingsService(db, tenant_ctx.tenant_id).set(
         "analytics_agent.enabled", True, scope="tenant"
     )
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_sales_metrics", None)
     si.register_si_tools()
     agent = await _seed(db, tenant_ctx.tenant_id)
     calls: list[list[dict]] = []
@@ -259,7 +264,7 @@ async def _round(db, tenant_ctx, monkeypatch, *, first_draft):
                 tool_calls=[
                     ToolCallRequest(
                         id="c1",
-                        name="si_metric",
+                        name="si_sales_metrics",
                         arguments={"mode": "explain", "metric_name": "orders_placed"},
                     )
                 ],

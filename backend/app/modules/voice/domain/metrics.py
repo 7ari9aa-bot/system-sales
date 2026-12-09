@@ -189,7 +189,7 @@ NO_LIVE_EQUIVALENT: Mapping[str, str] = MappingProxyType(
         ),
         "marketing_roi": "no marketing metric is registered in this product",
         "customer_retention": (
-            "no retention metric is registered; customer reads come from si_shop"
+            "no retention metric is registered; customer reads come from the customer tools"
         ),
     }
 )

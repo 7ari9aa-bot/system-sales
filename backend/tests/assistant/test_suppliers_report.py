@@ -117,7 +117,7 @@ async def test_suppliers_report_gives_the_record_and_the_balance(db, tenant_ctx)
     await _seed_suppliers(db, tenant_ctx)
 
     with asking_with({"purchasing:read"}):
-        result = await si_tools._si_finance(db, tid, report="suppliers", limit=10)
+        result = await si_tools._finance_read(db, tid, report="suppliers", limit=10)
 
     assert result["status"] == "ok"
     assert result["report"] == "suppliers"
@@ -157,7 +157,7 @@ async def test_a_query_narrows_to_the_supplier_being_asked_about(db, tenant_ctx)
     await _seed_suppliers(db, tenant_ctx)
 
     with asking_with({"purchasing:read"}):
-        result = await si_tools._si_finance(db, tid, report="suppliers", limit=10, query="النور")
+        result = await si_tools._finance_read(db, tid, report="suppliers", limit=10, query="النور")
 
     names = [row["name"] for row in result["summary"]["suppliers"]]
     assert names == ["مصنع النور"]
@@ -165,7 +165,7 @@ async def test_a_query_narrows_to_the_supplier_being_asked_about(db, tenant_ctx)
 
     # A phone is a way to find a supplier too: owners search by the number on the invoice.
     with asking_with({"purchasing:read"}):
-        by_phone = await si_tools._si_finance(
+        by_phone = await si_tools._finance_read(
             db, tid, report="suppliers", limit=10, query="01001234567"
         )
     assert [row["name"] for row in by_phone["summary"]["suppliers"]] == ["مصنع النور"]
@@ -175,7 +175,7 @@ async def test_a_query_narrows_to_the_supplier_being_asked_about(db, tenant_ctx)
 async def test_an_empty_supplier_book_says_no_data(db, tenant_ctx):
     tid = tenant_ctx.tenant_id
     with asking_with({"purchasing:read"}):
-        result = await si_tools._si_finance(db, tid, report="suppliers", limit=10)
+        result = await si_tools._finance_read(db, tid, report="suppliers", limit=10)
     assert result["status"] == "no_data"
     assert result["summary"]["totals"]["suppliers"] == 0
     assert any("no suppliers are recorded" in text for text in result["limitations"])
@@ -186,4 +186,4 @@ async def test_suppliers_need_the_purchasing_permission(db, tenant_ctx):
     """A supplier's balance is purchasing data, so money permission alone is not enough."""
     with asking_with({"finance:read"}):
         with pytest.raises(ValidationError):
-            await si_tools._si_finance(db, tenant_ctx.tenant_id, report="suppliers", limit=10)
+            await si_tools._finance_read(db, tenant_ctx.tenant_id, report="suppliers", limit=10)
