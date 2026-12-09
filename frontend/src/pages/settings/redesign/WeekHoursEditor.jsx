@@ -25,13 +25,13 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
   };
 
   return (
-    <div className="grid lg:grid-cols-2">
+    <div>
       {WEEK_DAYS.map((d) => (
         <div
           key={d.key}
-          className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2.5 text-[13px] last:border-b-0"
+          className="rs-hours-row"
         >
-          <span className="w-[5.75rem] shrink-0 font-medium">{dayName(d)}</span>
+          <span className="rs-hours-day">{dayName(d)}</span>
           <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
             <span className="rs-switch">
               <input
@@ -42,17 +42,17 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 onChange={(e) => setDay(d.key, { closed: !e.target.checked })}
               />
             </span>
-            {week[d.key].closed ? t("rd.common.closed", "مغلق") : t("rd.common.open", "مفتوح")}
+            <span className={`rs-state-txt ${week[d.key].closed ? "off" : "on"}`}>{week[d.key].closed ? t("rd.common.closed", "مغلق") : t("rd.common.open", "مفتوح")}</span>
           </label>
           {!week[d.key].closed && (
-            <>
+            <span className="rs-hours-times">
               <input
                 type="time"
                 dir="ltr"
                 aria-label={t("rd.common.dayOpen", { _fallback: "{day} — وقت الفتح", day: dayName(d) })}
                 value={week[d.key].open}
                 onChange={(e) => setDay(d.key, { open: e.target.value })}
-                className="h-[34px] rounded-md border border-border bg-background px-1.5 text-[12.5px]"
+                className="rs-inline-input-sm"
               />
               <span className="text-muted-foreground">{t("rd.common.to", "إلى")}</span>
               {week[d.key].close && week[d.key].open && week[d.key].close < week[d.key].open ? (
@@ -64,23 +64,23 @@ export function WeekHoursEditor({ week, onChange, idPrefix }) {
                 aria-label={t("rd.common.dayClose", { _fallback: "{day} — وقت الإغلاق", day: dayName(d) })}
                 value={week[d.key].close}
                 onChange={(e) => setDay(d.key, { close: e.target.value })}
-                className="h-[34px] rounded-md border border-border bg-background px-1.5 text-[12.5px]"
+                className="rs-inline-input-sm"
               />
-            </>
+            </span>
           )}
         </div>
       ))}
       {firstOpen ? (
-        <div className="px-4 py-2 lg:col-span-2">
+        <div className="rs-add-bar">
           <button
             type="button"
             onClick={copyToAll}
-            className="text-[12.5px] font-semibold text-primary underline"
+            className="rs-btn rs-btn-quiet"
           >
             {t("rd.common.copyHours", { _fallback: "انسخ مواعيد {day} لكل الأيام المفتوحة", day: dayName(firstOpen) })}
           </button>
           {undoWeek ? (
-            <button type="button" className="ms-3 text-[12.5px] font-semibold text-primary underline"
+            <button type="button" className="rs-btn rs-btn-quiet ms-3"
               onClick={() => { onChange(undoWeek); setUndoWeek(null); }}>
               {t("rd.common.undo", "تراجع")}
             </button>

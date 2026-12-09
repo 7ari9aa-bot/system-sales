@@ -16,7 +16,7 @@ export default function AdvancedSection() {
   const t = useT();
   const [open, setOpen] = React.useState(false);
   return (
-    <section id="agent-advanced" data-testid="agent-advanced" data-open={open} className="rs-folded-section scroll-mt-24">
+    <section id="agent-advanced" data-testid="agent-advanced" data-open={open} className="rs-folded-section">
       <div className="rs-section-card">
         <button
           type="button"
@@ -25,12 +25,11 @@ export default function AdvancedSection() {
           className="rs-fold-header"
         >
           <span className="rs-fold-title">{t("agentSettings.sections.advanced")}</span>
-          <ChevronDown aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`} />
-          {!open ? <span className="rs-fold-closed-hint">{t("settings.folded.hint")}</span> : null}
           <span className="rs-fold-desc">{t("agentSettings.advanced.desc")}</span>
+          <ChevronDown aria-hidden="true" className={`rs-fold-chevron${open ? " rs-fold-chevron-open" : ""}`} />
         </button>
         {open ? (
-          <div className="px-4 py-4">
+          <div className="rs-folded-body rs-card-pad">
             <p className="mb-3 text-[12.5px] leading-6 text-muted-foreground">
               {t("agentSettings.advanced.timingNote")}
             </p>

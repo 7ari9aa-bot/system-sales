@@ -373,7 +373,7 @@ export function ShopSettings() {
             <Link
               key={b.id}
               to={`/settings/shop/branches/${b.id}`}
-              className="grid items-center gap-x-6 border-b border-border px-4 py-2 last:border-b-0 min-h-[48px] hover:bg-muted/40 sm:grid-cols-[minmax(180px,420px)_auto] sm:justify-start"
+              className="rs-dense-row"
             >
               <span className="min-w-0">
                 <span className="block text-[14px] font-medium leading-5">{b.name}</span>

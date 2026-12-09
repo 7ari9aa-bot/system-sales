@@ -517,7 +517,7 @@ export function AccountSettings() {
             data-testid="rd-account-language"
             value={lang}
             onChange={(event) => setLang(event.target.value)}
-            className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
+            className="rs-inline-input"
           >
             <option value="ar">{t("appearance.language.ar")}</option>
             <option value="en">{t("appearance.language.en")}</option>
@@ -528,6 +528,13 @@ export function AccountSettings() {
         </SettingRow>
 
         </SectionRail>
+        <div className="rs-sec-banner">
+          <ShieldCheck aria-hidden="true" />
+          <div>
+            <p className="text-[14px] font-semibold">{t("rd.account.security.title")}</p>
+            <p className="text-[12.5px] text-muted-foreground">{t("rd.account.security.desc")}</p>
+          </div>
+        </div>
         <SectionRail title={t("rd.account.security.title")} desc={t("rd.account.security.desc")}>
         <div>
           <form onSubmit={submitPassword} data-testid="rd-password-form">
@@ -672,7 +679,7 @@ export function AccountSettings() {
               onChange={(event) => void lock.saveKey("team.session_timeout_minutes", Number(event.target.value)).catch(() => {})}
               // The failure is rendered below from lock.error — the catch only
               // keeps the rejected promise from going unhandled.
-              className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
+              className="rs-inline-input"
             >
               {SCREEN_LOCK_OPTIONS.some((o) => o.minutes === lockValue) ? null : (
                 <option value={String(lockValue)}>{t("rd.account.screenLock.minutes", { n: lockValue })}</option>
@@ -759,7 +766,7 @@ export function AccountSettings() {
             </SettingsButton>
             </div>
           ) : (
-            <form onSubmit={submitEmailChange} className="w-full max-w-xl space-y-3">
+            <form onSubmit={submitEmailChange} className="w-full space-y-3">
               <Field label={t("rd.account.emailChange.new")}>
                 <SettingsTextInput type="email" name="new-email" autoComplete="off" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" width="full" />
               </Field>
@@ -826,11 +833,11 @@ export function CustomerPrivacySummary() {
   }
   return (
     <div data-testid="rd-customer-privacy">
-      <div className="rs-dense-row grid items-center gap-x-6 border-b border-border px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
+      <div className="rs-dense-row">
         <span className="text-[14px] font-medium">{t("rd.account.privacy.consents")}</span>
         <span className="text-[13px] text-muted-foreground">{state.consents ?? "—"}</span>
       </div>
-      <div className="rs-dense-row grid items-center gap-x-6 px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start">
+      <div className="rs-dense-row border-b-0">
         <span className="text-[14px] font-medium">{t("rd.account.privacy.pendingRequests")}</span>
         <span className="text-[13px] text-muted-foreground">{state.pending ?? "—"}</span>
       </div>

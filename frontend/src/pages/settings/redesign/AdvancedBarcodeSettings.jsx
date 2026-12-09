@@ -19,6 +19,7 @@ import { useT } from "@/lib/i18n";
 import SettingsShell, { SettingRow } from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
+import { ToggleStateWord } from "@/components/settings/redesign/SettingsRow";
 import { useRegistryAutosave } from "./useRegistryAutosave";
 import { RegistersDevicesPanel } from "./RegistersDevicesPanel";
 import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
@@ -61,7 +62,7 @@ export function AdvancedBarcodeSettings() {
             value={store.values["print.barcode_format"] || "code128"}
             disabled={store.loading || !store.loaded}
             onChange={(event) => void saveKey("print.barcode_format", event.target.value)}
-            className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
+            className="rs-inline-input"
           >
             {BARCODE_FORMATS.map((format) => (
               <option key={format.value} value={format.value}>
@@ -75,6 +76,7 @@ export function AdvancedBarcodeSettings() {
           desc={t("rd.barcode.autoGenerate.desc")}
           last
         >
+          <ToggleStateWord on={Boolean(store.values["catalog.barcode_auto_generate"] ?? false)} />
           <Switch
             aria-label={t("rd.barcode.autoGenerate")}
             data-testid="rd-barcode-auto_generate"

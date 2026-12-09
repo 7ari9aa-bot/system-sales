@@ -76,14 +76,14 @@ describe("one title per page (finding 1)", () => {
     expect(html).toContain("المحل والفروع");
   });
 
-  test("group titles carry line-height + scroll margin under the sticky header", () => {
+  test("rail titles use the prototype rail classes", () => {
     const html = renderToString(
       <DenseGroup title="بيانات الفرع">
         <div>row</div>
       </DenseGroup>,
     );
-    expect(html).toContain("leading-6");
-    expect(html).toContain("scroll-mt-");
+    expect(html).toContain("rs-section-rail-title");
+    expect(html).toContain("rs-section-card");
   });
 });
 
@@ -94,7 +94,7 @@ describe("skeleton + shell survives navigation (finding 4)", () => {
     expect(html).toContain("التنبيهات");
     expect(html).not.toContain("NOTIF PAGE");
     // The shell (sidebar + search) never unmounts during a transition.
-    expect(html).toContain("ابحث بكلماتك");
+    expect(html).toContain("ابحث في الإعدادات…");
     expect(html).toContain("المحل والفروع");
   });
 
@@ -109,17 +109,16 @@ describe("skeleton + shell survives navigation (finding 4)", () => {
 });
 
 describe("voice circle safe area (finding 2)", () => {
-  test("settings main keeps bottom room for the idle circle without shifting the column", () => {
+  test("settings content uses prototype padding, no voice gutter (round 4)", () => {
     const html = renderBody({});
     expect(html).toContain("rs-settings-main");
     const css = fs.readFileSync(
       path.join(path.dirname(fileURLToPath(import.meta.url)), "redesign.css"),
       "utf-8",
     );
-    expect(css).toMatch(/\.rs-settings-main\s*\{[^}]*padding-bottom:\s*144px/);
-    // Fidelity fix: the old inline-start gutter misaligned header/main and
-    // compressed every page away from the approved prototype.
-    expect(css).not.toMatch(/\.rs-settings-main\s*\{[^}]*padding-inline-start/);
+    expect(css).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*20px 22px 40px/);
+    expect(css).not.toContain("padding-right: 96px");
+    expect(css).not.toContain("padding-bottom: 144px");
   });
 });
 
@@ -130,14 +129,15 @@ describe("toggle state is unmistakable (finding 3)", () => {
     );
     expect(off).toContain('aria-checked="false"');
     expect(off).toContain('data-state="unchecked"');
-    expect(off).toContain("bg-muted-foreground/50");
+    expect(off).toContain("rs-switch");
+    expect(off).toContain("مقفول");
     expect(off).not.toMatch(/rounded-full transition-colors disabled:opacity-40 bg-muted"/);
     const on = renderToString(
       <RowToggle label="خيار" checked onChange={() => {}} controlId="t-on" />,
     );
     expect(on).toContain('aria-checked="true"');
     expect(on).toContain('data-state="checked"');
-    expect(on).toContain("bg-primary");
+    expect(on).toContain("مفعّل");
   });
 
   test("Radix Switch off track is visible and geometry is direction-pinned", () => {
@@ -222,8 +222,8 @@ describe("confession copy + sidebar label (finding 5)", () => {
         </MemoryRouter>
       </I18nProvider>,
     );
-    expect(html).toContain("إعدادات متقدمة");
-    expect(html).not.toContain("إعدادات متقدمة: الخطة والفوترة، الفوترة الإلكترونية، الباركود");
+    expect(html).toContain("متقدمة");
+    expect(html).not.toContain("إعدادات متقدمة");
   });
 
   test("shell files carry no internal-state confession phrases", () => {

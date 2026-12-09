@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { applySave } from "@/components/settings/saveChanges";
 import { SettingsButton, SettingsNotice } from "@/components/settings/ui";
 import { Switch } from "@/components/ui/switch";
+import { ToggleStateWord } from "@/components/settings/redesign/SettingsRow";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 
 /** IPv4 / IPv4-CIDR, the registry's own item rule in plain form. */
@@ -136,6 +137,8 @@ export default function ApprovalPolicySection({ fields, testId }) {
             ) : null}
           </div>
           {field.type === "bool" ? (
+            <>
+            <ToggleStateWord on={Boolean(draft[field.key])} />
             <Switch
               id={`policy-${field.key}`}
               aria-label={field.label}
@@ -143,6 +146,7 @@ export default function ApprovalPolicySection({ fields, testId }) {
               checked={Boolean(draft[field.key])}
               onCheckedChange={(v) => setDraft((d) => ({ ...d, [field.key]: v }))}
             />
+            </>
           ) : field.type === "list" ? (
             <textarea
               id={`policy-${field.key}`}

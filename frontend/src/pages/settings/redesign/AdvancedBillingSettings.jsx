@@ -102,34 +102,40 @@ export function AdvancedBillingSettings() {
       {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
       <SectionRail title={t("rd.billing.plan.title")} desc={t("rd.adv.billingPlanDesc")}>
-        <div data-testid="rd-billing-plan" className="px-4 py-3">
+        <div data-testid="rd-billing-plan">
           {rows === null ? (
             <p className="py-2 text-[13px] text-muted-foreground">{error ? t("rd.billing.loadError", "تعذّر تحميل بيانات الخطة.") : t("settings.data.loading")}</p>
           ) : (
             <>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 pb-2">
-                <span className="text-[22px] font-bold leading-8" data-testid="rd-billing-plan-name">{rows[0].value}</span>
-                <span className="text-[14px] font-semibold text-primary">{rows[1].value}</span>
-                <span className="rounded-full bg-muted px-2.5 py-0.5 text-[12px] font-medium">{rows[2].value}</span>
+              <div className="rs-row">
+                <span className="rs-row-label">
+                  <span className="rs-row-label-text" data-testid="rd-billing-plan-name">{rows[0].value}</span>
+                  <span className="rs-row-helper">{rows[2].label}</span>
+                </span>
+                <span className="rs-pill rs-pill-grey">{rows[2].value}</span>
+                <span className="text-[16px] font-bold">{rows[1].value}</span>
               </div>
               {rows.slice(3).map((row, index) => (
                 <div
                   key={row.label}
                   data-testid={index === rows.length - 4 ? "rd-billing-renewal" : undefined}
-                  className="grid items-center gap-x-6 border-t border-border py-2 min-h-[46px] sm:grid-cols-[minmax(180px,300px)_auto] sm:justify-start"
+                  className="rs-row"
                 >
-                  <span className="text-[14px] font-medium">{row.label}</span>
+                  <span className="rs-row-label"><span className="rs-row-label-text">{row.label}</span></span>
                   <span className="text-[13px] text-muted-foreground">{row.value}</span>
                 </div>
               ))}
             </>
           )}
         </div>
-        <div data-testid="rd-billing-payment" className="border-t border-border px-4 py-3">
+        <div data-testid="rd-billing-payment" className="rs-card-foot" style={{ flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
           <p className="text-[13px] font-medium">{t("rd.billing.payment.title")}</p>
           <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted-foreground">
             {t("rd.billing.payment.desc")}
           </p>
+        </div>
+        <div className="rs-card-foot">
+          <a href="#billing-plan-change" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</a>
         </div>
       </SectionRail>
 
@@ -145,14 +151,14 @@ export function AdvancedBillingSettings() {
 
 
       <SectionRail title={t("rd.billing.invoices.title")} desc={t("rd.adv.billingInvoicesDesc")}>
-        <div data-testid="rd-billing-invoices" className="px-4 py-2">
+        <div data-testid="rd-billing-invoices" className="rs-card-pad">
           <InvoicesPanel plain />
         </div>
       </SectionRail>
 
-      <FoldedSection title={t("rd.billing.planChange.title")} desc={t("rd.adv.billingPlanChangeDesc")}>
-        <div className="px-4 py-3">
-          <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
+      <FoldedSection id="billing-plan-change" title={t("rd.billing.planChange.title")} desc={t("rd.adv.billingPlanChangeDesc")}>
+        <div className="rs-card-pad">
+          <p className="mb-3 rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
             {t("rd.billing.planChange.honesty")}
           </p>
           {isOwner ? (

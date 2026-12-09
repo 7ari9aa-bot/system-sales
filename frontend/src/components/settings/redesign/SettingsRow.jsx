@@ -57,8 +57,19 @@ export function SettingsRow({ id, label, helper, value, onClick, children }) {
   );
 }
 
+/** The toggle state word (مفعّل/مقفول) that always sits before a switch. */
+export function ToggleStateWord({ on, onLabel, offLabel }) {
+  const t = useT();
+  return (
+    <span className={`rs-state-txt ${on ? "on" : "off"}`}>
+      {on ? (onLabel ?? t("settings.toggle.on", "مفعّل")) : (offLabel ?? t("settings.toggle.off", "مقفول"))}
+    </span>
+  );
+}
+
 /** One row with an inline switch (autosave: the change saves itself, quietly). */
-export function SettingsToggleRow({ id, label, helper, checked, onChange, disabled }) {
+export function SettingsToggleRow({ id, label, helper, checked, onChange, disabled, onLabel, offLabel }) {
+  const t = useT();
   return (
     <div id={id} data-search-highlight-target="true" className="rs-row">
       <span className="rs-row-label">
@@ -66,6 +77,7 @@ export function SettingsToggleRow({ id, label, helper, checked, onChange, disabl
         {helper && <span className="rs-row-helper">{helper}</span>}
       </span>
       <span className="rs-row-control">
+        <span className={`rs-state-txt ${checked ? "on" : "off"}`}>{checked ? (onLabel ?? t("settings.toggle.on", "مفعّل")) : (offLabel ?? t("settings.toggle.off", "مقفول"))}</span>
         <label className="rs-switch">
           <input
             type="checkbox"
@@ -110,7 +122,7 @@ export function SettingsSaveBar({ visible, message, onSave, onDiscard }) {
     <div className="rs-savebar" role="group" aria-label={t("settings.redesign.save", "حفظ التغييرات")}>
       <span className="rs-savebar-message">{message}</span>
       <span className="rs-savebar-spacer" />
-      <button type="button" className="rs-btn" onClick={onDiscard}>
+      <button type="button" className="rs-btn rs-btn-ghost" onClick={onDiscard}>
         {t("settings.redesign.discard", "تجاهل")}
       </button>
       <button type="button" className="rs-btn rs-btn-primary" onClick={onSave}>

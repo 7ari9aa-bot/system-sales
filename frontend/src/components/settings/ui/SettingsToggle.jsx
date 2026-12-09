@@ -7,6 +7,7 @@
 import React from "react";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
+import { useOptionalT } from "@/lib/i18n";
 
 export default function SettingsToggle({
   label,
@@ -17,22 +18,26 @@ export default function SettingsToggle({
   ariaLabel,
   className,
 }) {
+  const t = useOptionalT();
   return (
-    <div className={cn("flex items-start justify-between gap-4 py-1", className)}>
-      <div className="min-w-0">
+    <div className={cn("flex min-h-[46px] items-center gap-3", className)}>
+      <div className="min-w-0 flex-1">
         {label && (
-          <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">{label}</div>
+          <div className="text-[14px] font-medium leading-[1.45] text-[var(--st-text)]">{label}</div>
         )}
         {hint && (
-          <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{hint}</div>
+          <div className="mt-px text-[12.5px] leading-[1.5] text-[var(--st-text-muted)]">{hint}</div>
         )}
       </div>
+      <span className={`rs-state-txt ${checked ? "on" : "off"}`}>
+        {checked ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "مقفول")}
+      </span>
       <Switch
         aria-label={ariaLabel || (typeof label === "string" ? label : undefined)}
         checked={Boolean(checked)}
         disabled={disabled}
         onCheckedChange={onCheckedChange}
-        className="mt-0.5 shrink-0"
+        className="shrink-0"
       />
     </div>
   );

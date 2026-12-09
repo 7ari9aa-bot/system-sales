@@ -112,7 +112,7 @@ export default function AgentSection({
   }, [dirty, saveDisabled, draftKey]);
 
   return (
-    <section id={id} data-testid={testId} className="rs-section-rail scroll-mt-24">
+    <section id={id} data-testid={testId} className="rs-section-rail">
       <div className="rs-section-rail-head">
         <h2 className="rs-section-rail-title">{title}</h2>
         {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
@@ -134,8 +134,8 @@ export default function AgentSection({
         ) : null}
         </div>
       </div>
-      <div className="rs-section-card p-4">
-      <div className="rs-agent-fields space-y-3">{children}</div>
+      <div className="rs-section-card">
+      <div className="rs-agent-fields">{children}</div>
       {status.kind === "partial" ? (
         <p data-testid={`${testId}-not-stored`} role="alert" className="mt-3 flex items-center gap-1.5 text-[12.5px] text-warning">
           <TriangleAlert className="h-4 w-4 shrink-0" />
@@ -158,12 +158,12 @@ export default function AgentSection({
 /** Standalone agent block in the same rail+card system (no autosave). */
 export function AgentRailSection({ id, title, desc, testId, children }) {
   return (
-    <section id={id} data-testid={testId} className="rs-section-rail scroll-mt-24">
+    <section id={id} data-testid={testId} className="rs-section-rail">
       <div className="rs-section-rail-head">
         <h2 className="rs-section-rail-title">{title}</h2>
         {desc ? <p className="rs-section-rail-desc">{desc}</p> : null}
       </div>
-      <div className="rs-section-card p-4"><div className="rs-agent-fields space-y-3">{children}</div></div>
+      <div className="rs-section-card"><div className="rs-agent-fields">{children}</div></div>
     </section>
   );
 }
@@ -173,10 +173,10 @@ export function AgentRailSection({ id, title, desc, testId, children }) {
  *  announces them together. */
 export function Field({ label, hint, htmlFor, children }) {
   return (
-    <div className="rs-agent-field grid gap-1.5 sm:grid-cols-[minmax(0,240px)_minmax(0,1fr)] sm:justify-start sm:gap-6">
+    <div className="rs-agent-field">
       <div className="min-w-0">
-        <label htmlFor={htmlFor} className="block text-[13px] font-medium">{label}</label>
-        {hint ? <p className="mt-0.5 text-[12px] leading-5 text-muted-foreground">{hint}</p> : null}
+        <label htmlFor={htmlFor} className="rs-dense-label">{label}</label>
+        {hint ? <p className="rs-dense-helper">{hint}</p> : null}
       </div>
       <div className="min-w-0">{children}</div>
     </div>
@@ -194,11 +194,7 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
           role="radio"
           aria-checked={value === opt.value}
           onClick={() => onChange(opt.value)}
-          className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-medium transition-colors ${
-            value === opt.value
-              ? "border-primary bg-primary/10 text-primary"
-              : "border-border bg-background text-muted-foreground hover:text-foreground"
-          }`}
+          className={`rs-pick-chip ${value === opt.value ? "sel" : ""}`}
         >
           {opt.label}
         </button>
@@ -207,21 +203,28 @@ export function Segmented({ value, options, onChange, ariaLabel }) {
   );
 }
 
-/** A single on/off row. */
-export function ToggleRow({ label, hint, checked, onChange }) {
+/** A single on/off row: state word + 44x25 switch at the row end. */
+export function ToggleRow({ label, hint, checked, onChange, onLabel, offLabel }) {
+  const t = useT();
   return (
-    <label className="rs-toggle-row grid cursor-pointer items-center gap-6 select-none sm:grid-cols-[minmax(0,1fr)_auto]">
+    <label className="rs-toggle-row cursor-pointer select-none">
       <span>
-        <span className="block text-[13px] font-medium">{label}</span>
-        {hint ? <span className="mt-0.5 block text-[12px] text-muted-foreground">{hint}</span> : null}
+        <span className="rs-dense-label">{label}</span>
+        {hint ? <span className="rs-dense-helper">{hint}</span> : null}
       </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="relative mt-0.5 h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-muted-foreground/60 bg-muted-foreground/50 transition-colors checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-40 before:absolute before:left-0.5 before:top-0.5 before:h-[22px] before:w-[22px] before:rounded-full before:border before:border-black/15 before:bg-white before:shadow before:transition-transform before:content-[''] checked:before:translate-x-5"
-      />
+      <span className="flex items-center gap-2">
+        <span className={`rs-state-txt ${checked ? "on" : "off"}`}>
+          {checked ? (onLabel ?? t("settings.toggle.on", "مفعّل")) : (offLabel ?? t("settings.toggle.off", "مقفول"))}
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={Boolean(checked)}
+          checked={Boolean(checked)}
+          onChange={(e) => onChange(e.target.checked)}
+          className="rs-toggle-input"
+        />
+      </span>
     </label>
   );
 }

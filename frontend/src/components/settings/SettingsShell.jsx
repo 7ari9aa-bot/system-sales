@@ -18,20 +18,14 @@ import SettingsCard from "@/components/settings/ui/SettingsCard";
 export default function SettingsShell({ title, subtitle, children, actions }) {
   return (
     <div className="rs-shell-page w-full animate-fade-in">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+      <div className="rs-page-head flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-[20px] font-semibold leading-[1.35] tracking-tight text-[var(--st-text)]">
-            {title}
-          </h1>
-          {subtitle && (
-            <p className="mt-1 text-[13px] leading-snug text-[var(--st-text-muted)]">
-              {subtitle}
-            </p>
-          )}
+          <h1>{title}</h1>
+          {subtitle && <p className="rs-page-subtitle">{subtitle}</p>}
         </div>
         {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
       </div>
-      <div className="rs-section-stack mt-4">{children}</div>
+      <div className="rs-section-stack">{children}</div>
     </div>
   );
 }
@@ -50,17 +44,10 @@ export function SettingCard({ title, desc, children, className, footer, actions,
 
 export function SettingRow({ label, desc, children, last, stretch }) {
   return (
-    <div
-      className={cn(
-        "rs-dense-row grid items-center gap-x-5 gap-y-0.5 px-4 py-1.5 min-h-[46px] sm:grid-cols-[minmax(170px,280px)_minmax(0,400px)] sm:justify-start",
-        !last && "border-b border-[var(--st-border)]"
-      )}
-    >
+    <div className={cn("rs-dense-row", last && "border-b-0")}>
       <div className="min-w-0">
-        <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">{label}</div>
-        {desc && (
-          <div className="mt-0.5 text-[12px] leading-snug text-[var(--st-text-muted)]">{desc}</div>
-        )}
+        <div className="rs-dense-label">{label}</div>
+        {desc && <div className="rs-dense-helper">{desc}</div>}
       </div>
       <div className={cn(stretch ? "rs-setting-control-wide min-w-0" : "min-w-0")}>{children}</div>
     </div>

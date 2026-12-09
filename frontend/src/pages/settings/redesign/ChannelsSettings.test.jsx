@@ -93,10 +93,11 @@ describe("ChannelsSettings (redesign)", () => {
     expect(html).toMatch(/متصل|connected/i);
   });
 
-  test("connected channels offer Disconnect, unconnected ones offer Connect", () => {
+  test("connected channels offer إدارة (disconnect folded inside), unconnected ones offer Connect", () => {
     const html = render();
-    expect(html).toContain('data-testid="rd-disconnect-whatsapp"');
-    expect(html).toContain('data-testid="rd-disconnect-messenger"');
+    expect(html).toContain('data-testid="rd-manage-whatsapp"');
+    expect(html).toContain('data-testid="rd-manage-messenger"');
+    expect(html).toMatch(/إدارة|Manage/);
     expect(html).toContain('data-testid="rd-connect-instagram"');
     expect(html).toContain('data-testid="rd-connect-telegram"');
   });

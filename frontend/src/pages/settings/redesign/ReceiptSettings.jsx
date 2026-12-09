@@ -90,7 +90,7 @@ const EXAMPLE_LINES = [
 const PAPER_WIDTH_CLASS = {
   "58mm": "max-w-[240px]",
   "80mm": "max-w-[300px]",
-  a4: "max-w-[420px]",
+  a4: "max-w-[322px]",
 };
 const PAPER_LABEL_KEY = { "58mm": "rd.receipt.paper58", "80mm": "rd.receipt.paper80", a4: null };
 
@@ -122,7 +122,7 @@ function ReceiptPreview({ values, currency, shopName }) {
     <div>
       <div
         data-testid="receipt-preview"
-        className={`mx-auto ${PAPER_WIDTH_CLASS[paper]} rounded-md border border-border bg-white px-4 py-4 text-[13px] text-neutral-800 shadow-sm`}
+        className={`rs-receipt-paper ${PAPER_WIDTH_CLASS[paper]}`}
       >
         {/* No logo placeholder: there is no logo upload backend, so the
             preview must not fake one (audit §E). The note under the
@@ -291,7 +291,7 @@ export function ReceiptSettings() {
       ]}>
       <SavedLine saved={s.saved} error={s.error} />
 
-      <div data-testid="receipt-page-grid" className="grid items-start gap-5 pb-24 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div data-testid="receipt-page-grid" className="rs-receipt-grid">
         <div className="rs-receipt-groups">
           <DenseGroup title={t("rd.receipt.contentTitle")} desc={t("rd.receipt.contentDesc")} id="receipt-content-section">
             <DrillRow
@@ -437,13 +437,13 @@ export function ReceiptSettings() {
           </DenseGroup>
 
           {dirtyCount > 0 ? (
-            <div className="sticky bottom-3 flex flex-wrap items-center gap-2 rounded-xl bg-neutral-900 px-4 py-2.5 text-white shadow-lg">
-              <span className="text-[13.5px] font-semibold">{t("rd.receipt.unsaved")}</span>
-              <span className="flex-1" />
+            <div className="rs-savebar">
+              <span className="rs-savebar-message">{t("rd.receipt.unsaved")}</span>
+              <span className="rs-savebar-spacer" />
               <button
                 type="button"
                 onClick={() => s.reset()}
-                className="h-9 shrink-0 whitespace-nowrap rounded-lg border border-white/40 px-3 text-[13px] font-semibold"
+                className="rs-btn rs-btn-ghost shrink-0"
               >
                 {t("rd.receipt.discard")}
               </button>
@@ -451,7 +451,7 @@ export function ReceiptSettings() {
                 type="button"
                 onClick={() => void save()}
                 disabled={saving}
-                className="h-9 shrink-0 whitespace-nowrap rounded-lg bg-emerald-600 px-4 text-[13px] font-semibold text-white disabled:opacity-40"
+                className="rs-btn rs-btn-primary shrink-0 disabled:opacity-40"
               >
                 {t("rd.receipt.saveChanges")}
               </button>
@@ -459,8 +459,8 @@ export function ReceiptSettings() {
           ) : null}
         </div>
 
-        <div className="min-w-0 xl:sticky xl:top-6">
-          <p className="mb-2 text-[13px] font-semibold text-muted-foreground">{t("rd.receipt.previewTitle")}</p>
+        <div className="rs-preview-sticky">
+          <p className="rs-preview-label">{t("rd.receipt.previewTitle")}</p>
           <ReceiptPreview values={s.values} currency={currency} shopName={shopName} />
         </div>
       </div>

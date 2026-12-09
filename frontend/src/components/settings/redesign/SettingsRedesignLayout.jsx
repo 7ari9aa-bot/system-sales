@@ -1,6 +1,8 @@
 /**
- * The redesign settings shell: new sidebar (physically LEFT in RTL) + content column
- * with search on top of every screen.
+ * The redesign settings shell (fidelity round 4, prototype exact):
+ * 248px white sidebar physically LEFT with the search inside it and the
+ * profile chip at its bottom; content padding 20/22/40, max 1180px;
+ * no header, no drawer — at <=920px the sidebar is a top block.
  *
  * This replaces the old SettingsLayout (5-group / 12-link sidebar from PR #169) as the
  * wrapper for /settings/* in App.jsx. The old file stays in the tree, untouched, for
@@ -14,18 +16,12 @@
  *   { permission: "settings:read" } section — see redesignSectionForPath);
  * - /settings/account stays personal: any signed-in member may change their own
  *   password, as the old layout documented;
- * - the scope badge in the header (null for the new routes, which have no manifest
+ * - the scope badge under the sidebar search (null for the new routes, which have no manifest
  *   section — ScopeBadge renders nothing then).
  *
- * What is NOT in the sidebar: /settings/agents (still linked from /sales-assistant)
- * and /settings/all (unlisted, as before). Both render inside this chrome.
- *
- * The voice circle/panel lives at the app root (VoiceProvider) and the
- * PR #168 layering rule is not referenced here — but this layout reserves
- * its safe-area gutter in the content column (`.rs-settings-main` in
- * redesign.css): the idle circle's default corner is the physical right,
- * which in RTL is exactly where titles and labels start, so without a
- * gutter it sat on top of them (settings browse 2026-12-08).
+ * The voice circle lives at the app root (VoiceProvider); per HAMED's
+ * no-gaps rule there is no reserved gutter for it here — it is
+ * dismissible and idles below modal level.
  *
  * One title per page: the PAGE owns the visible h1 (RedesignPage /
  * SettingsShell). The header used to repeat the nav label as a second h1
@@ -40,7 +36,6 @@
  */
 import React, { Suspense, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Menu } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { sectionByPath } from "@/components/settings/settingsManifest";
@@ -124,7 +119,6 @@ export function SettingsRedesignLayoutBody() {
   const t = useT();
   const { lang } = useI18n();
   const { user, logout } = useAuth();
-  const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const { access, canSee, loading: accessLoading } = useSettingsAccess();
 
@@ -153,7 +147,6 @@ export function SettingsRedesignLayoutBody() {
   const maySeeSection = section ? canSee(section) : true;
 
   const [logoutError, setLogoutError] = useState("");
-  const hamburgerRef = React.useRef(null);
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -168,88 +161,47 @@ export function SettingsRedesignLayoutBody() {
     }
   }
 
-  // Mobile drawer: Esc closes, focus is trapped inside while open and
-  // returns to the hamburger on close.
-  React.useEffect(() => {
-    if (!open) return undefined;
-    const aside = document.getElementById("rs-settings-sidebar");
-    const focusables = () =>
-      aside ? [...aside.querySelectorAll("a[href],button:not([disabled])")] : [];
-    focusables()[0]?.focus();
-    const onKey = (e) => {
-      if (e.key === "Escape") { setOpen(false); hamburgerRef.current?.focus(); }
-      if (e.key === "Tab") {
-        const items = focusables();
-        if (!items.length) return;
-        const first = items[0], last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open ]);
 
   return (
-    <div data-settings-ui className="min-h-screen" style={{ background: "var(--st-bg, #f6f6f7)" }}>
-      {open && (
-        <div className="fixed inset-0 z-30 bg-foreground/20 backdrop-blur-sm lg:hidden" onClick={() => setOpen(false)} />
-      )}
-
+    <div data-settings-ui className="rs-settings-layout" dir="ltr" style={{ background: "var(--st-bg, #f6f6f7)" }}>
       <SettingsRedesignSidebar
         user={user}
         access={access}
-        drawerOpen={open}
-        onCloseDrawer={() => setOpen(false)}
         onLogout={() => void handleLogout()}
-      />
-
-      <div className="lg:pl-[228px] min-w-0" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
-        <header className="rs-settings-header px-4 sm:px-6 pt-3 pb-1">
-          <div className="rs-settings-content flex items-center gap-3">
-            <button
-              ref={hamburgerRef}
-              className="lg:hidden h-11 w-11 grid place-items-center rounded-lg border border-border hover:bg-surface text-muted-foreground shrink-0"
-              onClick={() => setOpen(true)}
-              aria-label={t("nav.openMenu")}
-              aria-expanded={open}
-              aria-controls="rs-settings-sidebar"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            {/* No page title here: the page owns the one visible h1. */}
-            <div className="rs-search-shell min-w-0">
+        search={
+          <>
+            <div className="rs-search-shell">
               <SettingsSearch />
             </div>
+          </>
+        }
+        footerExtra={
+          <>
             <ScopeBadge scope={scopeForPath(pathname)} />
-            {logoutError ? <span role="alert" className="text-[12.5px] text-destructive">{logoutError}</span> : null}
-          </div>
-        </header>
-        <main className="rs-settings-main w-full px-4 pb-24 pt-3 sm:px-6 lg:px-6">
+            {logoutError ? <span role="alert" className="block px-2 py-1 text-[12.5px] text-destructive">{logoutError}</span> : null}
+          </>
+        }
+      />
+
+      <div className="rs-settings-mainwrap" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
+        <main className="rs-settings-main w-full">
           <div className="rs-settings-content">
             {accessLoading && section ? (
               <SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />
             ) : maySeeSection === false ? (
-              <div className="max-w-lg rounded-[var(--st-radius-card,10px)] border border-[var(--st-border)] bg-[var(--st-surface)] p-6 shadow-[var(--st-shadow-card)]">
-                <h1 className="font-display text-[18px] font-semibold">{t("settings.access.denied.title")}</h1>
+              <div className="max-w-lg rounded-[12px] border border-[var(--st-border)] bg-[var(--st-surface)] p-6 shadow-[var(--st-shadow-card)]">
+                <h1 className="text-[18px] font-semibold">{t("settings.access.denied.title")}</h1>
                 <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
                   {t("settings.access.denied.body")}
                 </p>
-                {/* Back goes to the account page: it is personal, so a denied
-                    member can always open it — unlike /settings/shop, which
-                    would deny them again. */}
                 <Link
                   to="/settings/account"
-                  className="mt-4 inline-block rounded-lg bg-primary px-3 py-2 text-[13px] font-medium text-primary-foreground"
+                  className="rs-btn rs-btn-primary mt-4"
                 >
                   {t("settings.access.denied.back")}
                 </Link>
               </div>
             ) : (
-              // Nested Suspense: a lazy page chunk suspends only the
-              // content column — sidebar, search and the access answer
-              // stay mounted. Keyed by pathname so the previous page's
-              // content/title can never linger over the new route.
               <Suspense
                 key={pathname}
                 fallback={<SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />}

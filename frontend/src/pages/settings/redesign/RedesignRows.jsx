@@ -17,9 +17,11 @@ import { useOptionalT } from "@/lib/i18n";
 export function RedesignPage({ title, sub, children, columns = true }) {
   return (
     <div className="rs-page w-full">
-      <h1 className="text-[20px] font-semibold leading-[1.35] tracking-tight">{title}</h1>
-      {sub ? <p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">{sub}</p> : null}
-      <div className={columns ? "rs-page-groups rs-section-stack mt-4" : "rs-section-stack mt-4"}>{children}</div>
+      <div className="rs-page-head">
+        <h1>{title}</h1>
+        {sub ? <p className="rs-page-subtitle">{sub}</p> : null}
+      </div>
+      <div className={columns ? "rs-page-groups rs-section-stack" : "rs-section-stack"}>{children}</div>
     </div>
   );
 }
@@ -36,13 +38,13 @@ export function DenseGroup({ title, desc, children, id, className }) {
 /** One dense row: label column, then the control right beside it. */
 export function DenseRow({ label, helper, controlId, children, wideControl = false }) {
   return (
-    <div data-search-highlight-target="true" className="rs-dense-row grid items-center gap-x-5 gap-y-0.5 border-b border-border px-4 py-1.5 last:border-b-0 min-h-[46px] sm:grid-cols-[minmax(170px,280px)_minmax(0,400px)] sm:justify-start">
+    <div data-search-highlight-target="true" className="rs-dense-row">
       <div className="min-w-0">
-        <label htmlFor={controlId} className="block text-[14px] font-medium leading-5">
+        <label htmlFor={controlId} className="rs-dense-label">
           {label}
         </label>
         {helper ? (
-          <p className="mt-0.5 text-[12px] leading-snug text-muted-foreground">{helper}</p>
+          <p className="rs-dense-helper">{helper}</p>
         ) : null}
       </div>
       <div className={wideControl ? "rs-dense-control-wide flex min-w-0 items-center gap-2" : "flex min-w-0 items-center gap-2"}>{children}</div>
@@ -55,15 +57,15 @@ export function DrillRow({ label, helper, value, to }) {
   return (
     <Link
       to={to}
-      className="rs-dense-row rs-drill-row grid items-center gap-x-5 border-b border-border px-4 py-1.5 last:border-b-0 min-h-[46px] hover:bg-muted/40 sm:grid-cols-[minmax(170px,280px)_auto_auto] sm:justify-start"
+      className="rs-dense-row rs-drill-row"
     >
       <span className="min-w-0">
-        <span className="block text-[14px] font-medium leading-5">{label}</span>
+        <span className="rs-dense-label">{label}</span>
         {helper ? (
-          <span className="mt-0.5 block text-[12.5px] leading-relaxed text-muted-foreground">{helper}</span>
+          <span className="rs-dense-helper">{helper}</span>
         ) : null}
       </span>
-      <span className="shrink-0 text-[13px] text-muted-foreground">{value}</span>
+      <span className="rs-row-value">{value}</span>
       <span aria-hidden="true" className="shrink-0 text-[16px] text-muted-foreground">
         ‹
       </span>
@@ -71,36 +73,27 @@ export function DrillRow({ label, helper, value, to }) {
   );
 }
 
-export function RowToggle({ label, helper, checked, onChange, controlId, disabled }) {
+export function RowToggle({ label, helper, checked, onChange, controlId, disabled, onLabel, offLabel }) {
+  const t = useOptionalT();
   return (
     <DenseRow label={label} helper={helper} controlId={controlId}>
-      {/* One switch geometry everywhere in settings: physical, off = knob
-          left on a clearly visible grey track, on = knob right on the
-          primary. The old off track was bg-muted (90-95% lightness) with
-          a white knob and no border — an empty white dot the owner could
-          not read as a state. */}
-      <button
-        type="button"
-        role="switch"
-        aria-checked={Boolean(checked)}
-        data-state={checked ? "checked" : "unchecked"}
-        aria-label={label}
-        id={controlId}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative h-7 w-12 shrink-0 rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-40 ${
-          checked
-            ? "border-primary bg-primary"
-            : "border-muted-foreground/60 bg-muted-foreground/50"
-        }`}
-      >
-        <span
-          aria-hidden="true"
-          className={`absolute top-0.5 h-[22px] w-[22px] rounded-full border border-black/15 bg-white shadow transition-all ${
-            checked ? "right-0.5" : "left-0.5"
-          }`}
+      <span className={`rs-state-txt ${checked ? "on" : "off"}`}>
+        {checked ? (onLabel ?? t("settings.toggle.on", "مفعّل")) : (offLabel ?? t("settings.toggle.off", "مقفول"))}
+      </span>
+      <label className="rs-switch">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={Boolean(checked)}
+          data-state={checked ? "checked" : "unchecked"}
+          aria-label={typeof label === "string" ? label : undefined}
+          id={controlId}
+          disabled={disabled}
+          checked={Boolean(checked)}
+          onChange={(event) => onChange(event.target.checked)}
         />
-      </button>
+        <span className="rs-switch-track" aria-hidden="true" />
+      </label>
     </DenseRow>
   );
 }
@@ -111,13 +104,13 @@ export function RowStepper({ label, helper, value, unit, onChange, min = 0, max 
   const inc = () => onChange(Math.min(max, (Number(value) || 0) + step));
   return (
     <DenseRow label={label} helper={helper} controlId={controlId}>
-      <span className="inline-flex items-center overflow-hidden rounded-lg border border-border">
+      <span className="inline-flex items-center overflow-hidden rounded-[8px] border border-[var(--st-border-strong)]">
         <button
           type="button"
           aria-label={t("rd.common.stepperDec", { _fallback: "إنقاص {label}", label })}
           onClick={dec}
           disabled={(Number(value) || 0) <= min}
-          className="h-10 w-10 bg-muted/60 text-[18px] disabled:opacity-40"
+          className="h-9 w-9 bg-[var(--st-bg)] text-[18px] disabled:opacity-40"
         >
           −
         </button>
@@ -129,7 +122,7 @@ export function RowStepper({ label, helper, value, unit, onChange, min = 0, max 
           aria-label={t("rd.common.stepperInc", { _fallback: "زيادة {label}", label })}
           onClick={inc}
           disabled={(Number(value) || 0) >= max}
-          className="h-10 w-10 bg-muted/60 text-[18px] disabled:opacity-40"
+          className="h-9 w-9 bg-[var(--st-bg)] text-[18px] disabled:opacity-40"
         >
           +
         </button>
@@ -152,7 +145,7 @@ export function RowText({ label, helper, value, onChange, onBlur, controlId, inp
         placeholder={placeholder}
         disabled={disabled}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
-        className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-3 text-[14px] disabled:opacity-50"
+        className="w-full min-w-0 disabled:opacity-50"
       />
     </DenseRow>
   );
@@ -166,7 +159,7 @@ export function RowSelect({ label, helper, value, onChange, options, controlId, 
         disabled={disabled}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
-        className="h-[38px] w-full min-w-0 rounded-lg border border-border bg-background px-2 text-[14px]"
+        className="w-full min-w-0"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>

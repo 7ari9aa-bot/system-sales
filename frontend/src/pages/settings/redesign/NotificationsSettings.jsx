@@ -60,27 +60,26 @@ const DIGEST_OPTIONS = ["realtime", "hourly", "daily"];
 function Card({ title, desc, "data-testid": testId, children }) {
   return (
     <SectionRail title={title} desc={desc} testId={testId}>
-      <div className="rs-notif-card-body px-4 py-2">{children}</div>
+      <div className="rs-notif-card-body">{children}</div>
     </SectionRail>
   );
 }
 
 function SettingRow({ label, desc, children, last }) {
   return (
-    <div
-      className={`rs-dense-row grid min-h-[46px] items-center gap-x-6 gap-y-1 py-1.5 sm:grid-cols-[minmax(200px,340px)_auto] sm:justify-start ${
-        last ? "" : "border-b border-[var(--st-border)]"
-      }`}
-    >
+    <div className={`rs-dense-row ${last ? "border-b-0" : ""}`}>
       <div className="min-w-0">
-        <div className="text-[13px] font-medium leading-5 text-[var(--st-text)]">{label}</div>
-        {desc && (
-          <div className="mt-0.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{desc}</div>
-        )}
+        <div className="rs-dense-label">{label}</div>
+        {desc && <div className="rs-dense-helper">{desc}</div>}
       </div>
       <div className="min-w-0">{children}</div>
     </div>
   );
+}
+
+function StateWord({ on }) {
+  const t = useT();
+  return <span className={`rs-state-txt ${on ? "on" : "off"}`}>{on ? t("settings.toggle.on", "مفعّل") : t("settings.toggle.off", "مقفول")}</span>;
 }
 
 
@@ -264,6 +263,7 @@ export function NotificationsSettings() {
       <Card title={t("rd.notif.events.title")} desc={t("rd.notif.events.railDesc")} data-testid="rd-notif-card-events">
       <div>
         <SettingRow label={t("rd.notif.events.order")} desc={t("rd.notif.events.order.desc")}>
+          <StateWord on={Boolean(store.values["notifications.order_received"] ?? true)} />
           <Switch
             aria-label={t("rd.notif.events.order")}
             data-testid="rd-notif-order_received"
@@ -302,6 +302,7 @@ export function NotificationsSettings() {
                 +
               </button>
             </span>
+            <StateWord on={lowStockOn} />
             <Switch
               aria-label={t("rd.notif.events.lowStock")}
               data-testid="rd-notif-low_stock"
@@ -322,7 +323,7 @@ export function NotificationsSettings() {
             value={store.values["notifications.digest_mode"] || "realtime"}
             disabled={!mayWrite || store.loading || !store.loaded}
             onChange={(event) => void saveStoreKey("notifications.digest_mode", event.target.value)}
-            className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
+            className="rs-inline-input"
           >
             {DIGEST_OPTIONS.map((option) => (
               <option key={option} value={option}>
@@ -372,6 +373,7 @@ export function NotificationsSettings() {
                     <span className="text-[12px] text-muted-foreground">
                       {t("rd.notif.channels.scopeStore")}
                     </span>
+                    <StateWord on={masterOn} />
                     <Switch
                       aria-label={`${t(channel.label_key)} — ${t("rd.notif.channels.scopeStore")}`}
                       data-testid={`rd-notif-master-${channel.channel}`}
@@ -387,6 +389,7 @@ export function NotificationsSettings() {
                       {t("rd.notif.channels.scopeMe")}
                     </span>
                   )}
+                  <StateWord on={channel.enabled} />
                   <Switch
                     aria-label={`${t(channel.label_key)} — ${t("rd.notif.channels.scopeMe")}`}
                     data-testid={`rd-notif-${channel.channel}`}
@@ -408,7 +411,7 @@ export function NotificationsSettings() {
         })}
       </div>
       {!mayWrite && (
-        <p className="mt-2 text-[12.5px] text-muted-foreground">{t("rd.notif.channels.readOnlyStore")}</p>
+        <p className="rs-card-foot">{t("rd.notif.channels.readOnlyStore")}</p>
       )}
       </Card>
 
@@ -419,14 +422,19 @@ export function NotificationsSettings() {
           onChoiceChange={(channel, toneId) => void saveSoundChoice(SOUND_KEYS[channel], toneId)}
         />
       </div>
-      <p data-testid="rd-sounds-honest-note" className="mt-2 max-w-2xl text-[12px] leading-relaxed text-muted-foreground">
+      <p data-testid="rd-sounds-honest-note" className="rs-card-foot">
         {t("rd.notif.sounds.honest")}
       </p>
       </Card>
 
       <Card title={t("rd.notif.quiet.title")} desc={t("rd.notif.quiet.railDesc")} data-testid="rd-notif-card-quiet">
-      <div data-testid="rd-quiet-line" className="flex min-h-[46px] flex-wrap items-center gap-x-4 gap-y-2 py-2">
+      <div data-testid="rd-quiet-line" className="rs-row">
+        <span className="rs-row-label">
+          <span className="rs-row-label-text">{t("notif.quiet.enable")}</span>
+          <span className="rs-row-helper">{t("notif.quiet.enable.desc")}</span>
+        </span>
         <span className="flex items-center gap-2">
+          <StateWord on={quietOn} />
           <Switch
             aria-label={t("notif.quiet.enable")}
             data-testid="rd-quiet-toggle"
@@ -439,7 +447,6 @@ export function NotificationsSettings() {
               )
             }
           />
-          <span className="text-[13px] font-medium">{t("notif.quiet.enable")}</span>
         </span>
         <span className="flex items-center gap-2">
           <SettingsTextInput
@@ -451,6 +458,7 @@ export function NotificationsSettings() {
             aria-label={t("notif.quiet.start")}
             dir="ltr"
             width="sm"
+            className="rs-inline-input-sm"
           />
           <span aria-hidden="true" className="text-muted-foreground">–</span>
           <SettingsTextInput
@@ -462,6 +470,7 @@ export function NotificationsSettings() {
             aria-label={t("notif.quiet.end")}
             dir="ltr"
             width="sm"
+            className="rs-inline-input-sm"
           />
         </span>
         <span className="text-[12px] text-muted-foreground">
@@ -472,17 +481,16 @@ export function NotificationsSettings() {
           })}
         </span>
       </div>
-      <p className="text-[12px] leading-relaxed text-muted-foreground">{t("notif.quiet.enable.desc")}</p>
-      </Card>
+            </Card>
 
       <Card title={t("rd.notif.test.title")} desc={t("rd.notif.test.desc")} data-testid="rd-notif-card-test">
-      <div className="flex flex-wrap items-center gap-2 py-1">
+      <div className="rs-row">
         <p className="min-w-0 flex-[1_1_220px] text-[12.5px] leading-relaxed text-muted-foreground">{t("rd.notif.test.desc")}</p>
         <button
           type="button"
           data-testid="rd-test-notif-wa"
           onClick={() => fireTestNotification("wa")}
-          className="rounded-lg bg-primary px-4 py-2 text-[13px] font-medium text-primary-foreground"
+          className="rs-btn rs-btn-primary"
         >
           {t("rd.notif.test.wa")}
         </button>
@@ -490,7 +498,7 @@ export function NotificationsSettings() {
           type="button"
           data-testid="rd-test-notif-ms"
           onClick={() => fireTestNotification("ms")}
-          className="rounded-lg border border-border bg-background px-4 py-2 text-[13px] font-medium"
+          className="rs-btn rs-btn-ghost"
         >
           {t("rd.notif.test.ms")}
         </button>

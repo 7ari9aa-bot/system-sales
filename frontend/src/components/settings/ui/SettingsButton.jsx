@@ -21,6 +21,7 @@ const VARIANTS = {
   secondary: "outline",
   danger: "destructive",
   ghost: "ghost",
+  quiet: "ghost",
 };
 
 const SIZES = {
@@ -40,8 +41,9 @@ export default function SettingsButton({
       variant={VARIANTS[variant] || "default"}
       size={SIZES[size] || "default"}
       className={cn(
-        size === "md" && "h-9 px-4 text-[13px]",
-        size === "sm" && "h-8 px-3 text-[12.5px]",
+        size === "md" && "h-[38px] rounded-[9px] px-4 text-[13.5px] font-semibold",
+        size === "sm" && "h-[34px] rounded-[9px] px-3 text-[13px] font-semibold",
+        variant === "quiet" && "h-9 px-2 text-[var(--st-accent)] hover:bg-transparent hover:text-[var(--st-accent-dark)]",
         className
       )}
       {...props}
