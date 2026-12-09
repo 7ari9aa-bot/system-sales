@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
-import { fmtMoney } from "@/cashier/lib/format";
+import { fmtMoney, uiDir } from "@/cashier/lib/format";
 import { Input } from "@/cashier/components/ui/input";
 import { buildTender, canSellOnAccount, changeDue, defaultTender, remainingToPay } from "@/cashier/api/tenderPlan";
 
@@ -63,12 +63,12 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
           ) : null}
           <div className="num flex items-center justify-between text-xs">
             <span>المتبقي</span>
-            <span className="font-bold">{left}</span>
+            <span className="font-bold">{fmtMoney(Number(left))}</span>
           </div>
           {Number(change) > 0 ? (
             <div className="num flex items-center justify-between text-xs">
               <span>الباقي للعميل</span>
-              <span className="font-bold">{change}</span>
+              <span className="font-bold">{fmtMoney(Number(change))}</span>
             </div>
           ) : null}
           {accountOk ? (
@@ -95,15 +95,15 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
   );
 }
 
-export default function ConfirmSaleDialog({ open, onOpenChange, total, customerName, onConfirm, pending = false, error = null, rules = null, customer = {} }) {
+export default function ConfirmSaleDialog({ open, onOpenChange, total, customerName, onConfirm, pending = false, error = null, rules = null, customer = {}, saleKey = "" }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-md">
+      <DialogContent dir={uiDir()} className="max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تأكيد عملية البيع</DialogTitle>
           <DialogDescription>العميل: {customerName}</DialogDescription>
         </DialogHeader>
-        <ConfirmSaleBody key={`${total}`} total={total} onBack={() => onOpenChange(false)} onConfirm={onConfirm} pending={pending} error={error} rules={rules} customer={customer} />
+        <ConfirmSaleBody key={`${open ? "open" : "closed"}:${saleKey || total}`} total={total} onBack={() => onOpenChange(false)} onConfirm={onConfirm} pending={pending} error={error} rules={rules} customer={customer} />
       </DialogContent>
     </Dialog>
   );

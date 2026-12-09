@@ -48,7 +48,7 @@ export default function ShiftFilters({ employees = [], employee, onEmployee, sta
         </div>
 
         <div className="flex items-end">
-          <p className="text-[11px] leading-relaxed text-[#7A766C]">رصيد نهاية اليوم = رصيد البداية + الفواتير − المرتجعات (تسجيل فقط، لا عدّ للدرج).</p>
+          <p className="text-[11px] leading-relaxed text-[#7A766C]">الرصيد الدفتري لنهاية اليوم = رصيد البداية + الفواتير بكل طرق الدفع − المرتجعات، ولا يشمل المصروفات أو حركات الدرج اليدوية. عدّ الدرج الفعلي عند إغلاق وردية تأخذ مدفوعات.</p>
         </div>
       </div>
     </FilterPanel>

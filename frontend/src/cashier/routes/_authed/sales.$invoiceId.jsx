@@ -8,22 +8,20 @@ import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import OperationsLogDialog from "@/cashier/components/sales/OperationsLogDialog";
 import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
-import { useAuth } from "@/lib/AuthContext";
 import { useInvoice } from "@/cashier/api/usePosSale";
-import { useShifts } from "@/cashier/api/useShifts";
 import { fmtDateTime, fmtInt, fmtMoney, PAYMENT_METHODS } from "@/cashier/lib/format";
+import { useT } from "@/lib/i18n";
 
 
 export default function InvoiceDetailPage() {
+  const { t } = useT();
   const { invoiceId } = useParams();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const sessionId = params.get("shift") ?? "";
-  const { user } = useAuth();
-  const me = user?.id ? { [user.id]: user.full_name || user.email } : {};
-  const shifts = useShifts({ employees: me }).data ?? [];
-  const cashierOfShift = shifts.find((x) => x.id === sessionId)?.employeeId === user?.id ? (user?.full_name || user?.email || "") : "";
-  const { data: invoice, isLoading, isError } = useInvoice(invoiceId, sessionId, { cashier: cashierOfShift });
+  // The seller's name comes from the receipt itself (server-resolved); this
+  // page used to load every shift + 30 reports just to guess it.
+  const { data: invoice, isLoading, isError, refetch } = useInvoice(invoiceId, sessionId);
   const [logOpen, setLogOpen] = useState(false);
   const [receipt, setReceipt] = useState(null);
 
@@ -37,11 +35,17 @@ export default function InvoiceDetailPage() {
           <EmptyState
             icon={SearchX}
             title="لم يتم العثور على الفاتورة"
-            description={isError ? "تعذّر تحميل الفاتورة. تأكد من الاتصال ثم أعد المحاولة من سجل المبيعات." : "الفاتورة غير موجودة. عد إلى سجل المبيعات واختر فاتورة من القائمة."}
+            description={isError ? t("cashier.sales.detail.loadFailed", "تعذّر تحميل الفاتورة. تأكد من الاتصال ثم أعد المحاولة.") : t("cashier.sales.detail.notFound", "الفاتورة غير موجودة. عد إلى سجل المبيعات واختر فاتورة من القائمة.")}
             action={
-              <Button asChild variant="outline">
-                <Link to="/cashier/sales">العودة إلى سجل المبيعات</Link>
-              </Button>
+              isError ? (
+                <Button variant="outline" onClick={() => refetch()}>
+                  إعادة المحاولة
+                </Button>
+              ) : (
+                <Button asChild variant="outline">
+                  <Link to="/cashier/sales">{t("cashier.sales.detail.backToLog", "العودة إلى سجل المبيعات")}</Link>
+                </Button>
+              )
             }
           />
         </SectionCard>
@@ -67,12 +71,19 @@ export default function InvoiceDetailPage() {
           <Printer className="h-4 w-4" />
           طباعة الفاتورة
         </Button>
-        <Button asChild className="gap-2">
-          <Link to={`/cashier/returns?invoice=${encodeURIComponent(invoice.number)}`}>
+        {invoice.status === "cancelled" ? (
+          <Button className="gap-2" disabled title="فاتورة ملغاة — البيع لم يتم">
             <Repeat2 className="h-4 w-4" />
-            استرجاع / استبدال
-          </Link>
-        </Button>
+            استرجاع / استبدال (ملغاة)
+          </Button>
+        ) : (
+          <Button asChild className="gap-2">
+            <Link to={`/cashier/returns?invoice=${encodeURIComponent(invoice.number)}`}>
+              <Repeat2 className="h-4 w-4" />
+              استرجاع / استبدال
+            </Link>
+          </Button>
+        )}
       </PageHeader>
 
       <div className="grid gap-4 lg:grid-cols-12">
@@ -143,10 +154,21 @@ export default function InvoiceDetailPage() {
                 <span className="font-heading font-bold">الإجمالي النهائي</span>
                 <span className="num font-heading text-base font-extrabold text-primary">{fmtMoney(invoice.total)}</span>
               </li>
-              {invoice.hasPayment && (
+              {invoice.hasPayment && remaining > 0 && (
                 <li className="flex items-center justify-between">
                   <span className="text-muted-foreground">المبلغ المتبقي</span>
-                  <span className={`num font-semibold ${remaining > 0 ? "text-amber-600" : "text-emerald-600"}`}>{fmtMoney(remaining)}</span>
+                  <span className="num font-semibold text-amber-600">{fmtMoney(remaining)}</span>
+                </li>
+              )}
+              {invoice.hasPayment && invoice.changeDue > 0 && (
+                <li className="flex items-center justify-between">
+                  <span className="text-muted-foreground">الباقي للعميل</span>
+                  <span className="num font-semibold text-emerald-600">{fmtMoney(invoice.changeDue)}</span>
+                </li>
+              )}
+              {invoice.status === "cancelled" && (
+                <li className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-700">
+                  {t("cashier.sales.detail.voidedBanner", "فاتورة ملغاة — البيع لم يتم ولا تُحسب في المبيعات.")}
                 </li>
               )}
               {returnedAmount > 0 && (
@@ -162,7 +184,7 @@ export default function InvoiceDetailPage() {
         <div className="min-w-0 lg:col-span-8 space-y-4">
           <SectionCard title="الأصناف المباعة" description={`${invoice.items.length} صنفًا • ${fmtInt(invoice.pieces)} قطعة`} noPadding>
             <div className="overflow-x-auto scroll-slim">
-              <table className="w-full min-w-[760px] text-sm">
+              <table className="w-full text-sm">
                 <thead>
                   <tr className="bg-muted/50 text-xs text-muted-foreground">
                     <th className="px-4 py-2 text-start font-semibold">الكود</th>
@@ -177,7 +199,7 @@ export default function InvoiceDetailPage() {
                   {invoice.items.map((it, i) => (
                     <tr key={`${it.code}-${i}`} className="transition-colors hover:bg-accent/30">
                       <td className="num px-4 py-2.5 text-xs text-muted-foreground">{it.code}</td>
-                      <td className="px-4 py-2.5 font-medium">{it.name}</td>
+                      <td className="max-w-[220px] truncate px-4 py-2.5 font-medium" title={it.name}>{it.name}</td>
                       <td className="num px-4 py-2.5 text-center">{it.qty}</td>
                       <td className="num px-4 py-2.5">{fmtMoney(it.price)}</td>
                       <td className="num px-4 py-2.5 text-center text-rose-600">{it.returnedQty > 0 ? it.returnedQty : "—"}</td>
@@ -193,12 +215,14 @@ export default function InvoiceDetailPage() {
             title="عمليات الاسترجاع والاستبدال المرتبطة"
             description="مرتبطة بفاتورة البيع الأصلية ولا تُخلط معها"
             action={
-              <Button asChild size="sm" variant="outline" className="gap-1.5">
-                <Link to={`/cashier/returns?invoice=${encodeURIComponent(invoice.number)}`}>
-                  <Undo2 className="h-3.5 w-3.5" />
-                  تسجيل عملية جديدة
-                </Link>
-              </Button>
+              invoice.status === "cancelled" ? null : (
+                <Button asChild size="sm" variant="outline" className="gap-1.5">
+                  <Link to={`/cashier/returns?invoice=${encodeURIComponent(invoice.number)}`}>
+                    <Undo2 className="h-3.5 w-3.5" />
+                    تسجيل عملية جديدة
+                  </Link>
+                </Button>
+              )
             }
           >
             {invoice.returns.length === 0 ? (

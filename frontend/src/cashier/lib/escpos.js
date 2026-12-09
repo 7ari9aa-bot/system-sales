@@ -65,6 +65,9 @@ export function buildReceiptEscPos({
   total = "0.00",
   tax,
   discount,
+  paid,
+  change,
+  cancelled,
   footerNote = "Thank you for your visit!",
   headerLines = [],
   footerLines = [],
@@ -115,6 +118,13 @@ export function buildReceiptEscPos({
   parts.push(COMMANDS.BOLD_ON);
   parts.push(encodeText(padLine("TOTAL:", Number(total).toFixed(2), width)));
   parts.push(COMMANDS.BOLD_OFF);
+  if (cancelled) parts.push(encodeText(padLine("CANCELLED - VOID", "", width)));
+  if (paid !== undefined && paid !== null) {
+    parts.push(encodeText(padLine("Paid:", Number(paid).toFixed(2), width)));
+  }
+  if (Number(change) > 0) {
+    parts.push(encodeText(padLine("Change:", Number(change).toFixed(2), width)));
+  }
 
   parts.push(encodeText("=".repeat(width) + "\n"));
 

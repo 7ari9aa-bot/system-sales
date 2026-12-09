@@ -37,7 +37,7 @@ function ThreadRow({ row, active, lang, onOpen, onChange }) {
         {unread && <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: IG.blue }} aria-label={isArabic ? "غير مقروءة" : "Unread"} />}
       </button>
       <button type="button" aria-label={isArabic ? "المزيد" : "More"} aria-expanded={menuOpen} data-testid="ig-row-more" onClick={() => setMenuOpen((v) => !v)}
-        className={cn("me-3 shrink-0 rounded-full p-1.5 hover:bg-[#dbdfe4] focus-visible:opacity-100 group-hover:opacity-100", menuOpen ? "opacity-100" : "opacity-0")}><IgMore size={20} /></button>
+        className={cn("me-2 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-[#dbdfe4] focus-visible:opacity-100 group-hover:opacity-100", menuOpen ? "opacity-100" : "opacity-60")}><IgMore size={20} /></button>
       {menuOpen && (
         <>
           <button type="button" aria-label={isArabic ? "إغلاق" : "Close"} className="fixed inset-0 z-10 cursor-default" onClick={() => setMenuOpen(false)} />
@@ -94,7 +94,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
 
   return (
     <div className="flex h-full min-h-0">
-      <section aria-label={isArabic ? "المحادثات" : "Chats"} className={cn("flex min-h-0 w-full shrink-0 flex-col border-e md:w-[393px]", threadId && "hidden md:flex")} style={{ borderColor: IG.border }}>
+      <section aria-label={isArabic ? "المحادثات" : "Chats"} className={cn("flex min-h-0 w-full shrink-0 flex-col border-e md:w-[min(393px,42vw)]", threadId && "hidden md:flex")} style={{ borderColor: IG.border }}>
         {showingRequests || showingArchive ? (
           <header className="flex h-[75px] shrink-0 items-center gap-4 px-6">
             <Link to="/instagram/direct/inbox" aria-label={isArabic ? "رجوع" : "Back"} className="rounded-full p-1 hover:bg-[#f3f5f7]"><IgBack className={isArabic ? "-scale-x-100" : undefined} /></Link>

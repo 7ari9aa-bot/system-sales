@@ -31,7 +31,7 @@ export default function InstagramActivityPage() {
   return (
     <div className="flex h-full min-h-0">
       <div className="h-full w-full shrink-0 overflow-y-auto border-e py-6 md:w-[397px]" style={{ borderColor: IG.border }}>
-        <h1 className="px-6 pb-4 text-[24px] font-bold">{isArabic ? "الإشعارات" : "Notifications"}</h1>
+        <h1 className="px-6 pb-4 text-[24px] font-bold">{isArabic ? "التعليقات والإشارات" : "Comments & mentions"}</h1>
         {postsError && <p role="alert" className="px-6 text-[14px]" style={{ color: IG.error }}>{postsError}</p>}
         {postsLoading && items.length === 0 && <p role="status" className="px-6 text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "جارٍ التحميل…" : "Loading…"}</p>}
         {!postsLoading && !postsError && items.length === 0 && (

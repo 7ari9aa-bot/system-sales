@@ -17,6 +17,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Input } from "@/cashier/components/ui/input";
 import { managerPins } from "@/cashier/api/managerPins";
+import { uiDir } from "@/cashier/lib/format";
 
 export default function ManagerPinPrompt({ open, onOpenChange, onGranted, actionLabel }) {
   const [managers, setManagers] = useState([]);
@@ -62,7 +63,7 @@ export default function ManagerPinPrompt({ open, onOpenChange, onGranted, action
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-sm">
+      <DialogContent dir={uiDir()} className="max-w-sm">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">موافقة مدير</DialogTitle>
           <DialogDescription>

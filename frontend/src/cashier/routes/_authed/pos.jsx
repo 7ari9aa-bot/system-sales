@@ -39,6 +39,7 @@ import { printableReceipt, receiptBytes } from "@/cashier/lib/receiptPrint";
 import { isPrinterConnected, printRaw, kickCashDrawer } from "@/cashier/lib/printerBridge";
 import { drawerFailureNotice, printFailureNotice } from "@/cashier/lib/printFailure";
 import { useDrawerExpected } from "@/cashier/api/useShifts";
+import { fmtMoney } from "@/cashier/lib/format";
 
 // Only methods the backend accepts; the profile's own list narrows this further once loaded.
 
@@ -134,6 +135,20 @@ function PosScreen({ user, session }) {
   // The lines' own discounts are priced first; the invoice discount (percentage + fixed) can only
   // take what is left of the invoice, whatever order the cashier typed things in.
   const lineDiscountsTotal = lines.reduce((sum, l) => sum + (Number(l.discount) || 0), 0);
+  // Typed vs applied: the % is of the gross subtotal, but line discounts eat
+  // the room first — say so instead of silently applying less.
+  const typedInvoiceDiscount = +(
+    (subtotalNumber * (Number(invoiceDiscountPct) || 0)) / 100 +
+    (Number(invoiceDiscountAmt) || 0)
+  ).toFixed(2);
+  const appliedInvoiceDiscount = Math.min(
+    Math.max(0, +(subtotalNumber - lineDiscountsTotal).toFixed(2)),
+    typedInvoiceDiscount,
+  );
+  const discountCapNote =
+    typedInvoiceDiscount > appliedInvoiceDiscount + 0.004
+      ? `الخصم المطبّق ${fmtMoney(appliedInvoiceDiscount)} فقط: خصومات الأصناف أخذت الباقي من قيمة الفاتورة.`
+      : "";
   useEffect(() => {
     const room = Math.max(0, +(subtotalNumber - lineDiscountsTotal).toFixed(2));
     const fromPct = (subtotalNumber * (Number(invoiceDiscountPct) || 0)) / 100;
@@ -391,7 +406,16 @@ function PosScreen({ user, session }) {
           try {
             await supplyChainApi.markSerialsSold(line.variantId, line.serialCodes);
           } catch {
-            /* ignore background status update error */
+            // One retry, then say it out loud: a serial left "in stock" after
+            // its sale silently corrupts serial stock.
+            try {
+              await supplyChainApi.markSerialsSold(line.variantId, line.serialCodes);
+            } catch {
+              toast.warning(
+                `البيع تم، لكن تعذّر تعليم أرقام السيريال (${line.serialCodes.join("، ")}) كمباعة. بلّغ المسؤول لتصحيح مخزون السيريال.`,
+                { duration: 20000 },
+              );
+            }
           }
         }
       }
@@ -413,16 +437,20 @@ function PosScreen({ user, session }) {
             });
           }
         }
-        // The drawer is a second device: it can fail while the paper printed fine.
-        try {
-          await kickCashDrawer();
-        } catch {
-          toast.warning(drawerFailureNotice().message, { id: DRAWER_FAILED_TOAST_ID, duration: 12000 });
+        // The drawer opens for cash, not for a card-only sale. A till that
+        // records no payments has no tender to read, so it keeps opening.
+        const cashTendered = (r.payments ?? []).some((p) => p.method === "cash" && p.amount > 0);
+        if (!r.hasPayment || cashTendered) {
+          try {
+            await kickCashDrawer();
+          } catch {
+            toast.warning(drawerFailureNotice().message, { id: DRAWER_FAILED_TOAST_ID, duration: 12000 });
+          }
         }
       }
 
       setDialog("receipt");
-      toast.success(`تم إتمام البيع ${r.number} بمبلغ ${r.total.toFixed(2)} ج.م`);
+      toast.success(`تم إتمام البيع ${r.number} بمبلغ ${fmtMoney(r.total)}`);
       if (r.customerNotice === "name_duplicate_created") {
         toast.warning("تم البيع وتسجيل العميل بالاسم، لكن فيه أكثر من عميل بنفس الاسم — اختار العميل من القائمة المرة الجاية عشان الفاتورة تروح لملفه.", { duration: 9000 });
       }
@@ -504,10 +532,15 @@ function PosScreen({ user, session }) {
         e.preventDefault();
         setDialog("payment");
       }
+      if (e.key === "F4" && hasLines) {
+        e.preventDefault();
+        setHeldError(null);
+        setDialog("hold");
+      }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [quoteReady]);
+  }, [quoteReady, hasLines]);
 
   // جسر الماسح من صدفة سطح المكتب: عندما لا يكون التركيز داخل حقل إدخال يصل الكود عبر حدث
   // "fihrist:scan" فيُدفَع لنفس طابور المعالجة. handleBarcode يتجدد كل رسمة، لذا يُمسك عبر
@@ -576,6 +609,7 @@ function PosScreen({ user, session }) {
             amount={invoiceDiscountAmt}
             onAmountChange={applyInvoiceAmount}
             disabled={!hasLines}
+            note={discountCapNote}
           />
 
           <PosCustomerFields
@@ -594,7 +628,7 @@ function PosScreen({ user, session }) {
           />
           {hasLines && needCustomer ? <p role="alert" className="max-w-[230px] text-[11px] font-bold text-destructive">{needCustomer}</p> : null}
 
-          <PosInvoiceSummary subTotal={finalTotals.subTotal} discount={finalTotals.invoiceDiscount} total={finalTotals.total} />
+          <PosInvoiceSummary subTotal={finalTotals.subTotal} discount={+(lineDiscountsTotal + finalTotals.invoiceDiscount).toFixed(2)} total={finalTotals.total} />
         </div>
       </PosInvoiceTable>
 
@@ -629,6 +663,7 @@ function PosScreen({ user, session }) {
         pending={sale.paying}
         error={sale.payError}
         rules={session.tender}
+        saleKey={sale.lines.map((l) => `${l.variantId}:${l.qty}:${l.discountPct}`).join("|")}
         customer={{ customerId: pickedCustomer?.id, customerPhone }}
       />
 

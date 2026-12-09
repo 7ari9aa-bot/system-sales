@@ -2,14 +2,14 @@ import { History, Play, Trash2 } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
-import { fmtTime } from "@/cashier/lib/format";
+import { fmtTime, uiDir } from "@/cashier/lib/format";
 
 // الفواتير المعلقة على هذه الوردية. لا يوجد سعر هنا عمداً: الخادم لا يحفظ أسعاراً ولا يحجز مخزوناً
 // عند التعليق، فالسعر والمتاح يُحسبان من جديد وقت الاستعادة.
 export default function SuspendedDialog({ open, onOpenChange, held = [], loading = false, error = null, busyId = null, onResume, onDelete }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-xl">
+      <DialogContent dir={uiDir()} className="max-w-xl">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">الفواتير المعلقة</DialogTitle>
           <DialogDescription>الأسعار والمتاح من المخزون تُحسب من جديد عند الاستعادة.</DialogDescription>

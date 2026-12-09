@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 785,
-    "sha256": "4556c137193182b3726c45bd497cc488d73ebfe77251c1fedd7da7797bb3dd6c",
+    "operations": 787,
+    "sha256": "523869d2afbc36b3195d80dd5668f860f2ebae19f5a2e1bafa8372b6f5389995",
     "typed_operations": 439
   },
   "spec": {
@@ -7773,8 +7773,18 @@
                   "type": "null"
                 }
               ],
-              "description": "Opaque (created_at, id) keyset position; pass it back as `cursor`. The list sorts on that pair on EVERY page (P7).",
+              "description": "Opaque keyset position for the requested sort; pass it back as `cursor` with the same segment/sort/search.",
               "title": "Next Cursor"
+            },
+            "summary": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CustomerSummaryStats"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -7853,6 +7863,17 @@
         "CustomerSummary": {
           "description": "The one customer shape the list, the PATCH echo and the merge echo share.",
           "properties": {
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
             "email": {
               "anyOf": [
                 {
@@ -7901,6 +7922,55 @@
             "is_blocked"
           ],
           "title": "CustomerSummary",
+          "type": "object"
+        },
+        "CustomerSummaryStats": {
+          "description": "Whole-book aggregates (B-04) — never sums of the loaded page.",
+          "properties": {
+            "active": {
+              "title": "Active",
+              "type": "integer"
+            },
+            "average_lifetime_value": {
+              "title": "Average Lifetime Value",
+              "type": "string"
+            },
+            "blocked": {
+              "title": "Blocked",
+              "type": "integer"
+            },
+            "has_phone": {
+              "title": "Has Phone",
+              "type": "integer"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            },
+            "total_lifetime_value": {
+              "title": "Total Lifetime Value",
+              "type": "string"
+            },
+            "vip": {
+              "title": "Vip",
+              "type": "integer"
+            },
+            "vip_threshold": {
+              "title": "Vip Threshold",
+              "type": "string"
+            }
+          },
+          "required": [
+            "total",
+            "active",
+            "blocked",
+            "vip",
+            "has_phone",
+            "total_lifetime_value",
+            "average_lifetime_value",
+            "vip_threshold"
+          ],
+          "title": "CustomerSummaryStats",
           "type": "object"
         },
         "CustomerUpdate": {
@@ -51170,6 +51240,7 @@
       },
       "/api/v1/customers": {
         "get": {
+          "description": "One page plus whole-book summary aggregates (B-04).\n\n``segment`` (all|vip|active|blocked|has_phone) and ``sort``\n(newest|ltv_desc|name_asc) run in SQL over the whole book; the summary\nis computed over every live customer regardless of page/search, so the\nheadline numbers are totals in fact, not sums of the loaded rows.",
           "operationId": "list_customers_api_v1_customers_get",
           "parameters": [
             {
@@ -51202,6 +51273,32 @@
                   }
                 ],
                 "title": "Tag"
+              }
+            },
+            {
+              "in": "query",
+              "name": "segment",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Segment"
+              }
+            },
+            {
+              "in": "query",
+              "name": "sort",
+              "required": false,
+              "schema": {
+                "default": "newest",
+                "title": "Sort",
+                "type": "string"
               }
             },
             {
@@ -64230,6 +64327,42 @@
               "schema": {
                 "default": false,
                 "title": "Archived",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "query",
+              "name": "unread_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Unread Only",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "waiting_only",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Waiting Only",
                 "type": "boolean"
               }
             },
@@ -86297,6 +86430,125 @@
           ]
         }
       },
+      "/api/v1/pos/cash-movements": {
+        "get": {
+          "description": "The vault ledger: manual movements of every shift + all-history totals.",
+          "operationId": "vault_ledger_api_v1_pos_cash_movements_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Vault Ledger",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
       "/api/v1/pos/held-carts/{held_cart_id}": {
         "delete": {
           "operationId": "release_held_cart_api_v1_pos_held_carts__held_cart_id__delete",
@@ -87843,6 +88095,125 @@
             }
           },
           "summary": "Revoke Profile User",
+          "tags": [
+            "pos"
+          ]
+        }
+      },
+      "/api/v1/pos/receipts": {
+        "get": {
+          "description": "Every receipt of every shift, newest first — the logs' one paged read.",
+          "operationId": "list_all_receipts_api_v1_pos_receipts_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 200,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List All Receipts",
           "tags": [
             "pos"
           ]
@@ -91222,7 +91593,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/receipts": {
         "get": {
-          "description": "The shift's receipts with their return state — the refund picker.",
+          "description": "The shift's receipts with their return state — the refund picker (paged).",
           "operationId": "list_receipts_api_v1_pos_sessions__session_id__receipts_get",
           "parameters": [
             {
@@ -91233,6 +91604,29 @@
                 "format": "uuid",
                 "title": "Session Id",
                 "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "maximum": 500,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
               }
             },
             {
