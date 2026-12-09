@@ -3,7 +3,7 @@
  * purchases / supplier-returns / catalog archive / season markdown, honest
  * CSV labels, cash-return copy truth, barcode format honoured, photo retry.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const FRONTEND = new URL("../../../../", import.meta.url);
@@ -108,5 +108,18 @@ describe("no-gaps ledger shell", () => {
     expect(hero).toContain("<Image");
     expect(hero).toContain("print:hidden");
     expect(read("cashier/components/ui-kit/LedgerPage.jsx")).toContain("gap-[3px]");
+  });
+});
+
+describe("header images on every hero page", () => {
+  it("every PageHero usage passes an image (HAMED: images on many pages)", () => {
+    const dir = new URL("src/cashier/routes/_authed/", FRONTEND);
+    const files = readdirSync(dir).filter((f) => f.endsWith(".jsx") && !f.includes(".test."));
+    const heroFiles = files.filter((f) => read(`cashier/routes/_authed/${f}`).includes("<PageHero"));
+    expect(heroFiles.length).toBeGreaterThanOrEqual(10);
+    for (const f of heroFiles) {
+      expect(read(`cashier/routes/_authed/${f}`), f).toMatch(/<PageHero[^>]*image=/s);
+    }
+    expect(read("cashier/components/labels/LabelsHero.jsx")).toMatch(/<PageHero[^>]*image=/s);
   });
 });
