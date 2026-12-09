@@ -387,9 +387,9 @@ export default function Header({ onMenu, menuOpen = false }) {
         </div>
 
         {/* Greeting — far right */}
-        <div className="hidden md:block shrink-0 w-[210px] text-right">
+        <div dir={isAr ? "rtl" : "ltr"} className="hidden md:block shrink-0 w-[210px] text-right">
           <div className="font-display text-[17px] font-semibold leading-tight whitespace-nowrap truncate">
-            {greeting(t)}{displayName ? `${isAr ? "،" : ","} ${displayName}` : ""}
+            {greeting(t)}{displayName ? <>{isAr ? "، " : ", "}<bdi>{displayName}</bdi></> : ""}
           </div>
           <div className="text-[12px] text-muted-foreground leading-tight whitespace-nowrap truncate">
             {t("header.greetingUser")}
