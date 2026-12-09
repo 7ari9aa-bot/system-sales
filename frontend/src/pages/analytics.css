@@ -1,0 +1,48 @@
+/* Analytics NO-GAPS (HAMED 2026-12-09 «مش عايز فراغات اصلا»): no floating
+   cards, no grey gutters. One hairline-divided surface edge-to-edge:
+   KPI strip + 9 panels share 1px borders (grid gap:1px over border
+   colour), square corners, page padding 12px. Semantic classes (not
+   utilities) keep the bundle budget. Scoped vars keep the warm
+   dashboard theme out. */
+.analytics-proto {
+  --background: 0 0% 100%; --card: 0 0% 100%; --border: 0 0% 85%;
+  --muted: 0 0% 94%; --muted-foreground: 0 0% 42%; --primary: 174 77% 26%;
+}
+.dark .analytics-proto {
+  --background: 0 0% 9% !important; --card: 0 0% 13% !important;
+  --border: 0 0% 22% !important; --muted: 0 0% 18% !important;
+  --primary: 174 60% 45% !important;
+}
+/* Bleed over the shell padding (px-4/pt-5, sm:px-6, lg:px-8+pr-24 voice
+   gutter, pb-36) so panels reach the content edge; only 12px remains.
+   Bottom padding stays so the last row scrolls clear of the voice
+   circle. */
+.an-wrap { margin: -20px -16px -144px; padding: 8px 12px 144px;
+  background: hsl(var(--background)); color: hsl(var(--foreground)); }
+@media (min-width: 640px) { .an-wrap { margin-inline: -24px; } }
+@media (min-width: 1024px) { .an-wrap { margin: -24px -96px -144px -32px; } }
+.an-head { display: flex; flex-wrap: wrap; align-items: center;
+  gap: 4px 12px; margin-bottom: 8px; }
+.an-kpis, .an-grid, .an-stack { display: grid; gap: 1px;
+  background: hsl(var(--border)); border: 1px solid hsl(var(--border)); }
+.an-kpis { grid-template-columns: repeat(3, 1fr); border-bottom: 0; }
+.an-grid { grid-template-columns: 1fr; }
+@media (min-width: 640px) { .an-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1024px) {
+  .an-kpis { grid-template-columns: repeat(6, 1fr); }
+  .an-grid { grid-template-columns: repeat(12, 1fr); }
+}
+.an-kpi { min-width: 0; background: hsl(var(--card)); padding: 7px 10px; }
+.an-kpi:hover { background: hsl(var(--muted)); }
+.an-panel { border-radius: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0;
+  background: hsl(var(--card)); padding: 9px 12px; }
+.an-meaning { background: hsl(var(--primary) / 0.1); padding: 4px 8px;
+  font-size: 12.5px; line-height: 1.55; }
+.an-foot { margin-top: auto; display: flex; align-items: center;
+  justify-content: space-between; gap: 8px; border-top: 1px solid hsl(var(--border));
+  padding-top: 5px; font-size: 11px; color: hsl(var(--muted-foreground)); }
+.an-alert { background: hsl(var(--card)); border: 1px solid hsl(var(--border));
+  padding: 7px 12px; font-size: 12.5px; margin-bottom: 8px; }
+.an-actions { display: flex; flex-wrap: wrap; gap: 8px;
+  background: hsl(var(--card)); padding: 9px 12px; }
+.an-detail > * + * { margin-top: 6px; }

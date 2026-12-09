@@ -9,6 +9,7 @@ import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { channelLabel, fmtCount, fmtMoney, fmtPct, num, tierOf } from "@/components/analytics/dense";
 import { PeriodBar, periodLabel, useAnalytics, usePeriodState } from "./analyticsShared";
+import "./analytics.css";
 
 /**
  * صفحة التحليلات — النموذج التفاعلي المعتمد (2026-12-09) حرفيًا:
@@ -16,8 +17,11 @@ import { PeriodBar, periodLabel, useAnalytics, usePeriodState } from "./analytic
  * كثيفة في شبكة 12 عمود (صافي المبيعات 6، الربح 3، الطلبات 3، والباقي
  * 4×3). كل كارت: رقم رئيسي + أعمدة/أشرطة + صفوف تفصيل + شريط «يعني
  * ايه» + فوتر (الفترة · من كام عملية) + «اسأل عن ده». مفيش بانر إجابة
- * ولا رسم عملاق ولا أقسام متفرقة ولا خلفية دافية — رمادي محايد وكروت
- * بيضاء بحدود زي النموذج. الأرقام من خدمة المقاييس بنفس الأساس الموحّد
+ * ولا رسم عملاق ولا أقسام متفرقة. NO-GAPS (حامد 2026-12-09 «مش عايز
+ * فراغات اصلا»): المحتوى زي النموذج لكن الحاوية سطح واحد مقسّم بخطوط
+ * شعرية edge-to-edge — شريط مؤشرات + 9 لوحات بحدود مشتركة 1px، من غير
+ * كروت عائمة ولا فراغات رمادية ولا زوايا مدوّرة، وحشوة الصفحة 12px.
+ * الأرقام من خدمة المقاييس بنفس الأساس الموحّد
  * (صافي بعد المرتجعات)؛ النموذج كان بأرقام أساس قديم، التخطيط بس هو
  * اللي بيتنسخ.
  */
@@ -25,7 +29,7 @@ export default function Analytics() {
   const { metricId } = useParams();
   if (metricId) {
     return (
-      <Suspense fallback={<div className="h-[360px] animate-pulse rounded-xl border border-border bg-card" aria-busy="true" />}>
+      <Suspense fallback={<div className="analytics-proto an-panel h-[300px] animate-pulse border border-border" aria-busy="true" />}>
         <AnalyticsDetail />
       </Suspense>
     );
@@ -34,7 +38,7 @@ export default function Analytics() {
 }
 
 const TEAL = "#0f766e";
-const cardCls = "flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card px-3.5 py-3";
+const cardCls = "an-panel";
 const mutCls = "text-muted-foreground";
 
 function Rows({ rows }) {
@@ -68,10 +72,10 @@ function MiniBars({ values, startLabel, endLabel }) {
   const max = Math.max(...vals, 1);
   return (
     <div>
-      <div aria-hidden="true" className="flex h-16 items-end gap-1" dir="ltr">
+      <div aria-hidden="true" className="flex h-11 items-end gap-0.5" dir="ltr">
         {vals.map((v, i) => (
           <span key={i} className="min-w-0 flex-1 rounded-t"
-            style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "#e8ebe8" }} />
+            style={{ height: Math.max(5, (v / max) * 44), background: v > 0 ? TEAL : "#e8ebe8" }} />
         ))}
       </div>
       <div className={cn("mt-0.5 flex justify-between text-[11.5px]", mutCls)}>
@@ -91,9 +95,9 @@ function Card({ title, note, big, meaning, n, period, t, detailHref, askHref, sp
       {big != null ? <div className="text-2xl font-extrabold leading-tight tabular-nums">{big}</div> : null}
       {children}
       {meaning ? (
-        <p className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-[12.5px] leading-relaxed">{meaning}</p>
+        <p className="an-meaning">{meaning}</p>
       ) : null}
-      <div className={cn("mt-auto flex items-center justify-between gap-2 border-t border-border pt-1.5 text-[11px]", mutCls)}>
+      <div className="an-foot">
         <span>{t("analytics.ov.footer", { period: periodLabel(period, t), n: fmtCount(n) })}</span>
         <Link to={askHref} className="shrink-0 font-semibold text-primary hover:underline">
           {t("analytics.askAbout")}
@@ -223,16 +227,14 @@ function AnalyticsOverview() {
   });
 
   return (
-    <div style={{ marginBottom: "-9rem", "--background": "0 0% 92%", "--card": "0 0% 100%",
-        "--border": "0 0% 85%", "--muted": "0 0% 91%", "--muted-foreground": "0 0% 42%",
-        "--primary": "174 77% 26%" }} className="analytics-proto -mx-4 -mt-5 bg-background px-4 pb-36 pt-3.5 text-foreground sm:-mx-6 sm:px-6 lg:-ml-8 lg:-mr-24 lg:-mt-6 lg:px-8 lg:pr-24">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+    <div className="analytics-proto an-wrap">
+      <div className="an-head">
         <h1 className="text-xl font-bold">{t("analytics.title")}</h1>
         <PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />
       </div>
 
       {status === "error" ? (
-        <div role="alert" className={cn(cardCls, "flex-row flex-wrap items-center gap-3 text-[13px]")}>
+        <div role="alert" className="an-alert flex flex-wrap items-center gap-3">
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
@@ -240,24 +242,24 @@ function AnalyticsOverview() {
         </div>
       ) : !data ? (
         <div aria-busy="true">
-          <div className="mb-2.5 grid grid-cols-3 gap-2.5 lg:grid-cols-12">
+          <div className="an-kpis">
             {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="h-20 animate-pulse rounded-xl border border-border bg-card" />
+              <div key={i} className="h-16 animate-pulse bg-card" />
             ))}
           </div>
-          <div className="grid gap-2.5 lg:grid-cols-12">
-            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-6" />
-            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-3" />
-            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-3" />
+          <div className="an-grid">
+            <div className="h-52 animate-pulse bg-card lg:col-span-6" />
+            <div className="h-52 animate-pulse bg-card lg:col-span-3" />
+            <div className="h-52 animate-pulse bg-card lg:col-span-3" />
           </div>
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
         <div className={cn(status === "loading" && "opacity-60")}>
-          <div className="mb-2.5 grid grid-cols-3 gap-2.5 lg:grid-cols-12" role="group" aria-label={t("analytics.title")}>
+          <div className="an-kpis" role="group" aria-label={t("analytics.title")}>
             {kpis.map((k) => (
               <Link key={k.slug + k.label} to={detailHref(k.slug)}
-                className="min-w-0 rounded-xl border border-border bg-card px-3 py-2.5 hover:border-primary lg:col-span-2">
+                className="an-kpi">
                 <small className={cn("block truncate text-[11px]", mutCls)}>{k.label}</small>
                 <b className="block break-words text-lg leading-tight tabular-nums">{k.value}</b>
                 {k.sub ? <span className={cn("block text-[11px] leading-snug", k.cls || mutCls)}>{k.sub}</span> : null}
@@ -265,7 +267,7 @@ function AnalyticsOverview() {
             ))}
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+          <div className="an-grid">
             <Card span="sm:col-span-2 lg:col-span-6" title={t("analytics.card.net_sales.title")}
               note={t("analytics.ov.netBasis")} big={fmtMoney(net)} meaning={meaning("net")}
               {...cardProps("net-sales", "analytics.card.net_sales.ask", orders)}>
@@ -358,7 +360,7 @@ function AnalyticsOverview() {
               meaning={meaning("size")}
               {...cardProps("size-colour", "analytics.card.size_colour_mover.ask", env.size_curve?.n ?? orders)}>
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sizesNote")}</div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1">
                 {sizes.map((s) => (
                   <span key={s.label} className={cn("rounded-lg px-2 py-1 text-center text-[12px]",
                     (s.units_sold || 0) === sizeMax && sizeMax > 0
@@ -369,7 +371,7 @@ function AnalyticsOverview() {
                 ))}
               </div>
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.colours")}</div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-1">
                 {colours.map((c) => (
                   <span key={c.label} className="rounded-lg bg-muted px-2 py-1 text-center text-[12px]">
                     <b className="block text-[14px]"><bdi>{c.label}</bdi></b>
@@ -399,7 +401,7 @@ function AnalyticsOverview() {
                   const v = hourMap.get(h) || 0;
                   return (
                     <span key={h} title={`${h}:00 — ${v}`}
-                      className={cn("flex h-6 items-end justify-center rounded pb-0.5 text-[10px] tabular-nums",
+                      className={cn("flex h-5 items-end justify-center rounded pb-0.5 text-[10px] tabular-nums",
                         v ? "text-foreground" : cn("bg-muted", mutCls))}
                       style={v ? { background: `rgba(15,118,110,${0.15 + (v / hourMax) * 0.7})` } : undefined}>
                       {h}

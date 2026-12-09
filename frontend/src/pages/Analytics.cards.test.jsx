@@ -150,4 +150,17 @@ describe("Analytics overview — approved dense prototype", () => {
     fireEvent.click(screen.getByText(/إعادة|حاول|Retry/));
     await waitFor(() => expect(container.textContent).toContain("184,250"));
   });
+
+  it("NO-GAPS: one hairline-divided surface, no floating rounded cards", async () => {
+    fetchMock.mockResolvedValue(normalizeAnalyticsResponse(sparsePayload(), "ar"));
+    const { container } = renderPage();
+    await waitFor(() => expect(container.textContent).toContain("450"));
+    // KPI strip + panel grid are the divided containers; panels/KPIs are
+    // square cells inside them (geometry: gap 1px hairline, pad 12px).
+    expect(container.querySelector(".an-wrap")).toBeTruthy();
+    expect(container.querySelectorAll(".an-kpis .an-kpi")).toHaveLength(6);
+    expect(container.querySelectorAll(".an-grid > section.an-panel")).toHaveLength(9);
+    expect(container.innerHTML).not.toContain("rounded-xl");
+    expect(container.innerHTML).not.toContain("gap-2.5");
+  });
 });

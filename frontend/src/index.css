@@ -235,14 +235,6 @@
    * Public marketing and authentication screens keep the base palette above.
    */
 
-  /* Analytics overview = approved dense prototype: neutral grey canvas,
-     white bordered cards, teal accent — scoped so the warm dashboard
-     theme never bleeds into it (HAMED 2026-12-09). */
-  .dark .analytics-proto {
-    --background: 0 0% 9% !important; --card: 0 0% 13% !important;
-    --primary: 174 60% 45% !important;
-  }
-
   :root:has([data-dashboard-theme-scope]) {
     /* Warm cream canvas with a deep teal accent — the delivered dashboard theme. */
     --background: 40 30% 95%;
@@ -1100,7 +1092,8 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
  * stay data-driven and only the presentation lives here.
  */
 /* The Instagram pages draw Instagram, not dashboard cards. */
-[data-dashboard-theme-scope] main :is(section, .rounded-2xl):not([data-instagram-app] *) {
+/* Analytics NO-GAPS panels are square hairline cells, not floating cards. */
+[data-dashboard-theme-scope] main :is(section, .rounded-2xl):not([data-instagram-app] *):not(.analytics-proto *) {
   border-radius: 16px;
   border: 1px solid hsl(var(--border));
   box-shadow: 0 1px 2px rgba(40, 30, 10, 0.04), 0 4px 12px -6px rgba(40, 30, 10, 0.06);

@@ -288,7 +288,7 @@ export default function AnalyticsDetail() {
   };
 
   return (
-    <div className="animate-fade-in space-y-3 text-foreground">
+    <div className="analytics-proto an-wrap an-detail animate-fade-in">
       <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 text-[13px]">
         <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
           {t("analytics.detail.back")}
@@ -300,22 +300,22 @@ export default function AnalyticsDetail() {
       <PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} />
 
       {status === "error" ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-[13px] text-muted-foreground">
+        <div role="alert" className="an-alert flex flex-wrap items-center gap-3 text-muted-foreground">
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
           </button>
         </div>
       ) : !data || !view ? (
-        <div className="space-y-3" aria-busy="true">
-          <div className="h-[84px] animate-pulse rounded-xl border border-border bg-card" />
-          <div className="h-[360px] animate-pulse rounded-xl border border-border bg-card" />
+        <div className="an-stack" aria-busy="true">
+          <div className="h-[72px] animate-pulse bg-card" />
+          <div className="h-[300px] animate-pulse bg-card" />
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
-        <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
-          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-4">
-            <div className="p-3 max-md:col-span-2">
+        <div className={cn("an-stack", status === "loading" && "opacity-60")}>
+          <div className="grid grid-cols-2 bg-card md:grid-cols-4">
+            <div className="px-3 py-2.5 max-md:col-span-2">
               <span className="block truncate text-[12px] font-semibold text-muted-foreground">
                 {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
               </span>
@@ -329,7 +329,7 @@ export default function AnalyticsDetail() {
             </div>
             {view.related.map((r, i) => (
               <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
-                className="border-s border-border p-3 hover:bg-surface">
+                className="border-s border-border px-3 py-2.5 hover:bg-muted">
                 <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
                 <span className="block truncate text-[18px] font-bold tabular-nums">{r.value}</span>
               </Link>
@@ -347,7 +347,7 @@ export default function AnalyticsDetail() {
               ) : (
                 <ColumnChart lang={lang} points={view.chart.points}
                   prevValues={tier === "sparse" ? [] : view.chart.prev}
-                  annotations={data.annotations} height={tier === "full" || tier === "growing" ? 260 : 200} format={view.chart.format} t={t}
+                  annotations={data.annotations} height={tier === "full" || tier === "growing" ? 200 : 160} format={view.chart.format} t={t}
                   selected={selectedDay} onSelect={setSelectedDay}
                   partialLast={period !== "custom"} />
               )}
@@ -430,7 +430,7 @@ export default function AnalyticsDetail() {
             </div>
           </Module>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="an-actions">
             <Link to={`/sales-assistant?q=${encodeURIComponent(t(config.ask, title))}`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
