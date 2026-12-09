@@ -22,6 +22,7 @@ import {
   openCenteredPopup,
   signupCodeExpiredError,
   whatsappConnectedNotice,
+  whatsappSignupExtras,
   whatsappLoginOutcome,
   whatsappSignupInterruption,
   withTimeout,
@@ -327,13 +328,7 @@ export function useChannelConnect({ isAr, reload }) {
             config_id: configId,
             response_type: "code",
             override_default_response_type: true,
-            extras: {
-              setup: {},
-              version: "v5",
-              ...(whatsappMethod === "coexistence"
-                ? { features: [{ name: "whatsapp_business_app_onboarding", enabled: true }] }
-                : {}),
-            },
+            extras: whatsappSignupExtras(whatsappMethod),
           }
         );
       });

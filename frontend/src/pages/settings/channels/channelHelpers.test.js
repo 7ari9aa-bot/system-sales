@@ -1,5 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { friendlyChannelError, friendlySendError, tokenExpiryRelative } from "./channelHelpers";
+import {
+  extractWhatsAppSignupIds,
+  friendlyChannelError,
+  friendlySendError,
+  tokenExpiryRelative,
+  whatsappSignupExtras,
+} from "./channelHelpers";
 
 // UX S3: a bare date does not say how urgent the reconnect is.
 describe("tokenExpiryRelative", () => {
@@ -105,5 +111,44 @@ describe("friendlyChannelError (Arabic owner wording)", () => {
   test("Arabic backend wording passes through; English UI keeps English", () => {
     expect(friendlyChannelError("القناة مقفولة من المسؤول", true)).toBe("القناة مقفولة من المسؤول");
     expect(friendlyChannelError("Messenger is not connected", false)).toContain("not connected");
+  });
+});
+
+// Embedded Signup is pinned to v4: on v5 app onboarding is on by default, which
+// routed even the standard new-number journey into the coexistence flow Meta
+// refuses for this app. Coexistence must be the explicit v4 opt-in only.
+describe("whatsappSignupExtras", () => {
+  test("standard journey launches plain v4 with no app onboarding", () => {
+    expect(whatsappSignupExtras("cloud_api")).toEqual({ setup: {}, version: "v4" });
+  });
+  test("coexistence journey opts in via the v4 featureType", () => {
+    expect(whatsappSignupExtras("coexistence")).toEqual({
+      setup: {},
+      version: "v4",
+      featureType: "whatsapp_business_app_onboarding",
+    });
+  });
+  test("never sends v5 or the legacy sessionInfoVersion", () => {
+    for (const method of ["cloud_api", "coexistence"]) {
+      const extras = whatsappSignupExtras(method);
+      expect(extras.version).not.toBe("v5");
+      expect(extras).not.toHaveProperty("sessionInfoVersion");
+      expect(extras).not.toHaveProperty("features");
+    }
+  });
+});
+
+// v4 FINISH reports data.waba_id; v5 reported messaging_account_ids. Both read.
+describe("extractWhatsAppSignupIds", () => {
+  test("reads the v4 session shape", () => {
+    expect(extractWhatsAppSignupIds({ waba_id: "111", phone_number_id: "222" })).toEqual({
+      wabaId: "111",
+      phoneNumberId: "222",
+    });
+  });
+  test("still reads the v5 session shape", () => {
+    expect(
+      extractWhatsAppSignupIds({ messaging_account_ids: ["333"], phone_number_id: "444" }),
+    ).toEqual({ wabaId: "333", phoneNumberId: "444" });
   });
 });

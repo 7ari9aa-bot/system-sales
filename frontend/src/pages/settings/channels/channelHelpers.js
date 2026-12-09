@@ -204,6 +204,26 @@ export function isMetaOAuthPopupMessage(event, popup, origin) {
   return event?.origin === origin && event?.source === popup;
 }
 
+/**
+ * Embedded Signup launch extras, pinned to v4.
+ *
+ * On v5 WhatsApp Business app onboarding (coexistence) is ON by default, so even the
+ * standard new-number journey was routed into the app-onboarding flow, which Meta
+ * refuses for this app ("Fihrist cannot onboard customers yet") before any number
+ * step. On v4 the flow is plain Embedded Signup unless `featureType` asks for app
+ * onboarding, so coexistence is opt-in per journey and the standard path stays
+ * standard. Do not send the legacy `sessionInfoVersion` (a v2 callback input).
+ */
+export function whatsappSignupExtras(method) {
+  return {
+    setup: {},
+    version: "v4",
+    ...(method === "coexistence"
+      ? { featureType: "whatsapp_business_app_onboarding" }
+      : {}),
+  };
+}
+
 export function extractWhatsAppSignupIds(session) {
   const messagingAccountIds = Array.isArray(session?.messaging_account_ids)
     ? session.messaging_account_ids

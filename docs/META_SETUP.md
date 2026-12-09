@@ -128,8 +128,8 @@ META_WHATSAPP_CONFIG_ID   معرف إعداد WhatsApp Embedded Signup (من ا�
 نافذة ميتا تضيف الرقم وتتحقق منه بكود OTP، لكن الرقم لا يرسل ولا يستقبل إلا بعد **تسجيله** بنداء API (لا يمكن من WhatsApp Manager ولا من لوحة التطبيق). الخادم يفعل ذلك تلقائيًا بعد الاشتراك في الـWABA: يقرأ حالة الرقم، فإن كانت `CONNECTED` تركه كما هو، وإلا سجّله برقم سري من 6 أرقام يولّده بنفسه ويحفظه **مشفّرًا** (للتحقق الثنائي، ويلزم لتغيير الرقم السري أو حذف الرقم لاحقًا). ميتا تسمح بـ10 محاولات تسجيل كل 72 ساعة ثم تقفل الرقم (الخطأ `133016`)، لذلك لا يعيد الخادم المحاولة.
 
 ### ما يحدث تقنيًا (للمرجع)
-- الواجهة تحمّل Facebook JS SDK قبل النقرة، ثم `FB.login` بـ `config_id` و`response_type: "code"` و`override_default_response_type: true` و`extras: { version: "v5" }`. يُعطّل مسار ترحيل أرقام تطبيق WhatsApp Business في الإعداد الحالي لأن المنتج يدعم Cloud API.
-- ميتا ترسل حدث `WA_EMBEDDED_SIGNUP` بنوع `FINISH` إلى نافذة الصفحة، ويحتوي `data` على `messaging_account_ids` و`phone_number_id` و`business_id`. يمرر التطبيق أول Messaging Account إلى الخادم على أنه `waba_id` للتوافق مع واجهاته الحالية.
+- الواجهة تحمّل Facebook JS SDK قبل النقرة، ثم `FB.login` بـ `config_id` و`response_type: "code"` و`override_default_response_type: true` و`extras: { version: "v4" }` للمسار القياسي (رقم Cloud API جديد)، ويُضاف `featureType: "whatsapp_business_app_onboarding"` فقط عند اختيار رقم تطبيق WhatsApp Business الحالي. لا تستخدم v5: فيه ترحيل التطبيق مفعّل افتراضيًا فيوجّه حتى المسار القياسي إلى تدفق الترحيل.
+- ميتا ترسل حدث `WA_EMBEDDED_SIGNUP` بنوع `FINISH` إلى نافذة الصفحة، ويحتوي `data` في v4 على `waba_id` و`phone_number_id` و`business_id` (وفي v5 كان `messaging_account_ids` بدل `waba_id`؛ الواجهة تقرأ الشكلين).
 - الخادم: `GET /oauth/access_token` (بدون redirect_uri) → `POST /{waba_id}/subscribed_apps` → `GET /{phone_number_id}` → تحقق ثم حفظ.
 
 ملاحظة: القيمتان `META_APP_ID` و`META_APP_SECRET` مشتركتان بين كل قنوات ميتا.
@@ -267,11 +267,11 @@ FRONTEND_PUBLIC_URL     dashboard origin the callback redirects back to
 
 ## 6. WhatsApp — one-click connect (Embedded Signup)
 
-The WhatsApp button on the channels page opens **Meta's own popup** (not a redirect): the store owner signs in, creates or selects the WhatsApp Business account and number, and Embedded Signup v5 returns `code` + `messaging_account_ids` + `phone_number_id`. The server exchanges the code for a business token, **subscribes the app to the messaging account** (without it no inbound message ever arrives), verifies the number, and stores the channel.
+The WhatsApp button on the channels page opens **Meta's own popup** (not a redirect): the store owner signs in, creates or selects the WhatsApp Business account and number, and Embedded Signup v4 returns `code` + `waba_id` + `phone_number_id`. The server exchanges the code for a business token, **subscribes the app to the messaging account** (without it no inbound message ever arrives), verifies the number, and stores the channel.
 
 ### Console setup
 1. Add the **Facebook Login for Business** product.
-2. Create a new **Facebook Login for Business** configuration, choose **Embedded Signup**, and select **Cloud API**. Do not use the old Embedded Signup v2/v3 configuration; Meta deprecated those versions on October 15, 2026. The new configuration uses the v4-or-later flow, while the app selects v5 through `extras.version`.
+2. Create a new **Facebook Login for Business** configuration, choose **Embedded Signup**, and select **Cloud API**. Do not use the old Embedded Signup v2/v3 configuration; Meta deprecated those versions on October 15, 2026. The new configuration uses the v4-or-later flow, while the app selects v4 through `extras.version` (never v5: app onboarding is on by default there, which routes even the standard new-number journey into the coexistence flow).
 3. Copy the generated **Configuration ID** → `META_WHATSAPP_CONFIG_ID` (it is NOT the same as the Messenger configuration).
 4. Under **Settings**, add the dashboard domain to **Allowed Domains for the JavaScript SDK**.
 
@@ -285,9 +285,9 @@ and Messenger connections need one reconnect because their original user/system 
 stored.
 
 ### Technical reference
-- The page preloads the Facebook JS SDK, then calls `FB.login` with `config_id`, `response_type: "code"`, `override_default_response_type: true`, and `extras: { version: "v5" }`. WhatsApp Business app onboarding is explicitly disabled because the product currently connects Cloud API numbers.
-- Meta posts `WA_EMBEDDED_SIGNUP` / `FINISH` to the page window with `data = { messaging_account_ids, phone_number_id, business_id }`. The first messaging account ID is passed to the existing backend `waba_id` field.
-- Server: `GET /oauth/access_token` (no redirect_uri) → `POST /{messaging_account_id}/subscribed_apps` → verify phone number → store.
+- The page preloads the Facebook JS SDK, then calls `FB.login` with `config_id`, `response_type: "code"`, `override_default_response_type: true`, and `extras: { version: "v4" }` for the standard new-number journey, adding `featureType: "whatsapp_business_app_onboarding"` only when the merchant chooses their existing WhatsApp Business app number (coexistence is opt-in on v4, on by default on v5).
+- Meta posts `WA_EMBEDDED_SIGNUP` / `FINISH` to the page window with `data = { waba_id, phone_number_id, business_id }` on v4 (v5 sent `messaging_account_ids` instead; the page reads both shapes).
+- Server: `GET /oauth/access_token` (no redirect_uri) → `POST /{waba_id}/subscribed_apps` → verify phone number → store.
 
 `META_APP_ID` and `META_APP_SECRET` are shared across all Meta channels.
 
