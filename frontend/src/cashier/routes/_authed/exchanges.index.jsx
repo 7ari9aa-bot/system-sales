@@ -32,7 +32,7 @@ const asInvoice = (d) => ({
   date: d.receipt.issued_at,
   total: Number(d.order.grand_total),
   pieces: (d.lines ?? []).reduce((s, l) => s + Number(l.quantity), 0),
-  customerName: "عميل نقدي",
+  customerName: d.order?.customer_name?.trim() || "عميل نقدي",
   customerPhone: "",
   detail: d,
 });
@@ -305,7 +305,7 @@ function ExchangeScreen({ session }) {
 
   return (
     <div className="animate-fade-up flex h-full min-h-0 flex-col gap-2 overflow-hidden">
-      <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" employee={user?.full_name || user?.email || ""} />
+      <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" logTo="/cashier/exchanges/log" logLabel="سجل الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
         readOnly={!session}

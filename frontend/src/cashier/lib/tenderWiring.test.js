@@ -32,7 +32,7 @@ describe("a payment entered in the dialog reaches the server", () => {
   });
 
   it("the dialog is re-created for a new total, never reused with a stale tender", () => {
-    expect(dialog).toMatch(/<ConfirmSaleBody key=\{`\$\{total\}`\}/);
+    expect(dialog).toMatch(/<ConfirmSaleBody key=\{`\$\{open \? "open" : "closed"\}:\$\{saleKey \|\| total\}`\}/);
   });
 });
 
@@ -69,7 +69,7 @@ describe("the shop's own policy is not written in the receipt screen", () => {
 
   it("the preview writes the currency from the order, the Egyptian pound only as a last resort", () => {
     expect(dialog).toMatch(/currencyLabel\(receipt\.currency\)/);
-    expect(dialog.match(/ج\.م/g)?.length).toBe(1);
+    expect(dialog.match(/ج\.م/g)?.length ?? 0).toBe(0); // shop currency sign, never a hardcoded pound
   });
 
   it("the preview and the printed copy read the same shop block", () => {

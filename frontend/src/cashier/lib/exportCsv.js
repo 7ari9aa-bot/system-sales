@@ -12,21 +12,29 @@ export function exportJson(filename, data) {
   URL.revokeObjectURL(url);
 }
 
-export function exportCsv(filename, columns, rows) {
-  const header = columns.map((c) => `"${c.header}"`).join(",");
-  const body = rows
-    .map((row) =>
-      columns
-        .map((c) => {
-          const value = c.value ? c.value(row) : row[c.key];
-          const text = value === null || value === undefined ? "" : String(value).replace(/"/g, '""');
-          return `"${text}"`;
-        })
-        .join(","),
-    )
-    .join("\n");
+/**
+ * A cell a spreadsheet must read as TEXT, never as a formula: a customer
+ * named "=2+5" (or +/@/- led) would otherwise execute on open. Numbers stay
+ * numbers; only text cells get the apostrophe guard.
+ */
+export function csvCell(value) {
+  if (value === null || value === undefined) return '""';
+  if (typeof value === "number") return `"${value}"`;
+  let text = String(value).replace(/"/g, '""');
+  if (/^[=+\-@\t\r]/.test(text.trimStart())) text = `'${text}`;
+  return `"${text}"`;
+}
 
-  const csv = `\ufeff${header}\n${body}`;
+export function buildCsv(columns, rows) {
+  const header = columns.map((c) => csvCell(c.header)).join(",");
+  const body = rows
+    .map((row) => columns.map((c) => csvCell(c.value ? c.value(row) : row[c.key])).join(","))
+    .join("\n");
+  return `\ufeff${header}\n${body}`;
+}
+
+export function exportCsv(filename, columns, rows) {
+  const csv = buildCsv(columns, rows);
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

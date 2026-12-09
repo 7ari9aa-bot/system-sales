@@ -1,12 +1,12 @@
 import { Suspense, lazy } from 'react';
-import { Toaster } from "@/components/ui/toaster"
+const Toaster = lazy(() => import("@/components/ui/toaster").then((m) => ({ default: m.Toaster })));
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClientInstance } from '@/lib/query-client'
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
-import PageNotFound from './lib/PageNotFound';
+const PageNotFound = lazy(() => import('./lib/PageNotFound'));
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { LanguageProvider } from '@/lib/marketing-i18n';
-import ScrollToTop from './components/ScrollToTop';
+const ScrollToTop = lazy(() => import('./components/ScrollToTop'));
 import DashboardLayout from '@/components/dashboard/DashboardLayout';
 import { ThemeProvider } from '@/lib/themeContext';
 import { I18nProvider } from '@/lib/i18n';
@@ -14,7 +14,7 @@ import { RegionalProvider } from '@/lib/regional';
 import { CountryProvider } from '@/lib/CountryContext';
 import ProtectedRoute from '@/components/ProtectedRoute';
 import AppShellSkeleton from '@/components/AppShellSkeleton';
-import VisitorTracker from '@/components/VisitorTracker';
+const VisitorTracker = lazy(() => import('@/components/VisitorTracker'));
 import { ALL_LOCALIZED_ROUTES } from '@/lib/public-seo-routes.mjs';
 const Fihrist = lazy(() => import('@/pages/Fihrist'));
 const Login = lazy(() => import('@/pages/Login'));
@@ -318,7 +318,7 @@ function App() {
                   <Suspense fallback={<BootFallback />}>
                     <PathRouter />
                   </Suspense>
-                  <Toaster />
+                  <Suspense fallback={null}><Toaster /></Suspense>
                 </VoiceProvider>
               </QueryClientProvider>
             </RegionalProvider>

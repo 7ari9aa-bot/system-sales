@@ -59,7 +59,7 @@ export default function InstagramProfilePage({ tab = "posts" }) {
               {actions.refresh && <button type="button" onClick={() => actions.refresh()} className="rounded-lg px-4 py-[7px] text-[14px] font-semibold hover:bg-[#dbdfe4]" style={{ background: IG.button }}>{isArabic ? "تحديث" : "Refresh"}</button>}
             </div>
             <ul className="mt-5 hidden gap-10 md:flex">
-              <Stat value={igCount(account?.media_count ?? posts.length, lang)} label={isArabic ? "منشور" : "posts"} />
+              <Stat value={account?.media_count == null ? "—" : igCount(account.media_count, lang)} label={isArabic ? "منشور" : "posts"} />
               <Stat value={igCount(account?.followers_count, lang)} label={isArabic ? "متابِع" : "followers"} />
               <Stat value={igCount(account?.follows_count, lang)} label={isArabic ? "يتابع" : "following"} />
             </ul>
@@ -72,7 +72,7 @@ export default function InstagramProfilePage({ tab = "posts" }) {
           </section>
         </header>
         <ul className="flex justify-around border-t py-3 text-center md:hidden" style={{ borderColor: IG.border }}>
-          {[[account?.media_count ?? posts.length, isArabic ? "منشور" : "posts"], [account?.followers_count, isArabic ? "متابِع" : "followers"], [account?.follows_count, isArabic ? "يتابع" : "following"]].map(([v, l]) => v == null ? null : <li key={l} className="text-[14px]" style={{ color: IG.secondary }}><span className="block font-semibold text-[#0c1014]">{igCount(v, lang)}</span>{l}</li>)}
+          {[[account?.media_count, isArabic ? "منشور" : "posts"], [account?.followers_count, isArabic ? "متابِع" : "followers"], [account?.follows_count, isArabic ? "يتابع" : "following"]].map(([v, l]) => v == null ? null : <li key={l} className="text-[14px]" style={{ color: IG.secondary }}><span className="block font-semibold text-[#0c1014]">{igCount(v, lang)}</span>{l}</li>)}
         </ul>
         <nav aria-label={isArabic ? "أقسام الملف الشخصي" : "Profile tabs"} className="flex justify-center gap-[60px] border-t" style={{ borderColor: IG.border }}>
           <Link to="/instagram/profile" aria-current={tab === "posts" ? "page" : undefined} className={tabClass(tab === "posts")}><IgGrid size={24} /><span className="sr-only">{isArabic ? "المنشورات" : "Posts"}</span></Link>

@@ -119,7 +119,11 @@ export const posApi = {
   // orders pages by (variant_id, warehouse_id), so the catalog walks it page by page
   // (fetchAllBalances) instead of asking for one big page that can never arrive.
   stockBalancesPage: (offset, limit) => api(`/inventory/balances?limit=${limit}&offset=${offset}`),
-  receipts: (id) => api(`/pos/sessions/${seg(id)}/receipts`),
+  receipts: (id, limit = 100, offset = 0) => api(`/pos/sessions/${seg(id)}/receipts?limit=${limit}&offset=${offset}`),
+  /** Every receipt of every shift, one page — the logs' read (no per-shift fan-out). */
+  allReceipts: (limit = 200, offset = 0) => api(`/pos/receipts?limit=${limit}&offset=${offset}`),
+  /** The vault ledger: manual movements of every shift + all-history totals. */
+  vaultLedger: (limit = 100, offset = 0) => api(`/pos/cash-movements?limit=${limit}&offset=${offset}`),
   receipt: (id) => api(`/pos/receipts/${seg(id)}`),
   sessionItems: (id, offset = 0, limit = 60) => api(`/pos/sessions/${seg(id)}/items?limit=${limit}&offset=${offset}`),
   searchReceipts: (q, limit = 20) => api(`/pos/receipts/search?q=${encodeURIComponent(q)}&limit=${limit}`),

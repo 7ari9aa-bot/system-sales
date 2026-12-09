@@ -61,14 +61,16 @@ const GATE_MESSAGES = {
     needs_setup: "لم يتم تجهيز الكاشير بعد. جهّزه وابدأ اليوم من صفحة الورديات.",
     forbidden: "ليست لديك صلاحية استخدام الكاشير.",
     unauthorized: "انتهت الجلسة. سجّل الدخول من جديد.",
-    loadFailed: "تعذّر تحميل الكاشير.",
+    loadFailed: "تعذّر تحميل الكاشير. تحقق من الاتصال ثم أعد المحاولة.",
+    retry: "إعادة المحاولة",
     setupAction: "تجهيز الكاشير وبدء اليوم",
   },
   en: {
     needs_setup: "The cashier is not set up yet. Set it up and start the day from the shifts page.",
     forbidden: "You do not have permission to use the cashier.",
     unauthorized: "Session ended. Sign in again.",
-    loadFailed: "Could not load the cashier.",
+    loadFailed: "Could not load the cashier. Check the connection and try again.",
+    retry: "Try again",
     setupAction: "Set up the cashier and start the day",
   },
 };
@@ -83,7 +85,8 @@ export function gateMessage(state, lang = "ar") {
     case "unauthorized":
       return M.unauthorized;
     default:
-      return state?.message || M.loadFailed;
+      // Never the raw server string: «boom» tells a cashier nothing.
+      return M.loadFailed;
   }
 }
 
@@ -95,7 +98,7 @@ export function setupAction(state, lang = "ar") {
 
 const CARD = "animate-fade-up mx-auto mt-16 flex max-w-md flex-col items-center gap-3 rounded-2xl border border-border bg-card p-8 text-center";
 
-export function GateMessage({ state }) {
+export function GateMessage({ state, onRetry = null }) {
   const lang = useOptionalLang();
   const action = setupAction(state, lang);
   return (
@@ -105,6 +108,11 @@ export function GateMessage({ state }) {
       {action ? (
         <Button asChild>
           <Link to={action.to}>{action.label}</Link>
+        </Button>
+      ) : null}
+      {onRetry ? (
+        <Button variant="outline" onClick={onRetry}>
+          {GATE_MESSAGES[lang === "en" ? "en" : "ar"].retry}
         </Button>
       ) : null}
     </div>
@@ -247,7 +255,7 @@ export default function WorkingSessionGate({ children, allowReadOnly = false }) 
     }
     return <StartDayGate register={state.register} />;
   }
-  if (state.status !== "open") return <GateMessage state={state} />;
+  if (state.status !== "open") return <GateMessage state={state} onRetry={state.status === "error" ? () => till.refetch() : null} />;
   return children({ session: state.session, register: state.register });
 }
 

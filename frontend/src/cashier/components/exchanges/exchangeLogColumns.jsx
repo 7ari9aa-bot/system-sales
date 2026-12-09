@@ -35,8 +35,8 @@ export default function exchangeLogColumns() {
         )
       ),
     },
-    { key: "returnedItem", header: "الصنف المرتجع", headerClassName: TH, className: TD, render: (r) => <span className={CELL_SUB}>{r.returnedItem}</span> },
-    { key: "newItem", header: "الصنف البديل", headerClassName: TH, className: TD, render: (r) => <span className={`${CELL_MAIN} font-medium`}>{r.newItem}</span> },
+    { key: "returnedItem", header: "الصنف المرتجع", headerClassName: TH, className: TD, wrap: true, render: (r) => <span className={`${CELL_SUB} block max-w-[220px] truncate`} title={r.returnedItem}>{r.returnedItem}</span> },
+    { key: "newItem", header: "الصنف البديل", headerClassName: TH, className: TD, wrap: true, render: (r) => <span className={`${CELL_MAIN} block max-w-[220px] truncate font-medium`} title={r.newItem}>{r.newItem}</span> },
     { key: "returnedValue", header: "قيمة المستبدل", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.returnedValue)}</span> },
     { key: "newValue", header: "قيمة البديل", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.newValue)}</span> },
     {

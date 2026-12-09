@@ -495,6 +495,7 @@
   },
   "tagline_ar": "بيع ملابس بمقاسات وألوان",
   "description_ar": "اختره إذا كنت تبيع ملابس وتحتاج إلى مقاسات وألوان لكل قطعة.",
+  "description_en": "Choose this if you sell clothing and need sizes and colours for every piece.",
   "tagline_en": "Sell clothing by size and colour",
   "templates": {
     "notifications": {

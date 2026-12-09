@@ -27,7 +27,7 @@ router = APIRouter(prefix="/public", tags=["public"])
 
 
 class ContactLeadIn(BaseModel):
-    kind: Literal["contact_sales", "support"]
+    kind: Literal["contact_sales", "support", "waitlist"]
     email: EmailStr
     name: str | None = Field(default=None, max_length=255)
     topic: str | None = Field(default=None, max_length=63)

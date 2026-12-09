@@ -55,7 +55,7 @@ export default function ShopDataForm({ vertical, values, onChange, locale = "ar"
         <FieldError id="shop-name-error" message={errors.shopName} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="country" dir="auto" className="text-xs font-semibold">{tx(c("الدولة والعملة", "Country & Currency"), locale)}</Label>
           <select id="country" value={values.country} onChange={(e) => set({ country: e.target.value })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-xs sm:text-sm">
@@ -66,7 +66,7 @@ export default function ShopDataForm({ vertical, values, onChange, locale = "ar"
           <Label htmlFor="city" dir="auto" className="text-xs font-semibold">{tx(c("المدينة (اختياري)", "City (optional)"), locale)}</Label>
           <div className="relative">
             <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-            <Input id="city" type="text" autoComplete="address-level2" placeholder={tx(c("مثال: القاهرة", "e.g. Cairo"), locale)} value={values.city} onChange={(e) => set({ city: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" />
+            <Input id="city" type="text" autoComplete="address-level2" maxLength={100} placeholder={tx(c("مثال: القاهرة", "e.g. Cairo"), locale)} value={values.city} onChange={(e) => set({ city: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" />
           </div>
         </div>
       </div>
@@ -75,17 +75,17 @@ export default function ShopDataForm({ vertical, values, onChange, locale = "ar"
         <Label htmlFor="phone" dir="auto" className="text-xs font-semibold after:ms-1 after:text-destructive after:content-['*']">{tx(c("رقم الهاتف / الواتساب", "Phone / WhatsApp"), locale)}</Label>
         <div className="relative">
           <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-          <Input id="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" placeholder={values.country === "SA" ? tx(c("مثال: 0512345678", "e.g. +966 512345678"), locale) : tx(c("مثال: 01012345678", "e.g. +20 1012345678"), locale)} value={values.phone} onChange={(e) => set({ phone: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" required aria-required="true" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "phone-error" : undefined} />
+          <Input id="phone" type="tel" inputMode="tel" autoComplete="tel" dir="ltr" placeholder={values.country === "SA" ? "0512345678" : "01012345678"} maxLength={20} value={values.phone} onChange={(e) => set({ phone: e.target.value })} className="auth-input pl-9 text-xs sm:text-sm h-10" required aria-required="true" aria-invalid={Boolean(errors.phone)} aria-describedby={errors.phone ? "phone-error" : undefined} />
         </div>
         <FieldError id="phone-error" message={errors.phone} />
       </div>
 
       {isRestaurant ? (
         <>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="tables" dir="auto" className="text-xs font-semibold">{tx(c("عدد الطاولات (اختياري)", "Number of tables (optional)"), locale)}</Label>
-              <Input id="tables" type="number" min="0" inputMode="numeric" placeholder="12" value={values.tables} onChange={(e) => set({ tables: e.target.value })} className="auth-input text-xs sm:text-sm h-10" />
+              <Input id="tables" type="number" min="0" max="10000" inputMode="numeric" placeholder="12" value={values.tables} onChange={(e) => set({ tables: e.target.value })} className="auth-input auth-input--plain text-xs sm:text-sm h-10" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="service-model" dir="auto" className="text-xs font-semibold">{tx(c("طريقة الخدمة", "Service model"), locale)}</Label>
@@ -110,7 +110,7 @@ export default function ShopDataForm({ vertical, values, onChange, locale = "ar"
       {isPharmacy && (
         <div className="space-y-1.5">
           <Label htmlFor="licence-number" dir="auto" className="text-xs font-semibold">{tx(c("رقم ترخيص الصيدلية (اختياري)", "Pharmacy licence number (optional)"), locale)}</Label>
-          <Input id="licence-number" type="text" autoComplete="off" value={values.licenceNumber} onChange={(e) => set({ licenceNumber: e.target.value })} className="auth-input text-xs sm:text-sm h-10" />
+          <Input id="licence-number" type="text" autoComplete="off" maxLength={64} value={values.licenceNumber} onChange={(e) => set({ licenceNumber: e.target.value })} className="auth-input auth-input--plain text-xs sm:text-sm h-10" />
         </div>
       )}
     </div>

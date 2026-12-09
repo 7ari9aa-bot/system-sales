@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { routeForPath } from '@/lib/public-seo-routes.mjs';
+import { LOCALE_EVENT, getAuthLocale, setAuthLocale } from '@/lib/authLocale';
 
 /**
  * Constant Frame i18n
@@ -179,11 +180,22 @@ export function LanguageProvider({ children }) {
     // preference, so the <html lang> always matches the address.
     const publicRoute = routeForPath(window.location.pathname);
     if (publicRoute) return publicRoute.locale;
-    return window.localStorage.getItem(STORAGE_KEY) || 'ar';
+    return getAuthLocale();
   });
 
+  // The auth language switch (and any other surface) broadcasts through the
+  // one locale store; follow it so verify/forgot/reset switch with the form.
   useEffect(() => {
-    window.localStorage.setItem(STORAGE_KEY, locale);
+    const onChange = (event) => {
+      const next = event.detail?.locale;
+      if (next === 'ar' || next === 'en') setLocale(next);
+    };
+    window.addEventListener(LOCALE_EVENT, onChange);
+    return () => window.removeEventListener(LOCALE_EVENT, onChange);
+  }, []);
+
+  useEffect(() => {
+    setAuthLocale(locale);
     document.documentElement.lang = locale;
     // Layout direction stays LTR — only the script changes. This is the
     // core of "The Constant Frame": positions never move between locales.

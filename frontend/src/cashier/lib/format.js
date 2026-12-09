@@ -19,13 +19,18 @@ export function setShopCurrency(code) {
 /** The sign amounts are written with right now, in the UI language (round 3:
  *  English mode read the Arabic sign because the sign was frozen at sign-in). Cached per
  *  code+language so table rows do not rebuild an Intl formatter each. */
-export function currencySign() {
+function uiLang() {
   let lang = typeof document !== "undefined"
     ? document.documentElement?.getAttribute?.("data-lang") || ""
     : "";
   if (!lang) {
     try { lang = localStorage.getItem("salesos.lang") || ""; } catch { /* storage unavailable */ }
   }
+  return lang;
+}
+
+export function currencySign() {
+  const lang = uiLang();
   const key = `${CURRENCY_CODE}|${lang}`;
   if (signCache.key !== key) {
     signCache = { key, sign: currencyLabel(CURRENCY_CODE, lang || undefined) || (lang === "en" ? "EGP" : DEFAULT_CURRENCY) };
@@ -38,6 +43,11 @@ export function currencySign() {
 function groupedNumber(n, digits) {
   const text = n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return /^-[0.,]*$/.test(text) ? text.slice(1) : text;
+}
+
+/** Dialog direction follows the UI language: English mode must not stay RTL. */
+export function uiDir() {
+  return uiLang() === "en" ? "ltr" : "rtl";
 }
 
 export function fmtMoney(value) {

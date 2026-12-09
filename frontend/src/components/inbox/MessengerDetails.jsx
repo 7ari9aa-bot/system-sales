@@ -37,7 +37,7 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
           <h4 className="text-[17px] font-bold" dir="auto">{customerName}</h4>
         </div>
         <div className="flex justify-center gap-3 pb-4">
-          <Action testId="messenger-action-profile" icon={User} label={isAr ? "ملف العميل" : "Profile"} onClick={() => { onClose(); onOpenCustomerProfile?.(conversation); }} />
+          {onOpenCustomerProfile && <Action testId="messenger-action-profile" icon={User} label={isAr ? "ملف العميل" : "Profile"} onClick={() => { onClose(); onOpenCustomerProfile(conversation); }} />}
           <Action testId="messenger-action-search" icon={Search} label={isAr ? "بحث" : "Search"} onClick={() => onSearch?.()} />
         </div>
         {SECTIONS(isAr).map((section) => (

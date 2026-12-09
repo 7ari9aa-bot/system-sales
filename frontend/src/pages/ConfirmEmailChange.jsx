@@ -2,12 +2,12 @@ import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Loader2, MailCheck, ShieldAlert } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
+import CodeBoxes from "@/components/auth/CodeBoxes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { authErrorText } from "@/lib/errorMessages";
 import {
-  VERIFICATION_CODE_LENGTH,
   classifyVerificationError,
   cooldownRemainingSeconds,
   isCompleteCode,
@@ -21,23 +21,32 @@ const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
 
 /**
- * Confirming an email change by CODE (design §11): the change request
- * (from /settings/security) sends a 6-digit code to the NEW address; the
- * owner types it here. No link, no fragment, no token. The swap applies
- * when the server says so; the codes for the two sides of the change are
- * the backend's job, this screen confirms the new address.
+ * Confirming an email change by CODE (design §11): BOTH inboxes prove the
+ * move — a code to the new address and a code to the old one — and the swap
+ * applies only when both are confirmed. This screen walks both sides: after
+ * one side confirms it asks for the other side's address + code in place,
+ * instead of dead-ending at "go to sign in" (deep-audit A24). The confirm
+ * endpoint takes the inbox the code was sent to, which is also whose guess
+ * budget the attempt counts against.
  */
 export default function ConfirmEmailChange() {
   const { locale } = useI18n();
   const [searchParams] = useSearchParams();
-  const [newEmail, setNewEmail] = useState(searchParams.get("email") || "");
+  const initialEmail = searchParams.get("email") || "";
+  // Which inbox this step confirms. Settings links here with the NEW address;
+  // ?side=old serves someone starting from the old inbox's code.
+  const [side, setSide] = useState(searchParams.get("side") === "old" ? "old" : "new");
+  const [email, setEmail] = useState(initialEmail);
+  const [confirmedSide, setConfirmedSide] = useState(null);
 
   const [code, setCode] = useState("");
   const [state, setState] = useState("enter"); // enter | done | expired | locked
   const [applied, setApplied] = useState(false);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
-  const [lastSentAt, setLastSentAt] = useState(null);
+  // Arriving from settings means a code was JUST sent: the resend cooldown
+  // starts on arrival, not after the first spam click (A25).
+  const [lastSentAt, setLastSentAt] = useState(() => (initialEmail ? Date.now() : null));
   const [cooldown, setCooldown] = useState(0);
   const [resending, setResending] = useState(false);
   const [resendError, setResendError] = useState("");
@@ -53,12 +62,26 @@ export default function ConfirmEmailChange() {
 
   const handleConfirm = async (event) => {
     event.preventDefault();
+    if (state === "expired" || state === "locked") return;
     setError("");
     setConfirming(true);
     try {
-      const data = await confirmEmailChangeCode({ code, email: newEmail.trim() });
-      setApplied(data?.status === "applied");
-      setState("done");
+      const data = await confirmEmailChangeCode({ code, email: email.trim() });
+      if (data?.status === "applied") {
+        setApplied(true);
+        setState("done");
+        return;
+      }
+      // One side confirmed (status "old" | "new"): walk to the other inbox
+      // right here — the change cannot finish from a sign-in link.
+      const doneSide = data?.status === "old" || data?.status === "new" ? data.status : side;
+      setConfirmedSide(doneSide);
+      setSide(doneSide === "new" ? "old" : "new");
+      setEmail("");
+      setCode("");
+      setState("enter");
+      setResendNotice("");
+      setResendError("");
     } catch (err) {
       const kind = classifyVerificationError(err);
       if (kind === "expired") {
@@ -77,15 +100,16 @@ export default function ConfirmEmailChange() {
 
   const handleResend = async (event) => {
     event.preventDefault();
-    if (cooldown > 0 || resending || !newEmail) return;
+    if (cooldown > 0 || resending || !email.trim()) return;
     setResendError("");
     setResending(true);
     try {
-      await resendEmailChangeCode({ email: newEmail });
+      await resendEmailChangeCode({ email: email.trim() });
       setLastSentAt(Date.now());
       setState("enter");
       setError("");
-      setResendNotice(tx(c("أرسلنا كوداً جديداً إلى بريدك الجديد.", "We sent a fresh code to your new email."), locale));
+      setCode("");
+      setResendNotice(tx(c("أرسلنا أكواداً جديدة إلى العنوانين.", "We sent fresh codes to both addresses."), locale));
     } catch {
       setResendError(tx(c("تعذّر الإرسال الآن. حاول بعد قليل.", "Couldn't send right now. Try again shortly."), locale));
     } finally {
@@ -93,52 +117,65 @@ export default function ConfirmEmailChange() {
     }
   };
 
+  const sideLabel =
+    side === "new"
+      ? c("البريد الجديد", "New email")
+      : c("البريد الحالي (القديم)", "Current (old) email");
+
   return (
-    <AuthLayout>
-      <div className="mx-auto w-full max-w-md text-center">
-        {state === "done" && (
-          <>
-            <MailCheck className="mx-auto mb-4 h-8 w-8 text-emerald-600" />
-            <h1 className="mb-2 text-xl font-semibold">
-              {applied
-                ? tx(c("تم تغيير بريد الحساب", "Your account email changed"), locale)
-                : tx(c("تم تأكيد هذا العنوان", "This address is confirmed"), locale)}
-            </h1>
-            <p className="mb-6 text-sm leading-7 text-muted-foreground">
+    <AuthLayout
+      icon={state === "done" ? MailCheck : ShieldAlert}
+      title={tx(
+        state === "done"
+          ? c("تأكيد تغيير البريد", "Email change confirmation")
+          : side === "new"
+            ? c("تأكيد البريد الجديد", "Confirm the new email")
+            : c("تأكيد البريد الحالي", "Confirm your current email"),
+        locale,
+      )}
+      subtitle={tx(
+        c(
+          "التغيير بيحتاج تأكيد العنوانين: كود للبريد الجديد وكود للبريد الحالي.",
+          "The change needs both addresses confirmed: a code to the new email and a code to the current one.",
+        ),
+        locale,
+      )}
+    >
+      <div className="w-full">
+        {state === "done" ? (
+          <div className="auth-note" role="status" aria-live="polite">
+            <p className="text-[13.5px] leading-[1.8]" dir="auto">
               {applied
                 ? tx(
                     c(
-                      "بريد الحساب أصبح العنوان الجديد، وسُجّل خروجك من كل الأجهزة. سجّل الدخول من جديد.",
-                      "The account now uses the new address and every device was signed out. Please sign in again.",
+                      "تم تغيير بريد الحساب إلى العنوان الجديد، وسُجّل خروجك من كل الأجهزة. سجّل الدخول من جديد.",
+                      "Your account email changed to the new address and every device was signed out. Please sign in again.",
                     ),
                     locale,
                   )
-                : tx(
-                    c(
-                      "تم تأكيد العنوان الجديد. أكّد العنوان القديم أيضاً بالكود المرسل إليه ليُطبَّق التغيير.",
-                      "The new address is confirmed. Confirm the old address too, with the code sent to it, to apply the change.",
-                    ),
-                    locale,
-                  )}
+                : tx(c("تم تأكيد هذا العنوان.", "This address is confirmed."), locale)}
             </p>
-            <Button asChild className="w-full">
-              <Link to="/login">{tx(c("الانتقال إلى تسجيل الدخول", "Go to sign in"), locale)}</Link>
-            </Button>
-          </>
-        )}
-
-        {state !== "done" && (
+            <Link to="/login" className="auth-link inline-flex mt-3">
+              {tx(c("الانتقال إلى تسجيل الدخول", "Go to sign in"), locale)}
+            </Link>
+          </div>
+        ) : (
           <>
-            <ShieldAlert className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
-            <h1 className="mb-2 text-xl font-semibold">{tx(c("تأكيد البريد الجديد", "Confirm the new email"), locale)}</h1>
-            <p className="mb-6 text-sm leading-7 text-muted-foreground" dir="auto">
-              {newEmail ? (
-                tx(c(`أرسلنا كوداً من 6 أرقام إلى ${newEmail} — أدخله أدناه.`, `We sent a 6-digit code to ${newEmail} — enter it below.`), locale)
-              ) : (
-                tx(c("أدخل الكود المكوّن من 6 أرقام الذي أرسلناه إلى بريدك الجديد.", "Enter the 6-digit code we sent to your new email."), locale)
-              )}
-            </p>
-
+            {confirmedSide && (
+              <div className="auth-note mb-4" role="status" dir="auto">
+                <p className="text-[13px] leading-[1.8]">
+                  {confirmedSide === "new"
+                    ? tx(
+                        c("تم تأكيد البريد الجديد. دلوقتي أكّد بريدك الحالي بالكود اللي وصله عشان التغيير يتطبّق.", "The new email is confirmed. Now confirm your current email with the code sent to it to apply the change."),
+                        locale,
+                      )
+                    : tx(
+                        c("تم تأكيد بريدك الحالي. دلوقتي أكّد البريد الجديد بالكود اللي وصله عشان التغيير يتطبّق.", "Your current email is confirmed. Now confirm the new email with the code sent to it to apply the change."),
+                        locale,
+                      )}
+                </p>
+              </div>
+            )}
             {state === "expired" && (
               <div className="auth-error mb-4" role="alert" dir="auto">
                 {tx(c("انتهت صلاحية كود التأكيد. اطلب كوداً جديداً.", "That code expired. Ask for a fresh one."), locale)}
@@ -150,40 +187,50 @@ export default function ConfirmEmailChange() {
               </div>
             )}
 
-            <form onSubmit={handleConfirm} className="space-y-4 text-start">
+            <form onSubmit={handleConfirm} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="email-change-address" dir="auto">{tx(c("البريد الجديد", "New email"))}</Label>
+                <Label htmlFor="email-change-address" dir="auto">{tx(sideLabel, locale)}</Label>
                 <Input
                   id="email-change-address"
                   type="email"
                   autoComplete="email"
                   required
-                  value={newEmail}
-                  onChange={(event) => setNewEmail(event.target.value)}
-                  className="auth-input"
+                  maxLength={254}
+                  value={email}
+                  onChange={(event) => {
+                    setEmail(event.target.value);
+                    setCode("");
+                    setState("enter");
+                    setError("");
+                  }}
+                  className="auth-input auth-input--plain"
                   dir="ltr"
                   placeholder="name@example.com"
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="email-change-code" dir="auto">{tx(c("كود التأكيد", "Verification code"), locale)}</Label>
-                <Input
-                  id="email-change-code"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  pattern="[0-9]{6}"
-                  maxLength={VERIFICATION_CODE_LENGTH}
-                  required
-                  autoFocus
+                <Label dir="auto">{tx(c("كود التأكيد", "Verification code"), locale)}</Label>
+                <CodeBoxes
                   value={code}
-                  onChange={(event) => setCode(sanitiseCode(event.target.value))}
-                  className="auth-input tracking-[0.5em] text-center"
-                  dir="ltr"
-                  placeholder="••••••"
+                  onChange={(next) => {
+                    const clean = sanitiseCode(next);
+                    setCode(clean);
+                    if (isCompleteCode(clean) && state === "enter" && !confirming && email.trim()) {
+                      setTimeout(() => document.getElementById("email-change-submit")?.click(), 0);
+                    }
+                  }}
+                  locale={locale}
+                  autoFocus
+                  disabled={state === "expired" || state === "locked"}
                 />
               </div>
               {error && <div className="auth-error" role="alert" dir="auto">{error}</div>}
-              <Button type="submit" className="auth-btn-primary w-full" disabled={confirming || !isCompleteCode(code) || !newEmail.trim()}>
+              <Button
+                id="email-change-submit"
+                type="submit"
+                className="auth-btn-primary w-full"
+                disabled={confirming || !isCompleteCode(code) || !email.trim() || state === "expired" || state === "locked"}
+              >
                 {confirming ? (
                   <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{tx(c("جارٍ التأكيد...", "Confirming..."), locale)}</>
                 ) : tx(c("تأكيد الكود", "Confirm code"), locale)}
@@ -193,21 +240,21 @@ export default function ConfirmEmailChange() {
             <div className="mt-4 space-y-3">
               {resendNotice && <p className="text-[12.5px] text-muted-foreground" role="status" dir="auto">{resendNotice}</p>}
               {resendError && <div className="auth-error" role="alert" dir="auto">{resendError}</div>}
-              {newEmail && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="w-full"
-                  onClick={handleResend}
-                  disabled={resending || cooldown > 0}
-                >
-                  {resending
-                    ? tx(c("جارٍ الإرسال...", "Sending..."), locale)
-                    : cooldown > 0
-                      ? tx(c(`أرسل كوداً جديداً بعد ${cooldown} ثانية`, `Resend a new code in ${cooldown} seconds`), locale)
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                onClick={handleResend}
+                disabled={resending || cooldown > 0 || !email.trim()}
+              >
+                {resending
+                  ? tx(c("جارٍ الإرسال...", "Sending..."), locale)
+                  : cooldown > 0
+                    ? tx(c(`أرسل كوداً جديداً بعد ${cooldown} ثانية`, `Resend a new code in ${cooldown} seconds`), locale)
+                    : !email.trim()
+                      ? tx(c("اكتب البريد عشان نرسل كوداً جديداً", "Enter the email to resend a code"), locale)
                       : tx(c("أرسل كوداً جديداً", "Resend a new code"), locale)}
-                </Button>
-              )}
+              </Button>
               <Button asChild variant="outline" className="w-full">
                 <Link to="/login">{tx(c("العودة لتسجيل الدخول", "Back to sign in"), locale)}</Link>
               </Button>
