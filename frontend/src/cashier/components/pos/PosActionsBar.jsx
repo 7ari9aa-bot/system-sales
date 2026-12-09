@@ -3,7 +3,7 @@ import { Button } from "@/cashier/components/ui/button";
 import { cn } from "@/cashier/lib/utils";
 import FlipButtons from "@/cashier/components/pos/FlipButtons";
 
-const SECONDARY = "h-10 gap-2 px-3.5 text-[13px]";
+const SECONDARY = "h-10 gap-[3px] px-3.5 text-[13px]";
 
 // الشريط السفلي: أزرار الفاتورة، وزرّا التقليب بين الفواتير.
 export default function PosActionsBar({
@@ -23,9 +23,9 @@ export default function PosActionsBar({
   nextDisabled,
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-center gap-2">
+    <div className="flex flex-wrap items-center justify-center gap-[3px]">
       <Button
-        className="h-10 gap-2 bg-success px-5 text-[14px] font-bold text-success-foreground hover:bg-success/90"
+        className="h-10 gap-[3px] bg-success px-5 text-[14px] font-bold text-success-foreground hover:bg-success/90"
         disabled={!hasLines}
         onClick={onPay}
       >

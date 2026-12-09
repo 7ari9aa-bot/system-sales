@@ -26,7 +26,7 @@ export default function ActivityLogFilters({ term, onTerm, type, onType, employe
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-3">
         <div className="sm:col-span-2 lg:col-span-3">
           <Label htmlFor={`${uid}-q`} className={FIELD_LABEL}>{L("filter.search", "بحث برقم المستند أو التفاصيل أو الموظف")}</Label>
           <div className="relative">
@@ -69,7 +69,7 @@ export default function ActivityLogFilters({ term, onTerm, type, onType, employe
           </Select>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-[3px]">
           <div>
             <Label htmlFor={`${uid}-from`} className={FIELD_LABEL}>{L("filter.from", "من تاريخ")}</Label>
             <Input id={`${uid}-from`} type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={FIELD} />

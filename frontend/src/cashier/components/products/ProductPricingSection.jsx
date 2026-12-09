@@ -44,7 +44,7 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
         </FormField>
 
         <FormField label="عدد القطع (الكمية الإجمالية للموديل) *">
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-[3px]">
             <Input
               type="number"
               value={form.totalQuantity ?? ""}

@@ -18,7 +18,7 @@ export default function MovementFilters({ term, onTerm, type, onType, from, onFr
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-4">
         <div>
           <Label className={FIELD_LABEL}>بحث بالمنتج أو المستند</Label>
           <div className="relative">

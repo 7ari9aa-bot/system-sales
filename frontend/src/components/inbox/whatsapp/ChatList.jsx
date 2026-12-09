@@ -39,9 +39,9 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
 
   return (
     <div className="wa-scope flex min-h-0 flex-1 flex-col bg-[var(--wa-bg-panel)]" data-testid="chat-list">
-      <div className="space-y-2 border-b border-[color:var(--wa-divider)] px-3 pb-0 pt-3">
+      <div className="space-y-[3px] border-b border-[color:var(--wa-divider)] px-3 pb-0 pt-3">
         {archiveView ? (
-          <div className="flex items-center gap-2 pb-2">
+          <div className="flex items-center gap-[3px] pb-2">
             <button type="button" onClick={() => setArchiveView(false)} aria-label={w.back} className="grid h-8 w-8 place-items-center rounded-full text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">
               <BackIcon size={20} className={lang === "ar" ? "rotate-180" : ""} />
             </button>
@@ -61,7 +61,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
           />
         </div>
         {!archiveView && (
-          <div role="tablist" aria-label={w.tabs} className="flex flex-nowrap items-center gap-2 overflow-x-auto pb-2.5 scrollbar-thin">
+          <div role="tablist" aria-label={w.tabs} className="flex flex-nowrap items-center gap-[3px] overflow-x-auto pb-2.5 scrollbar-thin">
             {tabs.map((id) => (
               <button
                 key={id}
@@ -87,7 +87,7 @@ export default function ChatList({ rows, activeId, lang = "ar", onOpen, onChange
       </div>
       <div className="flex-1 overflow-y-auto scrollbar-thin" data-testid="chat-list-scroll">
         {!archiveView && counts.archived > 0 && !query.trim() && (
-          <button type="button" data-testid="open-archive" onClick={() => setArchiveView(true)} className="flex w-full items-center gap-4 border-b border-[color:var(--wa-bg-chip)] px-5 py-3 text-start text-[14.5px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]">
+          <button type="button" data-testid="open-archive" onClick={() => setArchiveView(true)} className="flex w-full items-center gap-[3px] border-b border-[color:var(--wa-bg-chip)] px-5 py-3 text-start text-[14.5px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--wa-green)]">
             <ArchiveIcon size={20} className="text-[color:var(--wa-green)]" />
             <span className="flex-1">{w.archived}</span>
             <span className="text-[12.5px] tabular-nums text-[color:var(--wa-green)]">{counts.archived}</span>

@@ -28,7 +28,7 @@ export default function ProductEditPage() {
           description={refused ? "اطلب من صاحب المتجر صلاحية تعديل المنتجات." : "المنتج موجود ولم يُحذف. أعد المحاولة بعد لحظات."}
           action={
             refused ? undefined : (
-              <Button onClick={() => refetch()} className="h-auto gap-2 rounded-[10px] border border-primary !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006]">
+              <Button onClick={() => refetch()} className="h-auto gap-[3px] rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006] border-primary">
                 إعادة المحاولة
               </Button>
             )

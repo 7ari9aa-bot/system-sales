@@ -201,7 +201,7 @@ export default function SupplierReturnsPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={rows}
-        pageSize={25}
+        pageSize={10}
         loading={returns.isLoading}
         loadingLabel="جارٍ تحميل مرتجعات الموردين…"
         emptyTitle={returns.error ? t("sret.loadError", "تعذّر تحميل المرتجعات") : records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
@@ -215,7 +215,7 @@ export default function SupplierReturnsPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
             <span>
               {fmtInt(rows.length)} مرتجعًا معروضًا • مقبول بقيمة {fmtMoney(shownAmount)} • {fmtInt(shownQty)} قطعة
             </span>

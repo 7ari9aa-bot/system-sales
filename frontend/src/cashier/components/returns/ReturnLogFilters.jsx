@@ -12,7 +12,7 @@ export default function ReturnLogFilters({ term, onTerm, from, onFrom, to, onTo,
   const activeCount = [from, to].filter(Boolean).length + (term ? 1 : 0);
   return (
     <FilterPanel className={FILTER_PANEL} headerClassName={FILTER_PANEL_HEADER} contentClassName={FILTER_PANEL_CONTENT} activeCount={activeCount} onReset={onReset}>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-[3px] sm:grid-cols-3">
         <div>
           <Label className={FIELD_LABEL}>{t("cashier.returns.log.searchLabel", "بحث برقم المرتجع أو الفاتورة الأصلية")}</Label>
           <div className="relative">

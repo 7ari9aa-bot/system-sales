@@ -54,7 +54,7 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
           <DialogTitle className="font-heading text-base">{supplier ? "تعديل بيانات المورد" : "إضافة مورد جديد"}</DialogTitle>
           <DialogDescription>يُحسب رصيد المورد تلقائيًا من فواتيره ومدفوعاته ومرتجعاته، ولا يُكتب يدويًا.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-[3px] sm:grid-cols-2">
           <div className="sm:col-span-2">{field("اسم المورد", "name", { maxLength: 255, autoFocus: true })}</div>
           {field("التخصص / الشركة", "company", { maxLength: 255 })}
           {field("المسؤول", "agent", { maxLength: 255 })}
@@ -65,7 +65,7 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
           {supplier && (
             <div className="sm:col-span-2">
               <Label className="mb-1.5 block text-xs text-muted-foreground">الحالة</Label>
-              <div className="flex gap-2">
+              <div className="flex gap-[3px]">
                 {[["active", "نشط"], ["inactive", "متوقف"]].map(([value, label]) => (
                   <Button key={value} type="button" variant={form.status === value ? "default" : "outline"} onClick={() => set("status", value)}>
                     {label}
@@ -81,7 +81,7 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
             {shown}
           </p>
         )}
-        <DialogFooter className="gap-2">
+        <DialogFooter className="gap-[3px]">
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>رجوع</Button>
           <Button className="font-bold" disabled={pending} onClick={submit}>
             {pending ? "جارٍ الحفظ..." : supplier ? "حفظ التعديلات" : "إضافة المورد"}

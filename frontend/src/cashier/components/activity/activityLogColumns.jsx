@@ -13,7 +13,7 @@ export default function activityLogColumns(t) {
       headerClassName: TH,
       className: TD,
       render: (r) => (
-        <span className="flex items-center gap-2">
+        <span className="flex items-center gap-[3px]">
           <StatusBadge kind="activity" value={r.type} label={localize(t, `cashier.activity.type.${r.type}`, ACTIVITY_TYPES[r.type]?.label ?? r.type)} />
           <span className="num text-[11px] text-muted-foreground">{r.doc}</span>
         </span>

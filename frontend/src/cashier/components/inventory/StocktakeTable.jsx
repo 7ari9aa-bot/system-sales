@@ -16,6 +16,7 @@ import { useApproveStocktake, useCancelStocktake, useSaveCounts } from "@/cashie
 import { fmtInt } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { cn } from "@/cashier/lib/utils";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 const SIGNED = (n) => (n > 0 ? `+${fmtInt(n)}` : fmtInt(n));
 
@@ -156,8 +157,8 @@ export default function StocktakeTable({ sheet, known = [] }) {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="space-y-[3px]">
+      <div className="grid grid-cols-2 gap-[3px] lg:grid-cols-4">
         {[
           { label: "إجمالي الأصناف في الجرد", value: `${fmtInt(totals.total)} صنفاً ومقاساً` },
           { label: "تم عدّها حتى الآن", value: `${fmtInt(totals.counted)} من ${fmtInt(totals.total)}` },
@@ -180,15 +181,15 @@ export default function StocktakeTable({ sheet, known = [] }) {
         }
         noPadding
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-[3px]">
+            <label className="flex items-center gap-[3px] text-xs text-muted-foreground">
               <input type="checkbox" checked={diffOnly} onChange={(e) => setDiffOnly(e.target.checked)} className="h-3.5 w-3.5 accent-orange-500" />
               عرض الأصناف التي بها فرق فقط
             </label>
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-1.5"
+              className="h-8 gap-[3px]"
               onClick={() => {
                 exportCsv(
                   "ورقة-الجرد.csv",
@@ -213,7 +214,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
         }
       >
         {open && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-[3px] border-b border-border bg-muted/30 px-4 py-2.5">
             <label htmlFor="stocktake-scan" className="text-xs font-semibold">العد السريع بالباركود:</label>
             <input
               id="stocktake-scan"
@@ -245,32 +246,34 @@ export default function StocktakeTable({ sheet, known = [] }) {
           </div>
         )}
 
-        <div className="overflow-x-auto scroll-slim">
+        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
           <table className="w-full min-w-[820px] text-sm">
-            <thead>
-              <tr className="bg-muted/50 text-xs text-muted-foreground">
-                <th className="px-4 py-2 text-start font-semibold">المنتج</th>
-                <th className="px-4 py-2 text-start font-semibold">اللون / المقاس</th>
-                <th className="px-4 py-2 text-center font-semibold">الكمية وقت بدء الجرد</th>
-                <th className="px-4 py-2 text-center font-semibold">الكمية الفعلية</th>
-                <th className="px-4 py-2 text-center font-semibold">الفرق</th>
-                <th className="px-4 py-2 text-center font-semibold">حالة البند</th>
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-muted text-xs text-muted-foreground">
+                <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+                <th className="h-8 px-2.5 py-0 text-start font-semibold">المنتج</th>
+                <th className="h-8 px-2.5 py-0 text-start font-semibold">اللون / المقاس</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">الكمية وقت بدء الجرد</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">الكمية الفعلية</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">الفرق</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">حالة البند</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {visible.map((row) => {
+              {visible.map((row, index) => {
                 const diff = diffOf(row);
                 const invalid = bad.has(row.id);
                 return (
                   <tr key={row.id} className={cn("transition-colors", diff !== null && diff !== 0 && "bg-amber-50/40")}>
-                    <td className="px-4 py-2.5 font-medium">{row.productName}</td>
-                    <td className="px-4 py-2.5">
-                      <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                    <td className="h-[34px] px-2.5 py-0 font-medium">{row.productName}</td>
+                    <td className="h-[34px] px-2.5 py-0">
+                      <span className="flex items-center gap-[3px] text-xs text-muted-foreground">
                         <ColorSwatch color={row.color} hex={colorHex(row.color)} />
                         <span>{row.size ? `مقاس ${row.size}` : "بدون مقاس"}</span>
                       </span>
                     </td>
-                    <td className="num px-4 py-2.5 text-center">
+                    <td className="num h-[34px] px-2.5 py-0 text-center">
                       {row.stock}
                       {row.drift !== 0 && open && (
                         <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground" title="تغير الرصيد منذ بدء الجرد (مبيعات أو توريد)">
@@ -278,7 +281,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-center">
+                    <td className="h-[34px] px-2.5 py-0 text-center">
                       <Input
                         inputMode="numeric"
                         disabled={!open || busy}
@@ -293,10 +296,10 @@ export default function StocktakeTable({ sheet, known = [] }) {
                         className={cn("num mx-auto h-8 w-24 text-center", invalid && "border-rose-500")}
                       />
                     </td>
-                    <td className={cn("num px-4 py-2.5 text-center font-bold", !diff ? "text-muted-foreground" : diff > 0 ? "text-emerald-600" : "text-rose-600")}>
+                    <td className={cn("num h-[34px] px-2.5 py-0 text-center font-bold", !diff ? "text-muted-foreground" : diff > 0 ? "text-emerald-600" : "text-rose-600")}>
                       {diff === null ? "" : diff === 0 ? "—" : SIGNED(diff)}
                     </td>
-                    <td className="px-4 py-2.5 text-center">
+                    <td className="h-[34px] px-2.5 py-0 text-center">
                       {diff === null ? (
                         <StatusBadge kind="inventory" value="in" label="لم يُعدّ" />
                       ) : (
@@ -306,30 +309,27 @@ export default function StocktakeTable({ sheet, known = [] }) {
                   </tr>
                 );
               })}
-              {visible.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-xs text-muted-foreground">لا توجد بنود</td>
-                </tr>
-              )}
+              <TableFillerRows rowCount={visible.length} columns={6} ariaHidden />
             </tbody>
           </table>
         </div>
+        {visible.length === 0 && <p className="px-2.5 py-1.5 text-center text-xs text-muted-foreground">لا توجد بنود</p>}
 
         {open && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-[3px] border-t border-border px-4 py-3">
             <p className="text-xs text-muted-foreground">
               {fmtInt(totals.notCounted)} صنفاً لم يُعدّ ولن يتغير رصيده. لا تتغير الأرصدة في النظام إلا بعد الضغط على اعتماد التسوية.
             </p>
-            <div className="flex gap-2">
-              <Button variant="ghost" className="gap-2 text-rose-600" disabled={busy} onClick={onCancel}>
+            <div className="flex gap-[3px]">
+              <Button variant="ghost" className="gap-[3px] text-rose-600" disabled={busy} onClick={onCancel}>
                 <XCircle className="h-4 w-4" />
                 إلغاء الجرد
               </Button>
-              <Button variant="outline" className="gap-2" disabled={busy || pending.length === 0} onClick={onSave}>
+              <Button variant="outline" className="gap-[3px]" disabled={busy || pending.length === 0} onClick={onSave}>
                 <Save className="h-4 w-4" />
                 حفظ مؤقت
               </Button>
-              <Button className="gap-2 font-bold" disabled={busy || totals.counted === 0} onClick={onApprove}>
+              <Button className="gap-[3px] font-bold" disabled={busy || totals.counted === 0} onClick={onApprove}>
                 <BadgeCheck className="h-4 w-4" />
                 اعتماد التسوية وتحديث الأرصدة
               </Button>

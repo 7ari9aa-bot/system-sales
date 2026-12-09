@@ -38,7 +38,7 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
             {t("pos.cashMovement.notes")}
           </DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={handleSubmit}>
+        <form className="space-y-[3px]" onSubmit={handleSubmit}>
           <div>
             <label className="block text-xs font-semibold mb-1 text-foreground">
               {t("pos.cashMovement.reason")}
@@ -85,7 +85,7 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
 
           {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-[3px] pt-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               إلغاء
             </Button>

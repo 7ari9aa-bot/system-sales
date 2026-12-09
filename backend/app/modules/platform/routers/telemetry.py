@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from app.modules.identity.deps import DbSession
-from app.modules.platform.services.telemetry import is_valid_event, record_visitor_event
+from app.modules.identity.deps import DbSession, require_platform_admin
+from app.modules.platform.services.telemetry import error_summary, is_valid_event, record_visitor_event
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -61,3 +61,9 @@ async def ingest_telemetry(
     ip = client_ip(request)
     await record_visitor_event(session, body, ip=ip, user_agent=request.headers.get("user-agent"))
     return {"ok": True}
+
+
+@router.get("/observability/summary", dependencies=[Depends(require_platform_admin)])
+async def observability_summary(session: DbSession, hours: int = 24) -> dict:
+    """Platform-admin error dashboard: counts, top crashing routes, alert state."""
+    return await error_summary(session, hours=hours)

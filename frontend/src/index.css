@@ -254,23 +254,23 @@
   }
 
   :root:has([data-dashboard-theme-scope]) {
-    /* Warm cream canvas with a deep teal accent — the delivered dashboard theme. */
-    --background: 40 30% 95%;
-    --surface: 40 20% 90%;
-    --surface-subtle: 42 40% 97%;
-    --foreground: 30 14% 14%;
-    --card: 42 45% 99%;
-    --card-foreground: 30 14% 14%;
-    --popover: 42 45% 99%;
-    --popover-foreground: 30 14% 14%;
+    /* Neutral canvas (no-gaps density) with a deep teal accent. */
+    --background: 0 0% 94%;
+    --surface: 0 0% 90%;
+    --surface-subtle: 0 0% 97%;
+    --foreground: 0 0% 14%;
+    --card: 0 0% 100%;
+    --card-foreground: 0 0% 14%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 14%;
     --primary: 174 62% 26%;
     --primary-foreground: 0 0% 100%;
     --primary-soft: 174 35% 91%;
-    --secondary: 40 20% 90%;
-    --secondary-foreground: 30 14% 14%;
-    --muted: 40 20% 90%;
-    --muted-foreground: 30 9% 36%;
-    --accent: 174 30% 90%;
+    --secondary: 0 0% 90%;
+    --secondary-foreground: 0 0% 14%;
+    --muted: 0 0% 90%;
+    --muted-foreground: 0 0% 36%;
+    --accent: 0 0% 90%;
     --accent-foreground: 174 62% 22%;
     --accent-soft: 174 30% 93%;
     --destructive: 6 55% 42%;
@@ -279,36 +279,36 @@
     --warning-soft: 36 60% 90%;
     --success: 150 30% 27%;
     --success-soft: 150 30% 92%;
-    --border: 38 16% 85%;
-    --input: 38 14% 78%;
+    --border: 0 0% 85%;
+    --input: 0 0% 78%;
     --ring: 174 62% 32%;
     --chart-1: 174 62% 26%;
     --chart-2: 150 30% 35%;
     --chart-3: 36 70% 40%;
     --chart-4: 212 26% 38%;
     --chart-5: 6 55% 42%;
-    --sidebar-background: 40 24% 92%;
-    --sidebar-foreground: 30 14% 14%;
+    --sidebar-background: 0 0% 98%;
+    --sidebar-foreground: 0 0% 14%;
     --sidebar-primary: 174 62% 26%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 40 20% 87%;
-    --sidebar-accent-foreground: 30 14% 14%;
-    --sidebar-border: 38 16% 85%;
+    --sidebar-accent: 0 0% 92%;
+    --sidebar-accent-foreground: 0 0% 14%;
+    --sidebar-border: 0 0% 85%;
     --sidebar-ring: 174 62% 32%;
-    --pill: 30 9% 17%;
-    --pill-foreground: 42 45% 99%;
+    --pill: 0 0% 17%;
+    --pill-foreground: 0 0% 100%;
   }
 
   :root.dark:has([data-dashboard-theme-scope]) {
-    /* Warm charcoal layers from the delivered theme — soft, never pure black. */
-    --background: 30 6% 11%;
-    --surface: 30 6% 16%;
-    --surface-subtle: 30 6% 19%;
-    --foreground: 38 14% 90%;
-    --card: 30 6% 14.5%;
-    --card-foreground: 38 14% 90%;
-    --popover: 30 6% 14.5%;
-    --popover-foreground: 38 14% 90%;
+    /* Neutral charcoal layers — soft, never pure black. */
+    --background: 0 0% 11%;
+    --surface: 0 0% 16%;
+    --surface-subtle: 0 0% 19%;
+    --foreground: 0 0% 90%;
+    --card: 0 0% 14.5%;
+    --card-foreground: 0 0% 90%;
+    --popover: 0 0% 14.5%;
+    --popover-foreground: 0 0% 90%;
     --primary: 38 14% 88%;
     --primary-foreground: 30 6% 11%;
     --primary-soft: 30 6% 22%;

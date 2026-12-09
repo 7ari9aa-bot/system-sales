@@ -7,6 +7,7 @@ import { Badge } from "@/cashier/components/ui/badge";
 import { sizeRank } from "@/cashier/lib/variantPicker";
 import { fmtInt } from "@/cashier/lib/format";
 import { foldedIncludes } from "@/cashier/lib/searchText";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 /**
  * مصفوفة المقاسات والنواقص لتجار الملابس.
@@ -94,15 +95,15 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
   }, [modelMatrix]);
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-[3px]">
       {/* شريط أدوات مصفوفة المقاسات */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 shadow-xs">
-        <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-[3px] rounded-xl border p-3 shadow-xs border-border bg-card">
+        <div className="flex flex-wrap items-center gap-[3px]">
           <Button
             type="button"
             variant={filterBrokenOnly ? "default" : "outline"}
             size="sm"
-            className="text-xs min-h-9 gap-1.5 font-semibold"
+            className="text-xs min-h-9 gap-[3px] font-semibold"
             onClick={() => setFilterBrokenOnly(!filterBrokenOnly)}
           >
             <AlertCircle className="h-3.5 w-3.5" />
@@ -134,21 +135,22 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
       </div>
 
       {/* جدول مصفوفة المقاسات */}
-      <div className="overflow-x-auto rounded-xl border border-border bg-card shadow-xs">
+      <div className="overflow-auto scroll-slim rounded-none border border-border bg-card" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
         <table className="w-full text-start text-xs">
-          <thead>
-            <tr className="border-b border-border bg-muted/40 text-muted-foreground">
-              <th className="px-4 py-3 text-start font-semibold">الموديل والمواصفات</th>
-              <th className="px-3 py-3 text-start font-semibold">اكتمال المقاسات (السيريا)</th>
-              <th className="px-4 py-3 text-start font-semibold">المقاسات والكميات المتوفرة بالمحل</th>
-              <th className="px-3 py-3 text-center font-semibold">إجمالي القطع</th>
-              <th className="px-3 py-3 text-end font-semibold">الإجراءات</th>
+          <thead className="sticky top-0 z-10">
+            <tr className="border-b border-border bg-muted text-muted-foreground">
+              <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">الموديل والمواصفات</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">اكتمال المقاسات (السيريا)</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">المقاسات والكميات المتوفرة بالمحل</th>
+              <th className="h-8 px-2.5 py-0 text-center font-semibold">إجمالي القطع</th>
+              <th className="h-8 px-2.5 py-0 text-end font-semibold">الإجراءات</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={5} className="py-8 text-center text-muted-foreground">
+                <td colSpan={6} className="h-[34px] px-2.5 py-0 text-center text-muted-foreground">
                   {filterBrokenOnly
                     ? "جميع الموديلات مكتملة المقاسات حالياً ولا توجد أي سيريا ناقصة!"
                     : emptyHint
@@ -157,12 +159,13 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                 </td>
               </tr>
             ) : (
-              filtered.slice(0, shown).map((m) => (
+              filtered.slice(0, shown).map((m, index) => (
                 <tr key={m.id} className="hover:bg-muted/30 transition-colors">
+                  <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
                   {/* الموديل */}
-                  <td className="px-4 py-3 min-w-[200px]">
+                  <td className="h-[34px] px-2.5 py-0 min-w-[200px]">
                     <div className="font-semibold text-foreground text-[13px]">{m.name}</div>
-                    <div className="flex items-center gap-2 mt-1 text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-[3px] mt-1 text-[11px] text-muted-foreground">
                       {m.season !== "—" && <span className="rounded bg-muted px-1.5 py-0.5">{m.season}</span>}
                       {m.material !== "—" && <span>خامة: {m.material}</span>}
                       {m.colorsList.length > 0 && (
@@ -172,7 +175,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                   </td>
 
                   {/* حالة السيريا */}
-                  <td className="px-3 py-3 whitespace-nowrap">
+                  <td className="h-[34px] px-2.5 py-0 whitespace-nowrap">
                     {m.curveStatus === "broken" && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-destructive/10 px-2.5 py-0.5 text-[11px] font-semibold text-destructive" title="نفد مقاس أو أكثر من هذا الموديل">
                         <AlertCircle className="h-3 w-3" />
@@ -199,8 +202,8 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                   </td>
 
                   {/* مصفوفة المقاسات */}
-                  <td className="px-4 py-3 min-w-[280px]">
-                    <div className="flex flex-wrap gap-1.5">
+                  <td className="h-[34px] px-2.5 py-0 min-w-[280px]">
+                    <div className="flex flex-wrap gap-[3px]">
                       {m.sortedSizes.map((sz) => {
                         const vars = m.variantsBySize.get(sz) || [];
                         const sizeStock = vars.reduce((acc, x) => acc + (Number(x.stock) || 0), 0);
@@ -229,13 +232,13 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                   </td>
 
                   {/* إجمالي القطع */}
-                  <td className="num px-3 py-3 text-center text-sm font-bold text-foreground">
+                  <td className="num h-[34px] px-2.5 py-0 text-center text-sm font-bold text-foreground">
                     {fmtInt(m.totalStock)}
                   </td>
 
                   {/* إجراءات */}
-                  <td className="px-3 py-3 text-end whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-1.5">
+                  <td className="h-[34px] px-2.5 py-0 text-end whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-[3px]">
                       <Button
                         type="button"
                         variant="ghost"
@@ -256,6 +259,10 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                 </tr>
               ))
             )}
+            <TableFillerRows
+              rowCount={filtered.length === 0 ? 1 : Math.min(filtered.length, shown)}
+              columns={5}
+            />
           </tbody>
         </table>
       </div>

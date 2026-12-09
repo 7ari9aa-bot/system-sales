@@ -47,9 +47,7 @@ export const READONLY =
   "num flex h-[46px] items-center rounded-[11px] border border-border bg-background px-3 text-[14px] font-bold text-foreground";
 
 // الألوان والمقاسات.
-export const CHIPS = "flex flex-wrap gap-2.5";
-export const CHIP = `${FIELD_SKIN} flex h-[46px] min-w-[46px] flex-row items-center justify-center gap-2 px-2.5 text-[13px] font-semibold text-foreground transition-[border-color,background-color,box-shadow] duration-200 hover:border-[#C2410C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] hover:bg-background`;
-export const CHIP_ON = "border-[#C2410C] bg-[#ffd9b8] ring-2 ring-[#C2410C] hover:bg-[#ffd9b8]";
+export const CHIPS = "flex flex-wrap gap-2.5"; export const CHIP = `${FIELD_SKIN} flex h-[46px] min-w-[46px] flex-row items-center justify-center gap-2 px-2.5 text-[13px] font-semibold text-foreground transition-[border-color,background-color,box-shadow] duration-200 hover:border-[#C2410C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C2410C] hover:bg-background`; export const CHIP_ON ="border-[#C2410C] bg-[#ffd9b8] ring-2 ring-[#C2410C] hover:bg-[#ffd9b8]";
 export const SWATCH_DOT =
   "h-[34px] w-[34px] shrink-0 rounded-full border-2 border-white shadow-[0_0_0_1px_#ddd7cf] transition-[box-shadow] duration-200 group-hover:shadow-[0_0_0_2px_#C2410C]";
 export const PRIMARY_BTN =

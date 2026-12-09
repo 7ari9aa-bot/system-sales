@@ -63,7 +63,7 @@ export default function ZReportSection({ rows }) {
         <p className="text-[11px] text-muted-foreground">
           {open.length > 0 ? localize(t, "cashier.reports.zOpenDays", "يوجد {n} يوم مفتوح: أرقامه مبدئية حتى يُغلق.", { n: fmtInt(open.length) }) : localize(t, "cashier.reports.zAllClosed", "كل الورديات في الفترة مغلقة.")}
         </p>
-        <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={() => window.print()}>
+        <Button variant="outline" size="sm" className="h-7 gap-[3px] text-[11px]" onClick={() => window.print()}>
           <Printer className="h-3.5 w-3.5" />
           {localize(t, "cashier.reports.zPrint", "طباعة التقرير")}
         </Button>

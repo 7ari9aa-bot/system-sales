@@ -220,7 +220,7 @@ export function RankedRows({ rows, emptyText }) {
   return (
     <ul className="divide-y divide-border/60">
       {clean.map((r, i) => (
-        <li key={i} className="relative flex min-h-[34px] items-center gap-2 overflow-hidden py-0.5">
+        <li key={i} className="relative flex min-h-[34px] items-center gap-[3px] overflow-hidden py-0.5">
           <span aria-hidden="true" className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
             style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / (r.barMax || max)) * 100)}%` }} />
           <span className="relative min-w-0 flex-1 truncate ps-1.5 text-[13px]" title={r.label}>
@@ -242,7 +242,7 @@ export function RankedRows({ rows, emptyText }) {
 export function Module({ title, detailHref, detailLabel, children, className }) {
   return (
     <section className={cn("min-w-0 self-start bg-card p-3", className)}>
-      <header className="mb-1.5 flex items-center justify-between gap-2">
+      <header className="mb-1.5 flex items-center justify-between gap-[3px]">
         <h3 className="text-[13.5px] font-bold">{title}</h3>
         {detailHref ? (
           <Link to={detailHref} className="shrink-0 text-[12px] font-semibold text-primary hover:underline">

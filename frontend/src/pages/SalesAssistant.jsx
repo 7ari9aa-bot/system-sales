@@ -441,7 +441,7 @@ export default function SalesAssistant() {
       data-testid="assistant-chat"
       className="flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
     >
-      <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-3">
+      <div className="flex h-12 shrink-0 items-center gap-[3px] border-b border-border px-3">
         <button
           type="button"
           onClick={() => setPanelOpen((v) => !v)}
@@ -478,11 +478,11 @@ export default function SalesAssistant() {
         className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <div className="flex w-full flex-1 flex-col px-3 py-2">
         {!activeId ? (
-          <div data-testid="assistant-empty" className="flex flex-1 flex-col items-center justify-center gap-5 py-6 text-center animate-fade-in">
+          <div data-testid="assistant-empty" className="flex flex-1 flex-col items-center justify-center gap-[3px] py-6 text-center animate-fade-in">
             <span className="grid h-14 w-14 place-items-center rounded-2xl bg-primary/10 text-primary shadow-sm">
               <Logo size={38} />
             </span>
-            <div className="space-y-1.5">
+            <div className="space-y-[3px]">
               <p className="font-display text-[19px] font-semibold">
                 {t("salesAssistant.emptyTitle")}
               </p>
@@ -499,7 +499,7 @@ export default function SalesAssistant() {
                     type="button"
                     onClick={() => send(ex)}
                     disabled={creatingThread}
-                    className="group flex items-center gap-2.5 px-3 py-2.5 text-start text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50 sm:odd:border-e sm:odd:border-border sm:[&:nth-child(n+3)]:border-t sm:[&:nth-child(n+3)]:border-border"
+                    className="group flex items-center gap-[3px] px-3 py-2.5 text-start text-[12.5px] font-medium hover:bg-surface transition-colors disabled:opacity-50 sm:odd:border-e sm:odd:border-border sm:[&:nth-child(n+3)]:border-t sm:[&:nth-child(n+3)]:border-border"
                   >
                     <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-surface text-primary group-hover:bg-primary/10 transition-colors">
                       <Icon className="h-4 w-4" />
@@ -509,7 +509,7 @@ export default function SalesAssistant() {
                 );
               })}
             </div>
-            <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/80">
+            <p className="flex items-center gap-[3px] text-[11px] text-muted-foreground/80">
               <ShieldCheck className="h-3.5 w-3.5" />
               {t("salesAssistant.groundingNote")}
             </p>
@@ -616,7 +616,7 @@ export default function SalesAssistant() {
         search={search}
         onSearchChange={setSearch}
       />
-      <label className="flex cursor-pointer items-center gap-2 border-t border-border px-4 py-2.5 text-[12px] text-muted-foreground select-none">
+      <label className="flex cursor-pointer items-center gap-[3px] border-t border-border px-4 py-2.5 text-[12px] text-muted-foreground select-none">
         <input
           type="checkbox"
           checked={includeArchived}
@@ -629,7 +629,7 @@ export default function SalesAssistant() {
       <Link
         to="/settings/agents"
         data-testid="assistant-agent-settings-link"
-        className="flex items-center gap-2 border-t border-border px-4 py-2.5 text-[12px] font-medium text-primary hover:underline"
+        className="flex items-center gap-[3px] border-t border-border px-4 py-2.5 text-[12px] font-medium text-primary hover:underline"
       >
         <Settings className="h-3.5 w-3.5" />
         {t("salesAssistant.agentSettings")}

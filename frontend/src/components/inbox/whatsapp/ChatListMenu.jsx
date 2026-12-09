@@ -55,7 +55,7 @@ export default function ChatListMenu({ row, lang = "ar", pinnedCount = 0, onChan
   }, [onClose]);
 
   const choose = (body) => () => { onChange?.(body); onClose?.(); };
-  const item = "flex w-full items-center gap-3 px-4 py-2.5 text-start text-[14px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
+  const item = "flex w-full items-center gap-[3px] px-4 py-2.5 text-start text-[14px] text-[color:var(--wa-text)] hover:bg-[var(--wa-bg-hover)] focus-visible:bg-[var(--wa-bg-hover)] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50";
 
   return (
     <div ref={ref} role="menu" aria-label={w.menu} data-testid="chat-list-menu" className="min-w-[210px] overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-1.5 shadow-lg ring-1 ring-[var(--wa-divider)]">

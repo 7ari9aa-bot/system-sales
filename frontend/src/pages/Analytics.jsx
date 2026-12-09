@@ -37,14 +37,14 @@ export default function Analytics() {
 // Through --primary so bars follow the .analytics-proto scope: teal in
 // light, the lighter teal in dark (a fixed #0f766e is 2.94:1 on dark card).
 const TEAL = "hsl(var(--primary))";
-const cardCls = "flex min-w-0 flex-col gap-2 bg-card px-3.5 py-3";
+const cardCls = "flex min-w-0 flex-col gap-[3px] bg-card px-3.5 py-3";
 const mutCls = "text-muted-foreground";
 
 function Rows({ rows }) {
   return (
     <div>
       {rows.filter(Boolean).map(([label, value], i) => (
-        <div key={i} className={cn("flex items-center justify-between gap-2 py-0.5 text-[12.5px]",
+        <div key={i} className={cn("flex items-center justify-between gap-[3px] py-0.5 text-[12.5px]",
           i > 0 && "border-t border-dashed border-border")}>
           <span className="min-w-0 truncate" title={label}><bdi>{label}</bdi></span>
           <b className="shrink-0 tabular-nums">{value}</b>
@@ -56,7 +56,7 @@ function Rows({ rows }) {
 
 function BarRow({ label, pct, value, color = TEAL }) {
   return (
-    <div className="flex items-center gap-2 border-t border-dashed border-border py-0.5 text-[12.5px] first:border-t-0">
+    <div className="flex items-center gap-[3px] border-t border-dashed border-border py-0.5 text-[12.5px] first:border-t-0">
       <span className="w-28 shrink-0 truncate" title={label}><bdi>{label}</bdi></span>
       <span aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
         <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%`, background: color }} />
@@ -88,7 +88,7 @@ function MiniBars({ values, startLabel, endLabel }) {
 function Card({ title, note, big, meaning, n, period, t, detailHref, askHref, span, children }) {
   return (
     <section className={cn(cardCls, span)}>
-      <h3 className="flex items-baseline justify-between gap-2 text-[13px] font-bold text-foreground">
+      <h3 className="flex items-baseline justify-between gap-[3px] text-[13px] font-bold text-foreground">
         <Link to={detailHref} className="min-w-0 truncate hover:text-primary hover:underline">{title}</Link>
         {note ? <span className={cn("shrink-0 text-[11px] font-normal", mutCls)}>{note}</span> : null}
       </h3>
@@ -97,7 +97,7 @@ function Card({ title, note, big, meaning, n, period, t, detailHref, askHref, sp
       {meaning ? (
         <p className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-[12.5px] leading-relaxed">{meaning}</p>
       ) : null}
-      <div className={cn("mt-auto flex items-center justify-between gap-2 border-t border-border pt-1.5 text-[11px]", mutCls)}>
+      <div className={cn("mt-auto flex items-center justify-between gap-[3px] border-t border-border pt-1.5 text-[11px]", mutCls)}>
         <span>{t("analytics.ov.footer", { period: periodLabel(period, t), n: fmtCount(n) })}</span>
         <Link to={askHref} className="shrink-0 font-semibold text-primary hover:underline">
           {t("analytics.askAbout")}
@@ -265,14 +265,14 @@ function AnalyticsOverview() {
   });
 
   return (
-    <div style={{ marginBottom: "-9rem" }} className="analytics-proto -mx-4 -mt-5 bg-background pb-36 pt-3.5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
-      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5">
+    <div className="analytics-proto bg-background pt-[3px] text-foreground">
+      <div className="mb-3 flex flex-wrap items-center gap-x-[3px] gap-y-[3px] px-3.5">
         <h1 className="text-xl font-bold">{t("analytics.title")}</h1>
         <PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />
       </div>
 
       {status === "error" && !data ? (
-        <div role="alert" className={cn(cardCls, "flex-row flex-wrap items-center gap-3 text-[13px]")}>
+        <div role="alert" className={cn(cardCls, "flex-row flex-wrap items-center gap-[3px] text-[13px]")}>
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
@@ -417,7 +417,7 @@ function AnalyticsOverview() {
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sizesNote")}</div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-[3px]">
                 {sizes.map((s) => (
                   <span key={s.label} className={cn("rounded-lg px-2 py-1 text-center text-[12px]",
                     (s.units_sold || 0) === sizeMax && sizeMax > 0
@@ -428,7 +428,7 @@ function AnalyticsOverview() {
                 ))}
               </div>
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.colours")}</div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-[3px]">
                 {colours.map((c) => (
                   <span key={c.label} className="rounded-lg bg-muted px-2 py-1 text-center text-[12px]">
                     <b className="block text-[14px]"><bdi>{c.label}</bdi></b>

@@ -116,7 +116,7 @@ describe("voice circle safe area (finding 2)", () => {
       path.join(path.dirname(fileURLToPath(import.meta.url)), "redesign.css"),
       "utf-8",
     );
-    expect(css).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*20px 22px 40px/);
+    expect(css).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*3px/);
     expect(css).not.toContain("padding-right: 96px");
     expect(css).not.toContain("padding-bottom: 144px");
   });

@@ -11,6 +11,7 @@ import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import { useInvoice } from "@/cashier/api/usePosSale";
 import { fmtDateTime, fmtInt, fmtMoney, PAYMENT_METHODS } from "@/cashier/lib/format";
 import { useT } from "@/lib/i18n";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 
 export default function InvoiceDetailPage() {
@@ -25,11 +26,11 @@ export default function InvoiceDetailPage() {
   const [logOpen, setLogOpen] = useState(false);
   const [receipt, setReceipt] = useState(null);
 
-  if (isLoading) return <div role="status" className="p-8 text-center text-sm text-muted-foreground">جارٍ تحميل الفاتورة…</div>;
+  if (isLoading) return <div role="status" className="p-[3px] text-center text-sm text-muted-foreground">جارٍ تحميل الفاتورة…</div>;
 
   if (!invoice) {
     return (
-      <div className="animate-fade-up">
+      <div className="flex animate-fade-up flex-col gap-[3px]">
         <PageHeader title="تفاصيل الفاتورة" />
         <SectionCard>
           <EmptyState
@@ -57,27 +58,27 @@ export default function InvoiceDetailPage() {
   const returnedAmount = invoice.returnedAmount;
 
   return (
-    <div className="animate-fade-up">
+    <div className="flex animate-fade-up flex-col gap-[3px]">
       <PageHeader title={`تفاصيل الفاتورة ${invoice.number}`} description={fmtDateTime(invoice.date)}>
-        <Button variant="ghost" className="gap-2 text-muted-foreground" onClick={() => navigate("/cashier/sales")}>
+        <Button variant="ghost" className="gap-[3px] text-muted-foreground" onClick={() => navigate("/cashier/sales")}>
           <ArrowRight className="h-4 w-4" />
           رجوع للسجل
         </Button>
-        <Button variant="outline" className="gap-2" onClick={() => setLogOpen(true)}>
+        <Button variant="outline" className="gap-[3px]" onClick={() => setLogOpen(true)}>
           <History className="h-4 w-4" />
           سجل العمليات
         </Button>
-        <Button variant="outline" className="gap-2" onClick={() => setReceipt(invoice)}>
+        <Button variant="outline" className="gap-[3px]" onClick={() => setReceipt(invoice)}>
           <Printer className="h-4 w-4" />
           طباعة الفاتورة
         </Button>
         {invoice.status === "cancelled" ? (
-          <Button className="gap-2" disabled title="فاتورة ملغاة — البيع لم يتم">
+          <Button className="gap-[3px]" disabled title="فاتورة ملغاة — البيع لم يتم">
             <Repeat2 className="h-4 w-4" />
             استرجاع / استبدال (ملغاة)
           </Button>
         ) : (
-          <Button asChild className="gap-2">
+          <Button asChild className="gap-[3px]">
             <Link to={`/cashier/returns?invoice=${encodeURIComponent(invoice.number)}`}>
               <Repeat2 className="h-4 w-4" />
               استرجاع / استبدال
@@ -86,10 +87,10 @@ export default function InvoiceDetailPage() {
         )}
       </PageHeader>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="lg:col-span-4 space-y-4">
+      <div className="grid gap-[3px] lg:grid-cols-12">
+        <div className="lg:col-span-4 space-y-[3px]">
           <SectionCard title="بيانات الفاتورة">
-            <dl className="space-y-3 text-sm">
+            <dl className="space-y-[3px] text-sm">
               <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">رقم الفاتورة</dt>
                 <dd className="num font-bold">{invoice.number}</dd>
@@ -108,14 +109,14 @@ export default function InvoiceDetailPage() {
           </SectionCard>
 
           <SectionCard title="العميل والموظف">
-            <ul className="space-y-3 text-sm">
-              <li className="flex items-start gap-2">
+            <ul className="space-y-[3px] text-sm">
+              <li className="flex items-start gap-[3px]">
                 <User className="mt-0.5 h-4 w-4 text-muted-foreground" />
                 <span>
                   <span className="block font-semibold">{invoice.customerName}</span>
                 </span>
               </li>
-              <li className="flex items-start gap-2">
+              <li className="flex items-start gap-[3px]">
                 <User className="mt-0.5 h-4 w-4 text-muted-foreground" />
                 <span>
                   <span className="block font-semibold">{invoice.cashier || "غير معروف"}</span>
@@ -123,10 +124,10 @@ export default function InvoiceDetailPage() {
                 </span>
               </li>
               {invoice.hasPayment && (
-                <li className="flex items-start gap-2">
+                <li className="flex items-start gap-[3px]">
                   <Wallet className="mt-0.5 h-4 w-4 text-muted-foreground" />
                   <span>
-                    <span className="flex items-center gap-2">
+                    <span className="flex items-center gap-[3px]">
                       <span className="font-semibold">{invoice.paymentLabel}</span>
                     </span>
                     <span className="num block text-xs text-muted-foreground">المدفوع {fmtMoney(invoice.total - remaining)}</span>
@@ -137,7 +138,7 @@ export default function InvoiceDetailPage() {
           </SectionCard>
 
           <SectionCard title="ملخص المبالغ">
-            <ul className="space-y-2.5 text-sm">
+            <ul className="space-y-[3px] text-sm">
               <li className="flex items-center justify-between">
                 <span className="text-muted-foreground">عدد القطع</span>
                 <span className="num font-semibold">{fmtInt(invoice.pieces)}</span>
@@ -181,31 +182,34 @@ export default function InvoiceDetailPage() {
           </SectionCard>
         </div>
 
-        <div className="min-w-0 lg:col-span-8 space-y-4">
+        <div className="min-w-0 lg:col-span-8 space-y-[3px]">
           <SectionCard title="الأصناف المباعة" description={`${invoice.items.length} صنفًا • ${fmtInt(invoice.pieces)} قطعة`} noPadding>
-            <div className="overflow-x-auto scroll-slim">
+            <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
               <table className="w-full text-sm">
-                <thead>
-                  <tr className="bg-muted/50 text-xs text-muted-foreground">
-                    <th className="px-4 py-2 text-start font-semibold">الكود</th>
-                    <th className="px-4 py-2 text-start font-semibold">المنتج</th>
-                    <th className="px-4 py-2 text-center font-semibold">الكمية</th>
-                    <th className="px-4 py-2 text-start font-semibold">سعر الوحدة</th>
-                    <th className="px-4 py-2 text-center font-semibold">مرتجع</th>
-                    <th className="px-4 py-2 text-start font-semibold">الإجمالي</th>
+                <thead className="sticky top-0 z-10">
+                  <tr className="bg-muted text-xs text-muted-foreground">
+                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+                    <th className="h-8 px-2.5 py-0 text-start font-semibold">الكود</th>
+                    <th className="h-8 px-2.5 py-0 text-start font-semibold">المنتج</th>
+                    <th className="h-8 px-2.5 py-0 text-center font-semibold">الكمية</th>
+                    <th className="h-8 px-2.5 py-0 text-start font-semibold">سعر الوحدة</th>
+                    <th className="h-8 px-2.5 py-0 text-center font-semibold">مرتجع</th>
+                    <th className="h-8 px-2.5 py-0 text-start font-semibold">الإجمالي</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
                   {invoice.items.map((it, i) => (
                     <tr key={`${it.code}-${i}`} className="transition-colors hover:bg-accent/30">
-                      <td className="num px-4 py-2.5 text-xs text-muted-foreground">{it.code}</td>
-                      <td className="max-w-[220px] truncate px-4 py-2.5 font-medium" title={it.name}>{it.name}</td>
-                      <td className="num px-4 py-2.5 text-center">{it.qty}</td>
-                      <td className="num px-4 py-2.5">{fmtMoney(it.price)}</td>
-                      <td className="num px-4 py-2.5 text-center text-rose-600">{it.returnedQty > 0 ? it.returnedQty : "—"}</td>
-                      <td className="num px-4 py-2.5 font-bold">{fmtMoney(it.total)}</td>
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{i + 1}</td>
+                      <td className="num h-[34px] px-2.5 py-0 text-xs text-muted-foreground">{it.code}</td>
+                      <td className="max-w-[220px] truncate h-[34px] px-2.5 py-0 font-medium" title={it.name}>{it.name}</td>
+                      <td className="num h-[34px] px-2.5 py-0 text-center">{it.qty}</td>
+                      <td className="num h-[34px] px-2.5 py-0">{fmtMoney(it.price)}</td>
+                      <td className="num h-[34px] px-2.5 py-0 text-center text-rose-600">{it.returnedQty > 0 ? it.returnedQty : "—"}</td>
+                      <td className="num h-[34px] px-2.5 py-0 font-bold">{fmtMoney(it.total)}</td>
                     </tr>
                   ))}
+                  <TableFillerRows rowCount={invoice.items.length} columns={6} />
                 </tbody>
               </table>
             </div>
@@ -233,11 +237,11 @@ export default function InvoiceDetailPage() {
                 compact
               />
             ) : (
-              <ul className="space-y-3">
+              <ul className="space-y-[3px]">
                 {invoice.returns.map((r) => (
-                  <li key={r.id} className="rounded-xl border border-border p-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                  <li key={r.id} className="rounded-xl border border-border p-[3px]">
+                    <div className="flex flex-wrap items-center justify-between gap-[3px]">
+                      <div className="flex items-center gap-[3px]">
                         <span className="num text-xs font-semibold">{r.number}</span>
                         <span className="num text-xs text-muted-foreground">{fmtDateTime(r.date)}</span>
                       </div>

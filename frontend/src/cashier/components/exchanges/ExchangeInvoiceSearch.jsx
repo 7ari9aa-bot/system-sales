@@ -14,7 +14,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
 
   return (
     <div className="rounded-lg border border-border bg-card px-2.5 py-1.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-[3px] gap-y-[3px]">
         <span className="inline-flex items-center gap-1.5 text-[13px] font-bold text-muted-foreground">
           <FileSearch className="h-4 w-4" aria-hidden="true" />
           {t("cashier.search.originalInvoice", "الفاتورة الأصلية")}
@@ -65,7 +65,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
                       onPick(inv);
                       setOpen(false);
                     }}
-                    className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start transition-colors hover:bg-accent"
+                    className="flex w-full items-center justify-between gap-[3px] rounded-md px-2 py-1.5 text-start transition-colors hover:bg-accent"
                   >
                     <span className="min-w-0">
                       <span className="num block text-[12px] font-bold">{inv.number}</span>
@@ -88,7 +88,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
 
         {invoice && (
           <>
-            <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-accent/60 px-2 py-1 text-[11px]">
+            <span className="inline-flex flex-wrap items-center gap-x-[3px] gap-y-1 rounded-md bg-accent/60 px-2 py-1 text-[11px]">
               <span className="num font-bold text-foreground">{invoice.number}</span>
               <span className="text-muted-foreground">
                 {t("cashier.search.customer", "العميل:")} <span className="font-semibold text-foreground">{invoice.customerName}</span>
@@ -108,7 +108,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
         )}
 
         {!invoice && !error && (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+          <span className="flex flex-wrap items-center gap-x-[3px] gap-y-1 text-[11px] text-muted-foreground">
             <span>{t("cashier.search.hint", "ابحث برقم الفاتورة أو هاتف العميل أو امسح باركود قطعة من الفاتورة.")}</span>
             {quickPicks.length > 0 && (
               <span className="flex flex-wrap items-center gap-1">

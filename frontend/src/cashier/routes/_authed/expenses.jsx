@@ -160,7 +160,7 @@ export default function ExpensesPage() {
       ) : null}
 
       {!categoriesQ.isLoading && !categoriesQ.error && categories.length === 0 ? (
-        <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-3 flex flex-wrap items-center gap-[3px] rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <span className="font-semibold">{t("exp.noCategoriesStopped", "لا توجد تصنيفات مصروفات بعد، فتسجيل مصروف متوقف.")}</span>
           {canVoid ? (
             <>
@@ -222,7 +222,7 @@ export default function ExpensesPage() {
         footerClassName={LEDGER_FOOTER}
         columns={columns}
         rows={filtered}
-        pageSize={25}
+        pageSize={10}
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
         emptyTitle={loadError ? t("exp.loadError", "تعذّر تحميل المصروفات") : rows.length === 0 ? t("exp.empty", "لا توجد مصروفات بعد") : "لا توجد مصروفات مطابقة"}
@@ -236,7 +236,7 @@ export default function ExpensesPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
             <span>
               {fmtInt(filtered.length)} مصروفًا • الإجمالي {fmtMoney(shownTotal)}
             </span>

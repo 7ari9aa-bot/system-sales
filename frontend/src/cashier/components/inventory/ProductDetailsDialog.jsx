@@ -25,10 +25,10 @@ export function editProductPath(product) {
 
 // Orange like "بدء جرد": the way to correct a product must be seen, not hunted for.
 const EDIT_BTN =
-  "h-auto gap-2 rounded-[10px] border border-primary !bg-[#A94C08] px-4 py-2 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  "h-auto gap-[3px] rounded-[10px] border !bg-[#A94C08] px-4 py-2 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary hover:border-[#8F4006]";
 
 const ARCHIVE_BTN =
-  "h-auto gap-2 rounded-[10px] border border-[#C6432F] bg-card px-3 py-2 text-[13px] font-semibold text-[#C6432F] transition-colors duration-200 hover:bg-[#C6432F] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6432F]";
+  "h-auto gap-[3px] rounded-[10px] border border-[#C6432F] px-3 py-2 text-[13px] font-semibold text-[#C6432F] transition-colors duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6432F] bg-card hover:bg-[#C6432F] hover:text-white";
 
 const CONFIRM_BTN =
   "h-auto rounded-[10px] border border-[#C6432F] !bg-[#C6432F] px-3 py-2 text-[13px] font-semibold !text-white transition-colors duration-200 hover:!bg-[#A93726] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C6432F]";
@@ -74,7 +74,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           <DialogDescription className="num text-[12px] text-muted-foreground">
             {[product.sku, product.category, product.brand].filter(Boolean).join(" • ")}
           </DialogDescription>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-[3px]">
             {editTo && (
               <Button asChild variant="ghost" className={EDIT_BTN}>
                 <Link to={editTo}>
@@ -108,7 +108,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                 هل تريد بالتأكيد أرشفة «{product.name}»؟ سيتم إخفاؤه من الكتالوج ونقاط البيع، مع الاحتفاظ بكافة مبيعاته وحركاته السابقة.
               </p>
               {error && <p className="m-0 mt-1 font-semibold">{error}</p>}
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex gap-[3px]">
                 <Button
                   type="button"
                   className={CONFIRM_BTN}
@@ -125,7 +125,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           )}
         </DialogHeader>
 
-        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border bg-muted p-3">
+        <div className="grid grid-cols-3 gap-[3px] rounded-2xl border p-3 border-border bg-muted">
           {[
             ["سعر البيع", fmtMoneyShort(product.price)],
             ["الرصيد الإجمالي", fmtInt(product.stock)],
@@ -163,7 +163,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                 {variants.map((v) => (
                   <TableRow key={v.id}>
                     <TableCell>
-                      <span className="flex items-center gap-2">
+                      <span className="flex items-center gap-[3px]">
                         <ColorSwatch color={v.color} hex={colorHex(v.color)} />
                         <span className="text-xs">مقاس {v.size}</span>
                       </span>
@@ -190,7 +190,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                     </TableCell>
                     {onMovements && (
                       <TableCell className="text-center">
-                        <Button variant="ghost" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => onMovements(v)}>
+                        <Button variant="ghost" size="sm" className="h-8 gap-[3px] text-xs" onClick={() => onMovements(v)}>
                           <History className="h-3.5 w-3.5" />
                           الحركات
                         </Button>

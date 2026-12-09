@@ -18,7 +18,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
   const set = (patch) => onChange({ ...filters, ...patch });
 
   return (
-    <div className="grid animate-bar-drop grid-cols-1 gap-3 rounded-t-[14px] border-[1.5px] border-b-0 border-[#F97316] bg-card px-[18px] pb-[14px] pt-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid animate-bar-drop grid-cols-1 gap-[3px] rounded-t-[14px] border-[1.5px] border-[#F97316] px-[18px] pb-[14px] pt-4 sm:grid-cols-2 xl:grid-cols-4 border-b-0 bg-card">
       <div className="sm:col-span-2">
         <Label className={LABEL} htmlFor="sales-search">
           بحث برقم الفاتورة أو الباركود
@@ -40,7 +40,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
 
       <div className="sm:col-span-2">
         <Label className={LABEL}>الفترة</Label>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-[3px]">
           <Input
             type="date" lang="ar-EG"
             value={filters.from}
@@ -81,7 +81,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
           <button
             type="button"
             onClick={onReset}
-            className="inline-flex h-[38px] items-center gap-1.5 text-[13px] font-bold text-muted-foreground transition-colors hover:text-[#F97316] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316]"
+            className="inline-flex h-[38px] items-center gap-[3px] text-[13px] font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F97316] text-muted-foreground hover:text-[#F97316]"
           >
             <X className="h-[15px] w-[15px]" />
             مسح الفلاتر ({activeCount})

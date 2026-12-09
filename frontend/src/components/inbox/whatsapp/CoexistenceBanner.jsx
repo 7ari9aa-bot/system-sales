@@ -66,7 +66,7 @@ export default function CoexistenceBanner({ lang = "ar", status: provided, pollM
         data-testid="coexistence-banner"
         data-tone="disconnected"
         role="status"
-        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-[12.5px] text-red-800"
+        className="flex shrink-0 flex-wrap items-center gap-[3px] border-b border-red-200 bg-red-50 px-4 py-2 text-[12.5px] text-red-800"
       >
         <Plug className="h-4 w-4 shrink-0" />
         <span className="font-semibold">{w.disconnected}</span>
@@ -106,7 +106,7 @@ export default function CoexistenceBanner({ lang = "ar", status: provided, pollM
         data-testid="coexistence-banner"
         data-tone="failed"
         role="status"
-        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[12.5px] text-amber-900"
+        className="flex shrink-0 flex-wrap items-center gap-[3px] border-b border-amber-200 bg-amber-50 px-4 py-2 text-[12.5px] text-amber-900"
       >
         <AlertTriangle className="h-4 w-4 shrink-0" />
         <span>{w.failed}</span>
@@ -130,7 +130,7 @@ export default function CoexistenceBanner({ lang = "ar", status: provided, pollM
       role="status"
       className="shrink-0 border-b border-[color:var(--wa-divider)] bg-[var(--wa-bg-panel)] px-4 py-2 text-[12px] text-[color:var(--wa-text)]"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-[3px]">
         <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin text-[color:var(--wa-green)]" aria-hidden="true" />
         <span className="font-medium" dir="auto">{label}</span>
         <span className="text-[color:var(--wa-text-secondary)] tabular-nums" dir="ltr">{percent}%</span>
