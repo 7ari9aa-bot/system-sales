@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 784,
-    "sha256": "ccd61ce4088b09f9bd34607af5473c614fd1d107c29a24dbd11321a3ebcce123",
+    "sha256": "49a30f72b9a0521e8af3559d917b2f86e3d9ba31a039a5e48dab97d2ad383cf4",
     "typed_operations": 438
   },
   "spec": {
@@ -40404,7 +40404,7 @@
       },
       "/api/v1/analytics/cards": {
         "get": {
-          "description": "All P0 cards for the window, from the single metric service.\n\n``cards`` is the envelope dict keyed by metric id; ``items`` is the\nsame numbers in the cards-page shape (7 cards, page order).",
+          "description": "All P0 cards for the window, from the single metric service.\n\n``cards`` is the envelope dict keyed by metric id; ``items`` is the\nsame numbers in the cards-page shape (7 cards, page order). The\nredesign payload adds ``previous`` (comparison-window envelopes for\nKPI deltas + dashed series), ``annotations`` and ranked ``insights``.",
           "operationId": "analytics_cards_api_v1_analytics_cards_get",
           "parameters": [
             {
@@ -40422,7 +40422,7 @@
               }
             },
             {
-              "description": "7d|30d|90d|month (cards page)",
+              "description": "today|7d|30d|90d|month|custom (analytics pages)",
               "in": "query",
               "name": "period",
               "required": false,
@@ -40435,8 +40435,46 @@
                     "type": "null"
                   }
                 ],
-                "description": "7d|30d|90d|month (cards page)",
+                "description": "today|7d|30d|90d|month|custom (analytics pages)",
                 "title": "Period"
+              }
+            },
+            {
+              "description": "custom start day",
+              "in": "query",
+              "name": "since",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "custom start day",
+                "title": "Since"
+              }
+            },
+            {
+              "description": "custom end day",
+              "in": "query",
+              "name": "until",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "custom end day",
+                "title": "Until"
               }
             },
             {

@@ -110,7 +110,7 @@ export function Sparkline({ values }) {
     `${(i / (vals.length - 1)) * 100},${26 - ((v - min) / span) * 22}`).join(" ");
   return (
     <svg viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"
-      className="h-6 w-full text-primary">
+      className="h-4 w-full text-primary">
       <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="2"
         vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
@@ -166,18 +166,19 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
               <button key={i} type="button" onClick={() => onSelect?.(i)}
                 aria-label={`${p.label}: ${format(v)}`}
                 className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-                {(showAllValues || i === peak || isSel) ? (
+                {((showAllValues && v !== 0) || i === peak || isSel) ? (
                   <span className={cn("mb-1 max-w-full truncate text-[10.5px] font-semibold tabular-nums",
                     i === peak ? "text-foreground" : "text-muted-foreground")}>
                     {format(v)}
                   </span>
                 ) : <span className="mb-1 text-[10.5px]">&nbsp;</span>}
                 <span aria-hidden="true"
-                  className={cn("w-full max-w-[44px] rounded-t",
-                    isSel ? "bg-primary" : "bg-primary/70 group-hover:bg-primary",
-                    partialLast && i === clean.length - 1 &&
-                      "bg-[repeating-linear-gradient(45deg,hsl(var(--primary)/0.55)_0_4px,hsl(var(--primary)/0.25)_4px_8px)]")}
-                  style={{ height: `${h}%` }} />
+                  className={cn("w-full max-w-[72px] rounded-t",
+                    isSel ? "bg-primary" : "bg-primary/70 group-hover:bg-primary")}
+                  style={{ height: `${h}%`,
+                    ...(partialLast && i === clean.length - 1 ? {
+                      backgroundImage: "repeating-linear-gradient(45deg,hsl(var(--primary)/0.55) 0 4px,hsl(var(--primary)/0.25) 4px 8px)",
+                    } : {}) }} />
               </button>
             );
           })}
@@ -206,19 +207,17 @@ export function RankedRows({ rows, emptyText }) {
   return (
     <ul className="divide-y divide-border/60">
       {clean.map((r, i) => (
-        <li key={i} className="relative flex min-h-[38px] items-center gap-2 overflow-hidden py-1.5">
-          <span aria-hidden="true" className="absolute inset-y-1 start-0 rounded bg-primary/10"
-            style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / max) * 100)}%` }} />
-          <span className="relative min-w-0 flex-1 ps-1.5">
-            <span className="block truncate text-[13px] font-medium" title={r.label}>
-              <bdi>{r.label}</bdi>
-            </span>
-            {r.sub ? <span className="block truncate text-[11.5px] text-muted-foreground">{r.sub}</span> : null}
+        <li key={i} className="relative flex min-h-[38px] items-center gap-2 overflow-hidden py-1">
+          <span aria-hidden="true" className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
+            style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / (r.barMax || max)) * 100)}%` }} />
+          <span className="relative min-w-0 flex-1 truncate ps-1.5 text-[13px]" title={r.label}>
+            <span className="font-medium"><bdi>{r.label}</bdi></span>
+            {r.sub ? <span className="ms-1.5 text-[11.5px] text-muted-foreground">· {r.sub}</span> : null}
           </span>
-          <span className="relative shrink-0 text-end">
-            <span className="block text-[13px] font-semibold tabular-nums">{r.valueText}</span>
+          <span className="relative shrink-0 text-end text-[13px] font-semibold tabular-nums">
+            {r.valueText}
             {r.shareText ? (
-              <span className="block text-[11.5px] tabular-nums text-muted-foreground">{r.shareText}</span>
+              <span className="ms-1.5 text-[11.5px] font-normal tabular-nums text-muted-foreground">{r.shareText}</span>
             ) : null}
           </span>
         </li>
@@ -253,7 +252,7 @@ export function Heatmap({ rows, lang, t }) {
   const cell = new Map(clean.map((r) => [`${r.weekday}-${r.hour}`, r.receipts]));
   const order = [6, 7, 1, 2, 3, 4, 5]; // Saturday-first merchant week
   return (
-    <div className="overflow-x-auto">
+    <div className="overflow-x-auto" dir="ltr">
       <table className="w-full border-separate" style={{ borderSpacing: 2 }}>
         <tbody>
           {order.map((dow) => (

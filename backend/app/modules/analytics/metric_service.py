@@ -874,7 +874,7 @@ async def branch_cashier(
     )
     cashiers = await _rows(
         session,
-        f"""SELECT COALESCE(r.sold_by_user_id, s.cashier_user_id) AS cashier_id,
+        """SELECT COALESCE(r.sold_by_user_id, s.cashier_user_id) AS cashier_id,
                    u.full_name AS cashier_name,
                    COUNT(*) AS receipts, COUNT(DISTINCT r.session_id) AS shifts,
                    SUM(o.grand_total) AS sales
@@ -1067,6 +1067,7 @@ async def get_metric(
 # n cannot support the claim (research: 1-9 counts only, no %/ranking).
 # ---------------------------------------------------------------------------
 
+
 def _islamic_to_gregorian(year: int, month: int, day: int):
     """Tabular (arithmetic) Islamic calendar -> Gregorian date.
 
@@ -1127,8 +1128,13 @@ def rank_insights(cards: dict[str, Any], previous: dict[str, Any]) -> list[dict]
 
     def add(code: str, metric_id: str, score: float, n: int, params: dict) -> None:
         candidates.append(
-            {"code": code, "metric_id": metric_id, "score": round(score, 1), "n": n,
-             "params": params}
+            {
+                "code": code,
+                "metric_id": metric_id,
+                "score": round(score, 1),
+                "n": n,
+                "params": params,
+            }
         )
 
     orders = int(cards.get("orders_count", {}).get("value") or 0)
@@ -1136,44 +1142,80 @@ def rank_insights(cards: dict[str, Any], previous: dict[str, Any]) -> list[dict]
     pop = cards.get("period_over_period", {})
     pct = pop.get("value")
     if pct is not None and orders >= 10 and prev_orders >= 10 and abs(_dec(pct)) >= 5:
-        add("net_change", "net-sales", min(abs(float(_dec(pct))), 60) + min(orders, 100) / 10,
-            orders, {"pct": str(abs(_dec(pct))), "direction": "up" if _dec(pct) >= 0 else "down",
-                     "delta": pop.get("delta")})
+        add(
+            "net_change",
+            "net-sales",
+            min(abs(float(_dec(pct))), 60) + min(orders, 100) / 10,
+            orders,
+            {
+                "pct": str(abs(_dec(pct))),
+                "direction": "up" if _dec(pct) >= 0 else "down",
+                "delta": pop.get("delta"),
+            },
+        )
 
     returns = cards.get("return_rate", {})
     rate, sold = returns.get("value"), int(returns.get("n") or 0)
     if rate is not None and sold >= 10 and _dec(rate) >= 10:
-        add("returns_high", "returns", float(_dec(rate)) + 10, sold,
-            {"pct": str(rate), "returned": returns.get("returned_units"),
-             "sold": sold, "refunded": returns.get("refunded")})
+        add(
+            "returns_high",
+            "returns",
+            float(_dec(rate)) + 10,
+            sold,
+            {
+                "pct": str(rate),
+                "returned": returns.get("returned_units"),
+                "sold": sold,
+                "refunded": returns.get("refunded"),
+            },
+        )
 
     dead = cards.get("dead_stock", {})
     dead_value, dead_units = _dec(dead.get("value")), int(dead.get("n") or 0)
     net = _dec(cards.get("net_sales", {}).get("value"))
     if dead_value > 0 and dead_units >= 5:
         impact = 40.0 if net <= 0 else min(50.0, float(dead_value / net) * 50)
-        add("dead_stock_locked", "dead-stock", impact + 5, dead_units,
-            {"value": dead.get("value"), "units": dead_units})
+        add(
+            "dead_stock_locked",
+            "dead-stock",
+            impact + 5,
+            dead_units,
+            {"value": dead.get("value"), "units": dead_units},
+        )
 
     margin = cards.get("gross_margin", {})
     coverage = margin.get("coverage")
     if coverage is not None and int(margin.get("n") or 0) >= 1 and _dec(coverage) < 80:
-        add("cost_coverage", "profit", 60 - float(_dec(coverage)) / 2,
-            int(margin.get("n") or 0), {"coverage": str(coverage)})
+        add(
+            "cost_coverage",
+            "profit",
+            60 - float(_dec(coverage)) / 2,
+            int(margin.get("n") or 0),
+            {"coverage": str(coverage)},
+        )
 
     channel_rows = cards.get("channel_sales", {}).get("rows") or []
     if channel_rows and orders >= 10:
         top = channel_rows[0]
         share = _dec(top.get("share_pct"))
         if share >= 60:
-            add("channel_concentration", "channels", float(share) - 30, orders,
-                {"channel": top.get("channel"), "pct": str(share)})
+            add(
+                "channel_concentration",
+                "channels",
+                float(share) - 30,
+                orders,
+                {"channel": top.get("channel"), "pct": str(share)},
+            )
 
-    for row in (cards.get("size_curve", {}).get("by_size") or []):
+    for row in cards.get("size_curve", {}).get("by_size") or []:
         if int(row.get("on_hand") or 0) == 0 and int(row.get("units_sold") or 0) >= 5:
-            add("size_sold_out", "size-colour", 30 + min(int(row["units_sold"]), 30),
-                int(row["units_sold"]), {"size": row.get("label"),
-                                         "sold": int(row["units_sold"])})
+            add(
+                "size_sold_out",
+                "size-colour",
+                30 + min(int(row["units_sold"]), 30),
+                int(row["units_sold"]),
+                {"size": row.get("label"), "sold": int(row["units_sold"])},
+            )
             break
 
     busy = cards.get("busy_hours", {})
@@ -1181,9 +1223,17 @@ def rank_insights(cards: dict[str, Any], previous: dict[str, Any]) -> list[dict]
     receipts = int(busy.get("n") or 0)
     if busy_rows and receipts >= 30:
         peak = max(busy_rows, key=lambda r: int(r.get("receipts") or 0))
-        add("busy_peak", "busy-hours", 20 + min(receipts, 100) / 5, receipts,
-            {"weekday": peak.get("weekday"), "hour": peak.get("hour"),
-             "receipts": peak.get("receipts")})
+        add(
+            "busy_peak",
+            "busy-hours",
+            20 + min(receipts, 100) / 5,
+            receipts,
+            {
+                "weekday": peak.get("weekday"),
+                "hour": peak.get("hour"),
+                "receipts": peak.get("receipts"),
+            },
+        )
 
     candidates.sort(key=lambda c: (-c["score"], c["code"]))
     return candidates[:3]

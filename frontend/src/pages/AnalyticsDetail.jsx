@@ -201,7 +201,7 @@ export default function AnalyticsDetail() {
       default:
         return base;
     }
-  }, [config, data, lang, tier]);
+  }, [config, data, lang, tier, t]);
 
   if (!config) return <Navigate to="/analytics" replace />;
   if (status === "workspace-unavailable") return <WorkspaceUnavailableNotice onRetry={retry} />;
@@ -290,7 +290,7 @@ export default function AnalyticsDetail() {
                 {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
               </span>
               <span className="block truncate text-[26px] font-bold leading-tight tabular-nums">
-                <bdi>{view.headline}</bdi>
+                {view.headline}
               </span>
               {view.headlineSub ? (
                 <span className="block text-[12px] text-muted-foreground">{view.headlineSub}</span>
@@ -301,7 +301,7 @@ export default function AnalyticsDetail() {
               <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
                 className="min-h-[84px] border-s border-border p-3.5 hover:bg-surface">
                 <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
-                <span className="block truncate text-[18px] font-bold tabular-nums"><bdi>{r.value}</bdi></span>
+                <span className="block truncate text-[18px] font-bold tabular-nums">{r.value}</span>
               </Link>
             ))}
           </div>

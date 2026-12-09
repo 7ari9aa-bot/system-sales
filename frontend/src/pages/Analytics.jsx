@@ -1,5 +1,9 @@
-import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import React, { Suspense, lazy, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+
+// Detail page is its own lazy chunk; the overview route dispatches to it
+// so the initial bundle carries no extra route code (budget margin ~65B).
+const AnalyticsDetail = lazy(() => import("./AnalyticsDetail"));
 import { PageHeader } from "@/components/dashboard/ui";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import { useT } from "@/lib/i18n";
@@ -17,6 +21,18 @@ import { PeriodBar, insightText, periodLabel, useAnalytics, usePeriodState } fro
  * رقم من خدمة المقاييس المحكومة وبنفس الأساس في كل سطح.
  */
 export default function Analytics() {
+  const { metricId } = useParams();
+  if (metricId) {
+    return (
+      <Suspense fallback={<div className="h-[360px] animate-pulse rounded-xl border border-border bg-card" aria-busy="true" />}>
+        <AnalyticsDetail />
+      </Suspense>
+    );
+  }
+  return <AnalyticsOverview />;
+}
+
+function AnalyticsOverview() {
   const t = useT();
   const { period, custom, setPeriod, params, setParams } = usePeriodState();
   const { status, data, retry, lang } = useAnalytics(period, custom);
@@ -169,7 +185,7 @@ export default function Analytics() {
       .filter((b) => b.total > 0)
       .sort((a, b) => b.sold - a.sold).slice(0, 5)
       .map((b) => ({
-        label: b.label, barValue: b.total ? (b.sold / b.total) * 100 : 0,
+        label: b.label, barValue: b.total ? (b.sold / b.total) * 100 : 0, barMax: 100,
         valueText: fmtPct(b.total ? (b.sold / b.total) * 100 : null),
         sub: t("analytics.module.soldOf", { sold: fmtCount(b.sold), total: fmtCount(b.total) }),
       }));
@@ -268,10 +284,12 @@ export default function Analytics() {
                   p.set("chart", k.id);
                   return p;
                 }, { replace: true })}
-                className={cn("min-h-[84px] min-w-0 border-border p-3 text-start transition-colors hover:bg-surface",
-                  i > 0 && "border-s max-md:[&:nth-child(odd)]:border-s-0",
+                className={cn("min-h-[84px] min-w-0 border-border p-2.5 text-start transition-colors hover:bg-surface",
+                  i > 0 && (i % 2 === 0 ? "border-s" : "md:border-s"),
                   i === kpis.length - 1 && "max-md:col-span-2",
-                  chartMetric === k.id && "bg-surface shadow-[inset_0_-2px_0_hsl(var(--primary))]")}>
+                  chartMetric === k.id && "bg-surface")}
+                style={chartMetric === k.id
+                  ? { boxShadow: "inset 0 -2px 0 hsl(var(--primary))" } : undefined}>
                 <span className="flex items-center justify-between gap-1">
                   <span className="truncate text-[12px] font-semibold text-muted-foreground">{k.label}</span>
                   <Link to={detailHref(k.slug)} onClick={(e) => e.stopPropagation()}
@@ -280,7 +298,7 @@ export default function Analytics() {
                     {t("analytics.module.details")}
                   </Link>
                 </span>
-                <span className="mt-0.5 block truncate text-[22px] font-bold leading-tight tabular-nums">
+                <span className="mt-0.5 block truncate text-[20px] font-bold leading-tight tabular-nums">
                   {k.value}
                 </span>
                 {k.sub ? <span className="block truncate text-[11.5px] text-muted-foreground">{k.sub}</span> : null}
@@ -322,7 +340,7 @@ export default function Analytics() {
                   {(env.channel_sales.rows || []).map((r, i) => (
                     <span key={r.channel} className="h-full"
                       style={{ width: `${Math.max(0, (num(r.net_item_revenue) / channelTotal) * 100)}%`,
-                        backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${100 - i * 18}%, hsl(var(--muted)))` }} />
+                        backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${100 - i * 18}%, white)` }} />
                   ))}
                 </div>
               ) : null}

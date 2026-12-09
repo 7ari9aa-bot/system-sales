@@ -29,6 +29,7 @@ def _window(days: int, now: datetime | None = None) -> tuple[datetime, datetime]
     until = now or datetime.now(UTC)
     return until - timedelta(days=days), until
 
+
 def resolve_window(
     period: str | None,
     days: int,
@@ -59,8 +60,9 @@ def resolve_window(
         since = local_midnight(local_now.date().replace(day=1))
         prev_last = since.astimezone(zone).date() - timedelta(days=1)
         prev_since = local_midnight(prev_last.replace(day=1))
-        prev_days = calendar.monthrange(prev_since.astimezone(zone).year,
-                                        prev_since.astimezone(zone).month)[1]
+        prev_days = calendar.monthrange(
+            prev_since.astimezone(zone).year, prev_since.astimezone(zone).month
+        )[1]
         prev_until = min(prev_since + (now - since), prev_since + timedelta(days=prev_days))
         return since, now, prev_since, prev_until, "previous_period"
     if period == "custom":
@@ -75,11 +77,9 @@ def resolve_window(
     if period in ("7d", "30d", "90d"):
         days = int(period[:-1])
     elif period is not None:
-        raise HTTPException(
-            status_code=422, detail="period must be today|7d|30d|90d|month|custom")
+        raise HTTPException(status_code=422, detail="period must be today|7d|30d|90d|month|custom")
     since, until = _window(days, now=now)
     return since, until, since - (until - since), since, "previous_period"
-
 
 
 @router.get("/catalog", response_model=schemas.MetricCatalogOut)
@@ -117,8 +117,12 @@ async def analytics_cards(
         session, tenant_id, since=since, until=until, timezone=tz_name
     )
     cards["period_over_period"] = await metric_service.period_over_period(
-        session, tenant_id, since=since, until=until,
-        prev_since=prev_since, prev_until=prev_until,
+        session,
+        tenant_id,
+        since=since,
+        until=until,
+        prev_since=prev_since,
+        prev_until=prev_until,
     )
     cards.update(await metric_service.top_products(session, tenant_id, since=since, until=until))
     cards["gross_margin"] = await metric_service.gross_margin(
@@ -138,8 +142,11 @@ async def analytics_cards(
     cards["channel_sales"] = await metric_service.channel_sales(
         session, tenant_id, since=since, until=until
     )
-    cards.update(await metric_service.branch_cashier(
-        session, tenant_id, since=since, until=until, timezone=tz_name))
+    cards.update(
+        await metric_service.branch_cashier(
+            session, tenant_id, since=since, until=until, timezone=tz_name
+        )
+    )
     cards["chat_funnel"] = await metric_service.chat_funnel(
         session, tenant_id, since=since, until=until
     )
@@ -160,10 +167,17 @@ async def analytics_cards(
         session, tenant_id, since=prev_since, until=prev_until, timezone=tz_name
     )
     return {
-        "period": {"since": since.isoformat(), "until": until.isoformat(), "days": days,
-                   "code": period or f"{days}d"},
-        "comparison": {"since": prev_since.isoformat(), "until": prev_until.isoformat(),
-                       "code": comparison_code},
+        "period": {
+            "since": since.isoformat(),
+            "until": until.isoformat(),
+            "days": days,
+            "code": period or f"{days}d",
+        },
+        "comparison": {
+            "since": prev_since.isoformat(),
+            "until": prev_until.isoformat(),
+            "code": comparison_code,
+        },
         "timezone": tz_name,
         "freshness": datetime.now(UTC).isoformat(),
         "currency": cards["net_sales"].get("currency"),

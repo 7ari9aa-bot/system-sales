@@ -43,14 +43,24 @@ def test_month_compares_previous_month_same_elapsed() -> None:
 
 def test_custom_window_is_merchant_days_inclusive() -> None:
     since, until, prev_since, prev_until, _ = resolve_window(
-        "custom", 30, "Africa/Cairo",
-        custom_since=date(2026, 12, 1), custom_until=date(2026, 12, 7), now=NOW,
+        "custom",
+        30,
+        "Africa/Cairo",
+        custom_since=date(2026, 12, 1),
+        custom_until=date(2026, 12, 7),
+        now=NOW,
     )
     assert (until - since).days == 7
     assert prev_until == since and (since - prev_since).days == 7
     with pytest.raises(HTTPException):
-        resolve_window("custom", 30, "Africa/Cairo",
-                       custom_since=date(2026, 12, 7), custom_until=date(2026, 12, 1), now=NOW)
+        resolve_window(
+            "custom",
+            30,
+            "Africa/Cairo",
+            custom_since=date(2026, 12, 7),
+            custom_until=date(2026, 12, 1),
+            now=NOW,
+        )
     with pytest.raises(HTTPException):
         resolve_window("bogus", 30, "Africa/Cairo", now=NOW)
 
@@ -62,9 +72,12 @@ def test_islamic_annotations_land_in_window() -> None:
     codes = [a["code"] for a in out]
     assert "ramadan_start" in codes and "eid_fitr" in codes
     assert all(a["approximate"] for a in out)
-    assert metric_service.islamic_annotations(
-        datetime(2026, 12, 1, tzinfo=UTC), datetime(2026, 12, 31, tzinfo=UTC)
-    ) == []
+    assert (
+        metric_service.islamic_annotations(
+            datetime(2026, 12, 1, tzinfo=UTC), datetime(2026, 12, 31, tzinfo=UTC)
+        )
+        == []
+    )
 
 
 def _cards(**over):
