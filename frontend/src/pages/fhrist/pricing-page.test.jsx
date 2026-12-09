@@ -26,7 +26,7 @@ describe('pricing page renders only the API catalogue', () => {
   })
 
   it('fetches the public catalogue per country', () => {
-    expect(src).toMatch(/\/api\/v1\/public\/markets\//)
+    expect(src).toMatch(/publicApi.*public\/markets/)
   })
 
   it('uses API intervals for billing and hides the annual toggle without year prices', () => {

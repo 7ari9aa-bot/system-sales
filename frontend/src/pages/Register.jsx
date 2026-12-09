@@ -63,6 +63,7 @@ export default function Register() {
   const navigate = useNavigate();
   const sectorFromUrl = searchParams.get("sector") || searchParams.get("app") || "";
   const planFromUrl = searchParams.get("plan") || "";
+  const billingFromUrl = searchParams.get("billing") === "year" ? "year" : "month";
   const countryFromUrl = searchParams.get("country") || "";
 
   const locale = useAuthLocale();
@@ -414,6 +415,11 @@ export default function Register() {
             country={shopData.country}
             onRetry={() => setPlanRetry((n) => n + 1)}
           />
+          {billingFromUrl === "year" && (
+            <p className="text-xs text-muted-foreground" dir="auto">
+              {tx(c("اخترت الدفع السنوي في صفحة الأسعار. التجربة المجانية تبدأ الآن، واختيار الدفع السنوي يتم عند أول دفعة بعد التجربة.", "You chose annual billing on the pricing page. Your free trial starts now; annual billing is selected at your first payment after the trial."), locale)}
+            </p>
+          )}
 
           <div className="flex items-start gap-2 text-xs pt-1">
             <input id="terms" type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" aria-describedby={error ? "register-error" : undefined} />

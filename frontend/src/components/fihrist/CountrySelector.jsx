@@ -1,112 +1,8 @@
-import { useEffect } from 'react';
-import { Globe2, ArrowRight } from 'lucide-react';
-import { LIVE_COUNTRIES, WAITLIST_COUNTRIES, DEFAULT_COUNTRY_SLUG, isCountryLive } from '@/lib/markets';
+import { useEffect, useState } from 'react';
+import { LIVE_COUNTRIES, DEFAULT_COUNTRY_SLUG, isCountryLive } from '@/lib/markets';
 import { detectCountrySlug, rememberCountry } from '@/lib/country-detection';
 import { useCountry } from '@/lib/CountryContext';
 import { buildLocalizedRoute } from '@/lib/public-seo-routes.mjs';
-
-/**
- * Full page market and language selector shown at root `/`.
- */
-export function MarketSelectorLanding() {
-  const { locale, changeLocale } = useCountry();
-  const isAr = locale === 'ar';
-
-  return (
-    <div className="min-h-[80vh] flex flex-col items-center justify-center px-4 py-16 text-center">
-      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full border border-border bg-muted/50 text-xs text-muted-foreground mb-6">
-        <Globe2 size={14} className="text-primary" />
-        <span>{isAr ? 'اختر دولتك ولغتك للبدء' : 'Select your country and language'}</span>
-      </div>
-
-      <h1 className="text-3xl md:text-5xl font-bold tracking-tight mb-4 text-foreground">
-        {isAr ? 'منصة FIHRIST في الشرق الأوسط' : 'FIHRIST Platform in the Middle East'}
-      </h1>
-      <p className="max-w-xl text-muted-foreground text-sm md:text-base mb-12">
-        {isAr
-          ? 'نظام تشغيل المبيعات المتكامل للمتاجر. اختر دولتك للاطلاع على الميزات والأسعار المخصصة لسوقك.'
-          : 'Sales operating system for stores. Choose your country to explore features and pricing tailored to your market.'}
-      </p>
-
-      {/* Language Toggle */}
-      <div className="inline-flex p-1 rounded-lg border border-border bg-card mb-10">
-        <button
-          type="button"
-          onClick={() => changeLocale('ar')}
-          className={`px-4 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            isAr ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          العربية
-        </button>
-        <button
-          type="button"
-          onClick={() => changeLocale('en')}
-          className={`px-4 py-1.5 rounded-md text-xs font-medium transition-colors ${
-            !isAr ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
-          }`}
-        >
-          English
-        </button>
-      </div>
-
-      {/* Countries Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 max-w-5xl w-full">
-        {/* Live Markets */}
-        {LIVE_COUNTRIES.map((m) => (
-          <a
-            key={m.slug}
-            href={buildLocalizedRoute(m.slug, locale, '/')}
-            className="group flex flex-col p-6 rounded-2xl border border-border bg-card hover:border-primary/50 hover:shadow-lg transition-all text-start"
-          >
-            <div className="text-4xl mb-4">{m.flag}</div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-lg text-foreground group-hover:text-primary transition-colors">
-                {isAr ? m.nameAr : m.nameEn}
-              </h3>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 font-medium">
-                {isAr ? 'متاح الآن' : 'Live'}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground mb-6">
-              {isAr ? `العملة: ${m.nameAr} (${m.symbolAr})` : `Currency: ${m.currency} (${m.symbolEn})`}
-            </p>
-            <div className="mt-auto flex items-center gap-1.5 text-xs font-medium text-primary">
-              <span>{isAr ? 'دخول السوق' : 'Enter market'}</span>
-              <ArrowRight size={14} className={isAr ? 'rotate-180' : ''} />
-            </div>
-          </a>
-        ))}
-
-        {/* Waitlist Markets */}
-        {WAITLIST_COUNTRIES.map((m) => (
-          <a
-            key={m.slug}
-            href={buildLocalizedRoute(m.slug, locale, '/')}
-            className="group flex flex-col p-6 rounded-2xl border border-dashed border-border bg-card/50 hover:border-amber-500/50 transition-all text-start"
-          >
-            <div className="text-4xl mb-4">{m.flag}</div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-semibold text-lg text-foreground">
-                {isAr ? m.nameAr : m.nameEn}
-              </h3>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 font-medium">
-                {isAr ? 'قريباً' : 'Waitlist'}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground mb-6">
-              {isAr ? `العملة: ${m.symbolAr} • الانضمام لقائمة الانتظار` : `Currency: ${m.currency} • Join waitlist`}
-            </p>
-            <div className="mt-auto flex items-center gap-1.5 text-xs font-medium text-muted-foreground group-hover:text-amber-600">
-              <span>{isAr ? 'سجل اهتمامك' : 'Join waitlist'}</span>
-              <ArrowRight size={14} className={isAr ? 'rotate-180' : ''} />
-            </div>
-          </a>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /**
  * Root `/` — no country question, just the right market.
@@ -114,8 +10,10 @@ export function MarketSelectorLanding() {
  * The old landing asked every visitor to choose a country before they could see
  * anything. The country is a property of the request, so `/` now resolves it
  * from the edge (see country-detection) and replaces the URL with that market's
- * home. Egypt is the only live market today, so an unknown visitor lands there;
- * the market follows the URL (/{country}/{lang}/) and the edge detection.
+ * home. The market follows the URL (/{country}/{lang}/) and the edge detection.
+ *
+ * Deep-audit A51: if detection stalls, the fallback market links are already
+ * on screen — the visitor is never trapped on a spinner.
  */
 export function RootRedirect() {
   const { locale } = useCountry();
@@ -141,7 +39,6 @@ export function RootRedirect() {
     };
   }, [activeLocale]);
 
-  // A blank beat, never a picker: the redirect lands in a few hundred ms.
   // The heading is not decoration — the prerender step requires one <h1> on
   // every public page, and this page is still a real page for a crawler.
   return (
@@ -154,51 +51,80 @@ export function RootRedirect() {
           ? 'FIHRIST opens the pricing and features for the country you are in.'
           : 'FIHRIST يعرض الأسعار والميزات الخاصة بالبلد الذي أنت فيه.'}
       </p>
+      <nav className="mt-8 flex flex-wrap justify-center gap-3" aria-label={locale === 'en' ? 'Choose your market' : 'اختر سوقك'}>
+        {LIVE_COUNTRIES.map((m) => (
+          <a
+            key={m.slug}
+            href={buildLocalizedRoute(m.slug, activeLocale, '/')}
+            className="inline-flex items-center gap-2 rounded-full border border-border px-5 py-2.5 text-sm font-medium hover:border-primary"
+          >
+            <span aria-hidden="true">{m.flag}</span>
+            <span>{locale === 'en' ? m.nameEn : m.nameAr}</span>
+          </a>
+        ))}
+      </nav>
     </div>
   );
 }
 
-
 /**
- * Keeps a visitor on their own market's pages, whatever address they landed on.
+ * Offers the visitor their detected market — never silently redirects.
  *
- * `/` already redirects by routing (307). This covers the rest: someone
- * following a shared link to /eg/ar/pricing while sitting in Riyadh should see
- * Saudi pricing, not Egyptian. It only acts when the detected market is LIVE and
- * different — Egypt is the only live market today, so it is a no-op until
- * another one launches — and it fires at most once per session so a wrong geo
- * answer cannot start a redirect loop.
+ * Deep-audit A51: the old version replaced the URL under the visitor,
+ * overriding an explicitly shared market link (and dropping query/hash).
+ * Now, when the detected live market differs from the URL's market, a
+ * dismissible banner offers the switch, preserving path, query and hash.
  */
 export function MarketAutoSwitch() {
   const { country, locale, basePath } = useCountry();
+  const [detected, setDetected] = useState(null);
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    let alreadySwitched = false;
     try {
-      alreadySwitched = window.sessionStorage.getItem('fihrist:market-switched') === '1';
+      if (window.sessionStorage.getItem('fihrist:market-banner-dismissed') === '1') return undefined;
     } catch {
-      alreadySwitched = false;
+      /* private mode: banner may reappear, still never redirects */
     }
-    if (alreadySwitched) return undefined;
-
     detectCountrySlug()
       .then((slug) => {
         if (!alive || !slug || slug === country || !isCountryLive(slug)) return;
-        try {
-          window.sessionStorage.setItem('fihrist:market-switched', '1');
-        } catch {
-          /* private mode: the path check still prevents a loop below */
-        }
-        if (window.location.pathname.startsWith(`/${slug}/`)) return;
-        window.location.replace(`/${slug}/${locale}${basePath === '/' ? '' : basePath}`);
+        setDetected(slug);
       })
       .catch(() => {});
-
     return () => {
       alive = false;
     };
-  }, [country, locale, basePath]);
+  }, [country]);
 
-  return null;
+  if (!detected || dismissed) return null;
+  const market = LIVE_COUNTRIES.find((m) => m.slug === detected);
+  if (!market) return null;
+  const isAr = locale !== 'en';
+  const target = `/${detected}/${locale}${basePath === '/' ? '' : basePath}${window.location.search}${window.location.hash}`;
+  const dismiss = () => {
+    setDismissed(true);
+    try {
+      window.sessionStorage.setItem('fihrist:market-banner-dismissed', '1');
+    } catch {
+      /* ignore */
+    }
+  };
+
+  return (
+    <div role="region" aria-label={isAr ? 'اقتراح السوق' : 'Market suggestion'} className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 bg-[#3B5347] px-4 py-2.5 text-center text-[13px] text-white">
+      <span>
+        {isAr
+          ? `يبدو أنك في ${market.nameAr}. تعرض الأسعار والميزات الخاصة بسوقك؟`
+          : `Looks like you are in ${market.nameEn}. See pricing and features for your market?`}
+      </span>
+      <a href={target} className="font-bold underline underline-offset-4 hover:opacity-90">
+        {isAr ? `التبديل إلى ${market.nameAr}` : `Switch to ${market.nameEn}`}
+      </a>
+      <button type="button" onClick={dismiss} className="underline underline-offset-4 opacity-80 hover:opacity-100">
+        {isAr ? 'البقاء هنا' : 'Stay here'}
+      </button>
+    </div>
+  );
 }
