@@ -170,6 +170,7 @@ async function main() {
         .map((m) => m[1])
         .filter((href) => /^\/(product|pricing|conversations|context|assistant|automation|security|privacy|terms|data-deletion|contact-sales|support|solutions|blog|en)(\/|$|[?#])/.test(href));
       assert.deepEqual(strays, [], `${route.path} links outside ${ownPrefix}`);
+      assert.ok(!html.includes('/null/'), `${route.path} carries /null/ links`);
 
       const outputPath = route.path === '/'
         ? indexPath

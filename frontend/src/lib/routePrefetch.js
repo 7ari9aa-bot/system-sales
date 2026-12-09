@@ -9,10 +9,36 @@
  * module cache when the click lands. Specifiers must stay identical to
  * App.jsx's lazy() calls or Vite emits a second copy of the page.
  *
- * Settings routes are deliberately absent: that tree is owned by the
- * settings redesign and its pages load through its own registry.
+ * Settings routes warm the whole closure on intent (loading-review2):
+ * the layout chunk + the specific page chunk. They were absent, so the
+ * first tap on Settings paid layout -> page -> data serially while
+ * every other nav route was already warm.
  */
 import { getTokens, prefetchAnalytics } from "@/lib/api";
+
+/**
+ * Settings closure: layout chunk (same specifier as App.jsx's lazy)
+ * plus the page chunk for the exact address. Redesign pages resolve
+ * through their own registry (preloadRedesignRoute shares the load
+ * promise with the click); agents/all are App.jsx lazy pages.
+ * "/settings" itself lands on /settings/shop.
+ */
+function loadSettingsClosure(path) {
+  const layout = import("@/components/settings/redesign/SettingsRedesignLayout");
+  const target = !path || path === "/settings" ? "/settings/shop" : path;
+  let page;
+  if (target === "/settings/agents") {
+    page = import("@/pages/settings/AgentSettings");
+  } else if (target === "/settings/all") {
+    page = import("@/pages/settings/UnifiedSettings");
+  } else {
+    page = import("@/components/settings/redesign/settingsRedesignRoutes").then(
+      ({ preloadRedesignRoute }) =>
+        preloadRedesignRoute(target) ?? preloadRedesignRoute("/settings/shop"),
+    );
+  }
+  return Promise.all([layout, page]);
+}
 
 const ROUTE_LOADERS = [
   ["/dashboard", () => import("@/pages/Home")],
@@ -24,6 +50,7 @@ const ROUTE_LOADERS = [
   ["/sales-assistant", () => import("@/pages/SalesAssistant")],
   ["/analytics", () => import("@/pages/Analytics")],
   ["/website", () => import("@/pages/Websites")],
+  ["/settings", (path) => loadSettingsClosure(path)],
 ];
 
 const started = new Set();
@@ -46,7 +73,7 @@ export function prefetchRoute(path) {
   started.add(path);
   // A failed prefetch is not a user-visible error: the real navigation
   // retries the import and surfaces any failure there.
-  entry[1]().catch(() => started.delete(path));
+  entry[1](path).catch(() => started.delete(path));
   // Analytics data warms alongside its chunk on intent: the cards
   // request is the slow part of that navigation, not the 12KB chunk.
   if (entry[0] === "/analytics" && getTokens()) prefetchAnalytics();
@@ -61,16 +88,25 @@ export function prefetchHandlers(path) {
 let idleScheduled = false;
 
 /**
- * After the dashboard settles, warm the two most-visited heavy routes in
- * idle time so the first sidebar tap is instant even without hover intent.
- * Once per session, never on save-data/slow connections.
+ * Idle speculation is stricter than intent (loading-review2): intent is
+ * the owner about to tap; idle is a guess. The inbox chunk (~125KB
+ * gzip with its closure) used to download on every dashboard session
+ * whether or not messages were ever opened. Idle now warms only the
+ * cashier (the till is the default next surface for a shop) and only
+ * on an explicitly fast connection — unknown/3g/metered get nothing.
  */
+export function connectionAllowsIdlePrefetch() {
+  if (typeof navigator === "undefined") return false;
+  const conn = navigator.connection;
+  if (!conn || conn.saveData) return false;
+  return conn.effectiveType === "4g";
+}
+
 export function scheduleIdlePrefetch() {
   if (idleScheduled || typeof window === "undefined") return;
   idleScheduled = true;
   const run = () => {
-    prefetchRoute("/inbox");
-    prefetchRoute("/cashier/pos");
+    if (connectionAllowsIdlePrefetch()) prefetchRoute("/cashier/pos");
   };
   if (typeof window.requestIdleCallback === "function") {
     window.requestIdleCallback(run, { timeout: 4000 });

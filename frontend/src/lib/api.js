@@ -47,6 +47,15 @@ export function setWorkspaceScope({ workspaceId, locationId } = {}) {
   import("./query-client")
     .then(({ queryClientInstance }) => queryClientInstance.clear())
     .catch(() => {});
+  // Mounted shell pieces (sidebar badges) must re-read under the NEW
+  // scope: they mounted once and the cache they painted from was just
+  // cleared, so without this signal they kept the previous app's
+  // numbers until a full reload (loading-review2).
+  try {
+    window.dispatchEvent(new CustomEvent("fihrist:scope-changed"));
+  } catch {
+    /* non-browser caller */
+  }
 }
 
 /** Forget the stored business/branch choice entirely (both keys).
@@ -480,7 +489,31 @@ export async function api(path, {
  *  في طلب واحد (in-flight dedupe). */
 const cache = new Map(); // path -> { data, at }
 const inflight = new Map(); // path -> Promise
+const cacheSubscribers = new Map(); // path -> Set<callback>
 let cacheGeneration = 0;
+
+/**
+ * Observe a cached path: the callback receives fresh data whenever a
+ * (re)validation lands. SWR used to refresh the cache behind mounted
+ * consumers' backs — they painted the stale value and never re-read,
+ * so e.g. sidebar badges froze at their first paint (loading-review2).
+ */
+export function subscribeCache(path, callback) {
+  if (!cacheSubscribers.has(path)) cacheSubscribers.set(path, new Set());
+  cacheSubscribers.get(path).add(callback);
+  return () => cacheSubscribers.get(path)?.delete(callback);
+}
+
+function storeCache(path, data) {
+  cache.set(path, { data, at: Date.now() });
+  for (const callback of cacheSubscribers.get(path) ?? []) {
+    try {
+      callback(data);
+    } catch {
+      /* a broken subscriber must not break the cache */
+    }
+  }
+}
 
 export const DEFAULT_TTL_MS = 30_000;
 
@@ -639,7 +672,7 @@ export function apiCached(path, { ttlMs = DEFAULT_TTL_MS } = {}) {
       const generation = cacheGeneration;
       const promise = (async () => {
         const data = await api(path);
-        if (generation === cacheGeneration) cache.set(path, { data, at: Date.now() });
+        if (generation === cacheGeneration) storeCache(path, data);
         return data;
       })();
       inflight.set(path, promise);
@@ -654,7 +687,7 @@ export function apiCached(path, { ttlMs = DEFAULT_TTL_MS } = {}) {
   const generation = cacheGeneration;
   const promise = (async () => {
     const data = await api(path);
-    if (generation === cacheGeneration) cache.set(path, { data, at: Date.now() });
+    if (generation === cacheGeneration) storeCache(path, data);
     return data;
   })();
 

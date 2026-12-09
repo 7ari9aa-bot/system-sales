@@ -27,6 +27,7 @@ import { accountPrimaryName } from "@/lib/accountDisplay";
 import { activeTenant } from "@/lib/activeTenant";
 import { activeApp } from "@/lib/apps";
 import { api } from "@/lib/api";
+import { prefetchHandlers } from "@/lib/routePrefetch";
 import { fetchPlanPrices, planPriceLine } from "@/lib/planPrices";
 import { planDisplayName, TRIAL_DAYS } from "@/lib/planCatalogue";
 import AccountAvatar from "@/components/dashboard/AccountAvatar";
@@ -54,7 +55,8 @@ import {
  * is what makes it fit, not a scrollbar.
  *
  * Every tile is a real destination that exists in App.jsx:
- * account /settings/account, notifications /settings/notifications,
+ * account /settings/account, notifications /notifications (the full
+ * page — sounds/delivery switches stay in /settings/notifications),
  * agent /settings/agents, invite /settings/staff, support mailto
  * (the Header's support address), shortcuts dialog (below, also on
  * "?"), billing /settings/advanced/billing, all settings /settings
@@ -279,25 +281,25 @@ export default function ProfileCard({ collapsed = false, onClose }) {
   );
 
   const tiles = [
-    { id: "account", icon: CircleUserRound, label: t("settings.redesign.nav.account", "حسابي"), onSelect: go("/settings/account") },
+    { id: "account", icon: CircleUserRound, label: t("settings.redesign.nav.account", "حسابي"), path: "/settings/account", onSelect: go("/settings/account") },
     {
       id: "notifications",
       icon: Bell,
       label: t("settings.redesign.nav.notifications", "التنبيهات"),
       badge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : String(unreadCount)) : null,
-      onSelect: go("/settings/notifications"),
+      path: "/notifications", onSelect: go("/notifications"),
     },
     gates.agent && {
       id: "agent",
       icon: Bot,
       label: t("settings.redesign.nav.agent", "الوكيل"),
-      onSelect: go("/settings/agents"),
+      path: "/settings/agents", onSelect: go("/settings/agents"),
     },
     gates.invite && {
       id: "invite",
       icon: UserPlus,
       label: t("account.card.invite", "دعوة موظف"),
-      onSelect: go("/settings/staff"),
+      path: "/settings/staff", onSelect: go("/settings/staff"),
     },
     {
       id: "support",
@@ -478,6 +480,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
               {tiles.map((tile) => (
                 <DropdownMenuItem
                   key={tile.id}
+                  {...(tile.path ? prefetchHandlers(tile.path) : {})}
                   onSelect={tile.onSelect}
                   className="w-full flex-nowrap min-h-[29px] gap-[3px] rounded-[9px] border border-[#e3dbcd] px-2 py-0 text-[12px] font-semibold text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:border-[#343b38] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
                 >
@@ -498,6 +501,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
             </div>
             {gates.billing ? (
               <DropdownMenuItem
+                {...prefetchHandlers("/settings/advanced/billing")}
                 onSelect={go("/settings/advanced/billing")}
                 className="mt-1 w-full flex-nowrap items-center min-h-[31px] gap-[3px] rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
               >
@@ -517,6 +521,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem
+              {...prefetchHandlers("/settings")}
               onSelect={go("/settings")}
               className="w-full flex-nowrap items-center min-h-[31px] gap-[3px] rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
             >
