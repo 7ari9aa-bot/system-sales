@@ -130,6 +130,7 @@ POOL_STREAMS: tuple[str, ...] = (
     # made their DLQs invisible to health and to the exposition.
     "pos_session.events",
     "settings.events",
+    "automation.events",
 )
 POOL_DLQ_STREAMS: tuple[str, ...] = tuple(s + DLQ_SUFFIX for s in POOL_STREAMS)
 
@@ -149,6 +150,7 @@ WORKER_POOL_NAMES: tuple[str, ...] = (
     "job-runner",
     "pos-worker",
     "settings-consumer",
+    "automation-worker",
 )
 WORKER_HEARTBEAT_PREFIX = "worker:heartbeat:"
 
