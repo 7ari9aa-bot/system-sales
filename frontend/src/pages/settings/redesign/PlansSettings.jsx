@@ -1,0 +1,264 @@
+/**
+ * Plans page inside the dashboard (الخطط) — HAMED 2026-12-09: there was no
+ * plans page in the dashboard at all, only a current-plan context block.
+ *
+ * Real data only: GET /billing/subscription (current plan/status/period)
+ * + GET /public/markets/{country} via fetchPlanCatalogue (prices, channel
+ * entitlements, limits — the same catalogue signup and pricing render).
+ * Nothing price-like is hardcoded; a failed catalogue load says so with a
+ * retry instead of inventing numbers.
+ *
+ * Honest upgrade path: there is no checkout/payment provider, so a plan
+ * change is a sales-lead request (PlanChangeRequest, POST
+ * /public/contact-leads) and the page says so — never a fake "upgrade now"
+ * that silently does nothing. Each plan has its own colour (HAMED), the
+ * current plan is marked, and locked channels carry a lock.
+ */
+import React from "react";
+import { Check, Loader2, Lock } from "lucide-react";
+import { useI18n, useT } from "@/lib/i18n";
+import { api } from "@/lib/api";
+import { useAuth } from "@/lib/AuthContext";
+import SettingsShell from "@/components/settings/SettingsShell";
+import { SettingsNotice } from "@/components/settings/ui";
+import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+import { PlanChangeRequest } from "@/components/settings/BillingPanels";
+import { formatDay } from "@/components/settings/ui/humanize";
+import {
+  fetchPlanCatalogue,
+  planDisplayName,
+  planLimitBullets,
+  planPriceLabel,
+} from "@/lib/planCatalogue";
+
+export const PLAN_COLORS = {
+  starter: "#64748b",
+  basic: "#0f766e",
+  pro: "#7c3aed",
+  business: "#b45309",
+  enterprise: "#1e3a5f",
+};
+
+export const CHANNEL_CODES = ["whatsapp", "messenger", "instagram", "facebook", "telegram", "webchat"];
+
+export function channelIncluded(plan, channel) {
+  const channels = plan?.features?.channels;
+  if (channels === "*") return true;
+  return Array.isArray(channels) && channels.includes(channel);
+}
+
+/** First (cheapest) plan in catalogue order that unlocks a channel. */
+export function firstPlanForChannel(plans, channel) {
+  return (plans || []).find((plan) => channelIncluded(plan, channel)) || null;
+}
+
+export function PlansSettings() {
+  const t = useT();
+  const { lang } = useI18n();
+  const { user } = useAuth();
+  const { access } = useSettingsAccess();
+  const [subscription, setSubscription] = React.useState(null);
+  const [plans, setPlans] = React.useState(null);
+  const [error, setError] = React.useState("");
+  const [requestedPlan, setRequestedPlan] = React.useState("");
+  const [reloadKey, setReloadKey] = React.useState(0);
+
+  const country = user?.tenants?.some((row) => row.currency === "SAR") ? "SA" : "EG";
+  const isOwner = access?.roleCode === "owner";
+
+  React.useEffect(() => {
+    let alive = true;
+    setError("");
+    Promise.all([
+      api("/billing/subscription").catch(() => ({})),
+      fetchPlanCatalogue(country),
+    ])
+      .then(([sub, catalogue]) => {
+        if (!alive) return;
+        setSubscription(sub || {});
+        setPlans(catalogue);
+      })
+      .catch((err) => alive && setError(err?.message || "load failed"));
+    return () => {
+      alive = false;
+    };
+  }, [country, reloadKey]);
+
+  const currentCode = subscription?.plan?.code || null;
+  const currentIndex = plans ? plans.findIndex((p) => p.code === currentCode) : -1;
+
+  function requestPlan(plan) {
+    setRequestedPlan(plan.name);
+    document.getElementById("plans-request")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  return (
+    <SettingsShell title={t("plans.title")} subtitle={t("plans.desc")}>
+      {error && (
+        <SettingsNotice tone="error">
+          {t("plans.loadError")}{" "}
+          <button type="button" className="font-medium underline" onClick={() => setReloadKey((n) => n + 1)}>
+            {t("plans.retry")}
+          </button>
+        </SettingsNotice>
+      )}
+      {!plans && !error && (
+        <p className="flex items-center gap-2 py-4 text-[13px] text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
+        </p>
+      )}
+      {plans && (
+        <>
+          {subscription?.status && subscription.status !== "none" && (
+            <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-border bg-[var(--st-surface)] px-3 py-2 text-[13px]">
+              <span
+                aria-hidden
+                className="inline-block h-2.5 w-2.5 rounded-full"
+                style={{ background: PLAN_COLORS[currentCode] || "#64748b" }}
+              />
+              <span className="font-semibold">
+                {t("plans.current")}: {currentCode ? planDisplayName(currentCode, lang) : "—"}
+              </span>
+              <span className="text-muted-foreground">
+                {t(`settings.billing.plan.statuses.${subscription.status}`, subscription.status)}
+                {subscription.current_period_end
+                  ? ` · ${subscription.status === "trialing" ? t("settings.billing.plan.trialEnds") : t("settings.billing.plan.renews")}: ${formatDay(subscription.current_period_end, lang)}`
+                  : ""}
+              </span>
+            </div>
+          )}
+
+          <div data-testid="plans-grid" className="grid gap-px border border-border bg-border sm:grid-cols-2 xl:grid-cols-5">
+            {plans.map((plan, index) => {
+              const color = PLAN_COLORS[plan.code] || "#64748b";
+              const isCurrent = plan.code === currentCode;
+              const isUpgrade = currentIndex >= 0 && index > currentIndex;
+              return (
+                <section
+                  key={plan.code}
+                  data-testid={`plan-card-${plan.code}`}
+                  className="flex flex-col bg-[var(--st-surface)]"
+                  style={{ borderTop: `4px solid ${color}` }}
+                >
+                  <div className="flex items-center gap-2 px-3 pt-3">
+                    <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />
+                    <h2 className="text-[15px] font-bold">{planDisplayName(plan.code, lang)}</h2>
+                    {isCurrent && (
+                      <span className="ms-auto rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: color }}>
+                        {t("plans.currentBadge")}
+                      </span>
+                    )}
+                  </div>
+                  <p className="px-3 pt-1 text-[12px] leading-relaxed text-muted-foreground">
+                    {lang === "en" ? plan.description_en : plan.description_ar}
+                  </p>
+                  <p className="px-3 pt-2 text-[17px] font-bold" style={{ color }}>
+                    {planPriceLabel(plan, { locale: lang, country })}
+                  </p>
+                  <ul className="flex-1 space-y-1 px-3 py-2 text-[12.5px]">
+                    {planLimitBullets(plan.features, lang).map((bullet) => (
+                      <li key={bullet} className="flex gap-1.5">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color }} />
+                        <span>{bullet}</span>
+                      </li>
+                    ))}
+                    {CHANNEL_CODES.filter((ch) => !channelIncluded(plan, ch)).map((ch) => (
+                      <li key={ch} className="flex gap-1.5 text-muted-foreground">
+                        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <span>{t(`plans.channel.${ch}`)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="px-3 pb-3">
+                    {isCurrent ? (
+                      <button type="button" disabled className="w-full cursor-default border border-border px-3 py-2 text-[13px] font-medium text-muted-foreground">
+                        {t("plans.thisIsYours")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => requestPlan(plan)}
+                        className="w-full px-3 py-2 text-[13px] font-semibold text-white"
+                        style={{ background: color }}
+                      >
+                        {plan.custom_price
+                          ? t("plans.contactSales")
+                          : isUpgrade
+                            ? t("plans.requestUpgrade")
+                            : t("plans.requestChange")}
+                      </button>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+
+          <div className="overflow-x-auto border border-border">
+            <table data-testid="plans-matrix" className="w-full border-collapse text-[12.5px]">
+              <thead>
+                <tr className="bg-[var(--st-surface)]">
+                  <th className="border-b border-border px-3 py-2 text-start font-semibold">{t("plans.matrix.feature")}</th>
+                  {plans.map((plan) => (
+                    <th key={plan.code} className="border-b border-s border-border px-2 py-2 text-center font-semibold">
+                      <span aria-hidden className="me-1 inline-block h-2 w-2 rounded-full" style={{ background: PLAN_COLORS[plan.code] }} />
+                      {planDisplayName(plan.code, lang)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {CHANNEL_CODES.map((channel) => (
+                  <tr key={channel}>
+                    <td className="border-b border-border px-3 py-1.5">{t(`plans.channel.${channel}`)}</td>
+                    {plans.map((plan) => (
+                      <td key={plan.code} className="border-b border-s border-border px-2 py-1.5 text-center">
+                        {channelIncluded(plan, channel) ? (
+                          <Check className="mx-auto h-4 w-4" style={{ color: PLAN_COLORS[plan.code] }} aria-label={t("plans.included")} />
+                        ) : (
+                          <Lock className="mx-auto h-3.5 w-3.5 text-muted-foreground" aria-label={t("plans.locked")} />
+                        )}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                {[
+                  ["max_users", t("plans.matrix.users")],
+                  ["ai_agents", t("plans.matrix.aiAgents")],
+                ].map(([key, label]) => (
+                  <tr key={key}>
+                    <td className="border-b border-border px-3 py-1.5">{label}</td>
+                    {plans.map((plan) => (
+                      <td key={plan.code} className="border-b border-s border-border px-2 py-1.5 text-center tabular-nums">
+                        {plan.features?.[key] == null ? t("plans.unlimited") : plan.features[key]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <p className="text-[12px] leading-relaxed text-muted-foreground">{t("plans.metaFeesNote")}</p>
+
+          <section id="plans-request" className="border border-border bg-[var(--st-surface)] px-3 py-3">
+            <p className="rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
+              {t("plans.honesty")}
+            </p>
+            {isOwner ? (
+              <PlanChangeRequest
+                planName={subscription?.plan?.name || null}
+                user={user}
+                initialRequestedPlan={requestedPlan}
+              />
+            ) : (
+              <p className="py-2 text-[13px] text-muted-foreground">{t("rd.billing.planChange.ownerOnly")}</p>
+            )}
+          </section>
+        </>
+      )}
+    </SettingsShell>
+  );
+}
+
+export default PlansSettings;
