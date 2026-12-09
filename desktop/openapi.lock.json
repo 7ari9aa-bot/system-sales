@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 784,
-    "sha256": "49a30f72b9a0521e8af3559d917b2f86e3d9ba31a039a5e48dab97d2ad383cf4",
-    "typed_operations": 438
+    "operations": 785,
+    "sha256": "e7494b634e71491dc4d80629280f979f0a4d4b3a566aa4f551c4e802b48eb9aa",
+    "typed_operations": 439
   },
   "spec": {
     "components": {
@@ -17,7 +17,7 @@
             },
             "password": {
               "maxLength": 128,
-              "minLength": 8,
+              "minLength": 12,
               "title": "Password",
               "type": "string"
             },
@@ -5565,7 +5565,8 @@
             "kind": {
               "enum": [
                 "contact_sales",
-                "support"
+                "support",
+                "waitlist"
               ],
               "title": "Kind",
               "type": "string"
@@ -13475,6 +13476,67 @@
           "title": "InvitationOut",
           "type": "object"
         },
+        "InvitationPreviewOut": {
+          "properties": {
+            "email": {
+              "title": "Email",
+              "type": "string"
+            },
+            "expires_at": {
+              "format": "date-time",
+              "title": "Expires At",
+              "type": "string"
+            },
+            "inviter_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Inviter Name"
+            },
+            "role_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Role Code"
+            },
+            "workspace_name": {
+              "title": "Workspace Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "workspace_name",
+            "email",
+            "expires_at"
+          ],
+          "title": "InvitationPreviewOut",
+          "type": "object"
+        },
+        "InvitationPreviewRequest": {
+          "properties": {
+            "token": {
+              "maxLength": 64,
+              "minLength": 16,
+              "title": "Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "token"
+          ],
+          "title": "InvitationPreviewRequest",
+          "type": "object"
+        },
         "InviteRequest": {
           "properties": {
             "email": {
@@ -18051,7 +18113,7 @@
           "properties": {
             "password": {
               "maxLength": 128,
-              "minLength": 8,
+              "minLength": 12,
               "title": "Password",
               "type": "string"
             },
@@ -30148,6 +30210,10 @@
               "title": "Description Ar",
               "type": "string"
             },
+            "description_en": {
+              "title": "Description En",
+              "type": "string"
+            },
             "icon": {
               "title": "Icon",
               "type": "string"
@@ -30160,8 +30226,16 @@
               "title": "Name Ar",
               "type": "string"
             },
+            "name_en": {
+              "title": "Name En",
+              "type": "string"
+            },
             "tagline_ar": {
               "title": "Tagline Ar",
+              "type": "string"
+            },
+            "tagline_en": {
+              "title": "Tagline En",
               "type": "string"
             }
           },
@@ -30170,6 +30244,9 @@
             "name_ar",
             "tagline_ar",
             "description_ar",
+            "name_en",
+            "tagline_en",
+            "description_en",
             "icon",
             "colour_primary",
             "available",
@@ -72848,6 +72925,48 @@
             }
           },
           "summary": "Accept Invitation",
+          "tags": [
+            "auth"
+          ]
+        }
+      },
+      "/api/v1/invitations/preview": {
+        "post": {
+          "description": "Public: what the accept page shows before asking for a password —\nworkspace, invited address, role, inviter (deep-audit A17). The token\nis the credential, exactly as on accept; nothing is consumed.",
+          "operationId": "preview_invitation_api_v1_invitations_preview_post",
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationPreviewRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InvitationPreviewOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Preview Invitation",
           "tags": [
             "auth"
           ]

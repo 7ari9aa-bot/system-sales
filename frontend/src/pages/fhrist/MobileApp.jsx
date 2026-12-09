@@ -87,7 +87,7 @@ const hardwareSupported = [
 const desktopSpecs = [
   { label: c('اسم التطبيق', 'App Name'), value: c('منظومة فهرست كاشير ديسكتوب (Fihrist POS Desktop)', 'Fihrist POS Desktop') },
   { label: c('الإصدار الحالي', 'Version'), value: c('v0.2.0 (Official Production)', 'v0.2.0 (Official Production)') },
-  { label: c('أنظمة التشغيل', 'Supported OS'), value: c('Windows 10 / 11 (64-bit) • macOS 11+ (Apple Silicon & Intel)', 'Windows 10 / 11 (64-bit) • macOS 11+ (Apple Silicon & Intel)') },
+  { label: c('أنظمة التشغيل', 'Supported OS'), value: c('Windows 10 / 11 (64-bit) • macOS 11+ (Apple Silicon only)', 'Windows 10 / 11 (64-bit) • macOS 11+ (Apple Silicon only)') },
   { label: c('المعمارية والتقنية', 'Core Technology'), value: c('Rust + Tauri 2 + React 19', 'Rust + Tauri 2 + React 19') },
   { label: c('حجم مثبت ويندوز EXE', 'Windows EXE Size'), value: c('2.51 ميجابايت (NSIS Setup)', '2.51 MB (NSIS Setup)') },
   { label: c('حجم حزمة ويندوز MSI', 'Windows MSI Size'), value: c('3.51 ميجابايت (Enterprise MSI)', '3.51 MB (Enterprise MSI)') },
@@ -309,8 +309,8 @@ export default function MobileApp({ locale }) {
                   <p style={{ marginTop: '8px', lineHeight: 1.6, opacity: 0.85 }}>
                     {tx(
                       c(
-                        'نسخة أصلية صُممت لأجهزة Mac (بمعالجات Apple Silicon M1/M2/M3/M4 وأجهزة Intel). واجهة سلسة وعالية الدقة متوافقة مع شاشات Retina.',
-                        'Native edition for macOS (Apple Silicon M1-M4 & Intel). Sleek, high-resolution interface optimized for Retina displays and fast checkout.'
+                        'نسخة أصلية لأجهزة Mac بمعالجات Apple Silicon (M1/M2/M3/M4) فقط — أجهزة Intel غير مدعومة حالياً. واجهة سلسة وعالية الدقة متوافقة مع شاشات Retina.',
+                        'Native edition for Apple Silicon Macs (M1-M4) only — Intel Macs are not supported yet. Sleek, high-resolution interface optimized for Retina displays and fast checkout.'
                       ),
                       locale
                     )}
@@ -605,10 +605,21 @@ export default function MobileApp({ locale }) {
               </h4>
               <ol style={{ paddingInlineStart: '20px', margin: 0, display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '0.9rem', lineHeight: 1.5 }}>
                 <li>{tx(c('حمّل ملف fihrist-mobile.apk مباشرة على هاتفك أو جهاز الـ POS.', 'Download fihrist-mobile.apk directly to your phone or POS.'), locale)}</li>
-                <li>{tx(c('افتح الملف وفعّل "السماح بالتثبيت من مصادر غير معروفة" إذا طُلب منك.', 'Open the APK and enable "Install from Unknown Sources" if prompted.'), locale)}</li>
+                <li>{tx(c('افتح الملف وفعّل "السماح بالتثبيت من مصادر غير معروفة" إذا طُلب منك — فقط للملف الذي حمّلته من fihrist.world، وتأكد من حجمه وبصمته أدناه، ويمكنك إيقاف هذا الإذن بعد التثبيت.', 'Open the APK and enable "Install from Unknown Sources" if prompted — only for the file downloaded from fihrist.world; check its size and checksum below, and you can turn the permission off after installing.'), locale)}</li>
                 <li>{tx(c('اضغط "تثبيت" وافتح التطبيق للبيع أوفلاين وإدارة المخزون.', 'Tap Install and open the app to sell offline and audit inventory.'), locale)}</li>
               </ol>
             </div>
+          </div>
+
+          <div style={{ maxWidth: '820px', margin: '40px auto 0', textAlign: 'start', fontSize: '0.85rem', lineHeight: 1.7 }}>
+            <p>{tx(c('لا يوجد تطبيق iOS حالياً — المتاح الآن أندرويد وسطح المكتب (ويندوز وماك Apple Silicon).', 'There is no iOS app yet — Android and desktop (Windows and Apple Silicon Mac) are what is available now.'), locale)}</p>
+            <p>{tx(c('للتحقق من سلامة الملفات، قارن بصمة SHA-256 للملف الذي حمّلته من fihrist.world فقط:', 'To verify your download, compare the SHA-256 checksum of the file you downloaded from fihrist.world only:'), locale)}</p>
+            <ul style={{ fontFamily: 'monospace', fontSize: '0.72rem', wordBreak: 'break-all', paddingInlineStart: '18px' }}>
+              <li>fihrist-setup.exe — 3ef9761e538a256323188e4f1e1dee5c1a07faad64a2af33f8cdda882aa66cad</li>
+              <li>fihrist.msi — f0dec41b55c32c9c11b28c482b1e20f38bf1ddc280e10527839ebc0e1e3099f7</li>
+              <li>fihrist-macos.dmg — 06c106338856f44835acb782d4bd2a3dbda634e352bbfeb4874bd5867b84cc51</li>
+              <li>fihrist-mobile.apk — a1371b83a94b3c10fa74f036fbdfbb6a6e0431fdc70bc8b1cce99e8fb889dae5</li>
+            </ul>
           </div>
 
           <div style={{ textAlign: 'center', marginTop: '48px', display: 'flex', justifyContent: 'center', gap: '16px', flexWrap: 'wrap' }}>

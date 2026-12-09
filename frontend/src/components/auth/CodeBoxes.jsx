@@ -53,6 +53,15 @@ export default function CodeBoxes({ value, onChange, locale = "ar", disabled = f
       } else if (index > 0) {
         commit(current.slice(0, index - 1) + current.slice(index), index - 1);
       }
+    } else if (event.key === "Delete") {
+      event.preventDefault();
+      if (current[index]) commit(current.slice(0, index) + current.slice(index + 1), index);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      focusBox(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusBox(Math.min(current.length, VERIFICATION_CODE_LENGTH - 1));
     } else if (event.key === "ArrowLeft") {
       event.preventDefault();
       focusBox(index - 1);
@@ -90,7 +99,7 @@ export default function CodeBoxes({ value, onChange, locale = "ar", disabled = f
           onKeyDown={(event) => handleKeyDown(index, event)}
           onPaste={(event) => handlePaste(index, event)}
           onFocus={(event) => event.target.select()}
-          className="auth-input h-12 w-11 text-center text-lg font-bold sm:w-12"
+          className="auth-input auth-code-box h-12 w-11 text-lg font-bold sm:w-12"
         />
       ))}
     </div>

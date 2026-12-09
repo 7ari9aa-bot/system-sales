@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { Plus, Store } from "lucide-react";
+import { useAuthLocale } from "@/lib/authLocale";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { Plus, Store, Shirt, ShoppingBag, Footprints, UtensilsCrossed, Pill, Loader2 } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { userApps } from "@/lib/apps";
 import { resolveReturnTo } from "@/lib/authReturnTo";
@@ -15,20 +16,29 @@ const tx = (copy, locale) => copy[locale];
  * One click enters; there is no form, no question, no password. The
  * returnTo the sign-in carried survives the picker.
  */
+const VERTICAL_ICONS = {
+  apparel: Shirt, retail: ShoppingBag, shoes: Footprints,
+  restaurant: UtensilsCrossed, pharmacy: Pill,
+};
+
 export default function ChooseApp() {
-  const { user, switchApp } = useAuth();
+  const { user, switchApp, logout, isLoadingAuth: authLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const returnTo = resolveReturnTo(searchParams.get("returnTo"));
-  const locale = (() => { try { return window.localStorage.getItem("fh_locale") === "en" ? "en" : "ar" } catch { return "ar" } })();
+  const locale = useAuthLocale();
   const apps = userApps(user);
   const [enteringId, setEnteringId] = useState(null);
+  const [enterError, setEnterError] = useState("");
 
   const enter = async (app) => {
     if (enteringId) return;
     setEnteringId(app.id);
+    setEnterError("");
     try {
       await switchApp(app, returnTo);
+    } catch {
+      setEnterError(tx(c("تعذّر الدخول إلى التطبيق الآن. حاول مرة أخرى.", "Couldn't enter that app right now. Try again."), locale));
     } finally {
       setEnteringId(null);
     }
@@ -40,7 +50,18 @@ export default function ChooseApp() {
       title={tx(c("اختر تطبيقك", "Choose your app"), locale)}
       subtitle={tx(c("اختر التطبيق الذي تريد الدخول إليه — ضغطة واحدة.", "Pick the app to enter — one click."), locale)}
     >
-      {apps.length === 0 && (
+      {enterError && <div className="auth-error mb-3" role="alert" dir="auto">{enterError}</div>}
+      {(authLoading || !user) && (
+        <div className="space-y-2" role="status" aria-busy="true" aria-label={tx(c("جارٍ تحميل تطبيقاتك…", "Loading your apps…"), locale)}>
+          {[0, 1].map((i) => (
+            <div key={i} className="flex animate-pulse items-center gap-3 rounded-xl border border-border px-4 py-3.5">
+              <span className="h-10 w-10 rounded-full bg-muted" />
+              <span className="h-3.5 w-32 rounded bg-muted" />
+            </div>
+          ))}
+        </div>
+      )}
+      {user && !authLoading && apps.length === 0 && (
         <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
           {tx(c("لسه مفيش تطبيق على حسابك — أنشئ أول تطبيق لمحلك.", "No app on your account yet — create your shop's first app."), locale)}
         </p>
@@ -52,13 +73,16 @@ export default function ChooseApp() {
             type="button"
             onClick={() => void enter(app)}
             disabled={enteringId !== null}
+            aria-busy={enteringId === app.id || undefined}
             className="flex w-full items-center gap-3 rounded-xl border border-border bg-background px-4 py-3.5 text-start transition-colors hover:border-primary hover:bg-primary/5"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
-              <Store className="h-5 w-5" />
+              {enteringId === app.id
+                ? <Loader2 className="h-5 w-5 animate-spin" />
+                : (() => { const Icon = VERTICAL_ICONS[app.vertical] || Store; return <Icon className="h-5 w-5" />; })()}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-bold" dir="auto">{app.name || app.id}</span>
+              <span className="block truncate text-sm font-bold" dir="auto" title={app.name || app.id}>{app.name || app.id}</span>
               <span className="block text-[11.5px] text-muted-foreground" dir="auto">
                 {app.vertical === "apparel"
                   ? tx(c("تطبيق ملابس", "Apparel app"), locale)
@@ -71,6 +95,8 @@ export default function ChooseApp() {
                         : app.vertical === "retail"
                         ? tx(c("تطبيق تجارة عامة", "Retail app"), locale)
                         : tx(c("تطبيق", "App"), locale)}
+                {app.role_code ? ` · ${app.role_code}` : ""}
+                {app.last_used_at ? tx(c(" · آخر استخدام معروف", " · previously used"), locale) : ""}
               </span>
             </span>
           </button>
@@ -84,9 +110,13 @@ export default function ChooseApp() {
         <Plus className="h-4 w-4" aria-hidden="true" />
         {tx(c("تطبيق جديد", "New app"), locale)}
       </button>
-      <Link to="/login" className="auth-link inline-flex mt-4">
-        {tx(c("رجوع لتسجيل الدخول", "Back to sign in"), locale)}
-      </Link>
+      <button
+        type="button"
+        className="auth-link inline-flex mt-4"
+        onClick={async () => { await logout(); navigate("/login"); }}
+      >
+        {tx(c("تسجيل الخروج", "Sign out"), locale)}
+      </button>
     </AuthLayout>
   );
 }

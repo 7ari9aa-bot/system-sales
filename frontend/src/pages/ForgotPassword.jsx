@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { KeyRound, Loader2, Mail } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
@@ -20,6 +20,12 @@ export default function ForgotPassword() {
   const [error, setError] = useState("");
   const [captchaToken, setCaptchaToken] = useState(null);
   const [captchaReset, setCaptchaReset] = useState(0);
+  const [cooldown, setCooldown] = useState(0);
+  useEffect(() => {
+    if (cooldown <= 0) return undefined;
+    const id = setInterval(() => setCooldown((n) => Math.max(0, n - 1)), 1000);
+    return () => clearInterval(id);
+  }, [cooldown > 0]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -32,6 +38,11 @@ export default function ForgotPassword() {
       // The API intentionally gives the same response for existing and
       // unknown accounts; keep the UI equally neutral.
       setSubmitted(true);
+      setCooldown(60);
+      // The captcha token is spent by this request; the next one needs a
+      // fresh check, not the same token resubmitted.
+      setCaptchaToken(null);
+      setCaptchaReset((n) => n + 1);
     } catch {
       setCaptchaToken(null); // a token is spent by the attempt that used it
       setCaptchaReset((n) => n + 1);
@@ -62,8 +73,15 @@ export default function ForgotPassword() {
               locale,
             )}
           </p>
-          <button type="button" className="auth-link inline-flex mt-3" onClick={() => setSubmitted(false)}>
-            {tx(c("استخدام بريد آخر", "Try another email"), locale)}
+          <button
+            type="button"
+            className="auth-link inline-flex mt-3"
+            disabled={cooldown > 0}
+            onClick={() => { setSubmitted(false); setEmail(""); setError(""); }}
+          >
+            {cooldown > 0
+              ? tx(c(`استخدام بريد آخر بعد ${cooldown} ثانية`, `Try another email in ${cooldown} seconds`), locale)
+              : tx(c("استخدام بريد آخر", "Try another email"), locale)}
           </button>
         </div>
       ) : (
@@ -79,7 +97,7 @@ export default function ForgotPassword() {
                 autoComplete="email"
                 autoFocus
                 required
-                maxLength={320}
+                maxLength={254}
                 placeholder="you@example.com"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
