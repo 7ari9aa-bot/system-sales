@@ -230,7 +230,10 @@ class TestChangeRequestFlow:
         assert row.value is False
 
     async def test_self_rejection_forbidden(self, db) -> None:
+        # With a second admin the four-eyes rule holds for rejection too;
+        # a sole owner may withdraw their own request (no deadlock).
         user, tenant = await _create_tenant(db, "srej")
+        await _create_second_admin(db, tenant, "srejrev")
         svc = SettingsService(db, tenant.id)
         req = await svc.create_change_request(
             {"security.require_strong_passwords": False},
