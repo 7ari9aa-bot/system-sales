@@ -7,6 +7,7 @@ const ScrollToTop = lazy(() => import('./components/ScrollToTop'));
 const DashboardLayout = lazy(() => import('@/components/dashboard/DashboardLayout'));
 const AppProviders = lazy(() => import('@/components/AppProviders'));
 import { CountryProvider } from '@/lib/CountryContext';
+import { ThemeProvider } from '@/lib/themeContext';
 const ProtectedRoute = lazy(() => import('@/components/ProtectedRoute'));
 import AppShellSkeleton from '@/components/AppShellSkeleton';
 const VisitorTracker = lazy(() => import('@/components/VisitorTracker'));
@@ -333,7 +334,11 @@ function AppShell() {
       </Suspense>
     </>
   );
-  if (!appChrome) return chrome;
+  // Marketing pages call useTheme (unified theme store) but must not pay
+  // for the dashboard providers chunk. ThemeProvider alone is tiny and
+  // eager; without it every marketing route crashed with "useTheme must
+  // be used within ThemeProvider" (production alerts 2026-12-09).
+  if (!appChrome) return <ThemeProvider>{chrome}</ThemeProvider>;
   return (
     <Suspense fallback={<BootFallback />}>
       <AppProviders>{chrome}</AppProviders>
