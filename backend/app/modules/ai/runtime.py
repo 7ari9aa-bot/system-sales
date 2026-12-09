@@ -14,6 +14,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
@@ -61,9 +62,9 @@ logger = logging.getLogger(__name__)
 
 MAX_ITERATIONS = 5
 _FINAL_STEP_INSTRUCTION = (
-    "دي آخر خطوة: مفيش أدوات تاني. اكتب دلوقتي ردك للعميل بناءً على اللي "
-    "لقيته بس. لو بحثت ومفيش نتيجة، قول له بصراحة إن اللي سأل عنه مش موجود "
-    "دلوقتي واعرض اللي المتجر بيبيعه. متحوّلش ومتسكتش."
+    "دي آخر خطوة: مفيش أدوات تاني. اكتب دلوقتي ردك بناءً على اللي لقيته "
+    "والمعلومات اللي عندك بس. لو بحثت ومفيش نتيجة، قول بصراحة إن اللي "
+    "اتسأل عنه مش موجود دلوقتي. متخترعش رقم ومتسكتش."
 )
 HISTORY_MESSAGES = 10
 
@@ -293,16 +294,6 @@ class AgentRunner:
         # A fixed style line chosen by the server from a closed list (never shop-typed text), added
         # after the persona. ``None`` (every caller but the owner assistant) changes nothing.
         style_directive: str | None = None,
-        # The deterministic router's already-decided reads (`name` + `arguments`), executed
-        # BEFORE the first model call. ``None`` (every caller but the owner assistant) keeps
-        # the model choosing its own tools exactly as before.
-        prefetched_tool_calls: list[dict] | None = None,
-        # The alias to answer with WHEN the router's read already landed. Choosing a tool is the
-        # one thing the answer turn no longer has to do, so the reasoning-heavy alias is paying
-        # for judgement it is not asked for. Measured on fihrist.world (trace d9fee6a2): one model
-        # call, alias «strong», 3,843 ms of a 4,988 ms run for 130 output tokens — while the read
-        # it answered from took 449 ms. ``None`` keeps the agent's own alias.
-        prefetched_alias: str | None = None,
         # Delivered the answer as it is written, for a turn whose reader is a live stream. Only
         # the round that writes (no tools offered) is streamed; ``None`` keeps every other caller
         # waiting for the whole completion exactly as before.
@@ -488,8 +479,6 @@ class AgentRunner:
                 history=history,
                 vision_state=vision_state,
                 style_directive=style_directive,
-                prefetched_tool_calls=prefetched_tool_calls,
-                prefetched_alias=prefetched_alias,
                 on_delta=on_delta,
             )
         except Exception as exc:
@@ -947,6 +936,38 @@ class AgentRunner:
         return "fast"
 
     @staticmethod
+    def _definition_for(agent: Agent):
+        try:
+            from app.modules.ai.core.registry import AgentRegistry
+
+            return AgentRegistry.get_or_none(agent.kind)
+        except Exception:  # noqa: BLE001 — a registry hiccup keeps row settings
+            return None
+
+    @classmethod
+    def _output_budget(cls, agent: Agent) -> int | None:
+        """Output tokens for one model call: the row's cap, floored by kind.
+
+        A reasoning model spends output tokens thinking before the first
+        visible word; an unset/small cap is how a completion comes back
+        empty (think-only, stripped to nothing). The kind's floor keeps
+        room to think AND write; an explicit larger row cap still wins.
+        """
+        defn = cls._definition_for(agent)
+        floor = int(getattr(defn, "min_output_tokens", 0) or 0)
+        configured = agent.max_output_tokens
+        if configured is None:
+            return floor or None
+        return max(int(configured), floor)
+
+    @classmethod
+    def _temperature(cls, agent: Agent) -> float:
+        defn = cls._definition_for(agent)
+        ceiling = getattr(defn, "temperature_ceiling", None)
+        value = float(agent.temperature)
+        return min(value, float(ceiling)) if ceiling is not None else value
+
+    @staticmethod
     def _resolve_system_prompt(agent: Agent, override: str | None = None) -> str:
         """Resolve the system prompt: override > agent row > registry template > default."""
         if override:
@@ -1032,8 +1053,6 @@ class AgentRunner:
         history: list[dict] | None = None,
         vision_state: dict | None = None,
         style_directive: str | None = None,
-        prefetched_tool_calls: list[dict] | None = None,
-        prefetched_alias: str | None = None,
         on_delta: Callable[[str], Awaitable[None]] | None = None,
     ) -> AgentRunResult:
         # §41 input side: what the model is ABOUT to be shown is judged before
@@ -1207,166 +1226,114 @@ class AgentRunner:
         # the step budget ran out mid-tool-loop (the max_steps timeout, §134).
         exhausted = True
         tool_results_seen = False
-        prefetched_ok = False
-        # The provider died on the answer round AFTER a prefetched read already
-        # measured the figures. The evidence is not lost with the model call:
-        # the caller (owner assistant) states the measured facts on its failure
-        # floor instead of failing the whole turn (live 2026-12-08:
-        # «بعت بكام النهارده؟» 409'd three times while the till held the number).
-        provider_failed_after_prefetch = False
-        # ONE automatic retry per run for an empty/failed model reply
-        # (reliability round 2, live 2026-12-08): an empty completion used to
-        # be accepted as the final answer, and routed questions run on the
-        # `fallback` alias — the one alias the gateway never fails over from
-        # — so a single provider hiccup reached the owner as «الرد رجع فاضي»
-        # even when the read had already measured the answer. The retry runs
-        # on a DIFFERENT alias with reasoning off (an empty reply is often a
-        # reasoning pass that ate the output budget), inside the same wall
-        # clock, before any failure floor is shown.
+        # One retry chain per run for an empty/failed model reply: an empty
+        # completion is a provider failure, never an answer (see
+        # _retry_answer for the alias order).
         empty_retry_used = False
 
         async def _retry_answer(*, failed_alias, msgs, tools, timeout, on_delta=None):
+            """Retry an empty/failed reply: same quality first, then fallback.
+
+            Order matters. The old chain jumped straight to the cheap
+            ``fallback`` alias — the one alias the gateway never fails over
+            from — so the retry was weaker than the attempt that failed.
+            Now: first the agent's OWN alias again with reasoning off on
+            the answer round (an empty reply is often a reasoning pass
+            that ate the output budget; on a tool round reasoning stays
+            minimal, because switching it off there stopped the model
+            calling tools at all), then ``fallback`` as the last resort.
+            Every attempt is inside the same wall clock, and a reply that
+            is STILL empty counts as a failed attempt, not an answer.
+            """
             nonlocal empty_retry_used
             if empty_retry_used or customer_audio_part or timeout < 3:
                 return None
             empty_retry_used = True
             agent_alias = self._alias_for(agent)
-            if failed_alias == "fallback":
-                retry_alias = agent_alias if agent_alias != "fallback" else "fast"
-            else:
-                retry_alias = "fallback"
-            if retry_alias == failed_alias:
-                retry_alias = "fast" if failed_alias != "fast" else "fallback"
-            logger.warning(
-                "ai.empty_reply_retry run=%s from_alias=%s to_alias=%s",
-                run.id,
-                failed_alias,
-                retry_alias,
-            )
-            try:
-                return await asyncio.wait_for(
-                    self.gateway.chat(
-                        session,
-                        tenant_id,
-                        alias=retry_alias,
-                        messages=[
-                            *msgs,
-                            {
-                                "role": "system",
-                                "content": (
-                                    "الرد السابق رجع فاضي. جاوب دلوقتي مباشرة وباختصار "
-                                    "من النتائج والمعلومات اللي عندك، من غير ما تطلب "
-                                    "توضيح ومن غير ما تذكر إن الرد السابق كان فاضي."
-                                ),
-                            },
-                        ],
-                        tools=tools,
-                        on_delta=on_delta,
-                        temperature=min(float(agent.temperature), 0.3),
-                        max_tokens=agent.max_output_tokens,
-                        disable_reasoning=True,
-                        agent_id=agent.id,
-                        run_id=run.id,
-                    ),
-                    timeout=timeout,
+            chain: list[str] = []
+            for alias in (agent_alias, "fallback"):
+                if alias not in chain:
+                    chain.append(alias)
+            deadline = time.monotonic() + timeout
+            for retry_alias in chain:
+                remaining = deadline - time.monotonic()
+                if remaining < 3:
+                    break
+                logger.warning(
+                    "ai.empty_reply_retry run=%s from_alias=%s to_alias=%s",
+                    run.id,
+                    failed_alias,
+                    retry_alias,
                 )
-            except Exception:  # noqa: BLE001 — a failed retry keeps the floor path
-                logger.warning("ai.empty_reply_retry_failed run=%s", run.id, exc_info=True)
-                return None
+                try:
+                    result = await asyncio.wait_for(
+                        self.gateway.chat(
+                            session,
+                            tenant_id,
+                            alias=retry_alias,
+                            messages=[
+                                *msgs,
+                                {
+                                    "role": "system",
+                                    "content": (
+                                        "الرد السابق رجع فاضي. جاوب دلوقتي مباشرة وباختصار "
+                                        "من النتائج والمعلومات اللي عندك، من غير ما تطلب "
+                                        "توضيح ومن غير ما تذكر إن الرد السابق كان فاضي."
+                                    ),
+                                },
+                            ],
+                            tools=tools,
+                            on_delta=on_delta,
+                            temperature=min(self._temperature(agent), 0.3),
+                            max_tokens=self._output_budget(agent),
+                            disable_reasoning=tools is None,
+                            reasoning_effort="minimal" if tools else None,
+                            agent_id=agent.id,
+                            run_id=run.id,
+                        ),
+                        timeout=remaining,
+                    )
+                except Exception:  # noqa: BLE001 — try the next alias in the chain
+                    logger.warning(
+                        "ai.empty_reply_retry_failed run=%s alias=%s",
+                        run.id,
+                        retry_alias,
+                        exc_info=True,
+                    )
+                    continue
+                if result.tool_calls or (result.content or "").strip():
+                    return result
+                logger.warning(
+                    "ai.empty_reply_retry_still_empty run=%s alias=%s", run.id, retry_alias
+                )
+            return None
 
-        # Prefetch: the question's shape was already decided in code, so its reads run NOW and
-        # the model's first turn is the answer turn — the tool-selection round is gone.
-        # OpenAI's latency guide (developers.openai.com/api/docs/guides/latency-optimization):
-        # «Each sequential model or tool call adds another wait», and «Don't default to an
-        # LLM. Use application code when you already know the answer… Each of these can remove
-        # a model call from the user's wait». A prefetched call that suspends for approval, or
-        # that the limit refuses, is dropped here and the model still decides for itself.
-        _prefetch_names = {str(call.get("name") or "") for call in (prefetched_tool_calls or [])}
-        _agent_tool_names = {tool.name for tool in agent_tools if getattr(tool, "is_active", True)}
-        if (
-            prefetched_tool_calls
-            and len(prefetched_tool_calls) <= max_tool_calls
-            # A read the agent does not actually hold is not prefetched: the run keeps the
-            # model's own choice rather than handing it a tool-error it never asked for.
-            and _prefetch_names <= _agent_tool_names
-        ):
-            _prefetched = [
-                ToolCallRequest(
-                    id=f"prefetch_{index}",
-                    name=str(call.get("name") or ""),
-                    arguments=dict(call.get("arguments") or {}),
-                )
-                for index, call in enumerate(prefetched_tool_calls)
-            ]
-            messages.append(
-                {
-                    "role": "assistant",
-                    "content": None,
-                    "tool_calls": [_assistant_tool_call(tc) for tc in _prefetched],
-                }
-            )
-            for tc in _prefetched:
-                outcome = await self._execute_tool(
-                    session,
-                    tenant_id,
-                    run=run,
-                    agent=agent,
-                    agent_tools=agent_tools,
-                    request=tc,
-                    customer_id=customer_id,
-                    conversation_id=conversation_id,
-                    inbound_message_id=inbound_message_id,
-                    customer_image_url=customer_image_url,
-                    vision_state=vision_state,
-                )
-                tool_calls_made.append(outcome)
-                messages.append(
-                    {
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": json.dumps(outcome.get("result") or {}),
-                    }
-                )
-            tool_results_seen = True
-            prefetched_ok = all(
-                str(outcome.get("status") or "") not in {"awaiting_approval", "error"}
-                for outcome in tool_calls_made
-            )
         for _iteration in range(limits["max_steps"]):
             elapsed = datetime.now(UTC) - started_at
             if elapsed > max_wall_time:
                 hit_limit = "max_wall_time"
                 break
             remaining = (max_wall_time - elapsed).total_seconds()
-            if customer_audio_part:
-                chat_alias = get_settings().ai_voice_model_alias
-            elif prefetched_ok and prefetched_alias:
-                # The read is already in hand, so this turn is writing, not deciding.
-                chat_alias = prefetched_alias
-            elif _iteration > 0:
-                # The round after a tool result is the same job as the prefetched one: phrase
-                # evidence the read already returned, decide nothing. It used to run on the
-                # agent's reasoning alias and was measured at 7,974 ms for 74 output tokens
-                # (trace on fihrist.world, answer round tools_offered=0) — the single largest
-                # piece of a 14 s reply. The routed-answer alias is the deployment's fast one.
-                chat_alias = get_settings().ai_routed_answer_alias
-            else:
-                chat_alias = self._alias_for(agent)
+            # Every round runs on the agent's OWN alias. The answer round
+            # used to be downgraded to the cheap `fallback` alias
+            # (ai_routed_answer_alias) — the one alias the gateway never
+            # fails over from — so the round that writes the owner's
+            # answer was the weakest model with a single attempt, and its
+            # empty replies reached the owner (live 2026-12-08/09). Chat
+            # and voice share this turn, so both get the same model.
+            chat_alias = (
+                get_settings().ai_voice_model_alias
+                if customer_audio_part
+                else self._alias_for(agent)
+            )
             # The LAST allowed step is an answer step: no tools. A model that keeps
             # searching ("no match" -> retry -> retry ...) would otherwise spend the whole
             # budget, never write a word, and the run would end as a silent handover.
             # With tools withdrawn it has to tell the customer what it found, which for an
             # empty search is exactly the right answer ("we don't carry that").
-            # After the router's reads landed, the first model turn IS the answer turn: offering
-            # the tools again is how a known question paid for a second round anyway (measured:
-            # 10.7s and two rounds against 7.1s and one round for the same shape).
-            # A round that already has a tool result in the conversation IS the answer round.
-            # Measured on fihrist.world (run 14459713): the round after si_metric came back with
-            # tools_offered=3 and tools_called=[], took 20.9s, and because the gateway streams only
-            # a round with no tools offered the owner got zero delta frames and waited 31.2s for a
-            # single done frame. Withdrawing the tools here makes that round tools=None, so it is
-            # streamed as it is written; one decision and one read per question is the budget.
-            final_step = _iteration > 0 or (prefetched_ok and _iteration == 0)
+            # One decision round (parallel tool calls) and one answer round:
+            # the model chooses every read itself in the first round.
+            final_step = _iteration > 0
             if final_step:
                 messages.append({"role": "system", "content": _FINAL_STEP_INSTRUCTION})
             try:
@@ -1380,8 +1347,8 @@ class AgentRunner:
                         # The write-out round is the only one that streams: with tools offered the
                         # model may still be deciding, and a half-written tool call is unusable.
                         on_delta=on_delta if final_step else None,
-                        temperature=float(agent.temperature),
-                        max_tokens=agent.max_output_tokens,
+                        temperature=self._temperature(agent),
+                        max_tokens=self._output_budget(agent),
                         # With no tools offered there is nothing left to decide: the answer is
                         # written from the results already in hand. Asking for the private
                         # reasoning pass here costs the owner the whole wait — measured through
@@ -1424,18 +1391,9 @@ class AgentRunner:
                     on_delta=on_delta if final_step else None,
                 )
                 if retry_result is None:
-                    if not (prefetched_ok and tool_calls_made):
-                        raise
-                    provider_failed_after_prefetch = True
-                    exhausted = False
-                    content = None
-                    logger.warning(
-                        "ai.provider_failed_after_prefetch run=%s alias=%s",
-                        run.id,
-                        chat_alias,
-                        exc_info=True,
-                    )
-                    break
+                    # No template floor states the figures instead: the
+                    # provider failure is the turn's honest outcome.
+                    raise
                 chat_result = retry_result
             except AIBudgetFallbackRequested:
                 # Direct audio contains the customer's actual voice and must
@@ -1460,8 +1418,8 @@ class AgentRunner:
                                 alias="fallback",
                                 messages=messages,
                                 tools=tools_schema,
-                                temperature=float(agent.temperature),
-                                max_tokens=agent.max_output_tokens,
+                                temperature=self._temperature(agent),
+                                max_tokens=self._output_budget(agent),
                                 agent_id=agent.id,
                                 run_id=run.id,
                             ),
@@ -1553,8 +1511,8 @@ class AgentRunner:
                             alias=chat_alias,
                             messages=flat,
                             tools=None,
-                            temperature=float(agent.temperature),
-                            max_tokens=agent.max_output_tokens,
+                            temperature=self._temperature(agent),
+                            max_tokens=self._output_budget(agent),
                             disable_reasoning=True,
                             agent_id=agent.id,
                             run_id=run.id,
@@ -1577,18 +1535,9 @@ class AgentRunner:
                         ),
                     )
                     if retry_result is None:
-                        if not (prefetched_ok and tool_calls_made):
-                            raise
-                        provider_failed_after_prefetch = True
-                        exhausted = False
-                        content = None
-                        logger.warning(
-                            "ai.provider_failed_after_prefetch run=%s alias=%s",
-                            run.id,
-                            chat_alias,
-                            exc_info=True,
-                        )
-                        break
+                        # No template floor states the figures instead: the
+                        # provider failure is the turn's honest outcome.
+                        raise
                     chat_result = retry_result
                 tokens_in += chat_result.tokens_in
                 tokens_out += chat_result.tokens_out
@@ -1661,11 +1610,7 @@ class AgentRunner:
                 break
             content = chat_result.content or content
 
-        if provider_failed_after_prefetch:
-            run.status = "failed"
-            run.error = "model provider call failed after prefetched read"
-            await session.flush()
-        elif awaiting_approval:
+        if awaiting_approval:
             # run.status was set to WAITING_APPROVAL by _execute_tool;
             # §135/P1-9: provide a polite waiting message so customer does not get complete silence
             content = AWAITING_APPROVAL_MESSAGE
@@ -1719,8 +1664,6 @@ class AgentRunner:
         # entirely. Withholding the content is what makes the gate real: a
         # caller that forgets to inspect the verdict still cannot send it.
         decision, reason = "allow", None
-        if provider_failed_after_prefetch:
-            decision, reason = "block", "model_failed"
 
         # Grounding v1: controlled by the agent definition in the registry.
         # When enabled and the run used tools, every numeral in the reply
@@ -1774,8 +1717,8 @@ class AgentRunner:
                                 },
                             ],
                             tools=None,  # the correction must reuse gathered facts only
-                            temperature=float(agent.temperature),
-                            max_tokens=agent.max_output_tokens,
+                            temperature=self._temperature(agent),
+                            max_tokens=self._output_budget(agent),
                             disable_reasoning=True,
                             agent_id=agent.id,
                             run_id=run.id,

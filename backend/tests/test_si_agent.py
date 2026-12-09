@@ -2,23 +2,18 @@
 
 The happy path: the model investigates with the SI tools and answers with
 tool-backed numbers. The rejection path: one free number in the answer and
-the SAFE RESPONSE replaces it — deterministic, findings-based, no third
-model call. The tools themselves are the platform registry's, so the
-runner's tool loop exercises them end-to-end.
+the model rewrites it once; if the rewrite cannot be proven the turn fails
+honestly — no deterministic text answers in the model's place. The tools
+themselves are the platform registry's, so the runner's tool loop
+exercises them end-to-end.
 """
 
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
-from app.modules.ai.agents.sales_intelligence.coverage import (
-    build_corrective_instruction,
-    coverage_gaps,
-    regenerate_on_coverage_gap,
-)
 from app.modules.ai.gateway import AIGateway
 from app.modules.ai.models import Agent, AgentRun, AgentTool
 from app.modules.ai.providers import ChatCompletionResult, ToolCallRequest
@@ -118,13 +113,15 @@ async def test_si_tools_registered_in_the_platform_registry():
     assert len(si_tools) == 3
 
 
-async def test_orchestrator_rejects_a_free_number_with_the_safe_response(
+async def test_orchestrator_rejects_a_free_number_and_rewrites_or_fails(
     db, tenant_ctx, monkeypatch
 ):
     tenant_id = tenant_ctx.tenant_id
     agent = await _seed(db, tenant_id)
-    # The model investigates with a real tool, then answers with a number
-    # NO tool produced (99) — the safe response must replace it.
+    # The model investigates with a real tool, then answers with numbers
+    # NO tool produced (1200, 99). The gate rejects it, the one model
+    # rewrite repeats it, and the turn fails honestly — no deterministic
+    # text answers in the model's place.
     results = [
         ChatCompletionResult(
             content=None,
@@ -149,19 +146,12 @@ async def test_orchestrator_rejects_a_free_number_with_the_safe_response(
     ]
     _patch_gateway(monkeypatch, results)
 
-    result = await run_sales_analysis(
-        db, tenant_id, agent_id=agent.id, question="كام مبيعات الشهر ده؟"
-    )
+    import pytest
 
-    # The runner's evidence guardrail blocks the unsourced 99 BEFORE the
-    # SI response gate — defense in depth; either way it never survives.
-    # As a whole number, not as two digits: the answer can carry evidence JSON whose timestamps
-    # hold "99" by chance (a microsecond field), which made this assertion fail one run in a while.
-    assert not re.search(r"(?<![\d.:-])99(?![\d.:-])", result.answer), (
-        "the free number never survives"
-    )
-    assert result.outcome.value in ("ANSWERED", "INSUFFICIENT_DATA")
-    assert result.findings == []  # one metric alone makes no change finding
+    from app.core.errors import ExternalProviderError
+
+    with pytest.raises(ExternalProviderError):
+        await run_sales_analysis(db, tenant_id, agent_id=agent.id, question="كام مبيعات الشهر ده؟")
 
 
 async def test_grounded_answer_passes_through(db, tenant_ctx, monkeypatch):
@@ -326,7 +316,7 @@ async def test_failed_run_emits_the_failed_analysis_event(db, tenant_ctx):
     assert len(rows) == 1
 
 
-# ───────────────────────────── between-rounds coverage + regenerate-once ──
+# ───────────────────────────── no keyword coverage gate ──
 
 _TWO_DIM_QUESTION = "كام مبيعات وكام طلبات الشهر ده؟"
 _TOOL_ROUND = ChatCompletionResult(
@@ -344,137 +334,9 @@ _TOOL_ROUND = ChatCompletionResult(
 )
 
 
-async def test_coverage_gap_triggers_exactly_one_corrective_regen(db, tenant_ctx, monkeypatch):
-    """(a) The first answer skips a dimension the question asked for and the
-    evidence supports → ONE regeneration, instructed in Arabic naming the
-    gap, tools disabled → the regenerated answer ships and the run row
-    records the payoff."""
-    tenant_id = tenant_ctx.tenant_id
-    agent = await _seed(db, tenant_id)
-    calls, state = _recording_gateway(
-        monkeypatch,
-        [
-            _TOOL_ROUND,
-            # Addresses orders only — "sales" is uncovered though supported.
-            ChatCompletionResult(
-                content="عدد الطلبات الموضوعة الشهر ده: 1",
-                tool_calls=[],
-                tokens_in=1,
-                tokens_out=1,
-                raw_model="m",
-            ),
-            # The regenerated answer covers the named gap, tool-backed numbers.
-            ChatCompletionResult(
-                content="المبيعات الشهر ده قيمة الطلبات الموضوعة: 1",
-                tool_calls=[],
-                tokens_in=1,
-                tokens_out=1,
-                raw_model="m",
-            ),
-        ],
-    )
-
-    result = await run_sales_analysis(db, tenant_id, agent_id=agent.id, question=_TWO_DIM_QUESTION)
-
-    # The loop made 2 calls; exactly ONE extra corrective call happened.
-    assert state["count"] == 3
-    regen = calls[2]
-    assert regen["tools"] is None, "the correction must reuse gathered evidence only"
-    roles = [m["role"] for m in regen["messages"]]
-    # the question comes before the draft: without it the model had to guess what was asked
-    # (measured live: 66 s and 4,728 tokens on a two-line rewrite)
-    assert roles == ["system", "user", "assistant", "user"]
-    instruction = regen["messages"][-1]["content"]
-    assert "المبيعات" in instruction, "the instruction names the uncovered dimension"
-    assert "ممنوع" in instruction, "the instruction forbids inventing numbers"
-    # As a whole number: the evidence JSON in the instruction carries timestamps whose
-    # microseconds hold "99" by chance, which made a plain substring check flaky.
-    assert not re.search(r"(?<![\d.:-])99(?![\d.:-])", instruction)
-
-    assert result.answer == "المبيعات الشهر ده قيمة الطلبات الموضوعة: 1"
-    assert result.outcome.value == "ANSWERED"
-
-    run = await _run_row(db, result.run_id)
-    note = run.output["coverage_regen"]
-    assert note["attempted"] is True
-    assert note["succeeded"] is True
-    assert note["gaps"] == ["sales"]
-
-
-async def test_failed_regen_keeps_the_original_and_never_a_wrong_number(
-    db, tenant_ctx, monkeypatch
-):
-    """(b) The regen answer invents a number (500) → discarded, the ORIGINAL
-    draft continues down the normal validation path, and the run row records
-    the failed attempt. No number outside the evidence appears anywhere."""
-    tenant_id = tenant_ctx.tenant_id
-    agent = await _seed(db, tenant_id)
-    _recording_gateway(
-        monkeypatch,
-        [
-            _TOOL_ROUND,
-            ChatCompletionResult(
-                content="عدد الطلبات الموضوعة الشهر ده: 1",
-                tool_calls=[],
-                tokens_in=1,
-                tokens_out=1,
-                raw_model="m",
-            ),
-            ChatCompletionResult(
-                content="المبيعات وصلت 500 والطلبات 1",
-                tool_calls=[],
-                tokens_in=1,
-                tokens_out=1,
-                raw_model="m",
-            ),
-        ],
-    )
-
-    result = await run_sales_analysis(db, tenant_id, agent_id=agent.id, question=_TWO_DIM_QUESTION)
-
-    assert result.answer == "عدد الطلبات الموضوعة الشهر ده: 1"
-    assert result.outcome.value == "ANSWERED"
-    assert not re.search(r"(?<![\d.:-])500(?![\d.:-])", result.answer)
-
-    run = await _run_row(db, result.run_id)
-    note = run.output["coverage_regen"]
-    assert note["attempted"] is True
-    assert note["succeeded"] is False
-    assert note["gaps"] == ["sales"]
-
-
-async def test_regen_gateway_failure_keeps_the_original(db, tenant_ctx, monkeypatch):
-    """(d) The regen model call raises → the original draft is kept, the
-    attempt is recorded, and the orchestrator path is unaffected."""
-    tenant_id = tenant_ctx.tenant_id
-    agent = await _seed(db, tenant_id)
-    _recording_gateway(
-        monkeypatch,
-        [
-            _TOOL_ROUND,
-            ChatCompletionResult(
-                content="عدد الطلبات الموضوعة الشهر ده: 1",
-                tool_calls=[],
-                tokens_in=1,
-                tokens_out=1,
-                raw_model="m",
-            ),
-        ],
-        fail_on={3},
-    )
-
-    result = await run_sales_analysis(db, tenant_id, agent_id=agent.id, question=_TWO_DIM_QUESTION)
-
-    assert result.answer == "عدد الطلبات الموضوعة الشهر ده: 1"
-    run = await _run_row(db, result.run_id)
-    note = run.output["coverage_regen"]
-    assert note["attempted"] is True
-    assert note["succeeded"] is False
-
-
 async def test_covered_answer_makes_zero_extra_model_calls(db, tenant_ctx, monkeypatch):
-    """(c) The first answer addresses everything the question asked and the
-    evidence supports → no regen, no coverage_regen note, nothing spent."""
+    """A grounded first answer ships as-is: tool round + answer round,
+    no extra model call, no coverage note."""
     tenant_id = tenant_ctx.tenant_id
     agent = await _seed(db, tenant_id)
     _, state = _recording_gateway(
@@ -498,59 +360,7 @@ async def test_covered_answer_makes_zero_extra_model_calls(db, tenant_ctx, monke
     assert "coverage_regen" not in run.output
 
 
-# ────────────────────────────────────── coverage unit tests ──
-
-_ORDERS_EVIDENCE = {"facts": [{"metric": "orders_placed", "value": 5}]}
-
-
-def test_coverage_gaps_empty_on_a_complete_answer():
-    gaps = coverage_gaps("كام مبيعات الشهر ده؟", "المبيعات الشهر ده: 5", _ORDERS_EVIDENCE)
-    assert gaps == []
-
-
-def test_coverage_gaps_detects_the_skipped_dimension():
-    # The question asks sales AND orders; the answer covers orders only.
-    gaps = coverage_gaps("كام مبيعات وكام طلبات؟", "عدد الطلبات: 5", _ORDERS_EVIDENCE)
-    assert gaps == ["sales"]
-
-
-def test_coverage_gaps_skips_unsupported_dimensions():
-    # Fulfillment is asked about but the evidence carries no carrier data —
-    # demanding it would push the model into inventing.
-    gaps = coverage_gaps("إيه حالة الشحن والتسليم؟", "الطلبات كتير الشهر ده", _ORDERS_EVIDENCE)
-    assert gaps == []
-
-
-def test_coverage_gaps_empty_answer_reports_every_supported_dimension():
-    assert coverage_gaps("كام مبيعات الشهر ده؟", None, _ORDERS_EVIDENCE) == ["sales"]
-    # And an empty evidence pack supports nothing.
-    assert coverage_gaps("كام مبيعات الشهر ده؟", None, {}) == []
-
-
-def test_coverage_gaps_ignores_unrelated_questions():
-    assert coverage_gaps("مرحبا", "أهلاً بييك", _ORDERS_EVIDENCE) == []
-
-
-def test_corrective_instruction_names_the_gaps_and_forbids_new_numbers():
-    instruction = build_corrective_instruction(["sales", "fulfillment"])
-    assert "المبيعات" in instruction
-    assert "الشحن" in instruction
-    assert "ممنوع" in instruction
-
-
-async def test_si_definition_still_resolves_with_the_coverage_module_wired():
-    """Pin: the SI kind registers, and the coverage module the orchestrator
-    depends on exposes the exact callables the wiring uses."""
-    from app.modules.ai.agents.sales_intelligence import coverage as coverage_module
-    from app.modules.ai.core.registry import AgentRegistry
-
-    defn = AgentRegistry.get("sales_intelligence")
-    assert defn.kind == "sales_intelligence"
-    assert coverage_module.coverage_gaps is coverage_gaps
-    assert callable(coverage_module.regenerate_on_coverage_gap)
-
-
-# ───────────────────────────── regenerate_on_coverage_gap, DB-free ──
+# ───────────────────────────── rewrite helpers, DB-free ──
 
 
 class _FakeSession:
@@ -572,79 +382,6 @@ def _stub_agent():
         temperature=0.2,
         max_output_tokens=200,
     )
-
-
-async def test_regen_unit_success_replaces_the_draft(monkeypatch):
-    """The happy regen: one gateway call (tools=None) instructed in Arabic
-    naming the gap; the candidate passes the gates and replaces the draft."""
-    agent = _stub_agent()
-    captured: list[dict] = []
-
-    async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
-        captured.append({"alias": alias, "messages": messages, "tools": tools})
-        return ChatCompletionResult(
-            content="المبيعات قيمة الطلبات الموضوعة: 5",
-            tool_calls=[],
-            tokens_in=1,
-            tokens_out=1,
-            raw_model="m",
-        )
-
-    monkeypatch.setattr(AIGateway, "chat", fake_chat)
-
-    replacement, note, regen_tokens = await regenerate_on_coverage_gap(
-        _FakeSession(agent),
-        uuid.uuid4(),
-        agent_id=agent.id,
-        run_id=None,
-        question="كام مبيعات وكام طلبات؟",
-        history=None,
-        draft="عدد الطلبات: 5",
-        evidence={"facts": [{"metric": "orders_placed", "value": 5}]},
-        allowed_numbers={"5"},
-        findings=[],
-        tool_calls_made=[],
-    )
-
-    assert note == {"attempted": True, "succeeded": True, "gaps": ["sales"]}
-    assert replacement == "المبيعات قيمة الطلبات الموضوعة: 5"
-    assert len(captured) == 1
-    assert captured[0]["tools"] is None
-    assert "المبيعات" in captured[0]["messages"][-1]["content"]
-
-
-async def test_regen_unit_rejects_an_invented_number(monkeypatch):
-    """The regen draft carries a number no tool produced → discarded, the
-    original draft is kept, and the note records the failed attempt."""
-    agent = _stub_agent()
-
-    async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
-        return ChatCompletionResult(
-            content="المبيعات وصلت 500 والطلبات 5",
-            tool_calls=[],
-            tokens_in=1,
-            tokens_out=1,
-            raw_model="m",
-        )
-
-    monkeypatch.setattr(AIGateway, "chat", fake_chat)
-
-    replacement, note, regen_tokens = await regenerate_on_coverage_gap(
-        _FakeSession(agent),
-        uuid.uuid4(),
-        agent_id=agent.id,
-        run_id=None,
-        question="كام مبيعات وكام طلبات؟",
-        history=None,
-        draft="عدد الطلبات: 5",
-        evidence={"facts": [{"metric": "orders_placed", "value": 5}]},
-        allowed_numbers={"5"},
-        findings=[],
-        tool_calls_made=[],
-    )
-
-    assert replacement is None
-    assert note == {"attempted": True, "succeeded": False, "gaps": ["sales"]}
 
 
 async def test_the_askers_permissions_reach_the_runner(db, tenant_ctx, monkeypatch):

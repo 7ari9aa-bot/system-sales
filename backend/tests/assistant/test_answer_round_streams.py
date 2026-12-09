@@ -97,12 +97,10 @@ async def test_the_round_after_a_tool_result_is_written_without_tools_and_stream
     assert rounds[0]["tools"], "the deciding round must still be offered its tools"
     assert rounds[1]["tools"] is None, "the answer round was offered tools, so it cannot stream"
     assert rounds[1]["on_delta"] is not None, "the answer round was not handed the delta sink"
-    # The answer round phrases evidence the read already returned, so it runs on the deployment's
-    # routed-answer alias (the fast one) instead of the agent's reasoning alias.
-    from app.core.config import get_settings
-
-    assert rounds[1]["alias"] == get_settings().ai_routed_answer_alias, (
-        f"the answer round ran on {rounds[1]['alias']!r}, the reasoning alias"
+    # The answer round writes the owner's answer, so it runs on the agent's
+    # OWN alias — never downgraded to the cheap fallback alias the gateway
+    # does not fail over from (the empty-reply root cause, 2026-12-09).
+    assert rounds[1]["alias"] == rounds[0]["alias"], (
+        f"the answer round was downgraded to {rounds[1]['alias']!r}"
     )
-    assert rounds[1]["alias"] != rounds[0]["alias"], "the answer round paid for the deciding model"
     assert result.content

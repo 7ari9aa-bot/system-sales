@@ -89,6 +89,10 @@ class ChatCompletionResult:
     # What the model thought before answering, when the endpoint returns it. Kept APART from
     # ``content`` so it is never shown as the answer; the owner's assistant shows it on request.
     reasoning: str | None = None
+    # Why generation stopped ("stop", "length", "tool_calls", ...). An empty
+    # content with finish_reason="length" is a reasoning pass that ate the
+    # whole output budget — evidence, not a mystery.
+    finish_reason: str | None = None
 
 
 _THINK_BLOCK = re.compile(r"<think(?:ing)?>.*?</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
@@ -113,13 +117,17 @@ def _answer_text(content: object) -> str | None:
         content = "".join(
             str(part.get("text") or "")
             for part in content
-            if isinstance(part, dict) and part.get("type", "text") == "text"
+            if isinstance(part, dict) and part.get("type", "text") in ("text", "output_text")
         )
     if not isinstance(content, str):
         return None
     text = _THINK_BLOCK.sub("", content)
-    if _THINK_OPEN.search(text):
-        return None
+    unclosed = _THINK_OPEN.search(text)
+    if unclosed is not None:
+        # Cut off inside a think block: what precedes it is still the
+        # answer the model wrote; only a reply that is ONLY thinking
+        # (nothing before the tag) is no answer at all.
+        text = text[: unclosed.start()]
     text = text.strip()
     return text or None
 
@@ -498,6 +506,7 @@ class AIProvider:
                 raw_model=str(body.get("model") or model),
                 thought_signature=google_extra.get("thought_signature"),
                 reasoning=_reasoning_text(message),
+                finish_reason=(body["choices"][0].get("finish_reason") or None),
             )
         except ExternalProviderError:
             raise
@@ -513,6 +522,8 @@ class AIProvider:
         messages: list[dict],
         temperature: float = 0.7,
         max_tokens: int | None = None,
+        disable_reasoning: bool = False,
+        reasoning_effort: str | None = None,
         on_delta: Callable[[str], Awaitable[None]] | None = None,
         _client: httpx.AsyncClient | None = None,
     ) -> ChatCompletionResult:
@@ -530,6 +541,16 @@ class AIProvider:
 
         Deliberately text only: a tool-calling round is not streamed, because a half-written
         tool call cannot be acted on and the sales agent reads its facts before it answers.
+
+        The streamed request carries the SAME controls as the plain one —
+        reasoning effort, the rate-limit lane/window, transient retry. It
+        used to carry none of them: the gateway dropped
+        ``disable_reasoning`` on the stream branch, so the answer round
+        (the one round that streams) ran a full reasoning pass inside the
+        output budget and came back think-only, which the answer filter
+        correctly stripped to empty. That is the empty-reply root cause
+        on the chat path (live 2026-12-08/09); voice turns do not stream
+        deltas and were spared it, which is how one brain behaved as two.
         """
         url = f"{assert_provider_base_url(base_url).rstrip('/')}/chat/completions"
         payload: dict = {
@@ -543,72 +564,177 @@ class AIProvider:
         }
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
+        effort = "none" if disable_reasoning else reasoning_effort
+        if effort:
+            payload["reasoning"] = {"effort": effort}
 
         client, owned = _acquire_client(_client)
-        streamed = _StreamingAnswerFilter()
-        raw_model = model
-        usage: dict = {}
         try:
-            async with client.stream(
-                "POST", url, json=payload, headers=_auth_headers(api_key)
-            ) as response:
-                if response.status_code >= 400:
-                    body = (await response.aread()).decode("utf-8", "replace")
-                    if response.status_code == 400 and "stream_options" in body:
-                        # Some OpenAI-compatible endpoints refuse the usage flag by name. The
-                        # answer matters more than the accounting field, so it goes again without
-                        # it rather than failing the turn.
-                        raise _StreamOptionsRefused(body)
-                    # Same sanitising as the non-streamed path (M2): the SSE error frame
-                    # carries this message, so the provider body never reaches the client.
-                    logger.warning(
-                        "ai.provider_stream_error model=%s status=%s body=%s",
-                        model,
-                        response.status_code,
-                        body[:300],
+            lane = _fallback_lane(api_key, model)
+            on_fallback = False
+            attempt = 0
+            while attempt < 3:
+                if not await _wait_for_open_window(api_key, model):
+                    if lane and not on_fallback:
+                        api_key, lane_model = lane
+                        if lane_model:
+                            model = lane_model
+                            payload["model"] = lane_model
+                        on_fallback = True
+                        continue
+                    raise ExternalProviderError(
+                        "provider key is rate limited for longer than a reply can wait"
                     )
+                try:
+                    return await self._stream_once(
+                        client,
+                        url=url,
+                        api_key=api_key,
+                        model=model,
+                        payload=payload,
+                        on_delta=on_delta,
+                    )
+                except _StreamOptionsRefused:
+                    # Some OpenAI-compatible endpoints refuse the usage flag
+                    # by name. The answer matters more than the accounting
+                    # field, so it goes again without it — this retry used
+                    # to be raised to nobody and failed the whole turn.
+                    payload.pop("stream_options", None)
+                    attempt += 1
+                    continue
+                except _ReasoningFlagRefused:
+                    payload.pop("reasoning", None)
+                    attempt += 1
+                    continue
+                except _StreamHttpError as exc:
+                    if exc.status_code in (502, 503) and attempt == 0:
+                        attempt += 1
+                        await asyncio.sleep(2)
+                        continue
+                    if exc.status_code in (429, 409) and attempt < 2:
+                        wait = exc.wait
+                        if lane and not on_fallback:
+                            _remember_window(api_key, model, wait or _KEY_WINDOW_MAX_WAIT_SECONDS)
+                            api_key, lane_model = lane
+                            if lane_model:
+                                model = lane_model
+                                payload["model"] = lane_model
+                            on_fallback = True
+                            continue
+                        if wait is None:
+                            raise _sanitised_provider_error(
+                                exc.status_code, "streamed chat completion"
+                            ) from exc
+                        _remember_window(api_key, model, wait)
+                        attempt += 1
+                        await asyncio.sleep(wait)
+                        _KEY_WINDOW.pop((api_key, model), None)
+                        continue
                     raise _sanitised_provider_error(
-                        response.status_code, "streamed chat completion"
-                    )
-                async for line in response.aiter_lines():
-                    if not line or not line.startswith("data:"):
+                        exc.status_code, "streamed chat completion"
+                    ) from exc
+                except httpx.HTTPError as exc:
+                    if attempt == 0:
+                        attempt += 1
+                        await asyncio.sleep(2)
                         continue
-                    data = line[5:].strip()
-                    if not data or data == "[DONE]":
-                        continue
-                    try:
-                        chunk = json.loads(data)
-                    except json.JSONDecodeError:
-                        continue
-                    raw_model = str(chunk.get("model") or raw_model)
-                    if chunk.get("usage"):
-                        usage = chunk["usage"] or {}
-                    choices = chunk.get("choices") or []
-                    if not choices:
-                        continue
-                    delta = (choices[0].get("delta") or {}).get("content")
-                    if not delta:
-                        continue
-                    # M1: streamed deltas go through the same thinking strip as the whole
-                    # reply — a verbatim forward leaked <think> blocks to the client.
-                    clean = streamed.feed(delta)
-                    if clean and on_delta is not None:
-                        await on_delta(clean)
+                    raise ExternalProviderError(f"streamed chat request failed: {exc}") from exc
+            raise ExternalProviderError("streamed chat completion failed after retries")
         finally:
             if owned:
                 await client.aclose()
 
+    async def _stream_once(
+        self,
+        client: httpx.AsyncClient,
+        *,
+        url: str,
+        api_key: str,
+        model: str,
+        payload: dict,
+        on_delta: Callable[[str], Awaitable[None]] | None,
+    ) -> ChatCompletionResult:
+        streamed = _StreamingAnswerFilter()
+        raw_model = model
+        usage: dict = {}
+        finish_reason: str | None = None
+        reasoning_parts: list[str] = []
+        async with client.stream(
+            "POST", url, json=payload, headers=_auth_headers(api_key)
+        ) as response:
+            if response.status_code >= 400:
+                body = (await response.aread()).decode("utf-8", "replace")
+                if response.status_code == 400 and "stream_options" in body:
+                    raise _StreamOptionsRefused(body)
+                if response.status_code == 400 and "reasoning" in payload and "reasoning" in body:
+                    logger.warning("ai.reasoning_flag_refused model=%s body=%s", model, body[:200])
+                    raise _ReasoningFlagRefused(body)
+                logger.warning(
+                    "ai.provider_stream_error model=%s status=%s body=%s",
+                    model,
+                    response.status_code,
+                    body[:300],
+                )
+                raise _StreamHttpError(response.status_code, wait=_rate_limit_wait(response))
+            async for line in response.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data or data == "[DONE]":
+                    continue
+                try:
+                    chunk = json.loads(data)
+                except json.JSONDecodeError:
+                    continue
+                raw_model = str(chunk.get("model") or raw_model)
+                if chunk.get("usage"):
+                    usage = chunk["usage"] or {}
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                if choices[0].get("finish_reason"):
+                    finish_reason = str(choices[0]["finish_reason"])
+                delta_obj = choices[0].get("delta") or {}
+                # Reasoning arrives in its own field on gateways that split
+                # it; keep it apart from the answer, like the plain path.
+                for key in ("reasoning", "reasoning_content"):
+                    piece = delta_obj.get(key)
+                    if isinstance(piece, str) and piece:
+                        reasoning_parts.append(piece)
+                delta = delta_obj.get("content")
+                if not delta:
+                    continue
+                # M1: streamed deltas go through the same thinking strip as the whole
+                # reply — a verbatim forward leaked <think> blocks to the client.
+                clean = streamed.feed(delta)
+                if clean and on_delta is not None:
+                    await on_delta(clean)
         return ChatCompletionResult(
-            content=streamed.flush(),
+            content=streamed.flush() or None,
             tool_calls=[],
             tokens_in=int(usage.get("prompt_tokens") or 0),
             tokens_out=int(usage.get("completion_tokens") or 0),
             raw_model=raw_model,
+            reasoning="".join(reasoning_parts).strip() or None,
+            finish_reason=finish_reason,
         )
 
 
 class _StreamOptionsRefused(Exception):
     """The endpoint refused ``stream_options``; the caller retries without it."""
+
+
+class _ReasoningFlagRefused(Exception):
+    """The endpoint refused the ``reasoning`` field; retry without it."""
+
+
+class _StreamHttpError(Exception):
+    """A streamed call's HTTP failure, with the provider's stated reset."""
+
+    def __init__(self, status_code: int, *, wait: float | None = None) -> None:
+        super().__init__(f"streamed chat completion failed with HTTP {status_code}")
+        self.status_code = status_code
+        self.wait = wait
 
 
 class EmbeddingProvider:

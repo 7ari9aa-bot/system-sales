@@ -128,26 +128,12 @@ _STOPWORDS = frozenset(
     }
 )
 
-# A question that is ASKING HOW the system works, as opposed to asking what
-# the shop's numbers are. Only these pull knowledge into the turn; a figures
-# question that happens to share a word with a chunk («مبيعات النهارده» vs
-# the sales page) must not drag a manual page into a numbers answer.
-_HOWTO = re.compile(
-    r"ازاي|إزاي|كيف|فين|وين|ليه|لماذا|بيعمل\s*ايه|بيععمل|يعمل\s*ايه|"
-    r"مش\s+شغال|مش\s+بيشتغل|مش\s+ظاهر|مش\s+لاقي|مش\s+عارف|"
-    r"أعمل|اعمل|أغيّر|اغير|أضيف|اضيف|أحذف|احذف|أفعّل|افعل|أوقف|اوقف|"
-    r"أشغّل|اشغل|أربط|اربط|أوصل|اوصل|أدعو|ادعو|أبدّل|ابدل|أنشئ|انشئ|"
-    r"اشرح|يعني\s*ايه|ايه\s+ده|ايه\s+دي|ده\s+ايه|دي\s+ايه|"
-    r"ينفع|ممكن\s+أ|هل\s+(?:يوجد|في|فيه|عندنا|متاح)|"
-    r"يقدر|تقدر|مسموح|صلاحي|"
-    r"how\s+(?:do|can|to)|where\s+is|why\s+is|what\s+does",
-    re.IGNORECASE,
-)
-
-# Topics that are real FIHRIST subjects even when the owner names them with
-# no how-to wrapper at all («الخطة بتاعتي ايه؟», «الأدوار ايه؟»). A chunk in
-# one of these kinds may ride on a strong title/keyword hit alone.
-_ALWAYS_KINDS = frozenset({"plan", "role", "channel", "not_built", "boundary"})
+# Retrieval is token overlap only — no regex/how-to classification decides
+# whether knowledge may ride into the turn (HAMED, 2026-12-09: no regex
+# routing in the assistant). A chunk rides when the question's own words
+# land on it strongly enough; the model decides what to do with it. A pure
+# figures question shares no subject words with a chunk and retrieves
+# nothing, exactly as before.
 
 
 def normalize(text: str) -> str:
@@ -289,7 +275,6 @@ def retrieve(
     tokens = _tokens(question)
     if not tokens and not current_path:
         return []
-    howto = bool(_HOWTO.search(question or ""))
     scored: list[tuple[int, int, Chunk]] = []
     for index, chunk in enumerate(load_chunks()):
         if chunk.kind == "boundary":
@@ -320,20 +305,19 @@ def retrieve(
             score += 12 if chunk.kind in ("page", "howto", "channel") else 6
         elif on_page:
             score += 4
-        if chunk.kind == "troubleshoot" and re.search(
-            r"مش\s+(?:شغال|بيشتغل|ظاهر|لاقي)|ليه", question or ""
-        ):
-            score += 6
-        if not howto and not on_page:
-            # No how-to wrapper: only a strong hit on a subject the owner
-            # names bare (plan, role, channel, a not-built feature) rides.
-            strong = max(hits) >= 5 and (
-                matched >= max(2 if len(tokens) > 1 else 1, len(tokens) - 1)
-                or (matched >= 2 and sum(hits) >= 11)
-            )
-            if not (strong and chunk.kind in _ALWAYS_KINDS):
-                continue
-        if score < 5:
+        if chunk.kind == "troubleshoot":
+            # A fix-it chunk names the broken thing in its keywords; the
+            # channel/page chunks about the same thing tie with it on a
+            # one-word question («واتساب») and crowd it out of the six.
+            # The fix is the chunk that answers «مش شغال», so it outranks
+            # its neighbours — a kind prior, not question classification.
+            score += 2
+        # Relevance floor: a figures question that shares a subject word
+        # with a chunk («كام عميل عندي؟» vs the require-customer setting,
+        # score 6) must not drag a manual page into a numbers answer.
+        # Real subject matches score 8+ (title/keyword hits, usually
+        # every word landing).
+        if score < 8 and not on_page:
             continue
         scored.append((score, -index, chunk))
     scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
@@ -398,14 +382,14 @@ def render_context(
             carried.append(chunk)
         parts.append("\n".join(lines))
         chunks = carried
-    elif _HOWTO.search(question or ""):
-        # A how-to question the base cannot ground: decline honestly and
-        # offer support instead of inventing a screen (design §6).
+    else:
+        # No grounded chunk: the model must not invent a screen. It says
+        # plainly it does not have this in the system and offers support.
         parts.append(
-            "The owner asked how something in FIHRIST works and the "
-            "knowledge base has no grounded chunk for it. Say plainly that "
-            "you do not have this in the system as far as you know — it may "
-            "not exist yet — and offer the support email "
+            "The knowledge base has no grounded chunk for this question. "
+            "If the owner asked how something in FIHRIST works, say plainly "
+            "that you do not have this in the system as far as you know — "
+            "it may not exist yet — and offer the support email "
             "support@fihrist.world. Never invent a page, button or setting."
         )
     return "\n\n".join(parts), chunks

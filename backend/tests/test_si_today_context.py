@@ -329,7 +329,7 @@ async def _regen_system_text(monkeypatch, **extra) -> str:
     """The system message the corrective regeneration sends to the model."""
     import uuid
 
-    from app.modules.ai.agents.sales_intelligence.coverage import regenerate_on_coverage_gap
+    from app.modules.ai.agents.sales_intelligence.coverage import regenerate_on_rejected_answer
     from app.modules.ai.gateway import AIGateway
     from app.modules.ai.providers import ChatCompletionResult
 
@@ -347,14 +347,15 @@ async def _regen_system_text(monkeypatch, **extra) -> str:
         )
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
-    await regenerate_on_coverage_gap(
+    await regenerate_on_rejected_answer(
         _FakeSession(agent),
         uuid.uuid4(),
         agent_id=agent.id,
         run_id=None,
         question="كام مبيعات وكام طلبات؟",
         history=None,
-        draft="عدد الطلبات: 5",
+        draft="عدد الطلبات: 17",
+        problems=["free number in answer: 17"],
         evidence={"facts": [{"metric": "orders_placed", "value": 5}]},
         allowed_numbers={"5"},
         findings=[],
@@ -380,24 +381,39 @@ async def test_without_a_directive_the_second_draft_is_exactly_what_it_was(monke
     assert system == "analyze"
 
 
-async def test_the_real_caller_hands_the_second_draft_the_directive_it_built(
+async def test_the_real_caller_hands_the_rewrite_the_directive_it_built(
     db, tenant_ctx, monkeypatch
 ):
-    """Wired end to end: the regeneration gets the directive built for the first draft."""
+    """Wired end to end: a number-rejected draft's rewrite gets the same
+    dialect/date directive the first draft was written with."""
     from app.modules.ai.agents.sales_intelligence import agent as A
-    from app.modules.ai.agents.sales_intelligence import coverage as C
+    from app.modules.ai.gateway import AIGateway
+    from app.modules.ai.providers import ChatCompletionResult
+    from app.modules.settings.service import SettingsService
+    from tests.test_si_tools_reach_the_chat_agent import _agent
 
     got = {}
 
     async def spy(*args, **kwargs):
         got["directive"] = kwargs.get("style_directive")
-        return None, None, None
+        return "المبيعات تمام", None
 
-    monkeypatch.setattr(A, "regenerate_on_coverage_gap", spy)
+    async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
+        # A free number no tool produced: the gate rejects this draft.
+        return ChatCompletionResult(
+            content="المبيعات 999999", tool_calls=[], tokens_in=1, tokens_out=1, raw_model="m"
+        )
+
+    monkeypatch.setattr(A, "regenerate_on_rejected_answer", spy)
     monkeypatch.setattr(A, "_shop_now", lambda zone: _at(2026, 11, 15, 12, 0, zone))
-    assert C.regenerate_on_coverage_gap is not None
-    messages = await _messages_sent(db, tenant_ctx, monkeypatch, question="كام مبيعات وكام طلبات؟")
-
-    assert messages
-    assert got.get("directive"), "the regeneration was called without the directive"
+    monkeypatch.setattr(AIGateway, "chat", fake_chat)
+    await SettingsService(db, tenant_ctx.tenant_id).set(
+        "analytics_agent.enabled", True, scope="tenant"
+    )
+    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    result = await A.run_sales_analysis(
+        db, tenant_ctx.tenant_id, agent_id=agent.id, question="كام مبيعات؟"
+    )
+    assert result.answer == "المبيعات تمام"
+    assert got.get("directive"), "the rewrite was called without the directive"
     assert "2026-11-15" in got["directive"]
