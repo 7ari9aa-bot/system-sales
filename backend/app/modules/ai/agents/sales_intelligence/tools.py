@@ -2425,8 +2425,17 @@ async def _si_inventory_health(
             )
         ).scalar_one()
     )
+    # Stock VALUE is purchase cost: same gate as product cost (purchasing:read).
+    # inventory:read alone must not reveal tied-up capital.
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
+    may_cost = "purchasing:read" in held()
     valuation_by_warehouse = [
-        {"warehouse": r.warehouse, "units": int(r.units), "value": str(Decimal(str(r.value)))}
+        {
+            "warehouse": r.warehouse,
+            "units": int(r.units),
+            **({"value": str(Decimal(str(r.value)))} if may_cost else {}),
+        }
         for r in val_rows[:limit]
     ]
 
@@ -2438,7 +2447,7 @@ async def _si_inventory_health(
             "product": r.product,
             "variant": r.variant,
             "on_hand": int(r.on_hand),
-            "tied_value": str(Decimal(str(r.tied_value))),
+            **({"tied_value": str(Decimal(str(r.tied_value)))} if may_cost else {}),
         }
         for r in dead_rows[:limit]
     ]
@@ -2497,6 +2506,8 @@ async def _si_inventory_health(
     ):
         if total > len(shown):
             limitations.append(f"showing {len(shown)} of {total} {name}")
+    if not may_cost:
+        limitations.append("stock value is not shown: it needs the purchasing:read permission")
     limitations.append(
         "dead stock = no sale in 90 days; low stock = at or under policy min_stock; "
         "expiring = lots expiring within 30 days; valuation = FIFO cost layers"
@@ -2516,9 +2527,17 @@ async def _si_inventory_health(
         [
             ("inventory_total_units", total_units, "count", {}),
             ("inventory_valued_units", valued_units, "count", {}),
-            ("inventory_total_value", total_value, "money", {}),
+            *(
+                [("inventory_total_value", total_value, "money", {})]
+                if may_cost
+                else []
+            ),
             ("inventory_dead_stock_count", len(dead_rows), "count", {}),
-            ("inventory_dead_stock_value", total_dead_value, "money", {}),
+            *(
+                [("inventory_dead_stock_value", total_dead_value, "money", {})]
+                if may_cost
+                else []
+            ),
             ("inventory_low_stock_count", len(low_rows), "count", {}),
             ("inventory_expiring_lots", len(exp_rows), "count", {}),
             ("inventory_pending_reorders", len(reorder_rows), "count", {}),
@@ -2531,12 +2550,12 @@ async def _si_inventory_health(
             "valuation": {
                 "total_units": total_units,
                 "valued_units": valued_units,
-                "total_value": str(total_value),
+                **({"total_value": str(total_value)} if may_cost else {}),
                 "by_warehouse": valuation_by_warehouse,
             },
             "dead_stock": {
                 "count": len(dead_rows),
-                "tied_value": str(total_dead_value),
+                **({"tied_value": str(total_dead_value)} if may_cost else {}),
                 "items": dead_items,
             },
             "low_stock": {
