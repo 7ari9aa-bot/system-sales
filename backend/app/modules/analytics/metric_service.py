@@ -38,11 +38,11 @@ _SALE_ORDER = """
     o.tenant_id = :tenant_id AND o.status NOT IN ('cancelled', 'draft')
     AND o.deleted_at IS NULL AND o.placed_at >= :since AND o.placed_at < :until
 """
-_SIZE_SQL = """COALESCE(v.option_values->>'Size', v.option_values->>'size',
-    v.option_values->>'SIZE', v.option_values->>'مقاس')"""
-_COLOUR_SQL = """COALESCE(v.option_values->>'Colour', v.option_values->>'Color',
-    v.option_values->>'colour', v.option_values->>'color',
-    v.option_values->>'COLOUR', v.option_values->>'COLOR', v.option_values->>'لون')"""
+_SIZE_SQL = """COALESCE(v.option_values->>'المقاس', v.option_values->>'مقاس',
+    v.option_values->>'size', v.option_values->>'Size', v.option_values->>'SIZE')"""
+_COLOUR_SQL = """COALESCE(v.option_values->>'اللون', v.option_values->>'لون',
+    v.option_values->>'color', v.option_values->>'colour', v.option_values->>'Color',
+    v.option_values->>'Colour', v.option_values->>'COLOR', v.option_values->>'COLOUR')"""
 
 
 def _money(value: Any) -> str:
@@ -76,6 +76,8 @@ def envelope(
         "metric_id": metric_id,
         "name_ar": spec.name_ar,
         "definition_ar": spec.definition_ar,
+        "basis_ar": registry.BASIS_AR.get(metric_id, ""),
+        "basis_label": registry.BASIS_AR.get(metric_id, ""),
         "unit": spec.unit,
         "status": status,
         "value": value,
@@ -148,7 +150,10 @@ async def sales_summary(
             "aov",
             since=since,
             until=until,
-            value=_money(gross / orders) if orders else None,
+            # Dashboard basis: net sales / orders. The gross figure rides
+            # labelled, never as the headline under the same name.
+            value=_money(net / orders) if orders else None,
+            extra={"gross_aov": _money(gross / orders) if orders else None},
             n=orders,
             # Small-n is a caveat, not a refusal: the average of real
             # invoices is a real number; hiding it reads as "no data".
@@ -242,6 +247,14 @@ _ITEM_SALES_CTE = f"""
          GROUP BY i.variant_id, v.product_id, p.title, p.category_id, c.name,
                   v.title, size, colour
     ),
+    item_returns AS (
+        SELECT rl.variant_id, SUM(rl.refund_total) AS refund
+          FROM pos_return_lines rl
+          JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+         WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+           AND r.issued_at >= :since AND r.issued_at < :until
+         GROUP BY rl.variant_id
+    ),
     item_cost AS (
         SELECT m.variant_id,
                SUM(COALESCE(m.cost_value, vc.avg_cost * m.quantity, 0)) AS cost,
@@ -274,10 +287,12 @@ async def top_products(
         _ITEM_SALES_CTE
         + """
         SELECT s.product_id, s.product_title, s.category_name,
-               SUM(s.units) AS units, SUM(s.net_revenue) AS net_revenue,
+               SUM(s.units) AS units,
+               SUM(s.net_revenue) - COALESCE(SUM(t.refund), 0) AS net_revenue,
                SUM(COALESCE(k.cost, 0)) AS cost,
                SUM(COALESCE(k.units_without_cost, 0)) AS units_without_cost
           FROM item_sales s LEFT JOIN item_cost k ON k.variant_id = s.variant_id
+          LEFT JOIN item_returns t ON t.variant_id = s.variant_id
          GROUP BY s.product_id, s.product_title, s.category_name
         """,
         _params(tenant_id, since, until),
@@ -342,9 +357,11 @@ async def gross_margin(
         _ITEM_SALES_CTE
         + f"""
         SELECT {key} AS label, SUM(s.units) AS units,
-               SUM(s.net_revenue) AS net_revenue, SUM(COALESCE(k.cost, 0)) AS cost,
+               SUM(s.net_revenue) - COALESCE(SUM(t.refund), 0) AS net_revenue,
+               SUM(COALESCE(k.cost, 0)) AS cost,
                SUM(COALESCE(k.units_without_cost, 0)) AS units_without_cost
           FROM item_sales s LEFT JOIN item_cost k ON k.variant_id = s.variant_id
+          LEFT JOIN item_returns t ON t.variant_id = s.variant_id
          GROUP BY label ORDER BY net_revenue DESC
         """,
         _params(tenant_id, since, until),
@@ -680,11 +697,14 @@ async def return_analysis(
     )
     returned = sum(int(r["units"] or 0) for r in by_reason)
     small = sold < 20
+    summary = await revenue_summary(session, tenant_id, since=since, until=until)
+    gross = Decimal(str(summary.get("gross_revenue") or summary.get("gross") or 0))
+    refunded = Decimal(str(summary.get("refunded_amount") or summary.get("refunded") or 0))
     return envelope(
         "return_rate",
         since=since,
         until=until,
-        value=_pct(returned, sold),
+        value=_pct(refunded, gross),
         n=sold,
         # Rate on few units shows WITH its n + caveat (research: never a
         # % on n=3 without the n) — refusal only when nothing was sold.
@@ -703,6 +723,9 @@ async def return_analysis(
         ],
         extra={
             "returned_units": returned,
+            "units_rate_pct": _pct(returned, sold),
+            "gross": _money(gross),
+            "refunded": _money(refunded),
             "by_reason": [
                 {
                     "reason": r["reason"],
@@ -720,13 +743,29 @@ async def channel_sales(
 ) -> dict:
     rows = await _rows(
         session,
-        f"""SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded') AS channel,
-                   COUNT(DISTINCT o.id) AS orders, COALESCE(SUM(i.quantity), 0) AS units,
-                   COALESCE(SUM(i.total), 0) AS net_item_revenue
-              FROM orders o LEFT JOIN order_items i
-                ON i.order_id = o.id AND i.tenant_id = o.tenant_id
-             WHERE {_SALE_ORDER}
-             GROUP BY channel ORDER BY net_item_revenue DESC""",
+        f"""WITH sold AS (
+                SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded') AS channel,
+                       COUNT(DISTINCT o.id) AS orders,
+                       COALESCE(SUM(i.quantity), 0) AS units,
+                       COALESCE(SUM(i.total), 0) AS item_revenue
+                  FROM orders o LEFT JOIN order_items i
+                    ON i.order_id = o.id AND i.tenant_id = o.tenant_id
+                 WHERE {_SALE_ORDER}
+                 GROUP BY channel
+            ), returned AS (
+                SELECT COALESCE(NULLIF(TRIM(o.channel), ''), 'unrecorded') AS channel,
+                       SUM(rl.refund_total) AS refund
+                  FROM pos_return_lines rl
+                  JOIN pos_receipts r ON r.id = rl.receipt_id AND r.tenant_id = rl.tenant_id
+                  JOIN orders o ON o.id = r.order_id AND o.tenant_id = rl.tenant_id
+                 WHERE rl.tenant_id = :tenant_id AND r.kind = 'return'
+                   AND r.issued_at >= :since AND r.issued_at < :until
+                 GROUP BY channel
+            )
+            SELECT s.channel, s.orders, s.units,
+                   s.item_revenue - COALESCE(t.refund, 0) AS net_item_revenue
+              FROM sold s LEFT JOIN returned t ON t.channel = s.channel
+             ORDER BY net_item_revenue DESC""",
         _params(tenant_id, since, until),
     )
     shaped = [

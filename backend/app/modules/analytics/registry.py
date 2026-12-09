@@ -32,7 +32,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-REGISTRY_VERSION = "2"
+REGISTRY_VERSION = "3"
 
 
 @dataclass(frozen=True)
@@ -91,8 +91,8 @@ _SPECS: tuple[MetricSpec, ...] = (
     MetricSpec(
         "aov",
         "متوسط قيمة الطلب",
-        "متوسط الفاتورة الواحدة: إجمالي المبيعات قبل المرتجعات على عدد الطلبات.",
-        "gross revenue / orders_count (existing §55 definition)",
+        "متوسط الفاتورة الواحدة بعد المرتجعات: صافي المبيعات على عدد الطلبات، نفس رقم الداشبورد.",
+        "net revenue (after returns) / orders_count — dashboard basis; gross_aov rides as extra",
         "money",
         ("channel", "branch", "cashier"),
         min_n=10,
@@ -110,7 +110,8 @@ _SPECS: tuple[MetricSpec, ...] = (
     MetricSpec(
         "gross_margin",
         "هامش الربح",
-        "من كل ١٠٠ جنيه بيع، كام بيتبقى بعد تكلفة البضاعة. بيتحسب بس لما التكلفة مسجلة.",
+        "من كل ١٠٠ جنيه قيمة بضاعة مباعة بعد المرتجعات، كام بيتبقى بعد تكلفة البضاعة، قبل "
+        "الشحن والضريبة. بيتحسب بس لما التكلفة مسجلة.",
         "(item net revenue - booked cost at sale) / item net revenue; refused when "
         "cost coverage < 80% of units",
         "pct",
@@ -121,7 +122,7 @@ _SPECS: tuple[MetricSpec, ...] = (
     MetricSpec(
         "best_sellers",
         "الأكثر مبيعًا",
-        "المنتجات مرتبة بعدد القطع المباعة وصافي قيمتها.",
+        "المنتجات مرتبة بعدد القطع المباعة قبل المرتجعات، وقيمتها بعد المرتجعات.",
         "rank products by units sold, then net item revenue",
         "count",
         ("product", "variant", "category"),
@@ -130,7 +131,8 @@ _SPECS: tuple[MetricSpec, ...] = (
     MetricSpec(
         "most_profitable",
         "الأكثر ربحًا",
-        "المنتجات مرتبة بالربح الإجمالي (البيع ناقص التكلفة)، قائمة لوحدها غير الأكثر مبيعًا.",
+        "المنتجات مرتبة بالربح الإجمالي (قيمة البضاعة بعد المرتجعات ناقص "
+        "التكلفة)، قائمة لوحدها غير الأكثر مبيعًا.",
         "rank products by gross profit where cost is known; coverage stated",
         "money",
         ("product", "variant", "category"),
@@ -177,9 +179,10 @@ _SPECS: tuple[MetricSpec, ...] = (
     MetricSpec(
         "return_rate",
         "نسبة المرتجعات",
-        "القطع اللي رجعت على القطع اللي اتباعت، وبأسباب الرجوع زي ما اتسجلت.",
-        "returned units (pos_return_lines in period) / units sold in period; "
-        "by variant and recorded reason",
+        "قيمة المرتجعات على إجمالي المبيعات قبل المرتجعات، نفس نسبة الداشبورد، وبأسباب الرجوع "
+        "زي ما اتسجلت. نسبة القطع لوحدها بتظهر كرقم إضافي.",
+        "refunded value / gross revenue (dashboard basis); units rate rides as extra; "
+        "by variant and recorded reason from pos_return_lines",
         "pct",
         ("variant", "reason", "channel"),
         min_n=20,
@@ -202,8 +205,10 @@ _SPECS: tuple[MetricSpec, ...] = (
     MetricSpec(
         "channel_sales",
         "المبيعات حسب القناة",
-        "المبيعات والطلبات من كل قناة: المحل، واتساب، ماسنجر، إنستجرام، الموقع.",
-        "orders basis grouped by orders.channel (null channel stated as unrecorded)",
+        "قيمة البضاعة بعد المرتجعات من كل قناة: المحل، واتساب، ماسنجر، "
+        "إنستجرام، الموقع، من غير شحن وضريبة.",
+        "item value net of till-return refunds, grouped by orders.channel, excl. "
+        "shipping/tax (null channel stated as unrecorded)",
         "money",
         ("channel",),
         min_n=1,
@@ -260,6 +265,37 @@ _SPECS: tuple[MetricSpec, ...] = (
     ),
 )
 
+#: The calculation basis of every metric, in plain Arabic, rendered beside
+#: the number wherever it shows (envelope ``basis_ar``, cards, assistant).
+#: ONE definition everywhere: where the dashboard already defines a figure
+#: (net AOV, refunded/gross return rate) the metric IS that figure; where
+#: analytics genuinely measures a different basis (item value excl.
+#: shipping/tax, till gross per branch), the label says so instead of
+#: letting two silent definitions disagree (live review 2026-12-09).
+BASIS_AR: dict[str, str] = {
+    "net_sales": "بعد المرتجعات",
+    "net_sales_trend": "صافي بعد المرتجعات، يوم بيوم",
+    "period_over_period": "صافي المبيعات بعد المرتجعات مقارنة بالفترة اللي قبلها",
+    "orders_count": "طلبات وفواتير الفترة من غير الملغي والمسودات",
+    "aov": "متوسط قيمة الطلب بعد المرتجعات (نفس الداشبورد)",
+    "upt": "قطع مباعة قبل المرتجعات على عدد الطلبات",
+    "gross_margin": "على قيمة البضاعة بعد المرتجعات، قبل الشحن والضريبة",
+    "best_sellers": "القطع قبل المرتجعات، والقيمة بعد المرتجعات",
+    "most_profitable": "قيمة البضاعة بعد المرتجعات ناقص التكلفة",
+    "sell_through": "قطع اتباعت بعد خصم اللي رجع، على اللي اتباع واللي على الرف",
+    "size_curve": "قطع اتباعت بعد خصم اللي رجع، لكل مقاس ولون",
+    "dead_stock": "قيمتها بسعر التكلفة",
+    "weeks_of_supply": "بمعدل بيع آخر ٨ أسابيع",
+    "return_rate": "قيمة المرتجعات على إجمالي المبيعات قبل المرتجعات (نفس الداشبورد)",
+    "cod_refusal_rate": "رفض الاستلام لوحده، مش مرتجعات",
+    "channel_sales": "قيمة البضاعة بعد المرتجعات، من غير شحن وضريبة",
+    "branch_performance": "إجمالي فواتير الكاشير قبل المرتجعات",
+    "cashier_performance": "إجمالي فواتير الكاشير قبل المرتجعات",
+    "busy_hours": "فواتير الكاشير قبل المرتجعات حسب الساعة",
+    "chat_funnel": "طلبات مرتبطة بمحادثتها بس، والقديم غير المرتبط بره الحساب",
+    "inventory_snapshot": "قيمة المخزون بسعر التكلفة",
+}
+
 REGISTRY: dict[str, MetricSpec] = {spec.id: spec for spec in _SPECS}
 
 
@@ -278,6 +314,8 @@ def catalog() -> list[dict]:
             "id": s.id,
             "name_ar": s.name_ar,
             "definition_ar": s.definition_ar,
+            "basis_ar": BASIS_AR.get(s.id, ""),
+            "basis_label": BASIS_AR.get(s.id, ""),
             "formula": s.formula,
             "unit": s.unit,
             "dimensions": list(s.dimensions),
