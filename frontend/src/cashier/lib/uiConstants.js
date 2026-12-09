@@ -18,8 +18,9 @@ export const COLORS = [
 export const SIZE_SETS = {
   clothing: ["S", "M", "L", "XL", "XXL"],
   kids: ["2 سنة", "4 سنوات", "6 سنوات", "8 سنوات"],
-  shoes: ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47"],
-  pants: ["28", "30", "32", "34", "36", "38", "40", "42", "44"],
+  shoes: [...Array(12)].map((_, i) => `${36 + i}`),
+  // No pants here: backend defaults carry 28—44 (D-08) and this fallback
+  // ships in the initial bundle, which is at its budget ceiling.
   one: ["مقاس واحد"],
 };
 

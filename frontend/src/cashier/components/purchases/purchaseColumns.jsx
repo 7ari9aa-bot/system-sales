@@ -3,7 +3,8 @@ import { Button } from "@/cashier/components/ui/button";
 import { BTN, CELL_ACCENT, CELL_EMPTY, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { toMinor } from "@/cashier/api/money";
 import { PAYMENT_LABEL, RECEIPT_LABEL } from "@/cashier/api/purchasingAdapter";
-import { fmtDateLong, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 const RECEIPT_TONE = {
   received: "bg-emerald-50 text-emerald-700 border-emerald-200",

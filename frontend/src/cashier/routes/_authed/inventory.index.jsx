@@ -115,7 +115,7 @@ export default function InventoryPage() {
   const openProduct = resolveOpenProduct(detailsOf, rows);
 
   return (
-    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] min-w-0 flex-col gap-5 overflow-x-clip bg-[#F4F1EC] px-4 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8">
+    <div className="-mx-2 -my-2 flex min-h-[calc(100vh-1rem)] min-w-0 flex-col gap-5 overflow-x-hidden bg-[#F4F1EC] px-4 py-6 text-[#3B3A36] sm:-mx-3 sm:px-9 sm:py-8">
       {/* ترويسة الشاشة مع شرح واضح ومبسط */}
       <header className="animate-inv-rise flex flex-wrap items-center justify-between gap-4">
         <div>

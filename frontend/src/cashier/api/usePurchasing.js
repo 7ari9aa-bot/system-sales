@@ -29,7 +29,7 @@ export function usePurchasingCatalog({ enabled = true } = {}) {
         fetchAllProducts((offset, limit) => posApi.productsPage(offset, limit)),
         fetchAllStock((offset, limit) => posApi.stockPage(offset, limit)),
       ]);
-      return withBarcodes(buildCatalog(products, [], { statuses: ["active", "draft"] }), stock);
+      return withBarcodes(buildCatalog(products, [], ["active", "draft"]), stock);
     },
   });
 }

@@ -129,7 +129,7 @@ export default function ProductsCatalogPage() {
 
   return (
     <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#F4F1EC] px-4 py-6 text-[#3A342D] sm:-mx-3 sm:px-9 sm:py-8">
-      <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-5">
+      <div className="mx-auto flex w-full max-w-[1650px] flex-col gap-5">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-heading text-[26px] font-bold text-[#2a2622]">{t("products.title", "المنتجات")}</h1>
@@ -274,7 +274,7 @@ export default function ProductsCatalogPage() {
             </div>
           ) : viewMode === "cards" ? (
             /* عرض الكروت مع مساحة بارزة للصورة */
-            <div className="grid grid-cols-2 gap-3 p-3 sm:gap-4 sm:p-5 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 p-3 sm:gap-4 sm:p-5 lg:grid-cols-4 xl:grid-cols-5">
               {rows.map((row) => (
                 <div
                   key={row.id}

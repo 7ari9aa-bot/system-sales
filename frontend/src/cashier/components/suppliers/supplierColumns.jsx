@@ -5,7 +5,8 @@ import SupplierHistoryButton from "@/cashier/components/suppliers/SupplierHistor
 import { BTN } from "@/cashier/components/ui-kit/ledgerStyles";
 import { CELL_ACCENT, CELL_EMPTY, CELL_MAIN, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { toMinor } from "@/cashier/api/money";
-import { fmtDateLong, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 // أعمدة جدول الموردين. الرصيد جاي من الخادم محسوب من المستندات وبعد خصم المرتجعات المقبولة، فبيتعرض زي ما هو.
 // (خصم المرتجعات هنا مرة تانية كان هيخصمها مرتين.)

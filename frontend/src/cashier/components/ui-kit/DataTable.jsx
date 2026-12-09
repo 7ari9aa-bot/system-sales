@@ -81,7 +81,7 @@ export default function DataTable({
                   {columns.map((col) => (
                     <TableHead
                       key={col.key}
-                      aria-sort={col.sortable === false ? undefined : sort?.key === col.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}
+                      aria-sort={sort?.key === col.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
                       className={cn(
                         "h-8 whitespace-nowrap px-2.5 text-[11px] font-semibold text-muted-foreground",
                         col.align === "center" && "text-center",

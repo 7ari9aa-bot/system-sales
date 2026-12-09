@@ -1,7 +1,8 @@
 import { Button } from "@/cashier/components/ui/button";
 import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import { BTN, CELL_ACCENT, CELL_MAIN, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
-import { fmtDateLong, fmtMoney } from "@/cashier/lib/format";
+import { fmtMoney } from "@/cashier/lib/format";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 // أعمدة جدول المصروفات. المصروف المسجَّل ما بيتعدّلش ولا بيتحذف: بيتلغي بسبب ويفضل ظاهر بحالة «ملغي».
 export default function expenseColumns({ onVoid, canVoid = true, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {

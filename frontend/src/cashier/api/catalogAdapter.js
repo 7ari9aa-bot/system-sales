@@ -92,7 +92,7 @@ export function variantFromApi(product, variant, balances) {
   };
 }
 
-export function buildCatalog(products, balances, { statuses = ["active"] } = {}) {
+export function buildCatalog(products, balances, statuses = ["active"]) {
   return (products ?? [])
     .filter((p) => statuses.includes(p.status))
     .flatMap((p) => (p.variants ?? []).filter((v) => v.is_active).map((v) => variantFromApi(p, v, balances)));

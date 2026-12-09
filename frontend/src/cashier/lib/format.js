@@ -103,15 +103,6 @@ export function fmtDate(iso) {
   return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-/** "1 ديسمبر 2026" — ledger tables read dates as words, not ISO-ish numbers (D-38).
- *  Exports keep fmtDate's numeric form so spreadsheets can parse it. */
-export function fmtDateLong(iso) {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long", year: "numeric" });
-}
-
 /** The calendar day (YYYY-MM-DD) of an instant in the viewer's local time, for the date filters. */
 export function localDay(iso) {
   const d = new Date(iso);

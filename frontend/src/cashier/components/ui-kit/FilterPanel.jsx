@@ -9,7 +9,7 @@ export default function FilterPanel({ children, activeCount = 0, onReset, defaul
   const t = useOptionalT();
   // On a phone the open filter card ate ~40% of the first screen before any
   // data (deep-audit D-19): start collapsed there, open on wider screens.
-  const open = defaultOpen ?? (typeof window === "undefined" || !window.matchMedia?.("(max-width: 639px)")?.matches);
+  const open = defaultOpen ?? window.innerWidth > 639;
   return (
     <Collapsible defaultOpen={open} className={cn("rounded-xl border border-border bg-card card-soft", className)}>
       <div className={cn("flex items-center justify-between gap-2 px-3 py-2", headerClassName)}>

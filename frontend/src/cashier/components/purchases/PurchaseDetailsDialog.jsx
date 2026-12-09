@@ -6,8 +6,9 @@ import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { toMinor } from "@/cashier/api/money";
 import { PAYMENT_LABEL, RECEIPT_LABEL } from "@/cashier/api/purchasingAdapter";
 import { colorHex } from "@/cashier/lib/uiConstants";
-import { fmtDateLong, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 // تفاصيل فاتورة توريد: البنود والتكاليف، حالة الاستلام وحالة الدفع منفصلتين، وإجراءاتها.
 export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay, onReceive, onCancel, busy, error, canWrite = true }) {
