@@ -52,14 +52,14 @@ export function uiDir() {
 
 export function fmtMoney(value) {
   const n = Number(value) || 0;
-  return `${groupedNumber(n, 2)} ${currencySign()}`;
+  return `\u2068${groupedNumber(n, 2)} ${currencySign()}\u2069`;
 }
 
 /** An amount taken out of the drawer (returns, a deduction): a minus sign only when it is not nothing.
  * A return of -0.004 rounds to 0.00, and a bare `−${fmtMoney(...)}` wrote "−0.00" for it. */
 export function fmtMoneyDeduction(value) {
   const body = fmtMoney(Math.abs(Number(value) || 0));
-  return body.startsWith("0.00 ") ? body : `−${body}`;
+  return /^\u20680\.00 /.test(body) ? body : `\u2068−${body.replace(/[\u2068\u2069]/g, "")}\u2069`;
 }
 
 /** A figure that may be unknown (null/undefined): "—" instead of a zero that looks like a real amount. */
@@ -71,7 +71,7 @@ export function fmtMoneyOrDash(value) {
  *  currency sign (deep-audit D-27: "485,000" with no sign read as a count). */
 export function fmtMoneyShort(value) {
   const n = Number(value) || 0;
-  return `${groupedNumber(n, 0)} ${currencySign()}`;
+  return `\u2068${groupedNumber(n, 0)} ${currencySign()}\u2069`;
 }
 
 export function fmtNumber(value, digits = 2) {

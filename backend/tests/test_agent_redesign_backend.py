@@ -1386,17 +1386,18 @@ async def test_memory_extraction_saves_one_inferred_memory_on_a_signal_turn(
     assert rows[0].source == "inferred"
 
 
-async def test_memory_extraction_costs_no_llm_call_without_a_signal(db, tenant_ctx, monkeypatch):
+async def test_memory_extraction_model_judges_without_regex_gate(db, tenant_ctx, monkeypatch):
     from types import SimpleNamespace
 
     from app.modules.ai.gateway import AIGateway
     from app.modules.ai.memory_extract import extract_memories
 
-    seen = {"calls": 0}
+    seen = {"calls": 0, "alias": None}
 
     async def fake_chat(self, session, tenant_id, **kwargs):
         seen["calls"] += 1
-        return SimpleNamespace(tokens_in=1, tokens_out=1, content="x")
+        seen["alias"] = kwargs.get("alias")
+        return SimpleNamespace(tokens_in=1, tokens_out=1, content="NONE")
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
     saved = await extract_memories(
@@ -1407,7 +1408,9 @@ async def test_memory_extraction_costs_no_llm_call_without_a_signal(db, tenant_c
         answer="صفر.",
     )
     assert saved == []
-    assert seen["calls"] == 0
+    # No regex gate and no cheap downgrade: the model judges on the strong alias.
+    assert seen["calls"] == 1
+    assert seen["alias"] == "strong"
 
 
 async def test_memory_extraction_respects_the_auto_save_toggle(db, tenant_ctx, monkeypatch):
@@ -1469,11 +1472,12 @@ async def test_memory_extraction_ignores_answer_side_signals(db, tenant_ctx, mon
     from app.modules.ai.gateway import AIGateway
     from app.modules.ai.memory_extract import extract_memories
 
-    seen = {"calls": 0}
+    seen = {"calls": 0, "alias": None}
 
     async def fake_chat(self, session, tenant_id, **kwargs):
         seen["calls"] += 1
-        return SimpleNamespace(tokens_in=1, tokens_out=1, content="x")
+        seen["alias"] = kwargs.get("alias")
+        return SimpleNamespace(tokens_in=1, tokens_out=1, content="NONE")
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
     saved = await extract_memories(

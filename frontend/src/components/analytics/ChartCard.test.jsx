@@ -61,8 +61,8 @@ describe("ChartCard spec rendering", () => {
         { label: "واتساب", value: 40 },
       ],
     }} />);
-    expect(screen.getByText("60%")).toBeTruthy();
-    expect(screen.getByText("40%")).toBeTruthy();
+    expect(screen.getByText("\u206660%\u2069")).toBeTruthy();
+    expect(screen.getByText("\u206640%\u2069")).toBeTruthy();
   });
 
   it("empty points: honest empty state, no chart geometry", () => {

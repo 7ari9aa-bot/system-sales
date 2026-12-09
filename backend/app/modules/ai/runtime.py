@@ -964,7 +964,11 @@ class AgentRunner:
     def _temperature(cls, agent: Agent) -> float:
         defn = cls._definition_for(agent)
         ceiling = getattr(defn, "temperature_ceiling", None)
-        value = float(agent.temperature)
+        try:
+            value = float(agent.temperature)
+        except (TypeError, ValueError):
+            value = 0.3
+        value = max(0.0, min(value, 2.0))
         return min(value, float(ceiling)) if ceiling is not None else value
 
     @staticmethod

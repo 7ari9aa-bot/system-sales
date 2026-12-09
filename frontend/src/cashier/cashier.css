@@ -101,7 +101,7 @@
 .cashier-root * { border-color: hsl(var(--border)); }
 
 /* أدوات مساعدة يستخدمها الكاشير فقط */
-.cashier-root .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+.cashier-root .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; unicode-bidi: isolate; }
 .cashier-root .card-soft { box-shadow: 0 1px 2px rgba(28,22,16,.04), 0 18px 40px -28px rgba(28,22,16,.24); }
 /* The cashier's tables scroll instantly, never smoothly: a data table that glides after every
    programmatic scroll (picking a row below the fold, jumping to the totals) feels broken, and
