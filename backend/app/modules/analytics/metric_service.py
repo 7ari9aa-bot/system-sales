@@ -150,7 +150,9 @@ async def sales_summary(
             until=until,
             value=_money(gross / orders) if orders else None,
             n=orders,
-            status="insufficient_data" if small else None,
+            # Small-n is a caveat, not a refusal: the average of real
+            # invoices is a real number; hiding it reads as "no data".
+            status="ok" if orders else "insufficient_data",
             warnings=["عدد الطلبات قليل، فالمتوسط تقريبي."] if small else [],
         ),
         "upt": envelope(
@@ -159,7 +161,8 @@ async def sales_summary(
             until=until,
             value=str((Decimal(units) / orders).quantize(_CENT)) if orders else None,
             n=orders,
-            status="insufficient_data" if small else None,
+            status="ok" if orders else "insufficient_data",
+            warnings=["عدد الطلبات قليل، فالمتوسط تقريبي."] if small else [],
             extra={"units": units},
         ),
     }
@@ -181,6 +184,7 @@ async def net_sales_trend(
             "date": str(r.get("date") or r.get("day")),
             "net": _money(r.get("net") or r.get("net_revenue")),
             "gross": _money(r.get("gross") or r.get("gross_revenue")),
+            "orders": int(r.get("orders_count") or r.get("orders") or 0),
         }
         for r in series
     ]
@@ -384,7 +388,7 @@ async def gross_margin(
                 "فسجّل تكلفة منتجاتك عشان الهامش يتحسب بدقة."
             ]
             if gated and total_units
-            else []
+            else (["القطع المباعة قليلة، فالهامش تقريبي."] if total_units < 10 else [])
         ),
         extra={
             "gross_profit": None if gated else _money(revenue - cost),
@@ -682,7 +686,9 @@ async def return_analysis(
         until=until,
         value=_pct(returned, sold),
         n=sold,
-        status="insufficient_data" if small else "ok",
+        # Rate on few units shows WITH its n + caveat (research: never a
+        # % on n=3 without the n) — refusal only when nothing was sold.
+        status="ok" if sold else "insufficient_data",
         warnings=(["القطع المباعة أقل من ٢٠، فالنسبة تقريبية."] if small else [])
         + ["رفض الاستلام مش داخل في الرقم ده؛ هو مش مرتجع ولسه مش بيتسجل."],
         rows=[

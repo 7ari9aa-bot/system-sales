@@ -20,9 +20,12 @@ Pinned decisions (changing one bumps ``REGISTRY_VERSION``):
 * COD refusal is not a return. No refusal capture exists yet (audit
   2026-12-09), so ``cod_refusal_rate`` is registered as unavailable
   with the capture it needs — it never borrows return numbers.
-* Every metric carries a minimum-n honesty gate and a freshness tier.
-  Below min-n the service returns ``insufficient_data`` with what IS
-  known, never an invented or annualised figure.
+* Every metric carries a minimum-n honesty threshold and a freshness
+  tier. Below min-n a computable real number still shows, WITH its n
+  and a small-n caveat — hiding real invoices reads as "no data".
+  ``insufficient_data`` is reserved for numbers that cannot be computed
+  honestly (zero denominator, cost-coverage gate, missing capture);
+  never an invented or annualised figure.
 """
 
 from __future__ import annotations
@@ -93,7 +96,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "money",
         ("channel", "branch", "cashier"),
         min_n=10,
-        warnings=("أقل من ١٠ طلبات المتوسط بيبقى مضلل، فبيتعلّم كبيانات قليلة.",),
+        warnings=("أقل من ١٠ طلبات المتوسط بيظهر مع تنبيه إنه تقريبي وعدد الطلبات.",),
     ),
     MetricSpec(
         "upt",
@@ -180,7 +183,7 @@ _SPECS: tuple[MetricSpec, ...] = (
         "pct",
         ("variant", "reason", "channel"),
         min_n=20,
-        warnings=("أقل من ٢٠ قطعة مباعة النسبة بتتعلّم كبيانات قليلة.",),
+        warnings=("أقل من ٢٠ قطعة مباعة النسبة بتظهر مع تنبيه وعدد القطع.",),
     ),
     MetricSpec(
         "cod_refusal_rate",

@@ -2,15 +2,20 @@
  * طبقة جلب كروت التحليلات — معزولة هنا عشان عقد الـbackend لو اتغيّر
  * يتعدّل في مكان واحد بس، والصفحة والمكوّنات بتتعامل مع شكل واحد ثابت.
  *
- * العقد المتوقّع (خدمة المقاييس، phase 1):
+ * العقد الفعلي (خدمة المقاييس، routers/cards.py):
  *   GET /analytics/cards?period=7d|30d|90d|month
- *   → { period, freshness, currency, cards: [metric, …] }
- *   metric = { id, value, unit, n, coverage, comparison, definition,
- *              freshness, series|rows, warnings[], status?, insufficient? }
+ *   → { period, freshness, currency,
+ *       cards: { <metric_id>: envelope }   ← كل المقاييس (للمساعد)
+ *       items: [metric, …] }               ← كروت الصفحة السبعة بترتيبها
+ *   metric = { id, value, unit, secondary_value, secondary_unit, n,
+ *              coverage, comparison, definition, freshness,
+ *              series|rows, warnings[] (نصوص عربي جاهزة),
+ *              status: "ok" | "insufficient" }
  *
- * الـnormalizer متسامح مع بدائل معقولة (metrics كـobject، definition
- * كنص أو {ar,en}، warnings كنصوص أو أكواد) لكنه مش بيخترع أرقام:
- * أي قيمة ناقصة بتفضل null والكرت يعرض حالة "مش كفاية بيانات".
+ * الصفحة بتقرا `items` بس — عقد واحد صريح. (قبل كده الفرونت كان
+ * بيقرا `cards` كـarray وهي object، فكل الكروت ظهرت فاضية رغم إن
+ * الأرقام موجودة.) الـnormalizer مش بيخترع أرقام: أي قيمة ناقصة
+ * بتفضل null والكرت يعرض حالة "مش كفاية بيانات".
  */
 import { apiCached } from "./api";
 
@@ -20,9 +25,9 @@ export const ANALYTICS_PERIODS = ["7d", "30d", "90d", "month"];
 export const CARD_ORDER = [
   { id: "net_sales", chart: "line" },
   { id: "gross_profit", chart: "bar" },
-  { id: "orders_aov", chart: "bar" },
+  { id: "orders_aov", chart: "line" },
   { id: "sell_through", chart: "bar" },
-  { id: "returns", chart: "line" },
+  { id: "returns", chart: "bar" },
   { id: "channel_split", chart: "donut" },
   { id: "size_colour_mover", chart: "size-strip" },
 ];
@@ -55,7 +60,7 @@ function normalizeWarnings(raw, lang) {
   if (!Array.isArray(raw)) return [];
   return raw
     .map((w) => {
-      if (typeof w === "string") return { code: w, message: null };
+      if (typeof w === "string") return { code: "message", message: w };
       return {
         code: String(w?.code ?? "warning"),
         message: pickLangText(w?.message ?? w, lang),
@@ -63,6 +68,20 @@ function normalizeWarnings(raw, lang) {
     })
     .filter((w) => w.code);
 }
+
+/** أسماء القنوات زي ما بتتسجل على الطلب → اسم يفهمه صاحب المحل. */
+const CHANNEL_LABELS = {
+  pos: { ar: "المحل (الكاشير)", en: "In store (POS)" },
+  website: { ar: "الموقع", en: "Website" },
+  whatsapp: { ar: "واتساب", en: "WhatsApp" },
+  messenger: { ar: "ماسنجر", en: "Messenger" },
+  instagram: { ar: "إنستجرام", en: "Instagram" },
+  facebook: { ar: "فيسبوك", en: "Facebook" },
+  telegram: { ar: "تيليجرام", en: "Telegram" },
+  webchat: { ar: "شات الموقع", en: "Web chat" },
+  email: { ar: "البريد", en: "Email" },
+  unrecorded: { ar: "قناة مش مسجلة", en: "Channel not recorded" },
+};
 
 export function normalizeMetric(raw, lang = "ar") {
   if (!raw || typeof raw !== "object") return null;
@@ -96,20 +115,22 @@ export function normalizeMetric(raw, lang = "ar") {
     definition: pickLangText(raw.definition, lang),
     headline: pickLangText(raw.headline, lang),
     freshness: raw.freshness ?? raw.updated_at ?? null,
-    points: normalizePoints(raw.series ?? raw.rows ?? raw.points),
+    // Backend always sends both series and rows (one empty): take the
+    // non-empty one, or row-based charts (channel/size/returns) render blank.
+    points: normalizePoints(
+      raw.series?.length ? raw.series : raw.rows?.length ? raw.rows : raw.points,
+    ).map((pt) =>
+      id === "channel_split" && CHANNEL_LABELS[pt.label]
+        ? { ...pt, label: CHANNEL_LABELS[pt.label][lang] || CHANNEL_LABELS[pt.label].ar }
+        : pt,
+    ),
     warnings: normalizeWarnings(raw.warnings, lang),
     insufficient,
   };
 }
 
 export function normalizeCardsResponse(raw, lang = "ar") {
-  const list = Array.isArray(raw?.cards)
-    ? raw.cards
-    : raw?.metrics && typeof raw.metrics === "object"
-      ? Object.entries(raw.metrics).map(([id, m]) => ({ id, ...m }))
-      : Array.isArray(raw)
-        ? raw
-        : [];
+  const list = Array.isArray(raw?.items) ? raw.items : [];
   const byId = new Map();
   for (const item of list) {
     const metric = normalizeMetric(item, lang);

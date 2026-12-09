@@ -139,6 +139,11 @@ def _fe_card(card_id: str, env: dict, **overrides: Any) -> dict:
         "rows": [],
     }
     card.update(overrides)
+    if card.get("value") is None:
+        # A card whose headline number cannot be computed is insufficient
+        # even when its source envelope had rows (e.g. channel share on
+        # zero revenue) — the page must teach, not render a blank value.
+        card["status"] = "insufficient"
     return card
 
 
@@ -203,6 +208,8 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
             unit="count",
             secondary_value=cards["aov"].get("value"),
             secondary_unit="currency",
+            warnings=cards["aov"].get("warnings") or [],
+            series=[{"label": r["date"], "value": r.get("orders", 0)} for r in trend["rows"]],
         ),
         _fe_card(
             "sell_through",
@@ -216,6 +223,7 @@ def frontend_cards(cards: dict[str, Any]) -> list[dict]:
             returns,
             secondary_value=str(refund_total),
             secondary_unit="currency",
+            points_unit="count",  # rows are returned units per reason, not %
             rows=[
                 {"label": r["reason"], "value": r["units"]} for r in returns.get("by_reason", [])
             ],
