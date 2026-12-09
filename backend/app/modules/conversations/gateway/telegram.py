@@ -77,16 +77,23 @@ class TelegramAdapter(ChannelAdapter):
         caption = update_message.get("caption")
         media, content_type = self._extract_media(update_message)
         reply_to = (update_message.get("reply_to_message") or {}).get("message_id")
+        chat_id = str(chat.get("id"))
         messages.append(
             InboundMessage(
                 channel=self.name,
-                channel_message_id=str(update_message.get("message_id")),
-                customer_ref=str(chat.get("id")),
+                # Telegram message_id is sequential PER CHAT, not global: two
+                # customers both send message 5. The bare id was deduped
+                # tenant-wide, so the second customer's message was silently
+                # dropped as a duplicate of the first. Namespace by chat —
+                # the same (chat_id, message_id) pair the Bot API itself
+                # uses to name a message.
+                channel_message_id=f"{chat_id}:{update_message.get('message_id')}",
+                customer_ref=chat_id,
                 customer_name=sender.get("first_name") or chat.get("title"),
                 body=update_message.get("text") or caption,
                 media_url=media,
                 content_type=content_type,
-                reply_to_message_id=str(reply_to) if reply_to is not None else None,
+                reply_to_message_id=f"{chat_id}:{reply_to}" if reply_to is not None else None,
                 raw=update_message,
             )
         )
@@ -175,7 +182,9 @@ class TelegramAdapter(ChannelAdapter):
                 ) from exc
             if not message_id:
                 raise ExternalProviderError("telegram send: empty message id in response")
-            return str(message_id)
+            # Same chat-namespaced id parse_inbound mints (see there): the
+            # bare per-chat sequence collides across customers tenant-wide.
+            return f"{message.customer_ref}:{message_id}"
 
         async def _post() -> str:
             """Post every call and return the FIRST message id — entirely inside the breaker."""
