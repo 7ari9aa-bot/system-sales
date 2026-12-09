@@ -107,6 +107,7 @@ export function receiptTax({ total, rate, inclusive }) {
 export async function loadShopBranches(apiFn = api) {
   const res = await apiFn("/hierarchy/workspaces");
   const workspaces = Array.isArray(res?.items) ? res.items : [];
+  let partialError = null;
   const perWorkspace = await Promise.all(
     workspaces.map(async (w) => {
       try {
@@ -116,12 +117,16 @@ export async function loadShopBranches(apiFn = api) {
           workspaceId: w.id,
           workspaceName: w.name,
         }));
-      } catch {
+      } catch (e) {
+        // Swallowing this made a load failure read as "branch not found".
+        partialError = partialError || e;
         return [];
       }
     }),
   );
-  return perWorkspace.flat();
+  const rows = perWorkspace.flat();
+  if (partialError) rows.partialError = partialError;
+  return rows;
 }
 
 /**

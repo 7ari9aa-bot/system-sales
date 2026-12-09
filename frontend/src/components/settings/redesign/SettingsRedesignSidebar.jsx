@@ -89,12 +89,26 @@ export default function SettingsRedesignSidebar({
   const { t, lang } = useI18n();
   const { pathname } = useLocation();
   const [advancedOpen, setAdvancedOpen] = React.useState(initialAdvancedOpen);
+  // Landing directly on an advanced page: the group starts open so the
+  // active item is visible.
+  React.useEffect(() => {
+    if (pathname.startsWith("/settings/advanced/") || pathname === "/settings/all") setAdvancedOpen(true);
+  }, [pathname]);
   // Same identity rule as the dashboard sidebar (PR #174): brand first, then
   // the person's name, then the email local part — never a different name
   // here than the owner sees everywhere else.
   const displayName = accountPrimaryName(user) || "—";
   const initial = (displayName || "؟").trim().charAt(0) || "؟";
   const showAdvanced = isRedesignOwner(access);
+  // Nav mirrors the route guard: without settings:read (known answer) the
+  // shop items are hidden instead of leading to denied pages. Plan is
+  // owner-only like the rest of Advanced. Unknown access shows all —
+  // the server's 403s decide, as everywhere else.
+  const navItems = REDESIGN_NAV_ITEMS.filter((item) => {
+    if (!access) return true;
+    if (item.id === "plan") return isRedesignOwner(access);
+    return access.permissions?.has("settings:read");
+  });
   const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);
   // Warm the page chunk on hover/focus so the click renders instead of
   // waiting on the network (the layout also preloads everything at idle).
@@ -105,11 +119,12 @@ export default function SettingsRedesignSidebar({
 
   return (
     <aside
+      id="rs-settings-sidebar"
       dir="ltr"
       aria-label={t("settings.redesign.nav.label", "أقسام الإعدادات")}
       className={cn(
         "fixed z-40 inset-y-0 left-0 w-[228px] bg-sidebar border-r border-sidebar-border flex flex-col transition-transform duration-300",
-        drawerOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0",
+        drawerOpen ? "translate-x-0" : "-translate-x-full max-lg:invisible lg:translate-x-0",
       )}
     >
       <div dir={lang === "ar" ? "rtl" : "ltr"} className="flex flex-col flex-1 min-h-0 px-3 py-3.5">
@@ -147,7 +162,7 @@ export default function SettingsRedesignSidebar({
 
         <div className="rs-sidebar-label">{t("settings.redesign.nav.groupLabel", "إعدادات المحل")}</div>
         <nav className="flex flex-col gap-0.5 flex-1 min-h-0 overflow-y-auto">
-          {REDESIGN_NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const active = isActive(item.to);
             return (

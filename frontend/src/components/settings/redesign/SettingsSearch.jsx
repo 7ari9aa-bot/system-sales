@@ -49,6 +49,11 @@ export function queueSearchHighlight(controlId, storage) {
 }
 
 function findControl(controlId, doc) {
+  // A control inside a closed fold is hidden: open its fold first or the
+  // highlight silently lands nowhere visible.
+  const probe = doc?.getElementById?.(controlId) || doc?.querySelector?.(`[data-testid="${controlId}"]`);
+  const fold = probe?.closest?.("[data-open='false']");
+  if (fold) fold.querySelector?.("button[aria-expanded='false']")?.click();
   if (!controlId || !doc) return null;
   // Pages mark controls with data-testid="rd-..." as well as DOM ids, so
   // fall back to a testid match when no DOM id exists. Entries use the
@@ -69,10 +74,12 @@ export function applySearchHighlight(controlId, doc) {
   // is easy to miss, the row is what the owner is looking for.
   const target =
     el.closest?.("[data-search-highlight-target]") || el.closest?.(".rs-row") || el;
+  const reduced = documentRef?.defaultView?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  const behavior = reduced ? "auto" : "smooth";
   if (typeof target.scrollIntoView === "function") {
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    target.scrollIntoView({ block: "center", behavior });
   } else if (typeof el.scrollIntoView === "function") {
-    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.scrollIntoView({ block: "center", behavior });
   }
   target.classList.add("settings-search-flash");
   const view = documentRef?.defaultView || (typeof window !== "undefined" ? window : null);
@@ -196,10 +203,20 @@ export default function SettingsSearch({
   );
   const { pathname } = useLocation();
   const [query, setQuery] = React.useState(initialQuery);
+  const [open, setOpen] = React.useState(false);
+  const [active, setActive] = React.useState(0);
+  const wrapRef = React.useRef(null);
+  React.useEffect(() => { setQuery(""); setOpen(false); }, [pathname]);
+  React.useEffect(() => {
+    const onDoc = (e) => { if (wrapRef.current && !wrapRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
   const trimmed = query.trim();
   const results = trimmed ? searchSettingsEntries(localizedEntries, trimmed) : [];
-  const showResults = trimmed.length > 0;
-  const closest = showResults && results.length === 0 ? closestSettingsEntries(localizedEntries, trimmed, 3) : [];
+  const showResults = open && trimmed.length > 0;
+  const flat = results.length > 0 ? results : closestSettingsEntries(localizedEntries, trimmed, 3);
+  const closest = showResults && results.length === 0 ? flat : [];
 
   const handleSelect = (entry) => {
     if (onSelect) {
@@ -208,10 +225,19 @@ export default function SettingsSearch({
     }
     selectSearchEntry(entry, { navigate, pathname });
     setQuery("");
+    setOpen(false);
+  };
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape") { setOpen(false); return; }
+    if (!showResults || flat.length === 0) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => (a + 1) % flat.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => (a - 1 + flat.length) % flat.length); }
+    else if (e.key === "Enter") { e.preventDefault(); handleSelect(flat[Math.min(active, flat.length - 1)]); }
   };
 
   return (
-    <div className="rs-search-wrap" role="search">
+    <div className="rs-search-wrap" role="search" ref={wrapRef}>
       <Search className="rs-search-icon" aria-hidden="true" />
       <input
         className="rs-search-input"
@@ -220,17 +246,27 @@ export default function SettingsSearch({
         aria-label={t("settings.redesign.search.label", "بحث في الإعدادات")}
         placeholder={placeholder ?? t("settings.redesign.search.placeholder", "ابحث بكلماتك… مثلاً: الضريبة، الفاتورة، الخصم")}
         value={query}
-        onChange={(event) => setQuery(event.target.value)}
+        role="combobox"
+        aria-expanded={showResults}
+        aria-controls="rs-search-listbox"
+        aria-activedescendant={showResults && flat.length ? `rs-search-opt-${flat[Math.min(active, flat.length - 1)].id}` : undefined}
+        aria-autocomplete="list"
+        onChange={(event) => { setQuery(event.target.value); setOpen(true); setActive(0); }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={onKeyDown}
       />
       {showResults && (
-        <div className="rs-search-results" role="listbox" aria-label={t("settings.redesign.search.label", "بحث في الإعدادات")}>
+        <div className="rs-search-results" role="listbox" id="rs-search-listbox" aria-label={t("settings.redesign.search.label", "بحث في الإعدادات")}>
           {results.length > 0 ? (
-            results.map((entry) => (
+            results.map((entry, i) => (
               <button
                 key={entry.id}
+                id={`rs-search-opt-${entry.id}`}
                 type="button"
                 role="option"
-                className="rs-search-item"
+                aria-selected={i === active}
+                className={`rs-search-item${i === active ? " rs-search-item-active" : ""}`}
+                onMouseEnter={() => setActive(i)}
                 onClick={() => handleSelect(entry)}
               >
                 <span className="rs-search-item-text">
@@ -248,12 +284,16 @@ export default function SettingsSearch({
               <div className="rs-search-none-hint">
                 {t("settings.redesign.search.noResultsHint", "جرّب كلمة أخرى، أو اختر أحد هذه الإعدادات:")}
               </div>
-              {closest.map((entry) => (
+              {closest.map((entry, i) => (
                 <button
                   key={entry.id}
+                  id={`rs-search-opt-${entry.id}`}
                   type="button"
+                  role="option"
+                  aria-selected={i === active}
                   data-closest="true"
-                  className="rs-search-item"
+                  className={`rs-search-item${i === active ? " rs-search-item-active" : ""}`}
+                  onMouseEnter={() => setActive(i)}
                   onClick={() => handleSelect(entry)}
                 >
                   <span className="rs-search-item-text">

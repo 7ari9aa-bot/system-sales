@@ -160,9 +160,10 @@ export function ChannelsSettings({ openChannel } = {}) {
   const { lang } = useI18n();
   const isAr = lang === "ar";
   const { channels: rawChannels, loading, error, reload } = useRealChannels();
-  const channels = [...rawChannels].sort(
-    (a, b) => CHANNEL_ORDER.indexOf(a.id) - CHANNEL_ORDER.indexOf(b.id)
-  );
+  const channels = [...rawChannels].sort((a, b) => {
+    const ia = CHANNEL_ORDER.indexOf(a.id), ib = CHANNEL_ORDER.indexOf(b.id);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+  });
   const {
     metaConnecting,
     instagramMethod,
@@ -201,6 +202,7 @@ export function ChannelsSettings({ openChannel } = {}) {
   const [greetingError, setGreetingError] = React.useState("");
   const [greetingSaving, setGreetingSaving] = React.useState(false);
   const [greetingSaved, setGreetingSaved] = React.useState(false);
+  const greetingLoadedRef = React.useRef(null);
   const [getStarted, setGetStarted] = React.useState(false);
   const [iceText, setIceText] = React.useState("");
   const [menuText, setMenuText] = React.useState("");
@@ -227,6 +229,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         if (!alive) return;
         const parsed = parseMessengerProfile(res);
         setGreeting(parsed.greeting);
+        greetingLoadedRef.current = parsed.greeting;
         setGetStarted(parsed.getStarted);
         setIceText(parsed.iceBreakers.join("\n"));
         setMenuText(parsed.menuTitles.join("\n"));
@@ -245,11 +248,18 @@ export function ChannelsSettings({ openChannel } = {}) {
 
   async function saveGreeting() {
     if (greetingSaving || !greetingLoaded || !messenger?.connected) return;
+    if (greeting === greetingLoadedRef.current) return; // blur, unchanged
+    if (!greeting.trim() && greetingLoadedRef.current) {
+      setGreetingError(t("rd.channels.greetingEmpty", "التحية ماينفعش تبقى فاضية — اكتب نص أو سيبها زي ما هي."));
+      setGreeting(greetingLoadedRef.current);
+      return;
+    }
     setGreetingSaving(true);
     setGreetingError("");
     setGreetingSaved(false);
     try {
       await saveMessengerGreeting(api, greeting);
+      greetingLoadedRef.current = greeting;
       setGreetingSaved(true);
     } catch (err) {
       setGreetingError(friendlyChannelError(err?.message, isAr) || t("channels.saveFailed"));
@@ -436,6 +446,9 @@ export function ChannelsSettings({ openChannel } = {}) {
   }
 
   function statusFor(channel) {
+    if (channel.id === "webchat" && (channel.integrationId || channel.publicKey)) {
+      return t("rd.channels.webchat.keyReady", "المفتاح جاهز — الويدجت لسه");
+    }
     if (channel.connected) return t("channels.connected");
     if (
       channel.integrationId &&
@@ -475,7 +488,14 @@ export function ChannelsSettings({ openChannel } = {}) {
           onCancel={cancelPageChoice}
         />
       ) : null}
-      {error && <SettingsNotice tone="error">{friendlyChannelError(error, isAr)}</SettingsNotice>}
+      {error && (
+        <SettingsNotice tone="error">
+          {friendlyChannelError(error, isAr)}{" "}
+          <button type="button" className="font-semibold underline" onClick={() => void reload()}>
+            {t("common.retry", "حاول تاني")}
+          </button>
+        </SettingsNotice>
+      )}
       {formError && !editingId && <SettingsNotice tone="error">{formError}</SettingsNotice>}
       {notice && <SettingsNotice tone="success">{notice}</SettingsNotice>}
       {metaConnecting && (
@@ -498,7 +518,7 @@ export function ChannelsSettings({ openChannel } = {}) {
         {loading && channels.length === 0 ? (
           <div role="status" className="space-y-2 py-1">
             <span className="sr-only">{t("channels.loading")}</span>
-            {[0, 1, 2].map((row) => (
+            {[0, 1, 2, 3, 4, 5].map((row) => (
               <div key={row} aria-hidden="true" className="h-[46px] animate-pulse rounded-lg bg-muted/60" />
             ))}
           </div>
@@ -513,7 +533,7 @@ export function ChannelsSettings({ openChannel } = {}) {
                 !channel.credentialsVerified;
               const needsRelink = facebookNeedsRelink(channel);
               const terminal = channel.status === "disabled";
-              const isConnected = channel.connected || channel.webhookStatus === "receiving";
+              const isConnected = channel.id !== "webchat" && (channel.connected || channel.webhookStatus === "receiving");
               const isConnecting = metaConnecting === channel.id;
               const localizedChannelName = t(`channel.${channel.id}`);
               const oneClick = channel.id === "whatsapp" || META_OAUTH_CHANNELS.has(channel.id);
@@ -764,7 +784,7 @@ export function ChannelsSettings({ openChannel } = {}) {
               className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
-              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => void saveMessengerExtra("ice_breakers", lines(iceText, 3))}>
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) setGreetingError(t("rd.channels.iceLimit", "أزرار البداية 3 بالكتير — الزيادة مش هتتحفظ.")); void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
               {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}

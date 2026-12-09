@@ -206,6 +206,13 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/pos/policy", to: "/settings/returns" },
   { from: "/settings/pos/einvoice", to: "/settings/advanced/einvoice" },
   { from: "/settings/pos/:page", to: "/settings/staff" },
+  // Duplicate old surfaces retired: one home per setting (audit F P2-34).
+  { from: "/settings/channels/data-sync", to: "/settings/channels" },
+  { from: "/settings/channels/external-integrations", to: "/settings/channels" },
+  { from: "/settings/channels/connection-health", to: "/settings/channels" },
+  { from: "/settings/channels/:channel", to: "/settings/channels" },
+  { from: "/settings/store/business-policies", to: "/settings/returns" },
+  { from: "/settings/store/:page", to: "/settings/shop" },
 ];
 
 /**
@@ -240,7 +247,10 @@ export function redesignRouteObjects(pages) {
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",
-      element: React.createElement(SettingsSectionLazy, { section: "einvoice" }),
+      element: React.createElement(SettingsSectionLazy, { section: "einvoice", page: "receipts" }),
     },
+    // Unknown settings address: back to the shop page inside the shell,
+    // not the global 404 that loses sidebar/search recovery.
+    { path: "/settings/*", element: redirect("/settings/shop") },
   ];
 }

@@ -51,6 +51,7 @@ const ROLE_LABEL_KEYS = {
   staff: "rd.reg.team.default_role.option.staff",
   cashier: "rd.reg.team.default_role.option.cashier",
   admin: "rd.staff.roleAdmin",
+  billing_manager: "rd.staff.roleBillingManager",
 };
 const roleLabel = (t, code) => (ROLE_LABEL_KEYS[code] ? t(ROLE_LABEL_KEYS[code]) : code);
 const INVITABLE_ROLES = ["cashier", "staff", "manager"];
@@ -71,6 +72,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
   const t = useT();
   const [currentPin, setCurrentPin] = React.useState("");
   const [pin, setPin] = React.useState("");
+  const [confirmPin, setConfirmPin] = React.useState("");
   const [error, setError] = React.useState("");
   const [saving, setSaving] = React.useState(false);
 
@@ -80,8 +82,22 @@ function PinPad({ hasPin, onClose, onSaved }) {
     else if (pin.length < 8) setPin((p) => p + k);
   };
 
+  React.useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
+      else if (/^[0-9]$/.test(e.key)) press(e.key);
+      else if (e.key === "Backspace") press("b");
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
+
   async function save() {
     if (pin.length < 4 || saving) return;
+    if (confirmPin !== pin) {
+      setError(t("rd.staff.pinConfirmMismatch", "الرقم السري والتأكيد مش زي بعض — اكتبهم تاني."));
+      return;
+    }
     setSaving(true);
     setError("");
     try {
@@ -95,7 +111,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pin-title">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pin-title" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-[360px] rounded-2xl bg-background p-5 shadow-xl">
         <h3 id="pin-title" className="text-[17px] font-semibold">
           {hasPin ? t("rd.staff.pinChange") : t("rd.staff.pinSet")}
@@ -141,6 +157,18 @@ function PinPad({ hasPin, onClose, onSaved }) {
             </button>
           ))}
         </div>
+        <label className="mt-3 block text-[13px] font-medium">
+          {t("rd.staff.pinConfirm", "أكّد الرقم السري الجديد")}
+          <input
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            value={confirmPin}
+            onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
+            maxLength={8}
+            className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-[14px]"
+          />
+        </label>
         {error ? (
           <p role="alert" className="mt-3 text-[13px] text-destructive">
             {error}
@@ -157,7 +185,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
           <button
             type="button"
             onClick={() => void save()}
-            disabled={pin.length < 4 || saving || (hasPin && currentPin.length < 4)}
+            disabled={pin.length < 4 || confirmPin.length < 4 || saving || (hasPin && currentPin.length < 4)}
             className="h-10 flex-1 rounded-lg bg-primary text-[14px] font-semibold text-primary-foreground disabled:opacity-40"
           >
             {hasPin ? t("rd.staff.pinSaveNew") : t("rd.staff.pinSave")}
@@ -202,6 +230,10 @@ export function StaffSettings() {
       if (rows.status === "fulfilled") setMembers(Array.isArray(rows.value) ? rows.value : []);
       if (invites.status === "fulfilled") setInvitations(Array.isArray(invites.value) ? invites.value : []);
       if (rows.status === "rejected") throw rows.reason;
+      if (invites.status === "rejected") {
+        setMembersError(invites.reason?.message || t("rd.staff.invitesLoadError", "تعذّر تحميل الدعوات المعلّقة."));
+        return;
+      }
       setMembersError("");
     } catch (e) {
       setMembersError(e?.message || t("rd.staff.membersLoadError"));
@@ -266,6 +298,7 @@ export function StaffSettings() {
     try {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "DELETE" });
       await loadMembers();
+      setInviteNotice(t("rd.staff.revokedDone", { _fallback: "اتشال {who} من المحل.", who }));
     } catch (e) {
       setMembersError(e?.message || t("rd.staff.revokeError"));
     } finally {
@@ -279,6 +312,7 @@ export function StaffSettings() {
     try {
       await api(`/tenants/${tenantId}/members/${member.id}`, { method: "PUT", body: { role_code: nextRole } });
       await loadMembers();
+      setInviteNotice(t("rd.staff.roleChangedDone", { _fallback: "اتغيّر دور {who} إلى {role}.", who: member.full_name || member.email, role: roleLabel(t, nextRole) }));
     } catch (e) {
       setMembersError(e?.message || t("rd.staff.roleChangeError"));
     } finally {
@@ -355,11 +389,14 @@ export function StaffSettings() {
                 <>
                   <select
                     aria-label={t("rd.staff.roleOf", { who: m.full_name || m.email })}
-                    value={INVITABLE_ROLES.includes(m.role_code) ? m.role_code : "staff"}
+                    value={m.role_code}
                     disabled={busyMember === m.id}
                     onChange={(e) => void changeRole(m, e.target.value)}
                     className="h-9 shrink-0 rounded-lg border border-border bg-background px-2 text-[13px]"
                   >
+                    {!INVITABLE_ROLES.includes(m.role_code) && (
+                      <option value={m.role_code}>{roleLabel(t, m.role_code)}</option>
+                    )}
                     {INVITABLE_ROLES.map((r) => (
                       <option key={r} value={r}>{roleLabel(t, r)}</option>
                     ))}
@@ -380,6 +417,9 @@ export function StaffSettings() {
         )}
         <div className="flex flex-wrap items-center gap-2 px-4 py-2">
           <input
+            type="email"
+            autoComplete="email"
+            aria-label={t("rd.staff.inviteEmailPlaceholder")}
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
             placeholder={t("rd.staff.inviteEmailPlaceholder")}

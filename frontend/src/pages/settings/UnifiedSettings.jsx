@@ -72,6 +72,7 @@ export default function UnifiedSettings() {
   const [segment, setSegment] = useState("");
   const [showPreview, setShowPreview] = useState(false);
   const [crReason, setCrReason] = useState("");
+  const [query, setQuery] = useState("");
 
   const s = useSettings({ scope, scopeId, segment: segment || undefined });
 
@@ -89,7 +90,14 @@ export default function UnifiedSettings() {
   }
 
   const domainLabels = isAr ? DOMAIN_LABELS_AR : DOMAIN_LABELS_EN;
-  const domains = Object.keys(s.grouped).sort();
+  const q = query.trim().toLowerCase();
+  const grouped = q
+    ? Object.fromEntries(Object.entries(s.grouped).map(([dom, defs]) => [dom,
+        defs.filter((d) => [d.key, d.label_ar, d.label_en, d.description_ar, d.description_en]
+          .some((v) => String(v || "").toLowerCase().includes(q)))]).filter(([, defs]) => defs.length))
+    : s.grouped;
+  const domains = Object.keys(grouped).sort();
+  const guardDirty = () => !s.dirty || window.confirm(isAr ? "عندك تعديلات لسه ما اتحفظتش — هتضيع لو كمّلت. تكمل؟" : "You have unsaved changes — they will be lost. Continue?");
 
   // Split dirty keys: approval-required go to change request, rest go to direct save.
   const hasApprovalChanges = s.approvalRequiredKeys.length > 0;
@@ -167,14 +175,14 @@ export default function UnifiedSettings() {
         <ScopeSelector
           scope={scope}
           scopeId={scopeId}
-          onScopeChange={(v) => { setScope(v); setScopeId(null); }}
-          onScopeIdChange={setScopeId}
+          onScopeChange={(v) => { if (guardDirty()) { setScope(v); setScopeId(null); } }}
+          onScopeIdChange={(v) => { if (guardDirty()) setScopeId(v); }}
           isAr={isAr}
         />
         <SettingsSelect
           width="sm"
           value={segment || "all"}
-          onValueChange={(v) => setSegment(v === "all" ? "" : v)}
+          onValueChange={(v) => { if (guardDirty()) setSegment(v === "all" ? "" : v); }}
           options={[
             { value: "all", label: t("settings.all.segmentAll") },
             { value: "retail", label: t("settings.enum.business.type.retail") },
@@ -184,8 +192,18 @@ export default function UnifiedSettings() {
           ]}
           placeholder={t("settings.all.segment")}
         />
+        <SettingsTextInput
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder={isAr ? "ابحث في كل الإعدادات…" : "Search all settings…"}
+          aria-label={isAr ? "ابحث في كل الإعدادات" : "Search all settings"}
+          data-testid="settings-all-search"
+        />
       </div>
       </SectionRail>
+      {q && domains.length === 0 && (
+        <SettingsNotice tone="info">{isAr ? "مفيش إعداد مطابق لبحثك." : "No setting matches your search."}</SettingsNotice>
+      )}
 
       {/* 409 conflict banner */}
       {s.conflict && (
@@ -247,7 +265,7 @@ export default function UnifiedSettings() {
               <ul className="space-y-1">
                 {s.preview.keys.map((entry) => (
                   <li key={entry.key} className="flex flex-wrap items-center gap-2" data-action={entry.action}>
-                    <span className="font-medium">{entry.key}</span>
+                    <span className="font-medium">{(() => { const d = (s.defs || []).find((x) => x.key === entry.key); return d ? (isAr ? d.label_ar || entry.key : d.label_en || entry.key) : entry.key; })()}</span>
                     <span className="text-muted-foreground">
                       {typeof entry.current === "number" ? Number(entry.current.toFixed(4)) : String(entry.current)} → {typeof entry.proposed === "number" ? Number(entry.proposed.toFixed(4)) : String(entry.proposed)}
                     </span>
@@ -293,14 +311,14 @@ export default function UnifiedSettings() {
       </SectionRail>
 
       {domains.map((dom, index) => {
-        const domDefs = s.grouped[dom];
+        const domDefs = grouped[dom];
         const label = domainLabels[dom] || dom;
         return (
           <FoldedSection
             key={dom}
             title={label}
             desc={isAr ? `${domDefs.length} إعداد` : `${domDefs.length} settings`}
-            defaultOpen={index === 0}
+            defaultOpen={index === 0 || Boolean(q)}
           >
             <div className="px-4 py-2">
               {domDefs.map((defn) => (
