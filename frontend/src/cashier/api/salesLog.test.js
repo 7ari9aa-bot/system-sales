@@ -68,6 +68,6 @@ describe("filterRows / totalsOf", () => {
     expect(filterRows(rows, { term: "جينز" })).toHaveLength(2);
     expect(filterRows(rows, { term: "zzz" })).toHaveLength(0);
   });
-  it("totals add exactly", () => expect(totalsOf(rows)).toEqual({ total: 1180, returned: 0, net: 1180, pieces: 6, piecesNet: 6 }));
-  it("empty list totals zero", () => expect(totalsOf([])).toEqual({ total: 0, returned: 0, net: 0, pieces: 0, piecesNet: 0 }));
+  it("totals add exactly", () => expect(totalsOf(rows)).toEqual({ total: 1180, returned: 0, net: 1180, pieces: 6, piecesNet: 6, voided: 0, voidedCount: 0, exchangeTotal: 0, exchangeCount: 0 }));
+  it("empty list totals zero", () => expect(totalsOf([])).toEqual({ total: 0, returned: 0, net: 0, pieces: 0, piecesNet: 0, voided: 0, voidedCount: 0, exchangeTotal: 0, exchangeCount: 0 }));
 });

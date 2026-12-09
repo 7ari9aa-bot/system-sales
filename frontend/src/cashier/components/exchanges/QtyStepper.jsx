@@ -5,7 +5,7 @@ import { useOptionalT } from "@/lib/i18n";
 
 const NO_SPINNER =
   "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
-const QTY_BTN = "h-5 w-5 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
+const QTY_BTN = "h-9 w-9 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
 
 // خانة كمية موحّدة: الكتابة المباشرة هي الأساس، وزرّا التقليل/الزيادة مساعدة سريعة.
 export default function QtyStepper({ value, onChange, onStep, max, disabled, label }) {
@@ -31,7 +31,7 @@ export default function QtyStepper({ value, onChange, onStep, max, disabled, lab
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          "num h-6 w-8 rounded-md border border-input bg-background text-center text-[13px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-40",
+          "num h-9 w-10 rounded-md border border-input bg-background text-center text-[13px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-40",
           NO_SPINNER,
         )}
         aria-label={t("cashier.shared.qtyOf", { label, _fallback: "كمية {label}" })}
