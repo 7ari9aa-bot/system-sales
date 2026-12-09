@@ -4,7 +4,7 @@ import { posApi } from "@/cashier/api/posApi";
 import { fmtMoney } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 
-const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", wallet: "محفظة" };
+const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة" };
 
 /**
  * رد البطاقة أو المحفظة بيحصل على ماكينة المحل، مش هنا.
