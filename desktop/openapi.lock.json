@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 790,
-    "sha256": "b387c1500983b5900ac6c44fce523357ab1b48d93c924a1e18cbd4fa14822752",
+    "sha256": "740ee751fbc59657fab1bfdd619c8a52e166182ec00f0273f14966611d0a2579",
     "typed_operations": 441
   },
   "spec": {
@@ -91059,7 +91059,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/close-preview": {
         "get": {
-          "description": "The close screen's target: per-method expected + sales summary.",
+          "description": "The close screen's figures. Blind for a cashier: no expected target (see service).",
           "operationId": "get_close_preview_api_v1_pos_sessions__session_id__close_preview_get",
           "parameters": [
             {
@@ -91165,7 +91165,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/drawer": {
         "get": {
-          "description": "Expected cash from the drawer ledger and what each payment method collected.",
+          "description": "Expected cash + per-method net. Blind for a cashier on an OPEN shift.",
           "operationId": "drawer_summary_api_v1_pos_sessions__session_id__drawer_get",
           "parameters": [
             {
@@ -92109,7 +92109,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/report": {
         "get": {
-          "description": "The shift's report — per method, cash trail, sales, returns.",
+          "description": "The shift's report — per method, cash trail, sales, returns. Blind while OPEN\nfor a caller without pos:override: the closing balance is the count target.",
           "operationId": "get_session_report_api_v1_pos_sessions__session_id__report_get",
           "parameters": [
             {

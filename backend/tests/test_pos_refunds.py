@@ -648,6 +648,8 @@ async def test_the_close_route_carries_the_method_counts(db, tenant_ctx):
 
     class Override:
         active = True
+        # No PIN grant: the closer approves as themselves (OverrideGrant shape).
+        manager_user_id = None
 
     closed = await close_session(
         shift.id,
