@@ -75,6 +75,11 @@ def harness(monkeypatch):
         return {"is_on_biz_app": True, "platform_type": "CLOUD_API"}
 
     monkeypatch.setattr(signup, "_exchange_code_for_token", exchange)
+
+    async def scopes(*_a, **_k):
+        return ["whatsapp_business_messaging", "whatsapp_business_management"]
+
+    monkeypatch.setattr(signup, "_verify_granted_scopes", scopes)
     monkeypatch.setattr(signup, "_verify_phone_belongs_to_waba", ok)
     monkeypatch.setattr(signup, "_phone_display_name", display)
     monkeypatch.setattr(signup, "_register_phone_number", register)

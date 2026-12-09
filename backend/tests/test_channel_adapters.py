@@ -508,8 +508,7 @@ async def test_telegram_send_and_parse():
         ),
         _client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
     )
-    # Chat-namespaced: bare per-chat ids collide across customers.
-    assert provider_id == "555:77"
+    assert provider_id == "555:77"  # chat-scoped
     assert "/botBOT/sendMessage" in captured["url"]
 
 
@@ -530,15 +529,17 @@ def test_telegram_media_payloads_map_to_canonical_content_types():
     )
     photo = messages[0]
     assert photo.content_type == "image"
-    assert photo.media_url == "telegram:photo"
+    assert photo.media_url is None  # resolved via getFile at ingest, never a marker
+    assert photo.raw["_telegram"]["file_id"] == "f1"
+    assert photo.channel_message_id == "555:7"
     assert photo.body == "غلاف الطلب"
-    assert photo.reply_to_message_id == "555:3"  # chat-namespaced
+    assert photo.reply_to_message_id == "555:3"
 
     voice = telegram_adapter.parse_inbound(
         {"message": {"message_id": 8, "chat": {"id": 555}, "voice": {"file_id": "v1"}}}
     )[0]
     assert voice.content_type == "voice"
-    assert voice.media_url == "telegram:voice"
+    assert voice.raw["_telegram"]["file_id"] == "v1"
 
     document = telegram_adapter.parse_inbound(
         {
@@ -550,7 +551,7 @@ def test_telegram_media_payloads_map_to_canonical_content_types():
         }
     )[0]
     assert document.content_type == "file"
-    assert document.media_url == "telegram:document"
+    assert document.raw["_telegram"]["file_id"] == "d1"
 
     video = telegram_adapter.parse_inbound(
         {"message": {"message_id": 10, "chat": {"id": 555}, "video": {"file_id": "vv"}}}
@@ -569,7 +570,7 @@ def test_telegram_media_payloads_map_to_canonical_content_types():
         }
     )[0]
     assert animation.content_type == "video"
-    assert animation.media_url == "telegram:animation"
+    assert animation.raw["_telegram"]["media_kind"] == "animation"
 
 
 # --------------------------------------------------------------------------
@@ -980,7 +981,7 @@ async def test_adapter_contract_send_returns_a_provider_id_string():
         "whatsapp": "wamid.out1",
         "messenger": "mid.out1",
         "instagram": "mid.out1",
-        "telegram": "customer-1:77",  # chat-namespaced per-chat id
+        "telegram": "customer-1:77",
         "facebook": "mid.out1",
         "email": "sg-out-1",
         "webchat": None,  # local id — asserted by type only

@@ -179,6 +179,7 @@ class ConversationService:
         template_name: str | None = None,
         template_vars: dict | None = None,
         media_storage: MediaStorage | None = None,
+        inbound_media_bytes: tuple[bytes, str | None] | None = None,
     ) -> Message:
         conversation = await ConversationService.get(session, tenant_id, conversation_id)
         # F22: a stored media URL is sender-controlled, and the inbox renders
@@ -195,7 +196,7 @@ class ConversationService:
                 (media_url.split(":", 1)[0] if ":" in media_url else "?")[:16],
             )
             media_url = None
-        if not body and not media_url and not template_name:
+        if not body and not media_url and not template_name and not inbound_media_bytes:
             raise ValidationError("message needs body, media or a template")
 
         # §173: AI-authored content is checked HERE, at the boundary that
@@ -368,15 +369,32 @@ class ConversationService:
         # Synchronous on purpose: this is the single choke point every inbound
         # message passes through, so a producer cannot forget to capture media.
         # Outbound media is ours already and is skipped.
-        if direction == "inbound" and media_url:
-            await MediaService.ingest_inbound_media(
+        if direction == "inbound" and (media_url or inbound_media_bytes):
+            fetched = None
+            if inbound_media_bytes:
+                # Bytes already resolved by the adapter (Telegram getFile: the
+                # download URL embeds the bot token and must never be stored).
+                import hashlib
+
+                from app.core.storage import FetchedMedia
+
+                data, mime = inbound_media_bytes
+                fetched = FetchedMedia(
+                    data=data,
+                    content_type=mime or media_type,
+                    checksum=hashlib.sha256(data).hexdigest(),
+                )
+            attachment = await MediaService.ingest_inbound_media(
                 session,
                 tenant_id,
                 message=message,
                 media_url=media_url,
                 declared_media_type=media_type,
                 storage=media_storage,
+                fetched=fetched,
             )
+            if attachment is not None and attachment.storage_key and not message.media_url:
+                message.media_url = f"s3://{attachment.storage_key}"
         return message
 
     @staticmethod

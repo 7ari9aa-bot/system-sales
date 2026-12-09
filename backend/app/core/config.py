@@ -360,6 +360,14 @@ class Settings(BaseSettings):
     # Facebook and Messenger keep requesting their scope lists directly, so
     # one configuration can never narrow the other channels' permissions.
     meta_instagram_config_id: str = ""
+    # Instagram insights scopes (instagram_manage_insights /
+    # instagram_business_manage_insights) are OPTIONAL analytics permissions:
+    # requesting one before the Instagram product + permission exist on the
+    # Meta app makes Meta reject the WHOLE connect dialog ("Invalid
+    # Scopes", live 2026-12-09), blocking core DMs for an analytics tab.
+    # Off by default; turn on only after the product/permission/App Review
+    # are in place, then reconnect Instagram once to grant it.
+    meta_instagram_insights_enabled: bool = False
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.

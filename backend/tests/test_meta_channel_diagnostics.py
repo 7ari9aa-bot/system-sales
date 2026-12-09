@@ -118,12 +118,12 @@ def test_a_facebook_channel_missing_only_a_posting_permission_is_a_warning() -> 
 def test_instagram_names_its_own_scopes() -> None:
     report = _report("instagram", recorded_scopes=["pages_messaging", "instagram_manage_messages"])
     missing = _by_key(report)["permissions"]["detail"]["missing"]
-    # instagram_manage_insights joined the required set: the post view calls /{media_id}/insights.
+    # insights is gated (META_INSTAGRAM_INSIGHTS_ENABLED) so it is not
+    # required until the Meta app has the Instagram product/permission.
     assert missing == [
         "instagram_basic",
         "instagram_manage_comments",
         "instagram_content_publish",
-        "instagram_manage_insights",
     ]
 
 

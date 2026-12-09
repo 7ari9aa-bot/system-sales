@@ -519,9 +519,25 @@ def build_send_components(template_vars: dict | None) -> list[dict]:
     components: list[dict] = []
 
     header_media = tv.get("header_media")
+    header_location = tv.get("header_location")
     header_params = _text_params(tv.get("header_params"), where="header_params")
-    if header_media and header_params:
-        raise ValidationError("a header is either text or media, not both")
+    if sum(bool(x) for x in (header_media, header_location, header_params)) > 1:
+        raise ValidationError("a header is text, media or location — one only")
+    if header_location:
+        if not isinstance(header_location, dict):
+            raise ValidationError("header_location must be an object")
+        try:
+            lat = float(header_location["latitude"])
+            lng = float(header_location["longitude"])
+        except (KeyError, TypeError, ValueError):
+            raise ValidationError("header_location needs latitude and longitude") from None
+        location: dict[str, Any] = {"latitude": lat, "longitude": lng}
+        for key in ("name", "address"):
+            if header_location.get(key):
+                location[key] = str(header_location[key])[:200]
+        components.append(
+            {"type": "header", "parameters": [{"type": "location", "location": location}]}
+        )
     if header_media:
         if not isinstance(header_media, dict):
             raise ValidationError("header_media must be an object")
@@ -575,6 +591,31 @@ def build_send_components(template_vars: dict | None) -> list[dict]:
             if len(text) > URL_PARAM_MAX:
                 raise ValidationError(f"button {index} text is over {URL_PARAM_MAX}")
             param = {"type": "text", "text": text}
+        elif kind == "copy_code":
+            code = str(raw.get("coupon_code") or raw.get("code") or "").strip()
+            if not code or len(code) > COPY_CODE_EXAMPLE_MAX:
+                raise ValidationError(
+                    f"copy-code button {index} code is over {COPY_CODE_EXAMPLE_MAX} characters"
+                )
+            param = {"type": "coupon_code", "coupon_code": code}
+        elif kind == "catalog":
+            retailer_id = str(raw.get("thumbnail_product_retailer_id") or "").strip()
+            if not retailer_id:
+                raise ValidationError(f"catalog button {index} needs thumbnail_product_retailer_id")
+            components.append(
+                {
+                    "type": "button",
+                    "sub_type": "catalog",
+                    "index": str(index),
+                    "parameters": [
+                        {
+                            "type": "action",
+                            "action": {"thumbnail_product_retailer_id": retailer_id},
+                        }
+                    ],
+                }
+            )
+            continue
         elif kind == "flow":
             # Meta's own send shape for a flow button: one `action` parameter carrying our
             # flow token and, optionally, the data the first screen opens with. Both fields are
@@ -604,10 +645,47 @@ def build_send_components(template_vars: dict | None) -> list[dict]:
             )
             continue
         else:
-            raise ValidationError("a button type is quick_reply, url or flow")
+            raise ValidationError("a button type is quick_reply, url, flow, copy_code or catalog")
         components.append(
             {"type": "button", "sub_type": kind, "index": str(index), "parameters": [param]}
         )
+    offer = tv.get("limited_time_offer")
+    if offer is not None:
+        if not isinstance(offer, dict):
+            raise ValidationError("limited_time_offer must be an object")
+        expiration = offer.get("expiration_time_ms")
+        if not isinstance(expiration, int) or expiration <= 0:
+            raise ValidationError("limited_time_offer needs expiration_time_ms (epoch ms)")
+        components.append(
+            {
+                "type": "limited_time_offer",
+                "parameters": [
+                    {
+                        "type": "limited_time_offer",
+                        "limited_time_offer": {"expiration_time_ms": expiration},
+                    }
+                ],
+            }
+        )
+    carousel = tv.get("carousel_cards")
+    if carousel is not None:
+        if not isinstance(carousel, list) or not (
+            CAROUSEL_MIN_CARDS <= len(carousel) <= CAROUSEL_MAX_CARDS
+        ):
+            raise ValidationError(
+                f"a carousel send carries {CAROUSEL_MIN_CARDS} to {CAROUSEL_MAX_CARDS} cards"
+            )
+        cards = []
+        for index, card in enumerate(carousel):
+            if not isinstance(card, dict):
+                raise ValidationError(f"carousel card {index} must be an object")
+            card_vars = {
+                k: card.get(k)
+                for k in ("header_media", "header_location", "body_params", "button_params")
+                if card.get(k) is not None
+            }
+            cards.append({"card_index": index, "components": build_send_components(card_vars)})
+        components.append({"type": "carousel", "cards": cards})
     # Meta reads buttons by position: send them in index order whatever order they came in.
     head = [c for c in components if c["type"] != "button"]
     tail = sorted((c for c in components if c["type"] == "button"), key=lambda c: int(c["index"]))

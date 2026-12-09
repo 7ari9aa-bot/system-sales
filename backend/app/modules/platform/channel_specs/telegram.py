@@ -135,7 +135,15 @@ class TelegramConnectionSpec(ConnectionSpec):
                     json={
                         "url": webhook_url,
                         "secret_token": secret,
-                        "allowed_updates": ["message", "edited_message"],
+                        "allowed_updates": [
+                            "message",
+                            "edited_message",
+                            "channel_post",
+                            "edited_channel_post",
+                        ],
+                        # A first link/relink must not flood the inbox with the
+                        # backlog queued while no webhook was registered.
+                        "drop_pending_updates": True,
                     },
                 )
             except httpx.RequestError:
@@ -166,6 +174,30 @@ class TelegramConnectionSpec(ConnectionSpec):
                 )
         finally:
             if owns_client:
+                await http.aclose()
+
+    async def delete_webhook(
+        self, credentials: dict[str, Any], *, client: httpx.AsyncClient | None = None
+    ) -> dict:
+        """deleteWebhook on disconnect: leaving it live keeps updates hitting
+        FIHRIST and blocks the bot's use elsewhere (polling). Never raises."""
+        try:
+            token = _bot_token(credentials)
+        except Exception:  # noqa: BLE001
+            return {"state": "failed", "reason": "invalid_token"}
+        owns = client is None
+        http = client or httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0))
+        try:
+            resp = await http.post(
+                f"{TELEGRAM_BASE}/bot{token}/deleteWebhook",
+                json={"drop_pending_updates": True},
+            )
+            ok = resp.status_code < 400 and (resp.json() or {}).get("ok") is True
+            return {"state": "removed" if ok else "failed", "status": resp.status_code}
+        except Exception:  # noqa: BLE001 - local disconnect must not depend on Telegram
+            return {"state": "failed", "reason": "unreachable"}
+        finally:
+            if owns:
                 await http.aclose()
 
     def webhook_secret_configured(self) -> bool:

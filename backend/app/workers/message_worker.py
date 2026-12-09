@@ -213,10 +213,9 @@ def outbound_meta(message: Message, *, media_meta: dict, reply_to_provider_id: s
         meta["like_heart"] = True
     if stored.get("instagram_share_post_id"):
         meta["share_media_id"] = stored["instagram_share_post_id"]
-    if stored.get("instagram_quick_replies"):
-        meta["quick_replies"] = [
-            {"title": t, "payload": t} for t in stored["instagram_quick_replies"]
-        ]
+    stored_quick = stored.get("quick_replies") or stored.get("instagram_quick_replies")
+    if stored_quick:
+        meta["quick_replies"] = [{"title": t, "payload": t} for t in stored_quick]
     if stored.get("human_agent"):
         meta["human_agent"] = True
     if stored.get("interactive"):

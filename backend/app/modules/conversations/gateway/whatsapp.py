@@ -302,7 +302,17 @@ class WhatsAppAdapter(ChannelAdapter):
                     limit = value.get("max_daily_conversations_per_business") or value.get(
                         "current_limit"
                     )
-                    signals.append({"kind": "limit", "event": event, "limit": _short(limit)})
+                    signals.append(
+                        {
+                            "kind": "limit",
+                            "event": event,
+                            "limit": _short(limit),
+                            "quality_rating": _short(
+                                value.get("quality_rating") or value.get("quality")
+                            ),
+                            "current_limit": _short(value.get("current_limit")),
+                        }
+                    )
         return signals
 
     def split_by_account(self, payload: dict) -> list[dict]:
@@ -339,6 +349,25 @@ class WhatsAppAdapter(ChannelAdapter):
                     contact = contacts.get(customer_ref, {})
                     profile_name = (contact.get("profile") or {}).get("name")
                     body, media_url, media_type, content_type = self._extract_content(msg)
+                    raw = msg
+                    referral = msg.get("referral")
+                    if isinstance(referral, dict) and referral:
+                        # Click-to-WhatsApp ad referral: keep it where ingest
+                        # reads referrals, normalized to the shared shape.
+                        raw = {
+                            **msg,
+                            "_whatsapp": {
+                                "referral": {
+                                    "source": "ADS",
+                                    "ad_id": str(referral.get("source_id") or ""),
+                                    "source_type": referral.get("source_type"),
+                                    "source_url": referral.get("source_url"),
+                                    "headline": referral.get("headline"),
+                                    "body": referral.get("body"),
+                                    "ctwa_clid": referral.get("ctwa_clid"),
+                                }
+                            },
+                        }
                     messages.append(
                         InboundMessage(
                             channel=self.name,
@@ -353,7 +382,7 @@ class WhatsAppAdapter(ChannelAdapter):
                             media_type=media_type,
                             content_type=content_type,
                             reply_to_message_id=self._reply_context(msg),
-                            raw=msg,
+                            raw=raw,
                         )
                     )
         # A message with no phone and no BSUID names nobody. Storing it would put every such
@@ -388,6 +417,12 @@ class WhatsAppAdapter(ChannelAdapter):
                             error_code=code if isinstance(code, int) else None,
                             error_title=title,
                             error_details=details,
+                            pricing=status.get("pricing")
+                            if isinstance(status.get("pricing"), dict)
+                            else None,
+                            conversation=status.get("conversation")
+                            if isinstance(status.get("conversation"), dict)
+                            else None,
                         )
                     )
         return updates

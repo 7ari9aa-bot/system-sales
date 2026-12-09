@@ -40,12 +40,18 @@ INSTAGRAM_LOGIN_SCOPES = (
     "instagram_business_basic,"
     "instagram_business_manage_messages,"
     "instagram_business_manage_comments,"
-    "instagram_business_content_publish,"
-    # Instagram Login family name (official Unified Login permissions table
-    # maps instagram_business_manage_insights <-> instagram_manage_insights);
-    # the Facebook-family name here made Meta reject the dialog / drop insights.
-    "instagram_business_manage_insights"
+    "instagram_business_content_publish"
 )
+
+
+def instagram_login_scopes() -> str:
+    """IG-Login scopes; insights gated like the Facebook-login path."""
+    from app.core.config import get_settings
+
+    if getattr(get_settings(), "meta_instagram_insights_enabled", False):
+        return INSTAGRAM_LOGIN_SCOPES + ",instagram_business_manage_insights"
+    return INSTAGRAM_LOGIN_SCOPES
+
 
 #: The marker that tells the gateway which Graph host this credential belongs to.
 LOGIN_MARKER = "instagram"
@@ -61,7 +67,7 @@ def authorize_url(*, app_id: str, redirect_uri: str, state: str) -> str:
         "client_id": app_id,
         "redirect_uri": redirect_uri,
         "response_type": "code",
-        "scope": INSTAGRAM_LOGIN_SCOPES,
+        "scope": instagram_login_scopes(),
         "state": state,
     }
     return f"{_AUTHORIZE}?{urlencode(params)}"
@@ -210,14 +216,10 @@ async def exchange_and_connect(
             # used to be stored here, which no reader could place on a clock
             # (the refresh sweep silently never treated these tokens as due).
             "expires_at": token_expiry(account["expires_in"]),
-            # NOT refreshable: the sweep refreshes by exchanging a stored
-            # source token and re-minting the Page token, and this flow
-            # stores neither — there is no Page (see above) and the login
-            # token itself is the credential, not a source token to
-            # exchange. Marking it refreshable only bought an error log on
-            # every sweep ("missing_source") for a token the worker can
-            # never renew; when it expires the owner reconnects.
-            "refreshable": False,
+            # Refreshable via ig_refresh_token on graph.instagram.com (the
+            # sweep's Instagram-Login branch): a 60-day token that is never
+            # refreshed breaks every IG-Login store on a timer.
+            "refreshable": True,
             "login": LOGIN_MARKER,
         },
     }

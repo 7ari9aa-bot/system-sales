@@ -437,7 +437,8 @@ def _present_structured(m) -> dict | None:
 
 
 def _quick_replies(m) -> list[str]:
-    raw = (m.provider_metadata or {}).get("instagram_quick_replies")
+    meta = m.provider_metadata or {}
+    raw = meta.get("quick_replies") or meta.get("instagram_quick_replies")
     return [t for t in raw if isinstance(t, str)] if isinstance(raw, list) else []
 
 
@@ -631,10 +632,13 @@ async def send_message(
             raise ValidationError("send either a heart or a post, not both")
         if body.body or body.template_name or body.media_id is not None:
             raise ValidationError("a heart or a shared post carries nothing else")
-    quick_replies = [t.strip() for t in (body.instagram_quick_replies or []) if t and t.strip()]
-    if body.instagram_quick_replies is not None:
-        if conversation.channel != "instagram":
-            raise ValidationError("quick replies can only be sent on Instagram")
+    requested_quick = (
+        body.quick_replies if body.quick_replies is not None else body.instagram_quick_replies
+    )
+    quick_replies = [t.strip() for t in (requested_quick or []) if t and t.strip()]
+    if requested_quick is not None:
+        if conversation.channel not in ("instagram", "messenger"):
+            raise ValidationError("quick replies can only be sent on Instagram or Messenger")
         if not quick_replies:
             raise ValidationError("a quick reply needs a title")
         if not body.body or body.media_id is not None or body.template_name or instagram_extra:
@@ -709,7 +713,7 @@ async def send_message(
             "provider_metadata": {"instagram_share_post_id": post_id},
         }
     elif quick_replies:
-        media_kwargs = {"provider_metadata": {"instagram_quick_replies": quick_replies}}
+        media_kwargs = {"provider_metadata": {"quick_replies": quick_replies}}
     elif interactive_text is not None:
         caption = interactive_text
         media_kwargs = {

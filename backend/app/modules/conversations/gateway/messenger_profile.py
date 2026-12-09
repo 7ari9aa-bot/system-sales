@@ -26,9 +26,11 @@ _API_VERSION = "v23.0"
 #: Locales Meta accepts for the greeting; `default` covers every locale not listed.
 DEFAULT_LOCALE = "default"
 
-#: Meta's own limits: 5 call-to-action buttons, 3 ice breakers, 5 menu items.
-MAX_MENU_ITEMS = 5
-MAX_ICE_BREAKERS = 3
+#: Meta's own limits: 20 persistent-menu items (5 recommended), 4 ice
+#: breakers, menu titles at most 30 characters.
+MAX_MENU_ITEMS = 20
+MAX_ICE_BREAKERS = 4
+MAX_MENU_TITLE_CHARS = 30
 MAX_CALL_TO_ACTIONS = 5
 MAX_GREETING_CHARS = 160
 MAX_ICEBREAKER_CHARS = 80
@@ -134,11 +136,15 @@ class MessengerProfile:
         locale: str = DEFAULT_LOCALE,
         composer_input_disabled: bool = False,
     ) -> dict[str, Any]:
-        """The menu inside the thread. Meta allows 5 items and refuses a bad item shape."""
+        """The menu inside the thread. Meta allows 20 items, titles <=30 chars."""
         if not items:
             raise ValidationError("القائمة مينفعش تكون فاضية.")
         if len(items) > MAX_MENU_ITEMS:
             raise ValidationError(f"القائمة القصوى {MAX_MENU_ITEMS} عناصر.")
+        for item in items:
+            title = str((item or {}).get("title") or "")
+            if len(title) > MAX_MENU_TITLE_CHARS:
+                raise ValidationError(f"عنوان عنصر القائمة أطول من {MAX_MENU_TITLE_CHARS} حرف.")
         return await self._call(
             http,
             "POST",
@@ -164,7 +170,7 @@ class MessengerProfile:
         questions: list[dict[str, str]],
         locale: str = DEFAULT_LOCALE,
     ) -> dict[str, Any]:
-        """The FAQ-style questions above the composer. Meta allows 3, 80 chars each."""
+        """The FAQ-style questions above the composer. Meta allows 4, 80 chars each."""
         if not questions:
             raise ValidationError("الأسئلة مينفعش تكون فاضية.")
         if len(questions) > MAX_ICE_BREAKERS:

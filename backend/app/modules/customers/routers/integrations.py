@@ -97,7 +97,10 @@ def _meta_page_webhook_configured(settings) -> bool:
 
 def _webhook_status(integration: Integration) -> str:
     if integration.provider == "webchat":
-        return "ready"
+        # Minting a key verifies/installs nothing: awaiting first visitor.
+        if integration.status not in ("active", "connected"):
+            return "not_connected"
+        return "receiving" if _last_webhook_at(integration) else "awaiting_first_event"
 
     from app.core.config import get_settings
 
@@ -198,7 +201,11 @@ def _integration_output(integration: Integration) -> dict:
         "provider": integration.provider,
         "kind": integration.kind,
         "status": integration.status,
-        "credentials_verified": bool(verified_at) and integration.status in {"active", "connected"},
+        "credentials_verified": (
+            bool(verified_at)
+            and integration.status in {"active", "connected"}
+            and integration.provider != "webchat"  # no credentials exist to verify
+        ),
         "display_name": display_name,
         "verified_at": verified_at,
         "token_expires_at": (
@@ -391,6 +398,22 @@ async def connect_integration(
     )
     verification_config.update(body.config)
     verified = await verify_channel_credentials(provider, credentials, verification_config)
+    if provider in ("messenger", "facebook"):
+        # A pasted Page token verified /me but never subscribed the Page, so
+        # the channel looked connected and received nothing (the setup note
+        # claimed auto-subscribe). Subscribe before storing, merge-preserving
+        # like the OAuth flow; a refusal stores nothing.
+        import httpx
+
+        from app.modules.customers.meta_oauth import _subscribe_page_to_app
+
+        page_id = str(verified.identity_config.get("account_id") or "")
+        page_token = credentials.get("api_key") or credentials.get("page_access_token") or ""
+        if page_id and page_token:
+            async with httpx.AsyncClient(timeout=15.0) as http:
+                await _subscribe_page_to_app(
+                    http, page_id=page_id, page_token=page_token, provider=provider
+                )
     verified_at = datetime.now(UTC).isoformat()
     integration_config = {
         **verified.identity_config,
@@ -630,12 +653,18 @@ def _page_id_of(integration: Integration, credentials: dict) -> str:
 async def _remove_meta_subscription(ctx: TenantContext, integration: Integration) -> dict | None:
     """Take this channel's webhook subscription off Meta and return what happened.
 
-    ``None`` for a channel that has no Meta subscription (telegram, webchat). Never raises for a
+    ``None`` for a channel with no provider subscription to remove (webchat). Never raises for a
     Meta failure: the local disconnect must not depend on Meta being reachable.
     """
     import httpx
 
     provider = integration.provider
+    if provider == "telegram":
+        from app.modules.platform.channel_specs.registry import get_connection_spec
+
+        spec = get_connection_spec("telegram")
+        credentials = await IntegrationCredentialsService.decrypt(ctx.session, integration)
+        return await spec.delete_webhook(credentials)
     if provider not in (*meta_unsubscribe.PAGE_PROVIDERS, "whatsapp"):
         return None
     credentials = await IntegrationCredentialsService.decrypt(ctx.session, integration)
@@ -686,6 +715,48 @@ def _store_cleanup(integration: Integration, outcome: dict | None) -> None:
     config = dict(integration.config) if isinstance(integration.config, dict) else {}
     config["_meta_cleanup"] = outcome
     integration.config = config
+
+
+@platform_router.post("/integrations/{integration_id}/rotate-key")
+async def rotate_webchat_key(
+    integration_id: UUID,
+    ctx: TenantContext = Depends(require_permission("settings:write")),
+):
+    """Mint a fresh webchat public key; the old key stops resolving at once.
+
+    Visitor session tokens are bound to the widget key, so rotation also
+    ends existing visitor sessions — that is the point when a key leaked.
+    """
+    import secrets as _secrets
+
+    integration = (
+        await ctx.session.execute(
+            select(Integration).where(
+                Integration.id == integration_id,
+                Integration.tenant_id == ctx.tenant_id,
+                Integration.kind == "channel",
+            )
+        )
+    ).scalar_one_or_none()
+    if integration is None:
+        raise NotFoundError("channel integration not found")
+    if integration.provider != "webchat":
+        raise ValidationError("only webchat has a rotatable public key")
+    config = dict(integration.config or {})
+    config["public_key"] = _secrets.token_urlsafe(32)
+    integration.config = config
+    await ctx.session.flush()
+    await AuditService.write(
+        ctx.session,
+        ctx.tenant_id,
+        ctx.user.id,
+        "integration.key_rotated",
+        "integration",
+        str(integration.id),
+        before={},
+        after={"provider": "webchat"},
+    )
+    return _integration_output(integration)
 
 
 @platform_router.post(

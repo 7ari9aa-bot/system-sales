@@ -45,23 +45,20 @@ class WebchatAdapter(ChannelAdapter):
         body = str(payload.get("body", "")).strip()
         if not session_key or not body:
             return []
+        client_id = str(payload.get("client_message_id") or "").strip()
         return [
             InboundMessage(
                 channel=self.name,
-                # client_message_id is chosen by ONE visitor's widget; two
-                # visitors can pick the same value and the tenant-wide
-                # dedupe would drop the second message. Namespace by the
-                # server-issued session key, which is the identity the id
-                # is actually unique within.
-                channel_message_id=(
-                    f"{session_key}:{payload['client_message_id']}"
-                    if payload.get("client_message_id")
-                    else None
-                ),
+                # Session-scoped: two visitors using the same client id must
+                # not collide (the second message was silently dropped).
+                channel_message_id=f"webchat:{session_key}:{client_id}" if client_id else None,
                 customer_ref=session_key,
                 customer_name=payload.get("visitor_name"),
                 body=body,
-                raw=payload,
+                # Never persist the session token / session key: raw lands in
+                # messages.payload, and a live 30-day credential in a message
+                # row is a leak waiting for a presenter to print it.
+                raw={k: v for k, v in payload.items() if k not in ("session_token", "session_key")},
             )
         ]
 

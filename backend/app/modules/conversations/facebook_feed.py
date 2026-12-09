@@ -70,6 +70,7 @@ class PageEventProcessor:
         media or date would put a fake post in the merchant's list.
         """
         result = {"updated": 0, "reactions": 0, "unknown_post": 0, "ignored": 0}
+        seen_reactions: set[tuple] = set()
         for change in changes:
             value = change.get("value") or {}
             item = str(value.get("item") or "").lower()
@@ -84,6 +85,23 @@ class PageEventProcessor:
                     result["unknown_post"] += 1
                     continue
                 verb = str(value.get("verb") or "add").lower()
+                # Meta retries deliveries: the same reaction event (same post,
+                # actor, verb, time) must move the counter once. The activity
+                # feed already dedupes on this identity; counters did not.
+                actor = value.get("from") if isinstance(value.get("from"), dict) else {}
+                reaction_key = (
+                    post_id,
+                    str(actor.get("id") or ""),
+                    verb,
+                    str(value.get("created_time") or value.get("timestamp") or ""),
+                    str(value.get("reaction_type") or item),
+                )
+                if reaction_key in seen_reactions or await PageEventProcessor._reaction_seen(
+                    session, tenant_id, platform, post_id, value
+                ):
+                    result["ignored"] += 1
+                    continue
+                seen_reactions.add(reaction_key)
                 if verb == "add":
                     post.like_count = (post.like_count or 0) + 1
                 elif verb == "remove":
@@ -133,6 +151,46 @@ class PageEventProcessor:
                 },
             )
         return result
+
+    @staticmethod
+    async def _reaction_seen(session, tenant_id, platform, post_id, value) -> bool:
+        """True when this exact reaction delivery was already recorded.
+
+        PageActivityService.record_changes runs after apply() in the same
+        transaction and writes the dedup row; a RETRIED delivery therefore
+        finds its row here and the counter stays put. Same-second reactions
+        by different actors are different keys (actor id is in the payload
+        check below via the stored payload)."""
+        from app.modules.conversations.models import PageActivity
+        from app.modules.conversations.page_activity_service import _dedup_key, _epoch
+
+        occurred = _epoch(value.get("created_time") or value.get("timestamp"))
+        if occurred is None:
+            return False
+        key = _dedup_key(platform, "reaction", post_id, occurred)
+        rows = (
+            (
+                await session.execute(
+                    select(PageActivity).where(
+                        PageActivity.tenant_id == tenant_id, PageActivity.dedup_key == key
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        actor = value.get("from") if isinstance(value.get("from"), dict) else {}
+        actor_id = str(actor.get("id") or "")
+        for row in rows:
+            payload = row.payload if isinstance(row.payload, dict) else {}
+            seen_actor = payload.get("from") if isinstance(payload.get("from"), dict) else {}
+            if (
+                str(seen_actor.get("id") or "") == actor_id
+                and str(payload.get("verb") or "add").lower()
+                == str(value.get("verb") or "add").lower()
+            ):
+                return True
+        return False
 
     @staticmethod
     async def _find_post(

@@ -519,13 +519,37 @@ async def private_reply(
     from app.modules.customers.meta_scopes import missing_private_reply_scopes
 
     creds = await _credentials(ctx, send=True)
-    connection = creds.get("_connection") if isinstance(creds.get("_connection"), dict) else {}
-    if missing_private_reply_scopes(connection.get("granted_scopes")):
+    # The Facebook grant deliberately lacks pages_messaging; the Messenger
+    # connection on the SAME Page holds it. Send with THAT token (checking
+    # only the Facebook grant made this permanently dead for new links).
+    _fb_token, fb_page_id = page_token_and_id(creds)
+    messenger = await _channel_config(ctx, "messenger")
+    send_creds = None
+    if messenger:
+        _m_token, m_page_id = page_token_and_id(messenger)
+        m_connection = (
+            messenger.get("_connection") if isinstance(messenger.get("_connection"), dict) else {}
+        )
+        granted = m_connection.get("granted_scopes")
+        # A recorded grant that lacks the scope is a refusal we can name; a
+        # manual token recorded no grant, so Meta decides on the call itself.
+        if (
+            m_page_id
+            and str(m_page_id) == str(fb_page_id)
+            and not (isinstance(granted, list) and missing_private_reply_scopes(granted))
+        ):
+            send_creds = messenger
+    if send_creds is None:
+        # Legacy links whose Facebook grant itself holds pages_messaging.
+        connection = creds.get("_connection") if isinstance(creds.get("_connection"), dict) else {}
+        if not missing_private_reply_scopes(connection.get("granted_scopes")):
+            send_creds = creds
+    if send_creds is None:
         raise ConflictError(
             "a private reply is a Messenger message: connect Messenger for this Page first"
         )
     mid = await FacebookService.private_reply(
-        ctx.session, ctx.tenant_id, creds, comment_id, body.text, user_id=ctx.user.id
+        ctx.session, ctx.tenant_id, send_creds, comment_id, body.text, user_id=ctx.user.id
     )
     return {"message_id": mid}
 

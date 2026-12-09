@@ -26,7 +26,6 @@ from app.modules.customers import capability_states
 from app.modules.customers.meta_oauth import _GRAPH, subscribed_fields
 from app.modules.customers.meta_scopes import (
     FACEBOOK_PAGE_SCOPES,
-    INSTAGRAM_REQUIRED_SCOPES,
     MESSENGER_SCOPES,
 )
 
@@ -60,6 +59,9 @@ DASHBOARD_FIELDS = {
         "message_echoes",
         "messaging_handovers",
         "message_edits",
+        "messaging_policy_enforcement",
+        "standby",
+        "mention",
     ),
     # Instagram's own fields live on the `instagram` object in the App Dashboard, not on the
     # Page subscription. Naming them here is what the setup screen tells the owner to tick.
@@ -110,13 +112,10 @@ DASHBOARD_FIELDS = {
 #: channel looks healthy while the inbox never sees the app. Meta configures these on the App
 #: Dashboard (the WABA subscription is app-level, not per field), so this diagnostic is the only
 #: thing that can tell the owner one is missing.
-WHATSAPP_WEBHOOK_FIELDS = (
-    "messages",
-    "message_template_status_update",
-    "history",
-    "smb_app_state_sync",
-    "smb_message_echoes",
-)
+# ONE source: the dashboard tuple above. This list used to omit
+# account_update + phone_number_quality_update, so diagnostics called a
+# subscription complete while restriction/quality events never arrived.
+WHATSAPP_WEBHOOK_FIELDS = DASHBOARD_FIELDS["whatsapp_business_account"]
 
 REQUIRED_FIELDS = {
     "page": ("messages", "message_echoes", "messaging_handovers"),
@@ -252,7 +251,9 @@ def _required_scopes(provider: str, config: dict | None = None) -> tuple[str, ..
         if _is_instagram_login(config):
             # The Instagram Login family. No Page permission is part of this grant.
             return tuple(INSTAGRAM_LOGIN_REQUIRED_SCOPES)
-        return tuple(INSTAGRAM_REQUIRED_SCOPES) + ("pages_messaging",)
+        from app.modules.customers.meta_scopes import instagram_required_scopes
+
+        return instagram_required_scopes() + ("pages_messaging",)
     if provider == "messenger":
         return tuple(MESSENGER_SCOPES.split(","))
     return ()  # WhatsApp access is by business account, not by Page permission

@@ -327,6 +327,9 @@ export default function ChannelsView({ s }) {
                           <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
                             {t("channels.webchatKey.desc")}
                           </p>
+                          <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--st-text-muted)]">
+                            {t("rd.channels.webchat.widgetNote")}
+                          </p>
                         </div>
                       ) : fields.map((field) => (
                         <Field key={field.name} label={isAr ? field.label[0] : field.label[1]} htmlFor={field.name}>
