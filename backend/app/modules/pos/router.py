@@ -316,6 +316,11 @@ class CartLine(BaseModel):
     variant_id: UUID
     quantity: StrictInt = Field(ge=1, le=100000)
     discount_pct: str | int | float | None = None
+    # Traceability the cashier picked in the traceability dialog. These were
+    # sent by the till and dropped here (extra="ignore"), so the sale line
+    # never recorded which serial units / batch left the shelf.
+    serial_codes: list[str] | None = Field(default=None, max_length=100000)
+    lot_id: UUID | None = None
 
     @field_validator("discount_pct")
     @classmethod
@@ -451,6 +456,10 @@ class ReturnLine(BaseModel):
     # `writeoff` (destroyed, not stock), `supplier` (going back to the supplier, not stock).
     # None = sellable.
     condition: str | None = Field(default=None, max_length=15)
+    # Which serial units / batch came back. Optional: when the sale line
+    # recorded them and the return is unambiguous, the service inherits them.
+    serial_codes: list[str] | None = Field(default=None, max_length=100000)
+    lot_id: UUID | None = None
 
 
 class RefundLine(BaseModel):
@@ -496,6 +505,10 @@ class ExchangeLine(BaseModel):
     # service prices it and holds it to the discount ceiling; without the
     # field here pydantic stripped it and the replacement sold full price.
     discount_pct: str | float | int | None = None
+    # Traceability, both sides: the serials/batch coming back, and the
+    # serials/batch the replacement takes.
+    serial_codes: list[str] | None = Field(default=None, max_length=100000)
+    lot_id: UUID | None = None
 
 
 class ExchangeRequest(BaseModel):
@@ -519,7 +532,7 @@ class ExchangeRequest(BaseModel):
     refund_references: dict[str, str] | None = None
 
 
-def _session_out(pos_session, inflow=None, outflow=None, expected_now=None) -> dict:
+def _session_out(pos_session, inflow=None, outflow=None, expected_now=None, blind=False) -> dict:
     out = {
         "id": str(pos_session.id),
         "register_id": str(pos_session.register_id),
@@ -569,12 +582,14 @@ def _session_out(pos_session, inflow=None, outflow=None, expected_now=None) -> d
                     ),
                 }
             )
-    elif inflow is not None:
+    elif inflow is not None or blind:
+        # Blind count: an OPEN shift read without pos:override carries no target.
         out.update(
             {
-                "inflow": str(inflow),
-                "outflow": str(outflow),
-                "expected_now": str(expected_now),
+                "inflow": None if inflow is None else str(inflow),
+                "outflow": None if outflow is None else str(outflow),
+                "expected_now": None if expected_now is None else str(expected_now),
+                "blind": blind,
             }
         )
     return out
@@ -631,13 +646,18 @@ async def list_sessions(
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: UUID, ctx: PosReadCtx):
-    detail = await PosService.get_session(ctx.session, ctx.tenant_id, session_id)
+async def get_session(session_id: UUID, ctx: PosReadCtx, override: OverrideDep):
+    # Blind count: orders:read alone must not hand the counter the expected figure;
+    # pos:override (or a manager PIN grant) is the "view expected amount" permission.
+    detail = await PosService.get_session(
+        ctx.session, ctx.tenant_id, session_id, reveal_expected=override.active
+    )
     return _session_out(
         detail["session"],
         inflow=detail["inflow"],
         outflow=detail["outflow"],
         expected_now=detail["expected_now"],
+        blind=detail["blind"],
     )
 
 
@@ -683,9 +703,11 @@ async def quote(session_id: UUID, body: QuoteRequest, ctx: PosWriteCtx, override
 
 
 @router.get("/sessions/{session_id}/close-preview")
-async def get_close_preview(session_id: UUID, ctx: PosReadCtx):
-    """The close screen's target: per-method expected + sales summary."""
-    preview = await PosService.close_preview(ctx.session, ctx.tenant_id, session_id)
+async def get_close_preview(session_id: UUID, ctx: PosReadCtx, override: OverrideDep):
+    """The close screen's figures. Blind for a cashier: no expected target (see service)."""
+    preview = await PosService.close_preview(
+        ctx.session, ctx.tenant_id, session_id, reveal_expected=override.active
+    )
     return {k: (str(v) if isinstance(v, UUID) else v) for k, v in preview.items()}
 
 
@@ -799,6 +821,9 @@ async def close_session(
         session_id,
         closed_by=ctx.user.id,
         shift_override=override.active,
+        # A PIN grant names the approving manager; without it the closer approves as
+        # themselves only when their own role carries pos:override.
+        approver_user_id=override.manager_user_id,
         counted_cash=body.counted_cash if body is not None else None,
         variance_reason=body.variance_reason if body is not None else None,
         counted_methods=body.counted_methods if body is not None else None,
@@ -807,9 +832,11 @@ async def close_session(
 
 
 @router.get("/sessions/{session_id}/drawer")
-async def drawer_summary(session_id: UUID, ctx: PosReadCtx):
-    """Expected cash from the drawer ledger and what each payment method collected."""
-    return await PosService.drawer_summary(ctx.session, ctx.tenant_id, session_id)
+async def drawer_summary(session_id: UUID, ctx: PosReadCtx, override: OverrideDep):
+    """Expected cash + per-method net. Blind for a cashier on an OPEN shift."""
+    return await PosService.drawer_summary(
+        ctx.session, ctx.tenant_id, session_id, reveal_expected=override.active
+    )
 
 
 class CashMovementRequest(BaseModel):
@@ -1089,9 +1116,12 @@ async def browse_items(
 
 
 @router.get("/sessions/{session_id}/report")
-async def get_session_report(session_id: UUID, ctx: PosReadCtx):
-    """The shift's report — per method, cash trail, sales, returns."""
-    return await PosService.session_report(ctx.session, ctx.tenant_id, session_id)
+async def get_session_report(session_id: UUID, ctx: PosReadCtx, override: OverrideDep):
+    """The shift's report — per method, cash trail, sales, returns. Blind while OPEN
+    for a caller without pos:override: the closing balance is the count target."""
+    return await PosService.session_report(
+        ctx.session, ctx.tenant_id, session_id, reveal_expected=override.active
+    )
 
 
 @router.get("/receipts/{receipt_id}")
@@ -1221,6 +1251,8 @@ async def return_sale(
                 "reason": line.reason,
                 "restock": line.restock,
                 "condition": line.condition,
+                **({"serial_codes": line.serial_codes} if line.serial_codes else {}),
+                **({"lot_id": str(line.lot_id)} if line.lot_id else {}),
             }
             for line in body.lines
         ],
@@ -1256,6 +1288,8 @@ async def exchange(
                 "reason": line.reason,
                 "restock": line.restock,
                 "condition": line.condition,
+                **({"serial_codes": line.serial_codes} if line.serial_codes else {}),
+                **({"lot_id": str(line.lot_id)} if line.lot_id else {}),
             }
             for line in body.return_lines
         ],
@@ -1264,6 +1298,8 @@ async def exchange(
                 "variant_id": str(line.variant_id),
                 "quantity": line.quantity,
                 **({"discount_pct": line.discount_pct} if line.discount_pct is not None else {}),
+                **({"serial_codes": line.serial_codes} if line.serial_codes else {}),
+                **({"lot_id": str(line.lot_id)} if line.lot_id else {}),
             }
             for line in body.new_lines
         ],
@@ -1279,6 +1315,7 @@ async def exchange(
         **result,
         "return_receipt_id": str(result["return_receipt_id"]),
         "new_receipt_id": str(result["new_receipt_id"]),
+        "new_order_id": str(result["new_order_id"]),
     }
 
 

@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 791,
-    "sha256": "865aa5fb5402d0778e913a5b53474eaed54c9edbfb94ac2806112ef7e4cb1eb4",
+    "sha256": "3d0ce15a479ec376eec35ae2919fc7693b908b82bbbfae42d12c6e47f69ca14d",
     "typed_operations": 442
   },
   "spec": {
@@ -4395,11 +4395,38 @@
               ],
               "title": "Discount Pct"
             },
+            "lot_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Id"
+            },
             "quantity": {
               "maximum": 100000.0,
               "minimum": 1.0,
               "title": "Quantity",
               "type": "integer"
+            },
+            "serial_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100000,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Serial Codes"
             },
             "variant_id": {
               "format": "uuid",
@@ -10739,6 +10766,18 @@
               ],
               "title": "Discount Pct"
             },
+            "lot_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Id"
+            },
             "quantity": {
               "maximum": 100000.0,
               "minimum": 1.0,
@@ -10767,6 +10806,21 @@
                 }
               ],
               "title": "Restock"
+            },
+            "serial_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100000,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Serial Codes"
             },
             "variant_id": {
               "format": "uuid",
@@ -22424,6 +22478,18 @@
               ],
               "title": "Condition"
             },
+            "lot_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Lot Id"
+            },
             "quantity": {
               "maximum": 100000.0,
               "minimum": 1.0,
@@ -22452,6 +22518,21 @@
                 }
               ],
               "title": "Restock"
+            },
+            "serial_codes": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "maxItems": 100000,
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Serial Codes"
             },
             "variant_id": {
               "format": "uuid",
@@ -22648,7 +22729,7 @@
           "type": "object"
         },
         "RevenueSummaryOut": {
-          "description": "``GET /analytics/revenue/summary`` — gross and net for one window.\n\nShape honesty (§167/ADR-053): ``net_revenue`` is ``gross_revenue -\nrefunded_amount`` floored at zero, and whatever could not be subtracted in\nthis window comes back as ``refund_excess`` rather than disappearing. No key\nis ever named plain ``revenue``. The averages are money too, so they are\nstrings beside the count that is an integer.",
+          "description": "``GET /analytics/revenue/summary`` — gross and net for one window.\n\nShape honesty (§167/ADR-053): ``net_revenue`` is ``gross_revenue -\nrefunded_amount`` exactly (negative on a returns-heavy window), and the\npart of the refunds beyond the window's gross also comes back as\n``refund_excess``. No key\nis ever named plain ``revenue``. The averages are money too, so they are\nstrings beside the count that is an integer.",
           "properties": {
             "currency": {
               "title": "Currency",
@@ -90978,7 +91059,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/close-preview": {
         "get": {
-          "description": "The close screen's target: per-method expected + sales summary.",
+          "description": "The close screen's figures. Blind for a cashier: no expected target (see service).",
           "operationId": "get_close_preview_api_v1_pos_sessions__session_id__close_preview_get",
           "parameters": [
             {
@@ -91084,7 +91165,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/drawer": {
         "get": {
-          "description": "Expected cash from the drawer ledger and what each payment method collected.",
+          "description": "Expected cash + per-method net. Blind for a cashier on an OPEN shift.",
           "operationId": "drawer_summary_api_v1_pos_sessions__session_id__drawer_get",
           "parameters": [
             {
@@ -92028,7 +92109,7 @@
       },
       "/api/v1/pos/sessions/{session_id}/report": {
         "get": {
-          "description": "The shift's report — per method, cash trail, sales, returns.",
+          "description": "The shift's report — per method, cash trail, sales, returns. Blind while OPEN\nfor a caller without pos:override: the closing balance is the count target.",
           "operationId": "get_session_report_api_v1_pos_sessions__session_id__report_get",
           "parameters": [
             {

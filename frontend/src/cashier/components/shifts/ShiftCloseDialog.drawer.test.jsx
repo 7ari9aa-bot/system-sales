@@ -82,3 +82,37 @@ describe("the returns row", () => {
     expect(html).not.toContain("−−");
   });
 });
+
+describe("blind count (cashier, no pos:override)", () => {
+  const blindPreview = {
+    take_payments: true,
+    blind: true,
+    settle_payment_methods: true,
+    by_method: { card: null },
+    closing_balance: null,
+    opening_balance: null,
+    sales_total: null,
+    invoice_count: 3,
+    return_count: 1,
+    returns_total: null,
+  };
+  const html = render({
+    preview: blindPreview,
+    drawer: { expected_cash: null, blind: true, by_method: { card: null } },
+    rules: { reasonRequired: true, threshold: 5 },
+    heldCount: 2,
+  });
+  it("shows no expected figure anywhere", () => {
+    expect(html).toContain("يظهر بعد الإغلاق");
+    expect(html).not.toContain("500.00");
+  });
+  it("still asks for the cash and card counts and a reason", () => {
+    expect(html).toContain("النقدية الفعلية");
+    expect(html).toContain("المعدود البطاقة");
+    expect(html).toContain("سبب الفرق");
+  });
+  it("held carts are carried, not zeroed", () => {
+    expect(html).toContain("لن تُصفَّر");
+    expect(html).not.toContain("تصفير المعلقة");
+  });
+});

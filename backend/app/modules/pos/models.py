@@ -334,6 +334,15 @@ class PosReturnLine(TenantMixin, AppendOnlyCreatedAtMixin, WorkspaceScopeMixin, 
     # writeoff (gone, not stock), supplier (going back to the supplier). NULL = an old return,
     # recorded when everything restocked.
     condition: Mapped[str | None] = mapped_column(String(15), nullable=True)
+    # The traceability of the units that came back, mirroring the sale line:
+    # which serials returned (so the same serial cannot come back twice) and
+    # the batch they rejoin on the shelf. NULL/empty = not captured.
+    serial_codes: Mapped[list | None] = mapped_column(JSONB, nullable=True)
+    lot_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("inventory_lots.id", ondelete="SET NULL"),
+        nullable=True,
+    )
 
     __table_args__ = (Index("ix_pos_return_lines_tenant_order", "tenant_id", "order_id"),)
 

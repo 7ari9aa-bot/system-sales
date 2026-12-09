@@ -87,6 +87,17 @@ export function receiptFromApi(data, { cashier = "", customerName = "", names = 
     netTotal: +(num(order.grand_total) - num(order.returned_total)).toFixed(2),
     paid: +(tenderedCash + nonCash).toFixed(2),
     change,
+    // A credit sale: what of THIS invoice went on account, what deposit it
+    // consumed, and the customer's whole current debt. Without these the
+    // printed receipt hid the balance behind paid-vs-total arithmetic.
+    // Older replies without the block read as a plain paid sale.
+    kind: receipt.kind ?? "sale",
+    onAccount: num(order.account?.on_account),
+    depositUsed: num(order.account?.deposit_used),
+    customerBalance:
+      order.account?.customer_balance === null || order.account?.customer_balance === undefined
+        ? null
+        : num(order.account.customer_balance),
     payments,
     hasPayment: payments.length > 0,
     paymentLabel: payments.map((p) => p.label).join(" + "),

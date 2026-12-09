@@ -173,6 +173,30 @@ export function ReceiptPaper({ receipt, accountName = "" }) {
             <span className="num">{Number(receipt.change).toFixed(2)} {sign}</span>
           </div>
         )}
+        {/* A credit sale says so on the paper: the deposit it consumed, the
+            part left on account, and the customer's whole current debt. A
+            voided sale's debt was cancelled with it, so it prints none. */}
+        {receipt.status !== "cancelled" && Number(receipt.depositUsed ?? 0) > 0 && (
+          <div className="flex justify-between">
+            <span>من عربون العميل</span>
+            <span className="num">{Number(receipt.depositUsed).toFixed(2)}</span>
+          </div>
+        )}
+        {receipt.status !== "cancelled" && Number(receipt.onAccount ?? 0) > 0 && (
+          <div className="flex justify-between font-bold">
+            <span>الباقي على الحساب</span>
+            <span className="num">{Number(receipt.onAccount).toFixed(2)} {sign}</span>
+          </div>
+        )}
+        {receipt.status !== "cancelled" &&
+          Number(receipt.onAccount ?? 0) > 0 &&
+          receipt.customerBalance !== null &&
+          receipt.customerBalance !== undefined && (
+            <div className="flex justify-between">
+              <span>إجمالي مديونية العميل</span>
+              <span className="num">{Number(receipt.customerBalance).toFixed(2)} {sign}</span>
+            </div>
+          )}
       </div>
       {receipt.note && (
         <p className="mt-2 border-t border-dashed border-black/40 pt-2 text-[11px]">ملاحظة: {receipt.note}</p>

@@ -255,8 +255,9 @@ async def test_split_tender_return_is_split_across_the_original_methods(db, tena
     summary = await PosService.drawer_summary(db, tenant_ctx.tenant_id, shift.id)
     # Only the cash leg touches the drawer: 200 came in, 200 went back out, so it is empty. The
     # 300 the card collected never entered it, and the 100 card refund never left it.
+    # by_method is the close target, so it is NET of returns: cash 200-200, card 300-100.
     assert Decimal(summary["expected_cash"]) == Decimal("0.00")
-    assert summary["by_method"] == {"cash": "200.00", "card": "300.00"}
+    assert summary["by_method"] == {"cash": "0.00", "card": "200.00"}
 
 
 async def test_successive_partial_refunds_on_one_tender_keep_working(db, tenant_ctx):
@@ -647,6 +648,8 @@ async def test_the_close_route_carries_the_method_counts(db, tenant_ctx):
 
     class Override:
         active = True
+        # No PIN grant: the closer approves as themselves (OverrideGrant shape).
+        manager_user_id = None
 
     closed = await close_session(
         shift.id,
@@ -1445,8 +1448,10 @@ async def test_a_cheaper_exchange_refunds_its_difference_on_the_customer_too(db,
     assert Decimal(result["settled_amount"]) == Decimal("80.00")
 
     payments = await _payment_rows(db, tenant_ctx, sold["order_id"])
-    assert [p.status for p in payments] == ["partially_refunded"]
-    # 200 collected - 80 given back = 120 kept.
+    # The whole 200 came off the original tender: 120 as exchange credit
+    # paying the replacement, 80 refunded as the excess. The tender is fully
+    # refunded; the customer's worth is the 120 replacement they kept.
+    assert [p.status for p in payments] == ["refunded"]
     assert await _customer_worth(db, tenant_ctx, customer.id) == Decimal("120.00")
 
 

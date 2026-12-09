@@ -186,7 +186,18 @@ async def create_order(
         ctx.session,
         ctx.tenant_id,
         body.customer_id,
-        [{"variant_id": i.variant_id, "quantity": i.quantity} for i in body.items],
+        [
+            {
+                "variant_id": i.variant_id,
+                "quantity": i.quantity,
+                # Traceability the caller named: dropping it here lost which
+                # serial units / batch the sale took (the fields were accepted
+                # by the schema and then silently discarded).
+                **({"serial_codes": i.serial_codes} if i.serial_codes else {}),
+                **({"lot_id": i.lot_id} if i.lot_id else {}),
+            }
+            for i in body.items
+        ],
         channel=body.channel,
         conversation_id=body.conversation_id,
         shipping_address=body.shipping_address,

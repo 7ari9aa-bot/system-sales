@@ -419,6 +419,50 @@ class CustomerAccountService:
         return max(money(total), Decimal("0.00"))
 
     @staticmethod
+    async def order_account_facts(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        customer_id: uuid.UUID,
+        order_id: uuid.UUID,
+    ) -> dict:
+        """What one invoice did to the customer's account, for its receipt.
+
+        ``on_account`` is the part of THIS sale put on account and
+        ``deposit_used`` the advance it consumed, both read from the ledger
+        entries the sale itself posted. ``customer_balance`` is the whole
+        current debt across every invoice — payments are not allocated to an
+        invoice, so a per-invoice "still due" after a payment would be a
+        guess; the total is the fact. It is only reported when this sale went
+        on account, so a plain paid receipt never prints somebody's debt.
+        """
+        rows = (
+            await session.execute(
+                select(
+                    CustomerLedgerEntry.entry_type,
+                    func.coalesce(func.sum(CustomerLedgerEntry.amount), 0),
+                )
+                .where(
+                    CustomerLedgerEntry.tenant_id == tenant_id,
+                    CustomerLedgerEntry.customer_id == customer_id,
+                    CustomerLedgerEntry.order_id == order_id,
+                    CustomerLedgerEntry.entry_type.in_(("charge", "deposit_applied")),
+                )
+                .group_by(CustomerLedgerEntry.entry_type)
+            )
+        ).all()
+        by_type = {entry_type: money(total) for entry_type, total in rows}
+        on_account = max(by_type.get("charge", _ZERO), _ZERO)
+        return {
+            "on_account": on_account,
+            "deposit_used": max(by_type.get("deposit_applied", _ZERO), _ZERO),
+            "customer_balance": (
+                await CustomerAccountService.balance(session, tenant_id, customer_id)
+                if on_account > 0
+                else None
+            ),
+        }
+
+    @staticmethod
     def _positive(amount: object) -> Decimal:
         try:
             value = money(amount)

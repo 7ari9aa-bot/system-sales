@@ -37,6 +37,9 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
   // A till that takes payments has a drawer to count. One that does not closes exactly as it always has.
   const tillRules = { take_payments: preview?.take_payments };
   const counts = countsDrawer(tillRules);
+  // Blind count: the server withholds the expected figure from a cashier (no
+  // pos:override) until the count is committed — the dialog must not wait for it.
+  const blind = Boolean(preview?.blind || drawer?.blind);
   const expected = drawer?.expected_cash ?? null;
   const gap = gapMinor(counted, expected);
   const problems = closeProblems({
@@ -48,8 +51,11 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
     threshold: rules?.threshold ?? 0,
     // Whether this user is a manager is the server's call: it refuses a gap over the limit with the reason why.
     canApprove: true,
+    blind,
   });
-  const needsReason = counts && gap !== null && gap !== 0 && (rules?.reasonRequired ?? true);
+  // Blind: the gap is unknown until the server judges the count, so the reason
+  // field is offered up front (sent only if typed; the server enforces the rule).
+  const needsReason = counts && (blind || (gap !== null && gap !== 0 && (rules?.reasonRequired ?? true)));
   // A shop that settles methods at close must count every non-cash method the shift collected on.
   const byMethod = preview?.by_method ?? {};
   const settleMethods = Boolean(preview?.settle_payment_methods);
@@ -58,7 +64,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
   const methodLabel = (m) => ({ card: "البطاقة", wallet: "المحفظة", transfer: "التحويل", bank_transfer: "التحويل البنكي", cash: "النقدية" }[m] ?? m);
 
   const ready = Boolean(preview) && !previewLoading;
-  const money = (v) => (ready ? fmtMoney(Number(v ?? 0)) : "…");
+  const money = (v) => (!ready ? "…" : v == null ? "بعد الإغلاق" : fmtMoney(Number(v)));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -66,7 +72,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
         <DialogHeader>
           <DialogTitle className="font-heading text-base">إغلاق اليوم {shift.number}</DialogTitle>
           <DialogDescription>
-            {shift.employee} • رصيد البداية {fmtMoney(shift.openingCash)} • الرصيد الدفتري لنهاية اليوم {money(preview?.closing_balance)}
+            {shift.employee} • رصيد البداية {fmtMoney(shift.openingCash)}{blind ? " • عدّ أعمى: المتوقع يظهر بعد الإغلاق" : ` • الرصيد الدفتري لنهاية اليوم ${money(preview?.closing_balance)}`}
           </DialogDescription>
         </DialogHeader>
 
@@ -82,7 +88,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
             </div>
             <div className="num flex justify-between py-0.5">
               <span className="text-muted-foreground">إجمالي المرتجعات ({ready ? preview.return_count : "…"})</span>
-              <span className="text-rose-600">{ready ? fmtMoneyDeduction(preview?.returns_total) : "…"}</span>
+              <span className="text-rose-600">{!ready ? "…" : preview?.returns_total == null ? "بعد الإغلاق" : fmtMoneyDeduction(preview.returns_total)}</span>
             </div>
             <div className="num mt-1 flex justify-between border-t border-border pt-1.5 font-bold">
               <span>الرصيد الدفتري لنهاية اليوم</span>
@@ -93,7 +99,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
             <div className="grid gap-[3px] rounded-xl border border-border p-3 text-xs" data-testid="drawer-count">
               <div className="num flex justify-between py-0.5">
                 <span className="text-muted-foreground">المتوقع في الدرج</span>
-                <span>{expected == null ? "…" : fmtMoney(Number(expected))}</span>
+                <span>{blind ? "يظهر بعد الإغلاق" : expected == null ? "…" : fmtMoney(Number(expected))}</span>
               </div>
               <label className="grid gap-1">
                 <span className="font-semibold">النقدية الفعلية في الدرج (عدّها بإيدك)</span>
@@ -120,13 +126,13 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
             <div className="grid gap-[3px] rounded-xl border border-border p-3 text-xs" data-testid="method-count">
               <p className="font-semibold">تسوية وسائل الدفع</p>
               {methods.map((m) => {
-                const expectedM = byMethod[m] ?? "0";
-                const g = methodGapMinor(countedMethods[m], expectedM);
+                const expectedM = byMethod[m] ?? null;
+                const g = expectedM == null ? null : methodGapMinor(countedMethods[m], expectedM);
                 return (
                   <div key={m} className="grid gap-1">
                     <div className="num flex justify-between py-0.5">
                       <span className="text-muted-foreground">{methodLabel(m)} — المتوقع</span>
-                      <span>{fmtMoney(Number(expectedM))}</span>
+                      <span>{expectedM == null ? "يظهر بعد الإغلاق" : fmtMoney(Number(expectedM))}</span>
                     </div>
                     <Input
                       inputMode="decimal"
@@ -171,7 +177,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
                 {`تنبيه: ${heldInvoicesPhrase(heldCount)} على هذه الوردية.`}
               </p>
               <p className="mt-1 leading-relaxed">
-                عند تأكيد إغلاق الوردية {heldCount === 1 ? "تُصفَّر هذه الفاتورة" : heldCount === 2 ? "تُصفَّر الفاتورتان" : "تُصفَّر هذه الفواتير"} ولا يمكن استرجاعها. إن رغبت في إتمامها فراجعها قبل الإغلاق.
+                لن تُصفَّر عند الإغلاق: ستنتقل إلى الوردية التالية على نفس جهاز الكاشير ويمكن استكمالها هناك.
               </p>
               <Link
                 to="/cashier/pos?held=1"
@@ -190,10 +196,10 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
           </Button>
           <Button
             className="font-bold"
-            disabled={!ready || pending || (counts && (expected == null || problems.length > 0)) || methodGaps.length > 0}
+            disabled={!ready || pending || (counts && ((!blind && expected == null) || problems.length > 0)) || methodGaps.length > 0}
             onClick={() => onSubmit(counts ? { counted, expected, reason, countedMethods, settle: settleMethods } : undefined)}
           >
-            {pending ? "جارٍ الإغلاق…" : heldCount > 0 ? "تأكيد الإغلاق وتصفير المعلقة" : "تأكيد إغلاق اليوم"}
+            {pending ? "جارٍ الإغلاق…" : "تأكيد إغلاق اليوم"}
           </Button>
         </DialogFooter>
       </DialogContent>

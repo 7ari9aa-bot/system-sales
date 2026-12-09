@@ -64,11 +64,14 @@ export function gapMinor(counted, expected) {
 }
 
 /** What the screen still needs from the cashier before the close can be sent. Empty list = ready. */
-export function closeProblems({ rules, counted, expected, reason, reasonRequired = true, threshold = 0, canApprove = false }) {
+export function closeProblems({ rules, counted, expected, reason, reasonRequired = true, threshold = 0, canApprove = false, blind = false }) {
   if (!countsDrawer(rules)) return [];
   const problems = [];
   const gap = gapMinor(counted, expected);
   if (counted === "" || counted == null) return ["count"];
+  // Blind count: the server withheld the expected figure on purpose, so there is no
+  // gap to pre-check — a readable count is ready to send and the server judges it.
+  if (blind) return readCountedCash(counted) === null ? ["count"] : problems;
   if (gap === null) return ["count"];
   if (gap === 0) return problems;
   const text = String(reason ?? "").trim();
@@ -86,7 +89,9 @@ export function closeProblems({ rules, counted, expected, reason, reasonRequired
  */
 export function methodsToCount(byMethod) {
   return Object.entries(byMethod ?? {})
-    .filter(([method, amount]) => method !== "cash" && (Number(amount) || 0) !== 0)
+    // Blind preview: amount is null and the server only names methods with a
+    // non-zero net, so a named method is a method to count.
+    .filter(([method, amount]) => method !== "cash" && (amount === null || (Number(amount) || 0) !== 0))
     .map(([method]) => method);
 }
 
@@ -107,7 +112,12 @@ export function methodProblems({ byMethod, countedMethods = {}, settle = false }
   for (const method of required) {
     const raw = countedMethods[method];
     if (raw === undefined || String(raw).trim() === "") {
-      problems.push(`عُدّ ${METHOD_LABEL[method] ?? method}: المتوقع ${fromMinor(toMinor(String(byMethod[method] ?? "0")))}`);
+      const expected = byMethod[method];
+      problems.push(
+        expected == null
+          ? `عُدّ ${METHOD_LABEL[method] ?? method}`
+          : `عُدّ ${METHOD_LABEL[method] ?? method}: المتوقع ${fromMinor(toMinor(String(expected)))}`,
+      );
       continue;
     }
     if (readCountedCash(raw) === null) problems.push(`مبلغ ${METHOD_LABEL[method] ?? method} غير صالح`);
