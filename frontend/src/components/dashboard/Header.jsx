@@ -38,10 +38,12 @@ export const HELP_ITEMS = [
   { id: "settings", to: "/settings", icon: Settings2 },
 ];
 
-// Only shortcuts the app really handles: Ctrl+, (Sidebar), F2 (till confirm),
-// Esc (dialogs), arrows on the voice circle, Enter to send.
+// Only shortcuts the app really handles: Ctrl+, (Sidebar), ? (profile
+// card), F2 (till confirm), Esc (dialogs), arrows on the voice circle,
+// Enter to send.
 const SHORTCUTS = [
   { keys: "Ctrl + ,", labelKey: "help.shortcuts.settings" },
+  { keys: "?", labelKey: "help.shortcuts.list" },
   { keys: "F2", labelKey: "help.shortcuts.confirmSale" },
   { keys: "Enter", labelKey: "help.shortcuts.sendMessage" },
   { keys: "← ↑ ↓ →", labelKey: "help.shortcuts.moveCircle" },
