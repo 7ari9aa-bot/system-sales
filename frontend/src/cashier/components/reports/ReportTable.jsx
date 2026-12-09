@@ -3,17 +3,13 @@ import { cn } from "@/cashier/lib/utils";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
-// Density contract: exactly 10 numbered rows visible by default (numbered
-// filler slots with "—" when short/empty), internal scroll beyond 10 with
-// header + totals pinned. Row height 34px, header/totals 32px, square panel.
-const VISIBLE_ROWS = 10;
-const SCROLL_MAX_HEIGHT_PX = 32 + VISIBLE_ROWS * 34 + 32; // header + rows + totals
+// Reports are not drawn tables: normal rows only, no 10-row filler
+// (HAMED 10-row scope correction).
 
 // جدول تقرير بنفس شكل جداول النظام: عنوان، رأس داكن، صفوف بخط شعري، وصف إجمالي — بلا ترقيم صفحات.
 export default function ReportTable({ title, description, columns, rows, totals, footnote }) {
   const t = useOptionalT();
   const align = (value) => (value === "center" ? "text-center" : value === "end" ? "text-end" : "text-start");
-  const fillerCount = Math.max(0, VISIBLE_ROWS - rows.length);
   const showTotals = Boolean(totals && rows.length > 0);
 
   return (
@@ -25,10 +21,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
         </div>
       )}
 
-      <div
-        className="overflow-auto scroll-slim"
-        style={{ maxHeight: showTotals ? SCROLL_MAX_HEIGHT_PX : SCROLL_MAX_HEIGHT_PX - 32 }}
-      >
+      <div className="overflow-auto scroll-slim">
         <table className="w-full min-w-[560px] border-collapse">
           {title ? <caption className="sr-only">{title}</caption> : null}
           <thead className="sticky top-0 z-10">
@@ -52,17 +45,6 @@ export default function ReportTable({ title, description, columns, rows, totals,
                 ))}
               </tr>
             ))}
-            {Array.from({ length: fillerCount }).map((_, i) => {
-              const index = rows.length + i;
-              return (
-                <tr key={`filler-${index}`} data-filler-row="true" className="text-muted-foreground/70">
-                  <td className={cn(TD, "num h-[34px] px-2.5 py-0 text-center text-xs")}>{index + 1}</td>
-                  {columns.map((c) => (
-                    <td key={c.key} className={cn(TD, "h-[34px] whitespace-nowrap px-2.5 py-0 text-center")}>—</td>
-                  ))}
-                </tr>
-              );
-            })}
           </tbody>
           {showTotals && (
             <tfoot className="sticky bottom-0 z-10">
@@ -83,7 +65,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
         <p className="num text-[11px] text-muted-foreground">
           {rows.length === 0
             ? localize(t, "cashier.reports.noDataPeriod", "لا توجد بيانات في هذه الفترة.")
-            : `عرض ${1}–${Math.min(VISIBLE_ROWS, rows.length)} من ${rows.length} نتيجة`}
+            : `عرض ${1}–${rows.length} من ${rows.length} نتيجة`}
         </p>
         {footnote && <p className="num text-[11px] text-muted-foreground">{footnote}</p>}
       </div>

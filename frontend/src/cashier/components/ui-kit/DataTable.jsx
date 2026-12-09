@@ -4,11 +4,9 @@ import { cn } from "@/cashier/lib/utils";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { useOptionalT } from "@/lib/i18n";
 
-// Density contract (all cashier tables): exactly 10 numbered rows visible by
-// default — real rows first, then numbered filler slots carrying "—" so an
-// empty/short table keeps its height without inventing data. More than 10
-// rows scroll inside the table (no pagination); header stays pinned.
-// Row height 34px, header 32px, square panel.
+// 10-row scope (HAMED correction): only drawn tables (sales/returns/
+// exchange logs pass minRows={10}) pad to 10 numbered rows. Every other
+// table is normal — real rows only, no filler, no 10-row scroll cap.
 export const TABLE_VISIBLE_ROWS = 10;
 export const TABLE_ROW_HEIGHT_PX = 34;
 export const TABLE_SCROLL_MAX_HEIGHT_PX = 32 + TABLE_VISIBLE_ROWS * TABLE_ROW_HEIGHT_PX;
@@ -17,13 +15,14 @@ const HEAD_CELL = "h-8 whitespace-nowrap px-2.5 text-[11px] font-semibold text-m
 const BODY_CELL = "h-[34px] px-2.5 py-0 text-[13px]";
 
 // columns: [{ key, header, render?, sortValue?, align?, className?, headerClassName?, wrap?, sortable? }]
-// pageSize is accepted for caller compatibility; the visible-row contract is
-// fixed at 10 regardless of the value passed.
+// pageSize is accepted for caller compatibility and ignored. minRows>0 is
+// the opt-in drawn-table contract (pad to minRows numbered rows).
 export default function DataTable({
   columns,
   rows,
   rowKey = (row) => row.id,
   pageSize = TABLE_VISIBLE_ROWS,
+  minRows = 0,
   initialSort = null,
   emptyTitle,
   emptyDescription,
@@ -59,7 +58,7 @@ export default function DataTable({
       });
     }
   }
-  const fillerCount = Math.max(0, TABLE_VISIBLE_ROWS - sorted.length);
+  const fillerCount = Math.max(0, minRows - sorted.length);
   const isLoading = loading && rows.length === 0;
   const isEmpty = !loading && rows.length === 0;
 
@@ -76,14 +75,14 @@ export default function DataTable({
 
       <div
         className="min-h-0 flex-1 overflow-auto scroll-slim"
-        style={{ maxHeight: sorted.length > TABLE_VISIBLE_ROWS ? TABLE_SCROLL_MAX_HEIGHT_PX : undefined }}
+        style={{ maxHeight: minRows > 0 && sorted.length > minRows ? TABLE_SCROLL_MAX_HEIGHT_PX : undefined }}
         data-testid={isLoading ? "data-table-loading" : undefined}
         role={isLoading ? "status" : undefined}
         aria-busy={isLoading || undefined}
         aria-live={isLoading ? "polite" : undefined}
       >
         {isLoading && <span className="sr-only">{shownLoadingLabel}</span>}
-        <table className={cn("w-full min-w-full border-collapse", sorted.length <= TABLE_VISIBLE_ROWS && "h-full")}>
+        <table className={cn("w-full min-w-full border-collapse", minRows > 0 && sorted.length <= minRows && "h-full")}>
           <thead className="sticky top-0 z-10">
             <tr className="bg-muted">
               <th scope="col" className={cn(HEAD_CELL, "num w-10 text-center")}>م</th>
@@ -121,7 +120,7 @@ export default function DataTable({
           </thead>
           <tbody>
             {isLoading
-              ? Array.from({ length: TABLE_VISIBLE_ROWS }).map((_, rowIndex) => (
+              ? Array.from({ length: minRows > 0 ? minRows : 5 }).map((_, rowIndex) => (
                   <tr key={rowIndex} className="border-b border-border/70">
                     <td className={cn(BODY_CELL, "num text-center text-xs text-muted-foreground")}>{rowIndex + 1}</td>
                     {columns.map((col, colIndex) => (
@@ -188,7 +187,7 @@ export default function DataTable({
         <p className="num text-[11px] text-muted-foreground">
           {t("cashier.shared.showing", {
             from: sorted.length === 0 ? 0 : 1,
-            to: Math.min(TABLE_VISIBLE_ROWS, sorted.length),
+            to: sorted.length,
             total: sorted.length,
             _fallback: "عرض {from}–{to} من {total} نتيجة",
           })}

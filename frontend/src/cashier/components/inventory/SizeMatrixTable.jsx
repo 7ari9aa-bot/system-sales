@@ -7,7 +7,7 @@ import { Badge } from "@/cashier/components/ui/badge";
 import { sizeRank } from "@/cashier/lib/variantPicker";
 import { fmtInt } from "@/cashier/lib/format";
 import { foldedIncludes } from "@/cashier/lib/searchText";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TableFillerRows } from "@/lib/tableDensity";
 
 /**
  * مصفوفة المقاسات والنواقص لتجار الملابس.
@@ -135,7 +135,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
       </div>
 
       {/* جدول مصفوفة المقاسات */}
-      <div className="overflow-auto scroll-slim rounded-none border border-border bg-card" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+      <div className="overflow-auto scroll-slim rounded-none border border-border bg-card">
         <table className="w-full text-start text-xs">
           <thead className="sticky top-0 z-10">
             <tr className="border-b border-border bg-muted text-muted-foreground">

@@ -7,15 +7,14 @@ const columns = [
   { key: "total", header: "الإجمالي", align: "center" },
 ];
 
-describe("ReportTable density contract", () => {
-  it("shows exactly 10 numbered rows when empty, filler carrying —", () => {
+describe("ReportTable normal rows (not a drawn table)", () => {
+  it("shows no filler rows when empty", () => {
     const html = renderToStaticMarkup(<ReportTable title="تقرير" columns={columns} rows={[]} />);
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/<tr/g) || []).length).toBe(10);
-    expect((body.match(/data-filler-row/g) || []).length).toBe(10);
-    expect(body).toContain("—");
+    expect((body.match(/<tr/g) || []).length).toBe(0);
+    expect((body.match(/data-filler-row/g) || []).length).toBe(0);
     expect(html).toContain("لا توجد بيانات في هذه الفترة.");
-    expect(html).toContain("max-height:372px");
+    expect(html).not.toContain("max-height:372px");
   });
 
   it("renders all rows beyond 10 for internal scroll, totals pinned", () => {
@@ -25,7 +24,6 @@ describe("ReportTable density contract", () => {
     );
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
     expect((body.match(/<tr/g) || []).length).toBe(13);
-    expect(html).toContain("max-height:404px");
-    expect(html).toContain("عرض 1–10 من 13 نتيجة");
+    expect(html).toContain("عرض 1–13 من 13 نتيجة");
   });
 });

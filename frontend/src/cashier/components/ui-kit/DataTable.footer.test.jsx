@@ -19,12 +19,11 @@ describe("DataTable footer spacing", () => {
     expect(html).not.toContain("من1نتيجة");
   });
 
-  it("shows exactly 10 numbered rows (1 real + 9 filler) and no pagination", () => {
+  it("normal table: real rows only, no 10-row filler by default", () => {
     const html = renderToStaticMarkup(<DataTable columns={columns} rows={rows} pageSize={25} />);
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/<tr/g) || []).length).toBe(10);
-    expect((body.match(/data-filler-row/g) || []).length).toBe(9);
-    expect(body).toContain("—");
+    expect((body.match(/<tr/g) || []).length).toBe(1);
+    expect((body.match(/data-filler-row/g) || []).length).toBe(0);
     expect(html).not.toContain("السابق");
     expect(html).not.toContain("التالي");
     expect(html).toContain("overflow-auto");
@@ -35,6 +34,12 @@ describe("DataTable footer spacing", () => {
     const html = renderToStaticMarkup(<DataTable columns={columns} rows={many} pageSize={8} />);
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
     expect((body.match(/<tr/g) || []).length).toBe(14);
-    expect(html).toContain("عرض 1–10 من 14 نتيجة");
+    expect(html).toContain("عرض 1–14 من 14 نتيجة");
+  });
+  it("drawn table opt-in minRows={10} pads to exactly 10 numbered rows", () => {
+    const html = renderToStaticMarkup(<DataTable columns={columns} rows={rows} minRows={10} />);
+    const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
+    expect((body.match(/<tr/g) || []).length).toBe(10);
+    expect((body.match(/data-filler-row/g) || []).length).toBe(9);
   });
 });

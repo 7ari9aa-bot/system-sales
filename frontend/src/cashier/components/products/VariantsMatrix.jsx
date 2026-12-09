@@ -95,9 +95,7 @@ export function VariantsMatrixBody({
   const hasAxis = String(thirdAxis ?? "").trim() !== "";
 
   if (rows.length === 0) {
-    // Density contract holds even before generation: the empty matrix
-    // shows its 10 numbered filler slots (aria-hidden, non-interactive —
-    // they are not combinations and must not enter the editing flow).
+    // Normal empty state: no filler rows (10-row scope correction).
     return (
       <div className="space-y-[3px]">
         <EmptyState
@@ -106,26 +104,6 @@ export function VariantsMatrixBody({
           description="اختر الألوان والمقاسات ثم اضغط «توليد جدول المقاسات والألوان» لعرض كل تركيبة بباركودها ورصيدها، أو أضف تركيبة خاصة مباشرة."
           compact
         />
-        <div className="scroll-slim overflow-auto rounded-none border border-border" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
-          <table className="w-full min-w-[820px] text-sm">
-            <thead className="sticky top-0 z-10">
-              <tr className="bg-muted text-xs text-muted-foreground">
-                <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
-                <th className="h-8 px-2.5 py-0 text-start font-semibold">اللون</th>
-                <th className="h-8 px-2.5 py-0 text-center font-semibold">المقاس</th>
-                <th className="h-8 px-2.5 py-0 text-start font-semibold">كود الصنف</th>
-                <th className="h-8 px-2.5 py-0 text-start font-semibold">الباركود</th>
-                <th className="h-8 px-2.5 py-0 text-start font-semibold">سعر البيع</th>
-                <th className="h-8 px-2.5 py-0 text-center font-semibold">الرصيد</th>
-                <th className="h-8 px-2.5 py-0 text-center font-semibold">حد التنبيه</th>
-                {onRemoveRow && <th className="h-8 w-10 px-2.5 py-0 text-center font-semibold">إجراء</th>}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              <TableFillerRows rowCount={0} columns={7 + (onRemoveRow ? 1 : 0)} ariaHidden />
-            </tbody>
-          </table>
-        </div>
       </div>
     );
   }

@@ -7,36 +7,33 @@ import { ReceiptsView } from "@/components/settings/EtaReceiptsPanel";
 
 const fillerCount = (html) => (html.match(/data-filler-row/g) || []).length;
 
-describe("remaining-table density contract", () => {
-  it("PasteRowsCard preview shows 10 numbered filler rows before any paste", () => {
+describe("10-row scope: non-drawn surfaces are normal (no filler)", () => {
+  it("PasteRowsCard preview shows no filler before any paste", () => {
     const html = renderToStaticMarkup(<PasteRowsCard busy={false} error="" onPaste={() => {}} />);
     const body = html.match(/<tbody[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/<tr/g) || []).length).toBe(10);
-    expect(fillerCount(html)).toBe(10);
-    expect(html).toContain("max-height:372px");
+    expect(fillerCount(html)).toBe(0);
+    expect(html).not.toContain("max-height:372px");
   });
 
-  it("SizeMatrixTable empty message plus filler still totals 10 rows", () => {
+  it("SizeMatrixTable empty message with no filler rows", () => {
     const html = renderToStaticMarkup(<SizeMatrixTable rows={[]} />);
     const body = html.match(/<tbody[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/<tr/g) || []).length).toBe(10);
-    expect(fillerCount(html)).toBe(9);
+    expect(fillerCount(html)).toBe(0);
   });
 
-  it("VariantsMatrix empty state carries aria-hidden numbered filler, not fake combinations", () => {
+  it("VariantsMatrix empty state has no filler, not fake combinations", () => {
     const html = renderToStaticMarkup(
       <VariantsMatrixBody rows={[]} onChange={() => {}} onRemoveRow={() => {}} wide />,
     );
-    expect(fillerCount(html)).toBe(10);
-    expect(html).toContain('aria-hidden="true"');
+    expect(fillerCount(html)).toBe(0);
     expect(html).toContain("لم يتم توليد التركيبات بعد");
   });
 
-  it("EtaReceiptsPanel list shows 10 numbered filler rows when empty", () => {
+  it("EtaReceiptsPanel list shows no filler when empty", () => {
     const html = renderToStaticMarkup(
       <ReceiptsView summary={{}} receipts={[]} total={0} group="" onGroup={() => {}} t={(key) => key} />,
     );
-    expect(fillerCount(html)).toBe(10);
-    expect(html).toContain("max-height:340px");
+    expect(fillerCount(html)).toBe(0);
+    expect(html).not.toContain("max-height:340px");
   });
 });

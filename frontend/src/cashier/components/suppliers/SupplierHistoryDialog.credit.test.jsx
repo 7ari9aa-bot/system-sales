@@ -29,10 +29,10 @@ describe("the supplier history credit figure", () => {
   });
 });
 
-describe("SupplierHistoryDialog density contract", () => {
-  it("shows 10 numbered filler rows in each table when empty", () => {
+describe("SupplierHistoryDialog normal rows (not a drawn table)", () => {
+  it("shows no filler rows in either table when empty", () => {
     const html = draw(0);
-    expect((html.match(/data-filler-row/g) || []).length).toBe(20);
+    expect((html.match(/data-filler-row/g) || []).length).toBe(0);
     expect((html.match(/max-height:372px/g) || []).length).toBe(2);
   });
 });

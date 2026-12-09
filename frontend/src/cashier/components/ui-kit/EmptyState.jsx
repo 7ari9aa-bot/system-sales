@@ -1,8 +1,7 @@
 import { cn } from "@/cashier/lib/utils";
 
 // حالة "لا توجد بيانات" مع توضيح الإجراء التالي. Square, compact strip:
-// tables already show their 10 numbered filler rows above this, so the empty
-// message explains the state without adding a tall gap.
+// compact strip so the empty message explains the state without a tall gap.
 export default function EmptyState({ icon: Icon, title, description, action, className, compact = false }) {
   return (
     <div

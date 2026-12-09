@@ -7,7 +7,7 @@ import { activeTenantId } from "@/lib/activeTenant";
 import SettingsShell, { SettingCard } from "@/components/settings/SettingsShell";
 import { SettingsButton, SettingsNotice, SettingsTextInput, Field } from "@/components/settings/ui";
 import { Badge } from "@/components/dashboard/ui";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TableFillerRows } from "@/lib/tableDensity";
 
 const ROLE_TONE = { owner: "primary", manager: "warning", staff: "muted", cashier: "muted" };
 
@@ -219,7 +219,7 @@ export default function MembersSettings({ view = "all" }) {
 
       {showMembers && (
       <SettingCard title={t("members.whoHasAccess")} desc={t("members.whoHasAccess.desc")}>
-        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+        <div className="overflow-auto scroll-slim">
           <table className="w-full text-start" data-testid="members-table">
             <thead className="sticky top-0 z-10 bg-[var(--st-surface)]">
               <tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b border-border">
@@ -333,7 +333,7 @@ export default function MembersSettings({ view = "all" }) {
 
       {showInvitations && (
         <SettingCard title={t("team.invitations.pending")} desc={t("team.invitations.pending.desc")}>
-          <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+          <div className="overflow-auto scroll-slim">
             <table className="w-full text-start" data-testid="invitations-table">
               <thead className="sticky top-0 z-10 bg-[var(--st-surface)]">
                 <tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b border-border">

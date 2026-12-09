@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import SectionCard from "@/cashier/components/ui-kit/SectionCard";
 import { cn } from "@/cashier/lib/utils";
 import { GROUPS, groupQuery, receiptFromApi, summaryCards, trackingErrorMessage } from "@/cashier/api/receiptTracking";
-import { LIST_SCROLL_MAX_HEIGHT_PX, ListFillerRows } from "@/lib/tableDensity";
+import { ListFillerRows } from "@/lib/tableDensity";
 
 // متابعة الإيصالات الإلكترونية: إيه اللي قبلته المصلحة، إيه اللي رفضته، وإيه اللي مهلته بتخلص.
 // للقراءة فقط: تصحيح الإيصال المرفوض بيتم من النظام نفسه. المهلة (٩٦ ساعة، أو ٧٢ لمرتجع بدون إيصال
@@ -60,8 +60,7 @@ export function TrackingView({ summary, receipts, total, group, onGroup }) {
           لا توجد إيصالات هنا. بمجرد أن يبيع الكاشير ويُفعَّل الإيصال الإلكتروني، ستجدها هنا.
         </p>
       )}
-      {/* Density contract: 10 numbered rows visible, filler when short. */}
-      <ul className="divide-y divide-border overflow-y-auto scroll-slim border border-border" style={{ maxHeight: LIST_SCROLL_MAX_HEIGHT_PX }}>
+      <ul className="divide-y divide-border overflow-y-auto scroll-slim border border-border">
           {receipts.map((r, index) => (
             <li key={r.id} className={cn("min-h-[34px] px-2.5 py-1.5", ROW_TONE[r.attention])} data-attention={r.attention}>
               <div className="flex flex-wrap items-center gap-2">

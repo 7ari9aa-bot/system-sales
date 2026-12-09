@@ -17,7 +17,7 @@ import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { SectionRail, SettingsEmptyState } from "@/components/settings/redesign/SettingsPrimitives";
-import { LIST_SCROLL_MAX_HEIGHT_PX, ListFillerRows } from "@/lib/tableDensity";
+import { ListFillerRows } from "@/lib/tableDensity";
 
 /** Read the workspace's settings-change history, newest first. */
 export async function loadActivity(apiFn, limit = 50) {
@@ -154,9 +154,7 @@ export function ActivitySettings() {
           ) : rows.length === 0 ? (
             <SettingsEmptyState title={t("rd.activity.empty")} desc={t("rd.adv.activityEmptyDesc")} />
           ) : null}
-          {/* Density contract: 10 numbered rows visible (numbered filler
-              with "—" when short/empty), internal scroll beyond 10. */}
-          <ul className="divide-y divide-border overflow-y-auto scroll-slim" style={{ maxHeight: LIST_SCROLL_MAX_HEIGHT_PX }}>
+          <ul className="divide-y divide-border overflow-y-auto scroll-slim">
             {(rows ?? []).map((row, index) => (
               <li key={row.id || `${row.key}-${row.created_at}`} className="rs-row">
                 <span className="num w-8 shrink-0 text-center text-xs text-muted-foreground">{index + 1}</span>

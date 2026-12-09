@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { ClipboardPaste, Loader2 } from "lucide-react";
 import SectionCard from "@/cashier/components/ui-kit/SectionCard";
 import { previewPaste } from "@/cashier/lib/pastePreview";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TableFillerRows } from "@/lib/tableDensity";
 
 // اللصق المباشر: التاجر بياخد خلاياه من Excel ويلزقها هنا. المعاينة فورية (أعمدة مفهومة، سعر مش
 // رقم، SKU مكرر) وبعدها الصفوف بتبقى جلسة استيراد عادية — نفس المراجعة والتحقق والتنفيذ.
@@ -48,7 +48,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
             </span>
             <span className="text-muted-foreground">الأعمدة المفهومة: {preview.columns?.length ?? 0}</span>
           </div>
-          <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+          <div className="overflow-auto scroll-slim">
             <table className="w-full border-collapse text-[12px]">
               <thead className="sticky top-0 z-10 bg-card text-muted-foreground">
                 <tr>

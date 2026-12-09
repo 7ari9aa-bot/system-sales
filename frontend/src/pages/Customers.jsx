@@ -377,15 +377,8 @@ export default function Customers() {
               </div>
             );
           })}
-          {!(customers === null && loading && !error) &&
-            Array.from({ length: Math.max(0, 10 - filtered.length) }, (_, i) => (
-              <div key={`filler-${i}`} aria-hidden="true" className="flex h-[68px] items-center px-[3px] text-[12px] tabular-nums text-muted-foreground/60">
-                {filtered.length + i + 1}
-              </div>
-            ))}
         </div>
-        {/* Density: table always fills 10 numbered rows; past 10 it scrolls inside its panel. */}
-        <div className="hidden max-h-[725px] overflow-auto sm:block">
+        <div className="hidden overflow-auto sm:block">
           <table className="w-full min-w-[760px] table-fixed text-left">
             <colgroup>
               <col style={{ width: "44px" }} />
@@ -513,13 +506,6 @@ export default function Customers() {
                   </tr>
                 );
               })}
-              {!(customers === null && loading && !error) &&
-                Array.from({ length: Math.max(0, 10 - filtered.length) }, (_, i) => (
-                  <tr key={`filler-${i}`} aria-hidden="true" className="h-[68px]">
-                    <td className="px-[3px] text-center text-[12px] tabular-nums text-muted-foreground/60">{filtered.length + i + 1}</td>
-                    <td /><td /><td /><td /><td />
-                  </tr>
-                ))}
             </tbody>
           </table>
         </div>

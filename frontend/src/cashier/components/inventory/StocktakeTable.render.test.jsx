@@ -58,13 +58,11 @@ describe("StocktakeTable", () => {
   });
 });
 
-describe("StocktakeTable density contract", () => {
-  it("pads one counted row to 10 numbered rows with aria-hidden filler", () => {
+describe("StocktakeTable normal rows (not a drawn table)", () => {
+  it("shows the counted row only, no filler", () => {
     const html = renderToStaticMarkup(<StocktakeTable sheet={SHEET} known={[]} />);
     const body = html.match(/<tbody[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/<tr/g) || []).length).toBe(10);
-    expect((body.match(/data-filler-row/g) || []).length).toBe(9);
-    expect(body).toContain('aria-hidden="true"');
-    expect(html).toContain("max-height:372px");
+    expect((body.match(/data-filler-row/g) || []).length).toBe(0);
+    expect(html).not.toContain("max-height:372px");
   });
 });

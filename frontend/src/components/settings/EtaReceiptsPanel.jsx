@@ -21,7 +21,7 @@ import { api } from "@/lib/api";
 import { SettingCard } from "@/components/settings/SettingsShell";
 import { groupQuery } from "@/cashier/api/receiptTracking";
 import { cn } from "@/lib/utils";
-import { LIST_SCROLL_MAX_HEIGHT_PX, ListFillerRows } from "@/lib/tableDensity";
+import { ListFillerRows } from "@/lib/tableDensity";
 
 const GROUPS = ["", "rejected", "retrying", "waiting", "accepted", "cancelled"];
 
@@ -131,8 +131,7 @@ export function ReceiptsView({ summary, receipts, total, group, onGroup, t }) {
           {t("settings.einvoice.receipts.empty")}
         </p>
       )}
-      {/* Density contract: 10 numbered rows visible, filler when short. */}
-      <ul className="divide-y divide-border overflow-y-auto scroll-slim border border-border" style={{ maxHeight: LIST_SCROLL_MAX_HEIGHT_PX }}>
+      <ul className="divide-y divide-border overflow-y-auto scroll-slim border border-border">
           {receipts.map((r, index) => (
             <li
               key={r.id}
