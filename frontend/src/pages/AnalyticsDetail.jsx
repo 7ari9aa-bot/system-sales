@@ -24,7 +24,7 @@ export default function AnalyticsDetail() {
   const config = DETAIL_METRICS.find((m) => m.slug === metricId);
   const { period, custom, setPeriod } = usePeriodState();
   const { status, data, retry, lang } = useAnalytics(period, custom);
-  const [breakdownId, setBreakdownId] = useState(null);
+  const [breakdownIdx, setBreakdownIdx] = useState(0);
   const [selectedDay, setSelectedDay] = useState(null);
   const chartRef = useRef(null);
 
@@ -70,13 +70,13 @@ export default function AnalyticsDetail() {
       product: { id: "product", rows: rowsOf(env.best_sellers?.rows, (r) => ({
         label: r.title, barValue: r.units, valueText: fmtCount(r.units),
         sub: `${fmtMoney(r.net_revenue)}${r.category ? ` · ${r.category}` : ""}` })) },
-      profitable: { id: "product", rows: rowsOf(env.most_profitable?.rows, (r) => ({
+      profitable: { id: "profitable", rows: rowsOf(env.most_profitable?.rows, (r) => ({
         label: r.title, barValue: r.gross_profit, valueText: fmtMoney(r.gross_profit),
         sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
       reason: { id: "reason", rows: rowsOf(env.return_rate?.by_reason, (r) => ({
         label: r.reason, barValue: r.units, valueText: fmtMoney(r.refund),
         sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
-      returnedProduct: { id: "product", rows: rowsOf(env.return_rate?.rows, (r) => ({
+      returnedProduct: { id: "returnedProduct", rows: rowsOf(env.return_rate?.rows, (r) => ({
         label: r.product_title, barValue: r.returned_units, valueText: fmtMoney(r.refund),
         sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.returned_units) })}` })) },
       size: { id: "size", rows: rowsOf(env.size_curve?.by_size, (r) => ({
@@ -99,9 +99,9 @@ export default function AnalyticsDetail() {
         label: t(`analytics.module.ageing.${b.band}`, b.band), barValue: b.value_at_cost,
         valueText: fmtMoney(b.value_at_cost),
         shareText: t("analytics.module.pieces", { n: fmtCount(b.units) }) })) },
-      deadProduct: { id: "product", rows: rowsOf(env.dead_stock?.rows, (r) => ({
+      deadProduct: { id: "deadProduct", rows: rowsOf(env.dead_stock?.rows, (r) => ({
         label: r.product_title, barValue: r.value_at_cost, valueText: fmtMoney(r.value_at_cost),
-        sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.on_hand) })}${r.age_days != null ? ` · ${r.age_days}d` : ""}` })) },
+        sub: `${r.variant_title || ""} · ${t("analytics.module.pieces", { n: fmtCount(r.on_hand) })}${r.age_days != null ? ` · ${t("time.daysShort", { n: fmtCount(r.age_days) })}` : ""}` })) },
       day: { id: "day", rows: rowsOf(trend, (r) => ({
         label: dayLabel(r.date), barValue: r.net, valueText: fmtMoney(r.net),
         sub: t("analytics.module.orders", { n: fmtCount(r.orders) }) })) },
@@ -237,7 +237,7 @@ export default function AnalyticsDetail() {
   if (status === "workspace-unavailable") return <WorkspaceUnavailableNotice onRetry={retry} />;
 
   const title = t(`analytics.detail.question.${config.slug}`, config.slug);
-  const active = view?.breakdowns.find((b) => b.id === breakdownId) || view?.breakdowns[0];
+  const active = view?.breakdowns[breakdownIdx] || view?.breakdowns[0];
   const basis = view?.env?.basis_label || view?.env?.basis_ar || "";
   const definition = view?.env?.definition_ar || "";
 
@@ -288,34 +288,34 @@ export default function AnalyticsDetail() {
   };
 
   return (
-    <div className="animate-fade-in space-y-3 text-foreground">
-      <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 text-[13px]">
+    <div className="animate-fade-in -mx-4 -mt-5 text-foreground sm:-mx-6 lg:-ml-8 lg:-mr-24 lg:-mt-6">
+      <nav aria-label={t("analytics.detail.back")} className="flex items-center gap-1 px-4 pt-4 text-[13px] lg:px-6">
         <Link to={`/analytics${periodSuffix}`} className="font-semibold text-primary hover:underline">
           {t("analytics.detail.back")}
         </Link>
         <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         <span className="text-muted-foreground">{title}</span>
       </nav>
-      <h1 className="text-[20px] font-bold leading-snug">{title}</h1>
-      <PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} />
+      <h1 className="px-4 text-[20px] font-bold leading-snug lg:px-6">{title}</h1>
+      <div className="px-4 lg:px-6"><PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} /></div>
 
       {status === "error" ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-[13px] text-muted-foreground">
+        <div role="alert" className="flex flex-wrap items-center gap-3 border-y border-border bg-card p-4 text-[13px] text-muted-foreground">
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
           </button>
         </div>
       ) : !data || !view ? (
-        <div className="space-y-3" aria-busy="true">
-          <div className="h-[84px] animate-pulse rounded-xl border border-border bg-card" />
-          <div className="h-[360px] animate-pulse rounded-xl border border-border bg-card" />
+        <div className="grid gap-px border-y border-border bg-border" aria-busy="true">
+          <div className="h-[84px] animate-pulse bg-card" />
+          <div className="h-[360px] animate-pulse bg-card" />
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
-        <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
-          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-4">
-            <div className="p-3 max-md:col-span-2">
+        <div className={cn("grid gap-px border-y border-border bg-border", status === "loading" && "opacity-60")}>
+          <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
+            <div className="bg-card p-3 max-md:col-span-2">
               <span className="block truncate text-[12px] font-semibold text-muted-foreground">
                 {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
               </span>
@@ -329,7 +329,7 @@ export default function AnalyticsDetail() {
             </div>
             {view.related.map((r, i) => (
               <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
-                className="border-s border-border p-3 hover:bg-surface">
+                className="bg-card p-3 hover:bg-surface">
                 <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
                 <span className="block truncate text-[18px] font-bold tabular-nums">{r.value}</span>
               </Link>
@@ -367,7 +367,7 @@ export default function AnalyticsDetail() {
               <div className="mb-2 flex flex-wrap gap-1.5" role="group">
                 {view.breakdowns.map((b, i) => (
                   <button key={`${b.id}-${i}`} type="button" aria-pressed={active === b}
-                    onClick={() => setBreakdownId(b.id)}
+                    onClick={() => setBreakdownIdx(i)}
                     className={cn("min-h-[36px] rounded-full px-3 py-1 text-[12.5px] font-semibold",
                       active === b ? "bg-primary text-primary-foreground"
                         : "border border-border text-muted-foreground hover:text-foreground")}>
@@ -430,7 +430,7 @@ export default function AnalyticsDetail() {
             </div>
           </Module>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2 bg-card p-3">
             <Link to={`/sales-assistant?q=${encodeURIComponent(t(config.ask, title))}`}
               className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />

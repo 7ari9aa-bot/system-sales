@@ -154,7 +154,7 @@ export default function ReportsPage() {
           )}
         </TabsContent>
         <TabsContent value="profit" className="mt-0">
-          <div className="space-y-3">
+          <div>
             <ProfitFilters
               values={profitFilters}
               onChange={setProfitFilters}
@@ -184,7 +184,7 @@ export default function ReportsPage() {
           </div>
         </TabsContent>
         <TabsContent value="sellthrough" className="mt-0">
-          <div className="space-y-3">
+          <div>
             <ProfitFilters
               values={profitFilters}
               onChange={setProfitFilters}
