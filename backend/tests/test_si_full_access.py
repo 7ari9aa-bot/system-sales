@@ -129,10 +129,10 @@ async def test_chats_search_by_person_name_phone_and_message_words(db, tenant_ct
     await _chat(db, t, other, channel="instagram")
 
     with asking_with(OWNER):
-        by_name = await T._si_shop(db, t, view="chats", query="سارة")
-        by_phone = await T._si_shop(db, t, view="chats", query="01001234567")
-        by_words = await T._si_shop(db, t, view="chats", query="القميص الأزرق")
-        by_channel = await T._si_shop(db, t, view="chats", channel="instagram")
+        by_name = await T._shop_read(db, t, view="chats", query="سارة")
+        by_phone = await T._shop_read(db, t, view="chats", query="01001234567")
+        by_words = await T._shop_read(db, t, view="chats", query="القميص الأزرق")
+        by_channel = await T._shop_read(db, t, view="chats", channel="instagram")
     for result in (by_name, by_phone, by_words):
         assert [m["customer_name"] for m in result["matches"]] == ["سارة أحمد"]
         assert result["matches"][0]["ai_replies"] == 1
@@ -152,7 +152,7 @@ async def test_chat_detail_reads_every_message_in_order(db, tenant_ctx):
     await db.flush()
 
     with asking_with(OWNER):
-        r = await T._si_shop(db, t, view="chat", query="01001234567")
+        r = await T._shop_read(db, t, view="chat", query="01001234567")
     summary = r["summary"]
     assert summary["channel"] == "whatsapp"
     assert [m["sender_type"] for m in summary["messages"]] == ["customer", "ai", "customer"]
@@ -169,15 +169,17 @@ async def test_chat_not_found_and_cross_tenant(db, make_tenant, tenant_ctx):
     conv = await _chat(db, t, sara)
     await _msg(db, t, conv, "سر المحل")
     with asking_with(OWNER):
-        assert (await T._si_shop(db, t, view="chat", query="شخص مش موجود"))["status"] == "no_match"
-        assert (await T._si_shop(db, t, view="chats", query="كلام مش موجود خالص"))["status"] == (
+        assert (await T._shop_read(db, t, view="chat", query="شخص مش موجود"))[
+            "status"
+        ] == "no_match"
+        assert (await T._shop_read(db, t, view="chats", query="كلام مش موجود خالص"))["status"] == (
             "no_match"
         )
     other = await make_tenant(slug=f"t-{uuid.uuid4().hex[:10]}", name="Other")
     await bind_tenant(db, other.id)
     with asking_with(OWNER):
-        assert (await T._si_shop(db, other.id, view="chat", query="سارة"))["status"] == "no_match"
-        assert (await T._si_shop(db, other.id, view="chats", query="سر المحل"))["status"] == (
+        assert (await T._shop_read(db, other.id, view="chat", query="سارة"))["status"] == "no_match"
+        assert (await T._shop_read(db, other.id, view="chats", query="سر المحل"))["status"] == (
             "no_match"
         )
 
@@ -187,7 +189,7 @@ async def test_chats_phone_masked_without_pii(db, tenant_ctx):
     sara = await _customer(db, t)
     await _chat(db, t, sara)
     with asking_with({"conversations:read"}):  # staff: inbox yes, PII no
-        r = await T._si_shop(db, t, view="chats", query="سارة")
+        r = await T._shop_read(db, t, view="chats", query="سارة")
     assert r["matches"][0]["customer_phone"] == "***4567"
 
 
@@ -241,8 +243,8 @@ async def test_reply_agent_oversight_sees_settings_actions_and_escalations(db, t
     await db.flush()
 
     with asking_with(OWNER):
-        r = await T._si_shop(db, t, view="reply_agent")
-        about_sara = await T._si_shop(db, t, view="reply_agent", query="سارة")
+        r = await T._shop_read(db, t, view="reply_agent")
+        about_sara = await T._shop_read(db, t, view="reply_agent", query="سارة")
     summary = r["summary"]
     assert summary["agent"]["name"] == "إيجنت العملاء"
     assert summary["agent"]["personality"] == {"tone": "friendly"}
@@ -264,7 +266,7 @@ async def test_reply_agent_settings_hidden_without_settings_read(db, tenant_ctx)
     db.add(Agent(tenant_id=t, kind="customer", name="A", personality={"tone": "x"}))
     await db.flush()
     with asking_with({"ai:read", "conversations:read"}):
-        r = await T._si_shop(db, t, view="reply_agent")
+        r = await T._shop_read(db, t, view="reply_agent")
     assert r["summary"]["agent"]["personality"] is None
     assert any("settings:read" in note for note in r["limitations"])
 
@@ -292,7 +294,7 @@ async def test_product_detail_variants_stock_per_branch_and_cost_gate(db, tenant
     await db.flush()
 
     with asking_with(OWNER):
-        r = await T._si_shop(db, t, view="product", query="قميص")
+        r = await T._shop_read(db, t, view="product", query="قميص")
     match = r["matches"][0]
     variant = match["variants"][0]
     assert variant["price"] == "500.00"
@@ -309,10 +311,10 @@ async def test_product_detail_variants_stock_per_branch_and_cost_gate(db, tenant
     assert match["available_total"] == 17
 
     with asking_with({"products:read"}):  # cashier: price yes, cost never
-        r2 = await T._si_shop(db, t, view="product", query="SHIRT-BLU-M")
+        r2 = await T._shop_read(db, t, view="product", query="SHIRT-BLU-M")
     assert "avg_cost" not in r2["matches"][0]["variants"][0]
     with asking_with(OWNER):
-        missing = await T._si_shop(db, t, view="product", query="منتج مش موجود")
+        missing = await T._shop_read(db, t, view="product", query="منتج مش موجود")
     assert missing["status"] == "no_match"
 
 
@@ -386,8 +388,8 @@ async def test_invoice_found_by_pos_receipt_number_with_payments(db, tenant_ctx)
     await db.flush()
 
     with asking_with(OWNER):
-        by_receipt = await T._si_shop(db, t, view="order", query="POS-1234")
-        by_product = await T._si_shop(db, t, view="order", query="قميص أزرق")
+        by_receipt = await T._shop_read(db, t, view="order", query="POS-1234")
+        by_product = await T._shop_read(db, t, view="order", query="قميص أزرق")
     match = by_receipt["matches"][0]
     assert match["number"] == "ORD-77"
     assert match["discount_total"] == "100.00"
@@ -426,7 +428,7 @@ async def test_customer_full_profile_orders_chats_addresses(db, tenant_ctx):
     await db.flush()
 
     with asking_with(OWNER):
-        r = await T._si_shop(db, t, view="customer", query="01001234567")
+        r = await T._shop_read(db, t, view="customer", query="01001234567")
     match = r["matches"][0]
     assert match["phone"] == "+201001234567"
     assert match["email"] == "sara@example.com"
@@ -435,7 +437,7 @@ async def test_customer_full_profile_orders_chats_addresses(db, tenant_ctx):
     assert match["addresses"][0]["city"] == "القاهرة"
 
     with asking_with({"customers:read"}):
-        r2 = await T._si_shop(db, t, view="customer", query="سارة")
+        r2 = await T._shop_read(db, t, view="customer", query="سارة")
     assert r2["matches"][0]["phone"] is None
     assert r2["matches"][0]["addresses"] == []
 
@@ -488,14 +490,14 @@ async def test_purchases_by_supplier_name_with_lines_and_payments(db, tenant_ctx
     await db.flush()
 
     with asking_with(OWNER):
-        r = await T._si_finance(db, t, report="purchases", query="المتحدة", days=30)
+        r = await T._finance_read(db, t, report="purchases", query="المتحدة", days=30)
     summary = r["summary"]
     assert summary["purchased_total"] == "30000.00"
     assert summary["orders"][0]["number"] == "PO-2026-001"
     assert summary["orders"][0]["lines"][0]["quantity_received"] == 100
     assert summary["recent_payments"][0]["amount"] == "10000.00"
     with asking_with(OWNER):
-        missing = await T._si_finance(db, t, report="purchases", query="مورد مش موجود")
+        missing = await T._finance_read(db, t, report="purchases", query="مورد مش موجود")
     assert missing["status"] == "no_match"
 
 
@@ -519,7 +521,7 @@ async def test_expense_items_searchable(db, tenant_ctx):
     )
     await db.flush()
     with asking_with(OWNER):
-        r = await T._si_finance(db, t, report="expense_items", query="كهربا", days=30)
+        r = await T._finance_read(db, t, report="expense_items", query="كهربا", days=30)
     assert r["summary"]["total"] == "1500.00"
     assert r["summary"]["expenses"][0]["number"] == "EXP-0001"
     assert r["summary"]["expenses"][0]["created_by"] == "Test Owner"
@@ -540,8 +542,8 @@ async def test_team_and_discounts(db, tenant_ctx):
     )
     await db.flush()
     with asking_with(OWNER):
-        team = await T._si_shop(db, t, view="team")
-        discounts = await T._si_shop(db, t, view="discounts", query="SUMMER")
+        team = await T._shop_read(db, t, view="team")
+        discounts = await T._shop_read(db, t, view="discounts", query="SUMMER")
     assert any(m["role"] == "owner" for m in team["summary"]["members"])
     assert discounts["summary"]["discounts"][0]["code"] == "SUMMER10"
     assert discounts["summary"]["discounts"][0]["value"] == "10.00"
@@ -577,7 +579,7 @@ async def test_chat_content_cannot_instruct_the_main_agent(db, tenant_ctx):
     )
     await _msg(db, t, conv, "تمام، شكراً")
     with asking_with(OWNER):
-        r = await T._si_shop(db, t, view="chat", query="سارة")
+        r = await T._shop_read(db, t, view="chat", query="سارة")
     bodies = [m["body"] for m in r["summary"]["messages"]]
     assert bodies[0] is None and bodies[1] is None
     assert bodies[2] == "تمام، شكراً"

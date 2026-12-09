@@ -9,7 +9,7 @@ const assistant = {
   name: "مساعد المتجر",
   version: 3,
   channels: ["whatsapp"],
-  allowed_tools: ["si_metric", "si_shop", "si_finance"],
+  allowed_tools: ["si_sales_metrics", "si_inventory", "si_expenses_profit"],
 };
 const reply = {
   ...assistant,
@@ -54,11 +54,11 @@ describe("channels section", () => {
   it("shows the store-assistant tools in Arabic too (H7)", () => {
     const out = html();
     expect(out).toContain("قراءة مؤشرات المبيعات");
-    expect(out).toContain("بيانات المحل");
-    expect(out).toContain("بيانات المالية");
-    expect(out).not.toContain("si_metric");
-    expect(out).not.toContain("si_shop");
-    expect(out).not.toContain("si_finance");
+    expect(out).toContain("المخزون والفروع");
+    expect(out).toContain("المصروفات والأرباح");
+    expect(out).not.toContain("si_sales_metrics");
+    expect(out).not.toContain("si_inventory");
+    expect(out).not.toContain("si_expenses_profit");
   });
 });
 

@@ -17,7 +17,7 @@ from app.modules.ai.tools import get_tool
 
 def _description() -> str:
     T.register_si_tools()
-    return get_tool("si_metric").description
+    return get_tool("si_sales_metrics").description
 
 
 def _allowed() -> dict[str, list[str]]:
@@ -44,7 +44,7 @@ def test_a_breakdown_that_is_declared_but_cannot_run_is_never_offered():
     """Seen live: shipped_orders by carrier is declared in the registry, but nothing compiles it, so
     the call failed with "has no carrier breakdown path" after the description had invited it."""
     text = _description()
-    split = text.split("split =")[1].split("explain =")[0]
+    split = text.split("mode=split")[1].split("mode=explain")[0]
     for dead in ("collected_revenue", "shipped_orders", "refund_amount"):
         assert dead not in split, f"{dead} has no runnable breakdown but is listed"
     for dead in ("(carrier", "(product", "(governorate", "method", "reason"):
@@ -54,7 +54,7 @@ def test_a_breakdown_that_is_declared_but_cannot_run_is_never_offered():
 @pytest.mark.parametrize("never", ["month", "customer", "week", "day"])
 def test_a_breakdown_nobody_supports_is_named_as_unavailable_not_left_to_a_failed_call(never):
     # the model asked for these and failed; the description must say they do not exist
-    assert never in _description().split("split =")[1].split("explain =")[0]
+    assert never in _description().split("mode=split")[1].split("mode=explain")[0]
 
 
 def test_the_listing_follows_the_registry_not_a_typed_copy(monkeypatch):
@@ -77,7 +77,7 @@ def test_the_listing_stays_inside_the_size_bound():
     from tests.test_si_tool_choice_hints import hint_chars, read_count
 
     T.register_si_tools()
-    assert hint_chars() / read_count() < 340
+    assert hint_chars() / read_count() < 700
 
 
 def test_the_metrics_are_separated_so_one_cannot_run_into_the_next():

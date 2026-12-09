@@ -2545,26 +2545,38 @@ class AgentRunner:
             from app.modules.ai.tools import _money_action_for_tool, _mutating_verb_for_tool
 
             spec = prepared["spec"]
-            return (
-                prepared["immediate"] is not None
-                or (
-                    spec is not None
-                    and prepared["status"] == "ok"
-                    and spec.risk_level == "LOW"
-                    and _mutating_verb_for_tool(spec.name) is None
-                    and _money_action_for_tool(spec.name) is None
-                )
+            return prepared["immediate"] is not None or (
+                spec is not None
+                and prepared["status"] == "ok"
+                and spec.risk_level == "LOW"
+                and _mutating_verb_for_tool(spec.name) is None
+                and _money_action_for_tool(spec.name) is None
             )
 
         outcomes: list[dict[str, Any]] = []
-        if parallel and len(prepared_calls) > 1 and all(map(_plain_read, prepared_calls)):
-            from app.core import db as core_db
+        # Parallel handlers need their own sessions from the SAME engine the
+        # run session is bound to. A session bound to a single connection
+        # (a savepoint-scoped test session) cannot spawn siblings that see
+        # its uncommitted rows, so that shape stays serial.
+        from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+        handler_factory = (
+            async_sessionmaker(bind=session.bind, expire_on_commit=False)
+            if isinstance(session.bind, AsyncEngine)
+            else None
+        )
+        if (
+            parallel
+            and handler_factory is not None
+            and len(prepared_calls) > 1
+            and all(map(_plain_read, prepared_calls))
+        ):
             from app.core.db import bind_tenant
 
             async def _run_one(prepared: dict[str, Any]) -> dict[str, Any]:
                 if prepared["immediate"] is not None:
                     return prepared["immediate"]
-                async with core_db.get_sessionmaker()() as handler_session:
+                async with handler_factory() as handler_session:
                     await bind_tenant(handler_session, tenant_id)
                     outcome = await self._run_prepared_tool_call(
                         session,

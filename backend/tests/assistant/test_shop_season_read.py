@@ -21,7 +21,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
-from app.modules.ai.agents.sales_intelligence.tools import _si_shop
+from app.modules.ai.agents.sales_intelligence.tools import _shop_read
 from app.modules.errors import ValidationError
 
 pytestmark = pytest.mark.asyncio
@@ -144,8 +144,8 @@ async def test_stock_can_be_read_for_one_season(tenant_ctx, db):
     await _seed(db, tenant_ctx.tenant_id)
 
     with asking_with(OWNER):
-        whole = await _si_shop(db, tenant_ctx.tenant_id, view="stock", limit=25)
-        summer = await _si_shop(db, tenant_ctx.tenant_id, view="stock", limit=25, season="ss26")
+        whole = await _shop_read(db, tenant_ctx.tenant_id, view="stock", limit=25)
+        summer = await _shop_read(db, tenant_ctx.tenant_id, view="stock", limit=25, season="ss26")
 
     assert whole["summary"]["total_units"]["available"] == 10, "الرف كله لازم يجمع الموسمين"
     assert summer["summary"]["total_units"]["available"] == 7, "SS26 لوحده = 7 قطع"
@@ -156,7 +156,7 @@ async def test_sales_can_be_read_for_one_season(tenant_ctx, db):
     await _seed(db, tenant_ctx.tenant_id)
 
     with asking_with(OWNER):
-        summer = await _si_shop(db, tenant_ctx.tenant_id, view="products", season=" SS26 ")
+        summer = await _shop_read(db, tenant_ctx.tenant_id, view="products", season=" SS26 ")
 
     entries = summer["summary"]["entries"]
     assert [row["title"] for row in entries] == ["تيشيرت صيفي"]
@@ -167,7 +167,7 @@ async def test_sales_can_be_read_for_one_season(tenant_ctx, db):
 async def test_a_season_on_a_read_that_has_none_is_refused(tenant_ctx, db):
     """الموسم مش على سطور البيع ولا الخزنة: الطلب يترفض بدل ما يتجاهل."""
     with asking_with(OWNER), pytest.raises(ValidationError) as caught:
-        await _si_shop(db, tenant_ctx.tenant_id, view="refunds", season="SS26")
+        await _shop_read(db, tenant_ctx.tenant_id, view="refunds", season="SS26")
     assert "SS26" not in str(caught.value) or "stock" in str(caught.value)
 
 
@@ -181,8 +181,8 @@ async def test_a_season_the_shop_never_used_says_so_instead_of_zero(tenant_ctx, 
     await _seed(db, tenant_ctx.tenant_id)
 
     with asking_with(OWNER):
-        shelf = await _si_shop(db, tenant_ctx.tenant_id, view="stock", season="FW25")
-        sales = await _si_shop(db, tenant_ctx.tenant_id, view="products", season="FW25")
+        shelf = await _shop_read(db, tenant_ctx.tenant_id, view="stock", season="FW25")
+        sales = await _shop_read(db, tenant_ctx.tenant_id, view="products", season="FW25")
 
     for payload in (shelf, sales):
         note = " ".join(payload["limitations"])
@@ -194,6 +194,6 @@ async def test_a_season_the_shop_never_used_says_so_instead_of_zero(tenant_ctx, 
 async def test_a_season_that_matches_says_what_it_left_out(tenant_ctx, db):
     await _seed(db, tenant_ctx.tenant_id)
     with asking_with(OWNER):
-        shelf = await _si_shop(db, tenant_ctx.tenant_id, view="stock", season="SS26")
+        shelf = await _shop_read(db, tenant_ctx.tenant_id, view="stock", season="SS26")
     note = " ".join(shelf["limitations"])
     assert "SS26" in note and "other seasons are not included" in note

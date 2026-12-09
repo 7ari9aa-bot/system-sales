@@ -96,7 +96,7 @@ async def test_an_unsupported_combination_reaches_the_model_as_a_readable_refusa
     from app.modules.ai.tools import get_tool
 
     register_si_tools()
-    spec = get_tool("si_metric")
+    spec = get_tool("si_sales_metrics")
 
     with pytest.raises(ValidationError) as caught:
         await spec.handler(
@@ -135,17 +135,18 @@ async def test_the_wrapper_does_not_swallow_a_real_failure():
 
 
 @pytest.mark.parametrize("mode", ["value", "compare", "split"])
-async def test_the_registered_si_metric_refuses_an_unknown_metric_in_every_computing_mode(
+async def test_the_registered_sales_metrics_refuses_an_unknown_metric_in_every_computing_mode(
     mode, db, tenant_ctx
 ):
-    """What the MODEL calls is `si_metric`, so the refusal must hold through the registered tool,
+    """What the MODEL calls is `si_sales_metrics`, so the refusal must hold
+    through the registered tool,
     not just through the handlers behind it."""
     from app.modules.ai.agents.sales_intelligence.tools import register_si_tools
     from app.modules.ai.tools import get_tool
 
     register_si_tools()
     with pytest.raises(ValidationError) as caught:
-        await get_tool("si_metric").handler(
+        await get_tool("si_sales_metrics").handler(
             db, tenant_ctx.tenant_id, mode=mode, metric_name="revenue"
         )
     message = str(caught.value)
@@ -154,12 +155,12 @@ async def test_the_registered_si_metric_refuses_an_unknown_metric_in_every_compu
         assert name in message, f"{name} missing from the hint the model reads"
 
 
-async def test_the_registered_si_metric_explains_a_composite_metric(db, tenant_ctx):
+async def test_the_registered_sales_metrics_explains_a_composite_metric(db, tenant_ctx):
     from app.modules.ai.agents.sales_intelligence.tools import register_si_tools
     from app.modules.ai.tools import get_tool
 
     register_si_tools()
-    out = await get_tool("si_metric").handler(
+    out = await get_tool("si_sales_metrics").handler(
         db, tenant_ctx.tenant_id, mode="explain", metric_name="aov"
     )
     assert out["status"] == "ok"
@@ -169,7 +170,7 @@ async def test_the_registered_si_metric_explains_a_composite_metric(db, tenant_c
 def _the_owner_asking():
     """These tests are about the numbers, not the gate: they ask as a shop owner may.
 
-    ``si_metric`` now guards money metrics with ``finance:read`` the way ``si_finance`` does, so a
+    The sales-metrics tool guards money metrics with ``finance:read``, so a
     test that reads revenue has to say who is asking. The refusal itself is pinned in
     ``tests/test_si_money_metrics_need_finance.py``.
     """

@@ -233,7 +233,7 @@ async def test_both_03_the_same_metric_read_twice_returns_one_number(db, tenant_
     from app.modules.ai.agents.sales_intelligence.permissions import asking_with
     from app.modules.ai.tools import TOOLS
 
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_sales_metrics", None)
     from app.modules.ai.agents.sales_intelligence import tools as si_tools
 
     si_tools.register_si_tools()
@@ -242,10 +242,10 @@ async def test_both_03_the_same_metric_read_twice_returns_one_number(db, tenant_
     # order_count is spoken as «عدد الطلبات» and answered by one direct read.
     target = METRIC_REGISTRY["order_count"].analytics_metric
     with asking_with({"orders:read", "finance:read", "analytics:read"}):
-        first = await TOOLS["si_metric"].handler(
+        first = await TOOLS["si_sales_metrics"].handler(
             db, tenant_ctx.tenant_id, mode="value", metric_name=target
         )
-        second = await TOOLS["si_metric"].handler(
+        second = await TOOLS["si_sales_metrics"].handler(
             db, tenant_ctx.tenant_id, mode="value", metric_name=target
         )
 
@@ -466,12 +466,12 @@ async def _month_revenue(db, tenant_id, *, days: int = 30):
     from app.modules.ai.agents.sales_intelligence.permissions import asking_with
     from app.modules.ai.tools import TOOLS
 
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_sales_metrics", None)
     from app.modules.ai.agents.sales_intelligence import tools as si_tools
 
     si_tools.register_si_tools()
     with asking_with({"orders:read", "finance:read", "analytics:read"}):
-        result = await TOOLS["si_metric"].handler(
+        result = await TOOLS["si_sales_metrics"].handler(
             db, tenant_id, mode="value", metric_name="delivered_revenue", days=days
         )
     for entry in result["summary"]["metrics"]:
@@ -990,7 +990,7 @@ async def test_both_06_switching_the_business_switches_the_numbers(db, tenant_ct
     from app.modules.ai.tools import TOOLS
     from app.modules.identity.models import Workspace
 
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_sales_metrics", None)
     from app.modules.ai.agents.sales_intelligence import tools as si_tools
 
     si_tools.register_si_tools()
@@ -1008,7 +1008,7 @@ async def test_both_06_switching_the_business_switches_the_numbers(db, tenant_ct
     token = set_current_scope(businesses["alex"].id, None)
     try:
         with asking_with({"orders:read", "finance:read", "analytics:read"}):
-            result = await TOOLS["si_metric"].handler(
+            result = await TOOLS["si_sales_metrics"].handler(
                 db, tenant_ctx.tenant_id, mode="value", metric_name="orders_placed"
             )
     finally:

@@ -80,7 +80,7 @@ def _model(i, ms, out=100, purpose="answer", ok=True, at=0):
     ]
 
 
-def _tool(i, ms, tool="si_metric", args=None, step="بقرا المبيعات"):
+def _tool(i, ms, tool="si_sales_metrics", args=None, step="بقرا المبيعات"):
     return [
         {
             "id": i,
@@ -319,7 +319,7 @@ async def test_a_tool_is_timed_with_its_read_and_a_failing_tool_is_marked(
             raise RuntimeError("boom")
         return {"ok": True}
 
-    wrapped = with_progress("si_metric", handler)
+    wrapped = with_progress("si_sales_metrics", handler)
     with trace_module.tracing(tenant_ctx.tenant_id, row.id):
         assert await wrapped(mode="value", days=7, tenant_id="t") == {"ok": True}
         with pytest.raises(RuntimeError):
@@ -327,7 +327,10 @@ async def test_a_tool_is_timed_with_its_read_and_a_failing_tool_is_marked(
     await db.refresh(row)
     starts = [e for e in row.trace if e["phase"] == "start"]
     ends = [e for e in row.trace if e["phase"] == "end"]
-    assert starts[0]["tool"] == "si_metric" and starts[0]["args"] == {"mode": "value", "days": 7}
+    assert starts[0]["tool"] == "si_sales_metrics" and starts[0]["args"] == {
+        "mode": "value",
+        "days": 7,
+    }
     assert starts[0]["step"]  # the plain Arabic line of the read
     assert [e["ok"] for e in ends] == [True, False]
 

@@ -74,10 +74,7 @@ async def _seed(db, tenant_id, agent_with_tools: bool = True):
     db.add(agent)
     await db.flush()
     if agent_with_tools:
-        for name in (
-            "si_metric",
-            "si_why",
-        ):
+        for name in ("si_sales_metrics", "si_sales_analysis"):
             db.add(AgentTool(tenant_id=tenant_id, agent_id=agent.id, name=name))
     customer = Customer(tenant_id=tenant_id, name="SI Customer")
     db.add(customer)
@@ -107,10 +104,10 @@ async def test_si_tools_registered_in_the_platform_registry():
     # registered but missing from SI_TOOLS is refused by the agent without any error.
     si_tools = sorted(n for n in TOOLS if n.startswith("si_"))
     assert si_tools == sorted(SI_TOOLS)
-    # The owner assistant is deliberately kept to a short list: every tool is paid for in tokens on
+    # Seventeen domain tools split from the three mega-tools: every tool is paid for in tokens on
     # every turn and is one more choice for the model. Adding or dropping one is a decision, so it
     # must show up here instead of drifting.
-    assert len(si_tools) == 3
+    assert len(si_tools) == 17
 
 
 async def test_orchestrator_rejects_a_free_number_and_rewrites_or_fails(
@@ -128,7 +125,7 @@ async def test_orchestrator_rejects_a_free_number_and_rewrites_or_fails(
             tool_calls=[
                 ToolCallRequest(
                     id="c1",
-                    name="si_metric",
+                    name="si_sales_metrics",
                     arguments={"mode": "value", "metric_name": "orders_placed", "days": 30},
                 )
             ],
@@ -163,7 +160,7 @@ async def test_grounded_answer_passes_through(db, tenant_ctx, monkeypatch):
             tool_calls=[
                 ToolCallRequest(
                     id="c1",
-                    name="si_metric",
+                    name="si_sales_metrics",
                     arguments={"mode": "value", "metric_name": "orders_placed", "days": 30},
                 )
             ],
@@ -259,7 +256,7 @@ async def test_unknown_metric_fails_the_tool_loudly(db, tenant_ctx, monkeypatch)
             tool_calls=[
                 ToolCallRequest(
                     id="c1",
-                    name="si_metric",
+                    name="si_sales_metrics",
                     arguments={"mode": "value", "metric_name": "profit_margin"},
                 )
             ],
@@ -277,7 +274,7 @@ async def test_unknown_metric_fails_the_tool_loudly(db, tenant_ctx, monkeypatch)
     # The tool call FAILED loudly (unknown metric) — the run continued, but
     # no fact was fabricated: the facts list stays empty.
     assert result.facts == []
-    metric_call = next(c for c in result.tool_calls_made if c["name"] == "si_metric")
+    metric_call = next(c for c in result.tool_calls_made if c["name"] == "si_sales_metrics")
     assert metric_call["status"] == "error"
 
 
@@ -324,7 +321,7 @@ _TOOL_ROUND = ChatCompletionResult(
     tool_calls=[
         ToolCallRequest(
             id="c1",
-            name="si_metric",
+            name="si_sales_metrics",
             arguments={"mode": "value", "metric_name": "orders_placed", "days": 30},
         )
     ],

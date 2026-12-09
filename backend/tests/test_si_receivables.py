@@ -16,7 +16,7 @@ from decimal import Decimal
 import pytest
 
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
-from app.modules.ai.agents.sales_intelligence.tools import _si_shop
+from app.modules.ai.agents.sales_intelligence.tools import _shop_read
 from app.modules.customer_accounts.models import CustomerAccount, CustomerLedgerEntry
 from app.modules.customers.models import Customer
 from app.modules.orders.models import Order  # noqa: F401  (customer_ledger.order_id FK)
@@ -75,7 +75,7 @@ async def test_the_biggest_debtor_comes_first_with_what_is_left_of_the_limit(db,
     await _owe(db, t, big, 899)
     await _limit(db, t, big, 3000)
     with asking_with(READER):
-        r = await _si_shop(db, t, view="receivables", limit=5)
+        r = await _shop_read(db, t, view="receivables", limit=5)
     assert [row["name"] for row in _rows(r)] == ["Big Debt", "Small Debt"]
     first = _rows(r)[0]
     assert _d(first["owed"]) == Decimal("899")
@@ -96,7 +96,7 @@ async def test_a_customer_who_does_not_owe_is_not_listed(db, tenant_ctx):
     owing = await _customer(db, t, "Owes")
     await _owe(db, t, owing, 50)
     with asking_with(READER):
-        r = await _si_shop(db, t, view="receivables", limit=5)
+        r = await _shop_read(db, t, view="receivables", limit=5)
     assert [row["name"] for row in _rows(r)] == ["Owes"]
     assert r["summary"]["totals"]["debtors"] == 1
 
@@ -110,7 +110,7 @@ async def test_a_gone_customer_is_not_a_debt(db, tenant_ctx):
     deleted = await _customer(db, t, "Deleted Person", deleted_at=datetime.now(UTC))
     await _owe(db, t, deleted, 800)
     with asking_with(READER):
-        r = await _si_shop(db, t, view="receivables", limit=5)
+        r = await _shop_read(db, t, view="receivables", limit=5)
     assert [row["name"] for row in _rows(r)] == ["Survivor"]
 
 
@@ -120,7 +120,7 @@ async def test_a_customer_without_a_limit_has_no_remaining_figure(db, tenant_ctx
     c = await _customer(db, t, "No Limit")
     await _owe(db, t, c, 250)
     with asking_with(READER):
-        r = await _si_shop(db, t, view="receivables", limit=5)
+        r = await _shop_read(db, t, view="receivables", limit=5)
     row = _rows(r)[0]
     assert row["credit_limit"] is None
     assert row["available"] is None
@@ -136,7 +136,7 @@ async def test_a_debt_past_the_limit_is_flagged_and_counted(db, tenant_ctx):
     await _owe(db, t, inside, 400)
     await _limit(db, t, inside, 1000)
     with asking_with(READER):
-        r = await _si_shop(db, t, view="receivables", limit=5)
+        r = await _shop_read(db, t, view="receivables", limit=5)
     assert [row["name"] for row in _rows(r)] == ["Over", "Inside"]
     assert _rows(r)[0]["over_limit"] is True
     assert _rows(r)[1]["over_limit"] is False
@@ -157,7 +157,7 @@ async def test_an_empty_shop_says_so_instead_of_reporting_zero_debt(db, tenant_c
     t = tenant_ctx.tenant_id
     await _customer(db, t, "Nobody Owes")
     with asking_with(READER):
-        r = await _si_shop(db, t, view="receivables", limit=5)
+        r = await _shop_read(db, t, view="receivables", limit=5)
     assert r["status"] == "no_match"
     assert _rows(r) == []
     assert r["summary"]["totals"]["total_owed"] == "0.00"
@@ -170,7 +170,7 @@ async def test_the_limit_caps_the_list(db, tenant_ctx):
         c = await _customer(db, t, f"C{i}")
         await _owe(db, t, c, 100 + i)
     with asking_with(READER):
-        r = await _si_shop(db, t, view="receivables", limit=2)
+        r = await _shop_read(db, t, view="receivables", limit=2)
     assert len(_rows(r)) == 2
     assert _rows(r)[0]["name"] == "C3"
 
@@ -183,4 +183,4 @@ async def test_reading_debt_needs_the_money_permission(db, tenant_ctx):
     c = await _customer(db, t, "Owes")
     await _owe(db, t, c, 300)
     with asking_with(("customers:read",)), pytest.raises(ValidationError):
-        await _si_shop(db, t, view="receivables", limit=5)
+        await _shop_read(db, t, view="receivables", limit=5)

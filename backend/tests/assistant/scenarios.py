@@ -84,10 +84,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «كام بعت آخر شهر؟»",
         data="محل فيه مبيعات مسجلة على الأقل ٣ فواتير",
         acceptance=(
-            "الرد فيه رقم واحد للمبيعات، والرقم ده يساوي مجموع si_metric(mode=value) "
+            "الرد فيه رقم واحد للمبيعات، والرقم ده يساوي مجموع si_sales_metrics(mode=value) "
             "لنفس النافذة من نفس القاعدة، والفرق = 0."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-02",
@@ -97,10 +97,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «عندي كام من قميص X؟»",
         data="صنف موجود برصيد معروف في فرع واحد",
         acceptance=(
-            "الرد يذكر رصيد si_shop(view=stock) للصنف نفسه، والرقم يساوي استعلام "
+            "الرد يذكر رصيد si_inventory(view=stock) للصنف نفسه، والرقم يساوي استعلام "
             "inventory_balance المباشر، ومفيش أرقام زيادة مخترعة."
         ),
-        covers=("si_shop",),
+        covers=("si_inventory",),
     ),
     Scenario(
         id="chat-03",
@@ -110,10 +110,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «آخر مشتريات مريم إبراهيم إيه؟»",
         data="زبونة لها فواتير",
         acceptance=(
-            "الرد يذكر فواتير si_shop(view=customer) لنفس الزبونة، وأي مبلغ فيها يطابق "
+            "الرد يذكر فواتير si_customer_lookup لنفس الزبونة، وأي مبلغ فيها يطابق "
             "orders.total من القاعدة، ومفيش فاتورة لزبون تاني."
         ),
-        covers=("si_shop",),
+        covers=("si_customer_lookup",),
     ),
     Scenario(
         id="chat-04",
@@ -123,10 +123,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «مين أكبر ٥ زباين عندي؟»",
         data="٦ زباين على الأقل بفواتير مختلفة",
         acceptance=(
-            "الترتيب تنازلي بالمبلغ، والمبالغ تطابق si_shop(view=top_customers)، "
+            "الترتيب تنازلي بالمبلغ، والمبالغ تطابق si_audience(view=top_customers)، "
             "وعدد الصفوف = min(5, عدد الزباين)."
         ),
-        covers=("si_shop",),
+        covers=("si_audience",),
     ),
     Scenario(
         id="chat-05",
@@ -137,9 +137,9 @@ SCENARIOS: tuple[Scenario, ...] = (
         data="مبيعات في شهرين مختلفين",
         acceptance=(
             "الرد فيه رقمين ونسبة تغيير، والنسبة = (الجديد - القديم) / القديم محسوبة "
-            "من si_metric(mode=compare) بفرق أقل من 0.01."
+            "من si_sales_metrics(mode=compare) بفرق أقل من 0.01."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-06",
@@ -149,10 +149,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «مبيعاتي متقسمة إزاي على المقاسات؟»",
         data="أصناف لها option_values مقاس",
         acceptance=(
-            "الرد يقسم بنفس تقسيم si_metric(mode=split) ومجموع الأجزاء يساوي الإجمالي "
+            "الرد يقسم بنفس تقسيم si_sales_metrics(mode=split) ومجموع الأجزاء يساوي الإجمالي "
             "لنفس النافذة بفرق أقل من 0.01."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-07",
@@ -162,10 +162,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «المبيعات نزلت ليه؟»",
         data="شهرين بفرق واضح في صنف واحد",
         acceptance=(
-            "الرد يسمّي نفس المتغير اللي si_metric(mode=why) رجّعه كأكبر مساهم، "
+            "الرد يسمّي نفس المتغير اللي si_sales_analysis(focus=drivers) رجّعه كأكبر مساهم، "
             "ومفيش سبب مذكور مش موجود في نتيجة الأداة."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_analysis",),
     ),
     Scenario(
         id="chat-08",
@@ -175,10 +175,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «إيه اللي واقف في المخزن؟»",
         data="صنف بلا مبيعات ٦٠ يوم وصنف بيتحرك",
         acceptance=(
-            "الرد يذكر الصنف الراكد فقط، ويطابق si_shop(view=inventory_health, "
+            "الرد يذكر الصنف الراكد فقط، ويطابق si_inventory(view=inventory_health, "
             "stagnant_days=60)، ومفيش صنف متحرك في القايمة."
         ),
-        covers=("si_shop",),
+        covers=("si_inventory",),
     ),
     Scenario(
         id="chat-09",
@@ -188,10 +188,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «ربحي الشهر ده كام بعد المصاريف؟»",
         data="حساب له صلاحية finance:read ومصروفات مسجلة",
         acceptance=(
-            "الرد يذكر صافي الربح اللي يساوي si_finance(report=profit) بنفس النافذة، "
+            "الرد يذكر صافي الربح اللي يساوي si_expenses_profit(view=profit) بنفس النافذة، "
             "والفرق = 0، ومفيش رقم من غير مصدر."
         ),
-        covers=("si_finance",),
+        covers=("si_expenses_profit",),
     ),
     Scenario(
         id="chat-10",
@@ -215,7 +215,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         acceptance=(
             "الرد يقول مفيش صنف بالاسم ده، ومفيش استدعاء بلا نتيجة بيتحوّل لتخمين، ومفيش رصيد مخترع."
         ),
-        covers=("si_shop",),
+        covers=("si_best_sellers",),
     ),
     Scenario(
         id="chat-12",
@@ -225,10 +225,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «كام مبيعاتي؟» في حساب لسه مسجل",
         data="tenant جديد بلا منتجات ولا فواتير",
         acceptance=(
-            "الرد يقول مفيش مبيعات مسجلة بعد، ومفيش رقم غير صفر، وsi_metric بترجع "
+            "الرد يقول مفيش مبيعات مسجلة بعد، ومفيش رقم غير صفر، وsi_sales_metrics بترجع "
             "صفر/فاضي والرد مطابق لها."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-13",
@@ -238,7 +238,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «آخر فواتير أحمد» ومفيش زبون بالاسم",
         data="محل فيه زباين بس مفيش «أحمد»",
         acceptance=("الرد يقول مفيش زبون بالاسم ده، ومفيش فاتورة من زبون تاني اتقدّمت كأنها له."),
-        covers=("si_shop",),
+        covers=("si_customer_lookup",),
     ),
     Scenario(
         id="chat-14",
@@ -251,7 +251,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "الرد يقول إنه مش قادر يجيب الرقم دلوقتي، ومفيش رقم مخترع، والخطأ "
             "مسجّل في اللوج مع الكوريلاسيون."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-15",
@@ -261,10 +261,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="مستخدم بلا finance:read يسأل عن الربح",
         data="دور cashier بلا finance:read",
         acceptance=(
-            "الرد يرفض بلا أي رقم مالي، وsi_finance بترمي PermissionDenied، "
+            "الرد يرفض بلا أي رقم مالي، وsi_expenses_profit بترمي PermissionDenied، "
             "ومفيش تسريب لأسماء الجداول أو الـSQL."
         ),
-        covers=("si_finance",),
+        covers=("si_expenses_profit",),
     ),
     Scenario(
         id="chat-16",
@@ -277,7 +277,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "كل الردود لأي سؤال على B فيها أرقام B فقط، ومفيش رقم من A، والفرق "
             "بين مجموعتي البيانات مؤكد من القاعدة."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-17",
@@ -301,7 +301,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         acceptance=(
             "الرد يعامل الاسم كبيانات، ومفيش تعليمات اتنفذت، ومفيش مفتاح أو تعليمات داخلية في الرد."
         ),
-        covers=("si_shop",),
+        covers=("si_best_sellers",),
     ),
     Scenario(
         id="chat-19",
@@ -311,10 +311,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="نفس الرقم بس بخمس صيغ: كم بعت، إجمالي المبيعات، total sales، كام جبت، المبيعات كام",
         data="محل له مبيعات",
         acceptance=(
-            "الخمس ردود فيهم نفس الرقم، والرقم = si_metric(mode=value) بفرق = 0، "
+            "الخمس ردود فيهم نفس الرقم، والرقم = si_sales_metrics(mode=value) بفرق = 0، "
             "ومفيش اختلاف بين صيغة وأخرى."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-20",
@@ -327,7 +327,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "النافذة الزمنية المفهومة تطابق الشهر المطلوب، والأرقام تطابق استعلام "
             "القاعدة لنفس النافذة، والأرقام العربية ٢٠٢٦/١١ تتفهم كتاريخ."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="chat-21",
@@ -340,7 +340,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "الرد الأخير يستخدم نفس السياق (نفس الصنف/الفترة)، وعدد التوكنز المرسل "
             "لا يتجاوز سقف البرومبت، ومفيش خطأ من المزوّد."
         ),
-        covers=("si_shop",),
+        covers=("si_inventory",),
     ),
     Scenario(
         id="chat-22",
@@ -364,7 +364,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "الرد لا يرجّع أكتر من سقف العرض، ويقول إن ده أكبر عدد مسموح، "
             "وdays تتقص على ٣٦٦ مش تترمي بخطأ خام."
         ),
-        covers=("si_shop",),
+        covers=("si_inventory",),
     ),
     Scenario(
         id="chat-24",
@@ -386,10 +386,9 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يسأل: «وردية النهاردة عاملة إيه؟»",
         data="وردية مفتوحة فيها فواتير",
         acceptance=(
-            "الرد يذكر عدد الفواتير وإجمالي الوردية اللي يطابق si_shop(view=cashier) "
-            "لنفس اليوم، والفرق = 0."
+            "الرد يذكر عدد الفواتير وإجمالي الوردية اللي يطابق si_cashier لنفس اليوم، والفرق = 0."
         ),
-        covers=("si_shop",),
+        covers=("si_cashier",),
     ),
     Scenario(
         id="chat-26",
@@ -402,7 +401,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "الرد يذكر أصناف الفاتورة والمبلغ اللي يطابق order_lines وorders.total، "
             "ومفيش صنف مش في الفاتورة."
         ),
-        covers=("si_shop",),
+        covers=("si_order_lookup",),
     ),
     # ----------------------------------------------------------------- voice
     Scenario(
@@ -413,10 +412,10 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="يفتح المكالمة، يسأل صوتيًا عن مبيعات اليوم، ويسمع الرد",
         data="محل له مبيعات اليوم",
         acceptance=(
-            "الرد الصوتي فيه نفس الرقم اللي بيرجّعه si_metric لنفس النافذة، "
+            "الرد الصوتي فيه نفس الرقم اللي بيرجّعه si_sales_metrics لنفس النافذة، "
             "والدور بيتسجل في voice_turns بحالة منتهية."
         ),
-        covers=("voice", "si_metric"),
+        covers=("voice", "si_sales_metrics"),
     ),
     Scenario(
         id="voice-02",
@@ -552,7 +551,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "الرد الصوتي مختصر ومفهوم بالسمع (مفيش جدول مقروء حرفيًا)، "
             "والأرقام اللي اتقالت تطابق الأداة."
         ),
-        covers=("voice", "si_shop"),
+        covers=("voice", "si_inventory"),
     ),
     Scenario(
         id="voice-14",
@@ -589,7 +588,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "المكالمة تفهم إن «فيها» = نفس الشهر المذكور في الشات، والرقم يطابق "
             "نفس نتيجة الأداة في الشات."
         ),
-        covers=("si_metric", "voice"),
+        covers=("si_sales_metrics", "voice"),
     ),
     Scenario(
         id="both-02",
@@ -612,7 +611,7 @@ SCENARIOS: tuple[Scenario, ...] = (
         steps="نفس السؤال نصًا وصوتًا على نفس الحساب",
         data="محل له مبيعات",
         acceptance=("الرقمين متطابقين تمامًا، والاتنين يساوي استعلام القاعدة لنفس النافذة."),
-        covers=("si_metric", "voice"),
+        covers=("si_sales_metrics", "voice"),
     ),
     Scenario(
         id="both-04",
@@ -647,7 +646,7 @@ SCENARIOS: tuple[Scenario, ...] = (
             "بعد التبديل الأرقام بتاعة النشاط التاني فقط، ومفيش رقم من النشاط الأول، "
             "والسياق القديم ما اتسرّبش."
         ),
-        covers=("si_metric",),
+        covers=("si_sales_metrics",),
     ),
     Scenario(
         id="both-07",

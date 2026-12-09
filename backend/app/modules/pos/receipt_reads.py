@@ -352,9 +352,7 @@ class PosReceiptReads:
                 o.id: o
                 for o in (
                     await session.execute(
-                        select(Order).where(
-                            Order.tenant_id == tenant_id, Order.id.in_(order_ids)
-                        )
+                        select(Order).where(Order.tenant_id == tenant_id, Order.id.in_(order_ids))
                     )
                 )
                 .scalars()

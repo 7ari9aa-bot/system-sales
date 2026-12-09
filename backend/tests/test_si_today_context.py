@@ -154,7 +154,9 @@ async def _messages_sent(db, tenant_ctx, monkeypatch, *, question="مبيعات 
     await SettingsService(db, tenant_ctx.tenant_id).set(
         "analytics_agent.enabled", True, scope="tenant"
     )
-    agent = await _agent(db, tenant_ctx.tenant_id, kind or "sales_intelligence", ("si_metric",))
+    agent = await _agent(
+        db, tenant_ctx.tenant_id, kind or "sales_intelligence", ("si_sales_metrics",)
+    )
     agent.system_prompt = None
     await db.flush()
     await run_sales_analysis(db, tenant_ctx.tenant_id, agent_id=agent.id, question=question)
@@ -410,7 +412,7 @@ async def test_the_real_caller_hands_the_rewrite_the_directive_it_built(
     await SettingsService(db, tenant_ctx.tenant_id).set(
         "analytics_agent.enabled", True, scope="tenant"
     )
-    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_metric",))
+    agent = await _agent(db, tenant_ctx.tenant_id, "sales_intelligence", ("si_sales_metrics",))
     result = await A.run_sales_analysis(
         db, tenant_ctx.tenant_id, agent_id=agent.id, question="كام مبيعات؟"
     )

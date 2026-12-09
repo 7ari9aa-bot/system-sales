@@ -59,7 +59,8 @@ def test_the_old_names_match_what_the_code_no_longer_offers() -> None:
     from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
 
     assert not set(OLD) & set(SI_TOOLS)
-    assert "si_finance" in SI_TOOLS
+    assert "si_finance" not in SI_TOOLS  # later split
+    assert "si_expenses_profit" in SI_TOOLS
 
 
 @pytest.fixture

@@ -346,10 +346,10 @@ def test_registered_gated_by_purchasing_read_low_risk_and_allowed():
     from app.modules.ai.core.registry import AgentRegistry
 
     si.register_si_tools()
-    spec = TOOLS["si_finance"]
+    spec = TOOLS["si_purchasing"]
     assert spec.risk_level == "LOW"
-    assert "si_finance" in known_actions()
-    assert AgentRegistry.is_tool_authorized("sales_intelligence", "si_finance")
+    assert "si_purchasing" in known_actions()
+    assert AgentRegistry.is_tool_authorized("sales_intelligence", "si_purchasing")
 
 
 def test_every_purchasing_query_is_tenant_scoped():

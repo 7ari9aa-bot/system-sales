@@ -11,6 +11,7 @@ from collections import Counter
 
 import pytest
 
+from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
 from tests.assistant.scenarios import (
     BOTH,
     CHAT,
@@ -19,10 +20,10 @@ from tests.assistant.scenarios import (
     VOICE,
 )
 
-# Every `covers` entry must name something that actually exists: the three assistant
-# tools and the voice module. A row that claims to exercise a tool that is not there is
+# Every `covers` entry must name something that actually exists: a domain tool
+# or the voice module. A row that claims to exercise a tool that is not there is
 # a test that proves nothing.
-KNOWN_COVERS = {"si_metric", "si_shop", "si_finance", "voice"}
+KNOWN_COVERS = {*SI_TOOLS, "voice"}
 
 PREFIX = {CHAT: "chat-", VOICE: "voice-", BOTH: "both-"}
 

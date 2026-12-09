@@ -143,14 +143,14 @@ async def test_the_old_static_text_is_gone(db, tenant_ctx):
 async def test_it_still_works_through_the_registered_tool(db, tenant_ctx):
     await _two_periods(db, tenant_ctx.tenant_id)
     T.register_si_tools()
-    out = await get_tool("si_metric").handler(db, tenant_ctx.tenant_id, mode="status")
+    out = await get_tool("si_data_status").handler(db, tenant_ctx.tenant_id)
     assert _by_source(out)["orders"]["recorded"] is True
-    assert get_tool("si_metric").requires is None  # it needs no permission, as before
+    assert get_tool("si_data_status").requires is None  # it needs no permission, as before
 
 
 def test_the_description_tells_the_model_when_to_use_it_and_what_it_does_not_hold():
     T.register_si_tools()
-    text = get_tool("si_metric").description.lower()
+    text = get_tool("si_data_status").description.lower()
     for meaning in (
         "what the shop has recorded",
         "whether",
@@ -195,11 +195,11 @@ async def test_a_voided_expense_does_not_count_as_recorded(db, tenant_ctx):
 
 def test_the_description_says_when_to_call_it_and_how_to_read_an_empty_source():
     T.register_si_tools()
-    text = get_tool("si_metric").description
+    text = get_tool("si_data_status").description
     for sentence in (
-        # every other mode already returns the summary as data_recorded (see
+        # the sales tools already return the summary as data_recorded (see
         # test_si_data_recorded_attached), so it is asked for only when the owner wants to know
-        "so call status only when the owner asks what data you have",
-        "An empty source means nothing was recorded in the system, not that the number is zero.",
+        "Call it only when the owner asks what data you have",
+        "An empty source means nothing was recorded here, never that the",
     ):
         assert sentence in text, f"the description lost: {sentence!r}"

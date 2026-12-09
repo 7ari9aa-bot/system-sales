@@ -23,13 +23,13 @@ from app.core.errors import ValidationError
 from app.modules.ai.agents.sales_intelligence.today import today_context
 from app.modules.ai.agents.sales_intelligence.tools import (
     MAX_WINDOW_DAYS,
-    SIMetricArgs,
+    SalesMetricsArgs,
     _resolve_explicit_window,
 )
 
 
 def test_the_metric_tool_accepts_an_explicit_calendar_range():
-    args = SIMetricArgs(
+    args = SalesMetricsArgs(
         mode="value",
         metric_name="delivered_revenue",
         start_date="2026-11-01",
@@ -38,7 +38,7 @@ def test_the_metric_tool_accepts_an_explicit_calendar_range():
     assert args.start_date == date(2026, 11, 1)
     assert args.end_date == date(2026, 11, 30)
     # and the trailing count is still there for «آخر 30 يوم»
-    assert SIMetricArgs(mode="value", metric_name="orders_placed", days=7).days == 7
+    assert SalesMetricsArgs(mode="value", metric_name="orders_placed", days=7).days == 7
 
 
 def test_the_model_is_told_about_the_dates_so_it_can_use_them():
@@ -46,7 +46,7 @@ def test_the_model_is_told_about_the_dates_so_it_can_use_them():
     from app.modules.ai.tools import get_tool
 
     register_si_tools()
-    spec = get_tool("si_metric")
+    spec = get_tool("si_sales_metrics")
     assert "start_date" in spec.description and "end_date" in spec.description
     assert "days" in spec.description  # the old path is still explained, not silently gone
 

@@ -142,12 +142,12 @@ def test_knowledge_context_orders_literal_quoting():
 
 async def test_channels_view_reports_not_connected_then_connected(db, tenant_ctx):
     from app.modules.ai.agents.sales_intelligence.permissions import asking_with
-    from app.modules.ai.agents.sales_intelligence.tools import _si_shop
+    from app.modules.ai.agents.sales_intelligence.tools import _shop_read
     from app.modules.platform.models import Integration
 
     tenant_id = tenant_ctx.tenant_id
     with asking_with({"settings:read"}):
-        result = await _si_shop(db, tenant_id, view="channels")
+        result = await _shop_read(db, tenant_id, view="channels")
     by_channel = {c["channel"]: c for c in result["summary"]["channels"]}
     assert by_channel["whatsapp"]["status"] == "not_connected"
     assert by_channel["whatsapp"]["connected"] is False
@@ -165,7 +165,7 @@ async def test_channels_view_reports_not_connected_then_connected(db, tenant_ctx
     )
     await db.flush()
     with asking_with({"settings:read"}):
-        result = await _si_shop(db, tenant_id, view="channels")
+        result = await _shop_read(db, tenant_id, view="channels")
     by_channel = {c["channel"]: c for c in result["summary"]["channels"]}
     assert by_channel["whatsapp"]["connected"] is True
     # Credentials/config never ride the read.
@@ -175,10 +175,10 @@ async def test_channels_view_reports_not_connected_then_connected(db, tenant_ctx
 async def test_channels_view_needs_settings_permission(db, tenant_ctx):
     from app.core.errors import ValidationError
     from app.modules.ai.agents.sales_intelligence.permissions import asking_with
-    from app.modules.ai.agents.sales_intelligence.tools import _si_shop
+    from app.modules.ai.agents.sales_intelligence.tools import _shop_read
 
     with asking_with({"analytics:read"}), pytest.raises(ValidationError):
-        await _si_shop(db, tenant_ctx.tenant_id, view="channels")
+        await _shop_read(db, tenant_ctx.tenant_id, view="channels")
 
 
 # ── #5: cards only when figures were asked ───────────────────────────────
@@ -221,7 +221,7 @@ def test_howto_answer_carries_no_kpi_card():
 async def test_arabic_fuzzy_product_search_finds_the_linen_shirt(db, tenant_ctx):
     """«القميص الكتان» vs «قميص كتان أبيض» (35 pcs): article, order, partial."""
     from app.modules.ai.agents.sales_intelligence.permissions import asking_with
-    from app.modules.ai.agents.sales_intelligence.tools import _si_shop
+    from app.modules.ai.agents.sales_intelligence.tools import _shop_read
     from app.modules.catalog.models import Product, ProductVariant
     from app.modules.inventory.models import InventoryBalance, Warehouse
 
@@ -257,7 +257,7 @@ async def test_arabic_fuzzy_product_search_finds_the_linen_shirt(db, tenant_ctx)
 
     for query in ("القميص الكتان", "كتان قميص", "قميص كتان", "القميص"):
         with asking_with({"products:read"}):
-            result = await _si_shop(db, tenant_id, view="product", query=query)
+            result = await _shop_read(db, tenant_id, view="product", query=query)
         assert result["status"] == "ok", query
         assert result["matches"][0]["title"] == "قميص كتان أبيض", query
         assert result["matches"][0]["available_total"] == 35, query
@@ -265,14 +265,14 @@ async def test_arabic_fuzzy_product_search_finds_the_linen_shirt(db, tenant_ctx)
 
 async def test_supplier_with_no_purchases_answers_explicit_zero(db, tenant_ctx):
     from app.modules.ai.agents.sales_intelligence.permissions import asking_with
-    from app.modules.ai.agents.sales_intelligence.tools import _si_finance
+    from app.modules.ai.agents.sales_intelligence.tools import _finance_read
     from app.modules.purchasing.models import Supplier
 
     tenant_id = tenant_ctx.tenant_id
     db.add(Supplier(tenant_id=tenant_id, name="المتحدة", status="active"))
     await db.flush()
     with asking_with({"purchasing:read"}):
-        result = await _si_finance(db, tenant_id, report="purchases", query="المتحدة", days=366)
+        result = await _finance_read(db, tenant_id, report="purchases", query="المتحدة", days=366)
     assert result["status"] == "ok"
     assert result["summary"]["purchased_total"] == "0.00"
     assert any(

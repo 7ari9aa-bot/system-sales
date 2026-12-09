@@ -1,9 +1,9 @@
-"""Every analysis tool says WHEN to use it, and look-alike ones say which to use instead.
+"""Every domain tool says WHEN to use it, and look-alike ones say which to use instead.
 
-The model picks a tool from its description alone. Six of the eleven tools it once had said only
-what they return, so "how many orders today" could land on the cashier summary or the order lookup
-as easily as on the metric tool. These checks need no model: they pin what the descriptions must
-contain.
+The model picks a tool from its description alone. The seventeen domain tools split from
+the three mega-tools each carry 80-180 words with examples and when-not boundaries, so
+"how many orders today" cannot land on the cashier or the order lookup as easily as on
+the metrics tool. These checks need no model: they pin what the descriptions must contain.
 """
 
 from __future__ import annotations
@@ -38,18 +38,32 @@ def read_count() -> int:
     from typing import get_args
 
     total = 0
-    for tool, parameter in (("si_metric", "mode"), ("si_shop", "view"), ("si_finance", "report")):
-        field = get_tool(tool).args_schema.model_fields[parameter]
-        total += len([v for v in get_args(field.annotation) if isinstance(v, str)])
+    for tool in T.SI_TOOLS:
+        fields = get_tool(tool).args_schema.model_fields
+        parameter = next((k for k in ("mode", "focus", "view") if k in fields), None)
+        if parameter is None:
+            total += 1  # a single-read tool
+        else:
+            field = fields[parameter]
+            total += len([v for v in get_args(field.annotation) if isinstance(v, str)])
     return total
 
 
 @pytest.mark.parametrize("name", T.SI_TOOLS)
 def test_every_tool_says_when_to_use_it(name: str) -> None:
     text = _d(name).lower()
-    assert any(k in text for k in ("use for", "use to", "use only", "call it when")), (
-        f"{name} only says what it returns, so the model cannot tell when to pick it"
-    )
+    assert any(
+        k in text
+        for k in (
+            "use for",
+            "use it for",
+            "use it to",
+            "use to",
+            "use only",
+            "call it when",
+            "use product",
+        )
+    ), f"{name} only says what it returns, so the model cannot tell when to pick it"
 
 
 @pytest.mark.parametrize("name", T.SI_TOOLS)
@@ -60,43 +74,54 @@ def test_a_description_only_points_at_tools_that_exist(name: str) -> None:
         assert ref in T.SI_TOOLS, f"{name} sends the model to {ref}, which is not a tool"
 
 
-def test_the_shop_tool_says_a_lookup_is_for_ONE_record_and_sends_totals_to_the_metric_tool():
-    text = _d("si_shop")
-    assert "ONE invoice/order" in text and "ONE person" in text and "ONE conversation" in text
-    assert "si_metric" in text, "it must say where online order totals live"
+def test_the_lookup_tools_say_ONE_record_and_send_totals_to_the_metric_tool():
+    assert "One invoice or order in full" in _d("si_order_lookup")
+    assert "si_sales_metrics" in _d("si_order_lookup"), "it must say where totals live"
+    assert "One person in full" in _d("si_customer_lookup")
+    assert "One conversation in full" in _d("si_conversation")
 
 
 def test_the_cashier_read_is_for_in_shop_sales():
-    text = _d("si_shop")
-    assert "point-of-sale" in text and "in-shop" in text
+    text = _d("si_cashier")
+    assert "point-of-sale" in text and "In-shop" in text
+    assert "si_sales_metrics" in text, "online totals must be sent to the metrics tool"
 
 
 def test_each_read_a_tool_can_run_is_named_in_its_description() -> None:
     """A read the description never mentions cannot be chosen by the model."""
     from typing import get_args
 
-    for tool, parameter in (("si_metric", "mode"), ("si_shop", "view"), ("si_finance", "report")):
+    for tool in T.SI_TOOLS:
         spec = get_tool(tool)
-        field = spec.args_schema.model_fields[parameter]
-        for value in get_args(field.annotation):
-            assert f"{value} =" in spec.description, f"{tool} never explains {parameter}={value}"
+        fields = spec.args_schema.model_fields
+        parameter = next((k for k in ("mode", "focus", "view") if k in fields), None)
+        if parameter is None:
+            continue
+        for value in get_args(fields[parameter].annotation):
+            assert f"{parameter}={value}" in spec.description, (
+                f"{tool} never explains {parameter}={value}"
+            )
 
 
 def test_the_hints_stay_short_per_read_because_every_tool_is_paid_for_on_every_message() -> None:
-    """A fixed character ceiling was the wrong guard once the tools grew to cover every read.
+    """Descriptions are 80-180 words per tool by design; the total stays bounded per read.
 
-    Every tool is paid for on every message, so what has to stay bounded is the prose spent per
-    read, not the total: a shop with eleven reads needs more words than one with five, and a flat
-    ceiling would have been raised by hand each time (which is how a cost guard quietly dies). The
-    per-read budget is the number the flat one implied — 4988 characters over the fifteen reads of
-    the day it was written is 333 each.
+    The split deliberately spends more schema than the three mega-tools did (measured:
+    ~2.4k tokens for three compressed descriptions against ~5.9k for seventeen documented
+    ones, prompt-cached and permission-hidden per asker) because per-read examples and
+    boundaries are what make tool choice reliable. The guard is therefore per-read: 37
+    leaf reads at under 700 characters each, and no single description past 180 words.
     """
     reads = read_count()
+    assert reads == 37, f"the leaf reads changed count: {reads}"
     chars = hint_chars()
     per_read = chars / reads
-    assert per_read < 340, (
+    assert per_read < 700, (
         f"{chars} characters over {reads} reads is {per_read:.0f} each: the hints grew per read"
     )
+    for name in T.SI_TOOLS:
+        words = len(_d(name).split())
+        assert 80 <= words <= 180, f"{name} description is {words} words"
 
 
 def test_the_shop_tool_never_invites_a_guessed_lookup():
@@ -104,11 +129,13 @@ def test_the_shop_tool_never_invites_a_guessed_lookup():
     The order and customer reads need a query the owner gave or a result showed; ranking customers
     is another tool's job, and the description says so."""
     T.register_si_tools()
-    text = get_tool("si_shop").description
-    assert "never guess one" in text
-    assert "never try letters or digits to see what comes back" in text
-    assert "an earlier result showed" in text
-    # "best customer" goes to the read that ranks by spend, and the description says the activity
-    # view answers a different question (who messaged), so the two are never mixed up
-    assert "'Best customer' is top_customers" in text
-    assert "who MESSAGED the shop, not who bought" in text
+    for tool in ("si_order_lookup", "si_customer_lookup"):
+        text = get_tool(tool).description
+        assert "never guess one" in text, tool
+        assert "never probe with letters or digits" in text or "never try letters" in text, tool
+    assert "an earlier result" in get_tool("si_order_lookup").description
+    # "best customer" goes to the read that ranks by spend, and the audience description
+    # says messaging is not buying, so the two are never mixed up
+    audience = get_tool("si_audience").description
+    assert "top_customers" in audience
+    assert "messaging is not buying" in audience

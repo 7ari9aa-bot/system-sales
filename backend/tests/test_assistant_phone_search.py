@@ -18,10 +18,10 @@ import pytest
 from app.core.search import PostgresSearch
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 from app.modules.ai.agents.sales_intelligence.tools import (
-    SIShopArgs,
+    CustomerLookupArgs,
+    _shop_read,
     _si_find_customer,
     _si_find_order,
-    _si_shop,
 )
 from app.modules.customers.models import Customer
 from app.modules.customers.services.customer import CustomerService
@@ -110,7 +110,7 @@ async def test_a_customer_with_no_orders_is_reported_as_existing(db, tenant_ctx)
     t = tenant_ctx.tenant_id
     await _customer(db, t, "أحمد محمد", "+201012345678")
     with asking_with(OWNER):
-        r = await _si_shop(db, t, view="customer", query="01012345678")
+        r = await _shop_read(db, t, view="customer", query="01012345678")
     assert r["status"] == "ok"
     assert r["matches"][0]["order_count"] == 0
     assert any("exists" in note and "no orders" in note for note in r["limitations"])
@@ -140,12 +140,12 @@ async def test_order_search_by_saudi_phone_finds_the_order(db, tenant_ctx):
 async def test_a_phone_sent_as_a_json_number_still_searches(db, tenant_ctx):
     """Models send phone numbers as JSON numbers; the trunk zero is already
     gone (1012345678). That is an argument-shape fact, not a missing person."""
-    args = SIShopArgs(view="customer", query=1012345678)
+    args = CustomerLookupArgs(query=1012345678)
     assert args.query == "1012345678"
     t = tenant_ctx.tenant_id
     await _customer(db, t, "أحمد محمد", "+201012345678")
     with asking_with(OWNER):
-        r = await _si_shop(db, t, view=args.view, query=args.query)
+        r = await _shop_read(db, t, view="customer", query=args.query)
     assert [m["name"] for m in r["matches"]] == ["أحمد محمد"]
 
 

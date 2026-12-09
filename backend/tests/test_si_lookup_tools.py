@@ -389,10 +389,10 @@ def test_both_tools_are_registered_read_only_and_gated():
     si.register_si_tools()
     from app.modules.ai.agents.sales_intelligence.tools import _SHOP_VIEWS
 
-    spec = TOOLS["si_shop"]
+    spec = TOOLS["si_order_lookup"]
     assert spec.risk_level == "LOW"
-    assert "si_shop" in known_actions()
-    assert AgentRegistry.is_tool_authorized("sales_intelligence", "si_shop")
+    assert "si_order_lookup" in known_actions()
+    assert AgentRegistry.is_tool_authorized("sales_intelligence", "si_order_lookup")
     # each lookup is gated by its OWN permission, checked when the read runs
     assert _SHOP_VIEWS["order"][0] == "orders:read"
     assert _SHOP_VIEWS["customer"][0] == "customers:read"

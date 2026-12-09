@@ -17,7 +17,13 @@ import pytest
 from app.modules.ai.agents.sales_intelligence import tools as si_tools
 from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
 from app.modules.ai.chat import progress as progress_module
-from app.modules.ai.chat.progress import STEP_TEXT, TOOL_STEP_BY, note_step, step_for_tool
+from app.modules.ai.chat.progress import (
+    STEP_TEXT,
+    TOOL_STEP_BY,
+    TOOL_STEP_FIXED,
+    note_step,
+    step_for_tool,
+)
 from app.modules.ai.models import AIChatMessage, AIChatThread
 from tests.test_si_agent import _seed
 
@@ -38,23 +44,28 @@ def _values_of(tool: str, parameter: str) -> set[str]:
 def test_every_owner_tool_has_a_step_and_no_step_names_a_tool_that_does_not_exist():
     assert set(TOOL_STEP_BY) == set(SI_TOOLS)
     used = {step for _, steps in TOOL_STEP_BY.values() for step in steps.values()}
+    used |= set(TOOL_STEP_FIXED.values())
     assert used <= set(STEP_TEXT)
     assert set(STEP_TEXT) <= used, "a written step no tool ever shows"
+    assert set(TOOL_STEP_FIXED) <= set(SI_TOOLS)
 
 
 def test_every_read_a_tool_can_run_has_its_own_step():
     for tool, (parameter, steps) in TOOL_STEP_BY.items():
+        if tool in TOOL_STEP_FIXED:
+            assert steps == {}, tool  # one read, one fixed step
+            continue
         assert set(steps) == _values_of(tool, parameter), (tool, parameter)
 
 
 def test_the_step_follows_the_read_not_just_the_tool():
     # one tool, several reads: a shop lookup must not announce "reading your sales"
-    assert step_for_tool("si_shop", {"view": "stock"}) == "stock"
-    assert step_for_tool("si_shop", {"view": "customer"}) == "customers"
-    assert step_for_tool("si_shop", {"view": "top_customers"}) == "customers"
-    assert step_for_tool("si_metric", {"mode": "why"}) == "why"
-    assert step_for_tool("si_metric", {"mode": "status"}) == "status"
-    assert step_for_tool("si_finance", {"report": "purchasing"}) == "purchasing"
+    assert step_for_tool("si_inventory", {"view": "stock"}) == "stock"
+    assert step_for_tool("si_customer_lookup", {"query": "سارة"}) == "customers"
+    assert step_for_tool("si_audience", {"view": "top_customers"}) == "customers"
+    assert step_for_tool("si_sales_analysis", {"focus": "drivers"}) == "why"
+    assert step_for_tool("si_data_status", {}) == "status"
+    assert step_for_tool("si_purchasing", {"view": "purchasing"}) == "purchasing"
 
 
 def test_there_is_no_writing_step_because_nothing_marks_the_last_model_call():
@@ -72,11 +83,11 @@ def test_the_wording_is_plain_arabic_with_no_internal_word():
 def test_a_tool_with_no_wording_shows_no_step_rather_than_a_wrong_one():
     assert step_for_tool("not_a_tool") is None
     assert step_for_tool(None) is None
-    assert step_for_tool("si_metric", {"mode": "value"}) == "sales"
+    assert step_for_tool("si_sales_metrics", {"mode": "value"}) == "sales"
     # a read the table does not know, or no read at all, announces nothing
-    assert step_for_tool("si_metric", {"mode": "made_up"}) is None
-    assert step_for_tool("si_metric", {}) is None
-    assert step_for_tool("si_metric") is None
+    assert step_for_tool("si_sales_metrics", {"mode": "made_up"}) is None
+    assert step_for_tool("si_sales_metrics", {}) is None
+    assert step_for_tool("si_sales_metrics") is None
 
 
 async def _generating_row(db, tenant_ctx, status="generating") -> AIChatMessage:
@@ -270,7 +281,7 @@ def test_a_wrapped_tool_keeps_the_signature_the_runner_reads():
     async def handler(session, tenant_id, *, days: int = 30, context=None):
         return days
 
-    wrapped = with_progress("si_metric", handler)
+    wrapped = with_progress("si_sales_metrics", handler)
     assert list(inspect.signature(wrapped).parameters) == list(
         inspect.signature(handler).parameters
     )
@@ -284,6 +295,6 @@ async def test_a_wrapped_tool_still_returns_what_the_handler_returns():
     async def handler(session, tenant_id, *, days: int = 30):
         return {"days": days}
 
-    assert await with_progress("si_metric", handler)(None, None, days=7) == {"days": 7}
+    assert await with_progress("si_sales_metrics", handler)(None, None, days=7) == {"days": 7}
     # a tool the page has no wording for runs silently rather than announcing a wrong line
     assert await with_progress("not_a_tool", handler)(None, None, days=3) == {"days": 3}

@@ -15,7 +15,7 @@ import pytest
 
 from app.modules.ai.agents.sales_intelligence import tools as si
 from app.modules.ai.agents.sales_intelligence.permissions import asking_with
-from app.modules.ai.agents.sales_intelligence.tools import _si_data_status, _si_metric
+from app.modules.ai.agents.sales_intelligence.tools import _data_status_tool, _si_data_status
 from tests.test_si_why_tool import _orders
 
 pytestmark = pytest.mark.usefixtures("db")
@@ -39,7 +39,7 @@ def _counts(out) -> dict[str, str]:
 
 async def _status(db, t, perms):
     with asking_with(perms):
-        return await _si_metric(db, t, mode="status")
+        return await _data_status_tool(db, t)
 
 
 async def test_a_source_the_asker_may_read_has_its_count_as_a_measured_fact(db, tenant_ctx):
@@ -72,7 +72,7 @@ async def test_a_source_the_asker_may_not_read_is_left_out_entirely(db, tenant_c
 async def test_an_unknown_asker_holds_nothing_so_no_count_is_measured(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     await _orders(db, t, n=2, days_ago=2, total="10.00", tag="anon")
-    out = await _si_metric(db, t, mode="status")
+    out = await _data_status_tool(db, t)
     assert not out.get("facts")
 
 
@@ -80,7 +80,7 @@ async def test_the_summary_the_model_already_reads_is_unchanged(db, tenant_ctx):
     t = tenant_ctx.tenant_id
     await _orders(db, t, n=2, days_ago=2, total="10.00", tag="same")
     with asking_with(ALL):
-        out = await _si_metric(db, t, mode="status")
+        out = await _data_status_tool(db, t)
     bare = await _si_data_status(db, t)
     assert out["summary"] == bare["summary"]
     assert out["capability"] == "get_data_status"
@@ -101,9 +101,9 @@ async def test_the_registered_status_tool_carries_the_counts_and_the_note(db, te
 
     t = tenant_ctx.tenant_id
     await _orders(db, t, n=3, days_ago=2, total="10.00", tag="wired")
-    TOOLS.pop("si_metric", None)
+    TOOLS.pop("si_data_status", None)
     si.register_si_tools()
     with asking_with(ALL):
-        out = await TOOLS["si_metric"].handler(db, t, mode="status")
+        out = await TOOLS["si_data_status"].handler(db, t)
     assert _counts(out)["orders"] == "3"
     assert si.MEASURED_FIGURES_NOTE in out["limitations"]

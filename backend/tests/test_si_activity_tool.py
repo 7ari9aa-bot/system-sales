@@ -1,9 +1,9 @@
-"""`si_activity`: ONE tool for "who contacted us / on which channel / what do people say".
+"""`si_audience`: who contacted us / on which channel / what do people say.
 
 `si_customer_activity`, `si_channel_activity` and `si_social_comments` were three more choices for
-the model on every question. They are one thin router now: `view` picks which tested read runs, the
-reads themselves are untouched. The social-comment read carries text written by anyone on the
-internet, so the screening of injected comment bodies is re-proven here THROUGH the merged tool.
+the model on every question. `view` picks which tested read runs; the reads
+themselves are untouched. The social-comment read carries text written by anyone on the
+internet, so the screening of injected comment bodies is re-proven here THROUGH the registered tool.
 """
 
 from __future__ import annotations
@@ -50,15 +50,15 @@ def _window_includes_today(monkeypatch):
 
 
 def test_the_three_old_tools_are_replaced_by_one():
-    assert "si_metric" in T.SI_TOOLS
-    assert "si_activity" not in T.SI_TOOLS, "the activity reads are a mode of the metric tool now"
+    assert "si_audience" in T.SI_TOOLS
+    assert "si_activity" not in T.SI_TOOLS
     for name in OLD:
         assert name not in T.SI_TOOLS, f"{name} must not be offered"
 
 
 def test_the_activity_reads_need_no_permission_and_are_low_risk():
     T.register_si_tools()
-    spec = get_tool("si_metric")
+    spec = get_tool("si_audience")
     assert spec is not None
     assert spec.requires is None  # the three it replaces required nothing
     assert spec.risk_level == "LOW"
@@ -66,10 +66,9 @@ def test_the_activity_reads_need_no_permission_and_are_low_risk():
 
 def test_the_description_says_what_each_activity_view_is_for():
     T.register_si_tools()
-    text = get_tool("si_metric").description
-    assert "activity = " in text
+    text = get_tool("si_audience").description
     for view in VIEWS:
-        assert f"{view} (" in text, f"the model is never told what view={view} is for"
+        assert f"view={view}" in text, f"the model is never told what view={view} is for"
     for meaning in ("who messaged", "volume per platform", "public comments"):
         assert meaning in text, f"the description lost: {meaning!r}"
     assert "limit up to 50" in text and "limit up to 20" in text
@@ -77,12 +76,12 @@ def test_the_description_says_what_each_activity_view_is_for():
 
 def test_args_schema_rejects_an_unknown_view_and_keeps_the_old_bounds():
     with pytest.raises(Exception):  # noqa: B017 - pydantic ValidationError
-        T.SIActivityArgs(view="forecast")
-    a = T.SIActivityArgs(view="customers")
+        T.AudienceArgs(view="forecast")
+    a = T.AudienceArgs(view="customers")
     assert a.days == 30 and a.limit is None
     for bad in ({"days": 0}, {"days": 91}, {"limit": 0}, {"limit": 51}):
         with pytest.raises(Exception):  # noqa: B017
-            T.SIActivityArgs(view="customers", **bad)
+            T.AudienceArgs(view="customers", **bad)
 
 
 async def test_each_view_keeps_its_own_default_limit(db, tenant_ctx):
@@ -113,7 +112,7 @@ async def test_comments_keep_their_smaller_cap_than_customers(db, tenant_ctx):
     with pytest.raises(ValidationError):
         await T._si_activity(db, tenant_ctx.tenant_id, view="comments", limit=21)
     # while customers still accept up to 50 (checked at the schema, nothing to read)
-    assert T.SIActivityArgs(view="customers", limit=50).limit == 50
+    assert T.AudienceArgs(view="customers", limit=50).limit == 50
 
 
 async def test_an_unknown_view_is_refused_with_the_valid_ones(db, tenant_ctx):
@@ -266,8 +265,8 @@ async def test_an_injected_comment_body_is_still_withheld_through_the_merged_too
     T.register_si_tools()
 
     # through the REGISTERED tool, exactly as the runner calls it
-    result = await get_tool("si_metric").handler(
-        db, tenant_ctx.tenant_id, mode="activity", view="comments", days=30, limit=5
+    result = await get_tool("si_audience").handler(
+        db, tenant_ctx.tenant_id, view="comments", days=30, limit=5
     )
 
     by_body = {e["author_name"]: e["body"] for e in result["summary"]["recent"]}

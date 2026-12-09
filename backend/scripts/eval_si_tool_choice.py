@@ -132,7 +132,12 @@ CASES: tuple[Case, ...] = (
         ("query",),
         note="one named person",
     ),
-    Case("الجاكيت الأسود مقاساته وأسعاره إيه؟", ("si_product_lookup",), {"view": "product"}, ("query",)),
+    Case(
+        "الجاكيت الأسود مقاساته وأسعاره إيه؟",
+        ("si_product_lookup",),
+        {"view": "product"},
+        ("query",),
+    ),
     Case("إيه الخصومات الشغالة دلوقتي؟", ("si_product_lookup",), {"view": "discounts"}),
     # ── till and shop money ─────────────────────────────────────────────
     Case("الكاشير باع كام النهارده؟", ("si_cashier",)),

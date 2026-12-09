@@ -62,7 +62,7 @@ def test_plain_words_names_the_till_metrics() -> None:
 
 
 async def test_the_stock_read_can_be_asked_about_a_named_product(monkeypatch) -> None:
-    """si_shop view=stock must carry the owner's product name through."""
+    """si_inventory view=stock must carry the owner's product name through."""
     from app.modules.ai.agents.sales_intelligence import tools
     from app.modules.ai.agents.sales_intelligence.permissions import asking_with
 
@@ -74,5 +74,5 @@ async def test_the_stock_read_can_be_asked_about_a_named_product(monkeypatch) ->
 
     monkeypatch.setattr(tools, "_si_stock_status", fake_stock)
     with asking_with({"inventory:read"}):
-        await tools._si_shop(None, uuid.uuid4(), view="stock", query="قميص اختبار UX")
+        await tools._shop_read(None, uuid.uuid4(), view="stock", query="قميص اختبار UX")
     assert seen["query"] == "قميص اختبار UX"

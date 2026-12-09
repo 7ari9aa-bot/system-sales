@@ -25,7 +25,7 @@ from app.modules.inventory.models import (
 def _register_tools():
     from app.modules.ai.agents.sales_intelligence import tools as T
 
-    TOOLS.pop("si_shop", None)
+    TOOLS.pop("si_inventory", None)
     T.register_si_tools()
 
 
@@ -33,7 +33,7 @@ def _register_tools():
 async def test_si_inventory_health_empty(db, tenant_ctx):
     """An empty shop returns zero valuation and empty collections without failing."""
     with asking_with({"inventory:read"}):
-        res = await TOOLS["si_shop"].handler(db, tenant_ctx.tenant_id, view="inventory_health")
+        res = await TOOLS["si_inventory"].handler(db, tenant_ctx.tenant_id, view="inventory_health")
 
     assert res["status"] == "ok"
     assert res["capability"] == "inventory_health"
@@ -124,7 +124,7 @@ async def test_si_inventory_health_populated(db, tenant_ctx):
 
     # Query via SI tool
     with asking_with({"inventory:read"}):
-        res = await TOOLS["si_shop"].handler(db, tid, view="inventory_health")
+        res = await TOOLS["si_inventory"].handler(db, tid, view="inventory_health")
 
     assert res["status"] == "ok"
     summary = res["summary"]

@@ -206,7 +206,8 @@ def _may_read_money() -> bool:
 def _guard_money_metrics(names: list[str], *, mode: str) -> None:
     """Refuse a money metric to an asker without ``finance:read``, in the words it can relay.
 
-    The sales-metrics tool reaches the same money the finance tools guard, so it needs the same permission:
+    The sales-metrics tool reaches the same money the finance tools guard, so it
+    needs the same permission:
     without this, a user with analytics but not finance could read revenue and refunds by asking
     for the metric instead of the finance report. The check is per metric, from the registry, so
     a new money metric is covered the day it is defined.
@@ -639,7 +640,9 @@ async def _metric_read(
     «بعت بكام الشهر اللي فات؟» was answered from the trailing 30 days.
     """
     if mode not in _MODES_WITH_A_METRIC:
-        raise ValidationError(f"mode must be one of: {', '.join(_MODES_WITH_A_METRIC)} (got {mode!r})")
+        raise ValidationError(
+            f"mode must be one of: {', '.join(_MODES_WITH_A_METRIC)} (got {mode!r})"
+        )
     if not (metric_name or "").strip():
         raise ValidationError(f"mode={mode} needs metric_name: the metric to look at")
     if (start_date is None) != (end_date is None):
@@ -820,7 +823,6 @@ async def _several_metrics(
 _WHY_FOCUSES = ("drivers", "seasonality", "customers", "fulfillment")
 
 
-
 async def _si_why(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -852,7 +854,6 @@ _ACTIVITY_VIEWS = ("customers", "channels", "comments")
 # Each read keeps the default and the ceiling it always had: comments are public text, so they stay
 # capped lower than the customer list. A shared `limit` must not widen either one.
 _ACTIVITY_LIMITS = {"customers": (10, 50), "comments": (5, 20)}
-
 
 
 async def _si_activity(
@@ -887,7 +888,6 @@ async def _si_activity(
 _FINANCE_REPORTS = ("expenses", "expense_items", "profit", "purchasing", "purchases", "suppliers")
 # Expenses and purchasing keep the default and ceiling they always had; profit has no list to cap.
 _EXPENSES_LIMIT = (8, 25)
-
 
 
 async def _finance_read(
@@ -985,7 +985,6 @@ _SHOP_VIEWS: dict[str, tuple[str, int, int, int | None]] = {
     "channels": ("settings:read", 6, 6, None),
 }
 _SHOP_NEEDS_QUERY = ("order", "customer", "product", "chat")
-
 
 
 async def _shop_read(
@@ -3259,7 +3258,8 @@ _FIND_ORDER_SQL = (
     "c.phone AS customer_phone, COUNT(*) OVER () AS total_matches "
     "FROM orders o JOIN customers c ON c.id = o.customer_id AND c.tenant_id = o.tenant_id "
     "WHERE o.tenant_id = :tenant_id AND o.deleted_at IS NULL "
-    "AND (o.number ~* :code OR c.name ~* :text OR regexp_replace(COALESCE(c.phone, ''), "
+    "AND (o.number ~* :code OR c.name ~* :text{name_tokens} "
+    "OR regexp_replace(COALESCE(c.phone, ''), "
     "'[^0-9]', '', 'g') LIKE :digits ESCAPE '\\' "
     "OR EXISTS (SELECT 1 FROM pos_receipts pr WHERE pr.tenant_id = o.tenant_id "
     "AND pr.order_id = o.id AND pr.number ~* :code) "
@@ -3290,7 +3290,7 @@ _FIND_CUSTOMER_SQL = (
     "AND o.status <> 'cancelled') AS last_order_at "
     "FROM customers c WHERE c.tenant_id = :tenant_id AND c.deleted_at IS NULL "
     "AND c.merged_into_customer_id IS NULL "
-    "AND (c.name ~* :text OR c.email ILIKE :email ESCAPE '\\' OR "
+    "AND (c.name ~* :text{name_tokens} OR c.email ILIKE :email ESCAPE '\\' OR "
     "regexp_replace(COALESCE(c.phone, ''), '[^0-9]', '', 'g') LIKE :digits ESCAPE '\\') "
     "ORDER BY c.last_seen_at DESC NULLS LAST, c.name LIMIT :limit"
 )
@@ -3301,18 +3301,24 @@ def _lookup_terms(query: str) -> dict | None:
 
     Digits are matched against the phone only when the query has some; a query with no digits
     binds a pattern that cannot match, so a name search never matches every phone by accident."""
+    from app.core.contact_norm import phone_search_digits
     from app.core.sql import arabic_regex, like_pattern, normalize_digits
 
     text = normalize_digits(query).strip()
     if len(text) < _MIN_LOOKUP_CHARS:
         return None
     digits = "".join(ch for ch in text if ch.isdigit())
-    # An Egyptian number is typed 01001234567 and stored +201001234567: compare the last 10 digits.
+    # The phone run is normalised by the same layer that canonicalises
+    # stored numbers (contact_norm): local, +CC, 00CC, bare-CC and
+    # spaced/dashed spellings of an Egyptian or Saudi number all reduce
+    # to the national digits the stored form contains. Comparing the
+    # last ten typed digits only ever worked for Egypt.
+    phone = phone_search_digits(("+" if "+" in text else "") + digits) if digits else None
     return {
         "code": arabic_regex(text),
         "text": arabic_regex(text),
         "email": like_pattern(text),
-        "digits": like_pattern(digits[-10:]) if len(digits) >= _MIN_LOOKUP_CHARS + 4 else "",
+        "digits": like_pattern(phone) if phone else "",
     }
 
 
@@ -3344,6 +3350,25 @@ def _name_matches(query: str, *fields: str | None) -> bool:
         return False
     haystack = " ".join(str(f or "") for f in fields).casefold()
     return all(token.casefold() in haystack for token in tokens)
+
+
+def _name_token_clause(query: str, column: str) -> tuple[str, dict]:
+    """Token-AND name match beside the whole-phrase match, for a person.
+
+    «أحمد محمد» must find «أحمد علي محمد» and «محمد أحمد» must find him too:
+    a whole-phrase substring breaks on a middle name and on word order,
+    the same failure the product read already fixed with ``_name_tokens``.
+    Digit tokens are not name words (a phone in the query matches by the
+    phone clause), so they never join the AND.
+    """
+    from app.core.sql import arabic_regex
+
+    tokens = [t for t in _name_tokens(query) if not t.isdigit()][:4]
+    if len(tokens) < 2:
+        return "", {}
+    params = {f"ntok{i}": arabic_regex(token) for i, token in enumerate(tokens)}
+    clause = " OR (" + " AND ".join(f"{column} ~* :{name}" for name in params) + ")"
+    return clause, params
 
 
 def _untrusted_text(text: str | None) -> str | None:
@@ -3397,20 +3422,72 @@ async def _si_find_order(
             "limitations": ["type at least two characters of the order number, name or phone"],
             "facts": [],
         }
+    name_clause, name_params = _name_token_clause(query, "c.name")
     rows = (
         await session.execute(
-            _sql(_FIND_ORDER_SQL),
-            {"tenant_id": str(tenant_id), **terms, "limit": limit},
+            _sql(_FIND_ORDER_SQL.replace("{name_tokens}", name_clause)),
+            {"tenant_id": str(tenant_id), **terms, **name_params, "limit": limit},
         )
     ).all()
     if not rows:
+        # No order matched — but the PERSON may still be in the records.
+        # «رقم 010… اشترى ايه؟» lands here when the model picks this view
+        # for a customer who never bought, and a bare "no order matches"
+        # was paraphrased live as "the number is not in the shop's
+        # records" over a customer who exists. Surface the customer match
+        # as data so the answer can tell the two apart.
+        customer_clause, customer_params = _name_token_clause(query, "c.name")
+        customer_rows = (
+            await session.execute(
+                _sql(_FIND_CUSTOMER_SQL.replace("{name_tokens}", customer_clause)),
+                {
+                    "tenant_id": str(tenant_id),
+                    "text": terms["text"],
+                    "email": terms["email"],
+                    "digits": terms["digits"],
+                    **customer_params,
+                    "limit": limit,
+                },
+            )
+        ).all()
+        from app.modules.ai.agents.sales_intelligence.permissions import held
+
+        pii = "pii:read" in held()
+        customer_matches = [
+            {
+                "customer_id": r.customer_id,
+                "name": _untrusted_text(r.name),
+                "phone": r.phone if pii else None,
+                "phone_hint": _mask_phone(r.phone),
+                "order_count": int(r.order_count),
+                "total_spent": f"{Decimal(str(r.spent)):.2f}",
+            }
+            for r in customer_rows
+        ]
+        limitations = ["no order matches that number, name or phone"]
+        if customer_matches:
+            limitations.append(
+                "the customer exists in this shop's records (see customer_matches) "
+                "but has no matching order — do not say the person or number "
+                "is not in the records"
+            )
+        facts = _typed_facts(
+            _evidence_store(),
+            await _lookup_window(session, tenant_id),
+            "find_order",
+            [
+                ("customer_order_count", int(r.order_count), "count", {"c": r.customer_id})
+                for r in customer_rows
+            ],
+        )
         return {
             "capability": "find_order",
             "status": "no_match",
             "matches": [],
+            "customer_matches": customer_matches,
             "total_matches": 0,
-            "limitations": ["no order matches that number, name or phone"],
-            "facts": [],
+            "limitations": limitations,
+            "facts": facts,
         }
     from app.modules.ai.agents.sales_intelligence.permissions import held
 
@@ -3600,14 +3677,16 @@ async def _si_find_customer(
             "limitations": ["type at least two characters of the name, phone or email"],
             "facts": [],
         }
+    name_clause, name_params = _name_token_clause(query, "c.name")
     rows = (
         await session.execute(
-            _sql(_FIND_CUSTOMER_SQL),
+            _sql(_FIND_CUSTOMER_SQL.replace("{name_tokens}", name_clause)),
             {
                 "tenant_id": str(tenant_id),
                 "text": terms["text"],
                 "email": terms["email"],
                 "digits": terms["digits"],
+                **name_params,
                 "limit": limit,
             },
         )
@@ -3774,6 +3853,15 @@ async def _si_find_customer(
     limitations = [
         "spend counts every order that was not cancelled or deleted, whatever its payment state"
     ]
+    if any(int(r.order_count) == 0 for r in rows):
+        # A matched customer with no orders EXISTS and bought nothing.
+        # Stated plainly because an empty recent_orders list was
+        # paraphrased live as "not in the shop's records" (2026-12-09).
+        limitations.append(
+            "a matched customer with order_count 0 exists in this shop's "
+            "records and has no orders — say they have not bought yet, "
+            "never that the person or number is not in the records"
+        )
     if total_matches > len(matches):
         limitations.append(f"showing {len(matches)} of {total_matches} matching customers")
     numbers = []
@@ -6037,23 +6125,93 @@ async def _purchasing_tool(
 # si_audience has two parents because top_customers lived in the shop tool while the
 # activity reads lived in the metric tool.
 SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
-    ("si_sales_metrics", ("si_metric",), None, "One named sales metric: value, compare, split, explain"),
-    ("si_sales_analysis", ("si_metric",), None, "Why sales moved: drivers, seasonality, customers, fulfillment"),
-    ("si_audience", ("si_metric", "si_shop"), None, "Who contacted the shop, and who spent the most"),
+    (
+        "si_sales_metrics",
+        ("si_metric",),
+        None,
+        "One named sales metric: value, compare, split, explain",
+    ),
+    (
+        "si_sales_analysis",
+        ("si_metric",),
+        None,
+        "Why sales moved: drivers, seasonality, customers, fulfillment",
+    ),
+    (
+        "si_audience",
+        ("si_metric", "si_shop"),
+        None,
+        "Who contacted the shop, and who spent the most",
+    ),
     ("si_data_status", ("si_metric",), None, "What the shop has recorded at all"),
-    ("si_best_sellers", ("si_shop",), "orders:read", "Best-selling products with units and revenue"),
-    ("si_inventory", ("si_shop",), "inventory:read", "Stock left, inventory health, stock per branch"),
-    ("si_order_lookup", ("si_shop",), "orders:read", "One invoice/order in full by number, name or phone"),
-    ("si_customer_lookup", ("si_shop",), "customers:read", "One person in full by name, phone or email"),
-    ("si_product_lookup", ("si_shop",), "products:read", "One product in full, and the discount rules"),
+    (
+        "si_best_sellers",
+        ("si_shop",),
+        "orders:read",
+        "Best-selling products with units and revenue",
+    ),
+    (
+        "si_inventory",
+        ("si_shop",),
+        "inventory:read",
+        "Stock left, inventory health, stock per branch",
+    ),
+    (
+        "si_order_lookup",
+        ("si_shop",),
+        "orders:read",
+        "One invoice/order in full by number, name or phone",
+    ),
+    (
+        "si_customer_lookup",
+        ("si_shop",),
+        "customers:read",
+        "One person in full by name, phone or email",
+    ),
+    (
+        "si_product_lookup",
+        ("si_shop",),
+        "products:read",
+        "One product in full, and the discount rules",
+    ),
     ("si_cashier", ("si_shop",), "orders:read", "Point-of-sale totals, per cashier, open shifts"),
-    ("si_shop_money", ("si_shop",), "finance:read", "Returns money, drawer count, who owes the shop"),
-    ("si_conversations", ("si_shop",), "conversations:read", "Search inbox conversations on every channel"),
-    ("si_conversation", ("si_shop",), "conversations:read", "One conversation in full, message by message"),
+    (
+        "si_shop_money",
+        ("si_shop",),
+        "finance:read",
+        "Returns money, drawer count, who owes the shop",
+    ),
+    (
+        "si_conversations",
+        ("si_shop",),
+        "conversations:read",
+        "Search inbox conversations on every channel",
+    ),
+    (
+        "si_conversation",
+        ("si_shop",),
+        "conversations:read",
+        "One conversation in full, message by message",
+    ),
     ("si_reply_agent", ("si_shop",), "ai:read", "Oversight of the customer reply agent"),
-    ("si_shop_admin", ("si_shop",), "settings:read", "Shop settings, team, live channel connection state"),
-    ("si_expenses_profit", ("si_finance",), "finance:read", "Expenses item by item, and profit after costs"),
-    ("si_purchasing", ("si_finance",), "purchasing:read", "Purchases, suppliers, and what each is owed"),
+    (
+        "si_shop_admin",
+        ("si_shop",),
+        "settings:read",
+        "Shop settings, team, live channel connection state",
+    ),
+    (
+        "si_expenses_profit",
+        ("si_finance",),
+        "finance:read",
+        "Expenses item by item, and profit after costs",
+    ),
+    (
+        "si_purchasing",
+        ("si_finance",),
+        "purchasing:read",
+        "Purchases, suppliers, and what each is owed",
+    ),
 )
 
 SI_TOOLS: tuple[str, ...] = tuple(name for name, _parents, _requires, _text in SI_TOOL_CATALOG)
@@ -6265,8 +6423,6 @@ def _split_table() -> str:
     return ", ".join(parts)
 
 
-
-
 def register_si_tools() -> None:
     """Idempotent registration into the platform registry."""
     _, computable_metric_names, _ = _metric_registry()
@@ -6278,15 +6434,20 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_sales_metrics",
             description=(
-                "Numbers for one named sales metric, or several named together comma-separated. "
-                "mode=value reads the figure for the last N days; compare reads this window "
-                "against the one before it; split divides one metric by dimension (channel, size "
-                f"or color), only where runnable: {split_table}; explain says what a metric means "
+                "Use it for numbers for one named sales metric, or several named together "
+                "comma-separated. "
+                "mode=value reads the figure for the last N days; mode=compare reads this window "
+                "against the one before it; mode=split divides one metric by dimension (channel, "
+                "size "
+                f"or color), only where runnable: {split_table}; "
+                "never by month, week, day or customer. "
+                "mode=explain says what a metric means "
                 "and how it is counted, never a number. When the owner names a month or dates "
                 "(«الشهر اللي فات», «من 1 نوفمبر») pass start_date and end_date inclusive instead "
                 "of days, because a trailing count cannot be a past month. Orders, delivered and "
                 "collected revenue and refunds come together in one call. Not for why sales "
-                "moved (si_sales_analysis), best sellers, stock, or one order. Example: "
+                "moved (si_sales_analysis), who spent most (si_audience), best sellers, stock, "
+                "or one order (si_order_lookup). Example: "
                 "«بعت بكام النهارده؟» is value, delivered_revenue, days=1. Read-only. "
                 f"Metrics: {metrics}."
             ),
@@ -6299,10 +6460,13 @@ def register_si_tools() -> None:
             description=(
                 "Why the store as a whole moved, over the last N days (1-90, default 30). "
                 "focus=drivers separates more orders from a bigger basket when revenue changed; "
-                "seasonality shows which weekdays are strong; customers compares new against "
-                "returning buyers; fulfillment shows delivery and rejection per carrier, with "
+                "focus=seasonality shows which weekdays are strong; focus=customers compares new "
+                "against "
+                "returning buyers; focus=fulfillment shows delivery and rejection per carrier, "
+                "with "
                 "minimum_volume leaving out carriers with fewer shipments. Use it for «ليه "
-                "المبيعات وقعت؟» and pattern questions, not for a single figure (si_sales_metrics), "
+                "المبيعات وقعت؟» and pattern questions, not for a single figure "
+                "(si_sales_metrics), "
                 "not for who messaged the shop (si_audience), and not for expenses or profit "
                 "(si_expenses_profit). Example: «أنهي شركة شحن بترجّع أوردرات كتير؟» is "
                 "focus=fulfillment. It reads measured store data only and invents no cause the "
@@ -6315,9 +6479,12 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_audience",
             description=(
-                "Who is around the shop. view=customers lists who messaged the shop (limit up to "
-                "50); channels gives message volume per platform; comments reads public comments "
-                "on posts (limit up to 20); top_customers ranks who SPENT the most, with orders "
+                "Use it for who is around the shop. view=customers lists who messaged the shop "
+                "(limit up to "
+                "50); view=channels gives message volume per platform; view=comments reads "
+                "public comments "
+                "on posts (limit up to 20); view=top_customers ranks who SPENT the most, with "
+                "orders "
                 "and spend (days up to 366, limit up to 20). The trap: «مين أحسن عميل؟» and «مين "
                 "أكتر عميل صرف؟» are top_customers, while «مين بيكلمنا أكتر؟» is customers — "
                 "messaging is not buying. One named person is si_customer_lookup, one conversation "
@@ -6331,7 +6498,8 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_data_status",
             description=(
-                "What the shop has recorded in the system at all: orders, shipments, stock, "
+                "Use it for what the shop has recorded in the system at all: orders, shipments, "
+                "stock, "
                 "customers, conversations, expenses and purchases — whether each source exists, "
                 "how many records it holds, and its first and last date. No amounts, and no "
                 "arguments. Call it only when the owner asks what data you have or whether "
@@ -6365,7 +6533,8 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_inventory",
             description=(
-                "Stock on the shelf. view=stock shows what is out, low or unsold, and with query "
+                "Use it for stock on the shelf. view=stock shows what is out, low or unsold, and "
+                "with query "
                 "answers how many are left of one named product or SKU («القميص الكتان فاضل منه "
                 "كام؟»); season filters to one season label and stagnant_days sets when unsold "
                 "counts as stagnant. view=inventory_health gives stock value per warehouse, dead "
@@ -6452,7 +6621,8 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_shop_money",
             description=(
-                "Money around the till and the customers. view=refunds shows what came back: "
+                "Use it for money around the till and the customers. view=refunds shows what "
+                "came back: "
                 "item, money, why, the state it returned in, and a rate against sales. "
                 "view=drawer is the cash count at close: expected, counted, the gap, its reason "
                 "and sign-off, per cashier and payment method. view=receivables shows who owes "
@@ -6470,7 +6640,7 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_conversations",
             description=(
-                "Search all inbox conversations on every channel — WhatsApp, Messenger, "
+                "Use it to search all inbox conversations on every channel — WhatsApp, Messenger, "
                 "Instagram, Telegram, Facebook and web chat — by person name, phone, email or "
                 "words inside the messages. query is optional, channel narrows to one platform, "
                 "days 1-366, limit up to 25. Use it to find who talked about something, then "
@@ -6522,7 +6692,8 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_shop_admin",
             description=(
-                "How the shop itself is set up. view=settings reads the shop's own settings and "
+                "Use it for how the shop itself is set up. view=settings reads the shop's own "
+                "settings and "
                 "policies, each value and whether it is still the default, query narrowing them "
                 "(limit up to 60) — «الاستبدال عندي كام يوم؟» is settings. view=team lists "
                 "members with roles, pending invitations and branches. view=channels is the "
@@ -6540,7 +6711,8 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_expenses_profit",
             description=(
-                "What the shop spent and what it earned, over the last N days (1-366, default "
+                "Use it for what the shop spent and what it earned, over the last N days (1-366, "
+                "default "
                 "30). view=expenses totals spending by category and payment method; "
                 "view=expense_items lists individual expenses searchable by description, "
                 "category or number, query narrowing them; view=profit shows what was earned "
@@ -6558,7 +6730,8 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_purchasing",
             description=(
-                "Buying stock and the suppliers behind it. view=purchasing summarises what the "
+                "Use it for buying stock and the suppliers behind it. view=purchasing summarises "
+                "what the "
                 "shop bought and what it owes each supplier; view=purchases lists purchase "
                 "orders in detail with lines, payments and returns, query naming a supplier or "
                 "purchase-order number («اشترينا من المتحدة بكام؟» is purchases with their name); "
@@ -6588,7 +6761,6 @@ def register_si_tools() -> None:
                 handler = _with_data_recorded(handler)
             spec.handler = with_progress(spec.name, handler)
             register_tool(spec)
-
 
 
 class SISeasonalityArgs(BaseModel):

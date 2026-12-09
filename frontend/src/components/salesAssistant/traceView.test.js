@@ -14,7 +14,7 @@ const model = (id, ms, extra = {}) => [
   ...(ms == null ? [] : [{ id, kind: "model", phase: "end", at_ms: ms, ms, ok: true, reasoning: "think", tokens_out: 50, ...extra }]),
 ];
 const tool = (id, ms, step = "بقرا المبيعات") => [
-  { id, kind: "tool", phase: "start", at_ms: 0, tool: "si_metric", step },
+  { id, kind: "tool", phase: "start", at_ms: 0, tool: "si_sales_metrics", step },
   { id, kind: "tool", phase: "end", at_ms: ms, ms, ok: true },
 ];
 
@@ -70,7 +70,7 @@ describe("labels", () => {
   });
   it("a read never opens even if the server sent a reasoning field on it", () => {
     const [r] = traceSteps([
-      { id: 1, kind: "tool", phase: "start", tool: "si_metric", step: "x" },
+      { id: 1, kind: "tool", phase: "start", tool: "si_sales_metrics", step: "x" },
       { id: 1, kind: "tool", phase: "end", ms: 5, ok: true, reasoning: "should be ignored" },
     ]);
     expect(r.reasoning).toBeUndefined();
