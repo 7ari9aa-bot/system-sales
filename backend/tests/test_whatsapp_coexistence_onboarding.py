@@ -63,6 +63,12 @@ def test_a_number_that_is_not_on_the_app_is_rejected_for_this_product() -> None:
         signup._resolve_onboarding_mode(_API_ONLY, "coexistence")
 
 
+def test_standard_signup_accepts_a_number_that_is_not_on_the_app() -> None:
+    """The standard path: a new Cloud API number stores as cloud_api, not coexistence."""
+    mode, status = signup._resolve_onboarding_mode(_API_ONLY, "cloud_api")
+    assert (mode, status) == ("cloud_api", signup.COEXISTENCE_NOT_ON_APP)
+
+
 def test_an_unexpected_platform_is_refused_rather_than_guessed() -> None:
     """On the app but not on the Cloud API is not coexistence — and not registerable either."""
     with pytest.raises(ValidationError, match="platform"):

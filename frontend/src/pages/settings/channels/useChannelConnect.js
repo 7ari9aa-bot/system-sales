@@ -31,6 +31,9 @@ export function useChannelConnect({ isAr, reload }) {
   const [metaConnecting, setMetaConnecting] = React.useState("");
   // How the merchant links Instagram: "login" (Instagram Login) or "facebook" (via a Page).
   const [instagramMethod, setInstagramMethod] = React.useState("login");
+  // How the merchant links WhatsApp: "coexistence" (existing Business app number) or
+  // "cloud_api" (standard Embedded Signup, a new Cloud API number).
+  const [whatsappMethod, setWhatsappMethod] = React.useState("coexistence");
   const [connectingMs, setConnectingMs] = React.useState(0);
   React.useEffect(() => {
     if (!metaConnecting) { setConnectingMs(0); return undefined; }
@@ -227,10 +230,9 @@ export function useChannelConnect({ isAr, reload }) {
 
   /** Connect WhatsApp via Embedded Signup (JS SDK popup).
    *
-   * The channel's journey is the merchant's EXISTING WhatsApp Business app number, so the popup
-   * always asks Meta for the Business App onboarding flow (`whatsapp_business_app_onboarding`).
-   * Under Embedded Signup v5 that feature is ON unless we switch it off, and switching it off was
-   * how a Business App number silently became a Cloud-API-only channel.
+   * Two journeys, chosen by the merchant: coexistence asks Meta for the Business App
+   * onboarding flow (`whatsapp_business_app_onboarding`); standard sends no such feature,
+   * so Meta runs plain Embedded Signup for a new Cloud API number.
    *
    * What the number really is gets decided by Meta and comes back in `coexistence_status`:
    * `verified` means the app and FIHRIST both work on the number, `not_on_business_app` means the
@@ -328,7 +330,9 @@ export function useChannelConnect({ isAr, reload }) {
             extras: {
               setup: {},
               version: "v5",
-              features: [{ name: "whatsapp_business_app_onboarding", enabled: true }],
+              ...(whatsappMethod === "coexistence"
+                ? { features: [{ name: "whatsapp_business_app_onboarding", enabled: true }] }
+                : {}),
             },
           }
         );
@@ -349,15 +353,15 @@ export function useChannelConnect({ isAr, reload }) {
             : "Finish creating the WhatsApp number inside the Facebook window, then retry."
         );
       }
-      // This product connects an existing WhatsApp Business app number only. The server
-      // independently verifies the number with Meta; this value never overrides that proof.
+      // The server independently verifies the number with Meta; this value never
+      // overrides that proof (a Business app number still stores as coexistence).
       const result = await api("/integrations/whatsapp/embedded-signup/complete", {
         method: "POST",
         body: {
           code: authCode,
           waba_id: wabaId,
           phone_number_id: phoneNumberId,
-          onboarding_mode: "coexistence",
+          onboarding_mode: whatsappMethod,
         },
       });
       setNotice(whatsappConnectedNotice(result, isAr));
@@ -464,6 +468,8 @@ export function useChannelConnect({ isAr, reload }) {
     setMetaConnecting,
     instagramMethod,
     setInstagramMethod,
+    whatsappMethod,
+    setWhatsappMethod,
     connectingMs,
     whatsappSdkLoading,
     whatsappSdkError,
