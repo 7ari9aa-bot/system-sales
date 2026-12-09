@@ -22,12 +22,12 @@ beforeEach(() => {
 describe("formatCurrency", () => {
   test("a currency code gets exactly one plain space before the number", () => {
     const out = formatCurrency(124820);
-    expect(out).toBe("EGP 124,820");
+    expect(out).toBe("\u2068EGP 124,820\u2069");
     expect(out).not.toContain(" ");
   });
 
   test("a fractional amount keeps its decimals after the spaced code", () => {
-    expect(formatCurrency(450.5)).toBe("EGP 450.50");
+    expect(formatCurrency(450.5)).toBe("\u2068EGP 450.50\u2069");
   });
 
   test("spaceCurrencyCode leaves a symbol currency exactly as Intl renders it", () => {
