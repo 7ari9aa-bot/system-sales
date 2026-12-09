@@ -95,7 +95,8 @@ def test_the_whole_message_stays_small():
     # today-included (23a7d9f8): the prompt grows 3086 -> 3635 (+549) and the whole message
     # measures 4042 on 2026-11-15, so the bound moves to 4100. Growing past this is a decision,
     # not a drift. fe2026120804 main-agent full-access identity: prompt 3635 -> 4286, so the
-    # bound moves to 4800.
+    # bound moves to 4800. fe2026120904/0905 analytics grew the prompt to 4971 (whole
+    # message 5378); fe2026120906 trimmed the prompt to 4347, back under this bound.
     assert len(_system((2026, 11, 15))) < 4800
 
 

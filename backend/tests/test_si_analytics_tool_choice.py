@@ -63,10 +63,15 @@ def test_catalog_capability_texts_do_not_reclaim_why() -> None:
 
 
 def test_prompt_contrasts_analytics_first_and_states_the_period() -> None:
-    assert "si_analytics" in SI_SYSTEM_PROMPT
+    # The prompt contrasts the tools without naming them: tool names must not
+    # be written where the owner could be shown them (identity guard), and
+    # the descriptions above carry the names and the same boundary.
+    assert "Analytics first for why, trend and comparison" in SI_SYSTEM_PROMPT
     assert "compare_periods" in SI_SYSTEM_PROMPT
-    assert "not si_sales_analysis" in SI_SYSTEM_PROMPT
+    assert "not the deeper decomposition or the plain-figure sales tool" in SI_SYSTEM_PROMPT
     assert "state all three" in SI_SYSTEM_PROMPT
+    for name in ("si_analytics", "si_sales_analysis", "si_sales_metrics"):
+        assert name not in SI_SYSTEM_PROMPT
 
 
 def test_eval_why_trend_comparison_cases_expect_analytics() -> None:
@@ -91,15 +96,26 @@ def test_aov_basis_label_states_the_full_formula() -> None:
 
 
 def test_prompt_migration_is_canonical_only_and_matches_the_prompt() -> None:
-    path = (
-        pathlib.Path(__file__).parent.parent
-        / "migrations/versions/fe2026120905_si_prompt_analytics_first.py"
-    )
-    assert path.exists(), "prompt migration fe2026120905 is missing"
-    spec = importlib.util.spec_from_file_location("fe2026120905", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    assert module.down_revision == "fe2026120904"
+    versions = pathlib.Path(__file__).parent.parent / "migrations/versions"
+
+    def _load(stem: str):
+        path = versions / f"{stem}.py"
+        assert path.exists(), f"prompt migration {stem} is missing"
+        spec = importlib.util.spec_from_file_location(stem, path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    # The canonical chain is unbroken: each swap replaces exactly what the
+    # previous one wrote (0904 analytics, 0905 analytics-first, 0906 trim).
+    m0904 = _load("fe2026120904_si_analytics_tool_prompt")
+    m0905 = _load("fe2026120905_si_prompt_analytics_first")
+    module = _load("fe2026120906_si_prompt_trimmed_no_tool_names")
+    path = versions / "fe2026120906_si_prompt_trimmed_no_tool_names.py"
+    assert m0905.down_revision == "fe2026120904"
+    assert m0905._OLD == m0904._NEW
+    assert module.down_revision == "fe2026120905"
+    assert module._OLD == m0905._NEW
     assert module._NEW == SI_SYSTEM_PROMPT
     assert module._OLD != module._NEW
     # Canonical-only: the swap is conditioned on holding the old text, so
