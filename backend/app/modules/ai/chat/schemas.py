@@ -57,6 +57,13 @@ class KpiBlock(BaseModel):
     value: str
     unit: str
     window: str
+    # The shop-local inclusive dates the fact measured, and the shop date it
+    # was measured on — the badge names the actual period («امبارح · 8
+    # ديسمبر»), never a day guessed from the window length. Null on a
+    # snapshot card and on blocks stored before these fields existed.
+    period_start: str | None = None
+    period_end: str | None = None
+    period_reference_date: str | None = None
 
 
 class ChartPoint(BaseModel):

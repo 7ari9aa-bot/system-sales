@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 787,
-    "sha256": "523869d2afbc36b3195d80dd5668f860f2ebae19f5a2e1bafa8372b6f5389995",
+    "sha256": "77b47a99ca7686c5afd9b305b58c006bcfb6af2a3a203a6707050661ac77b4d7",
     "typed_operations": 439
   },
   "spec": {
@@ -14151,6 +14151,39 @@
               "title": "Metric",
               "type": "string"
             },
+            "period_end": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period End"
+            },
+            "period_reference_date": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Reference Date"
+            },
+            "period_start": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Start"
+            },
             "type": {
               "const": "kpi",
               "title": "Type",
@@ -15692,6 +15725,18 @@
                 }
               ],
               "title": "Idempotency Key"
+            },
+            "photo_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Photo Id"
             }
           },
           "required": [
@@ -15816,8 +15861,18 @@
               "title": "Basis Ar",
               "type": "string"
             },
+            "basis_en": {
+              "default": "",
+              "title": "Basis En",
+              "type": "string"
+            },
             "definition_ar": {
               "title": "Definition Ar",
+              "type": "string"
+            },
+            "definition_en": {
+              "default": "",
+              "title": "Definition En",
               "type": "string"
             },
             "dimensions": {
@@ -16097,6 +16152,11 @@
               "title": "Basis Ar",
               "type": "string"
             },
+            "basis_en": {
+              "default": "",
+              "title": "Basis En",
+              "type": "string"
+            },
             "coverage": {
               "anyOf": [
                 {
@@ -16110,6 +16170,11 @@
             },
             "definition_ar": {
               "title": "Definition Ar",
+              "type": "string"
+            },
+            "definition_en": {
+              "default": "",
+              "title": "Definition En",
               "type": "string"
             },
             "freshness": {
@@ -32138,12 +32203,33 @@
         },
         "app__modules__activity__router__SummaryOut": {
           "properties": {
+            "actors": {
+              "default": 0,
+              "title": "Actors",
+              "type": "integer"
+            },
             "counts": {
               "additionalProperties": {
                 "type": "integer"
               },
               "title": "Counts",
               "type": "object"
+            },
+            "last_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last At"
+            },
+            "today": {
+              "default": 0,
+              "title": "Today",
+              "type": "integer"
             }
           },
           "required": [
@@ -33366,6 +33452,41 @@
           "operationId": "summary_api_v1_activity_summary_get",
           "parameters": [
             {
+              "description": "comma separated; default all",
+              "in": "query",
+              "name": "kinds",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "comma separated; default all",
+                "title": "Kinds"
+              }
+            },
+            {
+              "in": "query",
+              "name": "actor_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Actor Id"
+              }
+            },
+            {
               "in": "query",
               "name": "date_from",
               "required": false,
@@ -33397,6 +33518,23 @@
                   }
                 ],
                 "title": "Date To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "q",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "maxLength": 80,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Q"
               }
             },
             {

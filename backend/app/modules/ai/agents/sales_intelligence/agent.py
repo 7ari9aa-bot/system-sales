@@ -564,12 +564,22 @@ def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] |
             except Exception:  # noqa: BLE001 — a card is evidence, never a guess
                 net = None
             if net is not None and net != Decimal(str(by_metric["delivered_revenue"]["value"])):
+                # The net is computed from this read's components, so it was
+                # measured over their period: it inherits the bounds, not
+                # just the window length (live 2026-12-09 the net card for
+                # yesterday was badged «النهارده» like the rest).
+                gross = by_metric["delivered_revenue"]
                 chosen.append(
                     {
                         "metric": "net_revenue",
                         "value": format(net.normalize(), "f"),
                         "unit": "money",
-                        "window": by_metric["delivered_revenue"].get("window", ""),
+                        "window": gross.get("window", ""),
+                        **{
+                            key: gross[key]
+                            for key in ("period_start", "period_end", "timezone", "data_as_of")
+                            if gross.get(key)
+                        },
                     }
                 )
         return chosen

@@ -150,6 +150,69 @@ def _fact_window(fact: dict) -> str:
     return ""
 
 
+def _fact_period_dates(fact: dict) -> dict:
+    """The shop-local dates a fact measured, for the card's period badge.
+
+    Live 2026-12-09: «بعت بكام امبارح؟» answered yesterday's 560 under four
+    cards badged «النهارده». The block carried only the window LENGTH
+    ("1d") and the frontend read one day as today — but yesterday is also
+    one day. A length is not a date, so the card now carries the measured
+    bounds themselves: inclusive shop-local start/end dates, plus the shop
+    date the measurement was taken on. That reference is what "today" and
+    "yesterday" are relative to, frozen at answer time — re-reading the
+    thread tomorrow must not relabel the card.
+
+    Bounds arrive as instants (UTC) with the shop zone beside them; an end
+    exactly at shop midnight is exclusive, so the last measured day is the
+    day before it. A fact that does not know its bounds gets no dates —
+    the badge then says only what is known, never a guessed day.
+    """
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    def parse(value) -> datetime | None:
+        if not isinstance(value, str) or not value.strip():
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.strip())
+        except ValueError:
+            return None
+        return parsed
+
+    start = parse(fact.get("period_start"))
+    end = parse(fact.get("period_end"))
+    if start is None or end is None or end <= start:
+        return {"period_start": None, "period_end": None, "period_reference_date": None}
+    zone_name = str(fact.get("timezone") or "UTC")
+    try:
+        zone = ZoneInfo(zone_name)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo("UTC")
+    # A bare date bound is already a shop-local day; an instant converts.
+    start_local = start if start.tzinfo is None else start.astimezone(zone)
+    end_local = end if end.tzinfo is None else end.astimezone(zone)
+    last_day = end_local.date()
+    if (end_local.hour, end_local.minute, end_local.second, end_local.microsecond) == (
+        0,
+        0,
+        0,
+        0,
+    ):
+        last_day -= timedelta(days=1)
+    if last_day < start_local.date():
+        return {"period_start": None, "period_end": None, "period_reference_date": None}
+    reference = parse(fact.get("data_as_of")) or parse(fact.get("computed_at"))
+    reference_date = None
+    if reference is not None:
+        reference_local = reference if reference.tzinfo is None else reference.astimezone(zone)
+        reference_date = reference_local.date().isoformat()
+    return {
+        "period_start": start_local.date().isoformat(),
+        "period_end": last_day.isoformat(),
+        "period_reference_date": reference_date,
+    }
+
+
 def _card_facts(facts: list[dict]) -> list[dict]:
     """The facts that may become cards: labelled, relevant, non-contradictory.
 
@@ -182,7 +245,15 @@ def _card_facts(facts: list[dict]) -> list[dict]:
         metric = str(fact.get("metric", "")).strip()
         if not metric:
             continue
-        key = (metric, _fact_window(fact))
+        # The period is part of the identity: the same metric yesterday and
+        # today shares a window LENGTH ("1d") but is two measurements, not
+        # a contradiction.
+        key = (
+            metric,
+            _fact_window(fact),
+            str(fact.get("period_start") or ""),
+            str(fact.get("period_end") or ""),
+        )
         if key in by_key:
             if str(by_key[key].get("value")) != str(fact.get("value")):
                 contradictory.add(key)
@@ -223,10 +294,14 @@ def build_structured_blocks(result) -> list[dict]:
         # A snapshot (stock on the shelf, a customer's lifetime total) has
         # no measurement window; the 366-day lookup period stamped on its
         # fact is provenance, not a period the owner asked about.
-        window = (
-            ""
-            if metric.startswith(("variant_", "stock_", "customer_", "channels_"))
-            else _fact_window(f)
+        snapshot = metric.startswith(
+            ("variant_", "stock_", "customer_", "channels_", "owner_memory_")
+        )
+        window = "" if snapshot else _fact_window(f)
+        period = (
+            {"period_start": None, "period_end": None, "period_reference_date": None}
+            if snapshot
+            else _fact_period_dates(f)
         )
         blocks.append(
             {
@@ -239,6 +314,7 @@ def build_structured_blocks(result) -> list[dict]:
                 "value": str(f.get("value", "")),
                 "unit": unit,
                 "window": window,
+                **period,
             }
         )
     # Chart blocks the metric reads earned, server-built from the measured
