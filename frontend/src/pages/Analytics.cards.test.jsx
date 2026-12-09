@@ -100,10 +100,34 @@ describe("Analytics overview redesign", () => {
       expect(c.className).toContain("break-inside-avoid");
       expect(c.className).toContain("mb-3");
     }
+    // Channels packs with the sales cards (density-4): beside the tall
+    // chart a 1-row channels card stranded 126px of empty column live.
+    const channels = card("القنوات");
+    expect(channels.parentElement.className).toContain("md:columns-2");
+    expect(channels.parentElement.className).toContain("lg:columns-3");
+    expect(channels.className).toContain("break-inside-avoid");
+    expect(card("حسب الفرع").parentElement).toBe(channels.parentElement);
+    const chart = [...container.querySelectorAll("h3")]
+      .find((el) => el.textContent.includes("آخر")).closest("section");
+    expect(chart.className).not.toContain("lg:col-span-2");
+    expect(chart.parentElement).not.toBe(channels.parentElement);
     // All 7 chart days labelled on the axis.
     for (const label of ["الخميس 3", "الأربع 9"]) {
       expect(container.textContent).toContain(label);
     }
+  });
+
+  it("dead stock single ageing band: value shown once, band label kept", async () => {
+    const payload = sparsePayload();
+    payload.cards.dead_stock = { ...payload.cards.dead_stock, value: "34140.00", n: 100,
+      ageing_bands: [{ band: "never_sold", units: 100, value_at_cost: "34140.00" }] };
+    fetchMock.mockResolvedValue(normalizeAnalyticsResponse(payload, "ar"));
+    const { container } = renderPage();
+    await waitFor(() => expect(container.textContent).toContain("34,140"));
+    // Headline only — the single band row repeated value + pieces verbatim.
+    expect(container.textContent.match(/34,140/g)).toHaveLength(1);
+    expect(container.textContent.match(/100 قطعة/g)).toHaveLength(1);
+    expect(container.textContent).toContain("ما اتباعش خالص");
   });
 
   it("period lives in the URL and refetches", async () => {
