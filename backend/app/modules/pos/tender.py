@@ -125,7 +125,10 @@ def settle(
     needs_reference = set(reference_required)
     total = to_money(total, "total")
     chosen = tuple(lines)
-    if not chosen and not allow_partial:
+    # A zero-total sale (100% discount, gift, free replacement) owes nothing,
+    # so it needs no payment line at all; any line sent would over-collect
+    # and is refused by the paid > total check below.
+    if not chosen and not allow_partial and total > ZERO:
         raise ValidationError("at least one payment line is required")
 
     paid = ZERO

@@ -1719,7 +1719,19 @@ class PosService(PosReceiptReads):
         reference_required: list[str] = []
         if take_payments:
             if not tender_lines and not account_sale:
-                raise ValidationError("this till takes payments: send at least one payment line")
+                # A zero-total sale owes nothing and needs no payment line;
+                # anything still owed does. Priced the same way create_order
+                # will price it, so the refusal still lands before any row.
+                _subtotal, _lines, _line_discounts = await PosService._price_lines(
+                    session, tenant_id, items
+                )
+                _owed = (
+                    _subtotal - _line_discounts - to_money(discount_total or 0, "discount_total")
+                )
+                if _owed > 0:
+                    raise ValidationError(
+                        "this till takes payments: send at least one payment line"
+                    )
             reference_required = [
                 str(m)
                 for m in (
@@ -1770,17 +1782,36 @@ class PosService(PosReceiptReads):
                     amount=line.amount,
                     provider=line.reference,
                     actor_user_id=actor_user_id,
+                    force_stock_deduction=True,
+                )
+            if not tender.lines:
+                # A zero-total sale has no payment to confirm it or take the
+                # stock off the shelf: confirm it here, exactly once.
+                await OrderService.confirm_sale(
+                    session,
+                    tenant_id,
+                    order.id,
+                    actor_user_id=actor_user_id,
+                    force_stock_deduction=True,
                 )
             if account_sale:
                 # A sale on account is not settled by its payments, so no payment may be the thing
                 # that confirms it: confirm it here. Idempotent, so a payment that already did is
                 # not repeated and the stock leaves the shelf exactly once.
                 await OrderService.confirm_sale(
-                    session, tenant_id, order.id, actor_user_id=actor_user_id
+                    session,
+                    tenant_id,
+                    order.id,
+                    actor_user_id=actor_user_id,
+                    force_stock_deduction=True,
                 )
         else:
             await OrderService.confirm_sale(
-                session, tenant_id, order.id, actor_user_id=actor_user_id
+                session,
+                tenant_id,
+                order.id,
+                actor_user_id=actor_user_id,
+                force_stock_deduction=True,
             )
         on_account_amount = Decimal("0.00")
         deposit_used = Decimal("0.00")
@@ -2053,6 +2084,11 @@ class PosService(PosReceiptReads):
             )
         # ---- per-method settlement (card / wallet / transfer alongside the cash) ----
         method_counts = PosService._counted_methods(counted_methods)
+        if CASH in method_counts:
+            # Cash is counted once, as counted_cash; a second figure under
+            # counted_methods.cash used to override it in the reconciliation
+            # row while the session kept the first, so the two disagreed.
+            raise ValidationError("count cash as counted_cash, not counted_methods.cash")
         settle_methods = bool(
             await PosService._setting(session, tenant_id, "pos.settle_payment_methods", pos_session)
         )
@@ -2073,10 +2109,13 @@ class PosService(PosReceiptReads):
                 "this till does not record payments: turn on pos.take_payments "
                 "or send no counted methods"
             )
+        # A negative non-cash total (more refunded on that tender than taken)
+        # is still a figure the closer must count: filtering to positive
+        # only let it close uncounted under settle_payment_methods.
         non_cash_expected = {
             method: amount
             for method, amount in by_method.items()
-            if method != CASH and to_money(amount, method) > 0
+            if method != CASH and to_money(amount, method) != 0
         }
         missing = sorted(set(non_cash_expected) - set(method_counts))
         if settle_methods and missing:
@@ -2389,10 +2428,12 @@ class PosService(PosReceiptReads):
                 raise ValidationError(
                     f"unknown payment method {name!r}; allowed {list(PAYMENT_METHODS)}"
                 )
-            value = to_money(amount, f"counted {name}")
-            if value < 0:
-                raise ValidationError(f"counted {name} cannot be negative")
-            counts[name] = value
+            # A non-cash count may be negative: more refunded on that tender
+            # than taken today is a real terminal figure, and refusing it
+            # made a negative expected total impossible to count at close.
+            # Cash never reaches here as a method count (close refuses it;
+            # counted_cash itself is still checked non-negative there).
+            counts[name] = to_money(amount, f"counted {name}")
         return counts
 
     @staticmethod
@@ -5441,7 +5482,11 @@ class PosService(PosReceiptReads):
             conversation_id=order.conversation_id,
         )
         await OrderService.confirm_sale(
-            session, tenant_id, new_order.id, actor_user_id=actor_user_id
+            session,
+            tenant_id,
+            new_order.id,
+            actor_user_id=actor_user_id,
+            force_stock_deduction=True,
         )
 
         # ---------- the money half: the net between the two invoice values ----------
@@ -5480,6 +5525,7 @@ class PosService(PosReceiptReads):
                     amount=line.amount,
                     provider=line.reference,
                     actor_user_id=actor_user_id,
+                    force_stock_deduction=True,
                 )
             if tender.cash_kept > 0:
                 session.add(

@@ -25,7 +25,8 @@ import { CATALOG_KEY, HELD_KEY, SESSION_CATALOG_KEY, fetchSessionCatalog, useCus
 import { customerBlock } from "@/cashier/api/customerRule";
 import WorkingSessionGate from "@/cashier/components/pos/WorkingSessionGate";
 import { resolveTypedCode } from "@/cashier/api/catalogAdapter";
-import { newIntent, posApi } from "@/cashier/api/posApi";
+import { posApi } from "@/cashier/api/posApi";
+import { createIntentStore } from "@/cashier/api/intentStore";
 import { supplyChainApi } from "@/lib/supplyChainApi";
 import { useAuth } from "@/lib/AuthContext";
 import { registerScanHandler, unregisterScanHandler } from "@/lib/scannerBridge";
@@ -56,6 +57,11 @@ export default function PosPage() {
 
 function PosScreen({ user, session }) {
   const qc = useQueryClient();
+  // One idempotency intent per deliberate cash movement / handover: a double
+  // tap or a retry after a lost response replays the same key instead of
+  // posting the movement twice. Changed content is a new intention.
+  const intentsRef = useRef(null);
+  intentsRef.current ??= createIntentStore();
   const catalogQuery = useSessionCatalog(session.id); // this till's items, price and warehouse stock
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
   const [receipt, setReceipt] = useState(null);
@@ -483,7 +489,12 @@ function PosScreen({ user, session }) {
     setCashMovementError(null);
     setCashMovementPending(true);
     try {
-      await posApi.addCashMovement(session.id, { reason, amount, notes }, newIntent());
+      await posApi.addCashMovement(
+        session.id,
+        { reason, amount, notes },
+        intentsRef.current.take("cash-movement", { sessionId: session.id, reason, amount, notes }),
+      );
+      intentsRef.current.done("cash-movement");
       toast.success("تم تسجيل الحركة النقدية بالدرج بنجاح.");
       setCashMovementOpen(false);
       qc.invalidateQueries({ queryKey: ["cashier", "session", session.id] });
@@ -498,7 +509,12 @@ function PosScreen({ user, session }) {
     setHandoverError(null);
     setHandoverPending(true);
     try {
-      await posApi.handoverSession(session.id, { newCashierId, countedCash, varianceReason }, newIntent());
+      await posApi.handoverSession(
+        session.id,
+        { newCashierId, countedCash, varianceReason },
+        intentsRef.current.take("handover", { sessionId: session.id, newCashierId, countedCash, varianceReason }),
+      );
+      intentsRef.current.done("handover");
       toast.success("تم تسليم الوردية بنجاح.");
       setHandoverOpen(false);
       qc.invalidateQueries({ queryKey: ["cashier", "session", session.id] });

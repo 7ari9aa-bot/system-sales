@@ -492,6 +492,10 @@ class ExchangeLine(BaseModel):
     # As on ReturnLine: the state the garment came back in decides where it goes (a torn piece in a
     # swap must not go straight back on the rail). None = sellable.
     condition: str | None = Field(default=None, max_length=15)
+    # Replacement side only: the line discount a sale line may carry. The
+    # service prices it and holds it to the discount ceiling; without the
+    # field here pydantic stripped it and the replacement sold full price.
+    discount_pct: str | float | int | None = None
 
 
 class ExchangeRequest(BaseModel):
@@ -1256,7 +1260,11 @@ async def exchange(
             for line in body.return_lines
         ],
         new_lines=[
-            {"variant_id": str(line.variant_id), "quantity": line.quantity}
+            {
+                "variant_id": str(line.variant_id),
+                "quantity": line.quantity,
+                **({"discount_pct": line.discount_pct} if line.discount_pct is not None else {}),
+            }
             for line in body.new_lines
         ],
         restock=body.restock,
