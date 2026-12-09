@@ -19,6 +19,7 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 - `models.py`
 - `numbers.py`
 - `persistence.py`
+- `registry.py` / `metric_service.py` / `rollups.py` / `metric_tools.py` — governed P0 metric system (registry v2): Arabic definitions, honesty envelope, daily aggregates + inventory snapshot, typed assistant tool definitions (not yet wired into the assistant surface)
 - `retention.py`
 - `router.py`
 - `routers/`
@@ -31,12 +32,13 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 
 ## HTTP
 
-8 endpoints. Route prefixes: `/analytics`. Registered in `app/main.py`.
+11 endpoints. Route prefixes: `/analytics`. Registered in `app/main.py`.
 
 ## Tables
 
 - `analysis_evidence`
 - `analysis_findings`
+- `analytics_daily_sales` / `analytics_daily_variant` / `analytics_inventory_snapshot_daily` / `analytics_rollup_watermarks`
 
 ## Depends on
 

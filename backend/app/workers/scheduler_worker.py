@@ -76,6 +76,10 @@ RECURRING_JOBS: dict[str, tuple[timedelta, dict]] = {
     # was not in POOLS and nothing ever scheduled it, so no tenant's
     # RetentionPolicy was ever enforced.
     "retention.run": (timedelta(hours=24), {}),
+    # Analytics phase 1: daily aggregates + inventory snapshot. Every 6h so
+    # today's snapshot exists before close and late returns re-finalise the
+    # lookback window; rebuild is idempotent (delete + re-insert per day).
+    "analytics.daily_rollup": (timedelta(hours=6), {"lookback_days": 3}),
     # §56: a monthly partition must exist BEFORE the month it belongs to. The
     # migration pre-creates a horizon; without a sweep that horizon simply runs
     # out and rows start falling into the DEFAULT partition, where retention
@@ -762,6 +766,22 @@ async def _handle_retention(session, tenant_id, payload: dict) -> dict:
 
 
 register_job_handler("retention.run", _handle_retention)
+
+
+async def _handle_analytics_rollup(session, tenant_id, payload: dict) -> dict:
+    """Analytics daily aggregates + inventory snapshot for one tenant.
+
+    The scheduler already bound the tenant GUC; rollups.run_daily only
+    flushes — the scheduler owns the transaction.
+    """
+    from app.modules.analytics.rollups import run_daily
+
+    return await run_daily(
+        session, tenant_id, lookback_days=int(payload.get("lookback_days", 3))
+    )
+
+
+register_job_handler("analytics.daily_rollup", _handle_analytics_rollup)
 
 
 async def _handle_partition_ensure(session, tenant_id, payload: dict) -> dict:
