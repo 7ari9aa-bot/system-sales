@@ -22,7 +22,7 @@ function stockEffect(r) {
 }
 
 // أعمدة جدول مرتجعات الموردين: الأصناف، أثرها على المخزون، التسوية، وقرار المورد.
-export default function supplierReturnColumns({ onAccept, onReject, busyId, canWrite = true }) {
+export default function supplierReturnColumns({ onAccept, onReject, busyId, canWrite = true, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
   return [
     {
       key: "number",
@@ -104,11 +104,11 @@ export default function supplierReturnColumns({ onAccept, onReject, busyId, canW
       render: (r) =>
         r.status === "review" ? (
           <span className="inline-flex items-center gap-1.5">
-            <Button className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل."} aria-label={`قبول مرتجع ${r.number}`} onClick={() => onAccept(r)}>
+            <Button className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")} aria-label={t("sret.acceptLabel", { number: r.number, _fallback: "قبول مرتجع {number}" })} onClick={() => onAccept(r)}>
               <Check />
               قبول
             </Button>
-            <Button variant="outline" className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل."} aria-label={`رفض مرتجع ${r.number}`} onClick={() => onReject(r)}>
+            <Button variant="outline" className="min-h-9 px-2.5 text-[11px]" disabled={busyId === r.id || !canWrite} title={canWrite ? undefined : t("sret.decisionNeedsPermission", "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")} aria-label={t("sret.rejectLabel", { number: r.number, _fallback: "رفض مرتجع {number}" })} onClick={() => onReject(r)}>
               <X />
               رفض
             </Button>

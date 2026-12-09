@@ -15,6 +15,7 @@ import { BTN, BTN_PRIMARY, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashi
 import { PAYMENT_METHODS, fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useAuth } from "@/lib/AuthContext";
+import { useOptionalT } from "@/lib/i18n";
 import { EXPENSE_METHODS, expenseErrorMessage, filterExpenses, summarize } from "@/cashier/api/expensesAdapter";
 import { useCreateExpenseCategory, useExpenseCategories, useExpenseUsers, useExpenses, usePostExpense, useVoidExpense } from "@/cashier/api/useExpenses";
 import { useWorkingSession } from "@/cashier/api/useShifts";
@@ -37,6 +38,7 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function ExpensesPage() {
+  const t = useOptionalT();
   const { user } = useAuth?.() ?? {};
   const members = useExpenseUsers();
   const users = { ...(user?.id ? { [user.id]: user.full_name || user.email } : {}), ...(members.data ?? {}) };
@@ -103,10 +105,11 @@ export default function ExpensesPage() {
   // gate the void on the wrong code and hand staff a 403 (D-06/D-16).
   const canVoid = mayWrite(access, INVENTORY_WRITE);
   const columns = expenseColumns({
+    t,
     canVoid,
     onVoid: (expense) => {
       if (!canVoid) {
-        toast.error("إلغاء مصروف يتطلب صلاحية «inventory:write» من صاحب المحل.");
+        toast.error(t("exp.voidNeedsPermission", "إلغاء مصروف يتطلب صلاحية «inventory:write» من صاحب المحل."));
         return;
       }
       voidMut.reset();
@@ -135,7 +138,7 @@ export default function ExpensesPage() {
               !canWrite
                 ? "تسجيل مصروف يتطلب صلاحية «orders:write» من صاحب المحل."
                 : categories.length === 0 && !categoriesQ.isLoading
-                  ? "لا توجد تصنيفات مصروفات بعد — أضف تصنيفًا من الشريط اللي تحت."
+                  ? t("exp.noCategoriesHint", "لا توجد تصنيفات مصروفات بعد — أضف تصنيفًا من الشريط اللي تحت.")
                   : undefined
             }
             data-testid={canWrite ? undefined : "expense-create-readonly"}
@@ -159,14 +162,14 @@ export default function ExpensesPage() {
 
       {!categoriesQ.isLoading && !categoriesQ.error && categories.length === 0 ? (
         <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <span className="font-semibold">لا توجد تصنيفات مصروفات بعد، فتسجيل مصروف متوقف.</span>
+          <span className="font-semibold">{t("exp.noCategoriesStopped", "لا توجد تصنيفات مصروفات بعد، فتسجيل مصروف متوقف.")}</span>
           {canVoid ? (
             <>
               <input
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value)}
-                placeholder="اسم التصنيف (كهرباء، إيجار…)"
-                aria-label="اسم تصنيف المصروف الجديد"
+                placeholder={t("exp.categoryNamePlaceholder", "اسم التصنيف (كهرباء، إيجار…)")}
+                aria-label={t("exp.newCategoryLabel", "اسم تصنيف المصروف الجديد")}
                 maxLength={80}
                 className="h-9 min-w-[200px] flex-1 rounded-md border border-amber-300 bg-white px-3 text-sm text-[#33322E]"
               />
@@ -176,18 +179,18 @@ export default function ExpensesPage() {
                 onClick={() =>
                   createCategory.mutate(newCategory.trim(), {
                     onSuccess: () => {
-                      toast.success(`تمت إضافة تصنيف «${newCategory.trim()}»`);
+                      toast.success(t("exp.categoryAdded", { name: newCategory.trim(), _fallback: "تمت إضافة تصنيف «{name}»" }));
                       setNewCategory("");
                     },
                     onError: (e) => toast.error(expenseErrorMessage(e)),
                   })
                 }
               >
-                إضافة تصنيف
+                {t("exp.addCategory", "إضافة تصنيف")}
               </Button>
             </>
           ) : (
-            <span>إضافة تصنيف تتطلب صلاحية «inventory:write» من صاحب المحل.</span>
+            <span>{t("exp.addCategoryNeedsPermission", "إضافة تصنيف تتطلب صلاحية «inventory:write» من صاحب المحل.")}</span>
           )}
         </div>
       ) : null}
@@ -223,8 +226,8 @@ export default function ExpensesPage() {
         pageSize={12}
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
-        emptyTitle={loadError ? "تعذّر تحميل المصروفات" : rows.length === 0 ? "لا توجد مصروفات بعد" : "لا توجد مصروفات مطابقة"}
-        emptyDescription={loadError ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "سجّل أول مصروف من زر «تسجيل مصروف»." : "حاول تغيير التصنيف أو طريقة الدفع أو نطاق التاريخ أو كلمة البحث."}
+        emptyTitle={loadError ? t("exp.loadError", "تعذّر تحميل المصروفات") : rows.length === 0 ? t("exp.empty", "لا توجد مصروفات بعد") : "لا توجد مصروفات مطابقة"}
+        emptyDescription={loadError ? t("exp.loadErrorBody", "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق.") : rows.length === 0 ? t("exp.emptyBody", "سجّل أول مصروف من زر «تسجيل مصروف».") : t("exp.emptyFilteredBody", "حاول تغيير التصنيف أو طريقة الدفع أو نطاق التاريخ أو كلمة البحث.")}
         emptyAction={
           !loadError && rows.length === 0 && canWrite && categories.length > 0 ? (
             <Button className={BTN_PRIMARY} onClick={() => setDialogOpen(true)}>
@@ -246,10 +249,10 @@ export default function ExpensesPage() {
       <LedgerStats
         loading={isLoading}
         stats={[
-          { label: "إجمالي المصروفات المعروضة", value: fmtMoney(summary.total), hint: `${fmtInt(summary.count)} مصروفًا${summary.voidedCount ? ` • ${fmtInt(summary.voidedCount)} ملغي` : ""} — حسب الفلاتر والتاريخ`, accent: true },
-          { label: "مصروفات اليوم", value: fmtMoney(summary.today), hint: "مسجلة في تاريخ اليوم (ضمن المعروض)" },
-          { label: "مدفوع نقدًا (المعروض)", value: fmtMoney(summary.cash), hint: sessionId ? "منها ما خرج من درج الوردية المفتوحة" : "مسجّل فقط: لا توجد وردية مفتوحة" },
-          { label: "أكبر تصنيف (المعروض)", value: summary.top, hint: `${fmtMoney(summary.topAmount)} من إجمالي المصروفات المعروضة` },
+          { label: t("exp.totalShown", "إجمالي المصروفات المعروضة"), value: fmtMoney(summary.total), hint: `${fmtInt(summary.count)} مصروفًا${summary.voidedCount ? ` • ${fmtInt(summary.voidedCount)} ملغي` : ""} — حسب الفلاتر والتاريخ`, accent: true },
+          { label: "مصروفات اليوم", value: fmtMoney(summary.today), hint: t("exp.todayHint", "مسجلة في تاريخ اليوم (ضمن المعروض)") },
+          { label: t("exp.cashShown", "مدفوع نقدًا (المعروض)"), value: fmtMoney(summary.cash), hint: sessionId ? "منها ما خرج من درج الوردية المفتوحة" : "مسجّل فقط: لا توجد وردية مفتوحة" },
+          { label: t("exp.topCategoryShown", "أكبر تصنيف (المعروض)"), value: summary.top, hint: t("exp.topCategoryHint", { amount: fmtMoney(summary.topAmount), _fallback: "{amount} من إجمالي المصروفات المعروضة" }) },
         ]}
       />
 

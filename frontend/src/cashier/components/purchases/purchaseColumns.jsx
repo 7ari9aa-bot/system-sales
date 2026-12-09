@@ -21,7 +21,7 @@ function Pill({ tone, children }) {
 }
 
 // أعمدة جدول المشتريات. الاستلام والدفع حالتين منفصلتين: ممكن تستلم البضاعة النهارده وتدفع بعد شهر.
-export default function purchaseColumns({ onDetails }) {
+export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
   return [
     {
       key: "number",
@@ -122,7 +122,7 @@ export default function purchaseColumns({ onDetails }) {
       sortable: false,
       align: "center",
       render: (r) => (
-        <Button className={`${BTN} min-h-9`} aria-label={`تفاصيل فاتورة ${r.number}`} onClick={() => onDetails(r)}>
+        <Button className={`${BTN} min-h-9`} aria-label={t("pur.detailsLabel", { number: r.number, _fallback: "تفاصيل فاتورة {number}" })} onClick={() => onDetails(r)}>
           <Eye />
           التفاصيل
         </Button>

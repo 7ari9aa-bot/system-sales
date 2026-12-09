@@ -6,9 +6,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import FilterPanel from "@/cashier/components/ui-kit/FilterPanel";
 import { BTN, FIELD, FIELD_HINT, FIELD_LABEL, FIELD_SELECT, FILTER_PANEL, FILTER_PANEL_CONTENT, FILTER_PANEL_HEADER } from "@/cashier/components/ui-kit/ledgerStyles";
 import { fmtDate } from "@/cashier/lib/format";
+import { useOptionalT } from "@/lib/i18n";
 
 // فلاتر شاشة الملصقات: بحث، تصنيف، سحب كميات فاتورة توريد، وتعبئة سريعة.
 export default function LabelFilters({ categories = [], orders = [], term, onTerm, category, onCategory, poNumber, onPo, onQuickFill, onReset, filteredCount = 0 }) {
+  const t = useOptionalT();
   const activeCount = [category, poNumber].filter(Boolean).length + (term ? 1 : 0);
   // Quick-fill rewrites every filtered variant's count: arm first, confirm
   // second, and disarm after a few seconds (deep-audit D-22).
@@ -84,13 +86,13 @@ export default function LabelFilters({ categories = [], orders = [], term, onTer
           <Label className={FIELD_LABEL}>تعبئة سريعة للنتائج المعروضة</Label>
           <div className="flex flex-wrap gap-2">
             <Button className={BTN} onClick={() => quickFill(3)}>
-              {armed === 3 ? `تأكيد: ٣ لكل متغير في ${filteredCount} منتج؟` : "٣ لكل متغير"}
+              {armed === 3 ? t("lbl.confirmFill3", { count: filteredCount, _fallback: "تأكيد: ٣ لكل متغير في {count} منتج؟" }) : "٣ لكل متغير"}
             </Button>
             <Button className={BTN} onClick={() => quickFill(5)}>
-              {armed === 5 ? `تأكيد: ٥ لكل متغير في ${filteredCount} منتج؟` : "٥ لكل متغير"}
+              {armed === 5 ? t("lbl.confirmFill5", { count: filteredCount, _fallback: "تأكيد: ٥ لكل متغير في {count} منتج؟" }) : "٥ لكل متغير"}
             </Button>
             <Button className={BTN} onClick={() => quickFill(0)}>
-              {armed === 0 ? "تأكيد تفريغ الكميات؟" : "تفريغ الكميات"}
+              {armed === 0 ? t("lbl.confirmClear", "تأكيد تفريغ الكميات؟") : "تفريغ الكميات"}
             </Button>
           </div>
         </div>

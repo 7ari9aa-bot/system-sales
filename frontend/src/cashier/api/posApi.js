@@ -55,7 +55,7 @@ export const LEDGER_MAX_PAGES = 200;
  * page) with `items` replaced by every row. A list that never ends fails
  * loudly instead of truncating quietly.
  */
-export async function fetchAllPages(fetchPage, { pageSize = LEDGER_PAGE, label = "القائمة" } = {}) {
+export async function fetchAllPages(fetchPage, { pageSize = LEDGER_PAGE } = {}) {
   const all = [];
   let envelope = null;
   for (let page = 0; page < LEDGER_MAX_PAGES; page += 1) {
@@ -68,13 +68,12 @@ export async function fetchAllPages(fetchPage, { pageSize = LEDGER_PAGE, label =
       return envelope ? { ...envelope, items: all } : all;
     }
   }
-  throw new Error(`${label} لا تنتهي. أبلغ الدعم الفني قبل الاعتماد على أرقامها.`);
+  throw new Error("القائمة لا تنتهي. أبلغ الدعم الفني قبل الاعتماد على أرقامها.");
 }
 
-const paged = (path, query, label) =>
+const paged = (path, query) =>
   fetchAllPages(
     (offset, limit) => api(`${path}?limit=${limit}&offset=${offset}${query ? `&${query}` : ""}`),
-    { label },
   );
 
 function needIntent(intent) {
@@ -113,7 +112,7 @@ export const posApi = {
   /* ---- catalog (read-only): products with variants, and stock per variant/warehouse ---- */
   // Every product, page by page: one capped request hid every product past 500 from the
   // SKU-uniqueness read and the data export, with no message (deep-audit D-02).
-  products: () => paged("/products", "", "قائمة المنتجات"),
+  products: () => paged("/products", ""),
   // One window of the product list; the sales screen walks them all (fetchAllProducts).
   productsPage: (offset, limit) => api(`/products?limit=${limit}&offset=${offset}`),
   // One window of the balance list. The server caps a page at 500 rows (422 above that) and
@@ -215,7 +214,7 @@ export const posApi = {
   /* ---- expenses (backend/app/modules/expenses) ---- */
   expenseCategories: () => api("/expenses/categories"),
   createExpenseCategory: (name) => post("/expenses/categories", { name: String(name ?? "").trim() }),
-  listExpenses: (query = "") => paged("/expenses", query, "قائمة المصروفات"),
+  listExpenses: (query = "") => paged("/expenses", query),
   // Posting books the expense AND (if cash) the drawer pay-out: a retry must not do it twice.
   createExpense: async (payload, intent) => post("/expenses", payload, needIntent(intent)),
   voidExpense: async (id, { reason }, intent) =>
@@ -282,14 +281,14 @@ export const posApi = {
   getSupplier: (id) => api(`/suppliers/${seg(id)}`),
   createSupplier: (body) => post("/suppliers", body),
   updateSupplier: (id, body) => api(`/suppliers/${seg(id)}`, { method: "PATCH", body }),
-  listPurchaseOrders: (query = "") => paged("/purchase-orders", query, "قائمة فواتير التوريد"),
+  listPurchaseOrders: (query = "") => paged("/purchase-orders", query),
   // Receiving moves stock AND cost exactly once: a retried Save must replay, not double the shelf.
   createPurchaseOrder: async (payload, intent) => post("/purchase-orders", payload, needIntent(intent)),
   receivePurchaseOrder: async (id, intent) => post(`/purchase-orders/${seg(id)}/receive`, undefined, needIntent(intent)),
   cancelPurchaseOrder: async (id, intent) => post(`/purchase-orders/${seg(id)}/cancel`, undefined, needIntent(intent)),
-  listSupplierPayments: (query = "") => paged("/supplier-payments", query, "قائمة مدفوعات الموردين"),
+  listSupplierPayments: (query = "") => paged("/supplier-payments", query),
   createSupplierPayment: async (payload, intent) => post("/supplier-payments", payload, needIntent(intent)),
-  listSupplierReturns: (query = "") => paged("/supplier-returns", query, "قائمة مرتجعات الموردين"),
+  listSupplierReturns: (query = "") => paged("/supplier-returns", query),
   createSupplierReturn: async (payload, intent) => post("/supplier-returns", payload, needIntent(intent)),
   acceptSupplierReturn: async (id, body, intent) => post(`/supplier-returns/${seg(id)}/accept`, body ?? {}, needIntent(intent)),
   rejectSupplierReturn: async (id, intent) => post(`/supplier-returns/${seg(id)}/reject`, undefined, needIntent(intent)),

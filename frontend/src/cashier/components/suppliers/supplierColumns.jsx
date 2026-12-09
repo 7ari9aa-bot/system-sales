@@ -9,7 +9,7 @@ import { fmtDateLong, fmtInt, fmtMoney } from "@/cashier/lib/format";
 
 // أعمدة جدول الموردين. الرصيد جاي من الخادم محسوب من المستندات وبعد خصم المرتجعات المقبولة، فبيتعرض زي ما هو.
 // (خصم المرتجعات هنا مرة تانية كان هيخصمها مرتين.)
-export default function supplierColumns({ onHistory, onEdit, canWrite = true }) {
+export default function supplierColumns({ onHistory, onEdit, canWrite = true, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
   return [
     {
       key: "name",
@@ -100,8 +100,8 @@ export default function supplierColumns({ onHistory, onEdit, canWrite = true }) 
           <Button
             className={BTN}
             disabled={!canWrite}
-            title={canWrite ? `تعديل بيانات ${s.name}` : "تعديل مورد يتطلب صلاحية «inventory:write» من صاحب المحل."}
-            aria-label={`تعديل بيانات ${s.name}`}
+            title={canWrite ? t("sup.editLabel", { name: s.name, _fallback: "تعديل بيانات {name}" }) : t("sup.editNeedsPermission", "تعديل مورد يتطلب صلاحية «inventory:write» من صاحب المحل.")}
+            aria-label={t("sup.editLabel", { name: s.name, _fallback: "تعديل بيانات {name}" })}
             onClick={() => onEdit?.(s)}
           >
             <Pencil />

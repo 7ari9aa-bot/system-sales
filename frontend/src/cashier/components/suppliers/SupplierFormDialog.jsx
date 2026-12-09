@@ -3,11 +3,13 @@ import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
+import { useOptionalT } from "@/lib/i18n";
 
 const blank = { name: "", company: "", agent: "", phone: "", city: "", address: "", notes: "", status: "active" };
 
 // إضافة مورد أو تعديل بياناته. المورد اللي له تعاملات ما بيتمسحش: بيتوقف بس.
 export default function SupplierFormDialog({ open, onOpenChange, supplier, onSubmit, pending, error }) {
+  const t = useOptionalT();
   const [form, setForm] = useState(blank);
   const [localError, setLocalError] = useState("");
 
@@ -58,7 +60,7 @@ export default function SupplierFormDialog({ open, onOpenChange, supplier, onSub
           {field("المسؤول", "agent", { maxLength: 255 })}
           {field("الهاتف", "phone", { maxLength: 31, inputMode: "tel", className: "num" })}
           {field("المدينة", "city", { maxLength: 80 })}
-          <div className="sm:col-span-2">{field("العنوان", "address", { maxLength: 2000 })}</div>
+          <div className="sm:col-span-2">{field(t("sup.address", "العنوان"), "address", { maxLength: 2000 })}</div>
           <div className="sm:col-span-2">{field("ملاحظات", "notes", { maxLength: 2000 })}</div>
           {supplier && (
             <div className="sm:col-span-2">

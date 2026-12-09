@@ -375,7 +375,7 @@ export default function ProductsCatalogPage() {
                       <button
                         type="button"
                         onClick={() => changeStatus(row, "active")}
-                        aria-label={`${confirming === row.id ? "تأكيد رجوع" : "رجّع"} ${row.title || "المنتج"} للبيع`}
+                        aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد رجوع {title} للبيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
                         className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
                       >
                         <RotateCcw className="h-3.5 w-3.5" />
@@ -385,7 +385,7 @@ export default function ProductsCatalogPage() {
                       <button
                         type="button"
                         onClick={() => changeStatus(row, "archived")}
-                        aria-label={`${confirming === row.id ? "تأكيد أرشفة" : "أرشفة"} ${row.title || "المنتج"}`}
+                        aria-label={confirming === row.id ? t("catalog.confirmArchiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد أرشفة {title}" }) : t("catalog.archiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "أرشفة {title}" })}
                         className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                           confirming === row.id
                             ? "border-[#A94C08] bg-[#fff1e6] text-[#B45309]"

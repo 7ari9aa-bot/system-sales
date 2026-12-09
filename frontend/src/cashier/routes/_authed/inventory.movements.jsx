@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { useState } from "react";
 import { ArrowLeftRight, Download } from "lucide-react";
 import { toast } from "sonner";
+import { useOptionalT } from "@/lib/i18n";
 import { Button } from "@/cashier/components/ui/button";
 import { Image } from "@/cashier/components/ui/image";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
@@ -36,6 +37,7 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function MovementsPage() {
+  const t = useOptionalT();
   const [term, setTerm] = useState("");
   const [type, setType] = useState("");
   const [from, setFrom] = useState("");
@@ -45,8 +47,8 @@ export default function MovementsPage() {
   // dates, totals and the export all describe every movement the shop has, not the newest window.
   const { data: loaded = [], isPending, error: loadError, refetch } = useAllMovements({ reason: type });
   const rows = loaded.filter((m) => {
-    const t = term.trim();
-    if (t && !(foldedIncludes(m.productName, t) || foldedIncludes(m.sku, t) || foldedIncludes(m.doc, t))) return false;
+    const needle = term.trim();
+    if (needle && !(foldedIncludes(m.productName, needle) || foldedIncludes(m.sku, needle) || foldedIncludes(m.doc, needle))) return false;
     const day = localDay(m.date);
     if (from && day < from) return false;
     if (to && day > to) return false;
@@ -74,7 +76,7 @@ export default function MovementsPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير CSV</span>
+            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير CSV")}</span>
           </Button>
           <Button asChild className={BTN}>
             <Link to="/cashier/inventory">
@@ -118,8 +120,8 @@ export default function MovementsPage() {
         pageSize={12}
         loading={isPending}
         loadingLabel="جارٍ تحميل الحركات…"
-        emptyTitle={loadError ? "تعذّر تحميل الحركات" : "لا توجد حركات مطابقة"}
-        emptyDescription={loadError ? "جرّب إعادة المحاولة فوق." : isPending ? "" : "حاول تغيير كلمة البحث أو نوع الحركة أو نطاق التاريخ."}
+        emptyTitle={loadError ? t("mov.loadError", "تعذّر تحميل الحركات") : "لا توجد حركات مطابقة"}
+        emptyDescription={loadError ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : isPending ? "" : t("mov.emptyFilteredBody", "حاول تغيير كلمة البحث أو نوع الحركة أو نطاق التاريخ.")}
         emptyAction={
           <Button
             variant="outline"

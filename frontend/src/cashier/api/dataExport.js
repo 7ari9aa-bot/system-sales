@@ -8,7 +8,7 @@ import { fetchAllPages, posApi } from "./posApi";
 
 export const EXPORT_TABLES = [
   { key: "products", label: "المنتجات", load: () => posApi.products() },
-  { key: "stock", label: "أرصدة المخزون", load: () => fetchAllPages((offset, limit) => posApi.stockPage(offset, limit), { pageSize: 1000, label: "قائمة أرصدة المخزون" }) },
+  { key: "stock", label: "أرصدة المخزون", load: () => fetchAllPages((offset, limit) => posApi.stockPage(offset, limit), { pageSize: 1000 }) },
   { key: "stock_movements", label: "حركة المخزون", load: () => fetchAllPages((offset, limit) => posApi.movements(`limit=${limit}&offset=${offset}`), { label: "سجل حركة المخزون" }) },
   { key: "suppliers", label: "الموردون", load: () => posApi.listSuppliers() },
   { key: "purchase_orders", label: "فواتير التوريد", load: () => posApi.listPurchaseOrders() },

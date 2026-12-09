@@ -17,6 +17,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useOptionalT } from "@/lib/i18n";
 import { Button } from "@/cashier/components/ui/button";
 import StockFilters from "@/cashier/components/inventory/StockFilters";
 import { statusFromSearch } from "@/cashier/components/inventory/stockLink";
@@ -57,6 +58,7 @@ const BTN_PRIMARY =
   "h-auto gap-2 rounded-[10px] border border-[#A94C08] !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:border-[#8F4006] hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08]";
 
 export default function InventoryPage() {
+  const t = useOptionalT();
   // الرابط بيحدد الحالة اللي القايمة تفتح عليها: داشبورد «قاربت على النفاد» بيفتح على النواقص.
   const { search } = useLocation();
   const [filters, setFilters] = useState({
@@ -210,12 +212,12 @@ export default function InventoryPage() {
       {/* لوحة المؤشرات والإحصائيات بلغة فصحى واضحة وشروحات مبسطة */}
       <div className="animate-inv-rise grid gap-3.5 [animation-delay:.1s] sm:grid-cols-2 lg:grid-cols-4">
         <Stat
-          label="إجمالي القطع المتوفرة بالمحل (الكل)"
+          label={t("inv.piecesAll", "إجمالي القطع المتوفرة بالمحل (الكل)")}
           value={totals ? fmtInt(totals.pieces) : "…"}
-          hint="كل المحل — لا يتغير بفلاتر البحث تحت"
+          hint={t("inv.piecesHint", "كل المحل — لا يتغير بفلاتر البحث تحت")}
         />
         <Stat
-          label="قيمة المخزون بسعر الشراء (التكلفة، الكل)"
+          label={t("inv.costAll", "قيمة المخزون بسعر الشراء (التكلفة، الكل)")}
           value={totals ? fmtMoneyShort(totals.costValue) : "…"}
           hint={
             totals?.unknownCost
@@ -224,12 +226,12 @@ export default function InventoryPage() {
           }
         />
         <Stat
-          label="قيمة البيع الإجمالية المتوقعة (الكل)"
+          label={t("inv.saleAll", "قيمة البيع الإجمالية المتوقعة (الكل)")}
           value={totals ? fmtMoneyShort(totals.retailValue) : "…"}
           hint="الإيراد المتوقع عند بيع كل الكميات الحالية"
         />
         <Stat
-          label="أصناف قاربت على النفاد (الكل)"
+          label={t("inv.lowAll", "أصناف قاربت على النفاد (الكل)")}
           value={totals ? fmtInt(totals.alerts) : "…"}
           hint={totals ? `${fmtInt(totals.out)} صنفاً نفد تماماً • ${fmtInt(totals.low)} صنفاً منخفضاً` : ""}
         />

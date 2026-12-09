@@ -23,6 +23,7 @@ import { useWorkingSession } from "@/cashier/api/useShifts";
 import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
 import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { foldedIncludes } from "@/cashier/lib/searchText";
+import { useOptionalT } from "@/lib/i18n";
 import {
   useAcceptSupplierReturn,
   useCreateSupplierReturn,
@@ -52,6 +53,7 @@ const EXPORT_COLUMNS = [
 ];
 
 export default function SupplierReturnsPage() {
+  const t = useOptionalT();
   const suppliers = useSuppliers();
   const names = useMemo(() => Object.fromEntries((suppliers.data ?? []).map((s) => [s.id, s.name])), [suppliers.data]);
   const catalog = usePurchasingCatalog();
@@ -74,12 +76,12 @@ export default function SupplierReturnsPage() {
   const [confirming, setConfirming] = useState(null); // { ret, accepted }
   const access = usePermissions();
   const canWrite = mayWrite(access, INVENTORY_WRITE);
-  const writeTitle = canWrite ? undefined : "يتطلب صلاحية «inventory:write» من صاحب المحل.";
+  const writeTitle = canWrite ? undefined : t("pur.needsPermission", "يتطلب صلاحية «inventory:write» من صاحب المحل.");
 
   const records = returns.data ?? [];
   const rows = records.filter((r) => {
-    const t = term.trim();
-    if (t && !(foldedIncludes(r.number, t) || foldedIncludes(r.supplierName, t) || r.items.some((i) => foldedIncludes(i.name, t)))) return false;
+    const needle = term.trim();
+    if (needle && !(foldedIncludes(r.number, needle) || foldedIncludes(r.supplierName, needle) || r.items.some((i) => foldedIncludes(i.name, needle)))) return false;
     if (supplierId && r.supplierId !== supplierId) return false;
     if (settlement && r.settlement !== settlement) return false;
     if (status && r.status !== status) return false;
@@ -90,7 +92,7 @@ export default function SupplierReturnsPage() {
   const decisionError = [accept.error, reject.error].find(Boolean);
 
   function submit(payload) {
-    if (!canWrite) { toast.error("تسجيل مرتجع يتطلب صلاحية «inventory:write» من صاحب المحل."); return; }
+    if (!canWrite) { toast.error(t("sret.createNeedsPermission", "تسجيل مرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
     create.mutate(
       { slot: "create", payload },
       {
@@ -103,7 +105,7 @@ export default function SupplierReturnsPage() {
   }
 
   function decide(ret, accepted) {
-    if (!canWrite) { toast.error("قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل."); return; }
+    if (!canWrite) { toast.error(t("sret.decisionNeedsPermission", "قرار المرتجع يتطلب صلاحية «inventory:write» من صاحب المحل.")); return; }
     const slot = `${accepted ? "accept" : "reject"}:${ret.id}`;
     if (!accepted) {
       reject.mutate({ slot, id: ret.id }, { onSuccess: () => toast.success(`تم رفض المرتجع ${ret.number}: البضاعة رجعت للمخزن`) });
@@ -127,7 +129,7 @@ export default function SupplierReturnsPage() {
     );
   }
 
-  const columns = supplierReturnColumns({ onAccept: (r) => setConfirming({ ret: r, accepted: true }), onReject: (r) => setConfirming({ ret: r, accepted: false }), busyId: decision, canWrite });
+  const columns = supplierReturnColumns({ t, onAccept: (r) => setConfirming({ ret: r, accepted: true }), onReject: (r) => setConfirming({ ret: r, accepted: false }), busyId: decision, canWrite });
   const shownAmount = sumMoney(rows.filter((r) => r.status === "accepted").map((r) => r.amount));
   const shownQty = rows.reduce((s, r) => s + r.qty, 0);
 
@@ -148,7 +150,7 @@ export default function SupplierReturnsPage() {
             }}
           >
             <Download className="h-4 w-4 shrink-0 !text-[#33322E]" />
-            <span className="!text-[#33322E] font-medium">تصدير CSV</span>
+            <span className="!text-[#33322E] font-medium">{t("pur.exportCsv", "تصدير CSV")}</span>
           </Button>
           <Button
             className={BTN_PRIMARY}
@@ -207,7 +209,7 @@ export default function SupplierReturnsPage() {
         pageSize={12}
         loading={returns.isLoading}
         loadingLabel="جارٍ تحميل مرتجعات الموردين…"
-        emptyTitle={returns.error ? "تعذّر تحميل المرتجعات" : records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
+        emptyTitle={returns.error ? t("sret.loadError", "تعذّر تحميل المرتجعات") : records.length === 0 ? "لا توجد مرتجعات للموردين بعد" : "لا توجد مرتجعات مطابقة"}
         emptyDescription={returns.error ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : "سجّل مرتجعًا جديدًا، أو غيّر الفلاتر."}
         emptyAction={
           !returns.error && records.length === 0 && canWrite ? (
@@ -230,10 +232,10 @@ export default function SupplierReturnsPage() {
       <LedgerStats
         loading={returns.isLoading}
         stats={[
-          { label: "عدد المرتجعات (الكل)", value: fmtInt(summary.count), hint: `${fmtInt(summary.qty)} قطعة خرجت من المخزن — لا تتغير بالفلاتر` },
-          { label: "خصم من الحساب (الكل)", value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
-          { label: "تسوية نقدية مسجّلة (الكل)", value: fmtMoney(summary.cash), hint: "سجل فقط، لا يدخل أي درج" },
-          { label: "بانتظار المورد (الكل)", value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
+          { label: t("sret.countAll", "عدد المرتجعات (الكل)"), value: fmtInt(summary.count), hint: t("sret.qtyHint", { qty: fmtInt(summary.qty), _fallback: "{qty} قطعة خرجت من المخزن — لا تتغير بالفلاتر" }) },
+          { label: t("sret.creditAll", "خصم من الحساب (الكل)"), value: fmtMoney(summary.credit), hint: "مرتجعات المورد قبلها" },
+          { label: t("sret.cashAll", "تسوية نقدية مسجّلة (الكل)"), value: fmtMoney(summary.cash), hint: "سجل فقط، لا يدخل أي درج" },
+          { label: t("sret.pendingAll", "بانتظار المورد (الكل)"), value: fmtInt(summary.review), hint: `قيمتها ${fmtMoney(summary.pendingAmount)} (ليست مالاً بعد)`, accent: true },
         ]}
       />
 
@@ -251,13 +253,13 @@ export default function SupplierReturnsPage() {
       <ConfirmDialog
         open={!!confirming}
         onOpenChange={(next) => !next && setConfirming(null)}
-        title={confirming?.accepted ? `قبول المرتجع ${confirming.ret.number}؟` : `رفض المرتجع ${confirming?.ret.number ?? ""}؟`}
+        title={confirming?.accepted ? t("sret.confirmAcceptTitle", { number: confirming.ret.number, _fallback: "قبول المرتجع {number}؟" }) : t("sret.confirmRejectTitle", { number: confirming?.ret.number ?? "", _fallback: "رفض المرتجع {number}؟" })}
         description={
           confirming?.accepted
             ? confirming.ret.settlement === "cash"
-              ? `المورد قبل المرتجع والتسوية نقدية (${fmtMoney(confirming.ret.amount)}): الفلوس هتدخل درج الوردية المفتوحة. القرار لا يمكن التراجع عنه.`
-              : `المورد قبل المرتجع (${fmtMoney(confirming.ret.amount)}): التسوية هتتسجل على حساب المورد. القرار لا يمكن التراجع عنه.`
-            : "المورد رفض المرتجع: البضاعة هترجع للمخزن. القرار لا يمكن التراجع عنه."
+              ? t("sret.confirmCashBody", { amount: fmtMoney(confirming.ret.amount), _fallback: "المورد قبل المرتجع والتسوية نقدية ({amount}): الفلوس هتدخل درج الوردية المفتوحة. القرار لا يمكن التراجع عنه." })
+              : t("sret.confirmCreditBody", { amount: fmtMoney(confirming.ret.amount), _fallback: "المورد قبل المرتجع ({amount}): التسوية هتتسجل على حساب المورد. القرار لا يمكن التراجع عنه." })
+            : t("sret.confirmRejectBody", "المورد رفض المرتجع: البضاعة هترجع للمخزن. القرار لا يمكن التراجع عنه.")
         }
         confirmLabel={confirming?.accepted ? "قبول المرتجع" : "رفض المرتجع"}
         tone={confirming?.accepted ? "primary" : "danger"}

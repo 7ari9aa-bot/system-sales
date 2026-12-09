@@ -16,11 +16,13 @@ import { useStock } from "@/cashier/api/useStock";
 import { usePurchaseOrders, useSuppliers } from "@/cashier/api/usePurchasing";
 import { clampLabelQty, countsFromOrder, labelProducts } from "@/cashier/api/labelsAdapter";
 import { fmtInt } from "@/cashier/lib/format";
+import { useOptionalT } from "@/lib/i18n";
 
 
 const TOOLBAR_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/165b465a1_generated_96ece487.jpg";
 
 export default function LabelsPage() {
+  const t = useOptionalT();
   const [term, setTerm] = useState("");
   const [category, setCategory] = useState("");
   const [counts, setCounts] = useState({});
@@ -41,8 +43,8 @@ export default function LabelsPage() {
   const receivedOrders = (orders.data ?? []).filter((o) => o.receipt === "received");
 
   const filtered = products.filter((p) => {
-    const t = term.trim();
-    if (t && !(foldedIncludes(p.name, t) || foldedIncludes(p.sku, t) || p.variants.some((v) => foldedIncludes(v.barcode, t))))
+    const needle = term.trim();
+    if (needle && !(foldedIncludes(p.name, needle) || foldedIncludes(p.sku, needle) || p.variants.some((v) => foldedIncludes(v.barcode, needle))))
       return false;
     if (category && p.category !== category) return false;
     return true;
@@ -165,8 +167,8 @@ export default function LabelsPage() {
           pageSize={12}
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
-          emptyTitle={stock.error ? "تعذّر تحميل المنتجات" : products.length === 0 ? "لا توجد منتجات بعد" : "لا توجد منتجات مطابقة"}
-          emptyDescription={stock.error ? "جرّب إعادة المحاولة فوق." : stock.isPending ? "" : products.length === 0 ? "أضف منتجات أولًا عشان تطبع ملصقاتها." : "حاول تغيير التصنيف أو كلمة البحث."}
+          emptyTitle={stock.error ? t("lbl.loadError", "تعذّر تحميل المنتجات") : products.length === 0 ? t("lbl.empty", "لا توجد منتجات بعد") : "لا توجد منتجات مطابقة"}
+          emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا عشان تطبع ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
             <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
               <Image

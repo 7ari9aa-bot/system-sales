@@ -40,8 +40,10 @@ import { useCatalog } from "@/cashier/api/usePosSale";
 import { sumMoney, toMinor } from "@/cashier/api/money";
 import { purchasingErrorMessage, suppliersSummary } from "@/cashier/api/purchasingAdapter";
 import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
+import { useOptionalT } from "@/lib/i18n";
 import { useCreateSupplier, usePaySupplier, usePurchaseOrders, useSupplierReturns, useSuppliers, useUpdateSupplier } from "@/cashier/api/usePurchasing";
 export default function SuppliersPage() {
+  const t = useOptionalT();
   const { data: rows = [], isLoading, error: loadError, refetch } = useSuppliers();
   const names = useMemo(() => Object.fromEntries(rows.map((s) => [s.id, s.name])), [rows]);
   const [historySupplier, setHistorySupplier] = useState(null);
@@ -67,8 +69,8 @@ export default function SuppliersPage() {
 
   const cities = useMemo(() => [...new Set(rows.map((s) => s.city).filter(Boolean))], [rows]);
   const visible = rows.filter((s) => {
-    const t = term.trim();
-    if (t && !(foldedIncludes(s.name, t) || foldedIncludes(s.agent, t) || foldedIncludes(s.phone, t) || foldedIncludes(s.company, t))) return false;
+    const needle = term.trim();
+    if (needle && !(foldedIncludes(s.name, needle) || foldedIncludes(s.agent, needle) || foldedIncludes(s.phone, needle) || foldedIncludes(s.company, needle))) return false;
     if (city && s.city !== city) return false;
     if (status && s.status !== status) return false;
     return true;
@@ -89,6 +91,7 @@ export default function SuppliersPage() {
   const access = usePermissions();
   const canWrite = mayWrite(access, INVENTORY_WRITE);
   const columns = supplierColumns({
+    t,
     onHistory: setHistorySupplier,
     canWrite,
     onEdit: (supplier) => {
@@ -194,7 +197,7 @@ export default function SuppliersPage() {
         pageSize={12}
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
-        emptyTitle={loadError ? "تعذّر تحميل الموردين" : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
+        emptyTitle={loadError ? t("sup.loadError", "تعذّر تحميل الموردين") : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
         emptyDescription={loadError ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
         emptyAction={
           !loadError && rows.length === 0 && canWrite ? (
@@ -217,8 +220,8 @@ export default function SuppliersPage() {
       <LedgerStats
         loading={isLoading}
         stats={[
-          { label: "عدد الموردين (الكل)", value: fmtInt(summary.count), hint: arabicCount(summary.active, { zero: "لا موردين نشطين", one: "مورد نشط واحد", two: "موردان نشطان", few: "موردين نشطين", many: "موردًا نشطًا" }) },
-          { label: "إجمالي التوريدات (الكل)", value: fmtMoney(summary.total), hint: "قيمة الفواتير المستلمة — لا تتغير بالفلاتر" },
+          { label: t("sup.countAll", "عدد الموردين (الكل)"), value: fmtInt(summary.count), hint: arabicCount(summary.active, { zero: "لا موردين نشطين", one: "مورد نشط واحد", two: "موردان نشطان", few: "موردين نشطين", many: "موردًا نشطًا" }) },
+          { label: t("sup.totalAll", "إجمالي التوريدات (الكل)"), value: fmtMoney(summary.total), hint: t("sup.totalHint", "قيمة الفواتير المستلمة — لا تتغير بالفلاتر") },
           {
             label: "إجمالي المستحق",
             value: fmtMoney(summary.owed),
