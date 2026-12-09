@@ -35,7 +35,7 @@ export function ThemeProvider({ children }) {
   useEffect(() => {
     setResolvedTheme(applyTheme(theme));
     try { localStorage.setItem(STORAGE_KEY, theme); } catch {}
-    if (theme === "system") {
+    if (theme === "system" && typeof window.matchMedia === "function") {
       const mq = window.matchMedia("(prefers-color-scheme: dark)");
       const handler = () => setResolvedTheme(applyTheme("system"));
       mq.addEventListener("change", handler);
