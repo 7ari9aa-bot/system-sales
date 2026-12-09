@@ -160,8 +160,8 @@ export function returnRequest(saleDetail, lines, { restock, reason } = {}) {
   };
 }
 
-const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", wallet: "محفظة" };
-const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", wallet: "Wallet" };
+const METHOD_LABEL = { cash: "نقدي", card: "بطاقة", transfer: "تحويل", bank_transfer: "تحويل بنكي", wallet: "محفظة" };
+const METHOD_LABEL_EN = { cash: "Cash", card: "Card", transfer: "Transfer", bank_transfer: "Bank transfer", wallet: "Wallet" };
 const SUMMARY = {
   ar: {
     refunded: (a) => `تم رد ${a}`,

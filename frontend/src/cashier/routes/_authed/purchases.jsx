@@ -171,6 +171,11 @@ export default function PurchasesPage() {
         </PageHero>
       }
     >
+      {(suppliers.error || catalog.error) && (
+        <div role="alert" className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+          تعذّر تحميل {suppliers.error ? "الموردين" : "كتالوج الأصناف"} — تسجيل توريد جديد قد يفتح ناقصًا. جرّب إعادة تحميل الصفحة.
+        </div>
+      )}
       {orders.error ? (
         <div role="alert" className="mb-3 flex items-center justify-between rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">
           <span>تعذّر تحميل الفواتير: {purchasingErrorMessage(orders.error)}</span>
