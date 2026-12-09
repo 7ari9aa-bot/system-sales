@@ -38,6 +38,8 @@ from app.modules.customers.meta_scopes import (
     MESSENGER_SCOPES,
     granted_scopes_from_permissions,
     missing_facebook_scopes,
+    missing_instagram_scopes,
+    missing_messenger_scopes,
 )
 from app.modules.customers.schemas import MetaOAuthChoosePageOut, MetaOAuthStartOut
 from app.modules.identity.deps import (
@@ -472,6 +474,44 @@ def _page_choice_key(ticket: str) -> str:
     return f"meta_oauth:page_choice:{ticket}"
 
 
+def _union_pages(*lists: list[dict]) -> list[dict]:
+    """All Page sources merged, deduped by id, first (token-carrying) entry wins."""
+    found: dict[str, dict] = {}
+    for pages in lists:
+        for page in pages or []:
+            if isinstance(page, dict) and page.get("id"):
+                found.setdefault(str(page["id"]), page)
+    return list(found.values())
+
+
+async def _list_all_pages(http, user_token: str) -> list[dict]:
+    """Every Page the operator can connect: /me/accounts (paginated) ∪ portfolio ∪ grant.
+
+    Connect and choose-page MUST list through this same union — choose-page used
+    to re-list only /me/accounts, so a portfolio Page offered in the chooser was
+    guaranteed to fail with "Meta no longer lists that Page."
+    """
+    pages: list[dict] = []
+    url: str | None = f"{_GRAPH}/me/accounts"
+    params: dict | None = {"fields": _PAGE_FIELDS, "limit": 100, "access_token": user_token}
+    for _ in range(10):  # bounded paging; 1000 Pages is beyond any store owner
+        if not url:
+            break
+        accounts = _graph_json(await http.get(url, params=params), step="page listing")
+        failure = _meta_graph_error(accounts, step="page listing")
+        if failure:
+            raise ValidationError(failure[:200])
+        pages.extend(accounts.get("data", []) if isinstance(accounts, dict) else [])
+        paging = accounts.get("paging", {}) if isinstance(accounts, dict) else {}
+        url = paging.get("next") if isinstance(paging, dict) else None
+        params = None  # the next URL carries its own cursor + token
+    return _union_pages(
+        pages,
+        await _business_portfolio_pages(http, user_token),
+        await _granted_target_pages(http, user_token),
+    )
+
+
 async def _business_portfolio_pages(http, user_token: str) -> list[dict]:
     """Pages owned by (or shared with) the operator's Business Portfolios, WITH page tokens.
 
@@ -847,43 +887,27 @@ async def _meta_exchange_and_connect(
             step="permissions",
         )
         granted = granted_scopes_from_permissions(permissions)
-        if provider == "facebook":
-            lacking = missing_facebook_scopes(granted)
+        # Every provider, not only Facebook: unticking pages_messaging linked a
+        # "connected" Messenger that failed on subscribe/send, and unticking an
+        # Instagram permission linked a channel broken per-feature.
+        _scope_checks = {
+            "facebook": (missing_facebook_scopes, "فيسبوك"),
+            "messenger": (missing_messenger_scopes, "ماسنجر"),
+            "instagram": (missing_instagram_scopes, "إنستجرام"),
+        }
+        if provider in _scope_checks:
+            _check, _label = _scope_checks[provider]
+            lacking = _check(granted)
             if lacking:
-                _logger.warning("meta_oauth.facebook_scopes_missing %s", ",".join(lacking))
+                _logger.warning("meta_oauth.%s_scopes_missing %s", provider, ",".join(lacking))
                 await _flag("link.scopes_missing", provider, tenant_id, {"missing": list(lacking)})
                 raise ValidationError(
-                    "لم تُمنح كل صلاحيات فيسبوك المطلوبة للنشر والتعليقات والإحصاءات "
+                    f"لم تُمنح كل صلاحيات {_label} المطلوبة "
                     f"({', '.join(lacking)}). أعد الربط وفعّل كل الصلاحيات في نافذة فيسبوك."
                 )
 
-        # 3) Pages the operator manages, WITH their page tokens.
-        accounts = _graph_json(
-            await http.get(
-                f"{_GRAPH}/me/accounts",
-                params={"fields": _PAGE_FIELDS, "access_token": user_token},
-            ),
-            step="page listing",
-        )
-        failure = _meta_graph_error(accounts, step="page listing")
-        if failure:
-            _logger.warning("meta_oauth.accounts_failed %s", failure)
-            await _flag(
-                "link.code_exchange_failed",
-                provider,
-                tenant_id,
-                {"step": "page_listing", **_graph_fields(accounts)},
-            )
-            raise ValidationError(failure[:200])
-
-        all_pages = accounts.get("data", [])
-        if not all_pages:
-            # A Page owned by a Business Portfolio is NOT listed by /me/accounts even when the
-            # operator manages it and granted every scope. Look it up through the portfolios, then
-            # through the Pages named in the token's own grant.
-            all_pages = await _business_portfolio_pages(http, user_token)
-        if not all_pages:
-            all_pages = await _granted_target_pages(http, user_token)
+        # 3) Pages the operator manages, WITH their page tokens (all sources).
+        all_pages = await _list_all_pages(http, user_token)
         if not all_pages:
             await _flag("link.no_pages", provider, tenant_id, {"granted": sorted(granted)})
             raise ValidationError(
@@ -1367,19 +1391,10 @@ async def meta_oauth_choose_page(
     async with httpx.AsyncClient(
         timeout=httpx.Timeout(8.0, connect=3.0), follow_redirects=False
     ) as http:
-        # Page tokens are never parked: list the Pages again from the user token.
-        accounts = _graph_json(
-            await http.get(
-                f"{_GRAPH}/me/accounts",
-                params={"fields": _PAGE_FIELDS, "access_token": secrets["user_token"]},
-            ),
-            step="page listing",
-        )
-        failure = _meta_graph_error(accounts, step="page listing")
-        if failure:
-            _logger.warning("meta_oauth.choose_accounts_failed %s", failure)
-            raise ValidationError(failure[:200])
-        page = next((p for p in accounts.get("data", []) if str(p.get("id")) == body.page_id), None)
+        # Page tokens are never parked: list again through the SAME union that
+        # offered the choices, or a portfolio Page can never be chosen.
+        all_pages = await _list_all_pages(http, secrets["user_token"])
+        page = next((p for p in all_pages if str(p.get("id")) == body.page_id), None)
         if page is None:
             raise ValidationError("Meta no longer lists that Page for your account.")
         provider, display_name = await _connect_page(

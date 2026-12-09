@@ -159,6 +159,33 @@ async def exchange_code(
     }
 
 
+#: Webhook fields an Instagram Login account must subscribe to, or no DM,
+#: comment, reaction or seen receipt ever arrives while the channel reads
+#: "connected". Same names as the dashboard `instagram` object fields.
+INSTAGRAM_WEBHOOK_FIELDS = (
+    "messages,messaging_postbacks,messaging_seen,message_reactions,"
+    "message_edit,comments,mentions,live_comments,story_insights"
+)
+
+
+async def subscribe_webhooks(
+    http: httpx.AsyncClient, *, account_id: str, access_token: str
+) -> None:
+    """Subscribe this account to our app's Instagram webhooks (asset level).
+
+    The Page subscription does not configure Instagram fields, and the
+    IG-Login path used to skip this entirely — inbound was dead on arrival.
+    A refusal fails the connect, like the Page path, instead of storing a
+    channel that receives nothing.
+    """
+    await _json(
+        http,
+        "POST",
+        f"{_GRAPH}/{account_id}/subscribed_apps",
+        params={"subscribed_fields": INSTAGRAM_WEBHOOK_FIELDS, "access_token": access_token},
+    )
+
+
 async def exchange_and_connect(
     session: AsyncSession,
     http: httpx.AsyncClient,
@@ -183,6 +210,12 @@ async def exchange_and_connect(
             "هذا الحساب ليس حسابًا احترافيًا على إنستجرام. حوّله إلى حساب "
             "Business أو Creator من إعدادات إنستجرام، وبعدها اربطه من هنا."
         )
+
+    # Asset-level webhook subscription BEFORE storing: without it Meta
+    # delivers nothing to this account however healthy it looks.
+    await subscribe_webhooks(
+        http, account_id=account["user_id"], access_token=account["access_token"]
+    )
 
     provider = "instagram"
     existing = (

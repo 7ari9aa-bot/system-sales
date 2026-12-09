@@ -20,6 +20,12 @@ describe("PosInvoiceTable add button", () => {
     expect(addTag(html(""))).toContain('disabled=""');
     expect(addTag(html("   "))).toContain('disabled=""');
   });
+  it("shows exactly 10 numbered rows when empty (density contract)", () => {
+    const body = html("").match(/<tbody>[\s\S]*?<\/tbody>/)[0];
+    expect((body.match(/<tr/g) || []).length).toBe(10);
+    expect(body).toContain("—");
+    expect(html("")).toContain("max-height:404px");
+  });
   it("is enabled once there is something typed", () => {
     const tag = addTag(html("2991000102947"));
     expect(tag).toContain("<button");

@@ -28,7 +28,7 @@ export default function Websites() {
   ];
 
   return (
-    <div className="mx-auto max-w-[900px]">
+    <div className="flex w-full flex-col gap-[3px]">
       <PageHeader
         title={L("موقعي", "My Website")}
         subtitle={L(
@@ -37,7 +37,7 @@ export default function Websites() {
         )}
       />
       <SectionCard title={L("منصة Fihrist Sites", "Fihrist Sites")}>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-[3px] sm:grid-cols-2">
           {links.map((link) => (
             <a
               key={link.href}
@@ -46,7 +46,7 @@ export default function Websites() {
               rel="noreferrer noopener"
               className="group rounded-xl border border-border p-4 transition-colors hover:bg-surface"
             >
-              <div className="flex items-center gap-2 font-medium">
+              <div className="flex items-center gap-[3px] font-medium">
                 <Globe className="h-4 w-4 text-primary" />
                 {link.title}
                 <ExternalLink className="ms-auto h-3.5 w-3.5 text-muted-foreground group-hover:text-foreground" />

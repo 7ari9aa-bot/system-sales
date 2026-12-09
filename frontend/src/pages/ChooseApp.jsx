@@ -50,11 +50,11 @@ export default function ChooseApp() {
       title={tx(c("اختر تطبيقك", "Choose your app"), locale)}
       subtitle={tx(c("اختر التطبيق الذي تريد الدخول إليه — ضغطة واحدة.", "Pick the app to enter — one click."), locale)}
     >
-      {enterError && <div className="auth-error mb-3" role="alert" dir="auto">{enterError}</div>}
+      {enterError && <div className="auth-error mb-[3px]" role="alert" dir="auto">{enterError}</div>}
       {(authLoading || !user) && (
-        <div className="space-y-2" role="status" aria-busy="true" aria-label={tx(c("جارٍ تحميل تطبيقاتك…", "Loading your apps…"), locale)}>
+        <div className="space-y-[3px]" role="status" aria-busy="true" aria-label={tx(c("جارٍ تحميل تطبيقاتك…", "Loading your apps…"), locale)}>
           {[0, 1].map((i) => (
-            <div key={i} className="flex animate-pulse items-center gap-3 rounded-xl border border-border px-4 py-3.5">
+            <div key={i} className="flex animate-pulse items-center gap-[3px] rounded-xl border border-border px-4 py-3.5">
               <span className="h-10 w-10 rounded-full bg-muted" />
               <span className="h-3.5 w-32 rounded bg-muted" />
             </div>
@@ -66,7 +66,7 @@ export default function ChooseApp() {
           {tx(c("لسه مفيش تطبيق على حسابك — أنشئ أول تطبيق لمحلك.", "No app on your account yet — create your shop's first app."), locale)}
         </p>
       )}
-      <div className="space-y-2">
+      <div className="space-y-[3px]">
         {apps.map((app) => (
           <button
             key={app.id}
@@ -74,7 +74,7 @@ export default function ChooseApp() {
             onClick={() => void enter(app)}
             disabled={enteringId !== null}
             aria-busy={enteringId === app.id || undefined}
-            className="flex w-full items-center gap-3 rounded-xl border border-border bg-background px-4 py-3.5 text-start transition-colors hover:border-primary hover:bg-primary/5"
+            className="flex w-full items-center gap-[3px] rounded-xl border border-border bg-background px-4 py-3.5 text-start transition-colors hover:border-primary hover:bg-primary/5"
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary" aria-hidden="true">
               {enteringId === app.id
@@ -105,14 +105,14 @@ export default function ChooseApp() {
       <button
         type="button"
         onClick={() => navigate("/apps/new")}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+        className="mt-[3px] flex w-full items-center justify-center gap-[3px] rounded-xl border border-dashed border-border px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary"
       >
         <Plus className="h-4 w-4" aria-hidden="true" />
         {tx(c("تطبيق جديد", "New app"), locale)}
       </button>
       <button
         type="button"
-        className="auth-link inline-flex mt-4"
+        className="auth-link inline-flex mt-[3px]"
         onClick={async () => { await logout(); navigate("/login"); }}
       >
         {tx(c("تسجيل الخروج", "Sign out"), locale)}

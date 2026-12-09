@@ -5,6 +5,7 @@ import { BTN_PRIMARY } from "@/cashier/components/labels/labelStyles";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import { fmtInt } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 /**
  * Per-variant label quantities for one product (deep-audit D-22): the table
@@ -26,24 +27,26 @@ export default function VariantQtyDialog({ product, counts, onChange, onOpenChan
             عدد مختلف لكل لون ومقاس. الإجمالي {fmtInt(total)} ملصقًا.
           </DialogDescription>
         </DialogHeader>
-        <div className="max-h-[50vh] overflow-y-auto scroll-slim">
+        <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
           <table className="w-full text-sm">
             <thead className="sticky top-0 bg-[#F7F5F0]">
               <tr className="text-[11px] text-[#7A766C]">
-                <th className="px-2 py-2 text-start font-semibold">اللون / المقاس</th>
-                <th className="px-2 py-2 text-center font-semibold">الرصيد</th>
-                <th className="px-2 py-2 text-center font-semibold">الملصقات</th>
+                <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+                <th className="h-8 px-2.5 py-0 text-start font-semibold">اللون / المقاس</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">الرصيد</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">الملصقات</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EFEBE2]">
-              {product.variants.map((v) => (
+              {product.variants.map((v, index) => (
                 <tr key={v.id}>
-                  <td className="px-2 py-1.5">
+                  <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[#7A766C]">{index + 1}</td>
+                  <td className="h-[34px] px-2.5 py-0">
                     <span className="block text-[12px] font-semibold">{[v.color, v.size].filter(Boolean).join(" / ") || "مقاس موحد"}</span>
                     <span className="num block text-[11px] text-[#7A766C]">{v.barcode || t("lbl.noBarcode", "بلا باركود")}</span>
                   </td>
-                  <td className="num px-2 py-1.5 text-center">{fmtInt(v.stock ?? 0)}</td>
-                  <td className="px-2 py-1.5">
+                  <td className="num h-[34px] px-2.5 py-0 text-center">{fmtInt(v.stock ?? 0)}</td>
+                  <td className="h-[34px] px-2.5 py-0">
                     <LabelQtyInput
                       value={counts[v.id] ?? 0}
                       label={t("lbl.variantQtyLabel", { name: product.name, color: v.color, size: v.size, _fallback: "عدد ملصقات {name} {color} {size}" })}
@@ -52,6 +55,14 @@ export default function VariantQtyDialog({ product, counts, onChange, onOpenChan
                   </td>
                 </tr>
               ))}
+              <TableFillerRows
+                rowCount={product.variants.length}
+                columns={3}
+                ariaHidden
+                rowClassName="text-[#7A766C]/70"
+                cellClassName="h-[34px] px-2.5 py-0 text-center text-[13px]"
+                numberCellClassName="num h-[34px] w-10 px-2.5 py-0 text-center text-xs"
+              />
             </tbody>
           </table>
         </div>

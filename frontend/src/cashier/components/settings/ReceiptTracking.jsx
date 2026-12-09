@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import SectionCard from "@/cashier/components/ui-kit/SectionCard";
 import { cn } from "@/cashier/lib/utils";
 import { GROUPS, groupQuery, receiptFromApi, summaryCards, trackingErrorMessage } from "@/cashier/api/receiptTracking";
+import { LIST_SCROLL_MAX_HEIGHT_PX, ListFillerRows } from "@/lib/tableDensity";
 
 // متابعة الإيصالات الإلكترونية: إيه اللي قبلته المصلحة، إيه اللي رفضته، وإيه اللي مهلته بتخلص.
 // للقراءة فقط: تصحيح الإيصال المرفوض بيتم من النظام نفسه. المهلة (٩٦ ساعة، أو ٧٢ لمرتجع بدون إيصال
@@ -54,17 +55,19 @@ export function TrackingView({ summary, receipts, total, group, onGroup }) {
         ))}
       </div>
 
-      {receipts.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border p-6 text-center text-[13px] text-muted-foreground">
+      {receipts.length === 0 && (
+        <p className="rounded-none border border-dashed border-border px-2.5 py-1.5 text-center text-[13px] text-muted-foreground">
           لا توجد إيصالات هنا. بمجرد أن يبيع الكاشير ويُفعَّل الإيصال الإلكتروني، ستجدها هنا.
         </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {receipts.map((r) => (
-            <li key={r.id} className={cn("rounded-lg border p-2.5", ROW_TONE[r.attention])} data-attention={r.attention}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+      )}
+      {/* Density contract: 10 numbered rows visible, filler when short. */}
+      <ul className="divide-y divide-border overflow-y-auto scroll-slim border border-border" style={{ maxHeight: LIST_SCROLL_MAX_HEIGHT_PX }}>
+          {receipts.map((r, index) => (
+            <li key={r.id} className={cn("min-h-[34px] px-2.5 py-1.5", ROW_TONE[r.attention])} data-attention={r.attention}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="num w-8 shrink-0 text-center text-xs text-muted-foreground">{index + 1}</span>
                 <span className="font-mono text-[12.5px] font-bold" dir="ltr">{r.number}</span>
-                <span className="text-[12px]">{r.statusText}</span>
+                <span className="ms-auto text-[12px]">{r.statusText}</span>
               </div>
               {r.attentionText && <p className="mt-1 text-[12px] font-medium">{r.attentionText}</p>}
               {r.deadlineText && (r.attention === "fix" || r.attention === "urgent") && (
@@ -77,8 +80,8 @@ export function TrackingView({ summary, receipts, total, group, onGroup }) {
               )}
             </li>
           ))}
-        </ul>
-      )}
+          <ListFillerRows rowCount={receipts.length} asListItem />
+      </ul>
       {total > receipts.length && (
         <p className="text-center text-[11px] text-muted-foreground">بنعرض {receipts.length} من {total}. استخدم التصفية لتضييق القائمة.</p>
       )}

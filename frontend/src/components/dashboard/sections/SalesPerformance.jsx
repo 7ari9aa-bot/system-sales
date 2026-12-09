@@ -16,7 +16,7 @@ function ChartTooltip({ active, payload, t }) {
       <div className="text-[11px] text-muted-foreground mb-1">{payload[0]?.payload?.label}</div>
       <div className="space-y-1">
         {payload.map((p) => (
-          <div key={p.dataKey} className="flex items-center gap-2 text-[12px]">
+          <div key={p.dataKey} className="flex items-center gap-[3px] text-[12px]">
             <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
             <span className="text-muted-foreground">{t(p.dataKey === "revenue" ? "chart.revenue" : "chart.orders")}</span>
             <span className="font-semibold tabular-nums ml-auto">
@@ -53,11 +53,11 @@ export default function SalesPerformance() {
       className="h-full"
       bodyClassName="pt-2"
     >
-      <div className="flex items-center justify-between gap-3 mb-3">
+      <div className="flex items-center justify-between gap-[3px] mb-3">
         <span className="text-[12.5px] font-medium text-muted-foreground">
           {t("chart.revenue")}
         </span>
-        <div className="flex items-center gap-4 text-right">
+        <div className="flex items-center gap-[3px] text-right">
           <div>
             <div className="text-[11px] text-muted-foreground">{t("chart.revenue")}</div>
             <div className="font-display text-[18px] font-semibold tabular-nums leading-none">
@@ -79,7 +79,7 @@ export default function SalesPerformance() {
             <Skeleton className="h-[150px] w-full" />
           </div>
         ) : live.dashboardError || live.overviewError ? (
-          <div role="alert" className="grid min-h-12 place-items-center gap-2 px-4 text-center text-[12px] text-muted-foreground">
+          <div role="alert" className="grid min-h-12 place-items-center gap-[3px] px-4 text-center text-[12px] text-muted-foreground">
             <span className="max-w-full break-words">{live.dashboardError || live.overviewError}</span>
             <button type="button" onClick={live.dashboardError ? live.retryDashboard : live.retryOverview} className="text-primary hover:underline">{t("common.retry", "Retry")}</button>
           </div>
@@ -88,9 +88,9 @@ export default function SalesPerformance() {
             <Skeleton className="h-[150px] w-full" />
           </div>
         ) : data.length === 0 || allZero ? (
-          <div role="status" className="grid min-h-12 place-items-center px-4 text-center text-[12px] text-muted-foreground"><span className="grid gap-2">
+          <div role="status" className="grid min-h-12 place-items-center px-4 text-center text-[12px] text-muted-foreground"><span className="grid gap-[3px]">
               <span>{t("analytics.noData", "No sales in the last 30 days yet.")}</span>
-              <span className="flex justify-center gap-3">
+              <span className="flex justify-center gap-[3px]">
                 <Link to="/cashier/products/new" className="font-medium text-primary hover:underline">{t("home.addProduct", "Add a product")}</Link>
                 <Link to="/cashier/pos" className="font-medium text-primary hover:underline">{t("home.openPos", "Open the POS")}</Link>
               </span>
@@ -109,9 +109,9 @@ export default function SalesPerformance() {
             <span className="text-[12.5px] font-medium text-muted-foreground">{t("analytics.topSources")}</span>
             <span className="text-[11px] text-muted-foreground">{t("analytics.attributedHint")}</span>
           </div>
-          <ul className="space-y-2">
+          <ul className="space-y-[3px]">
             {sources.map((s, i) => (
-              <li key={s.source} className="flex items-center gap-3">
+              <li key={s.source} className="flex items-center gap-[3px]">
                 <span className="text-[12px] font-semibold text-muted-foreground w-4 tabular-nums">{i + 1}</span>
                 <span className="text-[13px] font-medium flex-1 leading-snug">{sourceLabel(s.source, lang === "ar")}</span>
                 <span className="text-[11px] text-muted-foreground tabular-nums">{s.conversions}</span>

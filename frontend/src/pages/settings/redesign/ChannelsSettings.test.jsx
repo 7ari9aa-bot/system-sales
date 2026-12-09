@@ -298,3 +298,42 @@ describe("webchat creation + manual payloads (audit fixes)", () => {
     expect(messengerProfilePayload("get_started", true)).toEqual({ payload: "GET_STARTED" });
   });
 });
+
+describe("plan-gated channels (HAMED 2026-12-09)", () => {
+  const starter = {
+    plan: { code: "starter", features: { channels: ["whatsapp", "webchat"] } },
+    channel_plans: {
+      telegram: { code: "basic", name: "Basic" },
+      facebook: { code: "pro", name: "Pro" },
+      instagram: { code: "pro", name: "Pro" },
+    },
+  };
+  const renderLocked = () =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <I18nProvider>
+          <ChannelsSettings subscription={starter} />
+        </I18nProvider>
+      </MemoryRouter>
+    );
+
+  test("locked channels show lock + required plan name in that plan's colour", () => {
+    const html = renderLocked();
+    expect(html).toContain('data-testid="rd-plan-lock-facebook"');
+    expect(html).toContain('data-testid="rd-plan-lock-telegram"');
+    expect(html).toMatch(/الاحترافية|Available on the Pro plan/);
+    expect(html).toMatch(/الأساسية|Available on the Basic plan/);
+    // distinct plan colours: pro violet vs basic blue
+    expect(html).toContain("#6d28d9");
+    expect(html).toContain("#1d4ed8");
+    // included + connected channels carry no lock
+    expect(html).not.toContain('data-testid="rd-plan-lock-whatsapp"');
+    expect(html).not.toContain('data-testid="rd-plan-lock-messenger"');
+  });
+
+  test("locked connect button is marked for billing redirect, not OAuth", () => {
+    const html = renderLocked();
+    expect(html).toContain('data-plan-locked="pro"');
+    expect(html).toContain('data-plan-locked="basic"');
+  });
+});

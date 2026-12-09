@@ -78,7 +78,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
   const fresh = freshnessLabel(data?.freshness, t, lang);
   return (
     <div className={bare ? "ms-auto" : "sticky top-0 z-20 -mx-1 bg-background/95 px-1 py-2 backdrop-blur"}>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-[3px]">
         <div className={bare
             ? "flex flex-wrap gap-1 rounded-full border border-border bg-card p-0.5"
             : "flex flex-wrap gap-1"}
@@ -98,7 +98,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
           ))}
         </div>
         {period === "custom" ? (
-          <span className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+          <span className="flex flex-wrap items-center gap-[3px] text-[12.5px]">
             <label>{t("analytics.period.customFrom", "من")}
               <input type="date" value={draft.since} max={draft.until || undefined}
                 onChange={(e) => setDraft({ ...draft, since: e.target.value })}
@@ -122,7 +122,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
         </span>
         {askHref ? (
           <Link to={askHref}
-            className="ms-auto inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-2 text-[12.5px] font-semibold text-primary hover:underline">
+            className="ms-auto inline-flex items-center gap-[3px] rounded-lg border border-border bg-card px-3 py-2 text-[12.5px] font-semibold text-primary hover:underline">
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             {t("analytics.detail.ask", "اسأل المساعد عن الرقم ده")}
           </Link>

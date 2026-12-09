@@ -354,7 +354,7 @@ function BootFallback() {
   }
   return (
     <div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]">
-      <div className="flex flex-col items-center gap-4">
+      <div className="flex flex-col items-center gap-[3px]">
         <div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" />
         <div className="h-3 w-40 animate-pulse rounded-full bg-white/20" />
         <div className="h-3 w-28 animate-pulse rounded-full bg-white/10" />

@@ -48,13 +48,13 @@ export default function SupplierPaymentDialog({ open, onOpenChange, supplier, or
             {order ? `على الفاتورة ${order.number}. المتبقي ${fmtMoney(order.balance)}.` : `على حساب المورد. المستحق الحالي ${fmtMoney(supplier.balance)}.`}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-3">
+        <div className="grid gap-[3px]">
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">المبلغ</Label>
             <Input inputMode="decimal" className="num" value={form.amount} onChange={(e) => set("amount", e.target.value)} placeholder="0.00" autoFocus />
           </div>
           {form.method === "cash" ? (
-            <label className="flex cursor-pointer items-start gap-2 rounded-md border border-border bg-muted/30 px-3 py-2 text-[12px]">
+            <label className="flex cursor-pointer items-start gap-[3px] rounded-md border border-border bg-muted/30 px-3 py-2 text-[12px]">
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 accent-[#F97316]"
@@ -86,9 +86,9 @@ export default function SupplierPaymentDialog({ open, onOpenChange, supplier, or
           </div>
         </div>
         {shown && <p role="alert" className="rounded-md border border-[#F1C7C3] bg-[#FDECEA] px-3 py-2 text-xs font-semibold text-[#B3261E]">{shown}</p>}
-        <DialogFooter className="flex-wrap gap-2 sm:justify-between">
+        <DialogFooter className="flex-wrap gap-[3px] sm:justify-between">
           <p className="num text-xs text-muted-foreground">المبلغ: <span className="font-bold text-foreground">{amount ? fmtMoney(amount) : "—"}</span></p>
-          <div className="flex gap-2">
+          <div className="flex gap-[3px]">
             <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>رجوع</Button>
             <Button className="font-bold" disabled={pending} onClick={submit}>{pending ? "جارٍ التسجيل..." : "تسجيل الدفعة"}</Button>
           </div>

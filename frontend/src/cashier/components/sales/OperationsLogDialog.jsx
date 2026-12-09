@@ -49,7 +49,7 @@ export default function OperationsLogDialog({ open, onOpenChange, invoice }) {
         {events.length === 0 ? (
           <EmptyState title="لا توجد عمليات مسجلة" compact />
         ) : (
-          <ol className="relative space-y-4 ps-5">
+          <ol className="relative space-y-[3px] ps-5">
             <span className="absolute bottom-2 right-[7px] top-2 w-px bg-border" aria-hidden="true" />
             {events.map((ev) => {
               const Icon = ICONS[ev.kind] ?? CircleCheck;

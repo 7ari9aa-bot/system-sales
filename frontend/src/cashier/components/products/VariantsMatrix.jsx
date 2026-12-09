@@ -7,6 +7,7 @@ import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { colorHex } from "@/cashier/lib/uiConstants";
 import { MAX_VARIANTS_PER_PRODUCT } from "@/cashier/lib/productLimits";
 import { useContainerWide } from "@/cashier/hooks/use-is-wide";
+import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
 
 const AUTO_HINT = "يتولّد تلقائيًا عند الحفظ";
 
@@ -94,18 +95,44 @@ export function VariantsMatrixBody({
   const hasAxis = String(thirdAxis ?? "").trim() !== "";
 
   if (rows.length === 0) {
+    // Density contract holds even before generation: the empty matrix
+    // shows its 10 numbered filler slots (aria-hidden, non-interactive —
+    // they are not combinations and must not enter the editing flow).
     return (
-      <EmptyState
-        icon={Wand2}
-        title="لم يتم توليد التركيبات بعد"
-        description="اختر الألوان والمقاسات ثم اضغط «توليد جدول المقاسات والألوان» لعرض كل تركيبة بباركودها ورصيدها، أو أضف تركيبة خاصة مباشرة."
-      />
+      <div className="space-y-[3px]">
+        <EmptyState
+          icon={Wand2}
+          title="لم يتم توليد التركيبات بعد"
+          description="اختر الألوان والمقاسات ثم اضغط «توليد جدول المقاسات والألوان» لعرض كل تركيبة بباركودها ورصيدها، أو أضف تركيبة خاصة مباشرة."
+          compact
+        />
+        <div className="scroll-slim overflow-auto rounded-none border border-border" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
+          <table className="w-full min-w-[820px] text-sm">
+            <thead className="sticky top-0 z-10">
+              <tr className="bg-muted text-xs text-muted-foreground">
+                <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+                <th className="h-8 px-2.5 py-0 text-start font-semibold">اللون</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">المقاس</th>
+                <th className="h-8 px-2.5 py-0 text-start font-semibold">كود الصنف</th>
+                <th className="h-8 px-2.5 py-0 text-start font-semibold">الباركود</th>
+                <th className="h-8 px-2.5 py-0 text-start font-semibold">سعر البيع</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">الرصيد</th>
+                <th className="h-8 px-2.5 py-0 text-center font-semibold">حد التنبيه</th>
+                {onRemoveRow && <th className="h-8 w-10 px-2.5 py-0 text-center font-semibold">إجراء</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              <TableFillerRows rowCount={0} columns={7 + (onRemoveRow ? 1 : 0)} ariaHidden />
+            </tbody>
+          </table>
+        </div>
+      </div>
     );
   }
 
   return (
-    <div ref={wrapRef} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div ref={wrapRef} className="space-y-[3px]">
+      <div className="flex flex-wrap items-center justify-between gap-[3px]">
         <div className="space-y-1">
           <p className="num text-xs font-semibold text-foreground">
             {rows.length} تركيبة متوفرة للموديل · الحد {MAX_VARIANTS_PER_PRODUCT} تركيبة للمنتج الواحد
@@ -118,7 +145,7 @@ export function VariantsMatrixBody({
             استخدام الحد العام للمحل.
           </p>
           {sizeSummary.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-[3px] text-[11px] text-muted-foreground">
               <span>توزيع المقاسات:</span>
               {sizeSummary.map((s) => (
                 <span
@@ -132,24 +159,24 @@ export function VariantsMatrixBody({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-[3px]">
           {onAddRow && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="gap-1.5"
+              className="gap-[3px]"
               onClick={() => setIsAddingCustom((v) => !v)}
             >
               <Plus className="h-3.5 w-3.5 text-primary" />
               إضافة تركيبة خاصة
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onGenerate}>
+          <Button type="button" variant="outline" size="sm" className="gap-[3px]" onClick={onGenerate}>
             <RefreshCw className="h-3.5 w-3.5" />
             إعادة التوليد
           </Button>
-          <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={onGenerateBarcodes}>
+          <Button type="button" variant="outline" size="sm" className="gap-[3px]" onClick={onGenerateBarcodes}>
             <Barcode className="h-3.5 w-3.5" />
             توليد الباركودات
           </Button>
@@ -157,7 +184,7 @@ export function VariantsMatrixBody({
       </div>
 
       {isAddingCustom && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 animate-up text-xs">
+        <div className="flex flex-wrap items-center gap-[3px] rounded-xl border border-primary/30 bg-primary/5 p-3 animate-up text-xs">
           <span className="font-bold text-foreground">إضافة تركيبة خاصة بالموديل:</span>
           <Input
             placeholder="اسم اللون (مثال: كشمير)"
@@ -211,11 +238,11 @@ export function VariantsMatrixBody({
       )}
 
       {!wide && (
-      <ul className="space-y-2">
+      <ul className="space-y-[3px]">
         {rows.map((row) => (
-          <li key={row.id} data-variant-card className="space-y-2 rounded-xl border border-border bg-card p-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+          <li key={row.id} data-variant-card className="space-y-[3px] rounded-xl border border-border bg-card p-3">
+            <div className="flex items-center justify-between gap-[3px]">
+              <div className="flex items-center gap-[3px]">
                 <ColorSwatch color={row.color} hex={colorHex(row.color)} />
                 <span className="num rounded-md bg-muted px-2 py-0.5 text-sm font-bold">{row.size}</span>
                 {row.third ? (
@@ -234,7 +261,7 @@ export function VariantsMatrixBody({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-[3px]">
               <label className="col-span-2 space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground">كود الصنف</span>
                 <Input value={row.sku} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-full text-xs" />
@@ -273,33 +300,35 @@ export function VariantsMatrixBody({
       )}
 
       {wide && (
-      <div className="scroll-slim overflow-x-auto rounded-xl border border-border">
+      <div className="scroll-slim overflow-auto rounded-none border border-border" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
         <table className="w-full min-w-[820px] text-sm">
-          <thead>
-            <tr className="bg-muted/50 text-xs text-muted-foreground">
-              <th className="px-3 py-2 text-start font-semibold">اللون</th>
-              <th className="px-3 py-2 text-center font-semibold">المقاس</th>
-              {hasThird && <th className="px-3 py-2 text-center font-semibold">{thirdAxisName}</th>}
-              <th className="px-3 py-2 text-start font-semibold">كود الصنف</th>
-              <th className="px-3 py-2 text-start font-semibold">الباركود</th>
-              <th className="px-3 py-2 text-start font-semibold">سعر البيع</th>
-              <th className="px-3 py-2 text-center font-semibold">الرصيد</th>
-              <th className="px-3 py-2 text-center font-semibold">حد التنبيه</th>
-              {onRemoveRow && <th className="px-2 py-2 text-center font-semibold w-10">إجراء</th>}
+          <thead className="sticky top-0 z-10">
+            <tr className="bg-muted text-xs text-muted-foreground">
+              <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">اللون</th>
+              <th className="h-8 px-2.5 py-0 text-center font-semibold">المقاس</th>
+              {hasThird && <th className="h-8 px-2.5 py-0 text-center font-semibold">{thirdAxisName}</th>}
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">كود الصنف</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">الباركود</th>
+              <th className="h-8 px-2.5 py-0 text-start font-semibold">سعر البيع</th>
+              <th className="h-8 px-2.5 py-0 text-center font-semibold">الرصيد</th>
+              <th className="h-8 px-2.5 py-0 text-center font-semibold">حد التنبيه</th>
+              {onRemoveRow && <th className="h-8 px-2.5 py-0 text-center font-semibold w-10">إجراء</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {rows.map((row) => (
+            {rows.map((row, index) => (
               <tr key={row.id} className="transition-colors hover:bg-accent/30">
-                <td className="px-3 py-2">
+                <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
+                <td className="h-[34px] px-2.5 py-0">
                   <ColorSwatch color={row.color} hex={colorHex(row.color)} />
                 </td>
-                <td className="px-3 py-2 text-center font-semibold">{row.size}</td>
-                {hasThird && <td className="px-3 py-2 text-center font-semibold">{row.third || "—"}</td>}
-                <td className="px-3 py-2">
+                <td className="h-[34px] px-2.5 py-0 text-center font-semibold">{row.size}</td>
+                {hasThird && <td className="h-[34px] px-2.5 py-0 text-center font-semibold">{row.third || "—"}</td>}
+                <td className="h-[34px] px-2.5 py-0">
                   <Input value={row.sku} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-[170px] text-xs" />
                 </td>
-                <td className="px-3 py-2">
+                <td className="h-[34px] px-2.5 py-0">
                   <Input
                     value={row.barcode}
                     placeholder={row.autoBarcode ? AUTO_HINT : "اضغط «توليد الباركودات»"}
@@ -307,7 +336,7 @@ export function VariantsMatrixBody({
                     className="num h-8 w-[150px] text-xs"
                   />
                 </td>
-                <td className="px-3 py-2">
+                <td className="h-[34px] px-2.5 py-0">
                   <Input
                     type="number"
                     value={row.sellPrice}
@@ -315,7 +344,7 @@ export function VariantsMatrixBody({
                     className="num h-8 w-24"
                   />
                 </td>
-                <td className="px-3 py-2 text-center">
+                <td className="h-[34px] px-2.5 py-0 text-center">
                   {isSaved(row) ? (
                     <span className="text-xs text-muted-foreground" title="الرصيد الحالي؛ يتغيّر من الجرد أو حركات المخزون">{row.stock == null ? "من الجرد" : `${row.stock} قطعة (من الجرد)`}</span>
                   ) : (
@@ -328,7 +357,7 @@ export function VariantsMatrixBody({
                     />
                   )}
                 </td>
-                <td className="px-3 py-2 text-center">
+                <td className="h-[34px] px-2.5 py-0 text-center">
                   <Input
                     type="number"
                     min={0}
@@ -339,7 +368,7 @@ export function VariantsMatrixBody({
                   />
                 </td>
                 {onRemoveRow && (
-                  <td className="px-2 py-2 text-center">
+                  <td className="h-[34px] px-2.5 py-0 text-center">
                     <button
                       type="button"
                       onClick={() => onRemoveRow(row.id)}
@@ -353,6 +382,11 @@ export function VariantsMatrixBody({
                 )}
               </tr>
             ))}
+            <TableFillerRows
+              rowCount={rows.length}
+              columns={7 + (hasThird ? 1 : 0) + (onRemoveRow ? 1 : 0)}
+              ariaHidden
+            />
           </tbody>
         </table>
       </div>

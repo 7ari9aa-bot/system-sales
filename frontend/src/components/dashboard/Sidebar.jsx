@@ -162,8 +162,8 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         )}
       >
         {/* Brand and desktop sidebar toggle */}
-        <div className={cn("h-16 flex items-center border-b border-sidebar-border shrink-0", collapsed ? "justify-between px-5 lg:justify-start lg:gap-1 lg:px-1.5" : "gap-2.5 px-5")}>
-          <div className={cn("flex items-center min-w-0", collapsed ? "gap-0 lg:gap-1" : "gap-2.5")}>
+        <div className={cn("h-16 flex items-center border-b border-sidebar-border shrink-0", collapsed ? "justify-between px-5 lg:justify-start lg:gap-1 lg:px-1.5" : "gap-[3px] px-5")}>
+          <div className={cn("flex items-center min-w-0", collapsed ? "gap-0 lg:gap-1" : "gap-[3px]")}>
             <Logo size={collapsed ? 24 : 28} />
             <div className={cn("min-w-0", collapsed && "lg:hidden")}>
               <div className="font-display font-bold text-[15px] leading-6 tracking-wide text-foreground whitespace-nowrap truncate">{t("app.name")}</div>
@@ -194,7 +194,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
           data-testid="sidebar-nav"
           dir={lang === "ar" ? "rtl" : "ltr"}
           onScroll={(event) => { savedNavScrollTop = event.currentTarget.scrollTop; }}
-          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-4 space-y-6", collapsed ? "px-3 lg:px-2" : "px-3")}
+          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-4 space-y-[3px]", collapsed ? "px-3 lg:px-2" : "px-3")}
         >
           {NAV.map((group) => (
             <div key={group.section} className={collapsed ? "space-y-1" : undefined}>
@@ -216,7 +216,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                         aria-current={active ? "page" : undefined}
                         className={cn(
                           "group flex items-center rounded-lg text-[13.5px] font-medium transition-colors",
-                          collapsed ? "relative gap-3 px-3 py-2 lg:justify-center lg:gap-0 lg:px-0 lg:py-2.5" : "gap-3 px-3 py-2",
+                          collapsed ? "relative gap-[3px] px-3 py-2 lg:justify-center lg:gap-0 lg:px-0 lg:py-2.5" : "gap-[3px] px-3 py-2",
                           active
                             ? "bg-primary/10 text-primary"
                             : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
@@ -249,7 +249,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                                 onClick={onClose}
                                 aria-current={childActive ? "page" : undefined}
                                 className={cn(
-                                  "group flex items-center gap-3 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
+                                  "group flex items-center gap-[3px] rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors",
                                   childActive
                                     ? "bg-primary/10 font-semibold text-primary"
                                     : "text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"

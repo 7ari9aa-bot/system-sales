@@ -1214,6 +1214,8 @@ export default {
   "channels.needsAttention": "محتاج تدخّل منك",
   "channels.notConnected": "غير متصل",
   "channels.connect": "ربط",
+  "channels.planLocked": "متاح في خطة {plan}",
+  "channels.planLockedHint": "القناة دي مش في خطتك الحالية — دوس ربط عشان تشوف الخطط وترقّي.",
   "channels.reconnect": "إعادة ربط",
   "channels.manage": "إدارة",
   "channels.tokenExpiringSoon": "الاتصال هينتهي قريبًا — أعد الربط قبل ما الإرسال يقف",

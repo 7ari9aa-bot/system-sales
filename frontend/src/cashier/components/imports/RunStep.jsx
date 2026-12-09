@@ -18,11 +18,11 @@ export default function RunStep({ session, busy, error, onCancel, onDownload, on
   const ok = session.status === "completed";
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-[3px]">
       <SectionCard title={STATUS_LABEL[session.status] ?? session.status}>
         {running && (
           <div>
-            <div className="mb-2 flex items-center gap-2 text-[13px]">
+            <div className="mb-2 flex items-center gap-[3px] text-[13px]">
               <Loader2 className="h-4 w-4 animate-spin text-[#A94C08]" aria-hidden="true" />
               جارٍ الاستيراد، يمكنك ترك الصفحة وسيكمل في الخلفية
             </div>
@@ -35,26 +35,26 @@ export default function RunStep({ session, busy, error, onCancel, onDownload, on
           </div>
         )}
         {ok && (
-          <p className="flex items-center gap-2 text-[14px] font-semibold text-emerald-700">
+          <p className="flex items-center gap-[3px] text-[14px] font-semibold text-emerald-700">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
             اكتمل الاستيراد
           </p>
         )}
         {session.status === "cancelled" && (
-          <p className="flex items-center gap-2 text-[14px] font-semibold text-amber-700">
+          <p className="flex items-center gap-[3px] text-[14px] font-semibold text-amber-700">
             <OctagonX className="h-5 w-5" aria-hidden="true" />
             أُلغي الاستيراد. ما تمّ تطبيقه قبل الإلغاء يبقى في متجرك.
           </p>
         )}
         {session.status === "failed" && (
-          <p className="flex items-center gap-2 text-[14px] font-semibold text-red-700">
+          <p className="flex items-center gap-[3px] text-[14px] font-semibold text-red-700">
             <XCircle className="h-5 w-5" aria-hidden="true" />
             توقف الاستيراد بسبب خطأ. ما تمّ تطبيقه قبل التوقف يبقى في متجرك.
           </p>
         )}
 
         {!running && (
-          <dl className="mt-3 grid gap-2 text-[13px] sm:grid-cols-3">
+          <dl className="mt-3 grid gap-[3px] text-[13px] sm:grid-cols-3">
             <div><dt className="text-[11px] text-muted-foreground">تمّ تطبيقه</dt><dd className="font-semibold">{fmtInt(s.applied ?? 0)}</dd></div>
             <div><dt className="text-[11px] text-muted-foreground">تخطّي</dt><dd className="font-semibold">{fmtInt(s.skipped ?? 0)}</dd></div>
             <div><dt className="text-[11px] text-muted-foreground">لم يُستورد</dt><dd className="font-semibold">{fmtInt(rejected)}</dd></div>
@@ -64,14 +64,14 @@ export default function RunStep({ session, busy, error, onCancel, onDownload, on
 
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p>}
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-[3px]">
         {running ? (
           <Button type="button" variant="outline" onClick={() => setConfirming(true)} disabled={busy}>إلغاء الاستيراد</Button>
         ) : (
-          <div className="flex gap-2">
+          <div className="flex gap-[3px]">
             <Button type="button" variant="outline" onClick={onAgain}>استيراد ملف آخر</Button>
             {rejected > 0 && (
-              <Button type="button" variant="outline" className="gap-1.5" onClick={onDownload}>
+              <Button type="button" variant="outline" className="gap-[3px]" onClick={onDownload}>
                 <Download className="h-4 w-4" aria-hidden="true" />
                 ملف الأخطاء
               </Button>

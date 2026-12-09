@@ -166,13 +166,13 @@ export default function LabelsPage() {
           footerClassName={LEDGER_FOOTER}
           columns={columns}
           rows={filtered}
-          pageSize={25}
+          pageSize={10}
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
           emptyTitle={stock.error ? t("lbl.loadError", "تعذّر تحميل المنتجات") : products.length === 0 ? t("lbl.empty", "لا توجد منتجات بعد") : "لا توجد منتجات مطابقة"}
           emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا عشان تطبع ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
-            <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+            <div className="num flex items-center gap-[3px] text-[12px] text-[#7A766C]">
               <span>
                 {fmtInt(filtered.length)} منتجًا معروضًا • {fmtInt(selected.length)} منتجًا مختارًا • {fmtInt(totalLabels)} ملصقًا في أمر الطباعة
               </span>
