@@ -135,7 +135,7 @@ export function AdvancedBillingSettings() {
           </p>
         </div>
         <div className="rs-card-foot">
-          <a href="#billing-plan-change" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</a>
+          <a href="/settings/plans" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</a>
         </div>
       </SectionRail>
 

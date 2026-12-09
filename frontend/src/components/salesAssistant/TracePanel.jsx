@@ -45,7 +45,7 @@ export default function TracePanel({ trace, live = false }) {
         data-testid="assistant-trace-toggle"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-0.5 text-muted-foreground hover:bg-surface hover:text-foreground transition-colors"
+        className="inline-flex items-center gap-[3px] rounded-lg px-1.5 py-0.5 text-muted-foreground hover:bg-surface hover:text-foreground transition-colors"
       >
         <Clock className="h-3.5 w-3.5" />
         <span>{header}</span>
@@ -57,7 +57,7 @@ export default function TracePanel({ trace, live = false }) {
           <ul data-testid="assistant-trace-steps" className="space-y-0.5">
             {steps.map((s) => (
               <li key={s.id} data-testid="assistant-trace-step" data-kind={s.kind} data-done={s.done ? "true" : "false"}>
-                <div className={`flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-start ${s.done ? "text-muted-foreground" : "text-foreground"}`}>
+                <div className={`flex w-full items-center gap-[3px] rounded-md px-1 py-0.5 text-start ${s.done ? "text-muted-foreground" : "text-foreground"}`}>
                   <StepIcon step={s} />
                   <span className="min-w-0 flex-1 truncate">{stepLabel(s, steps, t)}</span>
                 </div>
@@ -72,7 +72,7 @@ export default function TracePanel({ trace, live = false }) {
                   <p className="text-[11.5px] font-medium text-foreground/80">{t("salesAssistant.trace.why")}</p>
                   <ul className="mt-0.5 space-y-0.5">
                     {summary.reasons.map((r) => (
-                      <li key={r} className="flex gap-1.5 text-[11.5px] text-muted-foreground">
+                      <li key={r} className="flex gap-[3px] text-[11.5px] text-muted-foreground">
                         <span aria-hidden="true">•</span>
                         <span>{r}</span>
                       </li>
@@ -80,7 +80,7 @@ export default function TracePanel({ trace, live = false }) {
                   </ul>
                 </div>
               ) : (
-                <p className="flex items-center gap-1.5 text-[11.5px] text-muted-foreground">
+                <p className="flex items-center gap-[3px] text-[11.5px] text-muted-foreground">
                   <Check className="h-3 w-3 text-primary/70" />
                   {t("salesAssistant.trace.nothingSlow")}
                 </p>

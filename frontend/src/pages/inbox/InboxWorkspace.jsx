@@ -94,14 +94,14 @@ export default function InboxWorkspace({ embedded = false }) {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
       {!embedded && error && (
-        <div role="alert" className="mb-3 flex items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div role="alert" className="mb-[3px] flex items-start justify-between gap-[3px] rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{error}</span>
           <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setError(null)} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-black/5"><X className="h-4 w-4" /></button>
         </div>
       )}
       <h1 className="sr-only">{t("inbox.title")}</h1>
       {!embedded && approvalLoadError && (
-        <div role="alert" className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div role="alert" className="mb-[3px] flex items-center justify-between gap-[3px] rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{approvalLoadError}</span>
           <button type="button" onClick={() => void reloadApprovals().catch((e) => setApprovalLoadError(e?.message || "Could not load pending approvals."))} className="shrink-0 underline">{t("common.retry", "Retry")}</button>
         </div>
@@ -163,7 +163,7 @@ export default function InboxWorkspace({ embedded = false }) {
             )
           ) : (
           <>
-          <div className={cn(isTelegram ? "space-y-0 p-2" : isInstagram ? "space-y-3 px-4 pb-3 pt-4" : isMessenger ? "space-y-3 p-4" : "space-y-2.5 p-3", isWhatsApp ? "border-b border-[#d1d7db]" : isTelegram ? "border-b border-[#e4e9ec]" : isInstagram ? "border-b border-[#dbdbdb]" : isMessenger ? "border-b border-[#e4e6eb]" : "border-b border-border")}>
+          <div className={cn(isTelegram ? "space-y-0 p-2" : isInstagram ? "space-y-[3px] px-4 pb-3 pt-4" : isMessenger ? "space-y-[3px] p-4" : "space-y-[3px] p-[3px]", isWhatsApp ? "border-b border-[#d1d7db]" : isTelegram ? "border-b border-[#e4e9ec]" : isInstagram ? "border-b border-[#dbdbdb]" : isMessenger ? "border-b border-[#e4e6eb]" : "border-b border-border")}>
             {isInstagram && <div className="flex items-center justify-between"><h2 className="text-[19px] font-semibold tracking-tight text-[#262626]">{lang === "ar" ? "الرسائل" : "Messages"}</h2>{instagramAccountIdentity && <span dir="ltr" className="text-[12px] font-semibold text-[#8e8e8e]">{instagramAccountIdentity.startsWith("@") ? instagramAccountIdentity : `@${instagramAccountIdentity}`}</span>}</div>}
             {isMessenger && <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[#050505]">{lang === "ar" ? "المحادثات" : "Chats"}</h2>}
             <div className="relative">
@@ -252,7 +252,7 @@ export default function InboxWorkspace({ embedded = false }) {
                 </button>
               </div>
             ) : visibleConversations.length === 0 ? (
-              <div className="py-8 text-center px-4 space-y-2">
+              <div className="p-[3px] text-center space-y-[3px]">
                 <p className="text-[13px] text-muted-foreground">
                   {query.trim()
                     ? (lang === "ar" ? `لا نتائج مطابقة لـ«${query.trim()}» في هذه القناة` : `No matches for "${query.trim()}" in this channel`)
@@ -274,7 +274,7 @@ export default function InboxWorkspace({ embedded = false }) {
                 onClick={() => { selectConversation(conversation); setMobileChatOpen(true); }}
                 className={cn(
                   "w-full flex border-b transition-colors",
-                  isTelegram ? "min-h-[58px] gap-2 px-2 py-1.5" : isInstagram ? "min-h-[68px] gap-3 px-4 py-2" : "gap-3 px-3 py-2.5",
+                  isTelegram ? "min-h-[58px] gap-[3px] px-2 py-1.5" : isInstagram ? "min-h-[68px] gap-[3px] px-4 py-2" : "gap-[3px] px-3 py-2.5",
                   isWhatsApp ? "border-[#e9edef] hover:bg-[#f5f6f6]" : isTelegram ? "border-[#edf0f2] hover:bg-[#f4f7f9]" : isInstagram ? "border-transparent hover:bg-[#fafafa]" : isMessenger ? "border-[#e4e6eb] hover:bg-[#f2f2f2]" : "border-border/60 hover:bg-surface/60",
                   isWhatsApp || isTelegram || isInstagram || isMessenger ? (lang === "ar" ? "text-right" : "text-left") : "text-left",
                   current?.id === conversation.id && (isWhatsApp ? "bg-[#f0f2f5]" : isTelegram ? "bg-[#419fd9] text-white hover:bg-[#419fd9]" : isInstagram ? "bg-[#efefef]" : isMessenger ? "bg-[#e7f3ff]" : "bg-primary/5")
@@ -295,19 +295,19 @@ export default function InboxWorkspace({ embedded = false }) {
                 </div>
                 {isMessenger ? <MessengerRowText conversation={conversation} lang={lang} /> : (
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center justify-between gap-[3px]">
                     <span dir={isWhatsApp || isTelegram || isMessenger ? "auto" : undefined} title={conversation.customer} className={cn("truncate", isWhatsApp ? "text-[14px] font-medium text-[#111b21]" : isTelegram ? "text-[14px] font-medium" : "text-[13px] font-medium")}>{conversation.customer}</span>
                     <span dir={isWhatsApp || isTelegram || isInstagram ? "ltr" : undefined} className={cn("shrink-0", isWhatsApp ? "text-[11px] text-[#667781]" : isTelegram ? current?.id === conversation.id ? "text-[11px] text-white/85" : "text-[11px] text-[#7f9db8]" : isInstagram ? "text-[10.5px] text-[#8e8e8e]" : "text-[11px] text-muted-foreground")}>{conversation.time}</span>
                   </div>
                   {isInstagram ? (
-                    <div className="mt-0.5 flex min-w-0 items-center gap-2"><p dir="auto" className="min-w-0 flex-1 truncate text-[11.5px] text-[#8e8e8e]">{conversation.preview}</p>{conversation.unread > 0 && <span aria-label={lang === "ar" ? "رسائل غير مقروءة" : "Unread message"} className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0095f6]" />}</div>
+                    <div className="mt-0.5 flex min-w-0 items-center gap-[3px]"><p dir="auto" className="min-w-0 flex-1 truncate text-[11.5px] text-[#8e8e8e]">{conversation.preview}</p>{conversation.unread > 0 && <span aria-label={lang === "ar" ? "رسائل غير مقروءة" : "Unread message"} className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#0095f6]" />}</div>
                   ) : isTelegram ? (
-                    <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                    <div className="mt-0.5 flex min-w-0 items-center gap-[3px]">
                       <p dir="auto" className={cn("min-w-0 flex-1 truncate text-[11.5px]", current?.id === conversation.id ? "text-white/90" : "text-[#7b8d9b]")}>{conversation.preview}</p>
                       {conversation.unread > 0 && <span className="min-w-5 rounded-full bg-[#2aabee] px-1.5 py-0.5 text-center text-[10px] font-semibold tabular-nums text-white">{conversation.unread > 99 ? "99+" : conversation.unread}</span>}
                     </div>
                   ) : <p dir={isWhatsApp || isMessenger ? "auto" : undefined} className={cn("truncate mt-0.5", isWhatsApp ? "text-[12px] text-[#667781]" : "text-[12px] text-muted-foreground")}>{conversation.preview}</p>}
-                  {!isTelegram && !isInstagram && <div className="mt-1 flex items-center gap-1.5">
+                  {!isTelegram && !isInstagram && <div className="mt-1 flex items-center gap-[3px]">
                     <span className={cn("px-1.5 py-0.5 text-[10px]", isWhatsApp ? "rounded-full bg-[#f0f2f5] text-[#667781]" : "rounded-md bg-surface text-muted-foreground")}>
                       {t(`inbox.status.${conversation.status}`)}
                     </span>
@@ -370,8 +370,8 @@ export default function InboxWorkspace({ embedded = false }) {
         )}
 
         {channelStatus && connectedCount === 0 && !loadingInbox ? (
-          <div className="grid flex-1 place-items-center border border-border bg-card p-8 text-center">
-            <div className="max-w-sm space-y-3">
+          <div className="grid flex-1 place-items-center border border-border bg-card p-[3px] text-center">
+            <div className="max-w-sm space-y-[3px]">
               <h2 className="text-[16px] font-bold">{lang === "ar" ? "اربط أول قناة لاستقبال رسائل عملائك" : "Connect your first channel to receive customer messages"}</h2>
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 {lang === "ar"
@@ -434,11 +434,11 @@ export default function InboxWorkspace({ embedded = false }) {
 
 function ListSkeleton({ label }) {
   return (
-    <div role="status" aria-label={label} className="space-y-1 p-3">
+    <div role="status" aria-label={label} className="space-y-1 p-[3px]">
       {Array.from({ length: 6 }, (_, i) => (
-        <div key={i} aria-hidden="true" className="flex items-center gap-3 px-2 py-2.5">
+        <div key={i} aria-hidden="true" className="flex items-center gap-[3px] px-2 py-2.5">
           <span className="h-11 w-11 shrink-0 animate-pulse rounded-full bg-muted" />
-          <span className="min-w-0 flex-1 space-y-2">
+          <span className="min-w-0 flex-1 space-y-[3px]">
             <span className="block h-3.5 w-2/3 animate-pulse rounded bg-muted" />
             <span className="block h-3 w-1/2 animate-pulse rounded bg-muted" />
           </span>

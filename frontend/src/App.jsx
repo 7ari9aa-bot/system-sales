@@ -42,6 +42,7 @@ const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
 const CASHIER_PREVIEW = import.meta.env.VITE_CASHIER_PREVIEW === '1';
 const SalesAssistant = lazy(() => import('@/pages/SalesAssistant'));
 const Analytics = lazy(() => import('@/pages/Analytics'));
+const PlansSettings = lazy(() => import('@/pages/settings/redesign/PlansSettings.jsx'));
 const OwnerConsole = lazy(() => import('@/pages/OwnerConsole'));
 // «My Website» — a pointer to the standalone Fihrist Sites platform (Fihrist no longer builds sites).
 const Websites = lazy(() => import('@/pages/Websites'));
@@ -183,6 +184,7 @@ const DashboardRoutes = () => (
             /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
         <Route path="/sales-assistant" element={<SalesAssistant />} />
         <Route path="/analytics/:metricId?" element={<Analytics />} />
+        <Route path="/plans" element={<Navigate to="/settings/plans" replace />} />
         <Route path="/owner" element={<OwnerConsole />} />
         <Route path="/usage" element={<Navigate to="/settings/usage" replace />} />
         <Route path="/website" element={<Websites />} />
@@ -219,6 +221,8 @@ const DashboardRoutes = () => (
           <Route path="/settings/advanced/einvoice" element={<redesignLazyPages.advanced.einvoice />} />
           <Route path="/settings/advanced/barcode" element={<redesignLazyPages.advanced.barcode />} />
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
+          <Route path="/settings/plans" element={<PlansSettings />} />
+          <Route path="/settings/billing/plans" element={<Navigate to="/settings/plans" replace />} />
           <Route path="/settings/advanced/activity" element={<redesignLazyPages.advanced.activity />} />
           {/* Old → new redirects. */}
           <Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />
@@ -347,7 +351,7 @@ function BootFallback() {
   }
   return (
     <div role="status" aria-label="جارٍ التحميل" className="grid min-h-screen place-items-center bg-[#0A0B0C]">
-      <div className="flex flex-col items-center gap-4">
+      <div className="flex flex-col items-center gap-[3px]">
         <div className="h-10 w-10 animate-pulse rounded-full bg-[#4F6B5E]" />
         <div className="h-3 w-40 animate-pulse rounded-full bg-white/20" />
         <div className="h-3 w-28 animate-pulse rounded-full bg-white/10" />

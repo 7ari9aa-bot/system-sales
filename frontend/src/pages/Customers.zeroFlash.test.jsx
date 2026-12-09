@@ -32,5 +32,5 @@ test("pending query: skeletons, no 0 / 0 ج.م stat values", () => {
   expect(container.textContent).not.toMatch(/0\s*ج\.م/);
   // No bare zero stat: the only digits allowed are in placeholders/labels.
   expect(screen.queryByText("0")).toBeNull();
-  expect(container.querySelectorAll("tbody tr")).toHaveLength(6); // skeleton rows
+  expect(container.querySelectorAll("tbody tr")).toHaveLength(10); // skeleton rows (min-10 table)
 });

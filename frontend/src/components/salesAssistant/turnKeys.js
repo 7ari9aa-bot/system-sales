@@ -23,6 +23,14 @@ export function createTurnKeys({ now = () => Date.now() } = {}) {
       return key;
     },
     /** السؤال اترد عليه: مفتاحه بيتشال عشان نفس السؤال بعد كده يبقى turn جديد. */
+    /** الثريد اتعمل: المفتاح يتنقل من "new" لرقم الثريد عشان release يلاقيه. */
+    move({ fromThreadId, toThreadId, content }) {
+      const from = idOf(fromThreadId, content);
+      const key = held.get(from);
+      if (!key) return;
+      held.delete(from);
+      held.set(idOf(toThreadId, content), key);
+    },
     release({ threadId, content }) {
       held.delete(idOf(threadId, content));
     },

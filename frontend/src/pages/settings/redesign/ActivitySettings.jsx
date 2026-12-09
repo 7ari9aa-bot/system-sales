@@ -17,6 +17,7 @@ import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { SectionRail, SettingsEmptyState } from "@/components/settings/redesign/SettingsPrimitives";
+import { LIST_SCROLL_MAX_HEIGHT_PX, ListFillerRows } from "@/lib/tableDensity";
 
 /** Read the workspace's settings-change history, newest first. */
 export async function loadActivity(apiFn, limit = 50) {
@@ -149,23 +150,26 @@ export function ActivitySettings() {
         <div data-testid="rd-activity-list">
           {error && <SettingsNotice tone="error" className="mb-3">{error}</SettingsNotice>}
           {rows === null ? (
-            <p role="status" className="break-words px-4 py-3 text-[13px] leading-6 text-muted-foreground">{t("settings.data.loading")}</p>
+            <p role="status" className="break-words px-2.5 py-1.5 text-[13px] leading-6 text-muted-foreground">{t("settings.data.loading")}</p>
           ) : rows.length === 0 ? (
             <SettingsEmptyState title={t("rd.activity.empty")} desc={t("rd.adv.activityEmptyDesc")} />
-          ) : (
-            <ul className="divide-y divide-border">
-              {rows.map((row) => (
-                <li key={row.id || `${row.key}-${row.created_at}`} className="rs-row">
-                  <p className="text-[13.5px] leading-6">
-                    {activitySentence(row, labels[row.key], lang)}
-                  </p>
-                  <p className="shrink-0 text-[12px] text-muted-foreground">
-                    {dayName(row.created_at, lang)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
+          ) : null}
+          {/* Density contract: 10 numbered rows visible (numbered filler
+              with "—" when short/empty), internal scroll beyond 10. */}
+          <ul className="divide-y divide-border overflow-y-auto scroll-slim" style={{ maxHeight: LIST_SCROLL_MAX_HEIGHT_PX }}>
+            {(rows ?? []).map((row, index) => (
+              <li key={row.id || `${row.key}-${row.created_at}`} className="rs-row">
+                <span className="num w-8 shrink-0 text-center text-xs text-muted-foreground">{index + 1}</span>
+                <p className="min-w-0 flex-1 text-[13.5px] leading-6">
+                  {activitySentence(row, labels[row.key], lang)}
+                </p>
+                <p className="shrink-0 text-[12px] text-muted-foreground">
+                  {dayName(row.created_at, lang)}
+                </p>
+              </li>
+            ))}
+            <ListFillerRows rowCount={(rows ?? []).length} asListItem />
+          </ul>
           {rows && rows.length >= limit ? (
             <div className="px-4 py-2">
               <button type="button" onClick={() => setLimit((l) => l + 50)} className="text-[13px] font-semibold text-primary underline">

@@ -1,7 +1,8 @@
 /**
  * The redesign settings shell (fidelity round 4, prototype exact):
  * 248px white sidebar physically LEFT with the search inside it and the
- * profile chip at its bottom; content padding 20/22/40, max 1180px;
+ * profile chip at its bottom; no-gaps shell: 3px content frame,
+ * full-width content column, 3px stack gaps (prototype structure kept);
  * no header, no drawer — at <=920px the sidebar is a top block.
  *
  * This replaces the old SettingsLayout (5-group / 12-link sidebar from PR #169) as the
@@ -189,7 +190,7 @@ export function SettingsRedesignLayoutBody() {
             {accessLoading && section ? (
               <SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />
             ) : maySeeSection === false ? (
-              <div className="max-w-lg rounded-[12px] border border-[var(--st-border)] bg-[var(--st-surface)] p-6 shadow-[var(--st-shadow-card)]">
+              <div className="max-w-lg rounded-none border border-[var(--st-border)] bg-[var(--st-surface)] p-3 shadow-none">
                 <h1 className="text-[18px] font-semibold">{t("settings.access.denied.title")}</h1>
                 <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
                   {t("settings.access.denied.body")}

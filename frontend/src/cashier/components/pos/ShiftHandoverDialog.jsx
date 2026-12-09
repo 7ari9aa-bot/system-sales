@@ -45,7 +45,7 @@ export default function ShiftHandoverDialog({
             {t("pos.handover.desc")}
           </DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={handleSubmit}>
+        <form className="space-y-[3px]" onSubmit={handleSubmit}>
           <div>
             <label className="block text-xs font-semibold mb-1 text-slate-700 dark:text-slate-200">
               {t("pos.handover.newCashier")}
@@ -70,7 +70,7 @@ export default function ShiftHandoverDialog({
           </div>
 
           {drawerOn ? (
-            <div className="space-y-2 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <div className="space-y-[3px] rounded-lg border border-slate-200 p-3 dark:border-slate-700">
               <p className="text-xs text-slate-600 dark:text-slate-300">
                 {t("pos.handover.expected")}: <b className="num">{expectedCash ?? "—"}</b>
               </p>
@@ -104,7 +104,7 @@ export default function ShiftHandoverDialog({
 
           {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
 
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-[3px] pt-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               إلغاء
             </Button>

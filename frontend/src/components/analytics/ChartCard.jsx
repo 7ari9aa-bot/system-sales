@@ -85,9 +85,9 @@ function LineChart({ points, formatValue }) {
 function BarChart({ points, formatValue }) {
   const max = Math.max(...points.map((p) => Math.abs(Number(p.value) || 0)), 1);
   return (
-    <ul className="space-y-1.5">
+    <ul className="space-y-[3px]">
       {points.slice(0, 7).map((p, i) => (
-        <li key={i} className="flex items-center gap-2 text-[12px]">
+        <li key={i} className="flex items-center gap-[3px] text-[12px]">
           <span className="w-24 shrink-0 truncate text-muted-foreground" title={p.label}>{p.label}</span>
           <span className="h-3.5 min-w-0 flex-1 overflow-hidden rounded bg-surface">
             <span className="block h-full rounded bg-current opacity-80"
@@ -112,7 +112,7 @@ function BarChart({ points, formatValue }) {
 function SizeStrip({ points, formatValue }) {
   const max = Math.max(...points.map((p) => Math.abs(Number(p.value) || 0)), 1);
   return (
-    <ul className="flex flex-wrap gap-1.5" aria-label={points.map((p) => `${p.label}: ${formatValue(p.value)}`).join("، ")}>
+    <ul className="flex flex-wrap gap-[3px]" aria-label={points.map((p) => `${p.label}: ${formatValue(p.value)}`).join("، ")}>
       {points.slice(0, 14).map((p, i) => {
         const intensity = Math.abs(Number(p.value)) / max;
         return (
@@ -133,7 +133,7 @@ function DonutChart({ points, formatValue, otherLabel }) {
   const R = 42, C = 2 * Math.PI * R;
   let offset = 0;
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex items-center gap-[3px]">
       <svg viewBox="0 0 110 110" className="h-[88px] w-[88px] shrink-0 -rotate-90" role="img"
         aria-label={slices.map((s) => `${s.label} ${Math.round(s.share)}%`).join("، ")}>
         {slices.map((s, i) => {
@@ -149,7 +149,7 @@ function DonutChart({ points, formatValue, otherLabel }) {
       </svg>
       <ul className="min-w-0 flex-1 space-y-1 text-[12px]">
         {slices.map((s, i) => (
-          <li key={i} className="flex items-center gap-2">
+          <li key={i} className="flex items-center gap-[3px]">
             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
             <span className="min-w-0 flex-1 truncate" title={s.label}>{s.label}</span>
             <span className="shrink-0 font-semibold tabular-nums">{`\u2066${Math.round(s.share)}%\u2069`}</span>

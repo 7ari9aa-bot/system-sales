@@ -54,7 +54,7 @@ export default function LabelsPage() {
   };
 
   const selected = products.filter((p) => labelsOf(p) > 0);
-  const variantsCount = selected.reduce((s, p) => s + p.variants.length, 0);
+  const variantsCount = selected.reduce((s, p) => s + p.variants.filter((v) => (counts[v.id] ?? 0) > 0).length, 0);
   const totalLabels = selected.reduce((s, p) => s + labelsOf(p), 0);
 
   const labelRows = selected.flatMap((p) =>
@@ -155,19 +155,24 @@ export default function LabelsPage() {
           }}
         />
 
+        {(suppliers.error || orders.error) && (
+          <div role="alert" className="mb-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+            تعذّر تحميل {suppliers.error ? "الموردين" : "فواتير التوريد"} — السحب من فاتورة قد لا يظهر. جرّب إعادة تحميل الصفحة.
+          </div>
+        )}
         <DataTable
           className={LEDGER}
           toolbarClassName={LEDGER_TOOLBAR}
           footerClassName={LEDGER_FOOTER}
           columns={columns}
           rows={filtered}
-          pageSize={25}
+          pageSize={10}
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
           emptyTitle={stock.error ? t("lbl.loadError", "تعذّر تحميل المنتجات") : products.length === 0 ? t("lbl.empty", "لا توجد منتجات بعد") : "لا توجد منتجات مطابقة"}
           emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا عشان تطبع ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
-            <div className="num flex items-center gap-3 text-[12px] text-[#7A766C]">
+            <div className="num flex items-center gap-[3px] text-[12px] text-[#7A766C]">
               <span>
                 {fmtInt(filtered.length)} منتجًا معروضًا • {fmtInt(selected.length)} منتجًا مختارًا • {fmtInt(totalLabels)} ملصقًا في أمر الطباعة
               </span>
@@ -179,7 +184,7 @@ export default function LabelsPage() {
         <LedgerStats
           loading={stock.isPending}
           stats={[
-            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "كل الأصناف في الكتالوج" },
+            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "الأصناف النشطة في المخزون" },
             { label: "منتجات مختارة", value: fmtInt(selected.length), hint: poNumber || category || "كل التصنيفات" },
             { label: "متغيرات مشمولة", value: fmtInt(variantsCount), hint: "لون + مقاس لكل منتج" },
             { label: "إجمالي الملصقات", value: fmtInt(totalLabels), hint: "جاهزة للطباعة الآن", accent: true },

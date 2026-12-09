@@ -6,15 +6,18 @@ import { committedQty, shownQty, typedQty } from "@/cashier/api/qtyDraft";
 import { fmtInt, fmtMoney, fmtNumber } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 
-// عدد الصفوف الفاضية الجاهزة في بداية الفاتورة.
-const MIN_ROWS = 4;
+// Density contract: exactly 10 numbered rows visible by default (entry row +
+// numbered filler slots with "—"), internal scroll beyond 10 lines.
+const MIN_ROWS = 10;
+const ROW_HEIGHT_PX = 34;
+const SCROLL_MAX_HEIGHT_PX = 32 + MIN_ROWS * ROW_HEIGHT_PX + 32; // header + rows + totals
 // رأس الجدول وصف الإجماليات: نفس الخلفية الداكنة ونفس ارتفاعات التصميم.
 const HCELL = "border border-slate-700 bg-slate-800 px-2 py-1.5 text-[12px] text-slate-50";
 const CELL = "border border-border px-2 py-0.5";
 // إخفاء أسهم حقول الأرقام: الخانات مخصصة لرقم صغير فقط.
 const NO_SPINNER = "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 // أزرار الكمية: هادئة حتى لا تنافس خانة الكتابة المباشرة.
-const QTY_BTN = "h-9 w-9 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
+const QTY_BTN = "h-8 w-8 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
 
 // خانة الكمية: الكتابة المباشرة هي الأساس، والأزرار مساعدة سريعة.
 function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
@@ -57,7 +60,7 @@ function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
           }
         }}
         className={cn(
-          "num h-9 w-11 rounded-md border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
+          "num h-8 w-11 rounded-none border border-input bg-background text-center text-[14px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring",
           NO_SPINNER,
         )}
         aria-label={`كمية ${line.name}`}
@@ -78,7 +81,7 @@ function QtyCell({ line, onQty, onQtyStep, onActivate, overStock }) {
 }
 
 // جدول أصناف الفاتورة بمقاسات التصميم (رأس داكن، صفوف متبادلة، صف إجماليات في نهاية الجدول)
-// والجدول يملأ المساحة المتاحة بصفوف فاضية إضافية تلقائياً.
+// 10 صفوف مرقّمة على الأقل، وتمرير داخلي بعدها.
 export default function PosInvoiceTable({
   lines,
   totals,
@@ -95,11 +98,8 @@ export default function PosInvoiceTable({
   children,
 }) {
   const scrollRef = useRef(null);
-  const cardRef = useRef(null);
   const entryRef = useRef(null);
-  const extraRef = useRef(0);
-  const [extraRows, setExtraRows] = useState(0);
-  const rowCount = Math.max(MIN_ROWS, lines.length + 1) + extraRows;
+  const rowCount = Math.max(MIN_ROWS, lines.length + 1);
   const rows = Array.from({ length: rowCount }, (_, index) => lines[index] ?? null);
   const discountTotal = (totals?.linesDiscount ?? 0) + (totals?.invoiceDiscount ?? 0);
 
@@ -114,32 +114,9 @@ export default function PosInvoiceTable({
     entryRef.current?.focus();
   }, [lines.length]);
 
-  // استغلال المساحة الفاضية أسفل الجدول: صفوف فاضية إضافية بعدد ما يتسع لها المكان.
-  useEffect(() => {
-    const container = scrollRef.current;
-    const card = cardRef.current;
-    if (!container || !card) return;
-
-    function measure() {
-      const rowHeight = card.querySelector("tbody tr")?.getBoundingClientRect().height || 33;
-      const free = container.clientHeight - card.clientHeight;
-      const next = Math.max(0, Math.floor((free + extraRef.current * rowHeight) / rowHeight));
-      if (next !== extraRef.current) {
-        extraRef.current = next;
-        setExtraRows(next);
-      }
-    }
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(container);
-    observer.observe(card);
-    return () => observer.disconnect();
-  }, [lines.length]);
-
   return (
-    <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto scroll-slim">
-      <div ref={cardRef} className="overflow-hidden rounded-lg border border-border bg-card">
+    <div className="min-h-0 flex-1">
+      <div className="overflow-hidden rounded-none border border-border bg-card">
         {/* شريط عنوان الجدول: نفس تنسيق جدول الاستبدال (عنوان + ملخص مختصر) */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-2.5 py-1.5">
           <p className="font-heading text-[13px] font-bold">أصناف الفاتورة</p>
@@ -150,6 +127,7 @@ export default function PosInvoiceTable({
           </p>
         </div>
 
+        <div ref={scrollRef} className="overflow-auto scroll-slim" style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}>
         <table className="w-full min-w-[720px] table-fixed border-collapse text-[13px]">
           <colgroup>
             {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
@@ -167,7 +145,7 @@ export default function PosInvoiceTable({
           </colgroup>
 
           <thead className="sticky top-0 z-10">
-            <tr className="font-bold">
+            <tr className="h-8 font-bold">
               <th className={cn(HCELL, "text-center")}>م</th>
               <th className={cn(HCELL, "text-center")}>الباركود</th>
               <th className={cn(HCELL, "text-start")}>اسم المنتج</th>
@@ -187,7 +165,7 @@ export default function PosInvoiceTable({
                 // صف الإدخال: أول صف فاضي بعد آخر صنف يحمل خانة كتابة الباركود يدوياً أو بالمسح.
                 const isEntryRow = index === lines.length;
                 return (
-                  <tr key={`empty-${index}`} className={cn("h-9", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>
+                  <tr key={`empty-${index}`} data-filler-row="true" className={cn("h-[34px]", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>
                     <td className={cn(CELL, "num text-center text-xs text-muted-foreground/70")}>{index + 1}</td>
                     <td className={cn(CELL, "p-0.5")}>
                       {isEntryRow ? (
@@ -206,10 +184,12 @@ export default function PosInvoiceTable({
                           autoCorrect="off"
                           autoCapitalize="off"
                           spellCheck={false}
-                          className="num h-8 w-full rounded-md border border-input bg-background px-1 text-center text-[14px] font-semibold outline-none focus:ring-1 focus:ring-ring"
+                          className="num h-7 w-full rounded-none border border-input bg-background px-1 text-center text-[14px] font-semibold outline-none focus:ring-1 focus:ring-ring"
                           aria-label="باركود المنتج"
                         />
-                      ) : null}
+                      ) : (
+                        <span className="block text-center text-muted-foreground/70">—</span>
+                      )}
                     </td>
                     <td className={cn(CELL, "truncate p-0.5 text-xs text-muted-foreground/70")}>
                       {isEntryRow ? (
@@ -218,19 +198,17 @@ export default function PosInvoiceTable({
                           type="button"
                           onClick={() => onBarcodeSubmit()}
                           disabled={!String(barcode ?? "").trim()}
-                          className="h-8 rounded-md bg-primary px-4 text-[13px] font-bold !text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+                          className="h-7 rounded-none bg-primary px-4 text-[13px] font-bold !text-white shadow-sm transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           إضافة
                         </button>
-                      ) : null}
+                      ) : (
+                        <span className="block text-center">—</span>
+                      )}
                     </td>
-                    <td className={CELL} />
-                    <td className={CELL} />
-                    <td className={CELL} />
-                    <td className={CELL} />
-                    <td className={CELL} />
-                    <td className={CELL} />
-                    <td className={CELL} />
+                    {Array.from({ length: 7 }, (_, blank) => (
+                      <td key={`blank-${blank}`} className={cn(CELL, "text-center text-muted-foreground/70")}>—</td>
+                    ))}
                   </tr>
                 );
               }
@@ -244,7 +222,7 @@ export default function PosInvoiceTable({
                   key={line.lineId}
                   onClick={() => onActivate(line.lineId)}
                   className={cn(
-                    "h-9 transition-colors",
+                    "h-[34px] transition-colors",
                     overStock ? "bg-amber-50" : active ? "bg-accent/70" : index % 2 === 1 ? "bg-muted/20" : "bg-card",
                     !overStock && !active && "hover:bg-accent/25",
                   )}
@@ -296,7 +274,7 @@ export default function PosInvoiceTable({
                         onFocus={() => onActivate(line.lineId)}
                         onChange={(e) => onDiscount(line.lineId, e.target.value)}
                         className={cn(
-                          "num h-7 w-11 rounded-md border border-input bg-background text-center text-[13px] outline-none focus:ring-1 focus:ring-ring",
+                          "num h-7 w-11 rounded-none border border-input bg-background text-center text-[13px] outline-none focus:ring-1 focus:ring-ring",
                           NO_SPINNER,
                         )}
                         aria-label={`نسبة الخصم على ${line.name}`}
@@ -326,8 +304,8 @@ export default function PosInvoiceTable({
             })}
           </tbody>
 
-          <tfoot>
-            <tr className="font-bold">
+          <tfoot className="sticky bottom-0 z-10">
+            <tr className="h-8 font-bold">
               <td colSpan={5} className={cn(HCELL, "text-start")}>
                 الإجمالي الكامل
               </td>
@@ -339,6 +317,7 @@ export default function PosInvoiceTable({
             </tr>
           </tfoot>
         </table>
+        </div>
 
         {children}
       </div>

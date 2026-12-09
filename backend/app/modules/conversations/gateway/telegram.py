@@ -89,14 +89,41 @@ class TelegramAdapter(ChannelAdapter):
         return query.get("tenant_key") or query.get("public_key")
 
     def parse_inbound(self, payload: dict) -> list[InboundMessage]:
-        edited = bool(payload.get("edited_message") or payload.get("edited_channel_post"))
-        update_message = (
-            payload.get("message")
-            or payload.get("edited_message")
-            or payload.get("channel_post")
-            or payload.get("edited_channel_post")
-            or {}
-        )
+        # Inline-button tap: a customer turn carrying the button's data.
+        callback = payload.get("callback_query")
+        if isinstance(callback, dict) and isinstance(callback.get("message"), dict):
+            msg = callback["message"]
+            chat = msg.get("chat", {})
+            sender = callback.get("from", {}) or {}
+            if chat.get("id") is None:
+                return []
+            chat_id = str(chat.get("id"))
+            name = " ".join(
+                x for x in (sender.get("first_name"), sender.get("last_name")) if x
+            ) or chat.get("title")
+            return [
+                InboundMessage(
+                    channel=self.name,
+                    channel_message_id=f"{chat_id}:callback:{callback.get('id')}",
+                    customer_ref=chat_id,
+                    customer_name=name,
+                    username=sender.get("username"),
+                    body=str(callback.get("data") or ""),
+                    media_url=None,
+                    media_type=None,
+                    content_type="text",
+                    reply_to_message_id=f"{chat_id}:{msg.get('message_id')}",
+                    raw={
+                        **msg,
+                        "_telegram": {"chat_id": chat_id, "callback_query_id": callback.get("id")},
+                    },
+                )
+            ]
+        # A post in the store's OWN channel is not a customer conversation.
+        if payload.get("channel_post") or payload.get("edited_channel_post"):
+            return []
+        edited = bool(payload.get("edited_message"))
+        update_message = payload.get("message") or payload.get("edited_message") or {}
         chat = update_message.get("chat", {})
         if not chat or update_message.get("message_id") is None:
             return []

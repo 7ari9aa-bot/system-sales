@@ -66,9 +66,9 @@ export default function ChannelAttachmentMenu({
       <div
         role="menu"
         aria-label={isAr ? "خيارات المرفقات" : "Attachment options"}
-        className="absolute bottom-16 left-3 sm:left-6 z-40 p-2.5 rounded-2xl bg-white dark:bg-card border border-[#e9edef] dark:border-border shadow-2xl flex flex-col gap-2.5 animate-in fade-in-50 slide-in-from-bottom-2 duration-150"
+        className="absolute bottom-16 left-3 sm:left-6 z-40 p-2.5 rounded-2xl bg-white dark:bg-card border border-[#e9edef] dark:border-border shadow-2xl flex flex-col gap-[3px] animate-in fade-in-50 slide-in-from-bottom-2 duration-150"
       >
-        <div className="flex flex-col gap-2 min-w-[190px]">
+        <div className="flex flex-col gap-[3px] min-w-[190px]">
           {items.map((it) => {
             const Icon = it.icon;
             return (
@@ -76,7 +76,7 @@ export default function ChannelAttachmentMenu({
                 key={it.id}
                 type="button"
                 onClick={it.onClick}
-                className="flex items-center gap-3 p-1.5 rounded-xl hover:bg-[#f5f6f6] dark:hover:bg-surface text-start transition-colors group"
+                className="flex items-center gap-[3px] p-1.5 rounded-xl hover:bg-[#f5f6f6] dark:hover:bg-surface text-start transition-colors group"
               >
                 <span className={cn("h-10 w-10 rounded-full text-white grid place-items-center shrink-0 shadow-sm transition-transform group-hover:scale-105", it.color)}>
                   <Icon className="h-5 w-5" />

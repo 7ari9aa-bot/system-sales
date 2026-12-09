@@ -12,24 +12,24 @@ export default function StockDistribution({ rows, warehouses = [], primaryId, on
 
   return (
     <div className="rounded-xl border border-border bg-muted/20 p-3">
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-[3px]">
         <span className="text-xs font-semibold text-muted-foreground">توزيع الرصيد على مخازن تانية</span>
         <span className="text-[11px] text-muted-foreground">
           ما لا يُوزَّع يبقى في المخزن المختار أعلاه. يُنشئ التوزيع حركة مخزون لكل مخزن.
         </span>
       </div>
 
-      <div className="mt-2 space-y-2">
+      <div className="mt-2 space-y-[3px]">
         {withStock.map((row) => (
           <div key={row.id} className="rounded-lg border border-border bg-background p-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-[3px]">
               <span className="text-[12px] font-semibold text-foreground">
                 {row.color && row.size ? `${row.color} / ${row.size}` : row.sku}
                 <span className="num ms-2 text-[11px] font-normal text-muted-foreground">{fmtInt(Number(row.stock))} قطعة</span>
               </span>
               <span className="text-[11px] text-muted-foreground">{allocationLabel(row, warehouses, primaryId)}</span>
             </div>
-            <div className="mt-1 flex flex-wrap gap-2">
+            <div className="mt-1 flex flex-wrap gap-[3px]">
               {secondary.map((w) => (
                 <label key={w.id} className="flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
                   <span>{w.name}</span>

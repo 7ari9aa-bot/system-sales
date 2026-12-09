@@ -23,8 +23,8 @@ export default function ProductCard({ product, onOpen }) {
         </div>
       )}
 
-      <div className="flex flex-col gap-2.5 p-3.5">
-        <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-[3px] p-3.5">
+        <div className="flex items-center justify-between gap-[3px]">
           <span className="line-clamp-2 text-[15px] font-semibold leading-snug" title={product.name}>{product.name}</span>
           <span
             className={cn(
@@ -38,7 +38,7 @@ export default function ProductCard({ product, onOpen }) {
 
         <span className="num text-[11px] text-[#7A766C]">{product.sku}</span>
 
-        <div className="grid grid-cols-3 gap-2 border-t border-[#EFEBE2] pt-2.5">
+        <div className="grid grid-cols-3 gap-[3px] border-t border-[#EFEBE2] pt-2.5">
           <Cell label="السعر" value={fmtMoneyShort(product.price)} />
           {/* «الرصيد» على البطاقة معناه اللي يت sold: المحجوز لطلبات مفتوحة مش متاح. */}
           <Cell label="الرصيد" value={fmtInt(product.available ?? product.stock)} />

@@ -18,4 +18,23 @@ describe("DataTable footer spacing", () => {
     expect(html).not.toContain("عرض1");
     expect(html).not.toContain("من1نتيجة");
   });
+
+  it("shows exactly 10 numbered rows (1 real + 9 filler) and no pagination", () => {
+    const html = renderToStaticMarkup(<DataTable columns={columns} rows={rows} pageSize={25} />);
+    const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
+    expect((body.match(/<tr/g) || []).length).toBe(10);
+    expect((body.match(/data-filler-row/g) || []).length).toBe(9);
+    expect(body).toContain("—");
+    expect(html).not.toContain("السابق");
+    expect(html).not.toContain("التالي");
+    expect(html).toContain("overflow-auto");
+  });
+
+  it("renders every row beyond 10 for internal scroll instead of paginating", () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({ id: String(i), number: String(i + 1), employee: "منى" }));
+    const html = renderToStaticMarkup(<DataTable columns={columns} rows={many} pageSize={8} />);
+    const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
+    expect((body.match(/<tr/g) || []).length).toBe(14);
+    expect(html).toContain("عرض 1–10 من 14 نتيجة");
+  });
 });
