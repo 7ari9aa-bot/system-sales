@@ -48,6 +48,12 @@ _DEFINITION = AgentDefinition(
     system_prompt_template=SI_SYSTEM_PROMPT,
     default_model="strong",
     enforce_grounding=False,
+    # The assistant answers on the strong model with room to think AND
+    # write: 1024 output tokens minimum, steady sampling. The answer round
+    # used to be downgraded to the cheap `fallback` alias, which the
+    # gateway never fails over from — empty replies reached the owner.
+    min_output_tokens=1024,
+    temperature_ceiling=0.3,
     default_tools=list(SI_TOOLS),
     allowed_tools=list(SI_TOOLS),
     task_types=["metric_query", "deep_analysis", "scheduled_report", "trend_breakdown"],

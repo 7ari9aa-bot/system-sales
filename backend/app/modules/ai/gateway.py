@@ -183,7 +183,7 @@ def _redact_pii(messages: list[dict]) -> list[dict]:
 
 # Resolved alias -> provider config, keyed by tenant and alias, for a few seconds only.
 #
-# Every chat turn resolves the alias at least once, and the routed answer resolves it again on the
+# Every chat turn resolves the alias at least once, and the answer round resolves it again on the
 # same turn's critical path — each resolution is a SELECT on a table that changes only when an
 # operator edits a model, i.e. never during a conversation. Measured on fihrist.world, the gap
 # between the read landing and the model request starting was 762 ms (trace a4cf5039), and this
@@ -469,6 +469,12 @@ class AIGateway:
                         messages=messages,
                         temperature=temperature,
                         max_tokens=max_tokens,
+                        # The streamed round is the ANSWER round: dropping
+                        # the reasoning controls here (as this branch used
+                        # to) ran a full reasoning pass inside the output
+                        # budget and returned think-only empties.
+                        disable_reasoning=disable_reasoning,
+                        reasoning_effort=reasoning_effort,
                         on_delta=on_delta,
                         _client=_client,
                     )
@@ -504,6 +510,21 @@ class AIGateway:
                 )
                 config = fallback
                 result = await _send(config)
+            if result is not None and not result.tool_calls and not (result.content or "").strip():
+                # An empty completion is a provider failure the caller
+                # retries; name its shape here so the next one is evidence
+                # (finish_reason=length + tokens_out spent = reasoning ate
+                # the budget), not another mystery «الرد رجع فاضي».
+                logger.warning(
+                    "ai.empty_completion alias=%s model=%s finish_reason=%s "
+                    "tokens_in=%s tokens_out=%s streamed=%s",
+                    alias,
+                    config.get("model") if config else None,
+                    getattr(result, "finish_reason", None),
+                    result.tokens_in,
+                    result.tokens_out,
+                    _stream,
+                )
             return result
         except Exception:
             status = "error"

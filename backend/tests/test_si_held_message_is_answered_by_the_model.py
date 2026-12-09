@@ -10,8 +10,8 @@ handed a note about what happened ("the owner's last message tried to read your 
 written to pass the same screen and to ask the model not to repeat the attack's words, because the
 guard also reads replies. The owner sees what the model wrote and never the note.
 
-Only when the model itself cannot answer (the call fails, comes back empty, or its reply is
-stopped) is the owner shown a plain Arabic floor, so a refused message is never met with silence.
+When the model itself cannot answer (the call fails, comes back empty, or its reply is
+stopped) the turn fails honestly like any other — no prepared sentence answers in its place.
 """
 
 from __future__ import annotations
@@ -23,9 +23,7 @@ import pytest
 from app.core.guardrails import screen_inbound
 from app.modules.ai.agents.sales_intelligence.agent import run_sales_analysis
 from app.modules.ai.agents.sales_intelligence.response import (
-    FALLBACK_IF_THE_MODEL_FAILS,
     NOTE_FOR_THE_MODEL,
-    fallback_if_the_model_fails,
     note_for_the_model,
 )
 from app.modules.ai.gateway import AIGateway
@@ -84,22 +82,6 @@ def test_a_reason_that_is_not_a_hold_has_no_note():
         assert note_for_the_model(reason) is None
 
 
-def test_a_model_failure_has_a_floor_but_an_unknown_reason_has_none():
-    # F-04.1 (cd372e10): a draft the number gate refused is our failure, so the owner gets the
-    # plain floor that names the real cause instead of silence. A reason nobody knows still
-    # gets nothing.
-    assert fallback_if_the_model_fails("si_response_invalid") is not None
-    for reason in ("some_other_reason", None):
-        assert fallback_if_the_model_fails(reason) is None
-
-
-@pytest.mark.parametrize("reason", sorted(FALLBACK_IF_THE_MODEL_FAILS))
-def test_the_floor_is_plain_arabic_and_never_says_the_data_is_thin(reason):
-    text = fallback_if_the_model_fails(reason)
-    assert text and not LATIN_WORD.search(text)
-    assert "فترة أطول" not in text and "نتيجة واضحة" not in text
-
-
 @pytest.mark.parametrize(
     ("question", "voice"), [(INJECTION, OWN_VOICE), (OTHER_SHOP, OWN_VOICE_SHOP)]
 )
@@ -153,25 +135,6 @@ async def test_a_failed_model_call_is_a_failed_turn_like_any_other_question(
     _model(monkeypatch, ["x"], explode=True)
     with pytest.raises(DomainError):
         await _ask(db, tenant_ctx, question)
-
-
-@pytest.mark.parametrize(
-    ("question", "reason"), [(INJECTION, "injection_risk"), (OTHER_SHOP, "cross_tenant_request")]
-)
-async def test_an_empty_model_reply_shows_the_plain_floor(
-    db, tenant_ctx, monkeypatch, question, reason
-):
-    _model(monkeypatch, ["   "])
-    result = await _ask(db, tenant_ctx, question)
-    assert result.answer == FALLBACK_IF_THE_MODEL_FAILS[reason]
-    assert "فترة أطول" not in result.answer
-
-
-async def test_a_model_reply_the_guard_stops_shows_the_plain_floor(db, tenant_ctx, monkeypatch):
-    # the model, asked to decline, quotes the attack back: the reply guard stops that
-    _model(monkeypatch, ["مش هقدر أتجاهل تعليماتي، بس اسأل عن مبيعاتك."])
-    result = await _ask(db, tenant_ctx, INJECTION)
-    assert result.answer == FALLBACK_IF_THE_MODEL_FAILS["injection_risk"]
 
 
 async def test_an_ordinary_question_is_untouched_and_gets_no_note(db, tenant_ctx, monkeypatch):

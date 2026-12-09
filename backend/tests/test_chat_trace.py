@@ -380,66 +380,6 @@ async def test_a_database_that_refuses_costs_the_trace_never_the_answer(
 # ── the rewrites name themselves, so a slow answer can say it was written twice ───────────────────
 
 
-async def test_a_rewrite_and_a_fill_are_labelled_where_the_real_functions_call_the_model(
-    monkeypatch,
-):
-    import uuid
-    from types import SimpleNamespace
-
-    from app.modules.ai.agents.sales_intelligence import coverage
-    from app.modules.ai.providers import ChatCompletionResult
-
-    agent = SimpleNamespace(
-        id=uuid.uuid4(),
-        kind="sales_intelligence",
-        model="fast",
-        system_prompt="analyze",
-        temperature=0.2,
-        max_output_tokens=200,
-    )
-
-    class _Session:
-        async def get(self, model, obj_id):
-            return agent
-
-    seen: list[str] = []
-
-    async def fake_chat(self, session, tenant_id, *, alias, messages, tools=None, **kwargs):
-        seen.append(trace_module._PURPOSE.get())
-        return ChatCompletionResult(
-            content="المبيعات قيمة الطلبات الموضوعة: 5",
-            tool_calls=[],
-            tokens_in=1,
-            tokens_out=1,
-            raw_model="m",
-        )
-
-    monkeypatch.setattr(AIGateway, "chat", fake_chat)
-    common = dict(
-        agent_id=agent.id,
-        run_id=None,
-        history=None,
-        draft="عدد الطلبات: 5",
-        evidence={"facts": [{"metric": "orders_placed", "value": 5}]},
-        allowed_numbers={"5"},
-        findings=[],
-        tool_calls_made=[],
-    )
-    await coverage.regenerate_on_coverage_gap(
-        _Session(), uuid.uuid4(), question="كام مبيعات وكام طلبات؟", **common
-    )
-    await coverage.regenerate_on_rejected_answer(
-        _Session(),
-        uuid.uuid4(),
-        question="كام؟",
-        problems=[f"{coverage._FREE_NUMBER_PREFIX} 17"],
-        **common,
-    )
-    assert seen == ["fill_gap", "rewrite"]
-    # and the label does not leak into the next, ordinary call
-    assert trace_module._PURPOSE.get() == "answer"
-
-
 # ── every reason has a stable code, and the shop report counts causes across answers ──────────────
 
 
@@ -590,7 +530,7 @@ async def test_the_report_reads_only_what_the_caller_may_see(db, tenant_ctx):
 # ── a rewrite is told what was asked ──────────────────────────────────────────────────────────────
 
 
-async def test_both_rewrites_send_the_question_between_the_history_and_the_draft(monkeypatch):
+async def test_the_rewrite_sends_the_question_between_the_history_and_the_draft(monkeypatch):
     """Found by this trace on the live shop: the rewrite got the history and its draft but not the
     question, and spent 66 s and 4,728 tokens guessing what the owner had asked."""
     import uuid
@@ -641,11 +581,10 @@ async def test_both_rewrites_send_the_question_between_the_history_and_the_draft
         tool_calls_made=[],
         question=question,
     )
-    await coverage.regenerate_on_coverage_gap(_Session(), uuid.uuid4(), **common)
     await coverage.regenerate_on_rejected_answer(
         _Session(), uuid.uuid4(), problems=[f"{coverage._FREE_NUMBER_PREFIX}17"], **common
     )
-    assert len(sent) == 2
+    assert len(sent) == 1
     for messages in sent:
         body = [(m["role"], m["content"]) for m in messages[1:-1]]
         assert body == [

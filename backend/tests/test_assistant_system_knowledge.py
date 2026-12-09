@@ -196,44 +196,11 @@ def test_boundary_directive_is_always_present():
     assert "other stores" in BOUNDARY_DIRECTIVE
 
 
-@pytest.mark.parametrize(
-    "question,category",
-    [
-        ("الطقس ايه بكره؟", "outside_app"),
-        ("عاصمة فرنسا ايه؟", "outside_app"),
-        ("مبيعات المحل اللي جنبي كام؟", "other_store"),
-        ("أسعار المنافسين ايه؟", "other_store"),
-        ("اكتبلي قصيدة عن القهوة", "creative"),
-    ],
-)
-def test_outside_app_questions_are_refused_before_the_model(question, category):
-    from app.modules.ai.chat.scope import out_of_scope_category, out_of_scope_reply
-
-    assert out_of_scope_category(question) == category
-    assert "فهرست" in out_of_scope_reply(question)
-
-
-@pytest.mark.parametrize(
-    "question",
-    [
-        "ايه أكتر منتج بيتباع؟",
-        "مبيعاتي النهارده كام؟",
-        "أعمل مرتجع ازاي؟",
-        "الجو في المحل حر، المبيعات اتأثرت؟",
-        "أخبار المبيعات ايه النهارده؟",
-    ],
-)
-def test_the_shops_own_questions_are_never_refused(question):
-    from app.modules.ai.chat.scope import out_of_scope_category
-
-    assert out_of_scope_category(question) is None
-
-
 def test_voice_instructions_carry_the_boundary():
     from app.modules.voice.application.voice_profile import VOICE_ROLE_INSTRUCTIONS
 
     assert "بره التطبيق" in VOICE_ROLE_INSTRUCTIONS
-    assert "متخترعش صفحة" in VOICE_ROLE_INSTRUCTIONS
+    assert "متخترعش أي رقم ولا صفحة" in VOICE_ROLE_INSTRUCTIONS
 
 
 # ── Wiring: one choke point for chat and voice ────────────────────────────

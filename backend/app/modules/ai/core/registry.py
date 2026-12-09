@@ -69,6 +69,14 @@ class AgentDefinition(BaseModel):
     system_prompt_template: str = ""
     default_model: str = "fast"
     enforce_grounding: bool = False
+    # Output budget floor for this kind: a reasoning model spends output
+    # tokens thinking before the first visible word, so an agent row with a
+    # small/unset max_output_tokens can return an empty completion. The
+    # runtime never sends less than this for the kind (0 = no floor).
+    min_output_tokens: int = 0
+    # Sampling ceiling for this kind: figures and records want a steady
+    # hand, whatever the agent row's temperature says (None = no ceiling).
+    temperature_ceiling: float | None = None
 
     # Tool names this kind is authorized to execute (security boundary)
     # If empty, all tools in default_tools and capabilities are permitted.

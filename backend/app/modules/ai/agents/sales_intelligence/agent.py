@@ -1,27 +1,21 @@
-"""The SI agent orchestrator (spec §2.2, Phase 7 v1) — on the platform runner.
+"""The SI agent orchestrator — the shop's one main brain, chat and voice.
 
-Runs a sales question through the platform AgentRunner with the SI tools
-registered, then applies the DETERMINISTIC post-pass the spec demands:
-facts rebuild from tool results, the answer's numbers are checked against
-them, findings are graded by the engine — and when the answer cannot be
-proven, the SAFE RESPONSE answers instead (§10.4).
-
-Between-rounds coverage has landed (the recorded Gap Proposal): when the
-first draft skips dimensions the question asked for AND the evidence
-supports, ONE corrective regeneration runs through the gateway
-(coverage.py — budget reserve/settle like any model call, tools disabled,
-reusing the gathered evidence). The regenerated text must pass the same
-output guardrail, the free-number validation and a coverage re-check;
-failing any keeps the original draft for the safe-response path below.
-Still deterministic-only: coverage is a keyword gate over the question and
-the evidence, not a model-graded rubric. Neither step can produce a wrong
-number — they only narrow what is said.
+Runs a question through the platform AgentRunner with the SI tools
+registered: THE MODEL decides what to read (tool calls), what knowledge to
+use and what to say. There is no deterministic router, no keyword intent
+matching and no template/floor answer anywhere in this path (HAMED,
+2026-12-09). The server's only post-pass is number-grounding validation:
+every figure in the model's draft must trace to a tool result or the
+carried knowledge, and a rejected draft is rewritten BY THE MODEL once.
+When the model cannot produce a provable answer after the runner's
+retries, the turn raises an honest provider error — the chat row lands
+``failed`` with a retry, voice speaks the failure note — never a canned
+answer dressed as the assistant's words.
 """
 
 from __future__ import annotations
 
 import logging
-import re
 import time
 import uuid
 from collections.abc import Awaitable, Callable
@@ -37,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # Re-export: the provisioning single-source test imports the canonical prompt
 # FROM this module (the agent module is the prompt's public face) — the alias
 # form keeps it alive under any lint sweep.
-from app.core.config import get_settings
+from app.core.errors import ExternalProviderError
 from app.core.guardrails import screen_inbound as _screen_inbound
 from app.modules.ai.agents.sales_intelligence import (
     permissions as _permissions,
@@ -46,7 +40,6 @@ from app.modules.ai.agents.sales_intelligence import (
     tools as _si_tools,  # noqa: F401 — registers the SI tools at import
 )
 from app.modules.ai.agents.sales_intelligence.coverage import (
-    regenerate_on_coverage_gap,
     regenerate_on_rejected_answer,
 )
 from app.modules.ai.agents.sales_intelligence.plain_words import plain_words
@@ -55,8 +48,6 @@ from app.modules.ai.agents.sales_intelligence.prompts import (  # noqa: F401,E40
 )
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
-    failure_floor,
-    grounded_floor,
     item_only_numbers,
     note_for_the_model,
     period_dates_from_evidence,
@@ -467,20 +458,17 @@ async def _book_regen_usage(session, tenant_id, agent_id, result, regen_tokens) 
     )
 
 
-def _card_facts_for(
-    question: str, facts: list[dict], tool_results: list[dict]
-) -> list[dict] | None:
-    """The facts that prove THIS answer, when the read's shape decides them.
+def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] | None:
+    """The facts that prove THIS answer, decided by what the model read.
 
-    Live 2026-12-08: «القميص الكتان فاضل منه كام؟» carried a price card
-    (450, window 366d) beside the stock answer, and a supplier answer
-    dragged per-order totals behind it. A card is evidence for the answer
-    given, so a stock ask cards the available count only, a supplier ask
-    the purchased total only, a sales ask gross/net only. ``None`` (no
-    shape matched) keeps every fact under the generic card rules.
+    A card is evidence for the answer given, so the read's own shape decides
+    it — never keywords in the question (no intent matching in the
+    assistant): a product read cards its available count and price, a
+    purchases read the purchased total, a sales read gross/net/orders/
+    collected as measured. ``None`` (no shape matched) keeps every fact
+    under the generic card rules in chat/turns.
     """
     capabilities = {str(r.get("capability") or "") for r in tool_results if isinstance(r, dict)}
-    q = question or ""
 
     def only(*metrics: str) -> list[dict]:
         return [f for f in facts if str(f.get("metric") or "") in metrics]
@@ -488,27 +476,24 @@ def _card_facts_for(
     if "channels" in capabilities:
         return []  # connection state is the answer; a count card proves nothing
     if "product_detail" in capabilities:
-        stock_ask = any(w in q for w in ("فاضل", "متبقي", "باقي", "مخزون", "متاح", "left"))
-        price_ask = any(w in q for w in ("بكام", "سعر", "price"))
-        if stock_ask and not price_ask:
-            # One card with the product's total available — per-variant
-            # facts with different values would read as a contradiction and
-            # the card rules would drop the very number asked for.
-            for result in tool_results:
-                matches = result.get("matches") or [] if isinstance(result, dict) else []
-                if len(matches) == 1 and matches[0].get("available_total") is not None:
-                    return [
-                        {
-                            "metric": "variant_available",
-                            "value": str(matches[0]["available_total"]),
-                            "unit": "count",
-                            "window": "",
-                        }
-                    ]
-            return only("variant_available", "stock_available")
-        if price_ask and not stock_ask:
-            return only("variant_price")
-        return only("variant_available", "variant_price")
+        # One available card with the product's total — per-variant facts
+        # with different values would read as a contradiction and the card
+        # rules would drop the very number asked for. The price rides beside
+        # it: both are what the read measured about the one product.
+        for result in tool_results:
+            matches = result.get("matches") or [] if isinstance(result, dict) else []
+            if len(matches) == 1 and matches[0].get("available_total") is not None:
+                cards = [
+                    {
+                        "metric": "variant_available",
+                        "value": str(matches[0]["available_total"]),
+                        "unit": "count",
+                        "window": "",
+                    }
+                ]
+                cards.extend(only("variant_price")[:1])
+                return cards
+        return only("variant_available", "stock_available", "variant_price")
     if "purchases" in capabilities:
         return only("purchased_total")
     if "find_customer" in capabilities:
@@ -522,12 +507,14 @@ def _card_facts_for(
         )
     metrics = {str(f.get("metric") or "") for f in facts}
     if metrics & {"delivered_revenue", "pos_sales_total", "net_revenue", "pos_net_sales"}:
-        keep = ["delivered_revenue", "pos_sales_total", "net_revenue", "pos_net_sales"]
-        if any(w in q for w in ("أوردر", "اوردر", "فاتورة", "عدد", "orders")):
-            keep.append("orders_placed")
-        if any(w in q for w in ("اتحصل", "تحصيل", "collected")):
-            keep.append("collected_revenue")
-        chosen = only(*keep)
+        chosen = only(
+            "delivered_revenue",
+            "pos_sales_total",
+            "net_revenue",
+            "pos_net_sales",
+            "orders_placed",
+            "collected_revenue",
+        )
         # The net card: code computes delivered - refund from the measured
         # components when no net fact rode along (net_revenue is a composite
         # the compiler will not compute directly).
@@ -657,11 +644,6 @@ async def run_sales_analysis(
     # server-generated text, so it joins the system directive next to the
     # dialect. A knowledge failure must never cost the owner an answer.
     knowledge_chunks: list = []
-    # Figures asked in so many words, even inside a how-to («أعمل مرتجع
-    # ازاي ومرتجعات الشهر كام؟»): cards stay relevant then.
-    _figures_asked = bool(
-        re.search(r"كام|بكام|قد ايه|قد إيه|عدد|إجمالي|اجمالي|صافي|how (?:much|many)", question)
-    )
     try:
         from app.modules.ai.system_knowledge import render_context
 
@@ -700,22 +682,6 @@ async def run_sales_analysis(
     held = _screen_inbound(question)
     note = note_for_the_model(held.reason) if held.decision != "allow" else None
     message_for_the_model = note or question
-    # The deterministic router (OpenAI's «Don't default to an LLM»): a question that names one
-    # metric and one period does not need a model round to decide what to read. The read runs
-    # BEFORE the first model call, so the model's first turn is the answer turn. Any question
-    # whose shape the router cannot read exactly comes back None and keeps the old path.
-    from zoneinfo import ZoneInfo
-
-    from app.modules.ai.agents.sales_intelligence.router import route as route_question
-
-    routed = (
-        None
-        if note
-        else route_question(
-            question,
-            today=datetime.now(ZoneInfo(merchant_tz)).date(),
-        )
-    )
     result = None
     _t_runner = time.perf_counter()
     try:
@@ -744,12 +710,6 @@ async def run_sales_analysis(
                 # The dialect is trusted wording the server picked from a closed list, so it goes
                 # in the system prompt; the notes above are free text and never do.
                 style_directive=style_directive,
-                prefetched_tool_calls=routed,
-                # A routed question has its read in hand before the first model call, so the
-                # answer turn only writes: it is answered on the fast alias instead of the
-                # reasoning one. Trace d9fee6a2 measured 3,843 ms of model time for 130 output
-                # tokens on the strong alias, against 449 ms for the read itself.
-                prefetched_alias=(get_settings().ai_routed_answer_alias if routed else None),
                 on_delta=on_delta,
             )
     except Exception:
@@ -848,132 +808,60 @@ async def run_sales_analysis(
         evidence_hash = pack.content_hash
 
     _t_span = _note_span(_t_span, "evidence_pack")
-    # Between-rounds coverage (the recorded Gap Proposal, now landed): when
-    # the first draft skips dimensions the question asked for and the
-    # evidence supports, ONE corrective regeneration runs through the
-    # gateway. Its output must pass the same guardrail + free-number gates
-    # and a coverage re-check; failing any keeps the original draft — the
-    # validation/safe-response block below then applies unchanged.
-    replacement, coverage_note, regen_tokens = await regenerate_on_coverage_gap(
-        session,
-        tenant_id,
-        agent_id=agent_id,
-        run_id=result.run_id,
-        question=question,
-        history=history,
-        draft=result.content,
-        evidence=evidence,
-        allowed_numbers=allowed,
-        findings=findings,
-        tool_calls_made=result.tool_calls_made,
-        style_directive=style_directive,
-    )
-    if replacement is not None:
-        result.content = replacement
-    if regen_tokens is not None:
-        await _book_regen_usage(session, tenant_id, agent_id, result, regen_tokens)
-    if coverage_note is not None:
-        await _record_run_output(session, result.run_id, "coverage_regen", coverage_note)
-
-    # P1-22: Determine outcome and answer before durable save_analysis
+    # The answer is the model's, or there is no answer. A draft the number
+    # gate rejects is rewritten by the model once; a draft that still
+    # cannot be proven, and a run that produced no draft at all after the
+    # runner's retries, fail the turn honestly (chat: failed row + retry;
+    # voice: the spoken failure note). No deterministic floor states the
+    # figures in the assistant's place.
     guardrail_reason: str | None = None
-    safe_resp: bool = False
-    if result.content:
-        problems = validate_answer(
-            result.content,
-            allowed,
-            findings,
-            period_dates=period_dates_from_evidence(evidence),
-            yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
-            recorded_dates=recorded_days_from_evidence(evidence),
-            item_only=item_only,
-            stock_totals=stock_totals,
-            window_days=window_days_from_evidence(evidence),
+    if not (result.content or "").strip():
+        reason = (held.reason if note else None) or result.guardrail_reason or "model_failed"
+        logger.warning("si.answer_missing tenant=%s reason=%s", tenant_id, reason)
+        raise ExternalProviderError(
+            "assistant model produced no answer",
+            details={"reason": reason},
         )
-        rewritten: str | None = None
-        if problems:
-            logger.warning("si.answer_rejected tenant=%s problems=%s", tenant_id, problems)
-            # one rewrite by the model before any fixed sentence is shown
-            rewritten, rewrite_tokens = await regenerate_on_rejected_answer(
-                session,
-                tenant_id,
-                agent_id=agent_id,
-                run_id=result.run_id,
-                history=history,
-                draft=result.content,
-                problems=problems,
-                evidence=evidence,
-                allowed_numbers=allowed,
-                findings=findings,
-                tool_calls_made=result.tool_calls_made,
-                question=question,
-                style_directive=style_directive,
-            )
-            if rewrite_tokens is not None:
-                await _book_regen_usage(session, tenant_id, agent_id, result, rewrite_tokens)
-        if problems and rewritten is None:
-            # A rejected draft still answers from the proof in hand when it
-            # can (measured facts / knowledge chunk), as a real answer.
-            grounded = grounded_floor(
-                question,
-                facts=payloads,
-                tool_results=evidence["tool_results"],
-                knowledge_chunks=knowledge_chunks,
-                currency=merchant_currency,
-            )
-            if grounded:
-                outcome = Outcome.ANSWERED
-                answer = plain_words(grounded)
-            else:
-                outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
-                guardrail_reason = "si_response_invalid"
-                answer = plain_words(
-                    failure_floor(
-                        guardrail_reason, findings, facts=payloads, currency=merchant_currency
-                    )
-                )
-            safe_resp = True
-        elif rewritten is not None:
-            outcome = Outcome.ANSWERED
-            answer = plain_words(rewritten)
-        else:
-            outcome = Outcome.ANSWERED
-            # numbers are already proven above; only the words are touched here
-            answer = plain_words(result.content)
-    else:
-        # The runner already retried once on another alias. When the server
-        # holds the proof (measured facts, the routed read, the knowledge
-        # chunk), the owner gets that answer — not a failure notice with
-        # numbers under it (reliability round 2). A held message keeps its
-        # own floor: the grounded answer must never answer what was held.
-        grounded = (
-            None
-            if note
-            else grounded_floor(
-                question,
-                facts=payloads,
-                tool_results=evidence["tool_results"],
-                knowledge_chunks=knowledge_chunks,
-                currency=merchant_currency,
-            )
+    problems = validate_answer(
+        result.content,
+        allowed,
+        findings,
+        period_dates=period_dates_from_evidence(evidence),
+        yearless_dates=period_dates_from_evidence(evidence, boundaries_only=True),
+        recorded_dates=recorded_days_from_evidence(evidence),
+        item_only=item_only,
+        stock_totals=stock_totals,
+        window_days=window_days_from_evidence(evidence),
+    )
+    rewritten: str | None = None
+    if problems:
+        logger.warning("si.answer_rejected tenant=%s problems=%s", tenant_id, problems)
+        # one rewrite by the model before the turn is failed
+        rewritten, rewrite_tokens = await regenerate_on_rejected_answer(
+            session,
+            tenant_id,
+            agent_id=agent_id,
+            run_id=result.run_id,
+            history=history,
+            draft=result.content,
+            problems=problems,
+            evidence=evidence,
+            allowed_numbers=allowed,
+            findings=findings,
+            tool_calls_made=result.tool_calls_made,
+            question=question,
+            style_directive=style_directive,
         )
-        if grounded:
-            outcome = Outcome.ANSWERED
-            answer = plain_words(grounded)
-        else:
-            outcome = Outcome.NO_CLEAR_EXPLANATION if findings else Outcome.INSUFFICIENT_DATA
-            # why the owner's message was held decides the floor; why the model
-            # then failed (an empty reply is itself reported as a reason) does not
-            guardrail_reason = (held.reason if note else None) or result.guardrail_reason
-            # The model answered a held message in its own words (the branch
-            # above). Reaching here means it could not: the call failed, came
-            # back empty, or its reply was stopped. Only then is the owner
-            # shown the plain floor, never "no clear result, we need more time".
-            answer = plain_words(
-                failure_floor(
-                    guardrail_reason, findings, facts=payloads, currency=merchant_currency
-                )
-            )
+        if rewrite_tokens is not None:
+            await _book_regen_usage(session, tenant_id, agent_id, result, rewrite_tokens)
+    if problems and rewritten is None:
+        raise ExternalProviderError(
+            "assistant answer could not be grounded in measured data",
+            details={"reason": "si_response_invalid", "problems": problems[:5]},
+        )
+    outcome = Outcome.ANSWERED
+    # numbers are already proven above; only the words are touched here
+    answer = plain_words(rewritten if rewritten is not None else result.content)
 
     _t_span = _note_span(_t_span, "number_gate")
     saved_evidence_id = None
@@ -1010,7 +898,6 @@ async def run_sales_analysis(
         payload={
             "outcome": outcome.value,
             "findings": len(findings),
-            "safe_response": safe_resp,
         },
     )
     chat_trace.note_ms("emit_event", (time.perf_counter() - _t_emit) * 1000)
@@ -1032,8 +919,8 @@ async def run_sales_analysis(
         model_version=getattr(result, "model_name", None),
         agent_version=agent_ver,
         prompt_version=str(agent_ver),
-        show_kpi_cards=not knowledge_chunks or _figures_asked,
-        card_facts=_card_facts_for(question, payloads, evidence["tool_results"]),
+        show_kpi_cards=bool(payloads),
+        card_facts=_card_facts_for(payloads, evidence["tool_results"]),
         currency=merchant_currency,
     )
 

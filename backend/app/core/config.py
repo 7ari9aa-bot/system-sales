@@ -240,15 +240,6 @@ class Settings(BaseSettings):
     ai_voice_audio_input: bool = False
     ai_voice_model_alias: str = "omni"
 
-    # The alias that writes an answer the router already decided the read for. That turn only
-    # phrases evidence it was handed, so it is answered on the fastest configured model instead of
-    # the reasoning one. Measured on fihrist.world (trace a4cf5039): alias `fast` resolves to
-    # alibaba/qwen3.8-omni-flash and took 3,099 ms for 126 output tokens — the single largest piece
-    # of a 7.45 s reply. `fallback` is the alias this deployment already runs on gpt-4.1-mini,
-    # measured at 1.1 s for a correct call. Operator-tunable: an alias is deployment config, and a
-    # shop whose model_configs rows differ can point it anywhere valid.
-    ai_routed_answer_alias: str = "fallback"
-
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the

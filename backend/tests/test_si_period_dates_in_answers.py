@@ -102,7 +102,7 @@ async def test_the_corrective_regeneration_accepts_an_answer_naming_its_period(m
     import uuid
     from types import SimpleNamespace
 
-    from app.modules.ai.agents.sales_intelligence.coverage import regenerate_on_coverage_gap
+    from app.modules.ai.agents.sales_intelligence.coverage import regenerate_on_rejected_answer
     from app.modules.ai.gateway import AIGateway, ChatCompletionResult
 
     agent = SimpleNamespace(
@@ -128,21 +128,21 @@ async def test_the_corrective_regeneration_accepts_an_answer_naming_its_period(m
         )
 
     monkeypatch.setattr(AIGateway, "chat", fake_chat)
-    replacement, note, _ = await regenerate_on_coverage_gap(
+    replacement, _ = await regenerate_on_rejected_answer(
         _Session(),
         uuid.uuid4(),
         agent_id=agent.id,
         run_id=None,
         question="كام مبيعات؟",
         history=None,
-        draft="سأعيد المحاولة.",
+        draft="المبيعات 999",
+        problems=["free number in answer: 999"],
         evidence={"facts": FACTS},
         allowed_numbers=allowed_numbers_from_facts(FACTS, []),
         findings=[],
         tool_calls_made=[],
     )
 
-    assert note["succeeded"] is True
     assert replacement and "117" in replacement
 
 

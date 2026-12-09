@@ -23,11 +23,8 @@ the tools had measured, so the owner got neither number.
 from __future__ import annotations
 
 import uuid
-from datetime import date
 
 from app.modules.ai.agents.sales_intelligence.plain_words import plain_words
-from app.modules.ai.agents.sales_intelligence.response import failure_floor
-from app.modules.ai.agents.sales_intelligence.router import route
 from app.modules.notifications.schemas import NotificationOut
 from app.modules.notifications.service import _ROW_COLUMNS
 
@@ -55,44 +52,6 @@ def test_bell_list_never_selects_the_scope_columns_production_may_lack() -> None
 
 
 # -------------------------------------------------------------- assistant --
-
-TODAY = date(2026, 12, 8)
-
-
-def test_a_stock_and_net_question_is_not_routed_to_the_till_read_alone() -> None:
-    """«فاضل كام» is a stock ask even without the word «مخزون»: routing it to
-    the cashier read alone makes the answer round tools=None, so the stock
-    half can never be read (one decision, one read per question)."""
-    question = "قميص اختبار UX فاضل منه كام قطعة؟ وصافي المبيعات بعد المرتجع كام؟"
-    assert route(question, today=TODAY) is None
-
-
-def test_a_stock_question_is_not_routed_to_the_sales_metric() -> None:
-    assert route("مخزون القميص كام ومبيعات النهاردة كام؟", today=TODAY) is None
-
-
-def test_the_floor_answers_from_measured_facts_when_the_model_is_empty() -> None:
-    """The tools measured net 0 and 4 available; an empty model reply must
-    still hand the owner those numbers, in plain Arabic."""
-    facts = [
-        {"metric": "pos_sales_total", "value": "110.00", "unit": "money", "filters": {}},
-        {"metric": "pos_returns_total", "value": "110.00", "unit": "money", "filters": {}},
-        {"metric": "pos_net_sales", "value": "0.00", "unit": "money", "filters": {}},
-        {"metric": "pos_return_rate_pct", "value": "100.0", "unit": "pct", "filters": {}},
-        {
-            "metric": "stock_total_available",
-            "value": "4",
-            "unit": "count",
-            "filters": {"title": "قميص اختبار UX"},
-        },
-    ]
-    text = failure_floor("model_failed", [], facts=facts, currency="EGP")
-    assert "صافي مبيعات الكاشير" in text
-    assert "0 ج.م" in text
-    assert "قميص اختبار UX" in text
-    assert "4" in text
-    assert "pos_" not in text
-    assert "pct" not in text
 
 
 def test_plain_words_names_the_till_metrics() -> None:

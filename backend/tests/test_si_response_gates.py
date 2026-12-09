@@ -1,6 +1,6 @@
 """SI response gates (pure, no DB) — the answer's number gate and rendering.
 
-Pins the ways an HONEST answer used to bounce to the safe response
+Pins the ways an HONEST answer used to bounce off the number gate
 (Arabic-Indic digits, thousands separators, an unstatable window) and the
 ways a DISHONEST one used to pass (digit runs leaked from fact ids and
 timestamps).
@@ -14,7 +14,6 @@ from types import SimpleNamespace
 
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
-    safe_response,
     validate_answer,
 )
 from app.modules.ai.chat.turns import build_structured_blocks
@@ -115,10 +114,3 @@ def test_kpi_block_prefers_the_tool_window():
     )
     kpi = next(b for b in build_structured_blocks(result) if b["type"] == "kpi")
     assert kpi["window"] == "30d"
-
-
-def test_safe_response_wording_is_clean_arabic():
-    # Regression pin: the no-findings variant used to read "نقدر نحليل آمن".
-    text = safe_response([], {})
-    assert "نحلل بأمان" in text
-    assert "نحليل" not in text
