@@ -53,7 +53,6 @@ const RECEIPT_KEYS = [
   "print.header_text",
   "print.footer_text",
   "print.copies",
-  "print.show_logo",
   "print.show_tax_detail",
   "print.paper_width",
   "print.invoice_prefix",
@@ -71,7 +70,6 @@ const RECEIPT_DEFAULTS = {
   "print.header_text": "",
   "print.footer_text": "",
   "print.copies": 1,
-  "print.show_logo": false,
   "print.show_tax_detail": true,
   "print.paper_width": "80mm",
   "print.invoice_prefix": "POS",
@@ -92,7 +90,7 @@ const EXAMPLE_LINES = [
 const PAPER_WIDTH_CLASS = {
   "58mm": "max-w-[240px]",
   "80mm": "max-w-[300px]",
-  a4: "max-w-[300px]",
+  a4: "max-w-[420px]",
 };
 const PAPER_LABEL_KEY = { "58mm": "rd.receipt.paper58", "80mm": "rd.receipt.paper80", a4: null };
 
@@ -202,13 +200,8 @@ function ReceiptPreview({ values, currency, shopName }) {
         {footer ? <p className="text-center text-[12px] text-neutral-600">{footer}</p> : null}
       </div>
       <p className="mt-2 text-center text-[12px] text-muted-foreground">
-        {t("rd.receipt.previewPaper", { paper: PAPER_LABEL_KEY[paper] ? t(PAPER_LABEL_KEY[paper]) : "A4", copies: copies === 2 ? t("rd.receipt.previewTwoCopies") : t("rd.receipt.previewOneCopy") })}
+        {t("rd.receipt.previewPaper", { paper: PAPER_LABEL_KEY[paper] ? t(PAPER_LABEL_KEY[paper]) : "A4", copies: copies === 2 ? t("rd.receipt.previewTwoCopies") : copies === 1 ? t("rd.receipt.previewOneCopy") : t("rd.receipt.previewCopies", { n: copies }) })}
       </p>
-      {values["print.show_logo"] ? (
-        <p className="mt-1 text-center text-[12px] text-muted-foreground">
-          {t("rd.receipt.previewLogoNote")}
-        </p>
-      ) : null}
     </div>
   );
 }
@@ -262,7 +255,6 @@ export function ReceiptSettings() {
     setPayNotice("");
     s.setValue("pos.payment_methods", next);
   };
-  const twoCopies = Number(s.values["print.copies"]) >= 2;
 
   const changed = {};
   for (const key of RECEIPT_KEYS) {
@@ -271,7 +263,12 @@ export function ReceiptSettings() {
   const dirtyCount = Object.keys(changed).length;
 
   async function save() {
-    if (dirtyCount === 0 || saving) return;
+    if (dirtyCount === 0 || saving || !s.loaded) return;
+    // Preview falls back to POS for an empty prefix; save that same value
+    // instead of storing empty while showing POS.
+    if ("print.invoice_prefix" in changed && !String(changed["print.invoice_prefix"] || "").trim()) {
+      changed["print.invoice_prefix"] = "POS";
+    }
     setSaving(true);
     const ok = await s.saveKeys(changed);
     setSaving(false);
@@ -321,19 +318,13 @@ export function ReceiptSettings() {
               value={s.values["print.footer_text"]}
               onChange={(v) => s.setValue("print.footer_text", v)}
             />
-            <RowToggle
-              label={t("rd.receipt.showLogo")}
-              helper={t("rd.receipt.showLogoHint")}
-              controlId="receipt-logo"
-              checked={Boolean(s.values["print.show_logo"])}
-              onChange={(v) => s.setValue("print.show_logo", v)}
-            />
-            <RowToggle
-              label={t("rd.receipt.twoCopies")}
+            <RowSelect
+              label={t("rd.receipt.copiesLabel", "عدد النسخ")}
               helper={t("rd.receipt.twoCopiesHint")}
               controlId="receipt-copies"
-              checked={twoCopies}
-              onChange={(v) => s.setValue("print.copies", v ? 2 : 1)}
+              value={String(Math.min(5, Math.max(1, Number(s.values["print.copies"]) || 1)))}
+              onChange={(v) => s.setValue("print.copies", Number(v))}
+              options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n) }))}
             />
             <RowText
               label={t("rd.receipt.prefixLabel")}
@@ -373,6 +364,11 @@ export function ReceiptSettings() {
                 { value: "14", label: t("rd.receipt.rateEgypt") },
                 { value: "15", label: t("rd.receipt.rateSaudi") },
                 { value: "0", label: t("rd.receipt.rateNone") },
+                // A custom stored rate (e.g. 5%) stays visible/selectable
+                // instead of coercing to blank/first option.
+                ...([14, 15, 0].includes(Number(s.values["catalog.default_tax_rate"]) || 0)
+                  ? []
+                  : [{ value: String(Number(s.values["catalog.default_tax_rate"])), label: `${Number(s.values["catalog.default_tax_rate"])}%` }]),
               ]}
             />
             <RowToggle

@@ -48,7 +48,6 @@ const CHANNELS = [
 
 const STORE_KEYS = [
   "notifications.email_enabled",
-  "notifications.push_enabled",
   "notifications.low_stock_alert",
   "notifications.order_received",
   "notifications.digest_mode",
@@ -188,7 +187,8 @@ export function NotificationsSettings() {
   }
 
   function fireTestNotification(channel) {
-    const content = testNotificationContent(channel);
+    const raw = testNotificationContent(channel);
+    const content = isAr ? raw : { title: raw.titleEn, body: raw.bodyEn };
     // The test plays the channel's CURRENT tone — the saved server choice,
     // not a device-local one.
     const source = channel === "ms" ? "messenger" : "whatsapp";
@@ -201,15 +201,9 @@ export function NotificationsSettings() {
         window.Notification.permission === "granted"
       ) {
         new window.Notification(content.title, { body: content.body });
-      } else if (
-        typeof window !== "undefined" &&
-        typeof window.Notification !== "undefined" &&
-        window.Notification.permission !== "denied"
-      ) {
-        void window.Notification.requestPermission().then((perm) => {
-          if (perm === "granted") new window.Notification(content.title, { body: content.body });
-        });
       }
+      // No permission prompt from a test button: the in-page banner +
+      // tone are the test; system notifications only if already granted.
     } catch {
       // The in-page banner below is the proof the notification arrived;
       // the system Notification is a bonus, never a crash.
@@ -264,6 +258,9 @@ export function NotificationsSettings() {
         </div>
       )}
 
+      {store.error && !store.loaded && (
+        <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفول لحد ما تتحمّل.")}</SettingsNotice>
+      )}
       <Card title={t("rd.notif.events.title")} desc={t("rd.notif.events.railDesc")} data-testid="rd-notif-card-events">
       <div>
         <SettingRow label={t("rd.notif.events.order")} desc={t("rd.notif.events.order.desc")}>
@@ -271,7 +268,7 @@ export function NotificationsSettings() {
             aria-label={t("rd.notif.events.order")}
             data-testid="rd-notif-order_received"
             checked={Boolean(store.values["notifications.order_received"] ?? true)}
-            disabled={!mayWrite || store.loading || Boolean(store.savingKey)}
+            disabled={!mayWrite || store.loading || !store.loaded || Boolean(store.savingKey)}
             onCheckedChange={(value) => void saveStoreKey("notifications.order_received", value)}
           />
         </SettingRow>
@@ -286,7 +283,7 @@ export function NotificationsSettings() {
                 aria-label={t("rd.notif.events.lowStock.less")}
                 data-testid="rd-low-stock-less"
                 className="h-9 w-9 bg-muted text-[16px]"
-                disabled={!mayWrite || store.loading}
+                disabled={!mayWrite || store.loading || !store.loaded}
                 onClick={() => stepThreshold(-1)}
               >
                 −
@@ -299,7 +296,7 @@ export function NotificationsSettings() {
                 aria-label={t("rd.notif.events.lowStock.more")}
                 data-testid="rd-low-stock-more"
                 className="h-9 w-9 bg-muted text-[16px]"
-                disabled={!mayWrite || store.loading}
+                disabled={!mayWrite || store.loading || !store.loaded}
                 onClick={() => stepThreshold(1)}
               >
                 +
@@ -309,7 +306,7 @@ export function NotificationsSettings() {
               aria-label={t("rd.notif.events.lowStock")}
               data-testid="rd-notif-low_stock"
               checked={lowStockOn}
-              disabled={!mayWrite || store.loading || Boolean(store.savingKey)}
+              disabled={!mayWrite || store.loading || !store.loaded || Boolean(store.savingKey)}
               onCheckedChange={(value) => void saveStoreKey("notifications.low_stock_alert", value)}
             />
           </span>
@@ -323,7 +320,7 @@ export function NotificationsSettings() {
             aria-label={t("rd.notif.events.digest")}
             data-testid="rd-notif-digest"
             value={store.values["notifications.digest_mode"] || "realtime"}
-            disabled={!mayWrite || store.loading}
+            disabled={!mayWrite || store.loading || !store.loaded}
             onChange={(event) => void saveStoreKey("notifications.digest_mode", event.target.value)}
             className="h-[38px] rounded-lg border border-border bg-background px-3 text-[13px]"
           >
@@ -345,12 +342,10 @@ export function NotificationsSettings() {
       <div>
         {channels.map((channel, index) => {
           const Icon = CHANNEL_ICON[channel.channel] || BellOff;
-          const masterKey =
-            channel.channel === "email"
-              ? "notifications.email_enabled"
-              : channel.channel === "push"
-                ? "notifications.push_enabled"
-                : null;
+          // Push has no delivery path yet (no service worker / token
+          // registration): no master switch to sell, personal switch
+          // honest-disabled below with the reason in the row desc.
+          const masterKey = channel.channel === "email" ? "notifications.email_enabled" : null;
           const masterOn = masterKey
             ? Boolean(store.values[masterKey] ?? workspace[channel.channel] ?? channel.channel === "push")
             : true;
@@ -360,11 +355,13 @@ export function NotificationsSettings() {
               key={channel.channel}
               label={t(channel.label_key)}
               desc={
-                channel.locked
-                  ? t("notif.channel.inApp.desc")
-                  : silent
-                    ? t("rd.notif.channels.storeOff")
-                    : t(`notif.channel.${channel.channel}.desc`)
+                channel.channel === "push"
+                  ? t("rd.notif.channels.pushUnavailable", "تنبيهات المتصفح لسه مش متاحة — مفيش تسجيل أجهزة شغال دلوقتي، فالمفتاح مقفول لحد ما تتوصل.")
+                  : channel.locked
+                    ? t("notif.channel.inApp.desc")
+                    : silent
+                      ? t("rd.notif.channels.storeOff")
+                      : t(`notif.channel.${channel.channel}.desc`)
               }
               last={index === channels.length - 1}
             >
@@ -379,7 +376,7 @@ export function NotificationsSettings() {
                       aria-label={`${t(channel.label_key)} — ${t("rd.notif.channels.scopeStore")}`}
                       data-testid={`rd-notif-master-${channel.channel}`}
                       checked={masterOn}
-                      disabled={!mayWrite || store.loading || Boolean(store.savingKey)}
+                      disabled={!mayWrite || store.loading || !store.loaded || Boolean(store.savingKey)}
                       onCheckedChange={(value) => void saveStoreKey(masterKey, value)}
                     />
                   </span>
@@ -394,7 +391,7 @@ export function NotificationsSettings() {
                     aria-label={`${t(channel.label_key)} — ${t("rd.notif.channels.scopeMe")}`}
                     data-testid={`rd-notif-${channel.channel}`}
                     checked={channel.enabled}
-                    disabled={channelSwitchDisabled({
+                    disabled={channel.channel === "push" || channelSwitchDisabled({
                       locked: channel.locked,
                       silent,
                       busy: Boolean(busy),

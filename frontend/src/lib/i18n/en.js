@@ -10,7 +10,7 @@ export default {
   "nav.closeMenu": "Close menu",
   "nav.search": "Search",
   "nav.help": "Help",
-  "header.search": "Search customers, orders, products…",
+  "header.search": "Search customers and products…",
   "header.location.all": "All locations",
 
   // Nav groups
@@ -965,7 +965,7 @@ export default {
   "notif.channel.email": "Email",
   "notif.channel.email.desc": "A message to your account's address.",
   "notif.channel.push": "Browser notifications",
-  "notif.channel.push.desc": "A notification in the browser or the app.",
+  "notif.channel.push.desc": "Browser notifications are not available yet.",
   "notif.channel.workspaceOff": "The store has this channel switched off, so nothing is sent until an admin turns it on.",
   "notif.quiet.title": "Quiet hours",
   "notif.quiet.desc": "A window where external channels stay silent. The in-app record keeps arriving.",

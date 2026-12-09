@@ -143,6 +143,11 @@ export function useBulkSettings(keys, defaults = {}) {
   const [error, setError] = React.useState("");
   const [saved, setSaved] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+  // See useRegistryAutosave: no save before a successful load, ever —
+  // a failed load left defaults on screen and the first blur overwrote
+  // the server's real values with them.
+  const [loaded, setLoaded] = React.useState(false);
+  const seqRef = React.useRef({});
   const timer = React.useRef(null);
 
   React.useEffect(() => () => {
@@ -169,6 +174,7 @@ export function useBulkSettings(keys, defaults = {}) {
         }
         setValues(next);
         setOriginal(next);
+        setLoaded(true);
         setLoading(false);
       })
       .catch((e) => {
@@ -187,6 +193,8 @@ export function useBulkSettings(keys, defaults = {}) {
 
   const saveKey = React.useCallback(
     async (key, value) => {
+      if (!loaded) return false;
+      const seq = (seqRef.current[key] = (seqRef.current[key] || 0) + 1);
       setSaving(true);
       setError("");
       try {
@@ -194,6 +202,7 @@ export function useBulkSettings(keys, defaults = {}) {
           method: "POST",
           body: { scope: "tenant", settings: { [key]: value } },
         });
+        if (seqRef.current[key] !== seq) return true;
         setOriginal((prev) => ({ ...prev, [key]: value }));
         setValues((prev) => ({ ...prev, [key]: value }));
         flashSaved();
@@ -205,11 +214,12 @@ export function useBulkSettings(keys, defaults = {}) {
         setSaving(false);
       }
     },
-    [flashSaved, t],
+    [flashSaved, t, loaded],
   );
 
   const saveKeys = React.useCallback(
     async (changes) => {
+      if (!loaded) return false;
       setSaving(true);
       setError("");
       try {
@@ -228,7 +238,7 @@ export function useBulkSettings(keys, defaults = {}) {
         setSaving(false);
       }
     },
-    [flashSaved, t],
+    [flashSaved, t, loaded],
   );
 
   const reset = React.useCallback(() => {
@@ -244,6 +254,7 @@ export function useBulkSettings(keys, defaults = {}) {
     values,
     original,
     loading,
+    loaded,
     error,
     saved,
     saving,

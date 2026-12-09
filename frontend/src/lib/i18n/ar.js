@@ -10,7 +10,7 @@ export default {
   "nav.closeMenu": "إغلاق القائمة",
   "nav.search": "بحث",
   "nav.help": "المساعدة",
-  "header.search": "ابحث عن العملاء، الطلبات، المنتجات…",
+  "header.search": "ابحث عن العملاء والمنتجات…",
   "header.location.all": "كل المواقع",
 
   // Nav groups
@@ -965,7 +965,7 @@ export default {
   "notif.channel.email": "البريد الإلكتروني",
   "notif.channel.email.desc": "رسالة على بريد حسابك.",
   "notif.channel.push": "تنبيهات المتصفح",
-  "notif.channel.push.desc": "تنبيه يظهر في المتصفح حتى لو الصفحة مش مفتوحة قدامك.",
+  "notif.channel.push.desc": "تنبيهات المتصفح لسه مش متاحة.",
   "notif.channel.workspaceOff": "مقفول على مستوى المحل، فمش هيوصل لحد. افتح مفتاح «للمحل كله» الأول.",
   "notif.quiet.title": "أوقات الهدوء",
   "notif.quiet.desc": "فترة تتوقف فيها الإشعارات الخارجية، ويبقى الإشعار داخل المنصة موجودًا.",
