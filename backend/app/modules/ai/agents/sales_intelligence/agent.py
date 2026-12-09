@@ -48,6 +48,7 @@ from app.modules.ai.agents.sales_intelligence.prompts import (  # noqa: F401,E40
 )
 from app.modules.ai.agents.sales_intelligence.response import (
     allowed_numbers_from_facts,
+    derived_numbers_from_facts,
     item_only_numbers,
     note_for_the_model,
     period_dates_from_evidence,
@@ -766,6 +767,11 @@ async def run_sales_analysis(
     _min_level = 3 if min_confidence >= 0.8 else (2 if min_confidence >= 0.5 else 1)
     findings = [f for f in findings if _conf_order.get(f.confidence, 0) >= _min_level]
     allowed = allowed_numbers_from_facts(evidence, findings)
+    # Arithmetic over the measured fact values (difference, percent change)
+    # is provable like the values: «نزلت 100%» over two value reads carries
+    # no comparison delta in evidence, and rejecting it made the rewrite
+    # the whole answer for why-questions (live 2026-12-09).
+    allowed |= derived_numbers_from_facts(evidence)
     # The net-after-returns figure code derives from two measured components
     # (delivered - processed refunds) is a proven number like any fact:
     # without it the gate refused «صافي 450» over a till that recorded

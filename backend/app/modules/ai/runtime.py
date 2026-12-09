@@ -1239,10 +1239,18 @@ class AgentRunner:
         # A natural completion sets this False; if the loop ends any other way
         # the step budget ran out mid-tool-loop (the max_steps timeout, §134).
         exhausted = True
-        # One retry chain per run for an empty/failed model reply: an empty
-        # completion is a provider failure, never an answer (see
-        # _retry_answer for the alias order).
-        empty_retry_used = False
+        # Retry chains for empty/failed model replies: an empty completion
+        # is a provider failure, never an answer (see _retry_answer for the
+        # alias order). The budget is per ROUND, bounded per run: it used to
+        # be one chain per run, sized when a turn was a decision round plus
+        # an answer round. The multi-round loop (up to four tool rounds)
+        # multiplies the provider exposure, so a flake in round one left
+        # every later round — including the answer — with no recovery, and
+        # the multi-round questions failed honestly at ~30% live
+        # (2026-12-09) while single-read questions answered. Three chains
+        # bound the extra spend; the wall clock bounds the time.
+        retry_chains_used = 0
+        max_retry_chains = 3
 
         async def _retry_answer(*, failed_alias, msgs, tools, timeout, on_delta=None):
             """Retry an empty/failed reply: same quality first, then fallback.
@@ -1258,10 +1266,10 @@ class AgentRunner:
             Every attempt is inside the same wall clock, and a reply that
             is STILL empty counts as a failed attempt, not an answer.
             """
-            nonlocal empty_retry_used
-            if empty_retry_used or customer_audio_part or timeout < 3:
+            nonlocal retry_chains_used
+            if retry_chains_used >= max_retry_chains or customer_audio_part or timeout < 3:
                 return None
-            empty_retry_used = True
+            retry_chains_used += 1
             agent_alias = self._alias_for(agent)
             chain: list[str] = []
             for alias in (agent_alias, "fallback"):
@@ -1357,6 +1365,16 @@ class AgentRunner:
             if final_step and not final_instruction_sent:
                 final_instruction_sent = True
                 messages.append({"role": "system", "content": _FINAL_STEP_INSTRUCTION})
+            # A drill-down round may not spend the answer round's time. With
+            # evidence already in hand, reserve the tail of the wall clock
+            # for writing the answer: one slow tool round used to consume
+            # the whole remaining budget (its timeout WAS the remaining
+            # clock), then the turn timed out holding results it never got
+            # to state. The reserve only binds when it leaves a usable
+            # tool-round budget; the first round keeps the full clock.
+            call_timeout = remaining
+            if not final_step and tool_calls_made and remaining > 35:
+                call_timeout = remaining - 25
             try:
                 chat_result = await asyncio.wait_for(
                     self.gateway.chat(
@@ -1394,9 +1412,20 @@ class AgentRunner:
                         agent_id=agent.id,
                         run_id=run.id,
                     ),
-                    timeout=remaining,
+                    timeout=call_timeout,
                 )
             except TimeoutError:
+                if not final_step and tool_calls_made:
+                    # The drill-down timed out, the evidence did not: go to
+                    # the answer round with what was gathered (the reserve
+                    # above is its budget) instead of discarding it.
+                    logger.warning(
+                        "ai.tool_round_timeout_answers_from_evidence run=%s calls=%d",
+                        run.id,
+                        len(tool_calls_made),
+                    )
+                    tools_exhausted = True
+                    continue
                 hit_limit = "max_wall_time"
                 break
             except ExternalProviderError:
@@ -1413,6 +1442,19 @@ class AgentRunner:
                     on_delta=on_delta if final_step else None,
                 )
                 if retry_result is None:
+                    if not final_step and tool_calls_made:
+                        # Same recovery as the timeout path: a dead
+                        # drill-down round does not discard evidence the
+                        # earlier rounds gathered. The answer round (tools
+                        # withdrawn) writes from it; if the provider is
+                        # truly dead that round fails honestly there.
+                        logger.warning(
+                            "ai.tool_round_provider_down_answers_from_evidence run=%s calls=%d",
+                            run.id,
+                            len(tool_calls_made),
+                        )
+                        tools_exhausted = True
+                        continue
                     # No template floor states the figures instead: the
                     # provider failure is the turn's honest outcome.
                     raise
@@ -1491,6 +1533,17 @@ class AgentRunner:
                     run.tokens_out = tokens_out
                     raw_model_name = retry_result.raw_model or raw_model_name
                     chat_result = retry_result
+                elif not final_step and tool_calls_made:
+                    # Empty drill-down round, evidence in hand: the answer
+                    # round writes from it instead of the turn ending on an
+                    # empty completion the owner sees as a failure.
+                    logger.warning(
+                        "ai.tool_round_empty_answers_from_evidence run=%s calls=%d",
+                        run.id,
+                        len(tool_calls_made),
+                    )
+                    tools_exhausted = True
+                    continue
 
             if final_step and chat_result.tool_calls:
                 # Some providers still emit a tool call on the answer step although no tools
