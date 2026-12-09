@@ -31,7 +31,7 @@ const DAYS = ["2026-12-03", "2026-12-04", "2026-12-05", "2026-12-06",
 export function richPayload() {
   const cards = {
     net_sales: envelope("net_sales", "money", "184250.00", 712,
-      { gross: "199000.00", refunded: "14750.00", currency: "EGP" }),
+      { gross: "199000.00", refunded: "14750.00", discounts: "6120.00", currency: "EGP" }),
     orders_count: envelope("orders_count", "count", 712, 712),
     aov: envelope("aov", "money", "258.78", 712, { gross_aov: "279.49" }),
     upt: envelope("upt", "ratio", "1.26", 712, { units: 900 }),
@@ -118,6 +118,12 @@ export function richPayload() {
       { cashier_id: "u1", cashier_name: "أحمد سامي", receipts: 210, shifts: 6, sales: "54000.00", avg_receipt: "257.14" },
       { cashier_id: "u2", cashier_name: "منى خالد", receipts: 170, shifts: 5, sales: "44000.00", avg_receipt: "258.82" },
     ] }),
+    cod_refusal_rate: envelope("cod_refusal_rate", "pct", null, 0,
+      { status: "unavailable" }),
+    weeks_of_supply: envelope("weeks_of_supply", "count", null, 3, { rows: [
+      { product_title: "قميص كتان صيفي", on_hand: 90, weeks_of_supply: "9.0", state: "selling" },
+      { product_title: "هودي أوفر سايز", on_hand: 40, weeks_of_supply: "2.0", state: "selling" },
+    ] }),
     busy_hours: envelope("busy_hours", "count", null, 380, {
       timezone: "Africa/Cairo",
       rows: [6, 7, 1, 2, 3, 4, 5].flatMap((weekday) =>
@@ -165,9 +171,10 @@ export function sparsePayload() {
   const cards = {
     ...rich.cards,
     net_sales: envelope("net_sales", "money", "450.00", 2,
-      { gross: "560.00", refunded: "110.00", currency: "EGP" }),
+      { gross: "560.00", refunded: "110.00", discounts: "0.00", currency: "EGP" }),
     orders_count: envelope("orders_count", "count", 2, 2),
     aov: envelope("aov", "money", "225.00", 2, { gross_aov: "280.00" }),
+    upt: envelope("upt", "ratio", "1.50", 2, { units: 3 }),
     net_sales_trend: envelope("net_sales_trend", "money", "450.00", 7, {
       rows: DAYS.map((date, i) => ({
         date, net: i === 5 ? "450.00" : "0.00", gross: i === 5 ? "560.00" : "0.00",
@@ -175,48 +182,65 @@ export function sparsePayload() {
     period_over_period: envelope("period_over_period", "pct", null, 2,
       { current_net: "450.00", previous_net: "0.00", delta: "450.00",
         current_orders: 2, previous_orders: 0 }),
-    gross_margin: envelope("gross_margin", "pct", "53.3", 3, {
-      coverage: "100.0", gross_profit: "240.00", net_revenue: "450.00",
-      rows: [{ label: "هوديز", units: 3, net_revenue: "450.00",
-        gross_profit: "240.00", margin_pct: "53.3", units_without_cost: 0 }] }),
-    best_sellers: envelope("best_sellers", "count", 2, 3, { rows: [
-      { product_id: "p1", title: "هودي أوفر سايز", category: "هوديز", units: 2,
-        net_revenue: "300.00", gross_profit: "160.00", units_without_cost: 0 },
-      { product_id: "p3", title: "تيشيرت قطن", category: "تيشيرتات", units: 1,
-        net_revenue: "150.00", gross_profit: "80.00", units_without_cost: 0 },
+    gross_margin: envelope("gross_margin", "pct", "28.9", 3, {
+      coverage: "100.0", gross_profit: "130.00", net_revenue: "450.00",
+      rows: [{ label: "قمصان", units: 3, net_revenue: "450.00",
+        gross_profit: "130.00", margin_pct: "28.9", units_without_cost: 0 }] }),
+    best_sellers: envelope("best_sellers", "count", 1, 3, { rows: [
+      { product_id: "p1", title: "قميص كتان أبيض", category: "قمصان", units: 1,
+        net_revenue: "450.00", gross_profit: "130.00", units_without_cost: 0 },
     ] }),
-    most_profitable: envelope("most_profitable", "money", "160.00", 3, {
+    most_profitable: envelope("most_profitable", "money", "130.00", 3, {
       coverage: "100.0", rows: [
-        { product_id: "p1", title: "هودي أوفر سايز", category: "هوديز", units: 2,
-          net_revenue: "300.00", gross_profit: "160.00", units_without_cost: 0 }] }),
+        { product_id: "p1", title: "قميص كتان أبيض", category: "قمصان", units: 1,
+          net_revenue: "450.00", gross_profit: "130.00", units_without_cost: 0 }] }),
     return_rate: envelope("return_rate", "pct", "19.6", 3, {
-      returned_units: 2, units_rate_pct: "66.7", gross: "560.00", refunded: "110.00",
-      by_reason: [{ reason: "المقاس مش مظبوط", units: 2, refund: "110.00" }],
-      rows: [{ variant_id: "v1", product_title: "هودي أوفر سايز", variant_title: "L أسود",
-        returned_units: 2, refund: "110.00" }] }),
-    sell_through: envelope("sell_through", "pct", "4.3", 3, { rows: [
-      { variant_id: "v1", product_title: "هودي أوفر سايز", variant_title: "L أسود", size: "L", colour: "أسود", units_sold: 2, on_hand: 48, units_received: 50, net_revenue: "300.00", sell_through_pct: "4.0" },
-      { variant_id: "v6", product_title: "تيشيرت قطن", variant_title: "S أبيض", size: "S", colour: "أبيض", units_sold: 1, on_hand: 19, units_received: 20, net_revenue: "150.00", sell_through_pct: "5.0" },
+      returned_units: 1, units_rate_pct: "33.3", gross: "560.00", refunded: "110.00",
+      by_reason: [{ reason: "غير مسجل", units: 1, refund: "110.00" }],
+      rows: [{ variant_id: "v1", product_title: "قميص كتان أبيض", variant_title: "M أبيض",
+        returned_units: 1, refund: "110.00" }] }),
+    sell_through: envelope("sell_through", "pct", "0.9", 3, { rows: [
+      { variant_id: "v1", product_title: "هودي بيج شتوي", variant_title: "L بيج", size: "L", colour: "بيج", units_sold: 2, on_hand: 8, units_received: 10, net_revenue: "300.00", sell_through_pct: "20.0" },
+      { variant_id: "v2", product_title: "قميص كتان أبيض", variant_title: "M أبيض", size: "M", colour: "أبيض", units_sold: 1, on_hand: 32, units_received: 33, net_revenue: "450.00", sell_through_pct: "3.0" },
+      { variant_id: "v3", product_title: "فستان أسود سهرة", variant_title: "S أسود", size: "S", colour: "أسود", units_sold: 0, on_hand: 20, units_received: 20, net_revenue: "0.00", sell_through_pct: "0.0" },
+      { variant_id: "v4", product_title: "بنطلون جينز أزرق", variant_title: "XL أزرق", size: "XL", colour: "أزرق", units_sold: 0, on_hand: 25, units_received: 25, net_revenue: "0.00", sell_through_pct: "0.0" },
+    ] }),
+    dead_stock: envelope("dead_stock", "money", "34140.00", 100, {
+      coverage: "100.0", days: 60,
+      ageing_bands: [{ band: "never_sold", units: 100, value_at_cost: "34140.00" }],
+      rows: [
+        { variant_id: "d1", product_title: "سديري شبك رصاصي", variant_title: "M", on_hand: 40, value_at_cost: "15400.00", last_sold_at: null, age_days: 200 },
+        ...Array.from({ length: 10 }, (_, i) => ({
+          variant_id: `d${i + 2}`, product_title: `رصيد راكد ${i + 1}`, variant_title: "L",
+          on_hand: 6, value_at_cost: "1874.00", last_sold_at: null, age_days: 180 })),
+      ] }),
+    weeks_of_supply: envelope("weeks_of_supply", "count", null, 2, { rows: [
+      { product_title: "سديري شبك رصاصي", on_hand: 40, weeks_of_supply: null, state: "not_selling" },
     ] }),
     size_curve: envelope("size_curve", "pct", null, 3, {
       by_size: [
-        { label: "L", units_sold: 2, on_hand: 48, sell_through_pct: "4.0" },
-        { label: "S", units_sold: 1, on_hand: 19, sell_through_pct: "5.0" },
+        { label: "XS", units_sold: 0, on_hand: 10, sell_through_pct: "0.0" },
+        { label: "S", units_sold: 0, on_hand: 20, sell_through_pct: "0.0" },
+        { label: "M", units_sold: 1, on_hand: 32, sell_through_pct: "3.0" },
+        { label: "L", units_sold: 0, on_hand: 8, sell_through_pct: "0.0" },
+        { label: "XL", units_sold: 0, on_hand: 25, sell_through_pct: "0.0" },
       ],
       by_colour: [
-        { label: "أسود", units_sold: 2, on_hand: 48, sell_through_pct: "4.0" },
-        { label: "أبيض", units_sold: 1, on_hand: 19, sell_through_pct: "5.0" },
+        { label: "أبيض", units_sold: 1, on_hand: 32, sell_through_pct: "3.0" },
+        { label: "أسود", units_sold: 0, on_hand: 20, sell_through_pct: "0.0" },
+        { label: "بيج", units_sold: 2, on_hand: 8, sell_through_pct: "20.0" },
+        { label: "أزرق", units_sold: 0, on_hand: 25, sell_through_pct: "0.0" },
       ] }),
     channel_sales: envelope("channel_sales", "money", "450.00", 2, { rows: [
       { channel: "pos", orders: 2, units: 3, net_item_revenue: "450.00", share_pct: "100.0" }] }),
     branch_performance: envelope("branch_performance", "money", "560.00", 2, { rows: [
       { branch_id: "b1", branch_name: "الفرع الرئيسي", receipts: 2, sales: "560.00" }] }),
     cashier_performance: envelope("cashier_performance", "money", null, 2, { rows: [
-      { cashier_id: "u1", cashier_name: "أحمد سامي", receipts: 2, shifts: 1,
+      { cashier_id: "u1", cashier_name: null, receipts: 2, shifts: 1,
         sales: "560.00", avg_receipt: "280.00" }] }),
     busy_hours: envelope("busy_hours", "count", null, 2, {
       timezone: "Africa/Cairo",
-      rows: [{ weekday: 3, hour: 20, receipts: 2, sales: "560.00" }] }),
+      rows: [{ weekday: 3, hour: 15, receipts: 2, sales: "560.00" }] }),
   };
   const previous = {
     net_sales: envelope("net_sales", "money", "0.00", 0),

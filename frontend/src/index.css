@@ -235,6 +235,14 @@
    * Public marketing and authentication screens keep the base palette above.
    */
 
+  /* Analytics overview = approved dense prototype: neutral grey canvas,
+     white bordered cards, teal accent — scoped so the warm dashboard
+     theme never bleeds into it (HAMED 2026-12-09). */
+  .dark .analytics-proto {
+    --background: 0 0% 9% !important; --card: 0 0% 13% !important;
+    --primary: 174 60% 45% !important;
+  }
+
   :root:has([data-dashboard-theme-scope]) {
     /* Warm cream canvas with a deep teal accent — the delivered dashboard theme. */
     --background: 40 30% 95%;

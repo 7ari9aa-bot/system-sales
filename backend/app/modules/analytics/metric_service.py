@@ -119,14 +119,23 @@ async def sales_summary(
 ) -> dict:
     """Net/gross/refunds/orders/AOV/UPT/units for one window, one envelope each."""
     summary = await revenue_summary(session, tenant_id, since=since, until=until)
+    # Units + discounts in one statement (discount is per-order, so it is a
+    # scalar subquery over orders, never summed across the item join). The
+    # discount rides the net_sales envelope as a memo line: gross is already
+    # after discount, so the card breakdown states it, never re-subtracts it.
     units_rows = await _rows(
         session,
-        f"""SELECT COALESCE(SUM(i.quantity), 0) AS units
-              FROM order_items i JOIN orders o ON o.id = i.order_id
-             WHERE i.tenant_id = :tenant_id AND {_SALE_ORDER}""",
+        f"""SELECT
+              (SELECT COALESCE(SUM(i.quantity), 0)
+                 FROM order_items i JOIN orders o ON o.id = i.order_id
+                WHERE i.tenant_id = :tenant_id AND {_SALE_ORDER}) AS units,
+              (SELECT COALESCE(SUM(o.discount_total), 0)
+                 FROM orders o
+                WHERE {_SALE_ORDER}) AS discounts""",
         _params(tenant_id, since, until),
     )
     units = int(units_rows[0]["units"] or 0)
+    discounts = Decimal(str(units_rows[0]["discounts"] or 0))
     orders = int(summary.get("orders_count") or summary.get("orders") or 0)
     gross = Decimal(str(summary.get("gross_revenue") or summary.get("gross") or 0))
     net = Decimal(str(summary.get("net_revenue") or summary.get("net") or 0))
@@ -142,6 +151,7 @@ async def sales_summary(
             extra={
                 "gross": _money(gross),
                 "refunded": _money(refunded),
+                "discounts": _money(discounts),
                 "currency": summary.get("currency"),
             },
         ),

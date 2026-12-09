@@ -1,24 +1,25 @@
-import React, { Suspense, lazy, useState } from "react";
+import React, { Suspense, lazy } from "react";
 import { Link, useParams } from "react-router-dom";
 
 // Detail page is its own lazy chunk; the overview route dispatches to it
-// so the initial bundle carries no extra route code (budget margin ~65B).
+// so the initial bundle carries no extra route code (budget margin ~31B).
 const AnalyticsDetail = lazy(() => import("./AnalyticsDetail"));
-import { PageHeader } from "@/components/dashboard/ui";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import {
-  ColumnChart, Delta, Heatmap, Module, RankedRows, Sparkline,
-  channelLabel, fmtCount, fmtMoney, fmtPct, num, tierOf, weekdayLabel,
-} from "@/components/analytics/dense";
-import { PeriodBar, insightText, periodLabel, useAnalytics, usePeriodState } from "./analyticsShared";
+import { channelLabel, fmtCount, fmtMoney, fmtPct, num, tierOf } from "@/components/analytics/dense";
+import { PeriodBar, periodLabel, useAnalytics, usePeriodState } from "./analyticsShared";
 
 /**
- * صفحة التحليلات — 4 طبقات (بحث 2026-12-09، بروتوتايب معتمد):
- * شريط فترة، جملة إجابة + رؤى، شريط مؤشرات واحد بخطوط فاصلة، رسم رئيسي
- * + قنوات، ثم أقسام كثيفة. مفيش كروت متساوية طويلة ولا فراغ سفلي؛ كل
- * رقم من خدمة المقاييس المحكومة وبنفس الأساس في كل سطح.
+ * صفحة التحليلات — النموذج التفاعلي المعتمد (2026-12-09) حرفيًا:
+ * عنوان + فلتر فترة مضغوط، 6 كروت مؤشرات صغيرة في صف واحد، ثم 9 كروت
+ * كثيفة في شبكة 12 عمود (صافي المبيعات 6، الربح 3، الطلبات 3، والباقي
+ * 4×3). كل كارت: رقم رئيسي + أعمدة/أشرطة + صفوف تفصيل + شريط «يعني
+ * ايه» + فوتر (الفترة · من كام عملية) + «اسأل عن ده». مفيش بانر إجابة
+ * ولا رسم عملاق ولا أقسام متفرقة ولا خلفية دافية — رمادي محايد وكروت
+ * بيضاء بحدود زي النموذج. الأرقام من خدمة المقاييس بنفس الأساس الموحّد
+ * (صافي بعد المرتجعات)؛ النموذج كان بأرقام أساس قديم، التخطيط بس هو
+ * اللي بيتنسخ.
  */
 export default function Analytics() {
   const { metricId } = useParams();
@@ -32,12 +33,83 @@ export default function Analytics() {
   return <AnalyticsOverview />;
 }
 
+const TEAL = "#0f766e";
+const cardCls = "flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card px-3.5 py-3";
+const mutCls = "text-muted-foreground";
+
+function Rows({ rows }) {
+  return (
+    <div>
+      {rows.filter(Boolean).map(([label, value], i) => (
+        <div key={i} className={cn("flex items-center justify-between gap-2 py-0.5 text-[12.5px]",
+          i > 0 && "border-t border-dashed border-border")}>
+          <span className="min-w-0 truncate" title={label}><bdi>{label}</bdi></span>
+          <b className="shrink-0 tabular-nums">{value}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function BarRow({ label, pct, value, color = TEAL }) {
+  return (
+    <div className="flex items-center gap-2 border-t border-dashed border-border py-0.5 text-[12.5px] first:border-t-0">
+      <span className="w-28 shrink-0 truncate" title={label}><bdi>{label}</bdi></span>
+      <span aria-hidden="true" className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted">
+        <span className="block h-full rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%`, background: color }} />
+      </span>
+      <b className="shrink-0 tabular-nums">{value}</b>
+    </div>
+  );
+}
+
+function MiniBars({ values, startLabel, endLabel }) {
+  const vals = (values || []).map((v) => num(v) ?? 0);
+  const max = Math.max(...vals, 1);
+  return (
+    <div>
+      <div aria-hidden="true" className="flex h-16 items-end gap-1" dir="ltr">
+        {vals.map((v, i) => (
+          <span key={i} className="min-w-0 flex-1 rounded-t"
+            style={{ height: Math.max(6, (v / max) * 64), background: v > 0 ? TEAL : "#e8ebe8" }} />
+        ))}
+      </div>
+      <div className={cn("mt-0.5 flex justify-between text-[11.5px]", mutCls)}>
+        <span>{startLabel}</span><span>{endLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, note, big, meaning, n, period, t, detailHref, askHref, span, children }) {
+  return (
+    <section className={cn(cardCls, span)}>
+      <h3 className="flex items-baseline justify-between gap-2 text-[13px] font-bold text-foreground">
+        <Link to={detailHref} className="min-w-0 truncate hover:text-primary hover:underline">{title}</Link>
+        {note ? <span className={cn("shrink-0 text-[11px] font-normal", mutCls)}>{note}</span> : null}
+      </h3>
+      {big != null ? <div className="text-2xl font-extrabold leading-tight tabular-nums">{big}</div> : null}
+      {children}
+      {meaning ? (
+        <p className="rounded-lg bg-primary/10 px-2.5 py-1.5 text-[12.5px] leading-relaxed">{meaning}</p>
+      ) : null}
+      <div className={cn("mt-auto flex items-center justify-between gap-2 border-t border-border pt-1.5 text-[11px]", mutCls)}>
+        <span>{t("analytics.ov.footer", { period: periodLabel(period, t), n: fmtCount(n) })}</span>
+        <Link to={askHref} className="shrink-0 font-semibold text-primary hover:underline">
+          {t("analytics.askAbout")}
+        </Link>
+      </div>
+    </section>
+  );
+}
+
+const SIZE_ORDER = ["XS", "S", "M", "L", "XL", "XXL", "XXXL"];
+const CANONICAL_CHANNELS = ["pos", "whatsapp", "instagram", "messenger"];
+
 function AnalyticsOverview() {
   const t = useT();
-  const { period, custom, setPeriod, params, setParams } = usePeriodState();
+  const { period, custom, setPeriod } = usePeriodState();
   const { status, data, retry, lang } = useAnalytics(period, custom);
-  const [selectedDay, setSelectedDay] = useState(null);
-  const chartMetric = params.get("chart") || "net_sales";
 
   if (status === "workspace-unavailable") return <WorkspaceUnavailableNotice onRetry={retry} />;
 
@@ -46,381 +118,306 @@ function AnalyticsOverview() {
   const orders = num(env.orders_count?.value) ?? 0;
   const prevOrders = num(prev.orders_count?.value) ?? 0;
   const tier = tierOf(orders);
-  const trend = env.net_sales_trend?.rows || [];
-  const prevTrend = prev.net_sales_trend?.rows || [];
-  const comparisonCode = data?.comparison?.code;
-  const detailHref = (slug) => `/analytics/${slug}?period=${period}` +
-    (period === "custom" && custom.since ? `&since=${custom.since}&until=${custom.until}` : "");
-
-  const dayLabel = (dateStr) => {
-    const d = new Date(`${dateStr}T12:00:00`);
-    return Number.isNaN(d.getTime()) ? dateStr
-      : d.toLocaleDateString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-GB",
-          { weekday: "short", day: "numeric", month: "short" });
-  };
-
+  const sparse = tier === "sparse" || tier === "empty";
   const net = num(env.net_sales?.value);
+  const prevNet = num(prev.net_sales?.value);
   const popPct = num(env.period_over_period?.value);
-  const bestDay = trend.length
-    ? trend.reduce((a, r) => (num(r.net) > num(a.net) ? r : a), trend[0]) : null;
-  let answer = "";
-  if (data) {
-    if (tier === "empty") {
-      answer = t("analytics.answer.empty", { period: periodLabel(period, t) });
-    } else if (tier === "sparse") {
-      answer = t("analytics.answer.sparse", { n: fmtCount(orders), value: fmtMoney(net) });
-    } else if (popPct != null && prevOrders >= 10) {
-      answer = t("analytics.answer.netChange", {
-        value: fmtMoney(net), period: periodLabel(period, t),
-        direction: t(`analytics.answer.${popPct >= 0 ? "up" : "down"}`),
-        pct: Math.abs(Math.round(popPct * 10) / 10),
-        comparison: comparisonCode === "same_weekday"
-          ? t("analytics.delta.vsSameWeekday") : t("analytics.delta.vsPrevious"),
-        n: fmtCount(orders),
-      });
-    } else {
-      answer = t("analytics.answer.net", {
-        value: fmtMoney(net), period: periodLabel(period, t), n: fmtCount(orders),
-      });
-    }
-    if (tier === "full" && bestDay && num(bestDay.net) > 0) {
-      answer += ` ${t("analytics.answer.bestDay", {
-        day: dayLabel(bestDay.date), value: fmtMoney(bestDay.net) })}`;
-    }
-  }
-
   const margin = env.gross_margin || {};
   const coverage = num(margin.coverage);
   const profitSetup = coverage != null && coverage < 50;
+  const profit = profitSetup ? null : num(margin.gross_profit);
   const returns = env.return_rate || {};
+  const dead = env.dead_stock || {};
+  const trend = env.net_sales_trend?.rows || [];
+  const detailHref = (slug) => `/analytics/${slug}?period=${period}` +
+    (period === "custom" && custom.since ? `&since=${custom.since}&until=${custom.until}` : "");
+  const askHref = (key) => `/sales-assistant?q=${encodeURIComponent(t(key))}`;
+  const meaning = (id) => t(`analytics.ov.meaning.${id}.${sparse ? "sparse" : "rich"}`);
+
+  // Channels: canonical four always (zero rows included, prototype), plus
+  // any other channel that actually sold — never invent a sale.
+  const channelByCode = new Map((env.channel_sales?.rows || []).map((r) => [r.channel, r]));
+  const channelCodes = [...CANONICAL_CHANNELS,
+    ...[...channelByCode.keys()].filter((c) => !CANONICAL_CHANNELS.includes(c))];
+  const channels = channelCodes.map((code) => {
+    const r = channelByCode.get(code) || {};
+    return { code, label: channelLabel(code, lang), value: num(r.net_item_revenue) ?? 0,
+      share: num(r.share_pct), orders: num(r.orders) ?? 0 };
+  }).sort((a, b) => b.value - a.value);
+  const bestChannel = channels[0];
+  const posOrders = channelByCode.get("pos")?.orders ?? 0;
 
   const kpis = [
-    { id: "net_sales", slug: "net-sales", label: t("analytics.kpi.net_sales"),
-      value: fmtMoney(net), spark: trend.map((r) => r.net),
-      delta: <Delta current={net} previous={prev.net_sales?.value} orders={orders}
-        prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} /> },
-    { id: "profit", slug: "profit", label: t("analytics.kpi.profit"),
-      value: profitSetup ? "—" : fmtMoney(margin.gross_profit),
-      sub: profitSetup
-        ? t("analytics.kpi.profitSetup")
-        : margin.value != null
-          ? t("analytics.kpi.margin", { value: fmtPct(margin.value) })
-          : coverage != null
-            ? t("analytics.kpi.profitCoverage", { pct: Math.round(coverage) }) : null,
-      delta: profitSetup ? null : <Delta current={margin.gross_profit}
-        previous={prev.gross_margin?.gross_profit} orders={orders} prevOrders={prevOrders}
-        comparisonCode={comparisonCode} t={t} /> },
-    { id: "orders", slug: "orders-aov", label: t("analytics.kpi.orders"),
-      value: fmtCount(orders), spark: trend.map((r) => r.orders),
-      delta: <Delta current={orders} previous={prevOrders} unit="count" orders={orders}
-        prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} /> },
-    { id: "aov", slug: "orders-aov", label: t("analytics.kpi.aov"),
-      value: fmtMoney(env.aov?.value),
-      spark: trend.map((r) => (r.orders ? num(r.net) / r.orders : null)),
-      delta: <Delta current={env.aov?.value} previous={prev.aov?.value} orders={orders}
-        prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} /> },
-    { id: "returns", slug: "returns", label: t("analytics.kpi.returns"),
-      value: tier === "sparse" || tier === "empty" ? fmtMoney(returns.refunded) : fmtPct(returns.value),
-      sub: t("analytics.kpi.returnsOf", {
-        returned: fmtCount(returns.returned_units), sold: fmtCount(returns.n) }),
-      spark: trend.map((r) => r.refunded),
-      delta: <Delta current={returns.value} previous={prev.return_rate?.value} unit="pct"
-        invert orders={orders} prevOrders={prevOrders} comparisonCode={comparisonCode} t={t} /> },
+    { slug: "net-sales", label: t("analytics.kpi.net_sales"), value: fmtMoney(net),
+      sub: popPct != null && prevOrders >= 10
+        ? `${popPct >= 0 ? "▲" : "▼"} ${fmtPct(Math.abs(popPct))} ${t("analytics.delta.vsPrevious")}`
+        : t("analytics.ov.prevValue", { value: fmtMoney(prevNet) }),
+      cls: (popPct ?? (net ?? 0) - (prevNet ?? 0)) >= 0 ? "text-emerald-600" : "text-red-600" },
+    { slug: "orders-aov", label: t("analytics.kpi.orders"), value: fmtCount(orders),
+      sub: t("analytics.ov.aovSub", { value: fmtMoney(env.aov?.value) }) },
+    { slug: "profit", label: t("analytics.ov.profit"), value: profitSetup ? "—" : fmtMoney(profit),
+      sub: profitSetup ? t("analytics.kpi.profitSetup")
+        : margin.value != null ? t("analytics.ov.marginSub", { value: fmtPct(margin.value) })
+        : coverage != null ? t("analytics.kpi.profitCoverage", { pct: Math.round(coverage) }) : null },
+    { slug: "returns", label: t("analytics.kpi.returns"), value: fmtMoney(returns.refunded),
+      sub: returns.value != null ? t("analytics.ov.returnsSub", { value: fmtPct(returns.value) }) : null,
+      cls: "text-red-600" },
+    { slug: "dead-stock", label: t("analytics.ov.dead"), value: fmtMoney(dead.value),
+      sub: env.sell_through?.value != null
+        ? t(sparse ? "analytics.ov.movingSub" : "analytics.ov.movingSubRich",
+          { value: fmtPct(env.sell_through.value) }) : null,
+      cls: "text-amber-600" },
+    { slug: "channels", label: t("analytics.ov.bestChannel"),
+      value: bestChannel && bestChannel.value > 0
+        ? (bestChannel.code === "pos" ? t("analytics.ov.shop") : bestChannel.label) : "—",
+      sub: bestChannel?.share != null ? t("analytics.ov.ofNet", { value: fmtPct(bestChannel.share) }) : null },
   ];
 
-  const chartSeries = {
-    net_sales: { points: trend.map((r) => ({ label: dayLabel(r.date), date: r.date, value: r.net, orders: r.orders })),
-      prev: prevTrend.map((r) => r.net), format: fmtMoney },
-    orders: { points: trend.map((r) => ({ label: dayLabel(r.date), date: r.date, value: r.orders, orders: r.orders })),
-      prev: prevTrend.map((r) => r.orders), format: fmtCount },
-    aov: { points: trend.map((r) => ({ label: dayLabel(r.date), date: r.date,
-        value: r.orders ? num(r.net) / r.orders : 0, orders: r.orders })),
-      prev: prevTrend.map((r) => (r.orders ? num(r.net) / r.orders : 0)), format: fmtMoney },
-    returns: { points: trend.map((r) => ({ label: dayLabel(r.date), date: r.date, value: r.refunded, orders: r.orders })),
-      prev: prevTrend.map((r) => r.refunded), format: fmtMoney },
-    profit: { points: trend.map((r) => ({ label: dayLabel(r.date), date: r.date, value: r.net, orders: r.orders })),
-      prev: prevTrend.map((r) => r.net), format: fmtMoney },
-  };
-  const chart = chartSeries[chartMetric] || chartSeries.net_sales;
-  const chartTitle = kpis.find((k) => k.id === chartMetric)?.label || t("analytics.kpi.net_sales");
+  const startLabel = t("analytics.ov.fromPeriod", { period: periodLabel(period, t) });
+  const endLabel = t("analytics.period.today");
+  const topCategory = !sparse && margin.rows?.length
+    ? [...margin.rows].sort((a, b) => (num(b.margin_pct) ?? 0) - (num(a.margin_pct) ?? 0))[0] : null;
 
-  const channelRows = (env.channel_sales?.rows || []).map((r) => ({
-    label: channelLabel(r.channel, lang), barValue: r.net_item_revenue,
-    valueText: fmtMoney(r.net_item_revenue),
-    shareText: tier === "sparse" || tier === "growing"
-      ? t("analytics.module.orders", { n: fmtCount(r.orders) })
-      : r.share_pct != null ? fmtPct(r.share_pct) : null,
-  }));
-  const channelTotal = (env.channel_sales?.rows || [])
-    .reduce((s, r) => s + (num(r.net_item_revenue) ?? 0), 0);
-
-  const productRows = (rows, valueKey, format) => (rows || []).slice(0, 5).map((r) => ({
-    label: r.title, barValue: r[valueKey], valueText: format(r[valueKey]),
-    sub: `${t("analytics.module.pieces", { n: fmtCount(r.units) })}${r.category ? ` · ${r.category}` : ""}`,
-  }));
-  const sizeRows = [...(env.size_curve?.by_size || []), ...(env.size_curve?.by_colour || [])]
-    .sort((a, b) => (b.units_sold || 0) - (a.units_sold || 0)).slice(0, 5)
-    .map((r) => ({
-      label: r.label, barValue: r.units_sold,
-      valueText: t("analytics.module.soldOf", {
-        sold: fmtCount(r.units_sold), total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) }),
-      shareText: r.sell_through_pct != null ? fmtPct(r.sell_through_pct) : null,
-    }));
-  const dead = env.dead_stock || {};
-  const ageingRows = (dead.ageing_bands || []).filter((b) => b.units > 0).map((b) => ({
-    label: t(`analytics.module.ageing.${b.band}`, b.band), barValue: b.value_at_cost,
-    valueText: fmtMoney(b.value_at_cost),
-    shareText: t("analytics.module.pieces", { n: fmtCount(b.units) }),
-  }));
-  const sellRows = (() => {
-    const byProduct = new Map();
+  const sellByProduct = (() => {
+    const by = new Map();
     for (const r of env.sell_through?.rows || []) {
-      const b = byProduct.get(r.product_title) || { sold: 0, onHand: 0 };
-      b.sold += r.units_sold || 0;
-      b.onHand += r.on_hand || 0;
-      byProduct.set(r.product_title, b);
+      const b = by.get(r.product_title) || { sold: 0, onHand: 0 };
+      b.sold += r.units_sold || 0; b.onHand += r.on_hand || 0;
+      by.set(r.product_title, b);
     }
-    return [...byProduct.entries()]
-      .map(([label, b]) => ({ label, ...b, total: b.sold + b.onHand }))
-      .filter((b) => b.total > 0)
-      .sort((a, b) => b.sold - a.sold).slice(0, 5)
-      .map((b) => ({
-        label: b.label, barValue: b.total ? (b.sold / b.total) * 100 : 0, barMax: 100,
-        valueText: fmtPct(b.total ? (b.sold / b.total) * 100 : null),
-        sub: t("analytics.module.soldOf", { sold: fmtCount(b.sold), total: fmtCount(b.total) }),
-      }));
+    return [...by.entries()].map(([label, b]) => ({
+      label, pct: b.sold + b.onHand > 0 ? (b.sold / (b.sold + b.onHand)) * 100 : 0,
+    })).sort((a, b) => b.pct - a.pct).slice(0, 4);
   })();
-  const branchRows = (env.branch_performance?.rows || []).slice(0, 5).map((r) => ({
-    label: r.branch_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
-    // Till gross, unlike the net headline — label the basis on the row so
-    // 560 beside net 450 explains itself (returns are the difference).
-    sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.basis.gross")}`,
-  }));
-  const teamRows = tier === "full" || tier === "growing"
-    ? (env.cashier_performance?.rows || []).slice(0, 5).map((r) => ({
-        label: r.cashier_name || "—", barValue: r.sales, valueText: fmtMoney(r.sales),
-        sub: `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${t("analytics.module.shifts", { n: fmtCount(r.shifts) })} · ${t("analytics.basis.gross")}`,
-      }))
-    : [];
-  const busyRows = env.busy_hours?.rows || [];
-  const busyReceipts = num(env.busy_hours?.n) ?? 0;
-  const peak = busyRows.length
-    ? busyRows.reduce((a, r) => (r.receipts > a.receipts ? r : a), busyRows[0]) : null;
+  const deadRows = dead.rows || [];
+  const deadRest = Math.max(0, (num(dead.value) ?? 0) - (num(deadRows[0]?.value_at_cost) ?? 0));
+  const weeksRows = env.weeks_of_supply?.rows || [];
+  const weeksLabel = weeksRows.some((r) => r.state === "not_selling" && (r.on_hand || 0) > 0)
+    ? t("analytics.ov.weeksOverYear")
+    : weeksRows.length
+      ? t("analytics.ov.weeks", { n: fmtCount(Math.max(...weeksRows.map((r) => num(r.weeks_of_supply) ?? 0))) })
+      : null;
 
-  const section = (title, children) => (
-    <section className="space-y-2">
-      <h2 className="text-[14px] font-bold text-muted-foreground">{title}</h2>
-      {children}
-    </section>
-  );
+  const sizes = [...(env.size_curve?.by_size || [])]
+    .sort((a, b) => {
+      const ia = SIZE_ORDER.indexOf(a.label); const ib = SIZE_ORDER.indexOf(b.label);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (b.units_sold || 0) - (a.units_sold || 0);
+    }).slice(0, 6);
+  const colours = [...(env.size_curve?.by_colour || [])]
+    .sort((a, b) => (b.units_sold || 0) - (a.units_sold || 0)).slice(0, 4);
+  const sizeMax = Math.max(...sizes.map((s) => s.units_sold || 0), 0);
+
+  const hourMap = new Map();
+  for (const r of env.busy_hours?.rows || []) {
+    hourMap.set(r.hour, (hourMap.get(r.hour) || 0) + (r.receipts || 0));
+  }
+  const hourFrom = Math.min(10, ...hourMap.keys());
+  const hourTo = Math.max(21, ...hourMap.keys());
+  const hours = Array.from({ length: hourTo - hourFrom + 1 }, (_, i) => hourFrom + i);
+  const hourMax = Math.max(...hourMap.values(), 1);
+  const branchTotal = (env.branch_performance?.rows || [])
+    .reduce((s, r) => s + (num(r.sales) ?? 0), 0);
+
+  const cardProps = (slug, askKey, n) => ({
+    detailHref: detailHref(slug), askHref: askHref(askKey), n, period, t,
+  });
 
   return (
-    <div className="animate-fade-in space-y-3 text-foreground">
-      <PageHeader title={t("analytics.title")} subtitle={t("analytics.subtitle")} />
-      <PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data}
-        askHref={`/sales-assistant?q=${encodeURIComponent(t("analytics.card.net_sales.ask"))}`} />
+    <div style={{ marginBottom: "-9rem", "--background": "0 0% 92%", "--card": "0 0% 100%",
+        "--border": "0 0% 85%", "--muted": "0 0% 91%", "--muted-foreground": "0 0% 42%",
+        "--primary": "174 77% 26%" }} className="analytics-proto -mx-4 -mt-5 bg-background px-4 pb-36 pt-3.5 text-foreground sm:-mx-6 sm:px-6 lg:-ml-8 lg:-mr-24 lg:-mt-6 lg:px-8 lg:pr-24">
+      <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1 className="text-xl font-bold">{t("analytics.title")}</h1>
+        <PeriodBar bare period={period} custom={custom} setPeriod={setPeriod} data={data} />
+      </div>
 
       {status === "error" ? (
-        <div role="alert" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-4 text-[13px] text-muted-foreground">
+        <div role="alert" className={cn(cardCls, "flex-row flex-wrap items-center gap-3 text-[13px]")}>
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
           </button>
         </div>
       ) : !data ? (
-        <div className="space-y-3" aria-busy="true">
-          <div className="h-[52px] animate-pulse rounded-xl border border-border bg-card" />
-          <div className="h-[88px] animate-pulse rounded-xl border border-border bg-card" />
-          <div className="h-[260px] animate-pulse rounded-xl border border-border bg-card" />
+        <div aria-busy="true">
+          <div className="mb-2.5 grid grid-cols-3 gap-2.5 lg:grid-cols-12">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div key={i} className="h-20 animate-pulse rounded-xl border border-border bg-card" />
+            ))}
+          </div>
+          <div className="grid gap-2.5 lg:grid-cols-12">
+            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-6" />
+            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-3" />
+            <div className="h-60 animate-pulse rounded-xl border border-border bg-card lg:col-span-3" />
+          </div>
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
         </div>
       ) : (
-        <div className={cn("space-y-3", status === "loading" && "opacity-60")}>
-          <div className="rounded-xl border border-border bg-card p-3.5">
-            <p className="text-[15px] font-bold leading-relaxed">{answer}</p>
-            {data.insights?.filter((ins) => ins.code !== "dead_stock_locked").length ? (
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {data.insights.filter((ins) => ins.code !== "dead_stock_locked").map((ins) => (
-                  <Link key={ins.code} to={detailHref(ins.metric_id)}
-                    className="rounded-full border border-border bg-surface px-2.5 py-1 text-[12px] font-semibold hover:border-primary hover:text-primary">
-                    {insightText(ins, t, lang)}
-                  </Link>
-                ))}
-              </div>
-            ) : null}
-            {tier === "empty" ? (
-              <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <Link to="/cashier/pos" className="rounded-lg bg-primary px-3 py-2 text-[12.5px] font-semibold text-primary-foreground">
-                  {t("analytics.empty.ctaSale")}
-                </Link>
-                <Link to="/cashier/inventory" className="rounded-lg border border-border px-3 py-2 text-[12.5px] font-semibold">
-                  {t("analytics.empty.ctaProducts")}
-                </Link>
-                <span aria-hidden="true" className="ms-2 hidden items-end gap-1 opacity-40 sm:flex">
-                  {[14, 22, 18, 30, 26].map((h, i) => (
-                    <span key={i} className="w-3 rounded-t bg-muted-foreground/50" style={{ height: h }} />
-                  ))}
-                  <span className="ms-1 text-[11px] text-muted-foreground">{t("analytics.module.example")}</span>
-                </span>
-              </div>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border bg-card md:grid-cols-5"
-            role="group" aria-label={t("analytics.title")}>
-            {kpis.map((k, i) => (
-              <button key={k.id} type="button" aria-pressed={chartMetric === k.id}
-                onClick={() => setParams((prev) => {
-                  const p = new URLSearchParams(prev);
-                  p.set("chart", k.id);
-                  return p;
-                }, { replace: true })}
-                className={cn("min-w-0 border-border p-2 text-start transition-colors hover:bg-surface",
-                  i > 0 && (i % 2 === 0 ? "border-s" : "md:border-s"),
-                  i === kpis.length - 1 && "max-md:col-span-2",
-                  chartMetric === k.id && "bg-surface")}
-                style={chartMetric === k.id
-                  ? { boxShadow: "inset 0 -2px 0 hsl(var(--primary))" } : undefined}>
-                <span className="flex items-center justify-between gap-1">
-                  <span className="truncate text-[12px] font-semibold text-muted-foreground">{k.label}</span>
-                  <Link to={detailHref(k.slug)} onClick={(e) => e.stopPropagation()}
-                    aria-label={`${k.label} — ${t("analytics.module.details")}`}
-                    className="shrink-0 text-[11px] font-semibold text-primary hover:underline">
-                    {t("analytics.module.details")}
-                  </Link>
-                </span>
-                <span className="mt-0.5 block truncate text-[18px] font-bold leading-tight tabular-nums">
-                  {k.value}
-                </span>
-                {k.sub ? <span className="block truncate text-[11.5px] text-muted-foreground">{k.sub}</span> : null}
-                {tier !== "sparse" && tier !== "empty" && k.spark ? <Sparkline values={k.spark} /> : null}
-                {k.delta ? <span className="mt-0.5 block">{k.delta}</span> : null}
-              </button>
+        <div className={cn(status === "loading" && "opacity-60")}>
+          <div className="mb-2.5 grid grid-cols-3 gap-2.5 lg:grid-cols-12" role="group" aria-label={t("analytics.title")}>
+            {kpis.map((k) => (
+              <Link key={k.slug + k.label} to={detailHref(k.slug)}
+                className="min-w-0 rounded-xl border border-border bg-card px-3 py-2.5 hover:border-primary lg:col-span-2">
+                <small className={cn("block truncate text-[11px]", mutCls)}>{k.label}</small>
+                <b className="block break-words text-lg leading-tight tabular-nums">{k.value}</b>
+                {k.sub ? <span className={cn("block text-[11px] leading-snug", k.cls || mutCls)}>{k.sub}</span> : null}
+              </Link>
             ))}
           </div>
 
-          {/* Main chart full width; channels packs with the sales cards
-              below. Beside the chart a 1-row channels card stranded
-              126px of empty column (live 2026-12-09) — a fixed row
-              beside a tall chart always pays the chart's height. */}
-          <Module title={`${chartTitle} — ${periodLabel(period, t)}`}
-            detailHref={detailHref(kpis.find((k) => k.id === chartMetric)?.slug || "net-sales")}
-            detailLabel={t("analytics.module.details")}>
-            {tier === "empty" ? (
-              <p role="status" className="py-8 text-center text-[12.5px] text-muted-foreground">
-                {t("analytics.chart.empty")}
-              </p>
-            ) : (
-              <>
-                <ColumnChart points={chart.points} prevValues={tier === "sparse" ? [] : chart.prev}
-                  annotations={data.annotations} lang={lang} height={tier === "full" || tier === "growing" ? 196 : 140} format={chart.format} t={t}
-                  selected={selectedDay} onSelect={setSelectedDay}
-                  partialLast={period !== "custom"} />
-                {selectedDay != null && chart.points[selectedDay] ? (
-                  <p className="mt-1 text-[12.5px] font-medium tabular-nums">
-                    {t("analytics.chart.dayDetail", {
-                      day: chart.points[selectedDay].label,
-                      value: chart.format(chart.points[selectedDay].value),
-                      n: fmtCount(chart.points[selectedDay].orders) })}
-                  </p>
-                ) : null}
-              </>
-            )}
-          </Module>
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+            <Card span="sm:col-span-2 lg:col-span-6" title={t("analytics.card.net_sales.title")}
+              note={t("analytics.ov.netBasis")} big={fmtMoney(net)} meaning={meaning("net")}
+              {...cardProps("net-sales", "analytics.card.net_sales.ask", orders)}>
+              <MiniBars values={trend.map((r) => r.net)} startLabel={startLabel} endLabel={endLabel} />
+              <Rows rows={[
+                [t("analytics.ov.grossBeforeReturns"), fmtMoney(env.net_sales?.gross)],
+                [t("analytics.kpi.returns"), `−${fmtMoney(returns.refunded ?? env.net_sales?.refunded)}`],
+                [t("analytics.ov.discounts"), fmtMoney(env.net_sales?.discounts)],
+                [t("analytics.ov.net"), fmtMoney(net)],
+              ]} />
+            </Card>
 
-          {/* Sales cards pack in masonry, tall first (channels, busy)
-              so columns balance rich instead of stacking in one. */}
-          {section(t("analytics.section.sales"), (
-            <div className="gap-3 md:columns-2 lg:columns-3">
-              {channelRows.length ? (
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.channels")} detailHref={detailHref("channels")}
-                detailLabel={t("analytics.module.details")}>
-                {tier !== "sparse" && tier !== "empty" && channelTotal > 0 ? (
-                  <div dir="ltr" className="mb-2 flex h-3 overflow-hidden rounded" aria-hidden="true">
-                    {(env.channel_sales.rows || []).map((r, i) => (
-                      <span key={r.channel} className="h-full"
-                        style={{ width: `${Math.max(0, (num(r.net_item_revenue) / channelTotal) * 100)}%`,
-                          backgroundColor: `color-mix(in srgb, hsl(var(--primary)) ${100 - i * 18}%, white)` }} />
-                    ))}
-                  </div>
-                ) : null}
-                <RankedRows rows={channelRows} emptyText={t("analytics.module.empty")} />
-              </Module>
-              ) : null}
-              {peak || busyReceipts >= 30 ? (
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.busyHours")} detailHref={detailHref("busy-hours")}
-                detailLabel={t("analytics.module.details")}>
-                {busyReceipts >= 30 ? <Heatmap rows={busyRows} lang={lang} t={t} />
-                  : peak ? (
-                    <p className="text-[13px]">
-                      {t("analytics.insight.busy_peak", {
-                        when: `${weekdayLabel(peak.weekday, lang)} ${peak.hour}:00`,
-                        receipts: fmtCount(peak.receipts) })}
-                    </p>
-                  ) : null}
-              </Module>
-              ) : null}
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.branches")} detailHref={detailHref("net-sales")}
-                detailLabel={t("analytics.module.details")}>
-                <RankedRows rows={branchRows} emptyText={t("analytics.module.empty")} />
-              </Module>
-              {teamRows.length ? (
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.team")} detailHref={detailHref("busy-hours")}
-                detailLabel={t("analytics.module.details")}>
-                <RankedRows rows={teamRows} emptyText={t("analytics.module.empty")} />
-              </Module>
-              ) : null}
-            </div>
-          ))}
+            <Card span="lg:col-span-3" title={t("analytics.card.gross_profit.title")}
+              big={profitSetup ? "—" : fmtMoney(profit)} meaning={meaning("profit")}
+              {...cardProps("profit", "analytics.card.gross_profit.ask", orders)}>
+              <MiniBars values={trend.map((r) => r.net)} startLabel={startLabel} endLabel={endLabel} />
+              <Rows rows={[
+                [t("analytics.ov.margin"), fmtPct(margin.value)],
+                [t("analytics.ov.costCoverage"), coverage != null
+                  ? t("analytics.ov.coverageOfPieces", { value: fmtPct(coverage) }) : "—"],
+                [t("analytics.ov.profitPerInvoice"),
+                  profit != null && orders > 0 ? fmtMoney(profit / orders) : "—"],
+                topCategory ? [t("analytics.ov.topMarginCategory"),
+                  `${topCategory.label} ${fmtPct(topCategory.margin_pct)}`] : null,
+              ]} />
+            </Card>
 
-          {/* Products + inventory pack as one masonry: in separate grid
-              rows the row height is the tallest card, so a 1-row card
-              strands 100px+ of empty column under it (live 2026-12-09,
-              measured strandedBelow 102-136px while inside-card
-              whitespace was 13px). Columns fill vertically instead. */}
-          {section(t("analytics.section.productsInventory"), (
-            <div className="gap-3 md:columns-2 xl:columns-3">
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.bestSellers")} detailHref={detailHref("products")}
-                detailLabel={t("analytics.module.details")}>
-                <RankedRows rows={productRows(env.best_sellers?.rows, "units", fmtCount)}
-                  emptyText={t("analytics.module.empty")} />
-              </Module>
-              {env.most_profitable?.rows?.length ? (
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.mostProfitable")} detailHref={detailHref("products")}
-                detailLabel={t("analytics.module.details")}>
-                <RankedRows rows={productRows(env.most_profitable?.rows, "gross_profit", fmtMoney)}
-                  emptyText={t("analytics.module.empty")} />
-              </Module>
-              ) : null}
-              {sizeRows.length ? (
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.sizeColour")} detailHref={detailHref("size-colour")}
-                detailLabel={t("analytics.module.details")}>
-                <RankedRows rows={sizeRows} emptyText={t("analytics.module.empty")} />
-              </Module>
-              ) : null}
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.deadStock")} detailHref={detailHref("dead-stock")}
-                detailLabel={t("analytics.module.details")}>
-                <p className="mb-1">
-                  <span className="block text-[15px] font-bold tabular-nums">
-                    {t("analytics.module.locked", { value: fmtMoney(dead.value) })}
+            <Card span="lg:col-span-3" title={t("analytics.card.orders_aov.title")}
+              big={<>{fmtCount(orders)} <small className={cn("text-[12px] font-normal", mutCls)}>{t("analytics.ov.orderUnit")}</small></>}
+              meaning={meaning("orders")}
+              {...cardProps("orders-aov", "analytics.card.orders_aov.ask", orders)}>
+              <MiniBars values={trend.map((r) => r.orders)} startLabel={startLabel} endLabel={endLabel} />
+              <Rows rows={[
+                [t("analytics.ov.aovNet"), fmtMoney(env.aov?.value)],
+                [t("analytics.ov.piecesPerOrder"),
+                  env.upt?.value != null ? String(Math.round(num(env.upt.value) * 10) / 10) : "—"],
+                [t("analytics.ov.posInvoices"), fmtCount(posOrders)],
+                [t("analytics.ov.online"), fmtCount(Math.max(0, orders - posOrders))],
+              ]} />
+            </Card>
+
+            <Card span="lg:col-span-4" title={t("analytics.card.channel_split.title")}
+              note={t("analytics.ov.net")}
+              meaning={meaning(channels.filter((c) => c.value > 0).length > 1 ? "channels" : "channelsSingle")}
+              {...cardProps("channels", "analytics.card.channel_split.ask", orders)}>
+              <div>
+                {channels.slice(0, 6).map((c) => (
+                  <BarRow key={c.code} label={c.label} pct={c.share ?? 0}
+                    value={<>{fmtMoney(c.value)} <span className={cn("text-[11.5px] font-normal", mutCls)}>{fmtPct(c.share ?? 0)}</span></>} />
+                ))}
+              </div>
+            </Card>
+
+            <Card span="lg:col-span-4" title={t("analytics.kpi.returns")}
+              note={t("analytics.ov.returnsBasis")} big={fmtPct(returns.value)} meaning={meaning("returns")}
+              {...cardProps("returns", "analytics.card.returns.ask", orders)}>
+              <Rows rows={[
+                [t("analytics.ov.returnsValue"), fmtMoney(returns.refunded)],
+                [t("analytics.ov.returnedPieces"), t("analytics.ov.returnedOf",
+                  { returned: fmtCount(returns.returned_units), sold: fmtCount(returns.n) })],
+                ...(returns.by_reason || []).slice(0, 2).map((r) => [
+                  r.reason === "غير مسجل" ? t("analytics.ov.noReason") : r.reason,
+                  sparse ? fmtCount(r.units)
+                    : fmtPct(returns.returned_units ? (r.units / returns.returned_units) * 100 : null),
+                ]),
+                [t("analytics.ov.codRefusal"),
+                  env.cod_refusal_rate?.value == null
+                    ? t("analytics.ov.notRecordedYet") : fmtPct(env.cod_refusal_rate.value)],
+              ]} />
+            </Card>
+
+            <Card span="lg:col-span-4" title={t("analytics.card.sell_through.title")}
+              note="sell-through" meaning={meaning("sell")}
+              {...cardProps("dead-stock", "analytics.card.sell_through.ask", dead.n ?? orders)}>
+              <div>
+                {sellByProduct.map((r) => (
+                  <BarRow key={r.label} label={r.label} pct={r.pct} value={fmtPct(r.pct)}
+                    color={r.pct >= 50 ? TEAL : r.pct >= 15 ? "#d97706" : "#dc2626"} />
+                ))}
+              </div>
+              <Rows rows={[
+                deadRows[0] ? [deadRows[0].product_title, fmtMoney(deadRows[0].value_at_cost)] : null,
+                deadRows.length > 1 ? [t("analytics.ov.moreDead", { n: fmtCount(deadRows.length - 1) }),
+                  fmtMoney(deadRest)] : null,
+                weeksLabel ? [t("analytics.ov.weeksOfSupply"), weeksLabel] : null,
+              ]} />
+            </Card>
+
+            <Card span="lg:col-span-4" title={t("analytics.card.size_colour_mover.title")}
+              meaning={meaning("size")}
+              {...cardProps("size-colour", "analytics.card.size_colour_mover.ask", env.size_curve?.n ?? orders)}>
+              <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sizesNote")}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {sizes.map((s) => (
+                  <span key={s.label} className={cn("rounded-lg px-2 py-1 text-center text-[12px]",
+                    (s.units_sold || 0) === sizeMax && sizeMax > 0
+                      ? "bg-primary text-primary-foreground" : "bg-muted")}>
+                    <b className="block text-[14px]"><bdi>{s.label}</bdi></b>
+                    {t("analytics.module.pieces", { n: fmtCount(s.units_sold) })}
                   </span>
-                  <span className="block text-[12px] text-muted-foreground">
-                    {t("analytics.module.pieces", { n: fmtCount(dead.n) })} · {t("analytics.module.deadStockBasis")}
-                    {ageingRows.length === 1 ? ` · ${ageingRows[0].label}` : ""}
+                ))}
+              </div>
+              <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.colours")}</div>
+              <div className="flex flex-wrap gap-1.5">
+                {colours.map((c) => (
+                  <span key={c.label} className="rounded-lg bg-muted px-2 py-1 text-center text-[12px]">
+                    <b className="block text-[14px]"><bdi>{c.label}</bdi></b>
+                    {t("analytics.module.pieces", { n: fmtCount(c.units_sold) })}
                   </span>
-                </p>
-                {ageingRows.length === 1 ? null
-                  : <RankedRows rows={ageingRows} emptyText={t("analytics.module.empty")} />}
-              </Module>
-              {sellRows.length ? (
-              <Module className="mb-3 break-inside-avoid" title={t("analytics.module.sellThrough")} detailHref={detailHref("size-colour")}
-                detailLabel={t("analytics.module.details")}>
-                <p className="mb-1 text-[11.5px] text-muted-foreground">{t("analytics.module.sellThroughNote")}</p>
-                <RankedRows rows={sellRows} emptyText={t("analytics.module.empty")} />
-              </Module>
-              ) : null}
-            </div>
-          ))}
+                ))}
+              </div>
+            </Card>
+
+            <Card span="lg:col-span-4" title={t("analytics.ov.bestVsProfit")}
+              meaning={meaning("best")}
+              {...cardProps("products", "analytics.card.gross_profit.ask", orders)}>
+              <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sellsMost")}</div>
+              <Rows rows={(env.best_sellers?.rows || []).slice(0, 3).map((r) => [
+                r.title, `${t("analytics.module.pieces", { n: fmtCount(r.units) })} · ${fmtMoney(r.net_revenue)}`])} />
+              <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.earnsMost")}</div>
+              <Rows rows={(env.most_profitable?.rows || []).slice(0, 3).map((r) => [
+                r.title, t("analytics.ov.profitValue", { value: fmtMoney(r.gross_profit) })])} />
+            </Card>
+
+            <Card span="lg:col-span-4" title={t("analytics.ov.busyTeam")}
+              meaning={meaning("busy")}
+              {...cardProps("busy-hours", "analytics.card.orders_aov.ask", orders)}>
+              <div className="grid gap-0.5" dir="ltr"
+                style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0,1fr))` }}>
+                {hours.map((h) => {
+                  const v = hourMap.get(h) || 0;
+                  return (
+                    <span key={h} title={`${h}:00 — ${v}`}
+                      className={cn("flex h-6 items-end justify-center rounded pb-0.5 text-[10px] tabular-nums",
+                        v ? "text-foreground" : cn("bg-muted", mutCls))}
+                      style={v ? { background: `rgba(15,118,110,${0.15 + (v / hourMax) * 0.7})` } : undefined}>
+                      {h}
+                    </span>
+                  );
+                })}
+              </div>
+              <Rows rows={[
+                ...(env.cashier_performance?.rows || []).slice(0, 2).map((r) => [
+                  r.cashier_name || t("analytics.ov.cashier"),
+                  `${t("analytics.module.receipts", { n: fmtCount(r.receipts) })} · ${fmtMoney(r.sales)}`]),
+                ...(env.branch_performance?.rows || []).slice(0, 2).map((r) => [
+                  r.branch_name || "—",
+                  branchTotal > 0 ? fmtPct((num(r.sales) / branchTotal) * 100) : "—"]),
+              ]} />
+              <p className={cn("text-[11px]", mutCls)}>{t("analytics.basis.gross")}</p>
+            </Card>
+          </div>
         </div>
       )}
     </div>

@@ -86,3 +86,27 @@ async def test_discount_amount_sums_only_this_tenants_live_orders_in_the_window(
 
     other = await compute_fact(db, uuid.uuid4(), "discount_amount", _period(), fact_id="F2")
     assert other.value == 0
+
+
+async def test_net_sales_envelope_carries_discounts_memo(db, tenant_ctx):
+    """The overview breakdown row (خصومات) reads net_sales.discounts: the
+    same tenant/window/deleted rules as the sale-order basis, summed per
+    order (never across the item join)."""
+    from app.modules.analytics.metric_service import sales_summary
+
+    tenant_id = tenant_ctx.tenant_id
+    customer = Customer(tenant_id=tenant_id, name="زبون الخصم")
+    db.add(customer)
+    await db.flush()
+    for discount, days, deleted in [(15.0, 1, False), (25.5, 2, False), (90.0, 1, True)]:
+        db.add(Order(
+            tenant_id=tenant_id, number=f"O-{uuid.uuid4().hex[:8]}",
+            customer_id=customer.id, status="fulfilled", grand_total=100.0,
+            discount_total=discount, channel="pos",
+            placed_at=NOW - timedelta(days=days),
+            deleted_at=NOW if deleted else None,
+        ))
+    await db.flush()
+    summary = await sales_summary(
+        db, tenant_id, since=NOW - timedelta(days=30), until=NOW + timedelta(days=1))
+    assert summary["net_sales"]["discounts"] == "40.50"

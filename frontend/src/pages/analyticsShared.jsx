@@ -5,7 +5,7 @@ import { ANALYTICS_PERIODS, fetchAnalytics } from "@/lib/analyticsApi";
 import { isWorkspaceUnavailableError } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { channelLabel, fmtCount, fmtMoney, fmtPct, num, weekdayLabel } from "@/components/analytics/dense";
+import { fmtCount, fmtMoney, fmtPct, num } from "@/components/analytics/dense";
 import { freshnessLabel } from "@/components/analytics/MetricCard";
 
 /** The 9 detail metrics: one template, slug -> governed envelope id. */
@@ -67,7 +67,7 @@ export function useAnalytics(period, custom) {
 }
 
 /** Layer 0 filter bar: period segmented + comparison stated once + freshness. */
-export function PeriodBar({ period, custom, setPeriod, data, askHref }) {
+export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = false }) {
   const t = useT();
   const { lang } = useI18n();
   const [draft, setDraft] = useState(custom);
@@ -75,16 +75,22 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref }) {
   const comparisonCode = data?.comparison?.code || (period === "today" ? "same_weekday" : "previous_period");
   const fresh = freshnessLabel(data?.freshness, t, lang);
   return (
-    <div className="sticky top-0 z-20 -mx-1 bg-background/95 px-1 py-2 backdrop-blur">
+    <div className={bare ? "ms-auto" : "sticky top-0 z-20 -mx-1 bg-background/95 px-1 py-2 backdrop-blur"}>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-1" role="group" aria-label={t("analytics.period.label", "الفترة")}>
+        <div className={bare
+            ? "flex flex-wrap gap-1 rounded-full border border-border bg-card p-0.5"
+            : "flex flex-wrap gap-1"}
+          role="group" aria-label={t("analytics.period.label", "الفترة")}>
           {ANALYTICS_PERIODS.map((p) => (
             <button key={p} type="button" aria-pressed={period === p}
               onClick={() => setPeriod(p, draft)}
-              className={cn("min-h-[38px] rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors",
-                period === p
-                  ? "bg-primary text-primary-foreground"
-                  : "border border-border bg-card text-muted-foreground hover:text-foreground")}>
+              className={bare
+                ? cn("rounded-full px-3 py-1 text-[13px] transition-colors",
+                    period === p ? "bg-primary font-semibold text-primary-foreground" : "text-foreground hover:text-primary")
+                : cn("min-h-[38px] rounded-lg px-3 py-1.5 text-[13px] font-semibold transition-colors",
+                    period === p
+                      ? "bg-primary text-primary-foreground"
+                      : "border border-border bg-card text-muted-foreground hover:text-foreground")}>
               {t(`analytics.period.${p}`, p)}
             </button>
           ))}
@@ -124,19 +130,6 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref }) {
   );
 }
 
-export function insightText(insight, t, lang) {
-  const p = insight.params || {};
-  const params = { ...p };
-  if (p.delta != null) params.delta = fmtMoney(Math.abs(num(p.delta) ?? 0));
-  if (p.value != null) params.value = fmtMoney(p.value);
-  if (p.channel) params.channel = channelLabel(p.channel, lang);
-  if (p.direction) params.direction = t(`analytics.answer.${p.direction}`, p.direction);
-  if (insight.code === "busy_peak") {
-    params.when = `${weekdayLabel(p.weekday, lang)} ${p.hour}:00`;
-  }
-  if (p.units != null) params.units = fmtCount(p.units);
-  return t(`analytics.insight.${insight.code}`, { ...params, _fallback: insight.code });
-}
 
 export function periodLabel(period, t) {
   return t(`analytics.period.${period}`, period);
