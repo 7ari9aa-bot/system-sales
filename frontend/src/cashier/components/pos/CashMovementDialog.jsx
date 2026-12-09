@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Input } from "@/cashier/components/ui/input";
 import { useT } from "@/lib/i18n";
+import { uiDir } from "@/cashier/lib/format";
 
 export default function CashMovementDialog({ open, onOpenChange, pending = false, error = null, onConfirm }) {
   const t = useT();
@@ -10,15 +11,27 @@ export default function CashMovementDialog({ open, onOpenChange, pending = false
   const [amount, setAmount] = useState("");
   const [notes, setNotes] = useState("");
 
-  const handleSubmit = (e) => {
+  // Each opening is a NEW movement: the previous amount must not sit there
+  // waiting for one tap to post it again.
+  useEffect(() => {
+    if (open) {
+      setReason("pay_in");
+      setAmount("");
+      setNotes("");
+    }
+  }, [open]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!amount || Number(amount) <= 0) return;
-    onConfirm({ reason, amount: Number(amount).toFixed(2), notes: notes.trim() || undefined });
+    await onConfirm({ reason, amount: Number(amount).toFixed(2), notes: notes.trim() || undefined });
+    setAmount("");
+    setNotes("");
   };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-md">
+      <DialogContent dir={uiDir()} className="max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{t("pos.cashMovement.title")}</DialogTitle>
           <DialogDescription>

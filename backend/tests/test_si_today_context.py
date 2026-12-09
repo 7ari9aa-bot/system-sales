@@ -2,9 +2,10 @@
 
 Production proof (a real run's messages): the system text held no year and no "today". An owner who
 asks "this month" or "yesterday" left the model to guess how many days back that is, and the tools
-only take a trailing ``days`` count. The windows the tools read END YESTERDAY (today is not complete
-yet), so "this month" on the 15th is 14 days, not 15, and on the 1st there is no completed day of
-this month at all. The code works those numbers out, because a model should not do date arithmetic.
+only take a trailing ``days`` count. ONE semantics: days=N ends now with today included
+(days=1 is today so far), so "this month" on the 15th is 15 days and on the 1st it is the
+partial first day; yesterday/last month are explicit start/end dates. The code works those
+numbers out, because a model should not do date arithmetic.
 
 This is FACTS for the model (a date and day counts), never wording for the owner: no reply text is
 prepared here.
@@ -43,36 +44,34 @@ def test_it_converts_a_utc_clock_into_the_shop_day():
 
 @pytest.mark.parametrize(
     ("today", "this_month_days"),
-    [((2026, 11, 15), 14), ((2026, 11, 2), 1), ((2026, 12, 31), 30), ((2027, 3, 10), 9)],
+    [((2026, 11, 15), 15), ((2026, 11, 2), 2), ((2026, 12, 31), 31), ((2027, 3, 10), 10)],
 )
-def test_this_month_is_the_completed_days_since_the_first(today, this_month_days):
-    """Counted independently of the code: the completed days of the month are 1..(today - 1)."""
-    assert this_month_days == today[2] - 1, "the expected number in this test is itself wrong"
+def test_this_month_includes_today_so_far(today, this_month_days):
+    """days=N ends now incl. today: this month is 1..today, today partial."""
+    assert this_month_days == today[2]
     line = next(row for row in today_context(_at(*today)).split("\n") if "هذا الشهر" in row)
-    assert f"days={this_month_days})" in line or f"days={this_month_days}." in line
+    assert f"days={this_month_days}،" in line or f"days={this_month_days}." in line
     other = [n for n in range(1, 40) if n != this_month_days]
-    assert not any(f"days={n}." in line or f"days={n})" in line for n in other)
+    assert not any(f"days={n}،" in line or f"days={n}." in line for n in other)
 
 
-def test_on_the_first_there_is_no_completed_day_of_this_month():
-    """The window ends yesterday, so on the 1st nothing of this month is readable yet."""
+def test_on_the_first_this_month_is_the_partial_first_day():
     text = today_context(_at(2026, 11, 1))
     line = next(row for row in text.split("\n") if "هذا الشهر" in row)
-    assert "days=" not in line, "told the model a days count that would return last month"
-    assert "لسه" in line or "no completed" in line.lower()
+    assert "days=1" in line
+    assert "2026-11-01" in line
 
 
-def test_yesterday_is_one_day_and_last_seven_is_seven():
-    """These two counts never change, so they live in the main prompt (the stable part of the
-    message) and not in the daily date block. Each is read from ITS OWN clause."""
+def test_yesterday_is_explicit_dates_and_today_is_days_1():
+    """One semantics in prompt + daily block: days=1 is today, yesterday is
+    start_date=end_date=yesterday, last 7 days includes today."""
     from app.modules.ai.agents.sales_intelligence.prompts import SI_SYSTEM_PROMPT as P
 
-    assert "Yesterday is days=1" in P and "days=2" not in P.split("Yesterday is days=1")[1][:12]
-    assert "last week is days=7" in P and "days=8" not in P
+    assert "days=1 is today" in P
+    assert "Yesterday is days=1" not in P
+    assert "last 7 days is days=7 including today" in P
     block = today_context(_at(2026, 11, 15))
-    assert "days=1." not in block and "days=7." not in block, (
-        "a fixed rule is back in the daily block"
-    )
+    assert "start_date=2026-11-14" in block and "end_date=2026-11-14" in block
 
 
 def test_last_month_is_given_as_its_dates_and_how_far_back_it_reaches():
@@ -81,14 +80,14 @@ def test_last_month_is_given_as_its_dates_and_how_far_back_it_reaches():
     text = today_context(_at(2026, 11, 15))
     line = next(row for row in text.split("\n") if "الشهر اللي فات" in row)
     assert "2026-10-01" in line and "2026-10-31" in line
-    assert "days=45" in line  # 15 Nov back to 1 Oct is 45 days
+    assert "start_date=2026-10-01" in line and "end_date=2026-10-31" in line
 
 
 def test_last_month_across_a_year_boundary():
     text = today_context(_at(2027, 1, 10))
     line = next(row for row in text.split("\n") if "الشهر اللي فات" in row)
     assert "2026-12-01" in line and "2026-12-31" in line
-    assert "days=40" in line  # 10 Jan back to 1 Dec
+    assert "start_date=2026-12-01" in line and "end_date=2026-12-31" in line
 
 
 def test_the_longest_window_the_tools_accept_is_stated_so_it_is_never_exceeded():
@@ -109,7 +108,7 @@ def test_the_daily_block_holds_only_what_changes_so_the_cache_prefix_survives():
     a = today_context(_at(2026, 11, 15))
     b = today_context(_at(2026, 12, 3))
     assert a != b
-    assert len(a) < 260, "the daily block grew: a fixed rule probably moved back into it"
+    assert len(a) < 520, "the daily block grew: a fixed rule probably moved back into it"
     system_a, system_b = f"{P}\n\n{a}", f"{P}\n\n{b}"
     shared = 0
     while system_a[shared] == system_b[shared]:
@@ -174,7 +173,7 @@ async def test_the_model_is_told_today_on_the_real_path(db, tenant_ctx, monkeypa
     system = _system(await _messages_sent(db, tenant_ctx, monkeypatch))
 
     assert "2026-11-15" in system
-    assert "days=14" in system, "the model was not given what 'this month' means in days"
+    assert "days=15" in system, "the model was not given what 'this month' means in days"
 
 
 async def test_the_date_comes_after_the_rules_and_alongside_the_dialect(
@@ -253,17 +252,7 @@ def test_last_month_dates_are_right_for_every_month_of_the_year(month):
     last = f"{prev_year}-{prev_month:02d}-{last_day:02d}"
     assert first in line and last in line, f"expected {first}..{last} in: {line}"
 
-    from datetime import date
-
-    back = (date(*today) - date(prev_year, prev_month, 1)).days
-    assert (
-        f"days={back} " in line
-        or f"days={back}(" in line
-        or f"days={back}\u200f" in line
-        or (f"days={back}" in line)
-    )
-    for wrong in (back - 1, back + 1):
-        assert f"days={wrong} " not in line and f"days={wrong}(" not in line
+    assert "days=" not in line  # explicit dates only: a trailing count cannot isolate last month
 
 
 def test_leap_february_has_29_days():

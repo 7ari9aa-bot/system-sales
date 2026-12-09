@@ -3,7 +3,8 @@ import { Button } from "@/cashier/components/ui/button";
 import { BTN, CELL_ACCENT, CELL_EMPTY, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { toMinor } from "@/cashier/api/money";
 import { PAYMENT_LABEL, RECEIPT_LABEL } from "@/cashier/api/purchasingAdapter";
-import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 const RECEIPT_TONE = {
   received: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -21,7 +22,7 @@ function Pill({ tone, children }) {
 }
 
 // أعمدة جدول المشتريات. الاستلام والدفع حالتين منفصلتين: ممكن تستلم البضاعة النهارده وتدفع بعد شهر.
-export default function purchaseColumns({ onDetails }) {
+export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f === "string" ? f : f?._fallback ?? k) }) {
   return [
     {
       key: "number",
@@ -31,7 +32,7 @@ export default function purchaseColumns({ onDetails }) {
       render: (r) => (
         <span>
           <span className={`num block text-[12px] font-semibold ${r.receipt === "cancelled" ? "text-[#9A968B] line-through" : "text-[#33322E]"}`}>{r.number}</span>
-          <span className={`mt-0.5 block ${CELL_SUB}`}>{fmtDate(r.date)}</span>
+          <span className={`mt-0.5 block ${CELL_SUB}`}>{fmtDateLong(r.date)}</span>
         </span>
       ),
     },
@@ -75,7 +76,13 @@ export default function purchaseColumns({ onDetails }) {
       className: TD,
       align: "end",
       sortValue: (r) => toMinor(r.paid),
-      render: (r) => <span className={`${CELL_NUM} text-emerald-600`}>{fmtMoney(r.paid)}</span>,
+      // A draft/cancelled invoice has no real paid/balance yet (D-12).
+      render: (r) =>
+        r.receipt === "received" ? (
+          <span className={`${CELL_NUM} text-emerald-600`}>{fmtMoney(r.paid)}</span>
+        ) : (
+          <span className={CELL_EMPTY}>—</span>
+        ),
     },
     {
       key: "balance",
@@ -84,7 +91,12 @@ export default function purchaseColumns({ onDetails }) {
       className: TD,
       align: "end",
       sortValue: (r) => toMinor(r.balance),
-      render: (r) => <span className={toMinor(r.balance) > 0 ? CELL_ACCENT : CELL_EMPTY}>{fmtMoney(r.balance)}</span>,
+      render: (r) =>
+        r.receipt === "received" ? (
+          <span className={toMinor(r.balance) > 0 ? CELL_ACCENT : CELL_EMPTY}>{fmtMoney(r.balance)}</span>
+        ) : (
+          <span className={CELL_EMPTY}>—</span>
+        ),
     },
     {
       key: "receipt",
@@ -111,7 +123,7 @@ export default function purchaseColumns({ onDetails }) {
       sortable: false,
       align: "center",
       render: (r) => (
-        <Button className={BTN} onClick={() => onDetails(r)}>
+        <Button className={`${BTN} min-h-9`} aria-label={t("pur.detailsLabel", { number: r.number, _fallback: "تفاصيل فاتورة {number}" })} onClick={() => onDetails(r)}>
           <Eye />
           التفاصيل
         </Button>

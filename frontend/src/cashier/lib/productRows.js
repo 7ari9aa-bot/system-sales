@@ -5,6 +5,7 @@
  * موسمه، خامته، عدد تركيباته، ونطاق سعره. الفلترة هنا على الكتالوج فقط، فمنتج مالوش رصيد
  * في أي مخزن لسه بيظهر — لأنه موجود فعلًا ويحتاج تعديل أو أرشفة.
  */
+import { currencySign } from "@/cashier/lib/format";
 
 const money = (value) => {
   const n = Number(value);
@@ -37,6 +38,7 @@ export function toProductRow(product = {}) {
     stockPieces: variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0),
     activeVariantCount: active.length,
     skus: variants.map((v) => String(v.sku ?? "")).filter(Boolean),
+    barcodes: variants.map((v) => String(v.barcode ?? "")).filter(Boolean),
     priceFrom: prices.length ? Math.min(...prices) : null,
     priceTo: prices.length ? Math.max(...prices) : null,
     imageUrl: image?.url ?? image?.thumb_url ?? null,
@@ -78,8 +80,8 @@ export function sortProductRows(rows = []) {
 /** "١٢٠ – ٢٥٠ ج.م"، أو رقم واحد لو كل التركيبات بنفس السعر، أو شرطة لو مفيش سعر. */
 export function priceRangeLabel(row, format = (n) => String(n)) {
   if (row.priceFrom === null) return "—";
-  if (row.priceFrom === row.priceTo) return `${format(row.priceFrom)} ج.م`;
-  return `${format(row.priceFrom)} – ${format(row.priceTo)} ج.م`;
+  if (row.priceFrom === row.priceTo) return `${format(row.priceFrom)} ${currencySign()}`;
+  return `${format(row.priceFrom)} – ${format(row.priceTo)} ${currencySign()}`;
 }
 
 /** عدّاد الحالات للشرايط فوق الجدول. */

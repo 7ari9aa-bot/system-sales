@@ -175,8 +175,8 @@ export function friendlyChannelError(raw, isAr) {
   }
   if (detail.includes("plan does not include this channel")) {
     return isAr
-      ? "باقتك السابقة لم تكن تشمل هذه القناة (باقة Starter تشمل واتساب وشات الموقع فقط). تم ترقية باقتك إلى Enterprise بنجاح — أعد المحاولة الآن وسيتم الربط."
-      : "Your previous plan did not include this channel. Your plan has been upgraded to Enterprise — retry now to connect.";
+      ? "باقتك الحالية لا تشمل هذه القناة، فلم يبدأ الربط أصلًا. رقِّ باقتك من الإعدادات ← الخطة والفوترة، ثم ارجع واربط القناة."
+      : "Your current plan does not include this channel, so linking never started. Upgrade in Settings → Billing, then come back and connect it.";
   }
   if (detail.includes("Telegram rejected this bot token") || detail.includes("rejected these credentials")) {
     return isAr
@@ -240,6 +240,14 @@ export function whatsappConnectedNotice(result, isAr) {
 /** Map the marker the OAuth callback appended onto a sentence the operator can act on. */
 export function friendlyMetaError(raw, isAr) {
   const detail = String(raw || "");
+  if (/invalid platform app/i.test(detail)) {
+    return isAr
+      ? "إعداد تطبيق Meta عندنا غير مكتمل لهذه القناة (منتج/صلاحيات إنستجرام أو بيانات التطبيق). دي مش مشكلة في حسابك — أعد المحاولة لاحقًا، وإن تكررت تواصل مع الدعم واذكر اسم القناة."
+      : "Our Meta app setup is incomplete for this channel (Instagram product/permissions or app credentials). This is not your account — retry later, and if it repeats contact support naming the channel.";
+  }
+  if (detail.includes("plan does not include this channel")) {
+    return friendlyChannelError(detail, isAr);
+  }
   if (detail.includes("Invalid Scopes") || detail.includes("instagram_basic")) {
     return isAr
       ? "تطبيق Meta ينقصه صلاحيات إنستجرام: يرجى إضافة منتج Instagram Graph API وصلاحيات instagram_basic وinstagram_manage_messages في لوحة مطوري Meta (developers.facebook.com)."
@@ -285,6 +293,9 @@ export function friendlyMetaError(raw, isAr) {
     return isAr
       ? "فشل تبادل رمز التفويض مع خوادم فيسبوك. تحقق من إعدادات التطبيق ثم أعد المحاولة."
       : "The authorization code could not be exchanged with Meta. Check the app settings, then retry.";
+  }
+  if (isAr && detail && !/[\u0600-\u06FF]/.test(detail)) {
+    return "حصلت مشكلة أثناء الربط — أعد المحاولة، وإن تكررت تواصل مع الدعم.";
   }
   return detail;
 }

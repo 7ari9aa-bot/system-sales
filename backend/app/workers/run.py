@@ -37,6 +37,7 @@ from app.core.events.bus import RedisStreamsBus
 from app.core.events.outbox import OutboxRelay
 from app.core.log_redaction import install_secret_redaction
 from app.core.redis import close_redis, get_redis
+from app.workers.automation_worker import AutomationWorker
 from app.workers.base import StreamWorker
 from app.workers.campaign_worker import CampaignWorker
 from app.workers.correlation import install_log_correlation
@@ -84,6 +85,10 @@ POOLS: dict[str, type[StreamWorker]] = {
     # ``security.*`` keys, stages a ``security.setting_changed`` audit
     # event in the outbox.
     "settings": SettingsConsumer,
+    # Business events fanned out by the relay to automation.events: active
+    # workflows fire here. Without this pool execute_for_event had no caller
+    # and automation never ran on an event.
+    "automation": AutomationWorker,
     # `RetentionWorker` is deliberately absent. It is not a pool: nothing can
     # wake it. Its `handle()` only acts on a payload whose event_type is
     # `retention.run`, and a stream name is derived from the aggregate type

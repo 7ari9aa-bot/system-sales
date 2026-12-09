@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/cashier/components/ui/dialog";
 import { Barcode, Calendar, Check, Hash, Trash2 } from "lucide-react";
+import { uiDir } from "@/cashier/lib/format";
 
 export function TraceabilityDialogBody({
   variant,
@@ -82,7 +83,7 @@ export function TraceabilityDialogBody({
   }
 
   return (
-    <div className="space-y-4 text-sm" dir="rtl">
+    <div className="space-y-4 text-sm" dir={uiDir()}>
       <div className="rounded-xl border border-border bg-muted/40 p-3">
         <div className="flex items-center justify-between font-bold">
           <span>الصنف: {variant?.productName || variant?.name}</span>
@@ -263,7 +264,7 @@ export default function TraceabilityDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-md">
+      <DialogContent dir={uiDir()} className="max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{title}</DialogTitle>
           <DialogDescription>

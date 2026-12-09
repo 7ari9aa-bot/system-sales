@@ -95,7 +95,7 @@ describe("converted cashier returns surface carries no hardcoded Arabic UI", () 
       hardcodedArabic("cashier/components/pos/WorkingSessionGate.jsx", [
         /الدرج الرئيسي/,
         /عُدّ النقدية/,
-        /^\s+(needs_setup|forbidden|unauthorized|loadFailed|setupAction):/,
+        /^\s+(needs_setup|forbidden|unauthorized|loadFailed|retry|setupAction):/,
       ]),
     ).toEqual([]);
   });

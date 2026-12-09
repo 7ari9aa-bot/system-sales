@@ -73,6 +73,31 @@ class EntitlementService:
             )
 
     @staticmethod
+    async def ensure_channel_connectable(
+        session: AsyncSession, tenant_id: uuid.UUID, channel: str
+    ) -> None:
+        """Refuse a NEW channel the plan excludes BEFORE any provider dialog opens.
+
+        The gate used to live only at connect completion, so an owner on a
+        plan without Facebook/Messenger finished Meta's whole OAuth consent
+        and was rejected afterwards. Reconnecting an existing channel stays
+        allowed after a downgrade (create-only gate, as everywhere else).
+        Each channel is checked by its own name: Messenger and Facebook are
+        separate plan entries, never one shared "Meta" allowance.
+        """
+        existing = (
+            await session.execute(
+                text(
+                    "SELECT 1 FROM integrations WHERE tenant_id = :tenant_id "
+                    "AND provider = :provider AND kind = 'channel' LIMIT 1"
+                ),
+                {"tenant_id": tenant_id, "provider": channel},
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            await EntitlementService.ensure_channel_allowed(session, tenant_id, channel)
+
+    @staticmethod
     async def can(session: AsyncSession, tenant_id: uuid.UUID, capability: str) -> bool:
         """Canonical capability checks. Unknown capabilities are allowed by
         default; known ones consult plan entitlements + tenant status.

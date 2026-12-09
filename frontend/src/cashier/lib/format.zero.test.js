@@ -20,8 +20,8 @@ describe("a figure that rounds to zero carries no minus sign", () => {
   });
 
   it("whole figures", () => {
-    expect(fmtMoneyShort(-0.4)).toBe("0");
-    expect(fmtMoneyShort(-0)).toBe("0");
+    expect(fmtMoneyShort(-0.4)).toBe("0 ج.م");
+    expect(fmtMoneyShort(-0)).toBe("0 ج.م");
     expect(fmtInt(-0)).toBe("0");
     // a literal -0 is already turned into 0 by `|| 0`; it is a tiny negative that keeps the sign
     expect(fmtInt(-0.0001)).toBe("0");
@@ -54,7 +54,7 @@ describe("real negatives and ordinary figures are unchanged", () => {
     expect(fmtMoney(1234567.891)).toBe("1,234,567.89 ج.م");
     expect(fmtNumber(1234.5678, 1)).toBe("1,234.6");
     expect(fmtNumber(-2.5, 0)).toBe("-3");
-    expect(fmtMoneyShort(-1234.5)).toBe("-1,235");
+    expect(fmtMoneyShort(-1234.5)).toBe("-1,235 ج.م");
     expect(fmtInt(-12345)).toBe("-12,345");
     expect(fmtInt(12345)).toBe("12,345");
   });

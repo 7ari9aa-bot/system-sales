@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -409,12 +410,12 @@ class AIProvider:
                 except httpx.HTTPError as exc:
                     if attempt == 0:
                         attempt += 1
-                        await asyncio.sleep(2)
+                        await asyncio.sleep(2 + random.uniform(0, 1))
                         continue
                     raise ExternalProviderError(f"chat request failed: {exc}") from exc
                 if response.status_code in (502, 503) and attempt == 0:
                     attempt += 1
-                    await asyncio.sleep(2)
+                    await asyncio.sleep(2 + random.uniform(0, 1))
                     continue
                 if response.status_code in (429, 409) and attempt < 2:
                     # A rate-limited key: the gateway states its own reset
@@ -609,7 +610,7 @@ class AIProvider:
                 except _StreamHttpError as exc:
                     if exc.status_code in (502, 503) and attempt == 0:
                         attempt += 1
-                        await asyncio.sleep(2)
+                        await asyncio.sleep(2 + random.uniform(0, 1))
                         continue
                     if exc.status_code in (429, 409) and attempt < 2:
                         wait = exc.wait
@@ -636,7 +637,7 @@ class AIProvider:
                 except httpx.HTTPError as exc:
                     if attempt == 0:
                         attempt += 1
-                        await asyncio.sleep(2)
+                        await asyncio.sleep(2 + random.uniform(0, 1))
                         continue
                     raise ExternalProviderError(f"streamed chat request failed: {exc}") from exc
             raise ExternalProviderError("streamed chat completion failed after retries")

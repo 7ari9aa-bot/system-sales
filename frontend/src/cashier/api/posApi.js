@@ -37,6 +37,45 @@ export function newIntent() {
 
 const seg = (v) => encodeURIComponent(String(v));
 
+/** Rows per request when walking a ledger list (the server caps a page at 500). */
+export const LEDGER_PAGE = 500;
+/** Stop a runaway loop: more pages than this means something is wrong, not that the shop is huge. */
+export const LEDGER_MAX_PAGES = 200;
+
+/**
+ * Every row of a paged list, page by page (deep-audit D-02).
+ *
+ * Purchases, supplier returns, supplier payments and expenses used to ask for
+ * `?limit=500` once and never page, so search, filters, summaries and the CSV
+ * export silently described only the newest 500 rows. The endpoints all take
+ * `limit`/`offset`, so walk them like the catalog already does: the last page
+ * is the first one shorter than the page size (or the one that reaches a
+ * `total` when the envelope carries one). An `{ items, ... }` envelope keeps
+ * its other fields (expenses totals describe the whole filtered set, not the
+ * page) with `items` replaced by every row. A list that never ends fails
+ * loudly instead of truncating quietly.
+ */
+export async function fetchAllPages(fetchPage, { pageSize = LEDGER_PAGE } = {}) {
+  const all = [];
+  let envelope = null;
+  for (let page = 0; page < LEDGER_MAX_PAGES; page += 1) {
+    const res = await fetchPage(page * pageSize, pageSize);
+    const rows = Array.isArray(res) ? res : (res?.items ?? []);
+    if (!Array.isArray(res) && res && typeof res === "object") envelope = res;
+    all.push(...rows);
+    const total = Number(res?.total);
+    if (rows.length < pageSize || (Number.isFinite(total) && total > 0 && all.length >= total)) {
+      return envelope ? { ...envelope, items: all } : all;
+    }
+  }
+  throw new Error("القائمة لا تنتهي. أبلغ الدعم الفني قبل الاعتماد على أرقامها.");
+}
+
+const paged = (path, query) =>
+  fetchAllPages(
+    (offset, limit) => api(`${path}?limit=${limit}&offset=${offset}${query ? `&${query}` : ""}`),
+  );
+
 function needIntent(intent) {
   if (!intent || typeof intent.key !== "string" || intent.key.length < 8) {
     throw new TypeError("posApi: a money call needs an intent (use newIntent()) so a retry cannot double-charge");
@@ -71,14 +110,20 @@ export const posApi = {
   closePreview: (id) => api(`/pos/sessions/${seg(id)}/close-preview`),
   report: (id) => api(`/pos/sessions/${seg(id)}/report`),
   /* ---- catalog (read-only): products with variants, and stock per variant/warehouse ---- */
-  products: () => api("/products?limit=500"),
+  // Every product, page by page: one capped request hid every product past 500 from the
+  // SKU-uniqueness read and the data export, with no message (deep-audit D-02).
+  products: () => paged("/products", ""),
   // One window of the product list; the sales screen walks them all (fetchAllProducts).
   productsPage: (offset, limit) => api(`/products?limit=${limit}&offset=${offset}`),
   // One window of the balance list. The server caps a page at 500 rows (422 above that) and
   // orders pages by (variant_id, warehouse_id), so the catalog walks it page by page
   // (fetchAllBalances) instead of asking for one big page that can never arrive.
   stockBalancesPage: (offset, limit) => api(`/inventory/balances?limit=${limit}&offset=${offset}`),
-  receipts: (id) => api(`/pos/sessions/${seg(id)}/receipts`),
+  receipts: (id, limit = 100, offset = 0) => api(`/pos/sessions/${seg(id)}/receipts?limit=${limit}&offset=${offset}`),
+  /** Every receipt of every shift, one page — the logs' read (no per-shift fan-out). */
+  allReceipts: (limit = 200, offset = 0) => api(`/pos/receipts?limit=${limit}&offset=${offset}`),
+  /** The vault ledger: manual movements of every shift + all-history totals. */
+  vaultLedger: (limit = 100, offset = 0) => api(`/pos/cash-movements?limit=${limit}&offset=${offset}`),
   receipt: (id) => api(`/pos/receipts/${seg(id)}`),
   sessionItems: (id, offset = 0, limit = 60) => api(`/pos/sessions/${seg(id)}/items?limit=${limit}&offset=${offset}`),
   searchReceipts: (q, limit = 20) => api(`/pos/receipts/search?q=${encodeURIComponent(q)}&limit=${limit}`),
@@ -173,7 +218,7 @@ export const posApi = {
   /* ---- expenses (backend/app/modules/expenses) ---- */
   expenseCategories: () => api("/expenses/categories"),
   createExpenseCategory: (name) => post("/expenses/categories", { name: String(name ?? "").trim() }),
-  listExpenses: (query = "") => api(`/expenses?limit=500${query ? `&${query}` : ""}`),
+  listExpenses: (query = "") => paged("/expenses", query),
   // Posting books the expense AND (if cash) the drawer pay-out: a retry must not do it twice.
   createExpense: async (payload, intent) => post("/expenses", payload, needIntent(intent)),
   voidExpense: async (id, { reason }, intent) =>
@@ -240,14 +285,14 @@ export const posApi = {
   getSupplier: (id) => api(`/suppliers/${seg(id)}`),
   createSupplier: (body) => post("/suppliers", body),
   updateSupplier: (id, body) => api(`/suppliers/${seg(id)}`, { method: "PATCH", body }),
-  listPurchaseOrders: (query = "") => api(`/purchase-orders?limit=500${query ? `&${query}` : ""}`),
+  listPurchaseOrders: (query = "") => paged("/purchase-orders", query),
   // Receiving moves stock AND cost exactly once: a retried Save must replay, not double the shelf.
   createPurchaseOrder: async (payload, intent) => post("/purchase-orders", payload, needIntent(intent)),
   receivePurchaseOrder: async (id, intent) => post(`/purchase-orders/${seg(id)}/receive`, undefined, needIntent(intent)),
   cancelPurchaseOrder: async (id, intent) => post(`/purchase-orders/${seg(id)}/cancel`, undefined, needIntent(intent)),
-  listSupplierPayments: (query = "") => api(`/supplier-payments?limit=500${query ? `&${query}` : ""}`),
+  listSupplierPayments: (query = "") => paged("/supplier-payments", query),
   createSupplierPayment: async (payload, intent) => post("/supplier-payments", payload, needIntent(intent)),
-  listSupplierReturns: (query = "") => api(`/supplier-returns?limit=500${query ? `&${query}` : ""}`),
+  listSupplierReturns: (query = "") => paged("/supplier-returns", query),
   createSupplierReturn: async (payload, intent) => post("/supplier-returns", payload, needIntent(intent)),
   acceptSupplierReturn: async (id, body, intent) => post(`/supplier-returns/${seg(id)}/accept`, body ?? {}, needIntent(intent)),
   rejectSupplierReturn: async (id, intent) => post(`/supplier-returns/${seg(id)}/reject`, undefined, needIntent(intent)),

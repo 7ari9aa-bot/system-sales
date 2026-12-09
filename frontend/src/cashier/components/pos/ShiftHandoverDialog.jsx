@@ -3,6 +3,7 @@ import { useTenantUsers } from "@/cashier/api/useTenantUsers";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { useT } from "@/lib/i18n";
+import { uiDir } from "@/cashier/lib/format";
 
 export default function ShiftHandoverDialog({
   open,
@@ -37,7 +38,7 @@ export default function ShiftHandoverDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-md">
+      <DialogContent dir={uiDir()} className="max-w-md">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{t("pos.handover.title")}</DialogTitle>
           <DialogDescription>

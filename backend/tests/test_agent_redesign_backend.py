@@ -1623,11 +1623,12 @@ def test_validate_handoff_rules_bounds_length():
         validate_handoff_rules("x" * 5001)
 
 
-def test_agent_answers_on_treats_empty_as_all_channels():
+def test_agent_answers_on_empty_means_no_channels():
     from app.modules.ai.hooks import agent_answers_on
 
-    assert agent_answers_on(None, "whatsapp") is True
-    assert agent_answers_on([], "instagram") is True
+    assert agent_answers_on(None, "whatsapp") is True  # never configured
+    assert agent_answers_on(["*"], "instagram") is True  # explicit all
+    assert agent_answers_on([], "instagram") is False  # unchecked every channel
     assert agent_answers_on(["whatsapp", "telegram"], "WhatsApp") is True
     assert agent_answers_on(["whatsapp", "telegram"], "messenger") is False
     assert agent_answers_on(["whatsapp"], None) is False

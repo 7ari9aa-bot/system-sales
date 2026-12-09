@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/cashier/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/cashier/components/ui/dialog";
 import { Input } from "@/cashier/components/ui/input";
 import { Textarea } from "@/cashier/components/ui/textarea";
-import { fmtMoney, fmtMoneyDeduction } from "@/cashier/lib/format";
+import { fmtMoney, fmtMoneyDeduction, uiDir } from "@/cashier/lib/format";
 import { closeProblems, countsDrawer, gapMinor, methodGapMinor, methodProblems, methodsToCount } from "@/cashier/api/closePlan";
 
 // إغلاق اليوم: تسجيل لما حدث فقط (رصيد البداية + الفواتير − المرتجعات)، وليس جردًا للدرج.
@@ -22,6 +22,16 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
   const [reason, setReason] = useState("");
   // {method: typed amount} for the card / wallet / transfer terminals.
   const [countedMethods, setCountedMethods] = useState({});
+  // A counted drawer belongs to ONE close: reopening (or closing another
+  // shift) must never pre-fill the previous count or variance reason.
+  const shiftId = shift?.id;
+  useEffect(() => {
+    if (open) {
+      setCounted("");
+      setReason("");
+      setCountedMethods({});
+    }
+  }, [open, shiftId]);
   if (!shift) return null;
 
   // A till that takes payments has a drawer to count. One that does not closes exactly as it always has.
@@ -52,11 +62,11 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-lg">
+      <DialogContent dir={uiDir()} className="max-w-lg">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">إغلاق اليوم {shift.number}</DialogTitle>
           <DialogDescription>
-            {shift.employee} • رصيد البداية {fmtMoney(shift.openingCash)} • رصيد نهاية اليوم {money(preview?.closing_balance)}
+            {shift.employee} • رصيد البداية {fmtMoney(shift.openingCash)} • الرصيد الدفتري لنهاية اليوم {money(preview?.closing_balance)}
           </DialogDescription>
         </DialogHeader>
 
@@ -75,7 +85,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
               <span className="text-rose-600">{ready ? fmtMoneyDeduction(preview?.returns_total) : "…"}</span>
             </div>
             <div className="num mt-1 flex justify-between border-t border-border pt-1.5 font-bold">
-              <span>رصيد نهاية اليوم</span>
+              <span>الرصيد الدفتري لنهاية اليوم</span>
               <span>{money(preview?.closing_balance)}</span>
             </div>
           </div>

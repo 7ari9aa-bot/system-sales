@@ -59,3 +59,31 @@ describe("BarcodeBars: genuine scannable EAN-13 and Code 128 encoding", () => {
     expect(html).toContain("<rect");
   });
 });
+
+describe("the shop's barcode format is honoured (deep-audit D-04)", () => {
+  it("UPC-A completes and validates the check digit", async () => {
+    const { checkDigitUpcA, encodeUpcA, resolveBarcodeFormat } = await import("./BarcodeBars");
+    // 03600029145 -> check digit 2 (the textbook UPC-A example).
+    expect(checkDigitUpcA("03600029145")).toBe(2);
+    expect(encodeUpcA("03600029145").full).toBe("036000291452");
+    expect(encodeUpcA("036000291452").full).toBe("036000291452");
+    expect(encodeUpcA("036000291453")).toBeNull();
+    expect(resolveBarcodeFormat("036000291452", "upc_a")).toBe("upc_a");
+    expect(resolveBarcodeFormat("2000000000015", "upc_a")).toBe("code128");
+  });
+
+  it("format choice wins when encodable and falls back honestly when not", async () => {
+    const { resolveBarcodeFormat } = await import("./BarcodeBars");
+    expect(resolveBarcodeFormat("2000000000015", "code128")).toBe("code128");
+    expect(resolveBarcodeFormat("JEANS-32", "ean13")).toBe("code128");
+    expect(resolveBarcodeFormat("JEANS-32", "qr")).toBe("qr");
+    expect(resolveBarcodeFormat("2000000000015", "auto")).toBe("ean13");
+    expect(resolveBarcodeFormat("JEANS-32", "auto")).toBe("code128");
+  });
+
+  it("renders a QR symbol when the shop chose QR", () => {
+    const html = renderToStaticMarkup(<BarcodeBars code="JEANS-32" format="qr" />);
+    expect(html).toContain('aria-label="باركود QR JEANS-32"');
+    expect(html).toContain('viewBox="0 0 29 29"'); // version 1 (21) + 4-module quiet zone each side
+  });
+});

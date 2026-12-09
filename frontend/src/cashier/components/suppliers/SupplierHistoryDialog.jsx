@@ -10,7 +10,7 @@ const TONE = { unpaid: "text-amber-600", partial: "text-sky-700", paid: "text-em
 
 // سجل تعاملات مورد واحد. الأرقام الأربعة الكبيرة جاية من حساب الخادم نفسه (من الفواتير والمدفوعات والمرتجعات)،
 // مش بتتجمّع هنا من الفواتير: دفعة على الحساب أو مرتجع بدون فاتورة مش هيطلع في مجموع الفواتير.
-export default function SupplierHistoryDialog({ open, onOpenChange, supplier, orders = [], returns = [], onPay }) {
+export default function SupplierHistoryDialog({ open, onOpenChange, supplier, orders = [], returns = [], onPay, canWrite = true }) {
   if (!supplier) return null;
   const mine = orders.filter((o) => o.supplierId === supplier.id && o.receipt !== "cancelled");
   const myReturns = returns.filter((r) => r.supplierId === supplier.id);
@@ -61,7 +61,7 @@ export default function SupplierHistoryDialog({ open, onOpenChange, supplier, or
                           <td className={`px-3 py-2 text-center text-xs font-semibold ${TONE[o.payment] ?? ""}`}>
                             {o.receipt === "received" ? PAYMENT_LABEL[o.payment] : "—"}
                             {o.receipt === "received" && toMinor(o.balance) > 0 && onPay && (
-                              <Button variant="outline" className="ms-2 h-6 px-2 text-[11px]" onClick={() => onPay(supplier, o)}>دفع</Button>
+                              <Button variant="outline" className="ms-2 min-h-9 px-2.5 text-[11px]" disabled={!canWrite} title={canWrite ? undefined : "سداد المورد يتطلب صلاحية «inventory:write» من صاحب المحل."} onClick={() => onPay(supplier, o)}>دفع</Button>
                             )}
                           </td>
                         </tr>
@@ -129,7 +129,7 @@ export default function SupplierHistoryDialog({ open, onOpenChange, supplier, or
           <p className="num text-xs text-muted-foreground">
             {fmtInt(mine.length)} فاتورة • {fmtInt(pieces)} قطعة مستلمة • {fmtInt(myReturns.length)} مرتجعًا
           </p>
-          {onPay && owes && <Button className="font-bold" onClick={() => onPay(supplier, null)}>تسجيل دفعة على الحساب</Button>}
+          {onPay && owes && <Button className="min-h-10 font-bold" disabled={!canWrite} title={canWrite ? undefined : "سداد المورد يتطلب صلاحية «inventory:write» من صاحب المحل."} onClick={() => onPay(supplier, null)}>تسجيل دفعة على الحساب</Button>}
         </div>
       </DialogContent>
     </Dialog>

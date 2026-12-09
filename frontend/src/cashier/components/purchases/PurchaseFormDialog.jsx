@@ -34,7 +34,8 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
     setLocalError("");
   }, [open]);
 
-  const matches = useMemo(() => searchCatalog(catalog ?? [], term, 8), [catalog, term]);
+  const allMatches = useMemo(() => searchCatalog(catalog ?? [], term, 1000), [catalog, term]);
+  const matches = allMatches.slice(0, 8);
   const set = (field, value) => setForm((prev) => ({ ...prev, [field]: value }));
   const total = linesTotal(form.lines);
 
@@ -127,7 +128,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
               type="button"
               variant="outline"
               size="sm"
-              className="text-xs h-7 gap-1.5 border-primary/30 text-primary hover:bg-primary/5 font-semibold"
+              className="text-xs min-h-9 gap-1.5 border-primary/30 text-primary hover:bg-primary/5 font-semibold"
               onClick={() => setCurveOpen(true)}
             >
               <Layers className="h-3.5 w-3.5" />
@@ -148,12 +149,18 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                 <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
                   {matches.map((v) => (
                     <li key={v.id}>
-                      <button type="button" className="flex w-full items-center justify-between rounded px-2 py-1.5 text-start text-sm hover:bg-muted" onClick={() => pick(v)}>
-                        <span>{[v.productName, v.color, v.size].filter(Boolean).join(" · ")}</span>
+                      <button type="button" className="flex min-h-10 w-full items-center justify-between rounded px-2 py-1.5 text-start text-sm hover:bg-muted" onClick={() => pick(v)}>
+                        <span>
+                          {[v.productName, v.color, v.size].filter(Boolean).join(" · ")}
+                          {v.productStatus === "draft" && <span className="ms-1.5 rounded-full border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">مسودة</span>}
+                        </span>
                         <span className="num text-[11px] text-muted-foreground">{v.sku}</span>
                       </button>
                     </li>
                   ))}
+                  {allMatches.length > matches.length && (
+                    <li className="num px-2 py-1.5 text-[11px] text-muted-foreground">و{fmtInt(allMatches.length - matches.length)} نتيجة أخرى — ضيّق البحث بالاسم أو الكود</li>
+                  )}
                 </ul>
               )}
             </div>
