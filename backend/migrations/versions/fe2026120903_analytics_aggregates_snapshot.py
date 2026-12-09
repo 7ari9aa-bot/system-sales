@@ -1,7 +1,7 @@
 """Analytics phase 0+1: daily aggregates, inventory snapshot, chat->order link.
 
-Revision ID: fe2026120902
-Revises: fe2026120901
+Revision ID: fe2026120903
+Revises: fe2026120902
 Create Date: 2026-12-09
 
 New tenant tables (daily sales/variant rollups, daily inventory snapshot,
@@ -25,8 +25,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "fe2026120902"
-down_revision: str | None = "fe2026120901"
+revision: str = "fe2026120903"
+down_revision: str | None = "fe2026120902"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
