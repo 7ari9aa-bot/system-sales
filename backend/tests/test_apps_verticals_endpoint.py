@@ -35,7 +35,9 @@ async def test_the_verticals_endpoint_lists_the_four_cards_without_auth() -> Non
         "description_ar": "اختره إذا كنت تبيع ملابس وتحتاج إلى مقاسات وألوان لكل قطعة.",
         "name_en": "Apparel",
         "tagline_en": "Sell clothing by size and colour",
-        "description_en": "Choose this if you sell clothing and need sizes and colours for every piece.",
+        "description_en": (
+            "Choose this if you sell clothing and need sizes and colours for every piece."
+        ),
         "icon": "shirt",
         "colour_primary": "#2563EB",
         "available": True,
@@ -48,7 +50,7 @@ async def test_the_verticals_endpoint_lists_the_four_cards_without_auth() -> Non
         "description_ar": "اختره إذا كنت تبيع أحذية وتحتاج إلى مقاساتها المختلفة.",
         "name_en": "Shoes",
         "tagline_en": "Sell shoes in EU, US and UK sizes",
-        "description_en": "Choose this if you sell shoes and need their different size systems.",
+        "description_en": ("Choose this if you sell shoes and need their different size systems."),
         "icon": "shoe",
         "colour_primary": "#0F766E",
         "available": False,

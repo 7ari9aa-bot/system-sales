@@ -501,11 +501,7 @@ class TenantService:
                 )
             )
         ).scalar_one_or_none()
-        if (
-            invitation is None
-            or invitation.status != "pending"
-            or invitation.expires_at < _now()
-        ):
+        if invitation is None or invitation.status != "pending" or invitation.expires_at < _now():
             raise NotFoundError("invitation not found")
         tenant = (
             await session.execute(select(Tenant).where(Tenant.id == invitation.tenant_id))
@@ -519,9 +515,7 @@ class TenantService:
         inviter_name = None
         if invitation.invited_by_user_id is not None:
             inviter = (
-                await session.execute(
-                    select(User).where(User.id == invitation.invited_by_user_id)
-                )
+                await session.execute(select(User).where(User.id == invitation.invited_by_user_id))
             ).scalar_one_or_none()
             inviter_name = inviter.full_name if inviter is not None else None
         return {
