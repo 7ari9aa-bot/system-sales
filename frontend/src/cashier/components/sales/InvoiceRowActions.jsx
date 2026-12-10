@@ -22,7 +22,7 @@ export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, 
         <Button
           variant="ghost"
           size="icon"
-          className="h-10 w-10 rounded-lg text-muted-foreground transition-colors hover:bg-[#F6F0E6] hover:text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F97316] focus-visible:ring-0"
+          className="h-10 w-10 rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#F97316] focus-visible:ring-0"
           aria-label={`إجراءات الفاتورة ${invoice.number}`}
         >
           <MoreHorizontal className="h-4 w-4" />

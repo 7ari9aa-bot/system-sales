@@ -33,7 +33,7 @@ import { useT } from "@/lib/i18n";
 const DEFAULT_FILTERS = { from: "", to: "", term: "", status: "" };
 
 const BTN =
-  "h-10 gap-3 rounded-[10px] border border-[#e3d6c2] px-[18px] text-[13px] font-bold shadow-none transition-[background-color,box-shadow,border-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)] bg-card text-foreground hover:border-primary hover:bg-[#FFF4E8] hover:text-foreground";
+  "h-10 gap-3 rounded-[10px] border border-border px-[18px] text-[13px] font-bold shadow-none transition-[background-color,box-shadow,border-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)] bg-card text-foreground hover:border-primary hover:bg-muted hover:text-foreground";
 const BTN_PRIMARY =
   "h-10 gap-3 rounded-[10px] border px-[18px] text-[13px] font-bold shadow-none transition-[background-color,box-shadow,border-color] duration-150 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] focus-visible:ring-0 active:shadow-[inset_0_2px_4px_rgba(15,23,42,.15)] border-primary bg-[#A94C08] text-white hover:border-primary hover:bg-[#8F4006] hover:text-white";
 
@@ -149,7 +149,7 @@ export default function SalesLogPage() {
       render: (inv) => (
         <span className={`num font-bold ${inv.status === "cancelled" ? "text-[#9a8f7d] line-through" : "text-[#d9600a]"}`}>
           {inv.number}
-          {inv.isExchange ? <span className="ms-1.5 rounded bg-[#efe6d8] px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground no-underline">{t("cashier.sales.exchangeBadge", "استبدال")}</span> : null}
+          {inv.isExchange ? <span className="ms-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground no-underline">{t("cashier.sales.exchangeBadge", "استبدال")}</span> : null}
         </span>
       ),
     },
@@ -240,7 +240,7 @@ export default function SalesLogPage() {
   ];
 
   return (
-    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#FAF7F2] px-4 pb-12 pt-6 text-foreground sm:-mx-3 sm:px-8 lg:px-10 lg:pt-9">
+    <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-background px-4 pb-12 pt-6 text-foreground sm:-mx-3 sm:px-8 lg:px-10 lg:pt-9">
       <div className="-mx-4 -mt-6 mb-4 sm:-mx-8 lg:-mx-10 lg:-mt-9">
         <PageHero image={HERO_IMAGE} imageAlt="منضدة الكاشير مع عدّ النقدية" title="سجل المبيعات" description={allMode ? "فواتير كل الورديات مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل" : "فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل"} />
       </div>
@@ -292,7 +292,7 @@ export default function SalesLogPage() {
             >
               <small className="block text-[11px] font-semibold text-muted-foreground">{chip.label}</small>
               {statsPending ? (
-                <span role="status" aria-label="جارٍ تحميل إحصائيات المبيعات" className="mt-1 block h-6 w-24 animate-pulse rounded-md bg-[#efe6d8]" />
+                <span role="status" aria-label="جارٍ تحميل إحصائيات المبيعات" className="mt-1 block h-6 w-24 animate-pulse rounded-md bg-muted" />
               ) : (
                 <b className="num mt-1 block text-[20px] font-bold leading-tight">{statsUnknown ? "—" : chip.value}</b>
               )}
@@ -344,7 +344,7 @@ export default function SalesLogPage() {
           id="sales-shift"
           value={allMode ? "all" : shiftId}
           onChange={(e) => setPickedShift(e.target.value)}
-          className="h-9 rounded-lg border border-[#e3d6c2] rounded-2xl border border-border bg-card shadow-card px-3 text-[13px]"
+          className="h-9 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 text-[13px]"
         >
           <option value="all">كل الورديات</option>
           {shifts.map((x) => (
