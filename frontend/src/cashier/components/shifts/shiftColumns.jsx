@@ -43,7 +43,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
     },
     { key: "status", header: "الحالة", headerClassName: TH, className: TD, render: (r) => <StatusBadge kind="shift" value={r.status} /> },
     { key: "openingCash", header: "رصيد البداية", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.openingCash)}</span> },
-    { key: "salesTotal", header: "إجمالي الفواتير", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
+    { key: "salesTotal", header: "المبيعات قبل المرتجعات", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoneyOrDash(r.salesTotal)}</span> },
     {
       key: "returnsTotal",
       header: "المرتجعات",

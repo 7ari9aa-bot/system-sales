@@ -157,7 +157,7 @@ export default function ShiftsPage() {
         toolbar={
           <div className="num flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
             <span>
-              {fmtInt(filtered.length)} يوم{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
+              {statsUnknown ? "—" : `${fmtInt(filtered.length)} يوم`}{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
             </span>
           </div>
         }
@@ -167,13 +167,13 @@ export default function ShiftsPage() {
         stats={[
           {
             label: "اليوم الجاري",
-            value: summary.open ? summary.open.employee : "لا توجد",
+            value: statsUnknown ? "—" : summary.open ? summary.open.employee : "لا توجد",
             hint: summary.open
               ? `بدأ ${fmtTime(summary.open.date)} برصيد ${fmtMoney(summary.open.openingCash)}${summary.othersOpen ? ` • و${fmtInt(summary.othersOpen)} درج مفتوح آخر` : ""}`
               : "ابدأ اليوم لبدء البيع",
           },
           { label: "الرصيد الدفتري لنهاية اليوم", value: statsUnknown ? "—" : fmtMoneyOrDash(summary.open?.closingBalance), hint: "البداية + الفواتير (كل طرق الدفع) − المرتجعات؛ بلا مصروفات أو حركات يدوية", accent: true },
-          { label: "إجمالي المبيعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.salesTotal), hint: [`${fmtInt(summary.closedCount)} يوم مغلق`, coverageNote(summary)].filter(Boolean).join(" • ") },
+          { label: "إجمالي المبيعات قبل المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.salesTotal), hint: statsUnknown ? "جارٍ التحميل…" : [`${fmtInt(summary.closedCount)} يوم مغلق`, coverageNote(summary)].filter(Boolean).join(" • ") },
           { label: "إجمالي المرتجعات (كل الورديات)", value: statsUnknown ? "—" : fmtMoney(summary.returnsTotal), hint: ["فواتير الإرجاع", coverageNote(summary)].filter(Boolean).join(" • ") },
         ]}
       />

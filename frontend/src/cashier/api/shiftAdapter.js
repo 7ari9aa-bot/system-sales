@@ -45,7 +45,7 @@ export function shiftFromApi(session, report = null, { employees = {}, registers
     openingCash: num(session.opening_float),
     reportLoaded: known,
     invoices: known ? (report.sales?.invoice_count ?? 0) : null,
-    pieces: 0,
+    pieces: known ? (report.sales?.pieces ?? null) : null,
     note: "",
     salesTotal: known ? num(report.sales?.total) : null,
     returnsTotal: known ? num(report.returns?.total) : null,
