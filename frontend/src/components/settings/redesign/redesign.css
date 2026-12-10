@@ -25,17 +25,17 @@
   display: flex; flex-direction: column; flex: 1; min-height: 0;
   padding: 16px 12px 18px; gap: 2px;
 }
-.rs-settings-mainwrap { order: 2; flex: 1; min-width: 0; padding: 3px; display: flex; flex-direction: column; }
+.rs-settings-mainwrap { order: 2; flex: 1; min-width: 0; padding: 20px; display: flex; flex-direction: column; }
 @media (min-width: 1024px) {
   /* Physical-right voice gutter (SAFE_GUTTER=96 + 3px frame): the idle
      circle docks at the right edge, where RTL section titles start;
      without the reservation it covered rail titles on scroll. */
-  .rs-settings-mainwrap { padding-right: 99px; }
+  .rs-settings-mainwrap { padding-bottom: 112px; }
 }
 .rs-settings-content { width: 100%; max-width: none; margin-inline: 0; flex: 1; display: flex; flex-direction: column; }
 .rs-page, .rs-shell-page { width: 100%; flex: 1; display: flex; flex-direction: column; }
 .rs-section-stack, .rs-page-groups, .rs-settings-columns, .v2-main {
-  display: grid; gap: 3px; grid-template-columns: minmax(0, 1fr); align-items: stretch; flex: 1; grid-auto-rows: min-content;
+  display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: stretch; flex: 1; grid-auto-rows: min-content;
 }
 .rs-page-groups > .rs-page-message, .rs-settings-columns > .rs-page-message { grid-column: 1 / -1; }
 [data-settings-ui] :focus-visible { outline: 2px solid var(--st-accent, #0b6e5d); outline-offset: 2px; border-radius: 6px; }
@@ -159,7 +159,7 @@
 
 /* ===== Section rail + card (the one system) ===== */
 .rs-section-rail {
-  display: grid; align-items: start; gap: 3px;
+  display: grid; align-items: start; gap: 16px;
   grid-template-columns: 150px minmax(0, 1fr);
 }
 .rs-section-rail-head { min-width: 0; max-width: 100%; padding-top: 2px; padding-inline-end: 6px; overflow-wrap: anywhere; }
@@ -515,8 +515,8 @@
   .rs-sidebar-nav { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; overflow: visible; }
   .rs-adv-items { grid-column: 1 / -1; }
   .rs-side-foot { margin-top: 10px; }
-  .rs-settings-mainwrap { order: 2; padding: 3px; width: 100%; }
-  .rs-section-rail { grid-template-columns: minmax(0, 1fr); gap: 3px; }
+  .rs-settings-mainwrap { order: 2; padding: 20px; width: 100%; }
+  .rs-section-rail { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .rs-folded-section, .rs-publish-bar { margin-inline-start: 0; }
   .rs-receipt-grid { grid-template-columns: minmax(0, 1fr); }
   .rs-preview-sticky { position: static; order: -1; }

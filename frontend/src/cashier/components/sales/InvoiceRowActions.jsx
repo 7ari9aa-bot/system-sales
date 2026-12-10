@@ -31,16 +31,16 @@ export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, 
       <DropdownMenuContent align="end" className="w-56" dir={uiDir()}>
         <DropdownMenuLabel className="num text-xs text-muted-foreground">{invoice.number}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="gap-[3px]" onSelect={() => onView(invoice)}>
+        <DropdownMenuItem className="gap-3" onSelect={() => onView(invoice)}>
           <Eye className="h-4 w-4" />
           عرض تفاصيل الفاتورة
         </DropdownMenuItem>
-        <DropdownMenuItem className="gap-[3px]" onSelect={() => onPrint(invoice)}>
+        <DropdownMenuItem className="gap-3" onSelect={() => onPrint(invoice)}>
           <Printer className="h-4 w-4" />
           طباعة / إعادة طباعة
         </DropdownMenuItem>
         <DropdownMenuItem
-          className="gap-[3px]"
+          className="gap-3"
           disabled={invoice.status === "cancelled"}
           title={invoice.status === "cancelled" ? "فاتورة ملغاة — البيع لم يتم، فلا استرجاع ولا استبدال" : undefined}
           onSelect={() => onReturn(invoice)}
@@ -51,7 +51,7 @@ export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, 
             <span className="text-[11px] font-normal text-muted-foreground">ملغاة</span>
           ) : null}
         </DropdownMenuItem>
-        <DropdownMenuItem className="gap-[3px]" onSelect={() => onLog(invoice)}>
+        <DropdownMenuItem className="gap-3" onSelect={() => onLog(invoice)}>
           <History className="h-4 w-4" />
           سجل العمليات
         </DropdownMenuItem>
@@ -60,7 +60,7 @@ export default function InvoiceRowActions({ invoice, onView, onPrint, onReturn, 
             <DropdownMenuSeparator />
             {/* إلغاء فاتورة معتمدة: مستند عكسي، مش مرتجع. ممنوع لو الفاتورة ملغية أو رجع منها حاجة. */}
             <DropdownMenuItem
-              className="gap-[3px] text-destructive focus:text-destructive"
+              className="gap-3 text-destructive focus:text-destructive"
               disabled={invoice.status === "cancelled" || Number(invoice.returnedQty ?? 0) > 0 || Boolean(voidUnavailableReason)}
               title={voidUnavailableReason ?? undefined}
               onSelect={() => onVoid(invoice)}

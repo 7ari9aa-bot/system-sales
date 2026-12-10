@@ -66,8 +66,8 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
 
   return (
     <section aria-label={title} dir={lang === "ar" ? "rtl" : "ltr"}
-      className={cn("flex min-w-0 flex-col gap-[3px] rounded-2xl border border-border bg-card p-3.5 text-start shadow-2xs", className)}>
-      <header className="flex items-start justify-between gap-[3px]">
+      className={cn("flex min-w-0 flex-col gap-3 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-3.5 text-start shadow-2xs", className)}>
+      <header className="flex items-start justify-between gap-3">
         <h3 className="min-w-0 text-[13px] font-semibold text-muted-foreground">{title}</h3>
         {metric.definition ? (
           <button type="button" aria-expanded={showDefinition}
@@ -86,7 +86,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
       ) : null}
 
       {insufficient ? (
-        <div role="status" className="flex flex-1 flex-col justify-center space-y-[3px]">
+        <div role="status" className="flex flex-1 flex-col justify-center space-y-4">
           <p className="text-[15px] font-bold leading-snug">
             {metric.insufficient?.reason || t("analytics.insufficient.title", "لسه مفيش بيانات كفاية للرقم ده.")}
           </p>
@@ -115,7 +115,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
               _fallback: `${title}: ${formatMetricValue(metric.value, metric.unit, lang)}`,
             })}
           </p>
-          <div className="flex flex-wrap items-baseline gap-x-[3px] gap-y-1">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="font-display text-[26px] font-bold leading-none tabular-nums">
               {formatMetricValue(metric.value, metric.unit, lang)}
             </span>
@@ -147,7 +147,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
       {metric.warnings?.length ? (
         <ul className="space-y-1">
           {metric.warnings.map((w, i) => (
-            <li key={i} className="flex items-start gap-[3px] text-[12px] leading-relaxed text-amber-700 dark:text-amber-400">
+            <li key={i} className="flex items-start gap-3 text-[12px] leading-relaxed text-amber-700 dark:text-amber-400">
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>{w.message || t(`analytics.warning.${w.code}`, w.code)}</span>
             </li>
@@ -155,7 +155,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
         </ul>
       ) : null}
 
-      <footer className="mt-auto flex flex-wrap items-center gap-x-[3px] gap-y-1 border-t border-border pt-2 text-[11.5px] text-muted-foreground">
+      <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-[11.5px] text-muted-foreground">
         {periodLabel ? <span>{periodLabel}</span> : null}
         {metric.n != null ? (
           <span>{t("analytics.basedOn", { n: metric.n.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US"), _fallback: `من ${metric.n} عملية` })}</span>

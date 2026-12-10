@@ -14,7 +14,7 @@ export default function ReopenActivitySetup() {
   const reopen = useReopenActivitySetup();
   if (!canReopen(raw)) return null;
   return (
-    <div className="mt-4 flex items-center justify-between gap-[3px] rounded-lg border p-3" dir="rtl">
+    <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border p-3" dir="rtl">
       <div className="text-sm">
         <div className="font-medium">إعداد النشاط</div>
         <div className="text-muted-foreground">

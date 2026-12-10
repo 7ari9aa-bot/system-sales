@@ -18,7 +18,7 @@ export default function ExchangeLogFilters({ term, onTerm, settlement, onSettlem
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-[3px] sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <Label className={FIELD_LABEL}>بحث برقم الاستبدال أو الفاتورة أو العميل</Label>
           <div className="relative">

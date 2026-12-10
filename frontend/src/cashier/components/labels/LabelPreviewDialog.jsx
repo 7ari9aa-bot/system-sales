@@ -43,7 +43,7 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir={dir} className="max-w-3xl rounded-lg border-border bg-card p-4 text-foreground">
+      <DialogContent dir={dir} className="max-w-3xl rounded-lg border-border rounded-2xl border border-border bg-card shadow-card p-4 text-foreground">
         <style dangerouslySetInnerHTML={{ __html: labelPrintStyles(paper) }} />
         <DialogHeader>
           <DialogTitle className="font-heading text-[15px] font-semibold">معاينة ملصقات الباركود</DialogTitle>
@@ -66,12 +66,12 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
             </SelectContent>
           </Select>
 
-          <label className="flex min-h-9 items-center gap-[3px]">
+          <label className="flex min-h-9 items-center gap-3">
             <Switch checked={showShop} onCheckedChange={setShowShop} className={SWITCH} />
             اسم المحل
           </label>
 
-          <label className="flex min-h-9 items-center gap-[3px]">
+          <label className="flex min-h-9 items-center gap-3">
             <Switch checked={showPrice} onCheckedChange={setShowPrice} className={SWITCH} />
             السعر
           </label>
@@ -86,7 +86,7 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
         )}
 
         <div className="max-h-[52vh] overflow-y-auto scroll-slim">
-          <div className={cn("grid gap-[3px] rounded-lg border p-2.5 border-dashed border-border bg-muted", PAPER_GRID[paper] ?? PAPER_GRID["38x25"])}>
+          <div className={cn("grid gap-3 rounded-lg border p-2.5 border-dashed border-border bg-muted", PAPER_GRID[paper] ?? PAPER_GRID["38x25"])}>
             {visible.map((label) => (
               <LabelCard key={label.key} label={label} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
             ))}
@@ -103,7 +103,7 @@ export default function LabelPreviewDialog({ open, onOpenChange, rows }) {
           <LabelPrintArea labels={labels} shopName={shopName} showShop={showShop} showPrice={showPrice} format={format} />
         )}
 
-        <div className="mt-3 flex gap-[3px]">
+        <div className="mt-3 flex gap-3">
           <Button variant="outline" className={cn(BTN, "min-h-10 flex-1 justify-center")} onClick={() => onOpenChange(false)}>
             إغلاق
           </Button>

@@ -29,7 +29,7 @@ export default function VariantMovementsDialog({ open, onOpenChange, variant, wa
       <DialogContent dir="rtl" className="max-h-[92vh] max-w-2xl overflow-y-auto scroll-slim">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{variant.productName}</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center gap-[3px]">
+          <DialogDescription className="flex flex-wrap items-center gap-3">
             <ColorSwatch color={variant.color} hex={colorHex(variant.color)} />
             <span>مقاس {variant.size}</span>
             <span className="num">{variant.sku}</span>

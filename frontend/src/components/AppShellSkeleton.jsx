@@ -43,7 +43,7 @@ export default function AppShellSkeleton({ variant = "dashboard" }) {
       </div>
       {/* Same 3px frame as DashboardLayout's <main>, so the
           page-matched skeleton lands exactly where the page will. */}
-      <div aria-hidden="true" className="min-w-0 flex-1 p-[3px]">
+      <div aria-hidden="true" className="min-w-0 flex-1 p-4">
         <RoutePageSkeleton pathname={pathname} boot />
       </div>
     </div>

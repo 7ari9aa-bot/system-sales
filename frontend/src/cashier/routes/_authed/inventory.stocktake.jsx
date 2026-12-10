@@ -7,7 +7,7 @@ import { stocktakeErrorMessage } from "@/cashier/api/stocktakeAdapter";
 import { useOpenStocktake, useOpenStocktakeId, useStocktakeSheet } from "@/cashier/api/useStocktake";
 
 const Notice = ({ children, role }) => (
-  <div role={role} className="rounded-2xl border p-[3px] text-[13px] border-border bg-card text-center">{children}</div>
+  <div role={role} className="rounded-2xl border p-4 text-[13px] border-border bg-card text-center">{children}</div>
 );
 
 export default function StocktakePage() {
@@ -26,7 +26,7 @@ export default function StocktakePage() {
         {!denied && (
           <Button
             variant="outline"
-            className="mt-[3px] min-h-10"
+            className="mt-4 min-h-10"
             onClick={() => {
               openId.refetch?.();
               refetchSheet?.();
@@ -40,9 +40,9 @@ export default function StocktakePage() {
   } else if (!openId.data || !sheet) {
     body = (
       <Notice>
-        <ClipboardList className="mx-auto mb-[3px] h-8 w-8 text-muted-foreground" />
+        <ClipboardList className="mx-auto mb-4 h-8 w-8 text-muted-foreground" />
         <p className="mb-1 font-semibold text-[15px] text-foreground">لا يوجد جرد مفتوح حالياً</p>
-        <p className="mb-[3px] text-xs leading-relaxed text-muted-foreground">
+        <p className="mb-4 text-xs leading-relaxed text-muted-foreground">
           عند بدء الجرد، يسجل النظام الكميات الحالية كنقطة بداية. يمكنك متابعة البيع كالمعتاد أثناء العد دون أي قلق، ولن تتأثر حركة المبيعات.
         </p>
         <Button
@@ -58,7 +58,7 @@ export default function StocktakePage() {
   }
 
   return (
-    <div className="flex animate-fade-up flex-col gap-[3px]">
+    <div className="flex animate-fade-up flex-col gap-3">
       <PageHeader
         title="الجرد الفعلي للمخزون"
         description="قم بعدّ الأصناف المتوفرة في المحل وأدخل الكمية الفعلية. يظهر الفرق فوراً ولا تُعدّل الأرصدة إلا بعد اعتمادك النهائي."

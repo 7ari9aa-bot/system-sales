@@ -13,7 +13,7 @@ const NAV = [
 
 function Logo() {
   return (
-    <Link to="/" className="flex items-center gap-[3px] select-none" aria-label="FIHRIST home">
+    <Link to="/" className="flex items-center gap-3 select-none" aria-label="FIHRIST home">
       <img src="/fihrist-mark.svg" alt="" className="w-7 h-7" />
       <span className="term text-[15px] text-[var(--ink)]">FIHRIST</span>
     </Link>
@@ -60,12 +60,12 @@ export default function Layout({ children }) {
           scrolled ? 'bg-[var(--surface)]/85 border-b-[0.5px] border-[var(--line)]' : 'bg-transparent'
         }`}
       >
-        <div className="max-w-[1240px] mx-auto px-6 h-[68px] flex items-center gap-[3px]">
+        <div className="max-w-[1240px] mx-auto px-6 h-[68px] flex items-center gap-3">
           <Logo />
 
           {/* Centrally-locked search — width static, depth expands on hover */}
           <div className="hidden md:flex flex-1 justify-center">
-            <div className="search-anchor group flex items-center gap-[3px] w-[320px] h-9 px-3.5 rounded-md border-[0.5px] border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink-3)] transition-[border-color,box-shadow] hover:border-[var(--accent)]/40 hover:shadow-[0_0_0_3px_rgba(59,130,246,0.08)]">
+            <div className="search-anchor group flex items-center gap-3 w-[320px] h-9 px-3.5 rounded-md border-[0.5px] border-[var(--line)] bg-[var(--surface-2)] text-[var(--ink-3)] transition-[border-color,box-shadow] hover:border-[var(--accent)]/40 hover:shadow-[0_0_0_3px_rgba(59,130,246,0.08)]">
               <Search size={14} />
               <T k="nav.searchPlaceholder" className="text-[12.5px]" />
               <kbd className="ml-auto term text-[10px] text-[var(--ink-3)] border-[0.5px] border-[var(--line)] rounded px-1.5 py-0.5">⌘K</kbd>
@@ -73,7 +73,7 @@ export default function Layout({ children }) {
           </div>
 
           {/* Nav — spatially anchored, fixed gaps */}
-          <nav className="hidden lg:flex items-center gap-[3px] text-[13px] text-[var(--ink-2)]">
+          <nav className="hidden lg:flex items-center gap-3 text-[13px] text-[var(--ink-2)]">
             {NAV.map((item) => (
               <Link
                 key={item.to}
@@ -88,10 +88,10 @@ export default function Layout({ children }) {
           </nav>
 
           {/* Far-right actions — language switcher + auth */}
-          <div className="flex items-center gap-[3px] ml-auto lg:ml-0">
+          <div className="flex items-center gap-3 ml-auto lg:ml-0">
             <button
               onClick={toggle}
-              className="flex items-center gap-[3px] h-9 px-2.5 rounded-md border-[0.5px] border-[var(--line)] text-[12.5px] text-[var(--ink-2)] hover:text-[var(--ink)] hover:border-[var(--ink-3)] transition-colors"
+              className="flex items-center gap-3 h-9 px-2.5 rounded-md border-[0.5px] border-[var(--line)] text-[12.5px] text-[var(--ink-2)] hover:text-[var(--ink)] hover:border-[var(--ink-3)] transition-colors"
               aria-label={t('nav.toggleLang')}
             >
               <Globe2 size={14} />

@@ -147,7 +147,7 @@ export default function ChannelEmojiStickerPicker({
       {/* Content */}
       <div className="flex-1 overflow-y-auto scrollbar-thin p-3">
         {activeTab === "emoji" && (
-          <div className="grid grid-cols-8 gap-[3px] text-[22px] select-none">
+          <div className="grid grid-cols-8 gap-3 text-[22px] select-none">
             {filteredEmojis.map((emoji, idx) => (
               <button
                 key={idx}

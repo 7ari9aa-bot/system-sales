@@ -41,7 +41,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
       />
 
       <div className="mt-3 overflow-hidden rounded-none border border-border">
-          <div className="flex flex-wrap items-center justify-between gap-[3px] border-b border-border bg-background px-3 py-2 text-[12px] text-muted-foreground">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-3 py-2 text-[12px] text-muted-foreground">
             <span>
               {preview.rows.length} سطر · {preview.productCount} منتج ·{" "}
               {preview.problems.length ? `${preview.problems.length} مشكلة` : "لا توجد مشاكل ظاهرة"}
@@ -94,12 +94,12 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
 
       {message && <p className="mt-3 text-[12px] font-semibold text-[#B42318]">{message}</p>}
 
-      <div className="mt-4 flex flex-wrap items-center gap-[3px]">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={submit}
           disabled={busy || !preview.ready}
-          className="inline-flex h-11 items-center gap-[3px] rounded-xl border px-5 text-[14px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-primary bg-[#A94C08] text-white hover:border-[#8F4006] hover:bg-[#8F4006]"
+          className="inline-flex h-11 items-center gap-3 rounded-xl border px-5 text-[14px] font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 border-primary bg-[#A94C08] text-white hover:border-[#8F4006] hover:bg-[#8F4006]"
         >
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ClipboardPaste className="h-4 w-4" />}
           {busy ? "جاري التحويل…" : "حوّلها لمراجعة الاستيراد"}
@@ -107,7 +107,7 @@ export default function PasteRowsCard({ busy, error, onPaste }) {
         <button
           type="button"
           onClick={() => setText("")}
-          className="inline-flex h-11 items-center gap-[3px] rounded-xl border px-4 text-[13px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary"
+          className="inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[13px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary"
         >
           مسح
         </button>

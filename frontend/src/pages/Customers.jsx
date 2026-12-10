@@ -189,7 +189,7 @@ export default function Customers() {
   }
 
   return (
-    <div className="flex w-full flex-col gap-[3px] animate-fade-in">
+    <div className="flex w-full flex-col gap-3 animate-fade-in">
       <PageHeader
         title={isAr ? "العملاء" : t("customers.title")}
         subtitle={isAr ? "سجل عملاء متجرك المسجلين — مشترياتهم وبيانات تواصلهم في مكان واحد." : t("customers.subtitle")}
@@ -197,7 +197,7 @@ export default function Customers() {
           <button
             type="button"
             onClick={() => { setAddError(null); setShowAddForm(true); }}
-            className="inline-flex items-center gap-[3px] h-9 px-3.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 transition-opacity"
+            className="inline-flex items-center gap-3 h-9 px-3.5 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 transition-opacity"
           >
             <Plus className="h-4 w-4" />
             <span>{isAr ? "إضافة عميل" : "Add Customer"}</span>
@@ -206,8 +206,8 @@ export default function Customers() {
       />
 
       {/* Top Rich Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-[3px]">
-        <div className="rounded-2xl border border-border bg-card p-[3px] flex items-center gap-[3px] shadow-2xs">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 flex items-center gap-3 shadow-2xs">
           <span className="h-11 w-11 rounded-xl bg-primary/10 text-primary grid place-items-center shrink-0">
             <Users className="h-5 w-5" />
           </span>
@@ -219,7 +219,7 @@ export default function Customers() {
           </div>
         </div>
 
-        <div className="rounded-2xl border p-[3px] flex items-center gap-[3px] shadow-2xs border-border bg-card">
+        <div className="rounded-2xl border p-4 flex items-center gap-3 shadow-2xs border-border bg-card">
           <span className="h-11 w-11 rounded-xl grid place-items-center shrink-0 bg-amber-500/15 text-amber-600 dark:text-amber-400">
             <Sparkles className="h-5 w-5" />
           </span>
@@ -231,7 +231,7 @@ export default function Customers() {
           </div>
         </div>
 
-        <div className="rounded-2xl border p-[3px] flex items-center gap-[3px] shadow-2xs border-border bg-card">
+        <div className="rounded-2xl border p-4 flex items-center gap-3 shadow-2xs border-border bg-card">
           <span className="h-11 w-11 rounded-xl grid place-items-center shrink-0 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
             <TrendingUp className="h-5 w-5" />
           </span>
@@ -243,7 +243,7 @@ export default function Customers() {
           </div>
         </div>
 
-        <div className="rounded-2xl border p-[3px] flex items-center gap-[3px] shadow-2xs border-border bg-card">
+        <div className="rounded-2xl border p-4 flex items-center gap-3 shadow-2xs border-border bg-card">
           <span className="h-11 w-11 rounded-xl grid place-items-center shrink-0 bg-blue-500/15 text-blue-600 dark:text-blue-400">
             <CreditCard className="h-5 w-5" />
           </span>
@@ -257,8 +257,8 @@ export default function Customers() {
       </div>
 
       {/* Toolbar & Filters */}
-      <div className="rounded-2xl border border-border bg-card p-[3px] space-y-[3px] shadow-2xs">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-[3px]">
+      <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4 shadow-2xs">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           {/* Search */}
           <div className="relative flex-1">
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -277,7 +277,7 @@ export default function Customers() {
           </div>
 
           {/* Sort selection */}
-          <div className="flex items-center gap-[3px] shrink-0">
+          <div className="flex items-center gap-3 shrink-0">
             <ArrowUpDown className="h-4 w-4 text-muted-foreground shrink-0" />
             <select
               aria-label={isAr ? "ترتيب العملاء" : "Sort customers"}
@@ -293,7 +293,7 @@ export default function Customers() {
         </div>
 
         {/* Filter Segment Tabs */}
-        <div className="flex flex-wrap items-center gap-[3px] pt-1 border-t border-border/60">
+        <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-border/60">
           <span className="text-[12px] text-muted-foreground me-2 font-medium flex items-center gap-1">
             <Filter className="h-3.5 w-3.5" />
             <span>{isAr ? "تصفية:" : "Filter:"}</span>
@@ -327,14 +327,14 @@ export default function Customers() {
       </div>
 
       {loading && customers !== null && (
-        <p role="status" className="flex items-center gap-[3px] text-[12px] text-muted-foreground">
+        <p role="status" className="flex items-center gap-3 text-[12px] text-muted-foreground">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           {isAr ? "جارٍ تحديث القائمة…" : "Updating the list…"}
         </p>
       )}
 
       {error && (
-        <div role="alert" className="flex items-center justify-between gap-[3px] rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
           <span>{error}</span>
           <button
             type="button"
@@ -353,8 +353,8 @@ export default function Customers() {
           {filtered.map((customer) => {
             const wa = !customer.is_blocked ? whatsappHref(customer.phone) : null;
             return (
-              <div key={customer.id} className="space-y-[3px] p-[3px]">
-                <button type="button" onClick={() => setSelected(customer)} className="flex w-full items-center gap-[3px] text-start">
+              <div key={customer.id} className="space-y-4 p-4">
+                <button type="button" onClick={() => setSelected(customer)} className="flex w-full items-center gap-3 text-start">
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-[13px] font-bold text-primary">{customerInitials(customer.name)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-semibold" title={customer.name}>{customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}{isTopCustomer(customer.lifetime_value) ? <span className="text-amber-500"> ★</span> : null}</span>
@@ -367,7 +367,7 @@ export default function Customers() {
                       : <Badge tone="success">{isAr ? "نشط" : "Active"}</Badge>}
                   </span>
                 </button>
-                <div className="flex gap-[3px] ps-[46px]">
+                <div className="flex gap-3 ps-[46px]">
                   <button type="button" onClick={() => setSelected(customer)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "سجل العميل" : "Customer record"}</button>
                   {wa && (
                     <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><MessageCircle className="h-4 w-4" /></a>
@@ -390,7 +390,7 @@ export default function Customers() {
             </colgroup>
             <thead className="sticky top-0 z-10">
               <tr className="border-b border-border bg-surface text-[11.5px] uppercase tracking-wide text-muted-foreground">
-                <th className="font-semibold px-[3px] py-3.5 text-center">#</th>
+                <th className="font-semibold px-4 py-3.5 text-center">#</th>
                 <th className="font-semibold px-5 py-3.5 text-start">{t("customers.col.customer")}</th>
                 <th className="font-semibold px-5 py-3.5 text-start">{isAr ? "بيانات التواصل" : "Contact"}</th>
                 <th className="font-semibold px-5 py-3.5 text-right">{t("customers.col.ltv")}</th>
@@ -402,8 +402,8 @@ export default function Customers() {
               {customers === null && loading && !error &&
                 Array.from({ length: 10 }, (_, i) => (
                   <tr key={`skeleton-${i}`} aria-hidden="true">
-                    <td className="px-[3px] py-3.5 text-center text-[12px] tabular-nums text-muted-foreground/60">{i + 1}</td>
-                    <td className="px-5 py-3.5"><div className="flex items-center gap-[3px]"><span className="h-10 w-10 animate-pulse rounded-2xl bg-muted" /><span className="h-4 w-32 animate-pulse rounded bg-muted" /></div></td>
+                    <td className="px-4 py-3.5 text-center text-[12px] tabular-nums text-muted-foreground/60">{i + 1}</td>
+                    <td className="px-5 py-3.5"><div className="flex items-center gap-3"><span className="h-10 w-10 animate-pulse rounded-2xl bg-muted" /><span className="h-4 w-32 animate-pulse rounded bg-muted" /></div></td>
                     <td className="px-5 py-3.5"><span className="block h-4 w-28 animate-pulse rounded bg-muted" /></td>
                     <td className="px-5 py-3.5"><span className="ms-auto block h-4 w-16 animate-pulse rounded bg-muted" /></td>
                     <td className="px-5 py-3.5"><span className="mx-auto block h-5 w-14 animate-pulse rounded-full bg-muted" /></td>
@@ -417,19 +417,19 @@ export default function Customers() {
 
                 return (
                   <tr key={customer.id} onClick={() => setSelected(customer)} className="cursor-pointer hover:bg-surface/50 transition-colors group [content-visibility:auto]">
-                    <td className="px-[3px] py-3.5 text-center text-[12px] tabular-nums text-muted-foreground">{index + 1}</td>
+                    <td className="px-4 py-3.5 text-center text-[12px] tabular-nums text-muted-foreground">{index + 1}</td>
                     {/* Customer Name & Avatar */}
                     <td className="px-5 py-3.5 text-start">
                       <button
                         type="button"
                         onClick={() => setSelected(customer)}
-                        className="flex items-center gap-[3px] text-start w-full group/btn"
+                        className="flex items-center gap-3 text-start w-full group/btn"
                       >
                         <span className="h-10 w-10 rounded-2xl bg-primary/10 text-primary grid place-items-center text-[13px] font-bold shrink-0 transition-transform group-hover/btn:scale-105">
                           {customerInitials(customer.name)}
                         </span>
                         <div className="min-w-0">
-                          <div className="flex items-center gap-[3px]">
+                          <div className="flex items-center gap-3">
                             <span title={customer.name} className="text-[14px] font-semibold text-foreground group-hover/btn:text-primary transition-colors truncate">
                               {customer.name || (isAr ? "عميل بدون اسم" : "Unnamed")}
                             </span>
@@ -472,7 +472,7 @@ export default function Customers() {
 
                     {/* Actions */}
                     <td className="px-5 py-3.5 text-center" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center justify-center gap-[3px]">
+                      <div className="flex items-center justify-center gap-3">
                         <button
                           type="button"
                           onClick={() => setSelected(customer)}
@@ -515,7 +515,7 @@ export default function Customers() {
         )}
 
         {customers !== null && filtered.length === 0 && (
-          <div className="p-[3px] text-center space-y-[3px]">
+          <div className="p-4 text-center space-y-4">
             <Users className="h-8 w-8 mx-auto text-muted-foreground/50" />
             {metrics?.total === 0 && !query && filterSegment === "all" ? (
               <>
@@ -525,7 +525,7 @@ export default function Customers() {
                 <p className="text-[12px] text-muted-foreground">
                   {isAr ? "أضف أول عميل، أو هيظهر هنا تلقائياً أول ما يشتري من الكاشير أو يبعت رسالة." : "Add your first customer, or they will appear here after a purchase or a message."}
                 </p>
-                <button type="button" onClick={() => { setAddError(null); setShowAddForm(true); }} className="inline-flex min-h-10 items-center gap-[3px] rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90">
+                <button type="button" onClick={() => { setAddError(null); setShowAddForm(true); }} className="inline-flex min-h-10 items-center gap-3 rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90">
                   <Plus className="h-4 w-4" />
                   {isAr ? "إضافة عميل" : "Add Customer"}
                 </button>
@@ -547,12 +547,12 @@ export default function Customers() {
         )}
 
         {nextCursor && customers !== null && (
-          <div className="border-t border-border p-[3px] text-center">
+          <div className="border-t border-border p-4 text-center">
             <button
               type="button"
               onClick={loadMore}
               disabled={loadingMore}
-              className="inline-flex items-center gap-[3px] rounded-xl border border-border px-4 py-2 text-[13px] font-medium hover:bg-surface disabled:opacity-60 transition-colors"
+              className="inline-flex items-center gap-3 rounded-xl border border-border px-4 py-2 text-[13px] font-medium hover:bg-surface disabled:opacity-60 transition-colors"
             >
               {loadingMore && <Loader2 className="h-4 w-4 animate-spin" />}
               {isAr ? "تحميل المزيد من العملاء" : t("common.loadMore", "Load more")}
@@ -569,7 +569,7 @@ export default function Customers() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="add-customer-title"
-            className="relative w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-[3px] text-foreground"
+            className="relative w-full max-w-md rounded-2xl bg-card border border-border shadow-2xl p-6 space-y-4 text-foreground"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -587,8 +587,8 @@ export default function Customers() {
               </button>
             </div>
 
-            <form onSubmit={handleAddCustomer} className="space-y-[3px]">
-              <label className="block space-y-[3px]">
+            <form onSubmit={handleAddCustomer} className="space-y-4">
+              <label className="block space-y-4">
                 <span className="text-[12.5px] font-medium text-muted-foreground">
                   {isAr ? "الاسم" : "Name"} *
                 </span>
@@ -603,7 +603,7 @@ export default function Customers() {
                   className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
                 />
               </label>
-              <label className="block space-y-[3px]">
+              <label className="block space-y-4">
                 <span className="text-[12.5px] font-medium text-muted-foreground">
                   {isAr ? "رقم الهاتف" : "Phone"}
                 </span>
@@ -621,7 +621,7 @@ export default function Customers() {
                   className="w-full h-10 rounded-xl border border-border bg-surface px-3 text-[13.5px] outline-none focus:ring-2 focus:ring-primary/40"
                 />
               </label>
-              <label className="block space-y-[3px]">
+              <label className="block space-y-4">
                 <span className="text-[12.5px] font-medium text-muted-foreground">
                   {isAr ? "البريد الإلكتروني" : "Email"}
                 </span>
@@ -643,7 +643,7 @@ export default function Customers() {
                 </div>
               )}
 
-              <div className="flex justify-end gap-[3px] pt-1">
+              <div className="flex justify-end gap-3 pt-1">
                 <button
                   type="button"
                   disabled={savingCustomer}
@@ -655,7 +655,7 @@ export default function Customers() {
                 <button
                   type="submit"
                   disabled={savingCustomer || !newName.trim()}
-                  className="inline-flex items-center gap-[3px] h-9 px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
+                  className="inline-flex items-center gap-3 h-9 px-4 rounded-xl bg-primary text-primary-foreground text-[13px] font-semibold hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
                   {savingCustomer && <Loader2 className="h-4 w-4 animate-spin" />}
                   {isAr ? "إضافة العميل" : "Add customer"}

@@ -76,7 +76,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-[3px]">
+        <div className="grid gap-3">
           <div className="rounded-xl border border-border bg-muted/40 p-3 text-xs">
             <div className="num flex justify-between py-0.5">
               <span className="text-muted-foreground">رصيد بداية اليوم</span>
@@ -96,7 +96,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
             </div>
           </div>
           {counts ? (
-            <div className="grid gap-[3px] rounded-xl border border-border p-3 text-xs" data-testid="drawer-count">
+            <div className="grid gap-3 rounded-xl border border-border p-3 text-xs" data-testid="drawer-count">
               <div className="num flex justify-between py-0.5">
                 <span className="text-muted-foreground">المتوقع في الدرج</span>
                 <span>{blind ? "يظهر بعد الإغلاق" : expected == null ? "…" : fmtMoney(Number(expected))}</span>
@@ -123,7 +123,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
             </div>
           ) : null}
           {methods.length ? (
-            <div className="grid gap-[3px] rounded-xl border border-border p-3 text-xs" data-testid="method-count">
+            <div className="grid gap-3 rounded-xl border border-border p-3 text-xs" data-testid="method-count">
               <p className="font-semibold">تسوية وسائل الدفع</p>
               {methods.map((m) => {
                 const expectedM = byMethod[m] ?? null;
@@ -181,7 +181,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
               </p>
               <Link
                 to="/cashier/pos?held=1"
-                className="mt-2 inline-flex h-8 items-center rounded-md border border-amber-300 bg-card px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                className="mt-2 inline-flex h-8 items-center rounded-md border border-amber-300 rounded-2xl border border-border bg-card shadow-card px-3 text-xs font-bold text-amber-900 hover:bg-amber-100"
               >
                 مراجعة الفواتير المعلقة
               </Link>
@@ -190,7 +190,7 @@ export default function ShiftCloseDialog({ open, onOpenChange, shift, heldCount 
           {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
         </div>
 
-        <DialogFooter className="gap-[3px]">
+        <DialogFooter className="gap-3">
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             إلغاء
           </Button>

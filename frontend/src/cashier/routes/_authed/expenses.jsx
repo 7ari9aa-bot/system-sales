@@ -162,7 +162,7 @@ export default function ExpensesPage() {
       ) : null}
 
       {!categoriesQ.isLoading && !categoriesQ.error && categories.length === 0 ? (
-        <div className="mb-3 flex flex-wrap items-center gap-[3px] rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="mb-3 flex flex-wrap items-center gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
           <span className="font-semibold">{t("exp.noCategoriesStopped", "لا توجد تصنيفات مصروفات بعد، فتسجيل مصروف متوقف.")}</span>
           {canVoid ? (
             <>
@@ -172,7 +172,7 @@ export default function ExpensesPage() {
                 placeholder={t("exp.categoryNamePlaceholder", "اسم التصنيف (كهرباء، إيجار…)")}
                 aria-label={t("exp.newCategoryLabel", "اسم تصنيف المصروف الجديد")}
                 maxLength={80}
-                className="h-9 min-w-[200px] flex-1 rounded-md border border-amber-300 bg-card px-3 text-sm text-foreground"
+                className="h-9 min-w-[200px] flex-1 rounded-md border border-amber-300 rounded-2xl border border-border bg-card shadow-card px-3 text-sm text-foreground"
               />
               <Button
                 className={BTN_PRIMARY}
@@ -238,7 +238,7 @@ export default function ExpensesPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
+          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <span>
               {fmtInt(filtered.length)} مصروفًا • الإجمالي {fmtMoney(shownTotal)}
             </span>

@@ -93,7 +93,7 @@ export default function ExchangesLogPage() {
         emptyDescription={isError ? t("cashier.exchanges.log.loadFailedHint", "تحقق من الاتصال ثم أعد المحاولة.") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYetHint", "أول عملية استبدال تسجّلها ستظهر هنا.") : "حاول تغيير الفلتر أو البحث برقم آخر."}
         emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>إعادة المحاولة</Button> : null}
         toolbar={
-          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
+          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <span>
               {fmtInt(rows.length)} عملية • تم تحصيل {fmtMoney(rows.reduce((s, r) => s + Math.max(0, settlementOf(r).difference), 0))} • تم رد{" "}
               {fmtMoney(rows.reduce((s, r) => s + Math.max(0, -settlementOf(r).difference), 0))}

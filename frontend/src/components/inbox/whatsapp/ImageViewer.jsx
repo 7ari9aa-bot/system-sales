@@ -75,7 +75,7 @@ export default function ImageViewer({ gallery, startId, lang = "ar", onClose }) 
       style={{ fontFamily: WHATSAPP_FONT }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}
     >
-      <div className="flex items-center gap-[3px] px-4 py-3">
+      <div className="flex items-center gap-3 px-4 py-3">
         <button type="button" onClick={onClose} aria-label={w.close} title={w.close} data-testid="viewer-close" className="grid h-10 w-10 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
           <CloseIcon size={22} />
         </button>

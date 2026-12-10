@@ -155,7 +155,7 @@ export default function ShiftsPage() {
         emptyTitle={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYet", "لم تبدأ أي وردية بعد") : t("cashier.shifts.noneMatch", "لا توجد ورديات مطابقة")}
         emptyDescription={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYetHint", "ابدأ اليوم من الزر أعلاه لبدء البيع وتسجيل أول وردية.") : t("cashier.shifts.noneMatchHint", "حاول تغيير الموظف أو حالة الوردية.")}
         toolbar={
-          <div className="num flex flex-wrap items-center gap-[3px] text-[12px] text-muted-foreground">
+          <div className="num flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
             <span>
               {fmtInt(filtered.length)} يوم • المبيعات {statsUnknown ? "—" : fmtMoney(filteredSummary.salesTotal)} • المرتجعات {statsUnknown ? "—" : fmtMoney(filteredSummary.returnsTotal)}{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
             </span>

@@ -3,7 +3,7 @@ import { cn } from "@/cashier/lib/utils";
 // بطاقة قسم بعنوان وإجراء اختياري — الوحدة الأساسية لبناء الشاشات.
 export default function SectionCard({ title, description, action, children, className, contentClassName, noPadding = false, flat = false }) {
   return (
-    <section className={cn(flat ? "min-w-0" : "rounded-none border border-border bg-card shadow-none", className)}>
+    <section className={cn(flat ? "min-w-0" : "rounded-2xl border border-border bg-card shadow-card", className)}>
       {(title || action) && (
         <header className={cn("flex items-center justify-between gap-2 border-b border-border", flat ? "pb-2" : "px-3 py-2")}>
           <div className="min-w-0">

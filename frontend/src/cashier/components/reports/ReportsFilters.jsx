@@ -24,7 +24,7 @@ export default function ReportsFilters({ period, onPeriod, onReset, disabled = f
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-[3px] sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <Label htmlFor={id} className={FIELD_LABEL}>{localize(t, "cashier.reports.filter.period", "الفترة")}</Label>
           <Select value={period} onValueChange={onPeriod} disabled={disabled}>

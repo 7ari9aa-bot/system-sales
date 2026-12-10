@@ -157,7 +157,7 @@ export default function SalesLogTable({
 
       {isEmpty && <EmptyState compact icon={Inbox} title={emptyTitle} description={emptyDescription} action={emptyAction} />}
 
-      <div className="border-t border-[#efe7da] bg-card px-2.5 py-1.5">
+      <div className="border-t border-[#efe7da] rounded-2xl border border-border bg-card shadow-card px-2.5 py-1.5">
         <p className="num text-[11px] text-muted-foreground">
           عرض {sorted.length === 0 ? 0 : 1}–{Math.min(VISIBLE_ROWS, sorted.length)} من {sorted.length} نتيجة
         </p>

@@ -36,7 +36,7 @@ export default function LabelFilters({ categories = [], orders = [], term, onTer
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-[3px] sm:grid-cols-[1.2fr_1fr_1.3fr_1.5fr]">
+      <div className="grid gap-3 sm:grid-cols-[1.2fr_1fr_1.3fr_1.5fr]">
         <div>
           <Label className={FIELD_LABEL}>بحث بالاسم أو الكود أو الباركود</Label>
           <Input
@@ -84,7 +84,7 @@ export default function LabelFilters({ categories = [], orders = [], term, onTer
 
         <div>
           <Label className={FIELD_LABEL}>تعبئة سريعة للنتائج المعروضة</Label>
-          <div className="flex flex-wrap gap-[3px]">
+          <div className="flex flex-wrap gap-3">
             <Button className={BTN} onClick={() => quickFill(3)}>
               {armed === 3 ? t("lbl.confirmFill3", { count: filteredCount, _fallback: "تأكيد: ٣ لكل متغير في {count} منتج؟" }) : "٣ لكل متغير"}
             </Button>

@@ -138,7 +138,7 @@ export default function MovementsPage() {
           </Button>
         }
         toolbar={
-          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
+          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {fmtInt(rows.length)} حركة • داخل {fmtInt(totals.in)} • خارج {fmtInt(totals.out)} • صافي {fmtInt(totals.in - totals.out)} قطعة

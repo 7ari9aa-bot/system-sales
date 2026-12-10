@@ -32,7 +32,7 @@ export default function WorkspaceUnavailableNotice({ onRetry }) {
           ? "المتصفح كان فاكر تطبيق مش من تطبيقات حسابك، فمش هنعرض بياناته. اختر تطبيقك من تطبيقاتك، أو أعد تحميل لوحة التحكم."
           : "This browser remembered an app that is not one of yours, so its data is not shown. Choose one of your apps, or reload the dashboard."}
       </p>
-      <div className="mt-4 flex flex-wrap items-center gap-[3px]">
+      <div className="mt-4 flex flex-wrap items-center gap-3">
         <Link
           to="/choose-app"
           className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90"

@@ -230,7 +230,7 @@ export default function ProductIntake() {
       className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-background pb-24"
     >
       <header className="sticky top-0 z-10 border-b border-border bg-background/95 px-4 py-3 backdrop-blur">
-        <div className="flex items-center justify-between gap-[3px]">
+        <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-[16px] font-semibold">{t.title}</h1>
             <p className="mt-0.5 truncate text-[11.5px] text-muted-foreground">{steps[step]}</p>
@@ -244,7 +244,7 @@ export default function ProductIntake() {
             {isAr ? <ArrowRight className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
           </button>
         </div>
-        <ol className="mt-2 flex gap-[3px]" aria-hidden="true">
+        <ol className="mt-2 flex gap-3" aria-hidden="true">
           {steps.map((label, i) => (
             <li
               key={label}
@@ -254,19 +254,19 @@ export default function ProductIntake() {
         </ol>
       </header>
 
-      <div className="flex-1 space-y-[3px] px-4 py-4">
+      <div className="flex-1 space-y-4 px-4 py-4">
         {step === 0 && (
-          <section className="space-y-[3px]" data-testid="product-intake-step-1">
+          <section className="space-y-4" data-testid="product-intake-step-1">
             <p className="text-[12.5px] leading-6 text-muted-foreground">{t.hint}</p>
-            <section className="space-y-[3px]" data-testid="product-intake-photos">
-              <div className="flex items-baseline justify-between gap-[3px]">
+            <section className="space-y-4" data-testid="product-intake-photos">
+              <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[12.5px] font-medium">{t.photos}</span>
                 <span className="text-[11px] text-muted-foreground">{photos.length}/{MAX_INTAKE_PHOTOS}</span>
               </div>
               <p className="text-[11.5px] leading-5 text-muted-foreground">{t.photosHint}</p>
 
               {photos.length > 0 && (
-                <ul className="grid grid-cols-3 gap-[3px]" data-testid="product-intake-photo-list">
+                <ul className="grid grid-cols-3 gap-3" data-testid="product-intake-photo-list">
                   {photos.map((file, i) => (
                     <li key={`${file.name}-${file.lastModified}`} className="relative overflow-hidden rounded-xl border border-border bg-surface">
                       <PhotoThumb file={file} />
@@ -302,13 +302,13 @@ export default function ProductIntake() {
                 </ul>
               )}
 
-              <div className="grid grid-cols-2 gap-[3px]">
+              <div className="grid grid-cols-2 gap-3">
                 <Button
                   type="button"
                   variant="outline"
                   data-testid="product-intake-shoot"
                   onClick={() => cameraRef.current?.click()}
-                  className="h-12 gap-[3px] text-[13px]"
+                  className="h-12 gap-3 text-[13px]"
                 >
                   <Camera className="h-4 w-4" /> {t.shoot}
                 </Button>
@@ -317,7 +317,7 @@ export default function ProductIntake() {
                   variant="outline"
                   data-testid="product-intake-gallery"
                   onClick={() => galleryRef.current?.click()}
-                  className="h-12 gap-[3px] text-[13px]"
+                  className="h-12 gap-3 text-[13px]"
                 >
                   <Images className="h-4 w-4" /> {t.fromGallery}
                 </Button>
@@ -351,7 +351,7 @@ export default function ProductIntake() {
               {photoError && <p className="text-[11.5px] text-destructive">{photoError}</p>}
             </section>
 
-            <label className="block space-y-[3px]">
+            <label className="block space-y-4">
               <span className="text-[12.5px] font-medium">{t.name}</span>
               <Input
                 data-testid="product-intake-name"
@@ -362,7 +362,7 @@ export default function ProductIntake() {
                 className="h-12 text-[15px]"
               />
             </label>
-            <label className="block space-y-[3px]">
+            <label className="block space-y-4">
               <span className="text-[12.5px] font-medium">{t.price}</span>
               <Input
                 data-testid="product-intake-price"
@@ -372,8 +372,8 @@ export default function ProductIntake() {
                 className="h-12 text-[15px]"
               />
             </label>
-            <div className="grid grid-cols-2 gap-[3px]">
-              <label className="block space-y-[3px]">
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-4">
                 <span className="text-[12.5px] font-medium">{t.cost}</span>
                 <Input
                   value={draft.unitCost}
@@ -382,7 +382,7 @@ export default function ProductIntake() {
                   className="h-12 text-[15px]"
                 />
               </label>
-              <label className="block space-y-[3px]">
+              <label className="block space-y-4">
                 <span className="text-[12.5px] font-medium">{t.threshold}</span>
                 <Input
                   value={draft.threshold}
@@ -396,8 +396,8 @@ export default function ProductIntake() {
         )}
 
         {step === 1 && (
-          <section className="space-y-[3px]" data-testid="product-intake-step-2">
-            <label className="block space-y-[3px]">
+          <section className="space-y-4" data-testid="product-intake-step-2">
+            <label className="block space-y-4">
               <span className="text-[12.5px] font-medium">{t.sizes}</span>
               <Input
                 data-testid="product-intake-sizes"
@@ -409,11 +409,11 @@ export default function ProductIntake() {
               <span className="block text-[11px] text-muted-foreground">{t.sizesHint}</span>
             </label>
 
-            <ul className="space-y-[3px]" data-testid="product-intake-rows">
+            <ul className="space-y-4" data-testid="product-intake-rows">
               {draft.rows.map((row) => (
-                <li key={row.size} className="flex items-center gap-[3px] rounded-2xl border border-border bg-card px-3 py-2">
+                <li key={row.size} className="flex items-center gap-3 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2">
                   <span className="min-w-10 text-[14px] font-semibold">{row.size}</span>
-                  <div className="ms-auto flex items-center gap-[3px]">
+                  <div className="ms-auto flex items-center gap-3">
                     <button
                       type="button"
                       aria-label={`${row.size} -`}
@@ -450,14 +450,14 @@ export default function ProductIntake() {
               ))}
             </ul>
 
-            <Button type="button" variant="outline" onClick={addRow} className="h-11 w-full gap-[3px]">
+            <Button type="button" variant="outline" onClick={addRow} className="h-11 w-full gap-3">
               <Plus className="h-4 w-4" />
               {t.addSize}
             </Button>
 
-            <div className="space-y-[3px]">
+            <div className="space-y-4">
               <span className="text-[12.5px] font-medium">{t.colours}</span>
-              <div className="flex flex-wrap gap-[3px]">
+              <div className="flex flex-wrap gap-3">
                 {colourChoices.map((colour) => {
                   const active = draft.colours.includes(colour.name);
                   return (
@@ -467,7 +467,7 @@ export default function ProductIntake() {
                       aria-pressed={active}
                       onClick={() => toggleColour(colour.name)}
                       className={cn(
-                        "flex items-center gap-[3px] rounded-xl border px-2.5 py-1.5 text-[12.5px]",
+                        "flex items-center gap-3 rounded-xl border px-2.5 py-1.5 text-[12.5px]",
                         active ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground",
                       )}
                     >
@@ -487,9 +487,9 @@ export default function ProductIntake() {
         )}
 
         {step === 2 && (
-          <section className="space-y-[3px]" data-testid="product-intake-step-3">
-            <div className="rounded-2xl border border-border bg-card p-4">
-              <div className="flex items-start gap-[3px]">
+          <section className="space-y-4" data-testid="product-intake-step-3">
+            <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4">
+              <div className="flex items-start gap-3">
                 <Shirt className="mt-0.5 h-4 w-4 text-primary" />
                 <div className="min-w-0">
                   <p className="truncate text-[15px] font-semibold">{draft.name}</p>
@@ -500,7 +500,7 @@ export default function ProductIntake() {
                   </p>
                 </div>
               </div>
-              <ul className="mt-3 grid grid-cols-2 gap-[3px] text-[12.5px]">
+              <ul className="mt-3 grid grid-cols-2 gap-3 text-[12.5px]">
                 {draft.rows.map((row) => (
                   <li key={row.size} className="flex items-center justify-between rounded-xl bg-surface px-2.5 py-1.5">
                     <span className="font-medium">{row.size}</span>
@@ -509,7 +509,7 @@ export default function ProductIntake() {
                 ))}
               </ul>
             </div>
-            <label className="block space-y-[3px]">
+            <label className="block space-y-4">
               <span className="text-[12.5px] font-medium">{t.skuBase}</span>
               <Input
                 value={draft.skuBase}
@@ -529,7 +529,7 @@ export default function ProductIntake() {
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background/95 px-4 py-3 backdrop-blur">
-        <div className="mx-auto flex max-w-md items-center gap-[3px]">
+        <div className="mx-auto flex max-w-md items-center gap-3">
           {step > 0 ? (
             <Button
               type="button"

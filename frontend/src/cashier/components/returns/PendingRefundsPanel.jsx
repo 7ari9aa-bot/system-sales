@@ -102,7 +102,7 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
       ) : null}
       <ul className="mt-1 flex flex-col gap-1">
         {remaining.map((row) => (
-          <li key={row.refund_id} className="flex flex-wrap items-center gap-[3px] text-[12px]">
+          <li key={row.refund_id} className="flex flex-wrap items-center gap-3 text-[12px]">
             <span className="font-semibold text-foreground">
               {methodLabel(row.method)}: {fmtMoney(row.amount)}
             </span>
@@ -135,7 +135,7 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
               {t("cashier.returns.terminalRejected", "الماكينة رفضت")}
             </button>
             {rejectingId === row.refund_id ? (
-              <span className="flex flex-wrap items-center gap-[3px]">
+              <span className="flex flex-wrap items-center gap-3">
                 <input
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}

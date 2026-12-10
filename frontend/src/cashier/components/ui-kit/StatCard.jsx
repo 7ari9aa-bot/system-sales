@@ -16,7 +16,7 @@ export default function StatCard({ label, value, hint, icon: Icon, tone = "prima
   const TrendIcon = trend?.direction === "down" ? ArrowDownRight : trend?.direction === "flat" ? Minus : ArrowUpRight;
 
   return (
-    <div className="animate-fade-up rounded-xl border border-border bg-card p-3 card-soft transition-shadow hover:shadow-md">
+    <div className="animate-fade-up rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-3 card-soft transition-shadow hover:shadow-md">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-[11px] font-medium text-muted-foreground">{label}</p>

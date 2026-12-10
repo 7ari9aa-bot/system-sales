@@ -23,7 +23,7 @@ export default function SupplierHistoryDialog({ open, onOpenChange, supplier, or
       <DialogContent dir="rtl" className="max-h-[92vh] max-w-2xl overflow-y-auto scroll-slim">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">سجل تعاملات {supplier.name}</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center gap-[3px]">
+          <DialogDescription className="flex flex-wrap items-center gap-3">
             <span>{supplier.company}</span>
             <span className="num">{supplier.phone}</span>
             <span>{supplier.agent}</span>
@@ -109,7 +109,7 @@ export default function SupplierHistoryDialog({ open, onOpenChange, supplier, or
               </>
           </>
 
-        <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-lg bg-muted/50 px-3 py-2">
             <p className="text-[11px] text-muted-foreground">إجمالي التوريدات</p>
             <p className="num font-heading text-base font-bold">{fmtMoney(supplier.total)}</p>
@@ -127,7 +127,7 @@ export default function SupplierHistoryDialog({ open, onOpenChange, supplier, or
             <p className="num font-heading text-base font-bold text-amber-700">{fmtMoney(supplier.balance)}</p>
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-[3px]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="num text-xs text-muted-foreground">
             {fmtInt(mine.length)} فاتورة • {fmtInt(pieces)} قطعة مستلمة • {fmtInt(myReturns.length)} مرتجعًا
           </p>

@@ -396,7 +396,7 @@ export default function ChannelChat({
       <>
       <div
         dir={isWhatsApp || isTelegram ? "ltr" : isInstagram || isMessenger ? (lang === "ar" ? "rtl" : "ltr") : undefined}
-        className={cn("relative flex items-center gap-[3px] px-4 shrink-0", isWhatsApp ? "h-[60px] px-4" : isTelegram ? "h-[66px] px-5" : isInstagram ? "h-[64px] px-4" : isMessenger ? "h-16 px-5" : "h-14")}
+        className={cn("relative flex items-center gap-3 px-4 shrink-0", isWhatsApp ? "h-[60px] px-4" : isTelegram ? "h-[66px] px-5" : isInstagram ? "h-[64px] px-4" : isMessenger ? "h-16 px-5" : "h-14")}
         style={isApp ? { background: "hsl(var(--card))", borderBottom: "1px solid hsl(var(--border))" } : { background: th.headerBg, color: th.headerText, borderBottom: (isWhatsApp || isTelegram || isInstagram || isMessenger) ? "1px solid " + th.divider : undefined }}
       >
         {isInstagram && onBack && (
@@ -420,7 +420,7 @@ export default function ChannelChat({
           tabIndex={0}
           onClick={() => setContactDrawerOpen(true)}
           onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setContactDrawerOpen(true); } }}
-          className="flex items-center gap-[3px] flex-1 min-w-0 cursor-pointer select-none hover:opacity-90 transition-opacity"
+          className="flex items-center gap-3 flex-1 min-w-0 cursor-pointer select-none hover:opacity-90 transition-opacity"
           title={lang === "ar" ? "عرض تفاصيل جهة الاتصال" : "View contact details"}
         >
           {isTelegram || isInstagram || isMessenger ? (
@@ -506,7 +506,7 @@ export default function ChannelChat({
                 aria-pressed={messengerTheme.id === theme.id}
                 title={theme.name[lang === "ar" ? "ar" : "en"]}
                 onClick={() => { onMessengerThemeChange?.(theme.id); setThemePickerOpen(false); }}
-                className={cn("flex min-w-0 items-center gap-[3px] rounded-lg px-2 py-1.5 text-[11px] text-[#65676b] hover:bg-[#f0f2f5] focus-visible:outline-none focus-visible:ring-2", messengerTheme.id === theme.id && "bg-[#f0f2f5]")}
+                className={cn("flex min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-[11px] text-[#65676b] hover:bg-[#f0f2f5] focus-visible:outline-none focus-visible:ring-2", messengerTheme.id === theme.id && "bg-[#f0f2f5]")}
                 style={{ "--tw-ring-color": theme.accent }}
               >
                 <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.08)]", messengerTheme.id === theme.id && "ring-2 ring-offset-1")} style={{ background: theme.accent, "--tw-ring-color": theme.accent }}>
@@ -521,7 +521,7 @@ export default function ChannelChat({
 
       {/* Search Messages in Chat */}
       {searchOpen && (
-        <div className={cn("flex h-12 shrink-0 items-center gap-[3px] border-b bg-[var(--wa-bg-panel)] px-3", isWhatsApp ? "border-[color:var(--wa-divider)]" : isInstagram ? "border-[#dbdfe4]" : isMessenger ? "border-[#e4e6eb]" : "border-[#e4e9ec]")}>
+        <div className={cn("flex h-12 shrink-0 items-center gap-3 border-b bg-[var(--wa-bg-panel)] px-3", isWhatsApp ? "border-[color:var(--wa-divider)]" : isInstagram ? "border-[#dbdfe4]" : isMessenger ? "border-[#e4e6eb]" : "border-[#e4e9ec]")}>
           <Search className={cn("h-4 w-4 shrink-0", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : isInstagram ? "text-[#8e8e8e]" : isMessenger ? "text-[#65676b]" : "text-[#82919e]")} />
           <input
             type="search"
@@ -559,9 +559,9 @@ export default function ChannelChat({
         className={cn(
           "flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 py-3",
           // Messenger spaces its own bubbles (2px inside a run, 8px between runs), so it takes no blanket gap.
-          !isMessenger && !isInstagram && "space-y-[3px]",
-          isWhatsApp && "px-5 py-4 space-y-[3px]",
-          isTelegram && "px-4 py-3 space-y-[3px] sm:px-6 sm:py-4 telegram-transient-scrollbar",
+          !isMessenger && !isInstagram && "space-y-4",
+          isWhatsApp && "px-5 py-4 space-y-4",
+          isTelegram && "px-4 py-3 space-y-4 sm:px-6 sm:py-4 telegram-transient-scrollbar",
           isTelegram && telegramMessagesScrolling && "is-scrolling"
         )}
         style={messageBackgroundStyle}
@@ -588,7 +588,7 @@ export default function ChannelChat({
           </div>
         )}
         {isMessenger && !loadingMessages && !messagesError && (conversation.messages || []).length === 0 && (
-          <div data-testid="messenger-empty" role="status" className="flex flex-col items-center gap-[3px] py-12">
+          <div data-testid="messenger-empty" role="status" className="flex flex-col items-center gap-3 py-12">
             <ConversationAvatar conversation={conversation} className="h-[60px] w-[60px] text-[20px]" />
             <div dir="auto" className="text-[17px] font-bold text-[#050505]">{conversation.customer || conversation.name}</div>
           </div>
@@ -761,19 +761,19 @@ export default function ChannelChat({
         />
       )}
       {(isMessenger || isTelegram) && !attachment && attachError && (
-        <div role="alert" data-testid="channel-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-[3px] rounded-lg bg-[#fde8ec] px-3 py-2 text-[13px] text-[#7a1230]">
+        <div role="alert" data-testid="channel-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[#fde8ec] px-3 py-2 text-[13px] text-[#7a1230]">
           <span className="flex-1">{attachError}</span>
           <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0">×</button>
         </div>
       )}
       {isInstagram && !attachment && attachError && (
-        <div role="alert" data-testid="ig-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-[3px] rounded-lg bg-[#f3f5f7] px-3 py-2 text-[13px] text-[#ed4956]">
+        <div role="alert" data-testid="ig-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[#f3f5f7] px-3 py-2 text-[13px] text-[#ed4956]">
           <span className="flex-1">{attachError}</span>
           <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0">×</button>
         </div>
       )}
       {isWhatsApp && !attachment && attachError && (
-        <div role="alert" data-testid="attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-[3px] rounded-lg bg-[#fde8ec] px-3 py-2 text-[13px] text-[#7a1230]">
+        <div role="alert" data-testid="attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[#fde8ec] px-3 py-2 text-[13px] text-[#7a1230]">
           <span className="flex-1">{attachError}</span>
           <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00a884]">×</button>
         </div>
@@ -791,7 +791,7 @@ export default function ChannelChat({
             {approval.payload?.arguments && approvalPayloadLines(approval.payload.arguments, t).length > 0 && (
               <dl className="mt-2 space-y-0.5 text-[11px]">
                 {approvalPayloadLines(approval.payload.arguments, t).map(({ key, label, display, children }) => (
-                  <div key={key} className="flex gap-[3px] break-words">
+                  <div key={key} className="flex gap-3 break-words">
                     <dt className="shrink-0 font-medium">{label}</dt>
                     <dd className="min-w-0 break-all">
                       {children ? (
@@ -811,7 +811,7 @@ export default function ChannelChat({
                 ))}
               </dl>
             )}
-            <div className="flex gap-[3px] mt-2.5">
+            <div className="flex gap-3 mt-2.5">
               <button
                 type="button"
                 disabled={pendingDecision}
@@ -834,7 +834,7 @@ export default function ChannelChat({
           </div>
         )}
       {(actionError || sendError) && (
-        <div role="alert" className="mx-3 mb-2 flex shrink-0 items-start justify-between gap-[3px] rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
+        <div role="alert" className="mx-3 mb-2 flex shrink-0 items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
           <span>{actionError || sendError}</span>
           <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setActionError("")} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-black/5"><X className="h-4 w-4" /></button>
         </div>
@@ -871,7 +871,7 @@ export default function ChannelChat({
             onOpenInteractive={() => setInteractiveOpen(true)}
           />
         ) : isTelegram ? (
-          <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-white px-2 py-0.5 sm:min-h-11 sm:gap-[3px] sm:px-3" style={{ boxShadow: "0 1px 2px rgba(0,0,0,.08)" }}>
+          <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-white px-2 py-0.5 sm:min-h-11 sm:gap-3 sm:px-3" style={{ boxShadow: "0 1px 2px rgba(0,0,0,.08)" }}>
             <button
               type="button"
               onClick={() => setAttachmentMenuOpen((v) => !v)}
@@ -926,7 +926,7 @@ export default function ChannelChat({
           ) : (
           <>
           {replyingTo && (
-            <div data-testid="ig-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-[3px] rounded-xl bg-[#f5f5f5] px-3 py-1.5">
+            <div data-testid="ig-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-3 rounded-xl bg-[#f5f5f5] px-3 py-1.5">
               <div className="min-w-0 flex-1 border-s-2 border-[#dbdfe4] ps-2">
                 <div className="text-[12px] font-semibold text-[#262626]">{lang === "ar" ? `الرد على ${replyingTo.side === "out" ? "نفسك" : conversation.customer}` : `Replying to ${replyingTo.side === "out" ? "yourself" : conversation.customer}`}</div>
                 <div className="truncate text-[12px] text-[#8e8e8e]" dir="auto">{instagramQuoteText(replyingTo, lang)}</div>
@@ -1021,7 +1021,7 @@ export default function ChannelChat({
         ) : isMessenger ? (
           <>
           {replyingTo && (
-            <div data-testid="messenger-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-[3px] rounded-xl bg-[#f0f2f5] px-3 py-1.5">
+            <div data-testid="messenger-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-3 rounded-xl bg-[#f0f2f5] px-3 py-1.5">
               <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-semibold text-[#050505]">{lang === "ar" ? `الرد على ${replyingTo.side === "out" ? "نفسك" : conversation.customer}` : `Replying to ${replyingTo.side === "out" ? "yourself" : conversation.customer}`}</div>
                 <div className="truncate text-[12px] text-[#65676b]" dir="auto">{messengerQuoteText({ body: replyingTo.text, content_type: replyingTo.contentType }, lang)}</div>
@@ -1080,7 +1080,7 @@ export default function ChannelChat({
               title={lang === "ar" ? "إرسال GIF" : "Send a GIF"}
               aria-label={lang === "ar" ? "إرسال GIF" : "Send a GIF"}
             >
-              <span className="rounded-[4px] border-2 px-[3px] py-[1px]" style={{ borderColor: messengerTheme.accent }}>GIF</span>
+              <span className="rounded-[4px] border-2 px-4 py-[1px]" style={{ borderColor: messengerTheme.accent }}>GIF</span>
             </button>
             <input
               ref={messengerGifInput}
@@ -1155,7 +1155,7 @@ export default function ChannelChat({
           </>
         ) : (
           <div
-            className="flex items-end gap-[3px] rounded-[20px] px-3 py-1.5"
+            className="flex items-end gap-3 rounded-[20px] px-3 py-1.5"
             style={isApp ? { background: "hsl(var(--surface))", border: "1px solid hsl(var(--border))" } : { background: "#fff", border: "1px solid " + th.inputBorder }}
           >
             <button
@@ -1263,7 +1263,7 @@ function FailedSendRow({ m, lang, t, onRetry }) {
   const reason = rawReason ? friendlySendError(rawReason, m.errorCode, ar) : "";
   return (
     <div data-testid="failed-send-row" className="flex justify-end">
-      <div className="mt-1 flex max-w-[85%] flex-wrap items-center justify-end gap-[3px] px-1 text-[11px]" dir="auto">
+      <div className="mt-1 flex max-w-[85%] flex-wrap items-center justify-end gap-3 px-1 text-[11px]" dir="auto">
         <span className="break-words text-[#e41e3f]" title={rawReason || undefined}>
           {reason || t("inbox.messageFailed", ar ? "فشل الإرسال" : "Failed to send")}
         </span>
@@ -1348,12 +1348,12 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
     ) : mediaUnavailable;
   } else if (shape === "file") {
     body = mediaLinkOk ? (
-      <a data-testid="messenger-file" href={m.mediaUrl} target="_blank" rel="noreferrer" className="flex max-w-[260px] items-center gap-[3px] rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505] hover:bg-[#e4e6eb]">
+      <a data-testid="messenger-file" href={m.mediaUrl} target="_blank" rel="noreferrer" className="flex max-w-[260px] items-center gap-3 rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505] hover:bg-[#e4e6eb]">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e4e6eb]"><Paperclip className="h-4 w-4 text-[#65676b]" /></span>
         <span dir="auto" className="min-w-0 truncate text-[14px] font-medium">{m.fileName || (ar ? "ملف" : "File")}</span>
       </a>
     ) : (
-      <span data-testid="messenger-file" className="flex max-w-[260px] items-center gap-[3px] rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505]">
+      <span data-testid="messenger-file" className="flex max-w-[260px] items-center gap-3 rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505]">
         <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e4e6eb]"><Paperclip className="h-4 w-4 text-[#65676b]" /></span>
         <span dir="auto" className="min-w-0 truncate text-[14px] font-medium">{m.fileName || (ar ? "ملف" : "File")}</span>
       </span>
@@ -1501,7 +1501,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
       </div>
     );
     const withCaption = (body, text = caption) => (
-      <div className="space-y-[3px]">
+      <div className="space-y-4">
         {body}
         {text && !text.startsWith("blob:") && <div dir="auto" className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{text}</div>}
         {time}
@@ -1637,7 +1637,7 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
       : formatDuration(duration) || m.duration || "0:00";
 
   return (
-    <div className="flex items-center gap-[3px] py-1 min-w-[210px] sm:min-w-[250px]">
+    <div className="flex items-center gap-3 py-1 min-w-[210px] sm:min-w-[250px]">
       {src && (
         <audio
           ref={audioRef}
@@ -1854,7 +1854,7 @@ function GenericBubbleBody({ m, out, lang, mediaUrl, isAudio, checkColor, onOpen
   const showCaption = body && caption && !["location", "contact", "interactive", "order", "buttons", "list", "unsupported"].includes(kind)
     && !(kind === "document" && !m.fileName && looksLikeFileName(caption));
   return (
-    <div className="space-y-[3px]">
+    <div className="space-y-4">
       {m.replyTo?.available && (
         <div className="rounded-md border-s-2 border-current/40 bg-black/5 px-2 py-1 text-[12px] opacity-80" dir="auto">
           {m.replyTo.body || (ar ? "رسالة سابقة" : "Earlier message")}

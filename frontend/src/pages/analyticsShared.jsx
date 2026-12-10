@@ -78,9 +78,9 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
   const fresh = freshnessLabel(data?.freshness, t, lang);
   return (
     <div className={bare ? "ms-auto" : "sticky top-0 z-20 -mx-1 bg-background/95 px-1 py-2 backdrop-blur"}>
-      <div className="flex flex-wrap items-center gap-[3px]">
+      <div className="flex flex-wrap items-center gap-3">
         <div className={bare
-            ? "flex flex-wrap gap-1 rounded-full border border-border bg-card p-0.5"
+            ? "flex flex-wrap gap-1 rounded-full border border-border rounded-2xl border border-border bg-card shadow-card p-0.5"
             : "flex flex-wrap gap-1"}
           role="group" aria-label={t("analytics.period.label", "الفترة")}>
           {ANALYTICS_PERIODS.map((p) => (
@@ -98,16 +98,16 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
           ))}
         </div>
         {period === "custom" ? (
-          <span className="flex flex-wrap items-center gap-[3px] text-[12.5px]">
+          <span className="flex flex-wrap items-center gap-3 text-[12.5px]">
             <label>{t("analytics.period.customFrom", "من")}
               <input type="date" value={draft.since} max={draft.until || undefined}
                 onChange={(e) => setDraft({ ...draft, since: e.target.value })}
-                className="ms-1 rounded-lg border border-border bg-card px-2 py-1.5 tabular-nums" />
+                className="ms-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-2 py-1.5 tabular-nums" />
             </label>
             <label>{t("analytics.period.customTo", "لحد")}
               <input type="date" value={draft.until} min={draft.since || undefined}
                 onChange={(e) => setDraft({ ...draft, until: e.target.value })}
-                className="ms-1 rounded-lg border border-border bg-card px-2 py-1.5 tabular-nums" />
+                className="ms-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-2 py-1.5 tabular-nums" />
             </label>
             <button type="button" disabled={!draft.since || !draft.until}
               onClick={() => setPeriod("custom", draft)}
@@ -122,7 +122,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
         </span>
         {askHref ? (
           <Link to={askHref}
-            className="ms-auto inline-flex items-center gap-[3px] rounded-lg border border-border bg-card px-3 py-2 text-[12.5px] font-semibold text-primary hover:underline">
+            className="ms-auto inline-flex items-center gap-3 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] font-semibold text-primary hover:underline">
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             {t("analytics.detail.ask", "اسأل المساعد عن الرقم ده")}
           </Link>

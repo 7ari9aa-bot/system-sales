@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { mockCashierDay } from "./support/cashierDay.js";
 
-// HAMED density contract (2026-12-09): content fills the screen, gaps are
-// 2-3px separators only, no bottom void / no scroll for empty space, and
-// every table shows at least 10 numbered rows (scroll only beyond 10).
+// HAMED cards contract (2026-12-10): separated cards with comfortable
+// spacing (the 2-3px no-gaps rule is abandoned — content merged together).
+// Drawn tables still show 10 numbered rows.
 const ROUTES = [
   "/dashboard",
   "/customers",
@@ -54,9 +54,9 @@ for (const vp of VIEWPORTS) {
         fs.mkdirSync(dir, { recursive: true });
         await page.screenshot({ path: path.join(dir, `${route.replaceAll("/", "_") || "_root"}-${vp.name}.png`) });
       }
-      // Shell frame is a 3px separator, never the old 144px bottom void.
+      // Comfortable card spacing around page content.
       if (m.mainPadding) {
-        for (const p of m.mainPadding) expect(parseFloat(p), `${route} main padding`).toBeLessThanOrEqual(3);
+        expect(parseFloat(m.mainPadding[0]), `${route} main top padding`).toBeGreaterThanOrEqual(16);
       }
       expect(m.overflowX, `${route} horizontal overflow`).toBeLessThanOrEqual(1);
       for (const t of m.tables) {

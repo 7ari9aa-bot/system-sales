@@ -21,7 +21,7 @@ export default function ApparelDashboard() {
   }
 
   return (
-    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-px border border-border bg-border" data-testid="apparel-dashboard">
+    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-5" data-testid="apparel-dashboard">
       <h1 className="sr-only">لوحة تحكم متجر الملابس — آخر 30 يوماً</h1>
       {/* Apparel KPIs (Pulse) */}
       <ApparelPulse />
@@ -30,7 +30,7 @@ export default function ApparelDashboard() {
       <ApparelNeedsAttention />
 
       {/* Apparel Analytics & Inventory Matrix Grid */}
-      <div className="grid grid-cols-1 gap-px bg-border xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2 min-h-0">
           <ApparelSalesPerformance />
         </div>

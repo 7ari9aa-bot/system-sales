@@ -16,7 +16,7 @@ const SECTIONS = (isAr) => [
 
 function Action({ icon: Icon, label, onClick, testId }) {
   return (
-    <button type="button" data-testid={testId} onClick={onClick} className="flex w-[72px] flex-col items-center gap-[3px] text-[12px] text-[#050505]">
+    <button type="button" data-testid={testId} onClick={onClick} className="flex w-[72px] flex-col items-center gap-3 text-[12px] text-[#050505]">
       <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e4e6eb]"><Icon className="h-[18px] w-[18px]" /></span>
       <span className="text-center leading-tight">{label}</span>
     </button>
@@ -32,11 +32,11 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
         <button type="button" onClick={onClose} aria-label={isAr ? "إغلاق" : "Close"} className="grid h-8 w-8 place-items-center rounded-full text-[#65676b] hover:bg-[#f0f2f5]"><X className="h-5 w-5" /></button>
       </div>
       <div className="flex-1 overflow-y-auto px-4 pb-4">
-        <div className="flex flex-col items-center gap-[3px] pb-4">
+        <div className="flex flex-col items-center gap-3 pb-4">
           <ConversationAvatar conversation={conversation} className="h-[72px] w-[72px] text-[22px]" />
           <h4 className="text-[17px] font-bold" dir="auto">{customerName}</h4>
         </div>
-        <div className="flex justify-center gap-[3px] pb-4">
+        <div className="flex justify-center gap-3 pb-4">
           {onOpenCustomerProfile && <Action testId="messenger-action-profile" icon={User} label={isAr ? "ملف العميل" : "Profile"} onClick={() => { onClose(); onOpenCustomerProfile(conversation); }} />}
           <Action testId="messenger-action-search" icon={Search} label={isAr ? "بحث" : "Search"} onClick={() => onSearch?.()} />
         </div>
@@ -50,7 +50,7 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
               <div className="px-2 pb-2 text-[14px]">
                 {section.id === "info" && <div className="text-[#65676b]">{isAr ? "قناة" : "Channel"}: Messenger</div>}
                 {section.id === "customize" && (
-                  <button type="button" data-testid="messenger-action-theme" onClick={() => onTheme?.()} className="flex h-10 w-full items-center gap-[3px] rounded-lg px-2 hover:bg-[#f0f2f5]">
+                  <button type="button" data-testid="messenger-action-theme" onClick={() => onTheme?.()} className="flex h-10 w-full items-center gap-3 rounded-lg px-2 hover:bg-[#f0f2f5]">
                     <Palette className="h-5 w-5 text-[#0084ff]" /><span>{isAr ? "السمة" : "Theme"}</span>
                   </button>
                 )}
@@ -58,7 +58,7 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
                   shared.media.length + shared.files.length + shared.links.length === 0 ? (
                     <div data-testid="messenger-shared-empty" className="py-2 text-[#65676b]">{isAr ? "لا توجد وسائط أو ملفات أو روابط بعد" : "No media, files or links yet"}</div>
                   ) : (
-                    <div className="space-y-[3px]">
+                    <div className="space-y-4">
                       {shared.media.length > 0 && (
                         <div className="grid grid-cols-3 gap-1">
                           {shared.media.map((m) => {

@@ -83,7 +83,7 @@ export function TraceabilityDialogBody({
   }
 
   return (
-    <div className="space-y-[3px] text-sm" dir={uiDir()}>
+    <div className="space-y-4 text-sm" dir={uiDir()}>
       <div className="rounded-xl border border-border bg-muted/40 p-3">
         <div className="flex items-center justify-between font-bold">
           <span>الصنف: {variant?.productName || variant?.name}</span>
@@ -98,12 +98,12 @@ export function TraceabilityDialogBody({
       </div>
 
       {mode === "serial" ? (
-        <div className="space-y-[3px]">
+        <div className="space-y-4">
           <div>
             <label className="text-xs font-semibold text-muted-foreground block mb-1">
               مسح أو إدخال الرقم التسلسلي ({selectedSerials.length}/{quantity})
             </label>
-            <div className="flex gap-[3px]">
+            <div className="flex gap-3">
               <Input
                 ref={inputRef}
                 value={currentSerialInput}
@@ -133,7 +133,7 @@ export function TraceabilityDialogBody({
           {selectedSerials.length > 0 ? (
             <div className="space-y-1">
               <span className="text-xs font-semibold text-muted-foreground">الأرقام المحددة:</span>
-              <div className="flex flex-wrap gap-[3px] max-h-32 overflow-y-auto p-1 rounded-lg border border-border bg-background">
+              <div className="flex flex-wrap gap-3 max-h-32 overflow-y-auto p-1 rounded-lg border border-border bg-background">
                 {selectedSerials.map((s) => (
                   <Badge key={s} variant="secondary" className="gap-1 font-mono text-xs py-1">
                     <Barcode className="h-3 w-3 text-muted-foreground" />
@@ -179,11 +179,11 @@ export function TraceabilityDialogBody({
       ) : null}
 
       {mode === "batch" ? (
-        <div className="space-y-[3px]">
+        <div className="space-y-4">
           <label className="text-xs font-semibold text-muted-foreground block">
             اختر الدفعة / التشغيلة (مرتبة حسب الأقرب انتهاءً FEFO):
           </label>
-          <div className="space-y-[3px] max-h-48 overflow-y-auto pr-1">
+          <div className="space-y-4 max-h-48 overflow-y-auto pr-1">
             {(traceInfo?.lots || []).map((lot, idx) => {
               const isSelected = selectedLotId === lot.id;
               const expDate = lot.expires_at ? new Date(lot.expires_at).toLocaleDateString("ar-EG-u-nu-latn") : null;
@@ -198,7 +198,7 @@ export function TraceabilityDialogBody({
                   }`}
                 >
                   <div className="space-y-0.5">
-                    <div className="flex items-center gap-[3px] font-bold font-mono">
+                    <div className="flex items-center gap-3 font-bold font-mono">
                       <span>{lot.lot_code}</span>
                       {idx === 0 ? (
                         <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200">
@@ -227,7 +227,7 @@ export function TraceabilityDialogBody({
         </p>
       ) : null}
 
-      <div className="flex gap-[3px] pt-2">
+      <div className="flex gap-3 pt-2">
         <Button variant="outline" className="flex-1" onClick={onBack} disabled={pending}>
           إلغاء
         </Button>

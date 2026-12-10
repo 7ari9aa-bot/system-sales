@@ -13,7 +13,7 @@ export default function ApparelInventorySnapshot() {
   return (
     <SectionCard
       title={
-        <span className="flex items-center gap-[3px]">
+        <span className="flex items-center gap-3">
           <Shirt className="h-4 w-4 text-blue-600 dark:text-blue-400" />
           <span>{isRtl ? "المخزون" : "Inventory"}</span>
         </span>
@@ -29,7 +29,7 @@ export default function ApparelInventorySnapshot() {
             to="/cashier/products"
             className="group flex flex-1 items-center justify-between px-1 py-2.5 transition-colors hover:bg-accent/30"
           >
-            <div className="flex items-center gap-[3px] text-[12.5px] text-muted-foreground group-hover:text-foreground">
+            <div className="flex items-center gap-3 text-[12.5px] text-muted-foreground group-hover:text-foreground">
               <Shirt className="h-4 w-4 text-blue-500" />
               <span>{isRtl ? "منتجات نشطة" : "Active products"}</span>
             </div>
@@ -46,7 +46,7 @@ export default function ApparelInventorySnapshot() {
             to="/cashier/inventory?status=low"
             className="group flex flex-1 items-center justify-between bg-warning/5 px-1 py-2.5 transition-colors hover:bg-warning/10"
           >
-            <div className="flex items-center gap-[3px] text-[12.5px] text-warning">
+            <div className="flex items-center gap-3 text-[12.5px] text-warning">
               <AlertTriangle className="h-4 w-4 text-warning" />
               <span>{isRtl ? "مقاسات قربت تخلص" : "Variants running low"}</span>
             </div>
@@ -63,7 +63,7 @@ export default function ApparelInventorySnapshot() {
             to="/cashier/inventory?status=out"
             className="group flex flex-1 items-center justify-between bg-destructive/5 px-1 py-2.5 transition-colors hover:bg-destructive/10"
           >
-            <div className="flex items-center gap-[3px] text-[12.5px] text-destructive">
+            <div className="flex items-center gap-3 text-[12.5px] text-destructive">
               <PackageX className="h-4 w-4 text-destructive" />
               <span>{isRtl ? "مقاسات نفدت" : "Variants out of stock"}</span>
             </div>
@@ -82,7 +82,7 @@ export default function ApparelInventorySnapshot() {
           to="/cashier/labels"
           className="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/15 border border-blue-500/20 text-xs font-semibold text-blue-600 dark:text-blue-400 transition-colors"
         >
-          <span className="flex items-center gap-[3px]">
+          <span className="flex items-center gap-3">
             <Barcode className="w-3.5 h-3.5" />
             <span>{isRtl ? "طباعة ملصقات الباركود للمقاسات" : "Print Size Barcode Labels"}</span>
           </span>

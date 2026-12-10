@@ -70,7 +70,7 @@ export default function DataTable({
   }
 
   return (
-    <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border border-border bg-card", className)}>
+    <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card", className)}>
       {toolbar && <div className={cn("border-b border-border px-2.5 py-1.5", toolbarClassName)}>{toolbar}</div>}
 
       <div

@@ -14,7 +14,7 @@ const html = () =>
 // The row wraps, and the list takes the free width, so the button drops below instead of overlapping.
 describe("NamedPicker row stays inside its column", () => {
   it("wraps its row", () => {
-    expect(html()).toMatch(/<div class="flex flex-wrap gap-\[3px\]">/);
+    expect(html()).toMatch(/<div class="flex flex-wrap gap-3">/);
   });
   it("lets the list shrink and share the row", () => {
     const h = html();

@@ -26,11 +26,11 @@ export default function InvoiceDetailPage() {
   const [logOpen, setLogOpen] = useState(false);
   const [receipt, setReceipt] = useState(null);
 
-  if (isLoading) return <div role="status" className="p-[3px] text-center text-sm text-muted-foreground">جارٍ تحميل الفاتورة…</div>;
+  if (isLoading) return <div role="status" className="p-4 text-center text-sm text-muted-foreground">جارٍ تحميل الفاتورة…</div>;
 
   if (!invoice) {
     return (
-      <div className="flex animate-fade-up flex-col gap-[3px]">
+      <div className="flex animate-fade-up flex-col gap-3">
         <PageHeader title="تفاصيل الفاتورة" />
         <SectionCard>
           <EmptyState
@@ -58,27 +58,27 @@ export default function InvoiceDetailPage() {
   const returnedAmount = invoice.returnedAmount;
 
   return (
-    <div className="flex animate-fade-up flex-col gap-[3px]">
+    <div className="flex animate-fade-up flex-col gap-3">
       <PageHeader title={`تفاصيل الفاتورة ${invoice.number}`} description={fmtDateTime(invoice.date)}>
-        <Button variant="ghost" className="gap-[3px] text-muted-foreground" onClick={() => navigate("/cashier/sales")}>
+        <Button variant="ghost" className="gap-3 text-muted-foreground" onClick={() => navigate("/cashier/sales")}>
           <ArrowRight className="h-4 w-4" />
           رجوع للسجل
         </Button>
-        <Button variant="outline" className="gap-[3px]" onClick={() => setLogOpen(true)}>
+        <Button variant="outline" className="gap-3" onClick={() => setLogOpen(true)}>
           <History className="h-4 w-4" />
           سجل العمليات
         </Button>
-        <Button variant="outline" className="gap-[3px]" onClick={() => setReceipt(invoice)}>
+        <Button variant="outline" className="gap-3" onClick={() => setReceipt(invoice)}>
           <Printer className="h-4 w-4" />
           طباعة الفاتورة
         </Button>
         {invoice.status === "cancelled" ? (
-          <Button className="gap-[3px]" disabled title="فاتورة ملغاة — البيع لم يتم">
+          <Button className="gap-3" disabled title="فاتورة ملغاة — البيع لم يتم">
             <Repeat2 className="h-4 w-4" />
             استرجاع / استبدال (ملغاة)
           </Button>
         ) : (
-          <Button asChild className="gap-[3px]">
+          <Button asChild className="gap-3">
             <Link to={`/cashier/returns?invoice=${encodeURIComponent(invoice.number)}`}>
               <Repeat2 className="h-4 w-4" />
               استرجاع / استبدال
@@ -87,10 +87,10 @@ export default function InvoiceDetailPage() {
         )}
       </PageHeader>
 
-      <div className="grid gap-[3px] lg:grid-cols-12">
-        <div className="lg:col-span-4 space-y-[3px]">
+      <div className="grid gap-3 lg:grid-cols-12">
+        <div className="lg:col-span-4 space-y-4">
           <SectionCard title="بيانات الفاتورة">
-            <dl className="space-y-[3px] text-sm">
+            <dl className="space-y-4 text-sm">
               <div className="flex items-center justify-between">
                 <dt className="text-muted-foreground">رقم الفاتورة</dt>
                 <dd className="num font-bold">{invoice.number}</dd>
@@ -109,14 +109,14 @@ export default function InvoiceDetailPage() {
           </SectionCard>
 
           <SectionCard title="العميل والموظف">
-            <ul className="space-y-[3px] text-sm">
-              <li className="flex items-start gap-[3px]">
+            <ul className="space-y-4 text-sm">
+              <li className="flex items-start gap-3">
                 <User className="mt-0.5 h-4 w-4 text-muted-foreground" />
                 <span>
                   <span className="block font-semibold">{invoice.customerName}</span>
                 </span>
               </li>
-              <li className="flex items-start gap-[3px]">
+              <li className="flex items-start gap-3">
                 <User className="mt-0.5 h-4 w-4 text-muted-foreground" />
                 <span>
                   <span className="block font-semibold">{invoice.cashier || "غير معروف"}</span>
@@ -124,10 +124,10 @@ export default function InvoiceDetailPage() {
                 </span>
               </li>
               {invoice.hasPayment && (
-                <li className="flex items-start gap-[3px]">
+                <li className="flex items-start gap-3">
                   <Wallet className="mt-0.5 h-4 w-4 text-muted-foreground" />
                   <span>
-                    <span className="flex items-center gap-[3px]">
+                    <span className="flex items-center gap-3">
                       <span className="font-semibold">{invoice.paymentLabel}</span>
                     </span>
                     <span className="num block text-xs text-muted-foreground">المدفوع {fmtMoney(invoice.total - remaining)}</span>
@@ -138,7 +138,7 @@ export default function InvoiceDetailPage() {
           </SectionCard>
 
           <SectionCard title="ملخص المبالغ">
-            <ul className="space-y-[3px] text-sm">
+            <ul className="space-y-4 text-sm">
               <li className="flex items-center justify-between">
                 <span className="text-muted-foreground">عدد القطع</span>
                 <span className="num font-semibold">{fmtInt(invoice.pieces)}</span>
@@ -182,7 +182,7 @@ export default function InvoiceDetailPage() {
           </SectionCard>
         </div>
 
-        <div className="min-w-0 lg:col-span-8 space-y-[3px]">
+        <div className="min-w-0 lg:col-span-8 space-y-4">
           <SectionCard title="الأصناف المباعة" description={`${invoice.items.length} صنفًا • ${fmtInt(invoice.pieces)} قطعة`} noPadding>
             <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
               <table className="w-full text-sm">
@@ -237,11 +237,11 @@ export default function InvoiceDetailPage() {
                 compact
               />
             ) : (
-              <ul className="space-y-[3px]">
+              <ul className="space-y-4">
                 {invoice.returns.map((r) => (
-                  <li key={r.id} className="rounded-xl border border-border p-[3px]">
-                    <div className="flex flex-wrap items-center justify-between gap-[3px]">
-                      <div className="flex items-center gap-[3px]">
+                  <li key={r.id} className="rounded-xl border border-border p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
                         <span className="num text-xs font-semibold">{r.number}</span>
                         <span className="num text-xs text-muted-foreground">{fmtDateTime(r.date)}</span>
                       </div>

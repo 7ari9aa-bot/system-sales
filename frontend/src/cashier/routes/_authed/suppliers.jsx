@@ -207,7 +207,7 @@ export default function SuppliersPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
+          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <span>
               {arabicCount(visible.length, { zero: "لا موردين معروضين", one: "مورد واحد معروض", two: "موردان معروضان", few: "موردين معروضين", many: "موردًا معروضًا" })} • إجمالي التوريدات {fmtMoney(shownTotal)} • المستحق {fmtMoney(shownOwed)}
             </span>

@@ -15,7 +15,7 @@ export default function LogBadge({ label, tone = "neutral", className }) {
   return (
     <span
       className={cn(
-        "inline-block whitespace-nowrap rounded-full px-[10px] py-[3px] text-[11px] font-bold",
+        "inline-block whitespace-nowrap rounded-full px-[10px] py-3 text-[11px] font-bold",
         TONES[tone] ?? TONES.neutral,
         className,
       )}

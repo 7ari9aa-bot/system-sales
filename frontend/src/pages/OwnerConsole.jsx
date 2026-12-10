@@ -137,7 +137,7 @@ export default function OwnerConsole() {
   const channelSummary = overview?.channels || [];
 
   return (
-    <div className="flex w-full flex-col gap-[3px]">
+    <div className="flex w-full flex-col gap-3">
       <PageHeader
         title={L("كونسول المالك", "Owner console")}
         subtitle={L(
@@ -148,7 +148,7 @@ export default function OwnerConsole() {
           <button
             type="button"
             onClick={() => setRefresh((n) => n + 1)}
-            className="inline-flex items-center gap-[3px] rounded-lg border border-border px-3 py-2 text-[12.5px] font-medium hover:bg-surface"
+            className="inline-flex items-center gap-3 rounded-lg border border-border px-3 py-2 text-[12.5px] font-medium hover:bg-surface"
           >
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
             {L("تحديث", "Refresh")}
@@ -162,7 +162,7 @@ export default function OwnerConsole() {
         </div>
       )}
 
-      <div className="flex flex-wrap gap-[3px] rounded-xl border border-border bg-card p-1.5">
+      <div className="flex flex-wrap gap-3 rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-1.5">
         {TABS.map((item) => (
           <button
             key={item.id}
@@ -222,8 +222,8 @@ export default function OwnerConsole() {
 
 function OverviewTab({ L, counts, subsystems, channels, visitors }) {
   return (
-    <div className="space-y-[3px]">
-      <div className="grid gap-[3px] sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           label={L("المستأجرون", "Tenants")}
           value={fmt(counts.tenants)}
@@ -254,12 +254,12 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
         />
       </div>
 
-      <div className="grid gap-[3px] xl:grid-cols-2">
+      <div className="grid gap-3 xl:grid-cols-2">
         <SectionCard title={L("حالة النظام", "System health")}>
-          <div className="space-y-[3px]">
+          <div className="space-y-4">
             {subsystems.map((row) => (
-              <div key={row.name} className="flex items-start justify-between gap-[3px] rounded-lg border border-border/70 px-3 py-2.5">
-                <div className="flex min-w-0 items-start gap-[3px]">
+              <div key={row.name} className="flex items-start justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
+                <div className="flex min-w-0 items-start gap-3">
                   <Server className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                   <div className="min-w-0">
                     <div className="text-[13px] font-medium capitalize">{row.name}</div>
@@ -273,16 +273,16 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
         </SectionCard>
 
         <SectionCard title={L("القنوات", "Channels")}>
-          <div className="space-y-[3px]">
+          <div className="space-y-4">
             {channels.map((row) => (
-              <div key={row.provider} className="flex items-center justify-between gap-[3px] rounded-lg border border-border/70 px-3 py-2.5">
+              <div key={row.provider} className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
                 <div>
                   <div className="text-[13px] font-medium">{row.display_name}</div>
                   <div className="text-[11.5px] text-muted-foreground">
                     {row.connected_tenants}/{row.total_tenants} {L("متصل", "connected")}
                   </div>
                 </div>
-                <div className="flex items-center gap-[3px]">
+                <div className="flex items-center gap-3">
                   {row.attention > 0 && <Badge tone="warning">{row.attention} {L("تحتاج انتباه", "attention")}</Badge>}
                   <Badge tone={row.connected_tenants > 0 ? "success" : "muted"}>
                     {row.connected_tenants > 0 ? L("يعمل", "live") : L("غير متصل", "offline")}
@@ -297,12 +297,12 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
       <SectionCard title={L("أحدث أحداث الزوار", "Latest visitor events")}>
         <div className="divide-y divide-border">
           {visitors.length === 0 ? (
-            <div className="p-[3px] text-center text-[13px] text-muted-foreground">
+            <div className="p-4 text-center text-[13px] text-muted-foreground">
               {L("لا توجد أحداث بعد.", "No events yet.")}
             </div>
           ) : visitors.map((event) => (
-            <div key={event.id} className="flex items-center justify-between gap-[3px] py-2.5 text-[12.5px]">
-              <div className="flex min-w-0 items-center gap-[3px]">
+            <div key={event.id} className="flex items-center justify-between gap-3 py-2.5 text-[12.5px]">
+              <div className="flex min-w-0 items-center gap-3">
                 <MousePointerClick className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <span className="truncate font-medium">{event.event_type}</span>
                 <span className="truncate text-muted-foreground">{event.path}</span>
@@ -318,7 +318,7 @@ function OverviewTab({ L, counts, subsystems, channels, visitors }) {
 
 function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, onOpenMatrix, onToggle }) {
   return (
-    <div className="space-y-[3px]">
+    <div className="space-y-4">
       <SectionCard title={L("المستأجرون", "Tenants")}>
         <div className="overflow-auto scroll-slim">
           <table className="w-full text-[12.5px]">
@@ -374,7 +374,7 @@ function TenantsTab({ L, tenants, matrix, matrixLoading, accessMap, savingCell, 
           title={`${L("صلاحيات القنوات", "Channel access")} — ${matrix.tenant_name}`}
           action={L("المستخدم × القناة", "User × channel")}
         >
-          <div className="mb-[3px] flex flex-wrap gap-[3px]">
+          <div className="mb-4 flex flex-wrap gap-3">
             {matrix.providers.map((provider) => (
               <span key={provider.provider} className="inline-flex items-center gap-1 rounded-md bg-surface px-2 py-1 text-[11.5px]">
                 {provider.connected ? <CheckCircle2 className="h-3 w-3 text-success" /> : <Lock className="h-3 w-3 text-muted-foreground" />}
@@ -449,15 +449,15 @@ function VisitorsTab({ L, data, summary }) {
   const series = summary?.series || [];
   const peak = Math.max(1, ...series.map((row) => row.events));
   return (
-    <div className="space-y-[3px]">
-      <div className="grid gap-[3px] sm:grid-cols-3">
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-3">
         <KpiCard label={L("إجمالي الأحداث", "Total events")} value={fmt(data?.total)} sub={L("آخر 24 ساعة", "last 24h")} to="/owner" />
         <KpiCard label={L("زوار فريدون", "Unique visitors")} value={fmt(data?.unique_visitors)} sub={L("آخر 24 ساعة", "last 24h")} to="/owner" />
         <KpiCard label={L("أكثر صفحة", "Top page")} value={data?.top_paths?.[0]?.path || "—"} sub={fmt(data?.top_paths?.[0]?.count)} to="/owner" />
       </div>
       {series.length > 0 && (
         <SectionCard title={L("الحدث بالساعة (24 ساعة)", "Events by hour (24h)")}>
-          <div className="flex items-end gap-[3px]" dir="ltr">
+          <div className="flex items-end gap-3" dir="ltr">
             {series.map((row) => (
               <div
                 key={row.bucket}
@@ -467,7 +467,7 @@ function VisitorsTab({ L, data, summary }) {
               />
             ))}
           </div>
-          <div className="mt-2 grid gap-[3px] text-[12px] text-muted-foreground sm:grid-cols-3">
+          <div className="mt-2 grid gap-3 text-[12px] text-muted-foreground sm:grid-cols-3">
             <span>
               {L("معدل الأخطاء", "Error rate")}:{" "}
               <span className="font-medium text-foreground">{((summary?.error_rate || 0) * 100).toFixed(1)}%</span>
@@ -543,17 +543,17 @@ function SystemTab({ L, data }) {
     return `${Math.round(seconds / 3600)}h`;
   };
   return (
-    <div className="space-y-[3px]">
-      <div className="flex items-center gap-[3px]">
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
         <Badge tone={tone}>{data?.status || "—"}</Badge>
         <span className="text-[11.5px] text-muted-foreground">{time(data?.generated_at)}</span>
       </div>
 
       {alerts.length > 0 && (
         <SectionCard title={L("تنبيهات نشطة — شوفها قبل العميل", "Active alerts — see them before customers do")}>
-          <ul className="space-y-[3px]">
+          <ul className="space-y-4">
             {alerts.map((alert) => (
-              <li key={alert.fingerprint} className="flex items-start gap-[3px] text-[12.5px]">
+              <li key={alert.fingerprint} className="flex items-start gap-3 text-[12.5px]">
                 <Badge tone={alert.severity === "critical" ? "destructive" : "warning"}>{alert.severity}</Badge>
                 <div>
                   <div className="font-medium">{alert.code}</div>
@@ -567,11 +567,11 @@ function SystemTab({ L, data }) {
 
       {probeResults.length > 0 && (
         <SectionCard title={L("فحص المكوّنات (Synthetic probes)", "Synthetic probes")}>
-          <div className="space-y-[3px] text-[12.5px]">
+          <div className="space-y-4 text-[12.5px]">
             {probeResults.map((result) => (
-              <div key={result.url} className="flex items-center justify-between gap-[3px]">
+              <div key={result.url} className="flex items-center justify-between gap-3">
                 <span className="max-w-[60%] truncate font-mono text-[11px] text-muted-foreground">{result.url}</span>
-                <span className="flex items-center gap-[3px]">
+                <span className="flex items-center gap-3">
                   <span className="tabular-nums text-muted-foreground">{result.ms} ms</span>
                   <Badge tone={result.ok ? "success" : "destructive"}>
                     {result.ok ? L("يعمل", "up") : result.detail || L("فشل", "down")}
@@ -587,9 +587,9 @@ function SystemTab({ L, data }) {
           )}
         </SectionCard>
       )}
-      <div className="grid gap-[3px] sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <SectionCard title={L("طابور الأحداث (Outbox)", "Event backlog (Outbox)")}>
-          <dl className="space-y-[3px] text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("في الانتظار", "Pending")} value={fmt(outbox.pending)} />
             <Row label={L("فاشلة", "Failed")} value={fmt(outbox.failed)} />
             <Row
@@ -599,7 +599,7 @@ function SystemTab({ L, data }) {
           </dl>
         </SectionCard>
         <SectionCard title={L("تسليمات الويب هوك", "Webhook deliveries")}>
-          <dl className="space-y-[3px] text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("في الطابور", "Queued")} value={fmt(deliveries.queued)} />
             <Row label={L("فاشلة", "Failed")} value={fmt(deliveries.failed)} />
             <Row label={L("ماتة", "Dead")} value={fmt(deliveries.dead)} />
@@ -610,12 +610,12 @@ function SystemTab({ L, data }) {
           </dl>
         </SectionCard>
         <SectionCard title={L("استقبال الويب هوك (24 ساعة)", "Webhook ingress (24h)")}>
-          <dl className="space-y-[3px] text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("فاشلة/ماتة", "Failed / dead")} value={fmt(ingress.failed_24h)} />
           </dl>
         </SectionCard>
         <SectionCard title={L("سلوك الزوار (24 ساعة)", "Visitor behavior (24h)")}>
-          <dl className="space-y-[3px] text-[12.5px]">
+          <dl className="space-y-4 text-[12.5px]">
             <Row label={L("أحداث", "Events")} value={fmt(visitors.events_24h)} />
             <Row label={L("أخطاء", "Errors")} value={fmt(visitors.errors_24h)} />
             <Row label={L("معدل الأخطاء", "Error rate")} value={`${((visitors.error_rate || 0) * 100).toFixed(1)}%`} />
@@ -628,7 +628,7 @@ function SystemTab({ L, data }) {
 
 function Row({ label, value }) {
   return (
-    <div className="flex items-center justify-between gap-[3px]">
+    <div className="flex items-center justify-between gap-3">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="font-medium text-foreground">{value}</dd>
     </div>
@@ -647,7 +647,7 @@ function SpendCell({ L, tenant }) {
     ratio >= 90 ? "bg-destructive" : ratio >= 80 ? "bg-warning" : ratio >= 50 ? "bg-primary" : "bg-emerald-500/60";
   return (
     <div className="min-w-36" title={`${tenant.ai_on_exceed} · ${tenant.ai_cap_source}`}>
-      <div className="flex items-center justify-between gap-[3px] text-[11.5px] tabular-nums">
+      <div className="flex items-center justify-between gap-3 text-[11.5px] tabular-nums">
         <span className="font-medium">{spend.toFixed(2)}</span>
         <span className="text-muted-foreground">/ {cap.toFixed(0)}</span>
       </div>
@@ -657,7 +657,7 @@ function SpendCell({ L, tenant }) {
           style={{ width: `${Math.min(100, Math.max(ratio > 0 ? 4 : 0, ratio))}%` }}
         />
       </div>
-      <div className="mt-1 flex items-center gap-[3px] text-[10.5px] text-muted-foreground">
+      <div className="mt-1 flex items-center gap-3 text-[10.5px] text-muted-foreground">
         <span>{ratio.toFixed(0)}%</span>
         {tenant.ai_failed_runs_24h > 0 && (
           <Badge tone="warning">

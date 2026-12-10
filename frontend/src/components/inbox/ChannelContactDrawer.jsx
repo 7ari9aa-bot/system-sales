@@ -57,7 +57,7 @@ export default function ChannelContactDrawer({
     <button
       type="button"
       onClick={() => { onClose(); onOpenCustomerProfile?.(conversation); }}
-      className="flex h-10 w-full items-center justify-center gap-[3px] rounded-xl border border-primary/30 bg-primary/5 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
+      className="flex h-10 w-full items-center justify-center gap-3 rounded-xl border border-primary/30 bg-primary/5 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
     >
       <Sparkles className="h-4 w-4" />
       <span>{isAr ? "فتح سجل العميل الكامل" : "Full customer record"}</span>
@@ -85,9 +85,9 @@ export default function ChannelContactDrawer({
   );
 
   const factRows = (
-    <div className="space-y-[3px]">
+    <div className="space-y-4">
       {customerPhone && (
-        <div className="flex items-center gap-[3px] text-[13px]">
+        <div className="flex items-center gap-3 text-[13px]">
           <Phone className="h-4 w-4 text-muted-foreground" />
           <div>
             <div className="font-medium" dir="ltr">{customerPhone}</div>
@@ -96,7 +96,7 @@ export default function ChannelContactDrawer({
         </div>
       )}
       {handle && (
-        <div className="flex items-center gap-[3px] text-[13px]">
+        <div className="flex items-center gap-3 text-[13px]">
           <User className="h-4 w-4 text-muted-foreground" />
           <div>
             <div className="font-medium" dir="ltr">{handle}</div>
@@ -113,14 +113,14 @@ export default function ChannelContactDrawer({
   );
 
   const sharedMediaBlock = (
-    <div className="space-y-[3px]">
+    <div className="space-y-4">
       <div className="text-[12.5px] font-semibold text-muted-foreground">
         {isAr
           ? `الصور المشتركة في الرسائل المحمّلة (${sharedMedia.length})`
           : `Shared photos in loaded messages (${sharedMedia.length})`}
       </div>
       {sharedMedia.length > 0 ? (
-        <div className="grid grid-cols-3 gap-[3px]">
+        <div className="grid grid-cols-3 gap-3">
           {sharedMedia.slice(0, 9).map((m, idx) => (
             <div key={m.id || idx} className="aspect-square overflow-hidden rounded-md bg-surface">
               {m.mediaUrl && safeMediaUrl(m.mediaUrl) ? (
@@ -161,8 +161,8 @@ export default function ChannelContactDrawer({
       ) : isInstagram ? (
         <div className="flex min-h-0 flex-1 flex-col">
           {header(isAr ? "التفاصيل" : "Details")}
-          <div className="flex-1 space-y-[3px] overflow-y-auto scrollbar-thin p-[3px]">
-            <div className="space-y-[3px] py-3 text-center">
+          <div className="flex-1 space-y-4 overflow-y-auto scrollbar-thin p-4">
+            <div className="space-y-4 py-3 text-center">
               <ConversationAvatar conversation={conversation} className="mx-auto h-20 w-20 text-[22px] ring-2 ring-primary/20 ring-offset-2" />
               <div>
                 <h4 className="text-[16px] font-bold leading-tight" dir="auto">{customerName}</h4>
@@ -185,7 +185,7 @@ export default function ChannelContactDrawer({
                       <span>{isAr ? "إلغاء كتم الرسائل" : "Unmute messages"}</span>
                     </button>
                   ) : (
-                    <div className={cn(row, "flex-wrap gap-y-[3px]")}>
+                    <div className={cn(row, "flex-wrap gap-y-3")}>
                       <span>{isAr ? "كتم الرسائل" : "Mute messages"}</span>
                       <span className="flex gap-1 text-[12px] font-semibold text-[#0095f6]">
                         <button type="button" className="min-h-9 px-2" data-testid="ig-action-mute-8h" onClick={() => onListStateChange(conversation, { mute: "8h" })}>{isAr ? "8 ساعات" : "8 hours"}</button>
@@ -219,8 +219,8 @@ export default function ChannelContactDrawer({
                 ? (isAr ? "معلومات زائر الموقع" : "Website visitor info")
                 : (isAr ? "معلومات جهة الاتصال" : "Contact info"),
           )}
-          <div className="flex-1 space-y-[3px] overflow-y-auto scrollbar-thin p-[3px]">
-            <div className="flex items-center gap-[3px] py-2">
+          <div className="flex-1 space-y-4 overflow-y-auto scrollbar-thin p-4">
+            <div className="flex items-center gap-3 py-2">
               <ConversationAvatar conversation={conversation} className="h-16 w-16 text-[20px]" />
               <div className="min-w-0">
                 <h4 className="truncate text-[16px] font-medium" dir="auto" title={customerName}>{customerName}</h4>

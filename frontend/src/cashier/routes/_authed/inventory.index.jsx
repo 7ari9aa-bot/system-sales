@@ -54,9 +54,9 @@ const EXPORT_COLUMNS = [
 ];
 
 const BTN =
-  "h-auto gap-[3px] rounded-[10px] !bg-card px-4 py-2.5 text-[13px] font-medium !text-foreground !shadow-none transition-[box-shadow,border-color,background] duration-200 hover:!bg-card hover:!text-foreground hover:shadow-[0_4px_12px_rgba(59,58,54,.1)] active:!bg-[#F4F1EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-border hover:border-primary";
+  "h-auto gap-3 rounded-[10px] !rounded-2xl border border-border bg-card shadow-card px-4 py-2.5 text-[13px] font-medium !text-foreground !shadow-none transition-[box-shadow,border-color,background] duration-200 hover:!bg-card hover:!text-foreground hover:shadow-[0_4px_12px_rgba(59,58,54,.1)] active:!bg-[#F4F1EC] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-border hover:border-primary";
 const BTN_PRIMARY =
-  "h-auto gap-[3px] rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary hover:border-[#8F4006]";
+  "h-auto gap-3 rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white shadow-sm transition-all duration-200 hover:!bg-[#8F4006] hover:!text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary hover:border-[#8F4006]";
 
 export default function InventoryPage() {
   const t = useOptionalT();
@@ -118,16 +118,16 @@ export default function InventoryPage() {
   const openProduct = resolveOpenProduct(detailsOf, rows);
 
   return (
-    <div className="-mx-2 -my-2 flex min-w-0 flex-col gap-[3px] overflow-x-hidden px-[3px] py-[3px] sm:-mx-3 bg-muted text-foreground">
+    <div className="-mx-2 -my-2 flex min-w-0 flex-col gap-3 overflow-x-hidden px-4 py-3 sm:-mx-3 bg-muted text-foreground">
       {/* ترويسة الشاشة مع شرح واضح ومبسط */}
-      <header className="animate-inv-rise flex flex-wrap items-center justify-between gap-[3px]">
+      <header className="animate-inv-rise flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-[3px]">
+          <div className="flex items-center gap-3">
             <h1 className="font-heading text-[20px] font-semibold leading-tight">إدارة المخزون والجرد</h1>
             <button
               type="button"
               onClick={toggleGuide}
-              className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
+              className="inline-flex items-center gap-1 rounded-full border border-border rounded-2xl border border-border bg-card shadow-card px-2.5 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:border-primary hover:text-primary"
               title="دليل توضيحي لكيفية إدارة المخزون"
             >
               <HelpCircle className="h-3.5 w-3.5 text-primary" />
@@ -139,7 +139,7 @@ export default function InventoryPage() {
             متابعة أرصدة البضاعة المتوفرة لكل مقاس ولون، والتنبيه التلقائي عند نقص الكميات، وسجل الحركات اليومية.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-[3px]">
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             variant="outline"
             className={BTN}
@@ -191,25 +191,25 @@ export default function InventoryPage() {
 
       {/* دليل توضيحي مبسط لغير التقنيين (قابل للفتح والإغلاق) */}
       {showGuide && (
-        <div className="rounded-2xl border p-[3px] shadow-sm border-primary/30 bg-[#FFFBF7] text-foreground">
-          <div className="flex items-center gap-[3px] font-heading text-[14px] font-bold text-[#8F4006]">
+        <div className="rounded-2xl border p-4 shadow-sm border-primary/30 bg-[#FFFBF7] text-foreground">
+          <div className="flex items-center gap-3 font-heading text-[14px] font-bold text-[#8F4006]">
             <Info className="h-4 w-4 text-primary" />
             <span>دليل إدارة المخزون لغير التقنيين:</span>
           </div>
-          <div className="mt-[3px] grid gap-[3px] sm:grid-cols-3 text-[12px] leading-relaxed">
-            <div className="rounded-xl border border-[#F2E8DC] p-[3px] bg-card">
+          <div className="mt-4 grid gap-3 sm:grid-cols-3 text-[12px] leading-relaxed">
+            <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
               <p className="font-bold mb-1 text-foreground">1. مصفوفة المقاسات (السيريا)</p>
               <p className="text-muted-foreground">
                 تعرض مقاسات وألوان كل موديل جنباً إلى جنب. إذا نفد مقاس معين، ينبهك النظام فوراً بوجود <b className="text-rose-600">مقاسات ناقصة</b> لتطلب دستة أو سيريا جديدة.
               </p>
             </div>
-            <div className="rounded-xl border border-[#F2E8DC] p-[3px] bg-card">
+            <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
               <p className="font-bold mb-1 text-foreground">2. حد إعادة الطلب</p>
               <p className="text-muted-foreground">
                 هو أقل كمية ترغب في الاحتفاظ بها من المقاس بالمحل. بمجرد أن تصل الكمية لهذا الرقم، يظهر تنبيه <b className="text-amber-600">منخفض</b> لشراء بضاعة قبل النفاد.
               </p>
             </div>
-            <div className="rounded-xl border border-[#F2E8DC] p-[3px] bg-card">
+            <div className="rounded-xl border border-[#F2E8DC] p-4 bg-card">
               <p className="font-bold mb-1 text-foreground">3. الجرد الفعلي</p>
               <p className="text-muted-foreground">
                 يقارن الأرقام المسجلة في النظام بما هو موجود في المحل فعلياً. يمكنك فتح الجرد والعدّ أثناء استمرار البيع كالمعتاد دون أي تعطيل للمحل.
@@ -220,7 +220,7 @@ export default function InventoryPage() {
       )}
 
       {/* لوحة المؤشرات والإحصائيات بلغة فصحى واضحة وشروحات مبسطة */}
-      <div className="animate-inv-rise grid gap-[3px] [animation-delay:.1s] sm:grid-cols-2 lg:grid-cols-4">
+      <div className="animate-inv-rise grid gap-3 [animation-delay:.1s] sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label={t("inv.piecesAll", "إجمالي القطع المتوفرة بالمحل (الكل)")}
           value={totals ? fmtInt(totals.pieces) : "…"}
@@ -247,7 +247,7 @@ export default function InventoryPage() {
         />
       </div>
 
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-[3px]">
+      <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
         <StockFilters
           values={filters}
@@ -259,12 +259,12 @@ export default function InventoryPage() {
           warehouses={warehouses.data ?? []}
         />
         </div>
-        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-card p-1 shrink-0 self-start mt-1">
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-1 shrink-0 self-start mt-1">
           <Button
             type="button"
             variant={viewMode === "matrix" ? "default" : "ghost"}
             size="sm"
-            className="min-h-9 gap-[3px] text-xs font-semibold"
+            className="min-h-9 gap-3 text-xs font-semibold"
             aria-pressed={viewMode === "matrix"}
             onClick={() => setViewMode("matrix")}
           >
@@ -275,7 +275,7 @@ export default function InventoryPage() {
             type="button"
             variant={viewMode === "grid" ? "default" : "ghost"}
             size="sm"
-            className="min-h-9 gap-[3px] text-xs font-semibold"
+            className="min-h-9 gap-3 text-xs font-semibold"
             aria-pressed={viewMode === "grid"}
             onClick={() => setViewMode("grid")}
           >
@@ -286,7 +286,7 @@ export default function InventoryPage() {
       </div>
 
       {stock.isError ? (
-        <div role="alert" className="rounded-2xl border p-[3px] text-[13px] border-border bg-card text-center">
+        <div role="alert" className="rounded-2xl border p-4 text-[13px] border-border bg-card text-center">
           <p className="font-semibold text-rose-700">تعذّر تحميل بيانات المخزون</p>
           <p className="mt-1 text-muted-foreground">لم تُعرض أي أرقام حرصاً على الدقة. يُرجى التحقق من اتصال الإنترنت ثم إعادة المحاولة.</p>
           <Button variant="outline" size="sm" className="mt-3" onClick={() => stock.refetch()}>
@@ -333,7 +333,7 @@ export default function InventoryPage() {
 
 function Stat({ label, value, hint }) {
   return (
-    <div className="flex flex-col gap-[3px] rounded-[14px] border p-[3px] shadow-[0_1px_2px_rgba(59,58,54,.05)] border-border bg-card">
+    <div className="flex flex-col gap-3 rounded-[14px] border p-4 shadow-[0_1px_2px_rgba(59,58,54,.05)] border-border bg-card">
       <span className="text-[12px] font-medium text-muted-foreground">{label}</span>
       <span className="num text-[24px] font-semibold leading-none text-foreground">{value}</span>
       {hint && <span className="text-[11px] leading-relaxed text-muted-foreground">{hint}</span>}

@@ -22,7 +22,7 @@ export default function movementColumns() {
       render: (m) => (
         <span className="block max-w-[230px]">
           <span className={`block truncate ${CELL_MAIN} font-medium`}>{m.productName}</span>
-          <span className="mt-0.5 flex items-center gap-[3px] text-[11px] text-muted-foreground">
+          <span className="mt-0.5 flex items-center gap-3 text-[11px] text-muted-foreground">
             {m.color ? <ColorSwatch color={m.color} hex={colorHex(m.color)} showLabel={false} /> : null}
             {m.size ? <span>مقاس {m.size}</span> : null}
             <span className="num">{m.sku}</span>

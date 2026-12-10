@@ -12,7 +12,7 @@ import { INVENTORY_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePerm
 import { draftFromVariants, planQuickEdit } from "./quickEdit";
 
 const INPUT =
-  "num h-9 w-full rounded-lg border border-border bg-card px-2 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
+  "num h-9 w-full rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-2 text-[13px] outline-none focus:border-primary focus:ring-2 focus:ring-primary/20";
 
 /**
  * تعديل سعر ورصيد المقاسات من نفس شاشة المخزون.
@@ -93,19 +93,19 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
 
   return (
     <section className="rounded-2xl border p-3 border-border bg-[#FBF9F5]" data-testid="quick-edit">
-      <div className="mb-2 flex items-center justify-between gap-[3px]">
+      <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="m-0 text-[13px] font-semibold text-foreground">تعديل سعر أو رصيد مقاس</h3>
         <span className="text-[11px] text-muted-foreground">نفس تعديل الديسكتوب</span>
       </div>
 
-      <div className="flex flex-col gap-[3px]">
+      <div className="flex flex-col gap-3">
         {variants.map((v) => {
           const label = [v.color, v.size].filter(Boolean).join(" / ") || v.sku || "مقاس";
           const row = draft[v.id] ?? {};
           return (
             <div
               key={v.id}
-              className="flex flex-wrap items-end gap-[3px] rounded-xl border p-2.5 border-border bg-card"
+              className="flex flex-wrap items-end gap-3 rounded-xl border p-2.5 border-border bg-card"
               data-testid={`quick-edit-${v.id}`}
             >
               <span className="min-w-0 flex-1 basis-full text-[12.5px] font-semibold text-foreground sm:basis-auto">
@@ -139,7 +139,7 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-9 gap-[3px] text-xs"
+                  className="h-9 gap-3 text-xs"
                   onClick={() => onMovements(v)}
                 >
                   <History className="h-3.5 w-3.5" />
@@ -163,10 +163,10 @@ export default function QuickEditPanel({ product, onMovements, access: injectedA
         </p>
       )}
 
-      <div className="mt-2 flex flex-wrap gap-[3px]">
+      <div className="mt-2 flex flex-wrap gap-3">
         <Button
           type="button"
-          className="h-auto gap-[3px] rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006] border-primary"
+          className="h-auto gap-3 rounded-[10px] border !bg-[#A94C08] px-4 py-2.5 text-[13px] font-semibold !text-white hover:!bg-[#8F4006] border-primary"
           disabled={busy || !canWrite}
           onClick={save}
         >

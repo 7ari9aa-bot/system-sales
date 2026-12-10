@@ -157,15 +157,15 @@ export default function StocktakeTable({ sheet, known = [] }) {
   }
 
   return (
-    <div className="space-y-[3px]">
-      <div className="grid grid-cols-2 gap-[3px] lg:grid-cols-4">
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
           { label: "إجمالي الأصناف في الجرد", value: `${fmtInt(totals.total)} صنفاً ومقاساً` },
           { label: "تم عدّها حتى الآن", value: `${fmtInt(totals.counted)} من ${fmtInt(totals.total)}` },
           { label: "أصناف بها فرق (عجز أو زيادة)", value: `${fmtInt(totals.withDiff)} صنفاً` },
           { label: "صافي فرق القطع", value: SIGNED(totals.net) },
         ].map((s) => (
-          <div key={s.label} className="rounded-xl border border-border bg-card px-4 py-3 card-soft">
+          <div key={s.label} className="rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card px-4 py-3 card-soft">
             <p className="text-[11px] text-muted-foreground">{s.label}</p>
             <p className="num mt-1 font-heading text-base font-bold">{s.value}</p>
           </div>
@@ -181,15 +181,15 @@ export default function StocktakeTable({ sheet, known = [] }) {
         }
         noPadding
         action={
-          <div className="flex flex-wrap items-center gap-[3px]">
-            <label className="flex items-center gap-[3px] text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-3">
+            <label className="flex items-center gap-3 text-xs text-muted-foreground">
               <input type="checkbox" checked={diffOnly} onChange={(e) => setDiffOnly(e.target.checked)} className="h-3.5 w-3.5 accent-orange-500" />
               عرض الأصناف التي بها فرق فقط
             </label>
             <Button
               variant="outline"
               size="sm"
-              className="h-8 gap-[3px]"
+              className="h-8 gap-3"
               onClick={() => {
                 exportCsv(
                   "ورقة-الجرد.csv",
@@ -214,7 +214,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
         }
       >
         {open && (
-          <div className="flex flex-wrap items-center gap-[3px] border-b border-border bg-muted/30 px-4 py-2.5">
+          <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/30 px-4 py-2.5">
             <label htmlFor="stocktake-scan" className="text-xs font-semibold">العد السريع بالباركود:</label>
             <input
               id="stocktake-scan"
@@ -268,7 +268,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
                     <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
                     <td className="h-[34px] px-2.5 py-0 font-medium">{row.productName}</td>
                     <td className="h-[34px] px-2.5 py-0">
-                      <span className="flex items-center gap-[3px] text-xs text-muted-foreground">
+                      <span className="flex items-center gap-3 text-xs text-muted-foreground">
                         <ColorSwatch color={row.color} hex={colorHex(row.color)} />
                         <span>{row.size ? `مقاس ${row.size}` : "بدون مقاس"}</span>
                       </span>
@@ -316,20 +316,20 @@ export default function StocktakeTable({ sheet, known = [] }) {
         {visible.length === 0 && <p className="px-2.5 py-1.5 text-center text-xs text-muted-foreground">لا توجد بنود</p>}
 
         {open && (
-          <div className="flex flex-wrap items-center justify-between gap-[3px] border-t border-border px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <p className="text-xs text-muted-foreground">
               {fmtInt(totals.notCounted)} صنفاً لم يُعدّ ولن يتغير رصيده. لا تتغير الأرصدة في النظام إلا بعد الضغط على اعتماد التسوية.
             </p>
-            <div className="flex gap-[3px]">
-              <Button variant="ghost" className="gap-[3px] text-rose-600" disabled={busy} onClick={onCancel}>
+            <div className="flex gap-3">
+              <Button variant="ghost" className="gap-3 text-rose-600" disabled={busy} onClick={onCancel}>
                 <XCircle className="h-4 w-4" />
                 إلغاء الجرد
               </Button>
-              <Button variant="outline" className="gap-[3px]" disabled={busy || pending.length === 0} onClick={onSave}>
+              <Button variant="outline" className="gap-3" disabled={busy || pending.length === 0} onClick={onSave}>
                 <Save className="h-4 w-4" />
                 حفظ مؤقت
               </Button>
-              <Button className="gap-[3px] font-bold" disabled={busy || totals.counted === 0} onClick={onApprove}>
+              <Button className="gap-3 font-bold" disabled={busy || totals.counted === 0} onClick={onApprove}>
                 <BadgeCheck className="h-4 w-4" />
                 اعتماد التسوية وتحديث الأرصدة
               </Button>

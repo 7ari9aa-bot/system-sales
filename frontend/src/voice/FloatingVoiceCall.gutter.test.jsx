@@ -120,15 +120,15 @@ describe("voice-circle gutter reservation (live-review A)", () => {
     "utf8",
   );
 
-  it("dashboard reserves the right voice gutter, no bottom void", () => {
-    expect(dashboard).toContain("lg:pr-[99px]");
+  it("dashboard clears the voice circle with bottom padding", () => {
+    expect(dashboard).toContain("pb-28");
     expect(dashboard).not.toContain("pb-36");
     expect(dashboard).not.toContain("max-w-[1440px]");
   });
 
-  it("settings reserves the physical-right voice gutter at lg", () => {
-    expect(settingsCss).toContain("padding-right: 99px");
+  it("settings clears the voice circle with bottom padding", () => {
+    expect(settingsCss).toContain("padding-bottom: 112px");
     expect(settingsCss).not.toContain("padding-bottom: 144px");
-    expect(settingsCss).toContain("padding: 3px");
+    expect(settingsCss).toContain("padding: 20px");
   });
 });

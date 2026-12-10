@@ -61,8 +61,8 @@ function KpiCard({ block }) {
   const unit = unitLabel(block.unit, lang);
   const windowText = periodLabel(block, t, lang);
   return (
-    <div className="bg-card p-3 min-w-0">
-      <div className="flex items-center justify-between gap-[3px]">
+    <div className="rounded-2xl border border-border bg-card shadow-card p-3 min-w-0">
+      <div className="flex items-center justify-between gap-3">
         <span className="h-8 w-8 shrink-0 rounded-lg grid place-items-center bg-primary/10 text-primary">
           <Icon className="h-4 w-4" />
         </span>
@@ -95,7 +95,7 @@ function FindingsCard({ items }) {
       </div>
       <ul className="divide-y divide-border">
         {(items ?? []).map((f, j) => (
-          <li key={j} className="px-3.5 py-2.5 flex items-start gap-[3px]">
+          <li key={j} className="px-3.5 py-2.5 flex items-start gap-3">
             <span
               className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
                 f.confidence === "HIGH"
@@ -107,7 +107,7 @@ function FindingsCard({ items }) {
             />
             <div className="min-w-0 flex-1">
               <p dir="auto" className="text-[13px] leading-6 break-words">{f.statement}</p>
-              <div className="mt-1 flex flex-wrap items-center gap-[3px]">
+              <div className="mt-1 flex flex-wrap items-center gap-3">
                 <Badge tone={CONFIDENCE_TONE[f.confidence] || "muted"}>
                   {t("salesAssistant.confidence")}:{" "}
                   {t(`salesAssistant.confidence.${f.confidence}`, f.confidence)}
@@ -138,7 +138,7 @@ export default function BlockRenderer({ blocks }) {
     else groups.push({ kind: "block", block: b });
   }
   return (
-    <div className="space-y-[3px] min-w-0">
+    <div className="space-y-4 min-w-0">
       {groups.map((group, gi) => {
         if (group.kind === "kpis") {
           return (
@@ -148,7 +148,7 @@ export default function BlockRenderer({ blocks }) {
             <div
               key={`kpis-${gi}`}
               data-testid="kpi-grid"
-              className={`grid gap-px border border-border bg-border ${
+              className={`grid gap-5 ${
                 group.items.length === 1
                   ? "grid-cols-1"
                   : group.items.length === 2
@@ -179,8 +179,8 @@ export default function BlockRenderer({ blocks }) {
                 key={`n-${gi}`}
                 className={
                   b.severity === "warning"
-                    ? "flex items-start gap-[3px] bg-warning/10 text-warning px-3.5 py-2.5 text-[12.5px] leading-6"
-                    : "flex items-start gap-[3px] bg-surface text-muted-foreground px-3.5 py-2.5 text-[12.5px] leading-6"
+                    ? "flex items-start gap-3 bg-warning/10 text-warning px-3.5 py-2.5 text-[12.5px] leading-6"
+                    : "flex items-start gap-3 bg-surface text-muted-foreground px-3.5 py-2.5 text-[12.5px] leading-6"
                 }
               >
                 {b.severity === "warning" ? (

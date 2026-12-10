@@ -96,7 +96,7 @@ export default function InteractiveComposer({ open, onClose, onSend, lang = "ar"
     <div role="dialog" aria-modal="true" aria-label={w.title} data-testid="interactive-composer" dir={lang === "ar" ? "rtl" : "ltr"} style={{ fontFamily }}
       className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose?.(); }}>
       <div className="flex max-h-[90vh] w-full max-w-[560px] flex-col overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] text-[color:var(--wa-text-primary)] shadow-xl">
-        <div className="flex items-center gap-[3px] px-4 py-3">
+        <div className="flex items-center gap-3 px-4 py-3">
           <h2 className="flex-1 text-[16px] font-medium">{w.title}</h2>
           <button type="button" data-testid="interactive-close" aria-label={w.close} title={w.close} disabled={busy} onClick={() => onClose?.()} className="grid h-9 w-9 place-items-center rounded-full hover:bg-[var(--wa-bg-hover)]"><CloseIcon size={20} /></button>
         </div>
@@ -104,7 +104,7 @@ export default function InteractiveComposer({ open, onClose, onSend, lang = "ar"
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
           {!windowOpen && <div role="alert" data-testid="interactive-outside" className="mb-2 rounded-lg bg-[var(--wa-bg-hover)] px-3 py-2 text-[13px]">{w.outside}</div>}
 
-          <div role="radiogroup" aria-label={w.kind} className="flex gap-[3px]">
+          <div role="radiogroup" aria-label={w.kind} className="flex gap-3">
             {KINDS.map((k) => (
               <button key={k} type="button" role="radio" aria-checked={form.kind === k} data-testid={`kind-${k}`} onClick={() => setForm((f) => switchKind(f, k))}
                 className={`flex-1 rounded-full px-3 py-1.5 text-[13.5px] ${form.kind === k ? "bg-[var(--wa-green-link)] text-white" : "bg-[var(--wa-bg-hover)]"}`}>{w[k]}</button>
@@ -123,10 +123,10 @@ export default function InteractiveComposer({ open, onClose, onSend, lang = "ar"
           {form.kind === "buttons" && (
             <>
               {label(w.buttons, <span dir="ltr">{form.buttons.length}/{LIMITS.buttons}</span>)}
-              <div className="space-y-[3px]">
+              <div className="space-y-4">
                 {form.buttons.map((b, i) => (
                   <div key={i}>
-                    <div className="flex gap-[3px]">
+                    <div className="flex gap-3">
                       <input data-testid={`f-button-${i}`} aria-label={`${w.buttonTitle} ${i + 1}`} value={b.title} onChange={(e) => setButton(i, { title: e.target.value })} className={field} dir="auto" />
                       <button type="button" data-testid={`rm-button-${i}`} aria-label={`${w.remove} ${i + 1}`} disabled={form.buttons.length <= 1} onClick={() => set({ buttons: form.buttons.filter((_, j) => j !== i) })} className={small}>{w.remove}</button>
                     </div>
@@ -148,16 +148,16 @@ export default function InteractiveComposer({ open, onClose, onSend, lang = "ar"
               {err("sections")}
               {form.sections.map((s, si) => (
                 <div key={si} data-testid={`section-${si}`} className="mt-3 rounded-xl bg-[var(--wa-bg-hover)] p-3">
-                  <div className="flex gap-[3px]">
+                  <div className="flex gap-3">
                     <input data-testid={`f-section-${si}`} aria-label={`${w.sectionTitle} ${si + 1}`} placeholder={w.sectionTitle} value={s.title} onChange={(e) => setSection(si, { title: e.target.value })} className={field} dir="auto" />
                     <button type="button" data-testid={`rm-section-${si}`} aria-label={`${w.remove} ${w.sectionTitle} ${si + 1}`} disabled={form.sections.length <= 1} onClick={() => set({ sections: form.sections.filter((_, j) => j !== si) })} className={small}>{w.remove}</button>
                   </div>
                   {err(`sections.${si}.title`)}
                   {err(`sections.${si}.rows`)}
-                  <div className="mt-2 space-y-[3px]">
+                  <div className="mt-2 space-y-4">
                     {s.rows.map((r, ri) => (
                       <div key={ri} className="rounded-lg bg-[var(--wa-bg-panel)] p-2">
-                        <div className="flex gap-[3px]">
+                        <div className="flex gap-3">
                           <input data-testid={`f-row-${si}-${ri}`} aria-label={`${w.rowTitle} ${ri + 1}`} placeholder={w.rowTitle} value={r.title} onChange={(e) => setRow(si, ri, { title: e.target.value })} className={field} dir="auto" />
                           <button type="button" data-testid={`rm-row-${si}-${ri}`} aria-label={`${w.remove} ${w.rowTitle} ${ri + 1}`} disabled={s.rows.length <= 1} onClick={() => setSection(si, { rows: s.rows.filter((_, j) => j !== ri) })} className={small}>{w.remove}</button>
                         </div>
@@ -196,9 +196,9 @@ export default function InteractiveComposer({ open, onClose, onSend, lang = "ar"
           {sendError && <div role="alert" data-testid="interactive-send-error" className="mt-2 text-[13px] text-[color:var(--wa-danger)]">{sendError}</div>}
         </div>
 
-        <div className="flex justify-end gap-[3px] border-t border-[color:var(--wa-divider)] px-4 py-3">
+        <div className="flex justify-end gap-3 border-t border-[color:var(--wa-divider)] px-4 py-3">
           <button type="button" data-testid="interactive-send" disabled={busy || !windowOpen} onClick={() => void submit()}
-            className="flex items-center gap-[3px] rounded-full bg-[var(--wa-green-link)] px-5 py-2 text-[14px] font-medium text-white disabled:opacity-50">
+            className="flex items-center gap-3 rounded-full bg-[var(--wa-green-link)] px-5 py-2 text-[14px] font-medium text-white disabled:opacity-50">
             <SendIcon size={16} />{busy ? w.sending : w.send}
           </button>
         </div>

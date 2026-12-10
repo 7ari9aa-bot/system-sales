@@ -45,7 +45,7 @@ export default function SellThroughSection({ rows = [], totals = null }) {
         <div className="border-b border-border px-3.5 py-2">
           <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.sellTitle", "التصريف حسب الصنف")}</h2>
         </div>
-        <p className="p-[3px] text-[12px] text-center text-muted-foreground" role="status">
+        <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
           {localize(t, "cashier.reports.sellEmpty", "لا توجد مبيعات ولا رصيد في هذه الفترة بالفلتر المختار. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
         </p>
       </div>

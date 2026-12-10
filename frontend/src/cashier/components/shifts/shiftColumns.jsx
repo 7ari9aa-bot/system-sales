@@ -60,7 +60,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       sortable: false,
       align: "center",
       render: (r) => (
-        <span className="flex flex-wrap items-center justify-center gap-[3px]">
+        <span className="flex flex-wrap items-center justify-center gap-3">
           <Button className={BTN} onClick={() => onReport(r)}>
             <FileText />
             تقرير اليوم

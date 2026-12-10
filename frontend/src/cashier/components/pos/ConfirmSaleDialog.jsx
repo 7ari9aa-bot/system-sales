@@ -26,18 +26,18 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
   const unused = recording ? (rules.methods ?? []).filter((m) => !lines.some((l) => l.method === m)) : [];
 
   return (
-    <div className="space-y-[3px]">
+    <div className="space-y-4">
       <div className="num flex items-center justify-between rounded-xl border border-border bg-muted/40 p-3 text-sm font-bold">
         <span>إجمالي الفاتورة</span>
         <span>{fmtMoney(Number(total))}</span>
       </div>
 
       {recording ? (
-        <div className="space-y-[3px]" aria-label="طريقة الدفع">
+        <div className="space-y-4" aria-label="طريقة الدفع">
           <p className="text-xs font-bold text-muted-foreground">طريقة الدفع</p>
           {lines.map((l, i) => (
             <div key={`${l.method}-${i}`} className="space-y-1 rounded-lg border border-border p-2">
-              <div className="flex items-center gap-[3px]">
+              <div className="flex items-center gap-3">
                 <span className="w-16 text-sm font-semibold">{label(l.method)}</span>
                 <Input dir="ltr" inputMode="decimal" className="num h-8 flex-1" value={l.amount} aria-label={`مبلغ ${label(l.method)}`} onChange={(e) => patch(i, { amount: e.target.value })} />
                 {lines.length > 1 ? (
@@ -53,7 +53,7 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
             </div>
           ))}
           {unused.length ? (
-            <div className="flex flex-wrap gap-[3px]">
+            <div className="flex flex-wrap gap-3">
               {unused.map((m) => (
                 <Button key={m} type="button" variant="outline" className="h-7 px-2 text-xs" onClick={() => setLines((all) => [...all, { method: m, amount: left === "0.00" ? "" : left, tendered: "", reference: "" }])}>
                   + {label(m)}
@@ -72,7 +72,7 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
             </div>
           ) : null}
           {accountOk ? (
-            <label className="flex items-center gap-[3px] text-xs font-semibold">
+            <label className="flex items-center gap-3 text-xs font-semibold">
               <input type="checkbox" checked={onAccount} onChange={(e) => setOnAccount(e.target.checked)} />
               <span>الباقي على الحساب</span>
             </label>
@@ -83,7 +83,7 @@ export function ConfirmSaleBody({ total, onBack, onConfirm, pending = false, err
 
       {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
 
-      <div className="flex gap-[3px]">
+      <div className="flex gap-3">
         <Button variant="outline" className="flex-1" onClick={onBack} disabled={pending}>
           رجوع للفاتورة
         </Button>

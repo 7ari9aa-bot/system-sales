@@ -75,7 +75,7 @@ export default function DashboardLayout() {
         {isDashboardHome ? (
           <Header onMenu={() => setSidebarOpen(true)} menuOpen={sidebarOpen} />
         ) : (
-          <div className="flex h-12 items-center gap-[3px] px-4 sm:px-6 lg:hidden">
+          <div className="flex h-12 items-center gap-3 px-4 sm:px-6 lg:hidden">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -97,16 +97,11 @@ export default function DashboardLayout() {
         <main className={cn(
           "w-full min-w-0",
           (isInbox || isAssistant) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
-          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-[3px] lg:h-dvh",
-          // No-gaps density shell (HAMED): content fills the column
-          // edge to edge with a 3px separator frame only, no bottom
-          // void, no centred max-width column. The one reservation is
-          // the physical-right voice gutter at lg (SAFE_GUTTER, 96px):
-          // without it the idle voice circle (bottom-24 right-6) sat
-          // permanently over the dashboard's bottom-right card — the
-          // dashboard grid is full-height and does not scroll the card
-          // clear. Content ends where the circle's gutter begins.
-          !isFullHeight && "flex flex-1 flex-col p-[3px] lg:pr-[99px]"
+          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5",
+          // Cards with comfortable spacing (HAMED 2026-12-10): normal page
+          // padding around separated cards; bottom padding clears the
+          // floating voice circle instead of a side gutter.
+          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-28"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code

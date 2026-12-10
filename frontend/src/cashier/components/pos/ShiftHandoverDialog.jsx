@@ -45,7 +45,7 @@ export default function ShiftHandoverDialog({
             {t("pos.handover.desc")}
           </DialogDescription>
         </DialogHeader>
-        <form className="space-y-[3px]" onSubmit={handleSubmit}>
+        <form className="space-y-4" onSubmit={handleSubmit}>
           <div>
             <label className="block text-xs font-semibold mb-1 text-foreground">
               {t("pos.handover.newCashier")}
@@ -70,7 +70,7 @@ export default function ShiftHandoverDialog({
           </div>
 
           {drawerOn ? (
-            <div className="space-y-[3px] rounded-lg border p-3 border-border">
+            <div className="space-y-4 rounded-lg border p-3 border-border">
               <p className="text-xs text-muted-foreground">
                 {t("pos.handover.expected")}: <b className="num">{expectedCash ?? "—"}</b>
               </p>
@@ -81,7 +81,7 @@ export default function ShiftHandoverDialog({
                 id="handover-counted"
                 dir="ltr"
                 inputMode="decimal"
-                className="num h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
+                className="num h-10 w-full rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-3 text-sm"
                 value={counted}
                 onChange={(e) => setCounted(e.target.value)}
                 required
@@ -91,7 +91,7 @@ export default function ShiftHandoverDialog({
               </label>
               <input
                 id="handover-reason"
-                className="h-10 w-full rounded-md border border-border bg-card px-3 text-sm"
+                className="h-10 w-full rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-3 text-sm"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="مطلوب إن وُجد فرق"
@@ -104,7 +104,7 @@ export default function ShiftHandoverDialog({
 
           {error ? <p role="alert" className="text-xs font-semibold text-rose-600">{error}</p> : null}
 
-          <div className="flex gap-[3px] pt-2">
+          <div className="flex gap-3 pt-2">
             <Button type="button" variant="outline" className="flex-1" onClick={() => onOpenChange(false)} disabled={pending}>
               إلغاء
             </Button>

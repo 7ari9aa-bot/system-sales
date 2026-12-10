@@ -19,7 +19,7 @@ export default function PreviewPanel({ changedEntries, scope }) {
   const noApprovalLabel = t("settings.preview.directSave");
 
   return (
-    <div className="rounded-lg border border-border bg-card p-3 space-y-2">
+    <div className="rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card p-3 space-y-2">
       <div className="flex items-center gap-2 text-[13px] font-semibold">
         <AlertTriangle className="h-4 w-4 text-[var(--st-warning)]" />
         {t("settings.preview.title")}

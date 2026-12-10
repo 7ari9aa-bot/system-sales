@@ -18,7 +18,7 @@ export default function ChartBlocks({ blocks, variant = "chat" }) {
   if (charts.length === 0) return null;
   const voice = variant === "voice";
   return (
-    <div data-testid="assistant-chart-blocks" className="min-w-0 space-y-[3px]">
+    <div data-testid="assistant-chart-blocks" className="min-w-0 space-y-4">
       {charts.map(({ spec, headline, n, coverage, warnings, basis }, i) => (
         <div key={i} dir={lang === "ar" ? "rtl" : "ltr"} className="min-w-0">
           <ChartCard

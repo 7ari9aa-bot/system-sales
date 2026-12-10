@@ -13,7 +13,7 @@ export function Skeleton({ className }) {
 
 export function KpiSkeleton({ className }) {
   return (
-    <div className={cn("bg-card p-4", className)}>
+    <div className={cn("rounded-2xl border border-border bg-card shadow-card p-4", className)}>
       <div className="flex items-center justify-between">
         <Skeleton className="h-3.5 w-20" />
         <Skeleton className="h-7 w-7 rounded-lg" />
@@ -57,12 +57,12 @@ export function SectionCard({
   return (
     <section data-testid={testid} className={cn("flex min-w-0 flex-col bg-card", className)}>
       {(title || action) &&
-      <div className={cn("flex items-center justify-between gap-[3px] px-4 pt-3.5 pb-2.5", headerClassName)}>
+      <div className={cn("flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5", headerClassName)}>
           {title && <h2 className="font-display text-[15px] font-semibold leading-snug" title={typeof title === "string" ? title : undefined}>{title}</h2>}
           {action && actionTo &&
         <Link
           to={actionTo}
-          className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:gap-[3px] transition-all">
+          className="inline-flex items-center gap-1 text-[12.5px] font-medium text-primary hover:gap-3 transition-all">
 
               {action}
               <ArrowRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
@@ -83,7 +83,7 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
     <Link
       to={to}
       aria-label={[label, value, sub].filter((part) => typeof part === "string" || typeof part === "number").join(" — ")}
-      className={cn("group relative bg-card p-4 hover:bg-surface transition-colors", className)}>
+      className={cn("group relative rounded-2xl border border-border bg-card shadow-card p-4 hover:bg-surface transition-colors", className)}>
       
       <div className="flex items-center justify-between">
         <span className="text-[12.5px] font-medium text-muted-foreground leading-snug" title={label}>{label}</span>
@@ -97,7 +97,7 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
         <div className="font-display text-[22px] sm:text-[24px] font-semibold leading-none tabular-nums tracking-tight">
           <span className="block break-all" title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}>{value}</span>
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-[3px] gap-y-1">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <span className="text-[12px] text-muted-foreground leading-snug" title={typeof sub === "string" ? sub : undefined}>{sub}</span>
           {delta != null && <Delta value={delta} className="shrink-0" />}
         </div>
@@ -156,12 +156,12 @@ export function Badge({ children, tone = "muted" }) {
 export function PageHeader({ title, subtitle, actions }) {
   const { lang } = useI18n();
   return (
-    <div className={cn("flex flex-col sm:flex-row sm:items-end sm:justify-between gap-[3px] mb-4", lang === "ar" && "sm:flex-row-reverse")}>
+    <div className={cn("flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-4", lang === "ar" && "sm:flex-row-reverse")}>
       <div className={cn("min-w-0", lang === "ar" && "text-right")}>
         <h1 className="font-display text-[24px] font-semibold tracking-tight whitespace-nowrap truncate">{title}</h1>
         {subtitle && <p className="text-[13.5px] text-muted-foreground mt-1 line-clamp-2">{subtitle}</p>}
       </div>
-      {actions && <div className="flex items-center gap-[3px]">{actions}</div>}
+      {actions && <div className="flex items-center gap-3">{actions}</div>}
     </div>);
 
 }

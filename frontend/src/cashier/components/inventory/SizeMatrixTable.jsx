@@ -95,15 +95,15 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
   }, [modelMatrix]);
 
   return (
-    <div className="flex flex-col gap-[3px]">
+    <div className="flex flex-col gap-3">
       {/* شريط أدوات مصفوفة المقاسات */}
-      <div className="flex flex-wrap items-center justify-between gap-[3px] rounded-xl border p-3 shadow-xs border-border bg-card">
-        <div className="flex flex-wrap items-center gap-[3px]">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 shadow-xs border-border bg-card">
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
             variant={filterBrokenOnly ? "default" : "outline"}
             size="sm"
-            className="text-xs min-h-9 gap-[3px] font-semibold"
+            className="text-xs min-h-9 gap-3 font-semibold"
             onClick={() => setFilterBrokenOnly(!filterBrokenOnly)}
           >
             <AlertCircle className="h-3.5 w-3.5" />
@@ -165,7 +165,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                   {/* الموديل */}
                   <td className="h-[34px] px-2.5 py-0 min-w-[200px]">
                     <div className="font-semibold text-foreground text-[13px]">{m.name}</div>
-                    <div className="flex items-center gap-[3px] mt-1 text-[11px] text-muted-foreground">
+                    <div className="flex items-center gap-3 mt-1 text-[11px] text-muted-foreground">
                       {m.season !== "—" && <span className="rounded bg-muted px-1.5 py-0.5">{m.season}</span>}
                       {m.material !== "—" && <span>خامة: {m.material}</span>}
                       {m.colorsList.length > 0 && (
@@ -203,7 +203,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
 
                   {/* مصفوفة المقاسات */}
                   <td className="h-[34px] px-2.5 py-0 min-w-[280px]">
-                    <div className="flex flex-wrap gap-[3px]">
+                    <div className="flex flex-wrap gap-3">
                       {m.sortedSizes.map((sz) => {
                         const vars = m.variantsBySize.get(sz) || [];
                         const sizeStock = vars.reduce((acc, x) => acc + (Number(x.stock) || 0), 0);
@@ -238,7 +238,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
 
                   {/* إجراءات */}
                   <td className="h-[34px] px-2.5 py-0 text-end whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-[3px]">
+                    <div className="flex items-center justify-end gap-3">
                       <Button
                         type="button"
                         variant="ghost"

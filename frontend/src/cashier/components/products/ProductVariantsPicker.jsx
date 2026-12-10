@@ -138,7 +138,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
           <button
             type="button"
             onClick={() => setIsAddingColor((prev) => !prev)}
-            className="flex h-[46px] items-center gap-[3px] rounded-[11px] border border-[#C2410C] px-3 text-[13px] font-bold text-[#C2410C] transition-colors border-dashed bg-primary-soft hover:bg-[#ffeedd]"
+            className="flex h-[46px] items-center gap-3 rounded-[11px] border border-[#C2410C] px-3 text-[13px] font-bold text-[#C2410C] transition-colors border-dashed bg-primary-soft hover:bg-[#ffeedd]"
           >
             <Plus className="h-4 w-4" />
             إضافة لون مخصص
@@ -147,8 +147,8 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
 
         {isAddingColor && (
           <div className="mt-2.5 rounded-2xl border border-[#f5a766] bg-[#fffaf5] p-4 text-sm shadow-sm animate-up">
-            <div className="flex items-center justify-between gap-[3px] border-b border-[#fed7aa] pb-2">
-              <span className="font-bold text-[#9a3412] flex items-center gap-[3px]">
+            <div className="flex items-center justify-between gap-3 border-b border-[#fed7aa] pb-2">
+              <span className="font-bold text-[#9a3412] flex items-center gap-3">
                 <Palette className="h-4 w-4" /> إضافة لون جديد للمتجر وحفظه
               </span>
               <button
@@ -160,7 +160,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               </button>
             </div>
 
-            <div className="mt-3 grid gap-[3px] sm:grid-cols-2">
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-[#7c2d12]">اسم اللون (كما يظهر للعميل)</span>
                 <input
@@ -169,22 +169,22 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                   value={newColorName}
                   onChange={(e) => setNewColorName(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSaveCustomColor(); } }}
-                  className="h-10 rounded-lg border border-[#fed7aa] bg-card px-3 text-sm focus:border-[#C2410C] focus:outline-none"
+                  className="h-10 rounded-lg border border-[#fed7aa] rounded-2xl border border-border bg-card shadow-card px-3 text-sm focus:border-[#C2410C] focus:outline-none"
                   autoFocus
                 />
               </label>
 
               <div className="flex flex-col gap-1">
                 <span className="text-xs font-semibold text-[#7c2d12]">درجة اللون</span>
-                <div className="flex items-center gap-[3px]">
+                <div className="flex items-center gap-3">
                   <input
                     type="color"
                     value={newColorHex}
                     onChange={(e) => setNewColorHex(e.target.value)}
-                    className="h-10 w-12 cursor-pointer rounded-lg border border-[#fed7aa] bg-card p-0.5"
+                    className="h-10 w-12 cursor-pointer rounded-lg border border-[#fed7aa] rounded-2xl border border-border bg-card shadow-card p-0.5"
                     title="اختر الدرجة بالظبط"
                   />
-                  <div className="flex flex-wrap gap-[3px]">
+                  <div className="flex flex-wrap gap-3">
                     {quickSwatches.map((qs) => (
                       <button
                         key={qs.name}
@@ -203,11 +203,11 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               </div>
             </div>
 
-            <div className="mt-3.5 flex justify-end gap-[3px]">
+            <div className="mt-3.5 flex justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setIsAddingColor(false)}
-                className="h-9 rounded-lg border border-[#fed7aa] bg-card px-3.5 text-xs font-semibold text-[#7c2d12] hover:bg-orange-50"
+                className="h-9 rounded-lg border border-[#fed7aa] rounded-2xl border border-border bg-card shadow-card px-3.5 text-xs font-semibold text-[#7c2d12] hover:bg-orange-50"
               >
                 إلغاء
               </button>
@@ -215,7 +215,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
                 type="button"
                 onClick={handleSaveCustomColor}
                 disabled={!newColorName.trim()}
-                className="inline-flex h-9 items-center gap-[3px] rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
+                className="inline-flex h-9 items-center gap-3 rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
               >
                 <Check className="h-4 w-4" /> حفظ واستخدام هذا اللون
               </button>
@@ -245,7 +245,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
             </button>
           ))}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-[3px]">
+        <div className="mt-2 flex flex-wrap items-center gap-3">
           <input
             type="text"
             value={newSize}
@@ -253,13 +253,13 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCustomSize(); } }}
             placeholder="مقاس مخصص — مثال: 32 أو 34 أو XXL"
             aria-label="مقاس مخصص"
-            className="num h-10 w-56 rounded-lg border border-border bg-card px-3 text-sm focus:border-[#C2410C] focus:outline-none"
+            className="num h-10 w-56 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 text-sm focus:border-[#C2410C] focus:outline-none"
           />
           <button
             type="button"
             onClick={addCustomSize}
             disabled={!newSize.trim()}
-            className="inline-flex min-h-10 items-center gap-[3px] rounded-lg border border-[#C2410C] px-3 text-[13px] font-bold text-[#C2410C] transition-colors disabled:opacity-50 border-dashed bg-primary-soft hover:bg-[#ffeedd]"
+            className="inline-flex min-h-10 items-center gap-3 rounded-lg border border-[#C2410C] px-3 text-[13px] font-bold text-[#C2410C] transition-colors disabled:opacity-50 border-dashed bg-primary-soft hover:bg-[#ffeedd]"
           >
             <Plus className="h-4 w-4" />
             إضافة مقاس
@@ -271,7 +271,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
           تركيبة، فالبنطلون يتباع بطولين والمقاس واللون نفسهما. بدون اسم
           للمحور لا تُولَّد قيم ثالثة. */}
       <FormField label="محور ثالث (اختياري — مثال: الطول، القصّة، العبوة)">
-        <div className="flex flex-wrap items-center gap-[3px]">
+        <div className="flex flex-wrap items-center gap-3">
           <input
             type="text"
             value={thirdAxis}
@@ -305,7 +305,7 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
               setNewThirdValue("");
             }}
             disabled={!thirdAxis.trim() || !newThirdValue.trim()}
-            className="inline-flex h-10 items-center gap-[3px] rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-3 rounded-lg bg-[#C2410C] px-4 text-xs font-bold text-white shadow hover:bg-[#A94C08] disabled:opacity-50"
           >
             <Plus className="h-4 w-4" /> إضافة قيمة
           </button>

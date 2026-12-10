@@ -557,7 +557,7 @@ function PosScreen({ user, session }) {
   }, []);
 
   return (
-    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-[3px] overflow-hidden">
+    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       <PosHeaderBar
         invoiceNo={lastReceipt ? `بعد ${lastReceipt.number}` : "جديدة"}
         cashier={cashier}
@@ -596,9 +596,9 @@ function PosScreen({ user, session }) {
         onDiscount={applyLineDiscount}
         onRemove={removeLine}
       >
-        <div className="flex flex-wrap items-center justify-center gap-x-[3px] gap-y-[3px] border-t border-border bg-muted/30 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-3 border-t border-border bg-muted/30 px-3 py-2">
           {scanError || sale.quote.error || catalogQuery.isError ? (
-            <p className="flex w-full items-center gap-[3px] text-[11px] font-semibold text-rose-600" role="alert">
+            <p className="flex w-full items-center gap-3 text-[11px] font-semibold text-rose-600" role="alert">
               <TriangleAlert className="h-3.5 w-3.5" />
               {scanError || sale.quote.error || "تعذّر تحميل الأصناف من الخادم"}
             </p>

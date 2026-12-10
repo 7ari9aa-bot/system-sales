@@ -233,7 +233,7 @@ export default function Header({ onMenu, menuOpen = false }) {
 
   return (
     <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
-      <div className="h-16 px-4 sm:px-6 flex items-center gap-[3px]">
+      <div className="h-16 px-4 sm:px-6 flex items-center gap-3">
         <button
           onClick={onMenu}
           aria-label={t("nav.openMenu")}
@@ -249,7 +249,7 @@ export default function Header({ onMenu, menuOpen = false }) {
           <GlobalSearch />
         </div>
 
-        <div className="flex items-center gap-[3px] ml-auto">
+        <div className="flex items-center gap-3 ml-auto">
           <TokenIndicator />
 
           {/* Mobile search toggle */}
@@ -290,7 +290,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                 </button>
               </div>
               {notificationError && (
-                <div role="alert" className="mx-2.5 mb-1 flex items-center justify-between gap-[3px] rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
+                <div role="alert" className="mx-2.5 mb-1 flex items-center justify-between gap-3 rounded-md bg-destructive/10 px-2 py-1 text-[11px] text-destructive">
                   <span className="min-w-0">{notificationError}</span>
                   <button type="button" onClick={() => void loadNotifications()} className="shrink-0 font-medium underline">
                     {t("common.retry", "Retry")}
@@ -300,7 +300,7 @@ export default function Header({ onMenu, menuOpen = false }) {
               {/* The collapsed digest view (GET /notifications/digest): "5 new
                   orders, 2 low-stock alerts" — the shape the endpoint was built for. */}
               {digest && digest.total_unread > 0 && (digest.groups || []).length > 0 && (
-                <div className="mx-2.5 mb-1 flex flex-wrap gap-[3px]">
+                <div className="mx-2.5 mb-1 flex flex-wrap gap-3">
                   {(digest.groups || []).map((group) => (
                     <span
                       key={group.kind}
@@ -361,7 +361,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                       key={n.id}
                       type="button"
                       onClick={() => openNotification(n)}
-                      className={cn("w-full text-start flex gap-[3px] px-2.5 py-2 rounded-lg hover:bg-surface", n.unread && "bg-primary/5")}
+className={cn("w-full text-start flex gap-3 px-2.5 py-2 rounded-lg hover:bg-surface", n.unread && "bg-primary/5")}
                     >
                       <span className={cn("mt-1.5 h-1.5 w-1.5 rounded-full shrink-0", n.unread ? "bg-primary" : "bg-muted-foreground/40")} />
                       <div className="min-w-0">
@@ -409,7 +409,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                 <DropdownMenuItem
                   key={h.id}
                   onSelect={() => (h.id === "shortcuts" ? setShortcutsOpen(true) : h.href ? window.location.assign(h.href) : navigate(h.to))}
-                  className="w-full flex items-center gap-[3px] px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-surface cursor-pointer"
+                  className="w-full flex items-center gap-3 px-2.5 py-1.5 rounded-lg text-[13px] hover:bg-surface cursor-pointer"
                 >
                   <h.icon className="h-4 w-4 text-muted-foreground" />
                   {t(`help.${h.id}`)}
@@ -439,9 +439,9 @@ export default function Header({ onMenu, menuOpen = false }) {
           <DialogHeader>
             <DialogTitle>{t("help.shortcuts.title")}</DialogTitle>
           </DialogHeader>
-          <ul className="space-y-[3px]">
+          <ul className="space-y-4">
             {SHORTCUTS.map((s) => (
-              <li key={s.labelKey} className="flex items-center justify-between gap-[3px] text-[13px]">
+              <li key={s.labelKey} className="flex items-center justify-between gap-3 text-[13px]">
                 <span>{t(s.labelKey)}</span>
                 <kbd dir="ltr" className="shrink-0 rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px]">
                   {s.keys}

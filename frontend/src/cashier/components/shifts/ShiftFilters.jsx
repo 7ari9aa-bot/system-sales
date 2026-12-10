@@ -15,7 +15,7 @@ export default function ShiftFilters({ employees = [], employee, onEmployee, sta
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-[3px] sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <div>
           <Label className={FIELD_LABEL}>الموظف</Label>
           <Select value={employee || "all"} onValueChange={onEmployee}>

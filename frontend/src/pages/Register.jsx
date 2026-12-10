@@ -338,7 +338,7 @@ export default function Register() {
         </p>
         <div className="relative my-3">
           <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
-          <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو بالبريد الإلكتروني", "or with email"), locale)}</span></div>
+          <div className="relative flex justify-center text-xs"><span className="rounded-2xl border border-border bg-card shadow-card px-2 text-muted-foreground">{tx(c("أو بالبريد الإلكتروني", "or with email"), locale)}</span></div>
         </div>
         <form noValidate onSubmit={(e) => { e.preventDefault(); nextFromIdentity(); }} className="space-y-3.5">
           <div className="space-y-1.5">
@@ -499,7 +499,7 @@ export default function Register() {
           {!viaGoogle && (
           <div className="relative my-3">
             <div className="absolute inset-0 flex items-center"><span className="w-full border-t border-border" /></div>
-            <div className="relative flex justify-center text-xs"><span className="bg-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
+            <div className="relative flex justify-center text-xs"><span className="rounded-2xl border border-border bg-card shadow-card px-2 text-muted-foreground">{tx(c("أو", "or"), locale)}</span></div>
           </div>
           )}
 
