@@ -26,6 +26,7 @@ import {
   CheckCircle2,
   KeyRound,
   Loader2,
+  LogOut,
   Mail,
   ShieldCheck,
   ShieldQuestion,
@@ -336,6 +337,21 @@ export function AccountSettings() {
     } catch (failure) {
       setDevicesError(failure?.message || t("security.devices.failed"));
       setDevicesBusy(false);
+    }
+  }
+
+  const [signingOut, setSigningOut] = React.useState(false);
+  const [signOutError, setSignOutError] = React.useState("");
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError("");
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch {
+      setSignOutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب تاني."));
+      setSigningOut(false);
     }
   }
 
@@ -780,6 +796,19 @@ export function AccountSettings() {
               </SettingsButton>
             </form>
           )}
+        </div>
+        </SectionRail>
+
+        <SectionRail title={t("rd.account.signOut.title", "تسجيل الخروج")} desc={t("rd.account.signOut.desc", "الخروج من حسابك على الجهاز ده بس.")}>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="rd-sign-out">
+          <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">
+            {t("rd.account.signOut.body", "هترجع لشاشة الدخول، وبيانات المحل والجلسات التانية زي ما هي.")}
+          </p>
+          <SettingsButton type="button" variant="secondary" size="sm" disabled={signingOut} onClick={() => void signOut()}>
+            {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+            {t(signingOut ? "settings.layout.signingOut" : "settings.layout.signOut", "تسجيل الخروج")}
+          </SettingsButton>
+          {signOutError ? <SettingsNotice tone="error">{signOutError}</SettingsNotice> : null}
         </div>
         </SectionRail>
 

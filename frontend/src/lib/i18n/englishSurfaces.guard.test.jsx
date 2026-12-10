@@ -140,7 +140,7 @@ describe("account titles i18n", () => {
 
 describe("direction flips with language", () => {
   const settingsSidebar = (lang) =>
-    render(lang, <SettingsRedesignSidebar user={{ full_name: "Owner", email: "o@example.com" }} access={{ roleCode: "owner" }} onLogout={vi.fn()} />, "/settings/shop");
+    render(lang, <SettingsRedesignSidebar user={{ full_name: "Owner", email: "o@example.com" }} access={{ roleCode: "owner" }} />, "/settings/shop");
 
   it("settings sidebar is LTR in English, RTL in Arabic", () => {
     const enHtml = settingsSidebar("en");
