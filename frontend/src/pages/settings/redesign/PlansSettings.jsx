@@ -22,6 +22,7 @@ import { useAuth } from "@/lib/AuthContext";
 import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
+import { activeTenant } from "@/lib/activeTenant";
 import { PlanChangeRequest } from "@/components/settings/BillingPanels";
 import { formatDay } from "@/components/settings/ui/humanize";
 import {
@@ -63,7 +64,7 @@ export function PlansSettings() {
   const [requestedPlan, setRequestedPlan] = React.useState("");
   const [reloadKey, setReloadKey] = React.useState(0);
 
-  const country = user?.tenants?.some((row) => row.currency === "SAR") ? "SA" : "EG";
+  const country = activeTenant(user)?.currency === "SAR" ? "SA" : "EG";
   const isOwner = access?.roleCode === "owner";
 
   React.useEffect(() => {
