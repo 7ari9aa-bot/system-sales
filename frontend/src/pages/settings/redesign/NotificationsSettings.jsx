@@ -257,6 +257,11 @@ export function NotificationsSettings() {
         </div>
       )}
 
+      {(store.loading || !store.loaded || (state === null && !error)) && (
+        <p data-testid="rd-notif-loading" role="status" aria-live="polite" className="flex items-center gap-3 py-4 text-[13px] text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
+        </p>
+      )}
       {store.error && !store.loaded && (
         <SettingsNotice tone="error">{t("rd.common.loadSettingsError", "تعذّر تحميل الإعدادات — الحفظ مقفول لحد ما تتحمّل.")}</SettingsNotice>
       )}

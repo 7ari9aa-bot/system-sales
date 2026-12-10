@@ -373,11 +373,15 @@ export function PlanChangeRequest({ planName, user, initialRequestedPlan = "" })
                 onChange={(e) => setRequestedPlan(e.target.value)}
               >
                 <option value="">{t("settings.billing.planChange.choosePlan")}</option>
-                {PLAN_CHANGE_PLANS.map((name) => (
-                  <option key={name} value={name}>
-                    {planDisplayName(name.toLowerCase(), lang)}
-                  </option>
-                ))}
+                {PLAN_CHANGE_PLANS.map((name) => {
+                  const isCurrent = planName && name.toLowerCase() === String(planName).toLowerCase();
+                  return (
+                    <option key={name} value={name} disabled={Boolean(isCurrent)}>
+                      {planDisplayName(name.toLowerCase(), lang)}
+                      {isCurrent ? ` (${t("plans.currentBadge")})` : ""}
+                    </option>
+                  );
+                })}
               </select>
             </Field>
           )}
