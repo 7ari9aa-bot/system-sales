@@ -41,8 +41,9 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
       <div className="sm:col-span-2">
         <Label className={LABEL}>الفترة</Label>
         <div className="flex items-center gap-3">
+          <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">من</span>
           <Input
-            type="date" lang="ar-EG"
+            type="date" lang="ar-EG" dir="rtl" title="إلى تاريخ (يوم/شهر/سنة)" dir="rtl" title="من تاريخ (يوم/شهر/سنة)"
             value={filters.from}
             max={filters.to || undefined}
             onChange={(e) => set({ from: e.target.value })}

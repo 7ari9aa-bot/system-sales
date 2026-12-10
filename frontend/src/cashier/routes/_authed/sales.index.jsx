@@ -147,10 +147,14 @@ export default function SalesLogPage() {
       key: "number",
       header: "رقم الفاتورة",
       render: (inv) => (
-        <span className={`num font-bold ${inv.status === "cancelled" ? "text-[#9a8f7d] line-through" : "text-[#d9600a]"}`}>
+        <Link
+          to={`/cashier/sales/${inv.id}?shift=${encodeURIComponent(inv.sessionId ?? shiftId)}`}
+          onClick={(e) => e.stopPropagation()}
+          className={`num font-bold underline-offset-2 hover:underline ${inv.status === "cancelled" ? "text-[#9a8f7d] line-through" : "text-[#d9600a]"}`}
+        >
           {inv.number}
           {inv.isExchange ? <span className="ms-1.5 rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground no-underline">{t("cashier.sales.exchangeBadge", "استبدال")}</span> : null}
-        </span>
+        </Link>
       ),
     },
     {
@@ -181,7 +185,7 @@ export default function SalesLogPage() {
       render: (inv) => (
         <span className="num">
           {fmtInt(inv.pieces)}
-          {inv.returnedTotal > 0 && <span className="block text-[11px] text-muted-foreground">صافي {fmtInt(inv.piecesNet ?? inv.pieces)}</span>}
+          {inv.returnedTotal > 0 && <span className="block text-[11px] text-muted-foreground">{"صافي "}<bdi className="num">{fmtInt(inv.piecesNet ?? inv.pieces)}</bdi></span>}
         </span>
       ),
     },
@@ -193,7 +197,7 @@ export default function SalesLogPage() {
           {fmtMoney(inv.total)}
           {inv.returnedTotal > 0 && (
             <span className="block text-[11px] font-semibold text-muted-foreground">
-              مرتجع {fmtMoney(inv.returnedTotal)} · صافي {fmtMoney(inv.netTotal ?? inv.total)}
+              {"مرتجع "}<bdi className="num">{fmtMoney(inv.returnedTotal)}</bdi>{" · صافي "}<bdi className="num">{fmtMoney(inv.netTotal ?? inv.total)}</bdi>
             </span>
           )}
         </span>

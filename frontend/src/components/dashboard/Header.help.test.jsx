@@ -12,7 +12,7 @@ describe("Header help menu destinations", () => {
     expect(new Set(HELP_ITEMS.map((h) => h.id)).size).toBe(HELP_ITEMS.length);
     const byId = Object.fromEntries(HELP_ITEMS.map((h) => [h.id, h.to ?? h.href]));
     expect(byId.docs).toBe("/support");
-    expect(byId.support).toBe("mailto:support@fihrist.world");
+    expect(byId.support).toBe("/support#contact");
     expect(byId.settings).toBe("/settings");
     expect(byId.shortcuts).toBeUndefined();
   });
