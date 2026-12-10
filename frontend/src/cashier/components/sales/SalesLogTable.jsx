@@ -9,8 +9,8 @@ import { cn } from "@/cashier/lib/utils";
 const VISIBLE_ROWS = 10;
 const SCROLL_MAX_HEIGHT_PX = 32 + VISIBLE_ROWS * 34;
 
-const TH = "h-8 whitespace-nowrap bg-[#F6F0E6] px-2.5 py-0 text-right align-middle text-[11px] font-bold text-muted-foreground";
-const TD = "num h-[34px] whitespace-nowrap border-t border-[#efe7da] px-2.5 py-0 text-[13px]";
+const TH = "h-8 whitespace-nowrap bg-muted px-2.5 py-0 text-right align-middle text-[11px] font-bold text-muted-foreground";
+const TD = "num h-[34px] whitespace-nowrap border-t border-border px-2.5 py-0 text-[13px]";
 
 // جدول سجل المبيعات: رأس رملي، صفوف بخطوط رفيعة، وشريط برتقالي على حافة الصف عند المرور.
 // columns: [{ key, header, render?, sortValue?, align?, className? }]
@@ -54,7 +54,7 @@ export default function SalesLogTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-none border border-t-2 border-[#efe7da] border-t-[#F97316] bg-card">
+    <div className="overflow-hidden rounded-none border border-t-2 border-border border-t-[#F97316] bg-card">
       <div
         className="overflow-auto scroll-slim"
         style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}
@@ -108,7 +108,7 @@ export default function SalesLogTable({
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "block h-3 animate-pulse rounded-none bg-[#efe7da]",
+                            "block h-3 animate-pulse rounded-none bg-muted",
                             (rowIndex + colIndex) % 3 === 0 ? "w-1/2" : (rowIndex + colIndex) % 3 === 1 ? "w-3/4" : "w-2/3",
                           )}
                         />
@@ -120,7 +120,7 @@ export default function SalesLogTable({
                   <tr
                     key={rowKey(row)}
                     onClick={() => onRowClick?.(row)}
-                    className="group cursor-pointer transition-colors hover:bg-[#FFF7EE]"
+                    className="group cursor-pointer transition-colors hover:bg-muted/60"
                   >
                     <td className={cn(TD, "text-center text-xs text-muted-foreground")}>{index + 1}</td>
                     {columns.map((col, colIndex) => (
@@ -157,7 +157,7 @@ export default function SalesLogTable({
 
       {isEmpty && <EmptyState compact icon={Inbox} title={emptyTitle} description={emptyDescription} action={emptyAction} />}
 
-      <div className="border-t border-[#efe7da] rounded-2xl border border-border bg-card shadow-card px-2.5 py-1.5">
+      <div className="border-t border-border rounded-2xl border border-border bg-card shadow-card px-2.5 py-1.5">
         <p className="num text-[11px] text-muted-foreground">
           عرض {sorted.length === 0 ? 0 : 1}–{Math.min(VISIBLE_ROWS, sorted.length)} من {sorted.length} نتيجة
         </p>

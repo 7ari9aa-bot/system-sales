@@ -9,9 +9,9 @@ import { cn } from "@/cashier/lib/utils";
 
 const LABEL = "mb-[5px] block text-[11px] font-semibold text-muted-foreground";
 const FIELD =
-  "num h-[38px] w-full rounded-[9px] border border-[#e3d6c2] bg-[#FFFDFA] px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus-visible:border-[#F97316] focus-visible:ring-2 focus-visible:ring-[#F97316]/30 focus-visible:ring-offset-0";
+  "num h-[38px] w-full rounded-[9px] border border-border bg-card px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus-visible:border-[#F97316] focus-visible:ring-2 focus-visible:ring-[#F97316]/30 focus-visible:ring-offset-0";
 const TRIGGER =
-  "num h-[38px] rounded-[9px] border border-[#e3d6c2] bg-[#FFFDFA] px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/30 focus:ring-offset-0 data-[state=open]:border-[#F97316] [&>svg]:h-[15px] [&>svg]:w-[15px] [&>svg]:text-[#9a8e7d] [&>svg]:opacity-100";
+  "num h-[38px] rounded-[9px] border border-border bg-card px-3 text-[13px] text-foreground shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[#F97316] focus:border-[#F97316] focus:ring-2 focus:ring-[#F97316]/30 focus:ring-offset-0 data-[state=open]:border-[#F97316] [&>svg]:h-[15px] [&>svg]:w-[15px] [&>svg]:text-[#9a8e7d] [&>svg]:opacity-100";
 
 // شريط تحكّم ملتصق بحد الجدول العلوي: بحث برقم الفاتورة أو الباركود، الفترة، طريقة الدفع، حالة الفاتورة، الموظف.
 export default function SalesLogFilters({ filters, onChange, onReset, activeCount = 0, statusOptions = SALES_STATUS_OPTIONS }) {
