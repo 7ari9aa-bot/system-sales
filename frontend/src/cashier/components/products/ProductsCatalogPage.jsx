@@ -33,6 +33,7 @@ const GHOST =
   "inline-flex h-11 items-center gap-[3px] rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
   "h-11 min-w-0 flex-1 basis-[140px] rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
+const SELECT = `${FIELD} appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
 const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
 
@@ -211,32 +212,32 @@ export default function ProductsCatalogPage() {
                 aria-label={t("catalog.searchLabel", "بحث في المنتجات")}
               />
             </div>
-            <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={FIELD} aria-label={t("catalog.status", "الحالة")}>
+            <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={SELECT} aria-label={t("catalog.status", "الحالة")}>
               {STATUS_ORDER.map((value) => (
                 <option key={value || "all"} value={value}>
                   {value ? t(PRODUCT_STATUS[value].labelKey, PRODUCT_STATUS[value].label) : t("catalog.allStatuses", "كل الحالات")}
                 </option>
               ))}
             </select>
-            <select value={filters.categoryId} onChange={(e) => patch({ categoryId: e.target.value })} className={FIELD} aria-label={t("catalog.category", "التصنيف")}>
+            <select value={filters.categoryId} onChange={(e) => patch({ categoryId: e.target.value })} className={SELECT} aria-label={t("catalog.category", "التصنيف")}>
               <option value="">{t("catalog.allCategories", "كل التصنيفات")}</option>
               {(categories.data ?? []).map((c) => (
                 <option key={c.id} value={String(c.id)}>{c.name}</option>
               ))}
             </select>
-            <select value={filters.brandId} onChange={(e) => patch({ brandId: e.target.value })} className={FIELD} aria-label={t("catalog.brand", "الماركة")}>
+            <select value={filters.brandId} onChange={(e) => patch({ brandId: e.target.value })} className={SELECT} aria-label={t("catalog.brand", "الماركة")}>
               <option value="">{t("catalog.allBrands", "كل الماركات")}</option>
               {(brands.data ?? []).map((b) => (
                 <option key={b.id} value={String(b.id)}>{b.name}</option>
               ))}
             </select>
-            <select value={filters.season} onChange={(e) => patch({ season: e.target.value })} className={FIELD} aria-label={t("catalog.season", "الموسم")}>
+            <select value={filters.season} onChange={(e) => patch({ season: e.target.value })} className={SELECT} aria-label={t("catalog.season", "الموسم")}>
               <option value="">{t("catalog.allSeasons", "كل المواسم")}</option>
               {(seasons.data ?? []).map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
-            <select value={filters.sort} onChange={(e) => patch({ sort: e.target.value })} className={FIELD} aria-label={t("catalog.sort", "الترتيب")}>
+            <select value={filters.sort} onChange={(e) => patch({ sort: e.target.value })} className={SELECT} aria-label={t("catalog.sort", "الترتيب")}>
               <option value="newest">{t("catalog.sortNewest", "الأحدث أولًا")}</option>
               <option value="oldest">{t("catalog.sortOldest", "الأقدم أولًا")}</option>
               <option value="name">{t("catalog.sortNameAsc", "الاسم (أ – ي)")}</option>
@@ -363,10 +364,10 @@ export default function ProductsCatalogPage() {
                       </div>
                     </div>
 
-                    <div className="mt-4 flex items-baseline justify-between gap-[3px] border-t border-[#f4f1ec] pt-3">
+                    <div className="mt-4 flex flex-wrap items-baseline justify-between gap-[3px] border-t border-[#f4f1ec] pt-3">
                       <div>
                         <span className="text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر: ")}</span>
-                        <span className="font-heading text-[15px] font-bold text-foreground">
+                        <span className="font-heading whitespace-nowrap text-[15px] font-bold text-foreground">
                           {priceRangeLabel(row, (n) => fmtNumber(n, 2))}
                         </span>
                       </div>
@@ -455,7 +456,7 @@ export default function ProductsCatalogPage() {
                       <td className={TD}>{[row.season, row.material].filter(Boolean).join(" / ") || "—"}</td>
                       <td className={`${TD} num`}>{fmtInt(row.variantCount)}</td>
                       <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
-                      <td className={`${TD} num`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
+                      <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
                       <td className={TD}>
                         <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
                           {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}
