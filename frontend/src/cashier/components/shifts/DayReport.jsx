@@ -79,7 +79,7 @@ export default function DayReport({ open, onOpenChange, shift }) {
           <Row label="رصيد بداية اليوم" value={fmtMoney(f.opening)} />
           <Row label="عدد الفواتير" value={f.invoices == null ? "—" : fmtInt(f.invoices)} />
           <Row label="عدد القطع المباعة" value={f.pieces == null ? "—" : fmtInt(f.pieces)} />
-          <Row label="إجمالي المبيعات" value={fmtMoneyOrDash(f.total)} strong />
+          <Row label="إجمالي المبيعات قبل المرتجعات" value={fmtMoneyOrDash(f.total)} strong />
           <Row label={`المرتجعات (${fmtInt(f.returnDocs.length)})`} value={f.returns == null ? "—" : fmtMoneyDeduction(f.returns)} />
           <Row label="الرصيد الدفتري لنهاية اليوم" value={fmtMoneyOrDash(f.closing)} strong />
         </div>

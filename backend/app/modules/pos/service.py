@@ -2692,7 +2692,7 @@ class PosService(PosReceiptReads):
         ``exchange_return_receipt_id``), so its value difference is already inside both sums;
         it is also reported on its own line.
         """
-        from app.modules.orders.models import Order
+        from app.modules.orders.models import Order, OrderItem
 
         sales = (
             await session.execute(
@@ -2727,12 +2727,27 @@ class PosService(PosReceiptReads):
                 )
             )
         ).one()
+        pieces = (
+            await session.execute(
+                select(func.coalesce(func.sum(OrderItem.quantity), 0))
+                .select_from(PosReceipt)
+                .join(Order, Order.id == PosReceipt.order_id)
+                .join(OrderItem, OrderItem.order_id == Order.id)
+                .where(
+                    PosReceipt.tenant_id == tenant_id,
+                    PosReceipt.session_id == pos_session.id,
+                    PosReceipt.kind == "sale",
+                    Order.status != "cancelled",
+                )
+            )
+        ).scalar_one()
         opening = to_money(pos_session.opening_float, "opening_balance")
         sales_total = to_money(sales[1], "sales_total")
         returns_total = to_money(returns[1], "returns_total")
         return {
             "opening_balance": opening,
             "invoice_count": int(sales[0]),
+            "pieces": int(pieces),
             "sales_total": sales_total,
             "taxes_total": to_money(sales[2], "taxes_total"),
             "return_count": int(returns[0]),
@@ -3044,6 +3059,7 @@ class PosService(PosReceiptReads):
             "opening_balance": money(totals["opening_balance"]),
             "sales": {
                 "invoice_count": totals["invoice_count"],
+                "pieces": totals["pieces"],
                 "total": money(totals["sales_total"]),
             },
             "returns": {

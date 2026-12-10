@@ -15,7 +15,7 @@ const closedSession = {
 };
 const report = {
   opening_balance: "500.00",
-  sales: { invoice_count: 20, total: "20000.00" },
+  sales: { invoice_count: 20, pieces: 35, total: "20000.00" },
   returns: { return_count: 1, total: "1000.00", documents: [{ receipt_id: "r1", receipt_number: "POS-RET-1", total: "1000.00", units: 1 }] },
   exchanges: { exchange_count: 1, difference_total: "50.00", documents: [{ receipt_id: "x1", receipt_number: "POS-RET-2", total: "100.00", new_total: "150.00", difference: "50.00", units: 1 }] },
   net_sales: "19000.00",
@@ -25,7 +25,7 @@ const report = {
 describe("shiftFromApi: the day is a record, not a count", () => {
   it("maps the user's own example: 500 + 20,000 - 1,000 = 19,500", () => {
     const row = shiftFromApi(closedSession, report);
-    expect(row).toMatchObject({ status: "closed", openingCash: 500, invoices: 20, salesTotal: 20000, returnsTotal: 1000, closingBalance: 19500 });
+    expect(row).toMatchObject({ status: "closed", openingCash: 500, invoices: 20, pieces: 35, salesTotal: 20000, returnsTotal: 1000, closingBalance: 19500 });
   });
 
   it("lists the return and exchange invoices and the exchange value difference", () => {
@@ -62,6 +62,7 @@ describe("shiftFromApi: the day is a record, not a count", () => {
     const row = shiftFromApi({ ...closedSession, closing_balance: undefined }, null);
     expect(row.reportLoaded).toBe(false);
     expect(row.invoices).toBeNull();
+    expect(row.pieces).toBeNull();
     expect(row.salesTotal).toBeNull();
     expect(row.returnsTotal).toBeNull();
     expect(row.closingBalance).toBeNull();
