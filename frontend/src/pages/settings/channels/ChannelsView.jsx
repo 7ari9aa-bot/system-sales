@@ -47,8 +47,6 @@ export default function ChannelsView({ s }) {
     verifyingId,
     instagramMethod,
     setInstagramMethod,
-    whatsappMethod,
-    setWhatsappMethod,
     statusFor,
     webhookStatusFor,
     hasOneClickConnect,
@@ -222,16 +220,9 @@ export default function ChannelsView({ s }) {
                             data-testid="whatsapp-method"
                           >
                             <legend className="sr-only">{t("channels.whatsapp.method")}</legend>
-                            <label className="flex items-center gap-1.5">
-                              <input type="radio" name="whatsapp-method" value="coexistence" checked={whatsappMethod === "coexistence"} onChange={() => setWhatsappMethod("coexistence")} />
-                              {t("channels.whatsapp.methodCoexistence")}
-                            </label>
-                            <label className="flex items-center gap-1.5">
-                              <input type="radio" name="whatsapp-method" value="cloud_api" checked={whatsappMethod === "cloud_api"} onChange={() => setWhatsappMethod("cloud_api")} />
-                              {t("channels.whatsapp.methodCloudApi")}
-                            </label>
+                            <p className="font-medium">{t("channels.whatsapp.methodCoexistence")}</p>
                             <p className="leading-5" data-testid="whatsapp-coexistence-note">
-                              {t(whatsappMethod === "cloud_api" ? "channels.whatsapp.cloudApi" : "channels.whatsapp.coexistence")}
+                              {t("channels.whatsapp.coexistence")}
                             </p>
                           </fieldset>
                         )}

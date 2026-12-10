@@ -21,3 +21,23 @@ describe("channel setup note keeps technical terms away from owners", () => {
     expect(src).not.toContain("(Verify Token)");
   });
 });
+
+// HAMED: ONE WhatsApp option only — the existing WhatsApp Business app number
+// (coexistence). The new-number (cloud_api) choice must never come back.
+describe("whatsapp connect has exactly one option", () => {
+  const view = readFileSync(new URL("./ChannelsView.jsx", import.meta.url), "utf8");
+  const redesign = readFileSync(new URL("../redesign/ChannelsSettings.jsx", import.meta.url), "utf8");
+  const hook = readFileSync(new URL("./useChannelConnect.js", import.meta.url), "utf8");
+  it("renders no whatsapp method radios and no new-number copy", () => {
+    for (const src of [view, redesign]) {
+      expect(src).not.toContain('name="whatsapp-method"');
+      expect(src).not.toContain("methodCloudApi");
+      expect(src).not.toContain("channels.whatsapp.cloudApi");
+      expect(src).toContain("channels.whatsapp.methodCoexistence");
+    }
+  });
+  it("launches coexistence directly, with no method state to switch", () => {
+    expect(hook).toContain('const whatsappMethod = "coexistence"');
+    expect(hook).not.toContain("setWhatsappMethod");
+  });
+});
