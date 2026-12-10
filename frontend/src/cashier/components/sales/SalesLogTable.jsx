@@ -98,9 +98,9 @@ export default function SalesLogTable({
           </thead>
           <tbody>
             {isLoading
-              ? Array.from({ length: VISIBLE_ROWS }).map((_, rowIndex) => (
+              ? Array.from({ length: 3 }).map((_, rowIndex) => (
                   <tr key={rowIndex}>
-                    <td className={cn(TD, "text-center text-xs text-muted-foreground")}>{rowIndex + 1}</td>
+                    <td className={TD} aria-hidden="true" />
                     {columns.map((col, colIndex) => (
                       <td key={col.key} className={TD}>
                         <span

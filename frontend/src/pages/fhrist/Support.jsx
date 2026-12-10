@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { CircleHelp, Phone, UserPlus, Clock, Mail } from 'lucide-react'
 import { c, DetailHero, SectionIntro, FeatureGrid, DetailPoints } from '@/components/fihrist/Shared'
 import IntakeForm from '@/components/fihrist/IntakeForm'
@@ -29,6 +29,18 @@ const escalationPoints = [
 ]
 
 export default function Support({ locale }) {
+  const [prefill, setPrefill] = useState({ name: '', email: '' })
+  useEffect(() => {
+    let alive = true
+    // Marketing chunk stays light: only a signed-in visitor loads the API
+    // client, to prefill name/email instead of asking for them again.
+    import('@/lib/api').then(async ({ api, getTokens }) => {
+      if (!getTokens()) return
+      const me = await api('/auth/me').catch(() => null)
+      if (alive && me) setPrefill({ name: me.full_name || '', email: me.email || '' })
+    }).catch(() => {})
+    return () => { alive = false }
+  }, [])
   return (
     <>
       <DetailHero
@@ -51,6 +63,8 @@ export default function Support({ locale }) {
           <IntakeForm
             locale={locale}
             kind="support"
+            initialName={prefill.name}
+            initialEmail={prefill.email}
             topics={SUPPORT_TOPICS}
             emailLabel={c('البريد الإلكتروني', 'Email')}
             topicLabel={c('الموضوع', 'Topic')}

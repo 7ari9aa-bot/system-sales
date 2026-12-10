@@ -32,11 +32,11 @@ import {
 
 // Only destinations that exist and match their label: docs opens the
 // support page, shortcuts opens the list below (never general settings),
-// and support is email (support@fihrist.world).
+// and support opens the support form (mailto looked dead without a mail app).
 export const HELP_ITEMS = [
   { id: "docs", to: "/support", icon: BookOpen },
   { id: "shortcuts", icon: Keyboard },
-  { id: "support", href: "mailto:support@fihrist.world", icon: LifeBuoy },
+  { id: "support", to: "/support#contact", icon: LifeBuoy },
   { id: "settings", to: "/settings", icon: Settings2 },
 ];
 

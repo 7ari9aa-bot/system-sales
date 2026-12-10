@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { Check, ArrowRight } from 'lucide-react'
 import { c, tx } from '@/components/fihrist/Shared'
 import { publicApi } from '@/lib/api'
@@ -28,9 +28,15 @@ export default function IntakeForm({
   successBody,
   againLabel,
   initialTopic,
+  initialName = '',
+  initialEmail = '',
 }) {
-  const [email, setEmail] = useState('')
-  const [name, setName] = useState('')
+  const [email, setEmail] = useState(initialEmail)
+  const [name, setName] = useState(initialName)
+  // Signed-in prefill can arrive after mount (session check); fill only
+  // fields the visitor has not typed into.
+  useEffect(() => { if (initialEmail) setEmail((v) => v || initialEmail) }, [initialEmail])
+  useEffect(() => { if (initialName) setName((v) => v || initialName) }, [initialName])
   const [topic, setTopic] = useState(
     topics.some((t) => t.value === initialTopic) ? initialTopic : topics[0]?.value || '',
   )

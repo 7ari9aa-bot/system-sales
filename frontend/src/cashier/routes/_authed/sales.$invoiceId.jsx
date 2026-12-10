@@ -11,7 +11,7 @@ import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import { useInvoice } from "@/cashier/api/usePosSale";
 import { fmtDateTime, fmtInt, fmtMoney, PAYMENT_METHODS } from "@/cashier/lib/format";
 import { useT } from "@/lib/i18n";
-import { TABLE_SCROLL_MAX_HEIGHT_PX, TableFillerRows } from "@/lib/tableDensity";
+import { TABLE_SCROLL_MAX_HEIGHT_PX } from "@/lib/tableDensity";
 
 
 export default function InvoiceDetailPage() {
@@ -209,7 +209,6 @@ export default function InvoiceDetailPage() {
                       <td className="num h-[34px] px-2.5 py-0 font-bold">{fmtMoney(it.total)}</td>
                     </tr>
                   ))}
-                  <TableFillerRows rowCount={invoice.items.length} columns={6} minRows={10} />
                 </tbody>
               </table>
             </div>
