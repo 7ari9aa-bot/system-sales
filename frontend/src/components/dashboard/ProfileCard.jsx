@@ -57,8 +57,8 @@ import {
  * Every tile is a real destination that exists in App.jsx:
  * account /settings/account, notifications /notifications (the full
  * page — sounds/delivery switches stay in /settings/notifications),
- * agent /settings/agents, invite /settings/staff, support mailto
- * (the Header's support address), shortcuts dialog (below, also on
+ * agent /settings/agents, invite /settings/staff, support /support page
+ * (real intake form + support email), shortcuts dialog (below, also on
  * "?"), billing /settings/advanced/billing, all settings /settings
  * (Ctrl+,). Numbers are real or absent: the unread badge comes from
  * GET /notifications/unread-count, the plan chip/billing line from
@@ -305,7 +305,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       id: "support",
       icon: LifeBuoy,
       label: t("account.card.support", "المساعدة والدعم"),
-      onSelect: () => window.location.assign("mailto:support@fihrist.world"),
+      path: "/support", onSelect: go("/support"),
     },
     {
       id: "shortcuts",
