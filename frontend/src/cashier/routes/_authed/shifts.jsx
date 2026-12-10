@@ -157,7 +157,7 @@ export default function ShiftsPage() {
         toolbar={
           <div className="num flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
             <span>
-              {fmtInt(filtered.length)} يوم • المبيعات {statsUnknown ? "—" : fmtMoney(filteredSummary.salesTotal)} • المرتجعات {statsUnknown ? "—" : fmtMoney(filteredSummary.returnsTotal)}{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
+              {fmtInt(filtered.length)} يوم{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
             </span>
           </div>
         }
