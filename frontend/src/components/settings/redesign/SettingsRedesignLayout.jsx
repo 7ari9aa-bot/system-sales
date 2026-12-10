@@ -36,7 +36,7 @@
  * idle, so most navigations never suspend at all.
  */
 import React, { Suspense, useState } from "react";
-import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Outlet, useLocation } from "react-router-dom";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";
 import { sectionByPath } from "@/components/settings/settingsManifest";
@@ -116,11 +116,9 @@ export default function SettingsRedesignLayout() {
 
 export function SettingsRedesignLayoutBody() {
   const { pathname } = useLocation();
-  const navigate = useNavigate();
   const t = useT();
   const { lang } = useI18n();
-  const { user, logout } = useAuth();
-  const [loggingOut, setLoggingOut] = useState(false);
+  const { user } = useAuth();
   const { access, canSee, loading: accessLoading } = useSettingsAccess();
 
   // A search selection queues its control to flash. Consuming starts a
@@ -147,28 +145,11 @@ export function SettingsRedesignLayoutBody() {
   const section = sectionByPath(pathname) || redesignSectionForPath(pathname);
   const maySeeSection = section ? canSee(section) : true;
 
-  const [logoutError, setLogoutError] = useState("");
-  async function handleLogout() {
-    if (loggingOut) return;
-    setLoggingOut(true);
-    setLogoutError("");
-    try {
-      await logout();
-      navigate("/login", { replace: true });
-    } catch {
-      setLogoutError(t("settings.layout.signOutFailed", "تعذّر تسجيل الخروج — جرّب تاني."));
-    } finally {
-      setLoggingOut(false);
-    }
-  }
-
-
   return (
     <div data-settings-ui className="rs-settings-layout" dir="ltr" style={{ background: "var(--st-bg, #f6f6f7)" }}>
       <SettingsRedesignSidebar
         user={user}
         access={access}
-        onLogout={() => void handleLogout()}
         search={
           <>
             <div className="rs-search-shell">
@@ -176,12 +157,7 @@ export function SettingsRedesignLayoutBody() {
             </div>
           </>
         }
-        footerExtra={
-          <>
-            <ScopeBadge scope={scopeForPath(pathname)} />
-            {logoutError ? <span role="alert" className="block px-2 py-1 text-[12.5px] text-destructive">{logoutError}</span> : null}
-          </>
-        }
+        footerExtra={<ScopeBadge scope={scopeForPath(pathname)} />}
       />
 
       <div className="rs-settings-mainwrap" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
