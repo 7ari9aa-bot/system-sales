@@ -27,7 +27,14 @@ export function formatAxisValue(v) {
   return `${n}`;
 }
 
-export default function SalesAreaChart({ data, gradientId, tooltip, primary = false }) {
+/** Short axis day label: 2026-12-09 -> 9/12 (full ISO dates overlapped
+ *  each other on the X axis; the tooltip keeps the full date). */
+export function formatDayLabel(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ""));
+  return m ? `${Number(m[3])}/${Number(m[2])}` : String(v ?? "");
+}
+
+export default function SalesAreaChart({ data, gradientId, tooltip, primary = false, isRtl = false }) {
   const color = primary ? "hsl(var(--primary))" : "#2563eb";
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -47,8 +54,10 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           dataKey="label"
           axisLine={false}
           tickLine={false}
-          minTickGap={40}
+          minTickGap={24}
           tickMargin={8}
+          tickFormatter={formatDayLabel}
+          reversed={isRtl}
           interval="preserveStartEnd"
           tick={
             primary
@@ -66,6 +75,7 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           axisLine={false}
           tickLine={false}
           width={44}
+          orientation={isRtl ? "right" : "left"}
           tickFormatter={formatAxisValue}
         />
         <Tooltip

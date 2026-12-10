@@ -2,7 +2,7 @@
 // dashboard voids / chart overlap, orders redirect.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { formatAxisValue } from "./components/dashboard/sections/SalesAreaChart.jsx";
+import { formatAxisValue, formatDayLabel } from "./components/dashboard/sections/SalesAreaChart.jsx";
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), "utf8");
 
@@ -38,6 +38,39 @@ describe("live-review A", () => {
     expect(formatAxisValue(1250000)).toBe("1.3M");
     const chart = read("./components/dashboard/sections/SalesAreaChart.jsx");
     expect(chart).toContain("dot={false}");
-    expect(chart).toContain("minTickGap={40}");
+    expect(chart).toContain("minTickGap={24}");
+  });
+  it("chart day labels are short and the axis mirrors in Arabic", () => {
+    expect(formatDayLabel("2026-12-09")).toBe("9/12");
+    expect(formatDayLabel("2026-01-31")).toBe("31/1");
+    const chart = read("./components/dashboard/sections/SalesAreaChart.jsx");
+    expect(chart).toContain("tickFormatter={formatDayLabel}");
+    expect(chart).toContain('orientation={isRtl ? "right" : "left"}');
+    expect(chart).toContain("reversed={isRtl}");
+  });
+
+  it("no [object Object] from JSX titles/values in dashboard cards", () => {
+    const ui = read("./components/dashboard/ui.jsx");
+    expect(ui).toContain('title={typeof title === "string" ? title : undefined}');
+    expect(ui).not.toContain("title={String(value)}");
+    expect(ui).not.toContain("title={title}");
+  });
+
+  it("landing Arabic copy reads RTL, arrows point forward, icons visible", () => {
+    const css = read("./index.css");
+    expect(css).toContain('.app[data-lang="ar"] .dir-arrow { transform: scaleX(-1); }');
+    expect(css).toMatch(/data-lang="ar"[^}]*direction: rtl/);
+    expect(css).toContain(".audience-card .icon-tile { color: #fff; }");
+    expect(css).toContain(".feature-grid { grid-template-columns: repeat(4, 1fr); }");
+    const page = read("./pages/Fihrist.jsx");
+    expect(page).toContain("عميل ← محادثة");
+    expect(page).not.toContain("عميل → محادثة");
+    expect(page).not.toContain("•••");
+  });
+
+  it("sidebar brand header does not flip sides between languages", () => {
+    const sidebar = read("./components/dashboard/Sidebar.jsx");
+    expect(sidebar).toContain('<div dir="ltr" className={cn("h-16 flex items-center');
+    expect(sidebar).toContain("left-0 bg-sidebar");
   });
 });
