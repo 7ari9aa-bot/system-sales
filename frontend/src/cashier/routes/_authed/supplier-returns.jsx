@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Image } from "@/cashier/components/ui/image";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
@@ -220,6 +221,7 @@ export default function SupplierReturnsPage() {
         }
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {fmtInt(rows.length)} مرتجعًا معروضًا • مقبول بقيمة {fmtMoney(shownAmount)} • {fmtInt(shownQty)} قطعة
             </span>

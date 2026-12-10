@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { Image } from "@/cashier/components/ui/image";
 import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -94,6 +95,7 @@ export default function ExchangesLogPage() {
         emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>إعادة المحاولة</Button> : null}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {fmtInt(rows.length)} عملية • تم تحصيل {fmtMoney(rows.reduce((s, r) => s + Math.max(0, settlementOf(r).difference), 0))} • تم رد{" "}
               {fmtMoney(rows.reduce((s, r) => s + Math.max(0, -settlementOf(r).difference), 0))}

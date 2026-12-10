@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Image } from "@/cashier/components/ui/image";
 import { Clock, Unlock } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
@@ -156,6 +157,7 @@ export default function ShiftsPage() {
         emptyDescription={rows.length === 0 && !isLoading ? t("cashier.shifts.noneYetHint", "ابدأ اليوم من الزر أعلاه لبدء البيع وتسجيل أول وردية.") : t("cashier.shifts.noneMatchHint", "حاول تغيير الموظف أو حالة الوردية.")}
         toolbar={
           <div className="num flex flex-wrap items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {statsUnknown ? "—" : `${fmtInt(filtered.length)} يوم`}{coverageNote(filteredSummary) ? ` • ${coverageNote(filteredSummary)}` : ""}
             </span>
