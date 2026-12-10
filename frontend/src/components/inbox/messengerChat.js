@@ -143,7 +143,7 @@ export function messengerTimeDivider(messages, index, gapMs = MESSENGER_TIME_GAP
 export function messengerClockTime(createdAt, lang = "ar", timeZone) {
   const date = new Date(createdAt || 0);
   if (!createdAt || Number.isNaN(date.getTime())) return "";
-  return new Intl.DateTimeFormat(lang === "ar" ? "ar-EG" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, ...(timeZone ? { timeZone } : {}) }).format(date);
+  return new Intl.DateTimeFormat(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", { hour: "numeric", minute: "2-digit", hour12: true, ...(timeZone ? { timeZone } : {}) }).format(date);
 }
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"')]+/giu;

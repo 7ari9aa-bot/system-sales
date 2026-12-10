@@ -98,7 +98,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                   <td className={cn(CELL, "num truncate text-center text-[12px] text-muted-foreground")} title={line.barcode}>
                     {line.barcode}
                   </td>
-                  <td className={cn(CELL, "truncate", fullyPicked ? "line-through" : "font-medium")} title={line.name}>
+                  <td className={cn(CELL, "truncate", "font-medium")} title={line.name}>
                     {line.name}
                   </td>
                   <td className={cn(CELL, "text-center font-semibold")}>{line.size}</td>
