@@ -85,9 +85,13 @@ describe("Analytics overview — approved dense prototype", () => {
       "+10 أرصدة راكدة", "18,740", "أطول تغطية مخزون", "أكتر من سنة"]) {
       expect(text).toContain(s);
     }
-    // Size/colour chips, winner M.
-    for (const s of ["XS", "XL", "أبيض", "أسود", "بيج", "أزرق", "1 قطعة"]) {
+    // Size/colour chips, winner M. Zero-movement chips are hidden (review3-a):
+    // a "top mover" card must not parade XS/XL/أسود/أزرق at 0 pieces.
+    for (const s of ["أبيض", "بيج", "1 قطعة", "10ص", "9م"]) {
       expect(text).toContain(s);
+    }
+    for (const s of ["XS", "XL"]) {
+      expect(text).not.toContain(s);
     }
     // Best × profitable + busy/team.
     for (const s of ["بيتباع كتير", "بيكسب كتير", "ربح \u2068EGP 130\u2069", "الكاشير", "2 فاتورة", "الفرع الرئيسي"]) {

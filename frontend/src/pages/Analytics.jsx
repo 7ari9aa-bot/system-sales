@@ -40,6 +40,12 @@ const TEAL = "hsl(var(--primary))";
 const cardCls = "flex min-w-0 flex-col gap-3 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-5 py-4 shadow-card";
 const mutCls = "text-muted-foreground";
 
+// 24h numbers alone read ambiguous (21 = 9pm?): label with ص/م (AM/PM in EN via t keys absent -> Arabic suffix is shop language default; keep digits Latin).
+export function hourLabel(h, lang) {
+  const suffix = lang === "en" ? (h < 12 ? "am" : "pm") : (h < 12 ? "ص" : "م");
+  return `${h % 12 || 12}${suffix}`;
+}
+
 function Rows({ rows }) {
   return (
     <div>
@@ -438,12 +444,12 @@ function AnalyticsOverview() {
             <Card span="lg:col-span-4" title={t("analytics.card.size_colour_mover.title")}
               meaning={meaningFor("size")}
               {...cardProps("size-colour", "analytics.card.size_colour_mover.ask", env.size_curve?.n ?? ordersRaw)}>
-              {!sizes.length && !colours.length ? (
+              {sizeMax === 0 && !colours.some((c) => (c.units_sold || 0) > 0) ? (
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sizesNote")}</div>
               <div className="flex flex-wrap gap-3">
-                {sizes.map((s) => (
+                {sizes.filter((s) => (s.units_sold || 0) > 0).map((s) => (
                   <span key={s.label} className={cn("rounded-lg px-2 py-1 text-center text-[12px]",
                     (s.units_sold || 0) === sizeMax && sizeMax > 0
                       ? "bg-primary text-primary-foreground" : "bg-muted")}>
@@ -454,7 +460,7 @@ function AnalyticsOverview() {
               </div>
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.colours")}</div>
               <div className="flex flex-wrap gap-3">
-                {colours.map((c) => (
+                {colours.filter((c) => (c.units_sold || 0) > 0).map((c) => (
                   <span key={c.label} className="rounded-lg bg-muted px-2 py-1 text-center text-[12px]">
                     <b className="block text-[14px]"><bdi>{c.label}</bdi></b>
                     {t("analytics.module.pieces", { n: fmtCount(c.units_sold) })}
@@ -485,11 +491,11 @@ function AnalyticsOverview() {
                 {hours.map((h) => {
                   const v = hourMap.get(h) || 0;
                   return (
-                    <span key={h} title={`${h}:00 — ${v}`}
+                    <span key={h} title={`${hourLabel(h, lang)}:00 — ${v}`}
                       className={cn("flex h-6 items-end justify-center rounded pb-0.5 text-[10px] tabular-nums",
                         v ? "text-foreground" : cn("bg-muted", mutCls))}
                       style={v ? { background: `hsl(var(--primary) / ${0.15 + (v / hourMax) * 0.7})` } : undefined}>
-                      {h}
+                      {hourLabel(h, lang)}
                     </span>
                   );
                 })}

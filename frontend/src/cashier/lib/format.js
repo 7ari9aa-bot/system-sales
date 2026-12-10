@@ -59,7 +59,10 @@ export function fmtMoney(value) {
  * A return of -0.004 rounds to 0.00, and a bare `−${fmtMoney(...)}` wrote "−0.00" for it. */
 export function fmtMoneyDeduction(value) {
   const body = fmtMoney(Math.abs(Number(value) || 0));
-  return /^\u20680\.00 /.test(body) ? body : `\u2068−${body.replace(/[\u2068\u2069]/g, "")}\u2069`;
+  // FSI (\u2068) takes direction from first strong char — the Arabic currency
+  // sign made the isolate RTL and the minus landed after the amount ("110.00-").
+  // LRI (\u2066) pins LTR so it reads "−110.00 ج.م".
+  return /^\u20680\.00 /.test(body) ? body : `\u2066−${body.replace(/[\u2068\u2069]/g, "")}\u2069`;
 }
 
 /** A figure that may be unknown (null/undefined): "—" instead of a zero that looks like a real amount. */
