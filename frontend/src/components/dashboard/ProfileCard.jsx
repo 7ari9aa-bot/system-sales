@@ -2,12 +2,10 @@ import React from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Bell,
-  Bot,
   Camera,
   ChevronLeft,
   ChevronUp,
   CircleUserRound,
-  Keyboard,
   Languages,
   LifeBuoy,
   Loader2,
@@ -57,9 +55,11 @@ import {
  * Every tile is a real destination that exists in App.jsx:
  * account /settings/account, notifications /notifications (the full
  * page — sounds/delivery switches stay in /settings/notifications),
- * agent /settings/agents, invite /settings/staff, support mailto
- * (the Header's support address), shortcuts dialog (below, also on
- * "?"), billing /settings/advanced/billing, all settings /settings
+ * invite /settings/staff, support mailto (the Header's support
+ * address), billing /settings/advanced/billing, all settings /settings.
+ * HAMED 2026-12-10: no agent tile and no shortcuts tile in the card
+ * (the agent lives in settings/sidebar, shortcuts stay on "?" and in
+ * the Header help dialog); the freed row goes to roomier tiles/rows.
  * (Ctrl+,). Numbers are real or absent: the unread badge comes from
  * GET /notifications/unread-count, the plan chip/billing line from
  * GET /billing/subscription, the new-app price from the public plan
@@ -80,19 +80,18 @@ export const PROFILE_SHORTCUTS = [
 ];
 
 /** Role gates for tiles, mirroring the settings redesign sidebar:
- * billing is owner/billing_manager, invite + agent need a settings
- * role. An unknown role shows the tiles — the server's 403 decides,
- * as everywhere else; a known staff/cashier role hides them. */
+ * billing is owner/billing_manager, invite needs a settings role.
+ * An unknown role shows the tiles — the server's 403 decides, as
+ * everywhere else; a known staff/cashier role hides them. */
 export function profileCardGates(roleCode) {
-  if (!roleCode) return { billing: true, invite: true, agent: true };
+  if (!roleCode) return { billing: true, invite: true };
   return {
     billing: roleCode === "owner" || roleCode === "billing_manager",
     invite: ["owner", "admin", "manager"].includes(roleCode),
-    agent: ["owner", "admin", "manager", "billing_manager"].includes(roleCode),
   };
 }
 
-const SECTION = "px-[7px] pt-1 pb-px";
+const SECTION = "px-2 pt-1.5 pb-1";
 const LABEL = "px-1 pb-0.5 text-[10.5px] font-bold leading-4 text-[#71807a] dark:text-[#9aa7a1]";
 const HAIRLINE = "border-t border-[#e3dbcd] dark:border-[#343b38]";
 
@@ -113,7 +112,7 @@ function Segmented({ label, value, options, onChange }) {
             aria-checked={selected}
             onClick={() => onChange(option.value)}
             className={cn(
-              "min-h-[23px] rounded-full px-2 text-[11px] font-semibold leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b7a68]",
+              "min-h-[26px] rounded-full px-2.5 text-[11px] font-semibold leading-none transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b7a68]",
               selected
                 ? "bg-white font-bold text-[#0b7a68] shadow-[0_1px_4px_rgba(28,35,33,0.18)] dark:bg-[#343b38] dark:text-[#2fbfa3] dark:shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
                 : "text-[#71807a] hover:text-[#1c2321] dark:text-[#9aa7a1] dark:hover:text-[#edf2f0]",
@@ -289,12 +288,6 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       badge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : String(unreadCount)) : null,
       path: "/notifications", onSelect: go("/notifications"),
     },
-    gates.agent && {
-      id: "agent",
-      icon: Bot,
-      label: t("settings.redesign.nav.agent", "الوكيل"),
-      path: "/settings/agents", onSelect: go("/settings/agents"),
-    },
     gates.invite && {
       id: "invite",
       icon: UserPlus,
@@ -306,17 +299,6 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       icon: LifeBuoy,
       label: t("account.card.support", "المساعدة والدعم"),
       onSelect: () => window.location.assign("mailto:support@fihrist.world"),
-    },
-    {
-      id: "shortcuts",
-      icon: Keyboard,
-      label: t("account.card.shortcuts", "اختصارات المفاتيح"),
-      kbd: "?",
-      onSelect: (event) => {
-        event.preventDefault();
-        setOpen(false);
-        setShortcutsOpen(true);
-      },
     },
   ].filter(Boolean);
 
@@ -371,7 +353,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
           className="w-[336px] max-w-[calc(100vw-24px)] rounded-2xl border border-[#e3dbcd] bg-white p-0 text-[#1c2321] shadow-2xl dark:border-[#343b38] dark:bg-[#222725] dark:text-[#edf2f0] max-[760px]:w-[calc(100vw-16px)] animate-in fade-in-50 zoom-in-95"
         >
           {/* 1) Identity */}
-          <div className="relative flex items-center gap-3 px-[11px] pt-1.5 pb-1">
+          <div className="relative flex items-center gap-3 px-3 pt-2.5 pb-2">
             <span className="relative shrink-0">
               <button
                 type="button"
@@ -476,13 +458,13 @@ export default function ProfileCard({ collapsed = false, onClose }) {
           {/* 3) Daily shortcuts */}
           <div className={cn(HAIRLINE, SECTION)}>
             <div className={LABEL}>{t("account.card.shortcutsLabel", "اختصارات بتفيدك كل يوم")}</div>
-            <div className="grid grid-cols-2 gap-1">
+            <div className="grid grid-cols-2 gap-1.5">
               {tiles.map((tile) => (
                 <DropdownMenuItem
                   key={tile.id}
                   {...(tile.path ? prefetchHandlers(tile.path) : {})}
                   onSelect={tile.onSelect}
-                  className="w-full flex-nowrap min-h-[29px] gap-3 rounded-[9px] border border-[#e3dbcd] px-2 py-0 text-[12px] font-semibold text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:border-[#343b38] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+                  className="w-full flex-nowrap min-h-[38px] gap-3 rounded-[10px] border border-[#e3dbcd] px-2.5 py-0 text-[12.5px] font-semibold text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:border-[#343b38] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
                 >
                   <tile.icon className="shrink-0 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
                   <span className="min-w-0 flex-1 truncate">{tile.label}</span>
@@ -491,11 +473,6 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                       {tile.badge}
                     </span>
                   ) : null}
-                  {tile.kbd ? (
-                    <kbd className="shrink-0 rounded border border-[#e3dbcd] bg-[#efe9dd] px-1 font-mono text-[10px] leading-4 text-[#71807a] dark:border-[#343b38] dark:bg-[#2b302d] dark:text-[#9aa7a1]">
-                      {tile.kbd}
-                    </kbd>
-                  ) : null}
                 </DropdownMenuItem>
               ))}
             </div>
@@ -503,7 +480,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
               <DropdownMenuItem
                 {...prefetchHandlers("/settings/advanced/billing")}
                 onSelect={go("/settings/advanced/billing")}
-                className="mt-1 w-full flex-nowrap items-center min-h-[31px] gap-3 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+                className="mt-1.5 w-full flex-nowrap items-center min-h-[38px] gap-3 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
               >
                 <Wallet className="shrink-0 self-center text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
                 <span className="min-w-0 flex-1 self-center">
@@ -523,7 +500,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
             <DropdownMenuItem
               {...prefetchHandlers("/settings")}
               onSelect={go("/settings")}
-              className="w-full flex-nowrap items-center min-h-[31px] gap-3 rounded-[9px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
+              className="mt-0.5 w-full flex-nowrap items-center min-h-[38px] gap-3 rounded-[10px] px-2 py-0 text-[#1c2321] focus:bg-[#f6f2ec] focus:text-[#1c2321] dark:text-[#edf2f0] dark:focus:bg-[#262b29] dark:focus:text-[#edf2f0] [&>svg]:h-[18px] [&>svg]:w-[18px]"
             >
               <Settings className="shrink-0 self-center text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
               <span className="min-w-0 flex-1 self-center">
@@ -551,7 +528,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
 
           {/* 4) Preferences — the existing theme/language behaviour */}
           <div className={cn(HAIRLINE, SECTION)}>
-            <div className="flex min-h-[29px] items-center gap-3 px-1">
+            <div className="flex min-h-[34px] items-center gap-3 px-1">
               <span className="flex w-[70px] shrink-0 items-center gap-3 text-[12px] font-semibold">
                 {theme === "dark" ? (
                   <Moon className="h-4 w-4 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
@@ -570,7 +547,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                 }))}
               />
             </div>
-            <div className="flex min-h-[29px] items-center gap-3 px-1">
+            <div className="flex min-h-[34px] items-center gap-3 px-1">
               <span className="flex w-[70px] shrink-0 items-center gap-3 text-[12px] font-semibold">
                 <Languages className="h-4 w-4 text-[#0b7a68] dark:text-[#2fbfa3]" aria-hidden="true" />
                 {t("account.card.language", "اللغة")}
@@ -588,14 +565,14 @@ export default function ProfileCard({ collapsed = false, onClose }) {
           </div>
 
           {/* 5) Sign out */}
-          <div className={cn(HAIRLINE, "px-[7px] py-1")}>
+          <div className={cn(HAIRLINE, "px-2 py-1.5")}>
             <DropdownMenuItem
               disabled={loggingOut}
               onSelect={(event) => {
                 event.preventDefault();
                 void handleLogout();
               }}
-              className="w-full flex-nowrap min-h-[31px] gap-3 rounded-[9px] px-2 py-0 text-[13px] font-bold text-[#cf3f3f] focus:bg-[#fbeeee] focus:text-[#cf3f3f] dark:text-[#ff7a6e] dark:focus:bg-[#3a2320] dark:focus:text-[#ff7a6e] [&>svg]:h-4 [&>svg]:w-4"
+              className="w-full flex-nowrap min-h-[36px] gap-3 rounded-[10px] px-2.5 py-0 text-[13px] font-bold text-[#cf3f3f] focus:bg-[#fbeeee] focus:text-[#cf3f3f] dark:text-[#ff7a6e] dark:focus:bg-[#3a2320] dark:focus:text-[#ff7a6e] [&>svg]:h-4 [&>svg]:w-4"
             >
               {loggingOut ? (
                 <Loader2 className="animate-spin" aria-hidden="true" />
