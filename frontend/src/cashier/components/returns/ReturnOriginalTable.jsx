@@ -8,7 +8,7 @@ import { lineRestock } from "@/cashier/api/returnPlan";
 import { useOptionalT } from "@/lib/i18n";
 import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
 
-const HCELL = "border border-slate-700 bg-slate-800 px-1.5 py-1.5 text-[12px] text-slate-50";
+const HCELL = "truncate whitespace-nowrap border border-slate-700 bg-slate-800 px-1 py-1.5 text-[12px] text-slate-50";
 const CELL = "border border-border px-1.5 py-0.5";
 
 // جدول الفاتورة الأصلية: المباع وما سبق استرجاعه والمتاح، مع عمود «إرجاع» لنقل القطعة إلى جدول المرتجع.
@@ -39,14 +39,14 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
-            <col className="w-[50px]" />
+            <col className="w-[40px]" />
             <col />
             <col className="w-[60px]" />
-            <col className="w-[52px]" />
-            <col className="w-[44px]" />
+            <col className="w-[46px]" />
+            <col className="w-[40px]" />
+            <col className="w-[58px]" />
+            <col className="w-[62px]" />
             <col className="w-[64px]" />
-            <col className="w-[68px]" />
-            <col className="w-[72px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">

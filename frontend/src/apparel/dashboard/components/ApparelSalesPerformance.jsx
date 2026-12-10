@@ -57,14 +57,6 @@ export default function ApparelSalesPerformance() {
           {isRtl ? "صافي المبيعات اليومي" : "Daily net sales"}
         </span>
         <div className="flex items-center gap-3 text-right">
-          <div>
-            <div className="text-[11px] text-muted-foreground">
-              {isRtl ? "صافي المبيعات (30 يوم)" : "Net sales (30 days)"}
-            </div>
-            <div className="font-display text-[18px] font-semibold tabular-nums leading-none">
-              {netSales == null ? "—" : formatCurrency(netSales, true)}
-            </div>
-          </div>
           <div className="hidden sm:block">
             <div className="text-[11px] text-muted-foreground">
               {isRtl ? "متوسط قيمة الطلب" : "Avg Order"}
@@ -79,7 +71,7 @@ export default function ApparelSalesPerformance() {
       </div>
 
       <div className={`${chartHeight} -mx-1 transition-[height] duration-200`}>
-        {!live ? (
+        {chartPending ? (
           <div className="h-full">
             <Skeleton className="h-[150px] w-full" />
           </div>

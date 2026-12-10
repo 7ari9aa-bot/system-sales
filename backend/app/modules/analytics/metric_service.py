@@ -976,7 +976,7 @@ async def dead_stock(
         "dead_stock",
         since=cutoff,
         until=now,
-        value=_money(total_value),
+        value=None if total_units > 0 and uncosted >= total_units else _money(total_value),
         n=total_units,
         rows=shaped,
         coverage=_pct(total_units - uncosted, total_units),

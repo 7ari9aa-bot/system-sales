@@ -1616,6 +1616,8 @@ export default {
   "analytics.ov.marginSub": "Margin {value} after returns",
   "analytics.ov.returnsSub": "{value} of sales",
   "analytics.ov.dead": "Dead stock at cost",
+  "analytics.ov.deadNone": "No dead stock",
+  "analytics.ov.deadUncosted": "{n} dead pieces with no recorded cost",
   "analytics.ov.movingSub": "only {value} moving",
   "analytics.ov.movingSubRich": "{value} moving",
   "analytics.ov.bestChannel": "Best channel",

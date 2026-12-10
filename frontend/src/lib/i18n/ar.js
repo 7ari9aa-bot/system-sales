@@ -1616,6 +1616,8 @@ export default {
   "analytics.ov.marginSub": "هامش {value} بعد المرتجعات",
   "analytics.ov.returnsSub": "{value} من المبيعات",
   "analytics.ov.dead": "راكد بالتكلفة",
+  "analytics.ov.deadNone": "مفيش مخزون راكد",
+  "analytics.ov.deadUncosted": "{n} قطعة راكدة تكلفتها مش مسجلة",
   "analytics.ov.movingSub": "{value} بس بيتحرك",
   "analytics.ov.movingSubRich": "{value} بيتحرك",
   "analytics.ov.bestChannel": "أفضل قناة",
