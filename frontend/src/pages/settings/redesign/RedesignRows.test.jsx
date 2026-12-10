@@ -96,7 +96,7 @@ describe("settings density source guard", () => {
   test("v2 CSS: one rail+card system, no stretched multi-column groups", () => {
     const css = read("../../../components/settings/redesign/redesign.css");
     expect(css).toContain(".rs-page-groups");
-    expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*150px/);
+    expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*180px/);
     expect(css).toContain("align-items: start");
     expect(css).toMatch(/\.rs-row, \.rs-dense-row\s*\{[^}]*min-height:\s*46px/);
     expect(css).not.toContain("max-width: 1060px");

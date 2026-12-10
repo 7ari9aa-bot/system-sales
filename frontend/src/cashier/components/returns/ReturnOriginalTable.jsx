@@ -19,7 +19,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
   const pickedCount = lines.filter((l) => l.returnQty > 0).length;
 
   return (
-    <div className="flex shrink-0 flex-col overflow-hidden rounded-none border border-border bg-card" style={{ height: RETURN_TABLE_HEIGHT_PX }}>
+    <div className="flex min-w-0 shrink flex-col overflow-hidden rounded-2xl border shadow-card border-border bg-card" style={{ height: RETURN_TABLE_HEIGHT_PX }}>
       <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-hidden border-b border-border bg-muted/40 px-2.5">
         <p className="font-heading text-[13px] font-bold">
           {t("cashier.returns.originalInvoice", "الفاتورة الأصلية")}
@@ -36,11 +36,11 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
           inside while the header and the totals footer stay pinned. The table keeps a
           min-width so a narrow screen scrolls it sideways instead of truncating headers. */}
       <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
-        <table className="w-full min-w-[620px] table-fixed border-collapse text-[13px]">
+        <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
             <col className="w-[50px]" />
-            <col className="w-[160px]" />
+            <col />
             <col className="w-[60px]" />
             <col className="w-[52px]" />
             <col className="w-[44px]" />

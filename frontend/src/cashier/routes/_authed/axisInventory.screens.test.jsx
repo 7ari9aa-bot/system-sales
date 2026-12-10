@@ -102,9 +102,11 @@ describe("product editor photo retry and cancel", () => {
 });
 
 describe("no-gaps ledger shell", () => {
-  it("PageHero keeps its header image as a separate strip above content", () => {
+  it("PageHero keeps its header image natural-size beside the text card, never panoramic dark", () => {
     const hero = read("cashier/components/ui-kit/PageHero.jsx");
-    expect(hero).toContain("min-h-[150px]");
+    expect(hero).toContain("h-[150px]");
+    expect(hero).toContain("object-contain");
+    expect(hero).not.toContain("bg-black/60");
     expect(hero).toContain("<Image");
     expect(hero).toContain("print:hidden");
     expect(read("cashier/components/ui-kit/LedgerPage.jsx")).toContain("gap-3");

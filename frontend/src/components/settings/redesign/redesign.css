@@ -32,7 +32,7 @@
      without the reservation it covered rail titles on scroll. */
   .rs-settings-mainwrap { padding-bottom: 112px; }
 }
-.rs-settings-content { width: 100%; max-width: none; margin-inline: 0; flex: 1; display: flex; flex-direction: column; }
+.rs-settings-content { width: 100%; max-width: 1280px; margin-inline: auto; flex: 1; display: flex; flex-direction: column; }
 .rs-page, .rs-shell-page { width: 100%; flex: 1; display: flex; flex-direction: column; }
 .rs-section-stack, .rs-page-groups, .rs-settings-columns, .v2-main {
   display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: stretch; flex: 1; grid-auto-rows: min-content;
@@ -160,7 +160,7 @@
 /* ===== Section rail + card (the one system) ===== */
 .rs-section-rail {
   display: grid; align-items: start; gap: 16px;
-  grid-template-columns: 150px minmax(0, 1fr);
+  grid-template-columns: 180px minmax(0, 1fr);
 }
 .rs-section-rail-head { min-width: 0; max-width: 100%; padding-top: 2px; padding-inline-end: 6px; overflow-wrap: anywhere; }
 .rs-section-rail-title {
@@ -237,7 +237,7 @@
   flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; align-items: center; gap: 8px; margin-inline-start: auto;
 }
 .rs-dense-row > .rs-dense-control-wide, .rs-dense-row > .rs-setting-control-wide {
-  flex: 0 1 300px; width: 300px; max-width: 55%; min-width: 0;
+  flex: 0 1 420px; width: 420px; max-width: 60%; min-width: 0;
 }
 .rs-dense-control-wide > *, .rs-setting-control-wide > * { max-width: 100%; }
 .rs-row-value { color: var(--st-text-muted, #6d7175); font-size: 13.5px; min-width: 0; overflow-wrap: anywhere; text-align: end; }
