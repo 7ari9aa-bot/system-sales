@@ -19,12 +19,12 @@ describe("the sales log before the invoices arrive", () => {
     expect(html).not.toContain("لا توجد فواتير مطابقة للفلاتر");
   });
 
-  it("skeletons exactly 10 numbered rows", () => {
+  it("skeletons 3 unnumbered rows, never filler-looking", () => {
     const html = renderToStaticMarkup(
       <SalesLogTable columns={columns} rows={[]} loading loadingLabel="جارٍ تحميل فواتير الوردية…" />,
     );
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/<tr/g) || []).length).toBe(10);
+    expect((body.match(/<tr/g) || []).length).toBe(3);
     expect(html).toContain("max-height:372px");
   });
 
