@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, ChevronDown, LogOut, Menu, Settings2, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, CircleUserRound, Menu, Settings2, X } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -79,9 +79,8 @@ function SettingsLayoutBody() {
   const navigate = useNavigate();
   const t = useT();
   const { lang } = useI18n();
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
   // The pill shows the STORE/brand name, never the email: the same rule as
   // the dashboard sidebar. The email only appears as the secondary line
   // inside the opened menu. Fallback: person's name, then the email local part.
@@ -118,18 +117,7 @@ function SettingsLayoutBody() {
   const visibleGroups = visibleNavGroups(SETTINGS_NAV_GROUPS, canSee);
   const section = sectionByPath(pathname);
   const maySeeSection = section ? canSee(section) : true;
-  const logoutLabel = t("settings.layout.signOut");
 
-  async function handleLogout() {
-    if (loggingOut) return;
-    setLoggingOut(true);
-    try {
-      await logout();
-      navigate("/login", { replace: true });
-    } finally {
-      setLoggingOut(false);
-    }
-  }
 
   return (
     <div data-dashboard-theme-scope data-settings-ui className="min-h-screen bg-background">
@@ -216,7 +204,7 @@ function SettingsLayoutBody() {
                 <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent side="right" align="end" sideOffset={8} className="w-64 rounded-xl border border-border bg-popover p-1.5 shadow-lg">
+            <DropdownMenuContent side="right" align="start" sideOffset={8} collisionPadding={12} className="w-64 max-w-[calc(100vw-24px)] rounded-xl border border-border bg-popover p-1.5 shadow-lg">
               <DropdownMenuLabel className="px-2 py-2 font-normal">
                 <div className="text-[13px] font-medium text-foreground truncate" dir="auto">{displayName}</div>
                 {user?.email && <div className="mt-0.5 text-[11px] text-muted-foreground truncate" dir="ltr">{user.email}</div>}
@@ -226,9 +214,9 @@ function SettingsLayoutBody() {
                 <Settings2 className="h-4 w-4" />
                 <span>{t("nav.settings")}</span>
               </DropdownMenuItem>
-              <DropdownMenuItem disabled={loggingOut} onSelect={() => { setOpen(false); void handleLogout(); }} className="h-9 cursor-pointer text-[13px] text-destructive focus:text-destructive">
-                <LogOut className="h-4 w-4" />
-                <span>{loggingOut ? t("settings.layout.signingOut") : logoutLabel}</span>
+              <DropdownMenuItem onSelect={() => { setOpen(false); navigate("/settings/account"); }} className="h-9 cursor-pointer text-[13px]">
+                <CircleUserRound className="h-4 w-4" />
+                <span>{t("settings.redesign.nav.account", "حسابي")}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

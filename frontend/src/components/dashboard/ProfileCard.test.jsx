@@ -124,12 +124,7 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     const dateRun = card.querySelector('bdi[dir="ltr"]');
     expect(dateRun).toBeTruthy();
     expect(dateRun.textContent).toMatch(/٢٠٢٦|2026/);
-    // كل الإعدادات: kbd on the same row, before the chevron, centred, no wrap
-    const kbd = screen.getByText("Ctrl ,");
-    expect(kbd.className).toMatch(/whitespace-nowrap/);
-    expect(kbd.className).toMatch(/self-center/);
-    expect(kbd.nextElementSibling?.tagName.toLowerCase()).toBe("svg");
-    expect(kbd.nextElementSibling?.getAttribute("class")).toMatch(/self-center/);
+    expect(screen.queryByText("Ctrl ,")).toBeNull();
     // segmented active = white pill + teal text + shadow (prototype),
     // never the teal-filled pill
     const activeTheme = screen.getByRole("radio", { name: "فاتح" });
@@ -173,12 +168,10 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     expect(screen.queryByText("notification settings")).toBeNull();
   });
 
-  it("? opens the shortcuts dialog listing Ctrl+, and ?", async () => {
+  it("? does not open a shortcuts dialog from the profile card", async () => {
     renderCard();
     fireEvent.keyDown(window, { key: "?" });
-    expect(await screen.findByText("اختصارات لوحة المفاتيح")).toBeTruthy();
-    expect(screen.getByText("Ctrl + ,")).toBeTruthy();
-    expect(screen.getByText("عرض اختصارات المفاتيح")).toBeTruthy();
+    expect(screen.queryByText("اختصارات لوحة المفاتيح")).toBeNull();
   });
 
   it("role gates hide billing/invite for staff, show for owner/unknown", () => {

@@ -26,7 +26,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { activeTenant, activeTenantId } from "@/lib/activeTenant";
 import { loadShopBranches, useBulkSettings } from "./redesignSettings";
 import { WeekHoursEditor } from "./WeekHoursEditor";
-import { blankWeek, formatHoursText, parseHoursText, validateWeek } from "./workingHours";
+import { defaultWeek, formatHoursText, parseHoursText, validateWeek } from "./workingHours";
 import { CATALOG_POLICY, INVENTORY_ORDERS, PURCHASING, clusterDefaults, clusterKeys } from "./registryClusters";
 import { FoldedSection, PolicyTextRow, RegistryRows, V2Layout } from "./V2Sections";
 import { LabeledField, PairedFields } from "@/components/settings/redesign/SettingsPrimitives";
@@ -88,7 +88,7 @@ export function ShopSettings() {
   const [addingBranch, setAddingBranch] = React.useState(false);
   const [branchNotice, setBranchNotice] = React.useState("");
 
-  const [hoursWeek, setHoursWeek] = React.useState(blankWeek);
+  const [hoursWeek, setHoursWeek] = React.useState(defaultWeek);
   const [legacyHours, setLegacyHours] = React.useState("");
   const [hoursSaved, setHoursSaved] = React.useState("");
   const [hoursSaving, setHoursSaving] = React.useState(false);
@@ -237,6 +237,8 @@ export function ShopSettings() {
   }
 
   async function saveHours() {
+    if (Object.values(hoursWeek).every((d) => d.closed) &&
+        !window.confirm(t("rd.shop.hoursAllClosedConfirm", "كل الأيام مغلقة — المحل هيبان مقفول طول الأسبوع. تحفظ كده؟"))) return;
     const errors = validateWeek(hoursWeek, lang);
     if (errors.length) {
       setHoursError(errors.join(" "));
@@ -325,6 +327,7 @@ export function ShopSettings() {
               <option value="SAR">{t("rd.shop.currencySarOption")}</option>
             </select>
           </LabeledField>
+          <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900 sm:col-span-2">{t("rd.shop.currencyHint")}</p>
           {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">{t("rd.shop.currencySaving")}</p> : null}
           {currencySaved ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{currencySaved}</p> : null}
           {currencyError ? <p role="alert" className="text-[13px] text-destructive sm:col-span-2">{currencyError}</p> : null}
@@ -344,13 +347,13 @@ export function ShopSettings() {
             </p>
           </div>
         ) : null}
-        <WeekHoursEditor week={hoursWeek} onChange={setHoursWeek} idPrefix="shop-hours" />
+        {hoursLoaded ? <WeekHoursEditor week={hoursWeek} onChange={setHoursWeek} idPrefix="shop-hours" /> : <SettingsContentSkeleton rows={3} />}
         <div className="flex flex-wrap items-center gap-3 px-4 py-3">
           <button
             type="button"
             onClick={() => void saveHours()}
             disabled={hoursSaving || !hoursLoaded}
-            className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+            className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           >
             {hoursSaving ? t("rd.shop.saving") : t("rd.shop.hoursSave")}
           </button>
@@ -409,13 +412,15 @@ export function ShopSettings() {
             id="shop-add-branch"
             onClick={() => void addBranch()}
             disabled={addingBranch || !newBranchName.trim()}
-            className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
+            className="h-10 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100"
           >
             {t("rd.shop.branchAdd")}
           </button>
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
-          {t("rd.shop.branchAddNote")}
+          {branches.length > 1
+            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة شغالة لأن عندك أكتر من فرع — اقفلها بعد حذف الفروع الزيادة.")
+            : t("rd.shop.branchAddNote")}
         </p>
         {branchNotice ? (
           <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
@@ -434,8 +439,8 @@ export function ShopSettings() {
           label={t("rd.shop.multiBranchToggle")}
           helper={t("rd.shop.multiBranchHint")}
           controlId="shop-multi-branch"
-          checked={Boolean(s.values["organization.multi_branch"])}
-          onChange={(v) => void s.saveKey("organization.multi_branch", v)}
+          checked={Boolean(s.values["organization.multi_branch"]) || branches.length > 1}
+          onChange={(v) => { if (!v && branches.length > 1) return; void s.saveKey("organization.multi_branch", v); }}
         />
       </DenseGroup>
 
