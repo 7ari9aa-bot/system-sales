@@ -33,9 +33,11 @@ export default function AccountClosureCard({ state, busy, error, notice, onOpen,
   // read as two split-apart blocks.
   const body = (
       <div className={embedded ? "space-y-3 px-4 py-3" : "space-y-3 pt-1"}>
-        <p className="text-[12.5px] text-muted-foreground">
-          {t("account.closure.memberships", { count: state?.memberships ?? 0 })}
-        </p>
+        {state != null ? (
+          <p className="text-[12.5px] text-muted-foreground">
+            {t("account.closure.memberships", { count: state.memberships ?? 0 })}
+          </p>
+        ) : null}
 
         {error && (
           <SettingsNotice tone="error">{error}</SettingsNotice>

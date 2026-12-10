@@ -25,6 +25,18 @@ export function blankWeek() {
   return week;
 }
 
+/** Sensible first-run week: a shop with no saved hours is not "closed
+ * every day" — Sat–Thu 09:00–22:00, Friday closed, owner edits from there. */
+export function defaultWeek() {
+  const week = {};
+  for (const d of WEEK_DAYS) {
+    week[d.key] = d.key === "fri"
+      ? { closed: true, open: "", close: "" }
+      : { closed: false, open: "09:00", close: "22:00" };
+  }
+  return week;
+}
+
 /** Branch JSON ({sat:{open,close}|{closed:true}}) -> editor week, or null = inherits. */
 export function weekFromBranchHours(hours) {
   if (!hours || Object.keys(hours).length === 0) return null;
@@ -141,7 +153,7 @@ function parseRange(text) {
  */
 export function parseHoursText(text) {
   const raw = String(text || "").trim();
-  if (!raw) return { week: blankWeek(), parsed: true };
+  if (!raw) return { week: defaultWeek(), parsed: true };
   const week = blankWeek();
   const lines = raw.split(/\n|؛|;/).map((l) => l.trim()).filter(Boolean);
   let matchedDays = 0;
