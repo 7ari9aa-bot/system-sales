@@ -5,7 +5,7 @@ import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 
 export const reasonLabel = returnReasonLabel;
 
-export default function ReturnReasonSelect({ reasons, value, onChange }) {
+export default function ReturnReasonSelect({ reasons, value, onChange, disabled = false }) {
   const t = useOptionalT();
   const lang = useOptionalLang();
   if (!reasons?.length) return null;
@@ -13,6 +13,7 @@ export default function ReturnReasonSelect({ reasons, value, onChange }) {
     <label className="flex items-center gap-3 text-[12px] font-semibold text-foreground/80">
       {t("cashier.returns.reason", "سبب المرتجع")}
       <select
+        disabled={disabled}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || null)}
         className="h-8 rounded-md border border-border bg-background px-2 text-[12px]"

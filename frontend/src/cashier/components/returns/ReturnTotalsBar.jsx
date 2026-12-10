@@ -16,7 +16,7 @@ export default function ReturnTotalsBar({ totals }) {
         {/* The figure and its unit are separate elements with a flex gap: a bare space
             between Latin digits and Arabic text collapses visually in this RTL layout. */}
         <p className="num font-heading flex items-baseline justify-center gap-1 text-[15px] font-bold text-primary">
-          <span>{fmtInt(totals.pieces)}</span>
+          <span>{totals.pieces == null ? "—" : fmtInt(totals.pieces)}</span>
           <span>{t("cashier.shared.piece", "قطعة")}</span>
         </p>
       </div>

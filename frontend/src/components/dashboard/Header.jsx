@@ -324,7 +324,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                     onClick={() => setKindFilter("all")}
                     className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === "all" ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
                   >
-                    {t("notifications.tabs.all")} ({summary.unread})
+                    {t("notifications.tabs.all")} ({summary.total})
                   </button>
                   {(summary.by_kind || []).map((entry) => (
                     <button
@@ -336,7 +336,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                       onClick={() => setKindFilter(entry.kind)}
                       className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === entry.kind ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
                     >
-                      {kindLabel(entry.kind)} ({entry.unread})
+                      {kindLabel(entry.kind)} ({entry.total})
                     </button>
                   ))}
                 </div>
@@ -422,7 +422,7 @@ className={cn("w-full text-start flex gap-3 px-2.5 py-2 rounded-lg hover:bg-surf
         {/* Greeting — far right */}
         <div dir={isAr ? "rtl" : "ltr"} className="hidden md:block min-w-0 max-w-[420px] shrink-0 text-right">
           <div className="font-display text-[17px] font-semibold leading-tight whitespace-nowrap">
-            {greeting(t)}{displayName ? <>{isAr ? "، " : ", "}<bdi>{displayName}</bdi></> : ""}
+            {greeting(t)}{displayName ? <>{isAr ? "، " : ", "}<bdi className="ms-1">{displayName}</bdi></> : ""}
           </div>
           <div className="text-[12px] text-muted-foreground leading-tight whitespace-nowrap truncate">
             {t("header.greetingUser")}
