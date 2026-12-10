@@ -20,13 +20,13 @@ export default function DashboardLayout() {
   // The assistant is a full-screen chat workspace (like ChatGPT): the page never scrolls, the thread
   // sidebar and the conversation each scroll on their own, edge to edge.
   const isAssistant = pathname === "/sales-assistant";
-  // The till screens (sell / exchange) are fixed-height work surfaces: the page itself
+  // The till screen (sell) is a fixed-height work surface: the page itself
   // never scrolls, only the tables inside it do. They get the same full-viewport shell as the inbox.
-  // Returns is deliberately NOT one: its two tables are one fixed size with all 10 rows
+  // Returns and exchanges are deliberately NOT one: its two tables are one fixed size with all 10 rows
   // visible, and the totals below them flow below in normal page flow (HAMED) — the page
   // scrolls rather than a table shrinking and hiding rows in its own scroll.
-  const isCashierWorkSurface = /^\/cashier\/(pos|exchanges)\/?$/.test(pathname);
-  const isReturns = /^\/cashier\/returns\/?$/.test(pathname);
+  const isCashierWorkSurface = /^\/cashier\/(pos)\/?$/.test(pathname);
+  const isReturns = /^\/cashier\/(returns|exchanges)\/?$/.test(pathname);
   const isFullHeight = isInbox || isAssistant || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
