@@ -108,6 +108,11 @@ describe("api.shouldReportFailure: which failures reach the owner", () => {
     expect(shouldReportFailure("GET", "/orders", { status: 404 })).toBe(true);
     expect(shouldReportFailure("GET", "/orders", { status: 500 })).toBe(true);
   });
+  it("never reports an expected 401 on any page: logged-out is not a fault", () => {
+    expect(shouldReportFailure("GET", "/dashboard/overview", { status: 401, code: "unauthorized", message: "login required" })).toBe(false);
+    expect(shouldReportFailure("POST", "/orders", { status: 401 })).toBe(false);
+    expect(shouldReportFailure("GET", "/orders", { status: 403, code: "unauthenticated" })).toBe(false);
+  });
   it("never reports auth endpoints: a wrong password is an expected outcome, not a fault", () => {
     expect(shouldReportFailure("POST", "/auth/login", { status: 500 })).toBe(false);
     expect(shouldReportFailure("POST", "/auth/register", { status: 500 })).toBe(false);

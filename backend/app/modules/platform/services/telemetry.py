@@ -54,7 +54,11 @@ async def record_visitor_event(
     metadata = {
         str(key)[:64]: str(value)[:500] for key, value in list((body.metadata or {}).items())[:20]
     }
-    if body.event_type == "error":
+    # An expected auth refusal (401 "login required" on /dashboard etc.)
+    # is a logged-out visit handled by the login redirect, not a fault —
+    # never page the operator for it, even from an older cached client
+    # that still forwards it. The event row below is still recorded.
+    if body.event_type == "error" and body.status_code != 401:
         # A page crash must page the operator, not sit silently in a table
         # until a customer reports it (2026-12-09 sales-log crash).
         from app.core.ops_alerts import fire_and_forget

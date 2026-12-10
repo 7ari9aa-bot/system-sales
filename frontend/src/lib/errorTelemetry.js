@@ -32,6 +32,8 @@ export function statusFromMessage(message) {
  *  (bumping its count), so "the last element" is not a reliable sign that something is new. */
 export function shouldForward(event, state, now) {
   if (!event || state.seen.has(event.id)) return false;
+  // Expected auth state, not a fault (see api.shouldReportFailure).
+  if ((event.status || statusFromMessage(event.message)) === 401) return false;
   if ((event.count ?? 1) > 1) return false;
   if (state.sent >= MAX_PER_SESSION) return false;
   if (now - state.lastAt < MIN_GAP_MS) return false;
