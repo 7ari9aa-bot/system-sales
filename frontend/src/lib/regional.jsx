@@ -173,7 +173,11 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
       String(currency).toUpperCase() === "USD" && !compact
         ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
         : opts;
-    return `\u2068${new Intl.NumberFormat("en-US", amountOpts).format(n)} ${label}\u2069`;
+    // LRI, not FSI: FSI resolves RTL from the Arabic label, so the
+    // token rendered label-first ("ج.م 450") in numeric columns and
+    // LTR chart labels — read as reversed currency (live review2).
+    // LRI keeps amount-then-label visual order everywhere.
+    return `\u2066${new Intl.NumberFormat("en-US", amountOpts).format(n)} ${label}\u2069`;
   }
   try {
     const formatted = new Intl.NumberFormat(activeLocale, {

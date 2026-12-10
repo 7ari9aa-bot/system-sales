@@ -10,7 +10,7 @@ import { useOptionalT } from "@/lib/i18n";
 export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, error, invoice, matches, onPick, onClear, quickPicks = [] }) {
   const t = useOptionalT();
   const [open, setOpen] = useState(false);
-  const showList = open && !invoice && matches.length > 0;
+  const showList = open && !invoice && term.trim().length >= 2;
 
   return (
     <div className="rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-2.5 py-1.5">
@@ -56,7 +56,13 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
 
           {showList && (
             <ul className="absolute start-0 top-full z-20 mt-1 max-h-56 w-full overflow-y-auto scroll-slim rounded-lg border border-border bg-popover p-1 shadow-lg">
-              {matches.map((inv) => (
+              {matches.length === 0 ? (
+                <li className="px-2 py-2 text-start">
+                  <span className="block text-[12px] font-bold text-foreground">{t("cashier.search.noMatches", "لا توجد فاتورة مطابقة لبحثك")}</span>
+                  <span className="block text-[11px] text-muted-foreground">{t("cashier.search.noMatchesHint", "اتأكد من رقم الفاتورة أو كود الصنف، أو امسح البحث وشوف الفواتير الأخيرة.")}</span>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onClear(); setOpen(true); }} className="mt-1 text-[11px] font-bold text-primary underline">{t("cashier.search.clear", "مسح البحث")}</button>
+                </li>
+              ) : matches.map((inv) => (
                 <li key={inv.id}>
                   <button
                     type="button"

@@ -16,14 +16,14 @@ export function formatMetricValue(value, unit, lang) {
   if (value == null) return "—";
   if (unit === "currency") return formatCurrency(value);
   if (unit === "percent") return formatPercent(Math.round(value * 10) / 10);
-  return Number(value).toLocaleString(lang === "ar" ? "ar-EG" : "en-US");
+  return Number(value).toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US");
 }
 
 export function freshnessLabel(freshness, t, lang) {
   if (!freshness) return null;
   const when = new Date(freshness);
   if (Number.isNaN(when.getTime())) return String(freshness);
-  const stamp = when.toLocaleString(lang === "ar" ? "ar-EG" : "en-US", {
+  const stamp = when.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US", {
     day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
   });
   return t("analytics.freshness", { when: stamp, _fallback: `آخر تحديث: ${stamp}` });
@@ -158,7 +158,7 @@ export default function MetricCard({ metric, chart, periodLabel, className }) {
       <footer className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2 text-[11.5px] text-muted-foreground">
         {periodLabel ? <span>{periodLabel}</span> : null}
         {metric.n != null ? (
-          <span>{t("analytics.basedOn", { n: metric.n.toLocaleString(lang === "ar" ? "ar-EG" : "en-US"), _fallback: `من ${metric.n} عملية` })}</span>
+          <span>{t("analytics.basedOn", { n: metric.n.toLocaleString(lang === "ar" ? "ar-EG-u-nu-latn" : "en-US"), _fallback: `من ${metric.n} عملية` })}</span>
         ) : null}
         {metric.coverage != null ? (
           <span>{t("analytics.coverage", { pct: Math.round(metric.coverage), _fallback: `التكلفة مسجّلة لـ ${Math.round(metric.coverage)}٪` })}</span>

@@ -4022,6 +4022,8 @@ export default {
   "cashier.search.changeInvoice": "Change invoice",
   "cashier.search.recentReady": "Recent invoices ready to return:",
   "cashier.search.customerPieces": "{name} — {n} pieces",
+  "cashier.search.noMatches": "No invoice matches your search",
+  "cashier.search.noMatchesHint": "Check the invoice number or item code, or clear the search to see recent invoices.",
   "cashier.returns.loadedInvoice": "Invoice {number} loaded",
   "cashier.returns.writeInvoiceOrCode": "Enter the invoice number or item code first",
   "cashier.returns.multipleMatches": "More than one matching invoice. Choose from the list",

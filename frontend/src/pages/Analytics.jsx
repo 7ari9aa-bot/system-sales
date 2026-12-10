@@ -165,7 +165,7 @@ function AnalyticsOverview() {
         ? meaning("sell") : t("analytics.ov.meaning.sellNone");
     }
     if (id === "best") {
-      const sellers = env.best_sellers?.rows?.length ?? 0;
+      const sellers = (env.best_sellers?.rows || []).filter((r) => (r.units || 0) > 0).length;
       if (!sellers) return t("analytics.ov.meaning.bestNone");
       if (sellers > 1) return t("analytics.ov.meaning.best.rich");
       return meaning("best");
@@ -211,7 +211,7 @@ function AnalyticsOverview() {
       sub: env.sell_through?.value != null
         ? t(sparse ? "analytics.ov.movingSub" : "analytics.ov.movingSubRich",
           { value: fmtPct(env.sell_through.value) }) : null,
-      cls: "text-amber-600 dark:text-amber-400" },
+      cls: num(dead.value) > 0 ? "text-amber-600 dark:text-amber-400" : undefined },
     { slug: "channels", label: t("analytics.ov.bestChannel"),
       value: bestChannel && bestChannel.value > 0
         ? (bestChannel.code === "pos" ? t("analytics.ov.shop") : bestChannel.label) : "—",
@@ -377,7 +377,7 @@ function AnalyticsOverview() {
                   const restShare = rest.reduce((sum, c) => sum + (c.share ?? 0), 0);
                   return (
                     <BarRow label={t("analytics.chart.other")} pct={restShare}
-                      value={<>{fmtMoney(restValue)} <span className={cn("text-[11.5px] font-normal", mutCls)}>{fmtPct(restShare)}</span></>} />
+                      value={<>{fmtMoney(restValue)} <span className={cn("text-[11.5px] font-normal", mutCls)}>{restValue > 0 ? fmtPct(restShare) : "—"}</span></>} />
                   );
                 })() : null}
               </div>
@@ -452,14 +452,14 @@ function AnalyticsOverview() {
             <Card span="lg:col-span-4" title={t("analytics.ov.bestVsProfit")}
               meaning={meaningFor("best")}
               {...cardProps("products", "analytics.card.gross_profit.ask", orders)}>
-              {!env.best_sellers?.rows?.length && !env.most_profitable?.rows?.length ? (
+              {!(env.best_sellers?.rows || []).some((r) => (r.units || 0) > 0) && !(env.most_profitable?.rows || []).some((r) => num(r.gross_profit) > 0) ? (
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sellsMost")} · {t("analytics.ov.bestBasis")}</div>
               <Rows rows={(env.best_sellers?.rows || []).filter((r) => (r.units || 0) > 0).slice(0, 3).map((r) => [
                 r.title, `${t("analytics.module.pieces", { n: fmtCount(r.units) })} · ${fmtMoney(r.net_revenue)}`])} />
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.earnsMost")}</div>
-              <Rows rows={(env.most_profitable?.rows || []).slice(0, 3).map((r) => [
+              <Rows rows={(env.most_profitable?.rows || []).filter((r) => num(r.gross_profit) > 0).slice(0, 3).map((r) => [
                 r.title, t("analytics.ov.profitValue", { value: fmtMoney(r.gross_profit) })])} />
             </Card>
 
