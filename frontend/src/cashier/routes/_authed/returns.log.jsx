@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { Image } from "@/cashier/components/ui/image";
 import { useState } from "react";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -91,6 +92,7 @@ export default function ReturnsLogPage() {
         emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>{t("common.retry", "إعادة المحاولة")}</Button> : null}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+            <Image src={HERO_IMAGE} alt={heroAlt} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
               {t("cashier.returns.log.summary", { count: fmtInt(summary.count), amount: fmtMoney(summary.amount), qty: fmtInt(summary.qty), _fallback: "{count} عملية • إجمالي {amount} • {qty} قطعة" })}
             </span>

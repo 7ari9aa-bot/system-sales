@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Image } from "@/cashier/components/ui/image";
 import { toast } from "sonner";
 import DataTable from "@/cashier/components/ui-kit/DataTable";
 import LabelFilters from "@/cashier/components/labels/LabelFilters";
@@ -17,6 +18,7 @@ import { clampLabelQty, countsFromOrder, labelProducts } from "@/cashier/api/lab
 import { fmtInt } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 
+const TOOLBAR_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/165b465a1_generated_96ece487.jpg";
 
 export default function LabelsPage() {
   const t = useOptionalT();
@@ -173,6 +175,7 @@ export default function LabelsPage() {
           emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا عشان تطبع ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
             <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
+              <Image src={TOOLBAR_IMAGE} alt="رف تيشيرتات مطوي بالمقاسات" className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
               <span>
                 {fmtInt(filtered.length)} منتجًا معروضًا • {fmtInt(selected.length)} منتجًا مختارًا • {fmtInt(totalLabels)} ملصقًا في أمر الطباعة
               </span>
