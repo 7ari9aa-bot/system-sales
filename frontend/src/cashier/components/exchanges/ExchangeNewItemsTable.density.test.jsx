@@ -48,7 +48,7 @@ describe("ExchangeNewItemsTable matches the returns table layout", () => {
     const px = (c) => Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0);
     expect(cols.every((c, i) => i === 2 || px(c) > 0)).toBe(true); // no percentage columns
     expect(px(cols[1])).toBeGreaterThanOrEqual(64); // الباركود
-    expect(px(cols[3])).toBeGreaterThanOrEqual(60); // المقاس
+    expect(px(cols[3])).toBeGreaterThanOrEqual(52); // المقاس header fits at 11px (live6-a screenshot)
     expect(px(cols[5])).toBeGreaterThanOrEqual(100); // الكمية stepper
   });
 

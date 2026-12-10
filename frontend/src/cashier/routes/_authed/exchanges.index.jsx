@@ -330,11 +330,12 @@ function ExchangeScreen({ session }) {
           like returns; bars below take their space below, never squeezing a table. */}
       <div className="grid items-start gap-5 2xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
-          <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
+          <ReturnOriginalTable readOnly={!session} invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={backTotals} />
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <ExchangeNewItemsTable
+            readOnly={!session}
             lines={newLines}
             term={term}
             onTermChange={(v) => { setTerm(v); setTermError(""); }}
@@ -350,6 +351,7 @@ function ExchangeScreen({ session }) {
             minRows={RETURNS_VISIBLE_ROWS}
           />
           <ExchangeSettlementBar
+            readOnly={!session}
             lines={lines}
             onCondition={(variantId, condition) => setLines((p) => setLineCondition(p, variantId, condition))}
             exchangedValue={backTotals.value}
@@ -374,8 +376,8 @@ function ExchangeScreen({ session }) {
         {!session ? (
           <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
             {hasDraft
-              ? "لاعتماد هذا الاستبدال افتح اليوم أولاً — الفرق بيتحصّل أو بيترد من درج الوردية المفتوحة."
-              : "لإنشاء استبدال جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية."}
+              ? "وضع العرض فقط: لاعتماد هذا الاستبدال افتح اليوم أولاً — الفرق بيتحصّل أو بيترد من درج الوردية المفتوحة."
+              : "وضع العرض فقط: لإنشاء استبدال جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية."}
           </p>
         ) : null}
         {payError ? (

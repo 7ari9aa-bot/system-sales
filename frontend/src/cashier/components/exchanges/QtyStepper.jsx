@@ -8,7 +8,7 @@ const NO_SPINNER =
 const QTY_BTN = "h-9 w-9 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary";
 
 // خانة كمية موحّدة: الكتابة المباشرة هي الأساس، وزرّا التقليل/الزيادة مساعدة سريعة.
-export default function QtyStepper({ value, onChange, onStep, max, disabled, label }) {
+export default function QtyStepper({ value, onChange, onStep, max, disabled, label, compact = false }) {
   const t = useOptionalT();
   return (
     <div className="flex items-center justify-center gap-0.5">
@@ -16,7 +16,7 @@ export default function QtyStepper({ value, onChange, onStep, max, disabled, lab
         type="button"
         variant="ghost"
         size="icon"
-        className={QTY_BTN}
+        className={compact ? "h-7 w-7 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary" : QTY_BTN}
         disabled={disabled}
         onClick={() => onStep(-1)}
         aria-label={t("cashier.shared.qtyDecrease", { label, _fallback: "تقليل كمية {label}" })}
@@ -31,7 +31,7 @@ export default function QtyStepper({ value, onChange, onStep, max, disabled, lab
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
         className={cn(
-          "num h-9 w-10 rounded-md border border-input bg-background text-center text-[13px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-40",
+          compact ? "num h-7 w-9 rounded-md border border-input bg-background text-center text-[13px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-40" : "num h-9 w-10 rounded-md border border-input bg-background text-center text-[13px] font-bold outline-none focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-40",
           NO_SPINNER,
         )}
         aria-label={t("cashier.shared.qtyOf", { label, _fallback: "كمية {label}" })}
@@ -40,7 +40,7 @@ export default function QtyStepper({ value, onChange, onStep, max, disabled, lab
         type="button"
         variant="ghost"
         size="icon"
-        className={QTY_BTN}
+        className={compact ? "h-7 w-7 shrink-0 text-muted-foreground hover:bg-accent hover:text-primary" : QTY_BTN}
         disabled={disabled}
         onClick={() => onStep(1)}
         aria-label={t("cashier.shared.qtyIncrease", { label, _fallback: "زيادة كمية {label}" })}

@@ -8,7 +8,7 @@ import { fmtInt, fmtMoney, fmtMoneyOrDash } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
 
-const HCELL = "truncate whitespace-nowrap border border-slate-700 bg-slate-800 px-1 py-1.5 text-[12px] text-slate-50";
+const HCELL = "whitespace-nowrap border border-slate-700 bg-slate-800 px-0.5 py-1.5 text-[11px] text-slate-50";
 const CELL = "border border-border px-1.5 py-0.5";
 
 // جدول أصناف المرتجع: القطع المنقولة من الفاتورة الأصلية مع تعديل الكمية أو حذف البند.
@@ -33,15 +33,15 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
       <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[32px]" />
-            <col className="w-[40px]" />
+            <col className="w-[28px]" />
+            <col className="w-[56px]" />
             <col />
+            <col className="w-[52px]" />
+            <col className="w-[52px]" />
+            <col className="w-[108px]" />
+            <col className="w-[84px]" />
             <col className="w-[60px]" />
-            <col className="w-[46px]" />
-            <col className="w-[48px]" />
-            <col className="w-[58px]" />
-            <col className="w-[66px]" />
-            <col className="w-[62px]" />
+            <col className="w-[84px]" />
             <col className="w-[36px]" />
           </colgroup>
 
@@ -84,10 +84,10 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
                   </td>
                   <td className={cn(CELL, "text-center font-semibold")}>{line.size}</td>
                   <td className={cn(CELL, "overflow-hidden")}>
-                    <ColorSwatch color={line.color} hex={line.hex} />
+                    <ColorSwatch color={line.color} hex={line.hex} showLabel={false} className="justify-center" />
                   </td>
                   <td className={CELL}>
-                    <QtyStepper
+                    <QtyStepper compact
                       value={line.returnQty}
                       max={line.maxQty}
                       label={line.name}
@@ -139,10 +139,10 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
               <td colSpan={5} className={cn(HCELL, "text-start")}>
                 {t("cashier.returns.itemsTotal", "إجمالي الأصناف المرتجعة")}
               </td>
-              <td className={cn(HCELL, "num text-center")}>{totals.pieces == null ? "—" : fmtInt(totals.pieces)}</td>
+              <td className={cn(HCELL, "num whitespace-nowrap text-center")}>{totals.pieces == null ? "—" : fmtInt(totals.pieces)}</td>
               <td className={HCELL} />
               <td className={HCELL} />
-              <td className={cn(HCELL, "num text-center")}>{fmtMoneyOrDash(totals.value)}</td>
+              <td className={cn(HCELL, "num whitespace-nowrap text-center")}>{fmtMoneyOrDash(totals.value)}</td>
               <td className={HCELL} />
             </tr>
           </tfoot>

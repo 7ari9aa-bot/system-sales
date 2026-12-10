@@ -19,11 +19,11 @@ export default function ExchangeLogFilters({ term, onTerm, settlement, onSettlem
       onReset={onReset}
     >
       <div className="grid gap-3 sm:grid-cols-3">
-        <div>
+        <div className="sm:col-span-2">
           <Label className={FIELD_LABEL}>بحث برقم الاستبدال أو الفاتورة أو العميل</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute right-1.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="رقم الاستبدال أو الفاتورة أو الصنف" className={`${FIELD} ps-6`} />
+            <Search className="pointer-events-none absolute start-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input value={term} onChange={(e) => onTerm(e.target.value)} placeholder="رقم الاستبدال أو الفاتورة أو العميل أو الصنف" className={`${FIELD} ps-8`} aria-label="بحث في سجل الاستبدال" />
           </div>
         </div>
 

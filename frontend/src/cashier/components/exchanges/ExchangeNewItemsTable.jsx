@@ -6,7 +6,7 @@ import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "@/cashier/components/returns/returnTableLayout";
 
-const HCELL = "truncate whitespace-nowrap border border-slate-700 bg-slate-800 px-1 py-1.5 text-[12px] text-slate-50";
+const HCELL = "whitespace-nowrap border border-slate-700 bg-slate-800 px-0.5 py-1.5 text-[11px] text-slate-50";
 const CELL = "border border-border px-1.5 py-0.5";
 const MIN_ROWS = RETURNS_VISIBLE_ROWS; // same contract as returns: exactly 10 numbered rows visible, scroll beyond
 
@@ -23,6 +23,7 @@ export default function ExchangeNewItemsTable({
   onPick,
   error,
   totals,
+  readOnly = false,
   movedPieces = 0,
   minRows = MIN_ROWS,
 }) {
@@ -43,14 +44,14 @@ export default function ExchangeNewItemsTable({
       <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[32px]" />
-            <col className="w-[72px]" />
+            <col className="w-[28px]" />
+            <col className="w-[68px]" />
             <col />
-            <col className="w-[60px]" />
-            <col className="w-[46px]" />
-            <col className="w-[112px]" />
-            <col className="w-[58px]" />
-            <col className="w-[62px]" />
+            <col className="w-[52px]" />
+            <col className="w-[52px]" />
+            <col className="w-[108px]" />
+            <col className="w-[84px]" />
+            <col className="w-[84px]" />
             <col className="w-[36px]" />
           </colgroup>
 
@@ -75,7 +76,7 @@ export default function ExchangeNewItemsTable({
                 return (
                   <tr key={`empty-${index}`} data-filler-row="true" className={cn("h-8", index % 2 === 1 ? "bg-muted/20" : "bg-card")}>
                     <td className={cn(CELL, "num text-center text-xs text-muted-foreground/70")}>{index + 1}</td>
-                    <td className={cn(CELL, "p-0.5")} colSpan={isEntryRow ? 2 : 1}>
+                    <td className={cn(CELL, "p-0.5")} colSpan={isEntryRow ? 3 : 1}>
                       {isEntryRow ? (
                         <input
                           value={term}
@@ -86,14 +87,15 @@ export default function ExchangeNewItemsTable({
                               onSubmit();
                             }
                           }}
-                          placeholder="ابحث عن المنتج البديل بالاسم أو الباركود"
+                          placeholder="ابحث بالاسم أو الباركود"
                           autoComplete="off"
-                          className="num h-6 w-full rounded-md border border-input bg-background px-1 text-center text-[12px] font-semibold outline-none focus:ring-1 focus:ring-ring"
+                          disabled={readOnly}
+                          className="num h-6 w-full rounded-md border border-input bg-background px-2 text-start text-[12px] font-semibold outline-none focus:ring-1 focus:ring-ring disabled:opacity-50"
                           aria-label="بحث عن المنتج البديل"
                         />
                       ) : null}
                     </td>
-                    {Array.from({ length: isEntryRow ? 6 : 7 }, (_, blank) => (
+                    {Array.from({ length: isEntryRow ? 5 : 7 }, (_, blank) => (
                       <td key={`blank-${blank}`} className={cn(CELL, "text-center text-muted-foreground/70")}>—</td>
                     ))}
                   </tr>
@@ -108,14 +110,15 @@ export default function ExchangeNewItemsTable({
                     {line.name}
                   </td>
                   <td className={cn(CELL, "text-center font-semibold")}>{line.size}</td>
-                  <td className={cn(CELL, "overflow-hidden")}>
-                    <ColorSwatch color={line.color} hex={line.hex} />
+                  <td className={cn(CELL, "truncate")} title={line.color}>
+                    <ColorSwatch color={line.color} hex={line.hex} showLabel={false} className="justify-center" />
                   </td>
                   <td className={CELL}>
-                    <QtyStepper
+                    <QtyStepper compact
                       value={line.qty}
                       max={Math.max(line.stock, line.qty)}
                       label={line.name}
+                      disabled={readOnly}
                       onChange={(value) => onQty(line.lineId, value)}
                       onStep={(delta) => onQtyStep(line.lineId, delta)}
                     />
@@ -128,6 +131,7 @@ export default function ExchangeNewItemsTable({
                       variant="outline"
                       size="icon"
                       className="h-6 w-6 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={readOnly}
                       onClick={() => onRemove(line)}
                       aria-label={`حذف ${line.name}`}
                     >
@@ -144,9 +148,9 @@ export default function ExchangeNewItemsTable({
               <td colSpan={5} className={cn(HCELL, "text-start")}>
                 إجمالي قيمة البدائل
               </td>
-              <td className={cn(HCELL, "num text-center")}>{fmtInt(totals.pieces)}</td>
+              <td className={cn(HCELL, "num whitespace-nowrap text-center")}>{fmtInt(totals.pieces)}</td>
               <td className={HCELL} />
-              <td className={cn(HCELL, "num text-center")}>{fmtMoney(totals.value)}</td>
+              <td className={cn(HCELL, "num whitespace-nowrap text-center")}>{fmtMoney(totals.value)}</td>
               <td className={HCELL} />
             </tr>
           </tfoot>
@@ -168,6 +172,7 @@ export default function ExchangeNewItemsTable({
                 <li key={v.id}>
                   <button
                     type="button"
+                    disabled={readOnly}
                     onClick={() => onPick(v)}
                     className="flex w-full items-center justify-between gap-3 rounded-md border border-border px-2 py-1 text-start transition-colors hover:border-primary hover:bg-accent"
                   >

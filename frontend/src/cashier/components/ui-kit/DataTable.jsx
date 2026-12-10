@@ -34,6 +34,7 @@ export default function DataTable({
   toolbar = null,
   footerNote = null,
   className,
+  tableClassName,
   toolbarClassName,
   footerClassName,
 }) {
@@ -82,7 +83,7 @@ export default function DataTable({
         aria-live={isLoading ? "polite" : undefined}
       >
         {isLoading && <span className="sr-only">{shownLoadingLabel}</span>}
-        <table className={cn("w-full min-w-full border-collapse", minRows > 0 && sorted.length <= minRows && "h-full")}>
+        <table className={cn("w-full min-w-full border-collapse", minRows > 0 && sorted.length <= minRows && "h-full", tableClassName)}>
           <thead className="sticky top-0 z-10">
             <tr className="bg-muted">
               <th scope="col" className={cn(HEAD_CELL, "num w-10 text-center")}>م</th>

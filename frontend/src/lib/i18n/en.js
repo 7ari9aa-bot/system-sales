@@ -3145,7 +3145,7 @@ export default {
   "catalog.clearFilters": "Clear search and filters",
   "catalog.editProduct": "Edit {title}",
   "catalog.productFallback": "product",
-  "catalog.imagePlaceholder": "Placeholder for the model photo",
+  "catalog.imagePlaceholder": "No image",
   "catalog.unnamed": "Unnamed",
   "catalog.priceLabel": "Price: ",
   "catalog.variantOne": "variant",
