@@ -81,3 +81,12 @@ describe('first paint is not blocked by a font @import chain (finding 11)', () =
     expect(links[0]).not.toContain('DM+Sans')
   })
 })
+
+describe('landing RTL order (review2-a)', () => {
+  it('steps, cards and before/after flow right-to-left in Arabic', () => {
+    expect(indexCss).toMatch(/\.app\[data-lang="ar"\] :is\(\.workflow,\.scn-grid,\.scn-tabs,\.feature-grid,\.audience-grid,\.ba-grid\) \{ direction: rtl; \}/)
+  })
+  it('before/after warning uses the Arabic question mark in Arabic', () => {
+    expect(fihristSrc).toContain("locale === 'ar' ? '؟' : '?'")
+  })
+})
