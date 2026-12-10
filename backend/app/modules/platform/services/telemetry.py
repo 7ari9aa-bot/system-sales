@@ -17,7 +17,7 @@ from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.modules.platform.models import VisitorEvent
+from app.modules.platform.models import OpsAlert, VisitorEvent
 
 _EVENT_TYPES = frozenset({"page_view", "click", "error", "performance", "rage_click"})
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
@@ -89,8 +89,10 @@ async def error_summary(session: AsyncSession, *, hours: int = 24) -> dict:
     from datetime import timedelta
 
     since = datetime.now(UTC) - timedelta(hours=max(1, min(hours, 24 * 30)))
-    base = select(func.count()).select_from(VisitorEvent).where(
-        VisitorEvent.event_type == "error", VisitorEvent.created_at >= since
+    base = (
+        select(func.count())
+        .select_from(VisitorEvent)
+        .where(VisitorEvent.event_type == "error", VisitorEvent.created_at >= since)
     )
     total = (await session.execute(base)).scalar_one()
     by_path = (
@@ -118,6 +120,43 @@ async def error_summary(session: AsyncSession, *, hours: int = 24) -> dict:
             {"path": r[0], "message": r[1], "at": r[2].isoformat() if r[2] else None}
             for r in recent
         ],
+        "recent_ops_alerts": await recent_ops_alerts(session, since=since),
         "alerts_configured": bool((get_settings().ops_alert_webhook_url or "").strip()),
         "release": get_settings().build_sha or "unknown",
     }
+
+
+async def recent_ops_alerts(
+    session: AsyncSession, *, since: datetime, limit: int = 20
+) -> list[dict]:
+    """Persisted operator alerts in the window, newest first — the monitoring read.
+
+    Same rows Luna's scheduled check reads through Supabase; surfaced here so
+    the platform-admin observability summary shows them too.
+    """
+    rows = (
+        (
+            await session.execute(
+                select(OpsAlert)
+                .where(OpsAlert.created_at >= since)
+                .order_by(OpsAlert.created_at.desc())
+                .limit(max(1, min(limit, 100)))
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "id": str(r.id),
+            "environment": r.environment,
+            "kind": r.kind,
+            "where": r.where_text,
+            "detail": r.detail,
+            "request_id": r.request_id,
+            "fingerprint": r.fingerprint,
+            "delivered": r.delivered,
+            "at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in rows
+    ]

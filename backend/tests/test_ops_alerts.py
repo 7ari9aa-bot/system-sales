@@ -66,6 +66,14 @@ class _Http:
         return SimpleNamespace(status_code=_Http.status)
 
 
+persisted: list = []
+
+
+async def _capture_persist(kind, where, detail, request_id, *, delivered):
+    persisted.append((kind, where, detail, request_id, delivered))
+    return True
+
+
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
     ops_alerts._reset_for_tests()
@@ -73,6 +81,8 @@ def _env(monkeypatch):
     monkeypatch.setattr(ops_alerts, "get_settings", lambda: _settings())
     monkeypatch.setattr(ops_alerts, "_client_class", lambda: _Http)
     monkeypatch.setattr("app.core.net_guard.assert_public_url", lambda u: u)
+    persisted.clear()
+    monkeypatch.setattr(ops_alerts, "_persist_alert", _capture_persist)
     redis = _Redis()
     monkeypatch.setattr("app.core.redis.get_redis", lambda: redis)
     return redis
@@ -198,10 +208,48 @@ def test_fire_and_forget_with_no_running_loop_is_silent():
     ops_alerts.fire_and_forget("k", "w")
 
 
-async def test_fire_and_forget_is_a_no_op_when_off(monkeypatch):
+async def test_fire_and_forget_persists_even_with_no_webhook(monkeypatch):
+    # No webhook configured: nothing is pushed, but the alert row monitoring
+    # reads must still be written.
     monkeypatch.setattr(ops_alerts, "get_settings", lambda: _settings(url=""))
     ops_alerts.fire_and_forget("k", "w")
-    assert not ops_alerts._pending
+    await asyncio.gather(*list(ops_alerts._pending))
+    assert _Http.posts == []
+    assert persisted == [("k", "w", "", "", False)]
+
+
+# ------------------------------------------------------------------ persistence
+
+
+async def test_a_delivered_alert_is_persisted_as_delivered():
+    assert await ops_alerts.send_alert("unhandled 500", "GET /orders", "KeyError", "rid-1") is True
+    assert persisted == [("unhandled 500", "GET /orders", "KeyError", "rid-1", True)]
+
+
+async def test_a_failed_delivery_is_still_persisted():
+    _Http.status = 500
+    assert await ops_alerts.send_alert("boom", "w") is False
+    assert persisted == [("boom", "w", "", "", False)]
+
+
+async def test_no_webhook_still_persists(monkeypatch):
+    monkeypatch.setattr(ops_alerts, "get_settings", lambda: _settings(url=""))
+    assert await ops_alerts.send_alert("boom", "GET /x") is False
+    assert persisted == [("boom", "GET /x", "", "", False)]
+
+
+async def test_a_cooldown_suppressed_repeat_is_not_persisted_twice():
+    assert await ops_alerts.send_alert("unhandled 500", "GET /a") is True
+    assert await ops_alerts.send_alert("unhandled 500", "GET /a") is False
+    assert len(persisted) == 1
+
+
+async def test_persistence_failure_never_breaks_the_send(monkeypatch):
+    async def boom(*a, **kw):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(ops_alerts, "_persist_alert", boom)
+    assert await ops_alerts.send_alert("k", "w") is True
 
 
 # ------------------------------------------------------------------ the two hooks
