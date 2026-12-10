@@ -389,11 +389,11 @@ export function NotificationsSettings() {
                       {t("rd.notif.channels.scopeMe")}
                     </span>
                   )}
-                  <StateWord on={channel.enabled} />
+                  {channel.channel === "push" ? <span className="rs-state-txt off">{t("rd.notif.channels.pushOff", "غير متاحة")}</span> : <StateWord on={channel.enabled} />}
                   <Switch
                     aria-label={`${t(channel.label_key)} — ${t("rd.notif.channels.scopeMe")}`}
                     data-testid={`rd-notif-${channel.channel}`}
-                    checked={channel.enabled}
+                    checked={channel.channel === "push" ? false : channel.enabled}
                     disabled={channel.channel === "push" || channelSwitchDisabled({
                       locked: channel.locked,
                       silent,
