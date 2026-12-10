@@ -141,7 +141,7 @@ export default function CoexistenceBanner({ lang = "ar", status: provided, pollM
         )}
         {status.deadline_at && (
           <span className="ms-auto text-[color:var(--wa-text-secondary)]" dir="auto">
-            {w.deadline} <span dir="ltr">{new Date(status.deadline_at).toLocaleString(ar ? "ar-EG" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}</span>
+            {w.deadline} <span dir="ltr">{new Date(status.deadline_at).toLocaleString(ar ? "ar-EG-u-nu-latn" : "en-GB", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" })}</span>
           </span>
         )}
       </div>

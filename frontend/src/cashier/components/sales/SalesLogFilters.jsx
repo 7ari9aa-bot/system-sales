@@ -44,6 +44,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
           <Input
             type="date" lang="ar-EG"
             value={filters.from}
+            max={filters.to || undefined}
             onChange={(e) => set({ from: e.target.value })}
             aria-label="من تاريخ"
             className={cn(FIELD, "flex-1")}
@@ -52,6 +53,7 @@ export default function SalesLogFilters({ filters, onChange, onReset, activeCoun
           <Input
             type="date" lang="ar-EG"
             value={filters.to}
+            min={filters.from || undefined}
             onChange={(e) => set({ to: e.target.value })}
             aria-label="إلى تاريخ"
             className={cn(FIELD, "flex-1")}
