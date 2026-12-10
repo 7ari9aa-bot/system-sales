@@ -21,8 +21,8 @@ export default function ApparelDashboard() {
   }
 
   return (
-    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_minmax(0,1fr)] gap-5" data-testid="apparel-dashboard">
-      <h1 className="sr-only">لوحة تحكم متجر الملابس — آخر 30 يوماً</h1>
+    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_auto_minmax(0,1fr)] gap-5" data-testid="apparel-dashboard">
+      <h1 className="text-xl font-bold">لوحة تحكم متجر الملابس <span className="text-sm font-normal text-muted-foreground">— آخر 30 يوماً</span></h1>
       {/* Apparel KPIs (Pulse) */}
       <ApparelPulse />
 
