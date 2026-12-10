@@ -43,6 +43,7 @@ export default function SettingsButton({
       className={cn(
         size === "md" && "h-[38px] rounded-[9px] px-4 text-[13.5px] font-semibold",
         size === "sm" && "h-[34px] rounded-[9px] px-3 text-[13px] font-semibold",
+        props.disabled && "bg-muted text-muted-foreground opacity-100 hover:bg-muted",
         variant === "quiet" && "h-9 px-2 text-[var(--st-accent)] hover:bg-transparent hover:text-[var(--st-accent-dark)]",
         className
       )}
