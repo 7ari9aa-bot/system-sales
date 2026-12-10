@@ -43,6 +43,8 @@ describe("plan display", () => {
     const label = lib.planPriceLabel(EG_PLANS[1], { locale: "ar", country: "EG" });
     expect(label).toContain("ج.م");
     expect(label).toMatch(/شهرياً/);
+    expect(label.startsWith("\u2067")).toBe(true);
+    expect(label.endsWith("\u2069")).toBe(true);
     expect(label).not.toMatch(/6018|٦٬٠١٨/); // monthly, not the yearly total
   });
   it("free plan says free; custom plan says contact sales, never 0", () => {

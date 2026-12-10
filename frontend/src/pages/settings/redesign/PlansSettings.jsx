@@ -121,9 +121,14 @@ export function PlansSettings() {
               </span>
               <span className="text-muted-foreground">
                 {t(`settings.billing.plan.statuses.${subscription.status}`, subscription.status)}
-                {subscription.current_period_end
-                  ? ` · ${subscription.status === "trialing" ? t("settings.billing.plan.trialEnds") : t("settings.billing.plan.renews")}: ${formatDay(subscription.current_period_end, lang)}`
-                  : ""}
+                {subscription.current_period_end ? (
+                  <>
+                    {" · "}
+                    {subscription.status === "trialing" ? t("settings.billing.plan.trialEnds") : t("settings.billing.plan.renews")}
+                    {": "}
+                    <bdi>{formatDay(subscription.current_period_end, lang)}</bdi>
+                  </>
+                ) : null}
               </span>
             </div>
           )}
@@ -153,7 +158,7 @@ export function PlansSettings() {
                     {lang === "en" ? plan.description_en : plan.description_ar}
                   </p>
                   <p className="px-3 pt-2 text-[17px] font-bold" style={{ color }}>
-                    {planPriceLabel(plan, { locale: lang, country })}
+                    <bdi>{planPriceLabel(plan, { locale: lang, country })}</bdi>
                   </p>
                   <ul className="flex-1 space-y-1 px-3 py-2 text-[12.5px]">
                     {planLimitBullets(plan.features, lang).map((bullet) => (

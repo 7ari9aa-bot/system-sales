@@ -206,7 +206,7 @@ function AnalyticsOverview() {
         : coverage != null ? t("analytics.kpi.profitCoverage", { pct: Math.round(coverage) }) : null },
     { slug: "returns", label: t("analytics.kpi.returns"), value: fmtMoney(returns.refunded),
       sub: returns.value != null ? t("analytics.ov.returnsSub", { value: fmtPct(returns.value) }) : null,
-      cls: "text-red-600 dark:text-red-400" },
+      cls: num(returns.refunded) > 0 ? "text-red-600 dark:text-red-400" : undefined },
     { slug: "dead-stock", label: t("analytics.ov.dead"), value: fmtMoney(dead.value),
       sub: env.sell_through?.value != null
         ? t(sparse ? "analytics.ov.movingSub" : "analytics.ov.movingSubRich",
@@ -337,8 +337,6 @@ function AnalyticsOverview() {
             <Card span="lg:col-span-3" title={t("analytics.card.gross_profit.title")}
               big={profitSetup ? "—" : fmtMoney(profit)} meaning={meaningFor("profit")}
               {...cardProps("profit", "analytics.card.gross_profit.ask", orders)}>
-              <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.netTrendBars")}</div>
-              <MiniBars values={trend.map((r) => r.net)} startLabel={startLabel} endLabel={endLabel} />
               <Rows rows={[
                 [t("analytics.ov.margin"), fmtPct(margin.value)],
                 [t("analytics.ov.costCoverage"), coverage != null
@@ -371,7 +369,7 @@ function AnalyticsOverview() {
               <div>
                 {channels.slice(0, 6).map((c) => (
                   <BarRow key={c.code} label={c.label} pct={c.share ?? 0}
-                    value={<>{fmtMoney(c.value)} <span className={cn("text-[11.5px] font-normal", mutCls)}>{fmtPct(c.share ?? 0)}</span></>} />
+                    value={<>{fmtMoney(c.value)} <span className={cn("text-[11.5px] font-normal", mutCls)}>{c.value > 0 ? fmtPct(c.share) : "—"}</span></>} />
                 ))}
                 {channels.length > 6 ? (() => {
                   const rest = channels.slice(6);
@@ -458,7 +456,7 @@ function AnalyticsOverview() {
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.sellsMost")} · {t("analytics.ov.bestBasis")}</div>
-              <Rows rows={(env.best_sellers?.rows || []).slice(0, 3).map((r) => [
+              <Rows rows={(env.best_sellers?.rows || []).filter((r) => (r.units || 0) > 0).slice(0, 3).map((r) => [
                 r.title, `${t("analytics.module.pieces", { n: fmtCount(r.units) })} · ${fmtMoney(r.net_revenue)}`])} />
               <div className={cn("text-[11.5px]", mutCls)}>{t("analytics.ov.earnsMost")}</div>
               <Rows rows={(env.most_profitable?.rows || []).slice(0, 3).map((r) => [
