@@ -4,6 +4,7 @@ import StatusBadge from "@/cashier/components/ui-kit/StatusBadge";
 import { BTN, BTN_PRIMARY, CELL_ACCENT, CELL_EMPTY, CELL_MAIN, CELL_NUM, CELL_SUB, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { fmtDate, fmtMoney, fmtMoneyDeduction, fmtMoneyOrDash, fmtTime } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
+import { tillLabel } from "@/cashier/components/pos/WorkingSessionGate";
 
 // لون الفرق: مطابق، زيادة، أو عجز.
 function differenceTone(value) {
@@ -22,7 +23,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       render: (r) => (
         <span>
           <span className="block num text-[12px] font-semibold text-foreground">{r.number}</span>
-          <span className={`mt-0.5 block ${CELL_SUB}`}>{[r.employee, r.registerName].filter(Boolean).join(" • ")}</span>
+          <span className={`mt-0.5 block ${CELL_SUB}`}>{[r.employee, tillLabel({ name: r.registerName })].filter(Boolean).join(" • ")}</span>
         </span>
       ),
     },

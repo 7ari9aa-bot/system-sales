@@ -38,7 +38,7 @@ export function Delta({ value, className }) {
       )}>
       
       <Icon className="h-3.5 w-3.5" />
-      <bdi dir="ltr">{positive ? "+" : ""}{formatPercent(value.toFixed(1))}</bdi>
+      <bdi dir="ltr">{positive ? "+" : "−"}{formatPercent(Math.abs(value).toFixed(1))}</bdi>
       <span className="font-normal text-muted-foreground">{lang === "ar" ? "عن الـ30 يوم اللي قبلهم" : "vs prev. 30 days"}</span>
     </span>);
 
@@ -95,7 +95,7 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
       </div>
       <div className="mt-2.5 min-w-0">
         <div className="font-display text-[22px] sm:text-[24px] font-semibold leading-none tabular-nums tracking-tight">
-          <span className="block break-all" title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}>{value}</span>
+          <span className="block whitespace-nowrap" title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}>{value}</span>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <span className="text-[12px] text-muted-foreground leading-snug" title={typeof sub === "string" ? sub : undefined}>{sub}</span>
