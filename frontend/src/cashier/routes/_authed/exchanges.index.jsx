@@ -13,7 +13,7 @@ import ExchangeNewItemsTable from "@/cashier/components/exchanges/ExchangeNewIte
 import ExchangeSettlementBar from "@/cashier/components/exchanges/ExchangeSettlementBar";
 import ExchangeActionsBar from "@/cashier/components/exchanges/ExchangeActionsBar";
 import ConfirmDialog from "@/cashier/components/ui-kit/ConfirmDialog";
-import useFillRowCount from "@/cashier/hooks/use-fill-row-count";
+import { RETURNS_VISIBLE_ROWS } from "@/cashier/components/returns/returnTableLayout";
 import { fromMinor, toMinor } from "@/cashier/api/money";
 import { fingerprint as fingerprintOf } from "@/cashier/api/intentStore";
 import { newIntent, posApi } from "@/cashier/api/posApi";
@@ -83,9 +83,6 @@ function ExchangeScreen({ session }) {
   const [dialog, setDialog] = useState(null); // cancel
   const intentRef = useRef(null); // one intent per deliberate exchange (+ its payment): a retry replays, never double-charges
   const intentFor = useRef("");
-  const gridRef = useRef(null);
-  const actionsRef = useRef(null);
-  const fillRows = useFillRowCount({ areaRef: gridRef, bottomRef: actionsRef });
 
   const key = invoiceTerm.trim().toLowerCase();
   // The server finds a sale on ANY shift; wait for a pause in typing so each keystroke is not a request.
@@ -304,7 +301,7 @@ function ExchangeScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-3 overflow-hidden">
+    <div className="animate-fade-up flex flex-col gap-3">
       <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" logTo="/cashier/exchanges/log" logLabel="سجل الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -329,12 +326,14 @@ function ExchangeScreen({ session }) {
         onClear={resetDraft}
       />
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
-      <div ref={gridRef} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-3 2xl:grid-cols-2 2xl:grid-rows-1">
-        <div className="flex min-h-0 flex-col gap-3">
-          <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={fillRows} />
+      {/* Both tables are one fixed size at the same level with all 10 rows visible, exactly
+          like returns; bars below take their space below, never squeezing a table. */}
+      <div className="grid items-start gap-5 2xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
+          <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={backTotals} />
         </div>
-        <div className="flex min-h-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col gap-3">
           <ExchangeNewItemsTable
             lines={newLines}
             term={term}
@@ -348,7 +347,7 @@ function ExchangeScreen({ session }) {
             error={termError}
             totals={{ pieces: newTotals.pieces, value: shownNew || newTotals.value }}
             movedPieces={backTotals.pieces}
-            minRows={fillRows}
+            minRows={RETURNS_VISIBLE_ROWS}
           />
           <ExchangeSettlementBar
             lines={lines}
@@ -371,7 +370,7 @@ function ExchangeScreen({ session }) {
           />
         </div>
       </div>
-      <div ref={actionsRef}>
+      <div>
         {!session ? (
           <p role="status" className="mb-2 text-center text-xs font-semibold text-amber-700">
             {hasDraft
