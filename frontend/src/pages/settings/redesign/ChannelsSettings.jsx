@@ -848,7 +848,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
           </div>
 
           <div className="rs-row">
-            <div className="min-w-[200px]">
+            <div className="min-w-0 flex-1">
               <div className="text-[13px] font-medium">{t("rd.channels.messenger.getStarted")}</div>
               <div className="text-[12px] text-muted-foreground">{t("rd.channels.messenger.getStarted.desc")}</div>
             </div>
