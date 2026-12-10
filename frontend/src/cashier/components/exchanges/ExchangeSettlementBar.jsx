@@ -33,6 +33,7 @@ export default function ExchangeSettlementBar({
   onTenderChange,
   refundMethod = "",
   onRefundMethodChange,
+  readOnly = false,
 }) {
   const back = lines.filter((l) => l.returnQty > 0);
   const customerPays = difference > 0;
@@ -57,7 +58,7 @@ export default function ExchangeSettlementBar({
       </div>
 
       <label className="flex cursor-pointer items-center gap-3 text-[12px] font-semibold text-foreground/80">
-        <input type="checkbox" checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-4 w-4 accent-[#F97316]" />
+        <input type="checkbox" disabled={readOnly} checked={restock} onChange={(e) => onRestockChange(e.target.checked)} className="h-4 w-4 accent-[#F97316]" />
         إرجاع القطع للرف (المخزون)
       </label>
 
@@ -70,6 +71,7 @@ export default function ExchangeSettlementBar({
                 <span className="max-w-[110px] truncate" title={l.name}>{l.name}</span>
                 <select
                   className="h-7 rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-1 text-[11px]"
+                  disabled={readOnly}
                   value={l.condition ?? "sellable"}
                   title={conditionEffect(l.condition)}
                   aria-label={`حالة القطعة ${l.name}`}
@@ -103,6 +105,7 @@ export default function ExchangeSettlementBar({
           الفرق يرجع على
           <select
             className="h-8 rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-2 text-[11px]"
+            disabled={readOnly}
             value={refundMethod}
             onChange={(e) => onRefundMethodChange(e.target.value)}
             aria-label="وسيلة رد الفرق"

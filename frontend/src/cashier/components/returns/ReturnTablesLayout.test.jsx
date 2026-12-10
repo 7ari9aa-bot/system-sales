@@ -98,7 +98,9 @@ describe("return tables share one 10-row layout", () => {
       expect(h).not.toMatch(/min-w-\[\d+px\]/);
       const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const fixed = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
-      expect(fixed).toBeLessThanOrEqual(520);
+      // 566 = widest table (items, with condition column + a stepper that
+      // actually fits); name remainder stays >100px at half-screen width.
+      expect(fixed).toBeLessThanOrEqual(570);
       expect(cols[2]).toBe("");
     }
   });
@@ -115,7 +117,7 @@ describe("return tables share one 10-row layout", () => {
       const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const px = (c) => Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0);
       expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
-      expect(px(cols[3])).toBeGreaterThanOrEqual(60); // المقاس, not «المقا…»
+      expect(px(cols[3])).toBeGreaterThanOrEqual(52); // المقاس header fits at 11px (live6-a screenshot), not «المقا…»
       expect(h).not.toMatch(/min-w-\[\d+px\]/); // fits container, never overflows
     }
   });

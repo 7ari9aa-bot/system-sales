@@ -58,7 +58,7 @@ export function filterExchanges(rows, { term = "", settlement = "", from = "", t
     if (from && day < from) return false;
     if (to && day > to) return false;
     if (settlement && settlementOf(r).kind !== settlement) return false;
-    return !t || [r.number, r.returnReceiptNumber, r.invoiceNumber, r.newItem, r.returnedItem].some((v) => String(v).toLowerCase().includes(t));
+    return !t || [r.number, r.returnReceiptNumber, r.invoiceNumber, r.newItem, r.returnedItem, r.customerName].some((v) => String(v).toLowerCase().includes(t));
   });
 }
 

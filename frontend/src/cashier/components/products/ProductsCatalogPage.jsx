@@ -35,12 +35,49 @@ const PRIMARY =
 const GHOST =
   "inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
-  "h-11 min-w-0 flex-1 basis-[140px] rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
-const SELECT = `${FIELD} appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
+  "h-11 min-w-0 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
+const SELECT = `${FIELD} min-w-[150px] flex-1 basis-[160px] truncate appearance-none pe-9 bg-[url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2216%22 height=%2216%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23666%22 stroke-width=%222%22><path d=%22m6 9 6 6 6-6%22/></svg>')] bg-[position:left_0.75rem_center] bg-no-repeat`;
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
 const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
 
 const STATUS_ORDER = ["", "active", "draft", "archived"];
+
+// صورة المنتج في الكارت: مكانها محجوز بنفس المقاس دايمًا (aspect موحّد) فالكروت
+// قد بعضها، وأثناء التحميل بيظهر هيكل نابض بدل فراغ أبيض، ولو الصورة وقعت
+// بيظهر بديل «لا توجد صورة» بدل أيقونة صورة مكسورة. القص موحّد object-cover.
+function ProductCardImage({ row, t }) {
+  const [state, setState] = useState(row.imageUrl ? "loading" : "none");
+  useEffect(() => { setState(row.imageUrl ? "loading" : "none"); }, [row.imageUrl]);
+  if (!row.imageUrl || state === "error") {
+    return (
+      <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] shadow-xs transition-colors group-hover:border-[#A94C08]/50 group-hover:text-[#A94C08] bg-card text-muted-foreground">
+          <ImageIcon className="h-6 w-6 stroke-[1.75]" />
+        </div>
+        <span className="text-[11px] font-semibold text-muted-foreground group-hover:text-foreground">
+          {t("catalog.imagePlaceholder", "لا توجد صورة")}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <>
+      {state === "loading" && (
+        <span aria-hidden="true" className="absolute inset-0 flex animate-pulse items-center justify-center bg-muted text-muted-foreground">
+          <ImageIcon className="h-8 w-8 stroke-[1.5]" />
+        </span>
+      )}
+      <img
+        src={row.imageUrl}
+        alt={row.title || ""}
+        onLoad={() => setState("ready")}
+        onError={() => setState("error")}
+        className={`h-full w-full object-cover object-center transition-all duration-300 group-hover:scale-105 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
+        loading="lazy"
+      />
+    </>
+  );
+}
 
 export default function ProductsCatalogPage() {
   // Optional: unit tests render this page without a provider and must keep
@@ -197,7 +234,7 @@ export default function ProductsCatalogPage() {
 
         <div className="rounded-[18px] border p-4 shadow-[0_1px_2px_rgba(40,30,20,.05)] border-border bg-card">
           <div className="flex flex-wrap items-center gap-3">
-            <div className="relative min-w-[220px] flex-1">
+            <div className="relative min-w-[220px] flex-[2_1_260px]">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
                 value={filters.term}
@@ -294,26 +331,10 @@ export default function ProductsCatalogPage() {
               {rows.map((row) => (
                 <div
                   key={row.id}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className={`relative block w-full overflow-hidden border-b border-border bg-[#f8f6f3] ${row.imageUrl ?"aspect-[4/3]" : "h-24 sm:h-28"}`}
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-[#f8f6f3]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
-                    {row.imageUrl ? (
-                      <img
-                        src={row.imageUrl}
-                        alt={row.title || ""}
-                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 transition-colors group-hover:bg-[#f2efe9] text-center">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] shadow-xs transition-colors group-hover:border-[#A94C08]/50 group-hover:text-[#A94C08] bg-card text-muted-foreground">
-                          <ImageIcon className="h-6 w-6 stroke-[1.75]" />
-                        </div>
-                        <span className="text-[11px] font-semibold text-muted-foreground group-hover:text-foreground">
-                          {t("catalog.imagePlaceholder", "مكان مخصص لصورة الموديل")}
-                        </span>
-                      </div>
-                    )}
+                    <ProductCardImage row={row} t={t} />
 
                     {/* شارة الحالة أعلى اليمين */}
                     <span
@@ -387,9 +408,9 @@ export default function ProductsCatalogPage() {
                         type="button"
                         disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "active")}
                         aria-label={confirming === row.id ? t("catalog.confirmRestoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد رجوع {title} للبيع" }) : t("catalog.restoreLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "رجّع {title} للبيع" })}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
+                        className="inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#bfe6cb] bg-[#eaf7ee] px-2.5 py-1.5 text-[12px] font-semibold text-[#1e7a3c] transition-colors hover:border-[#1e7a3c]"
                       >
-                        <RotateCcw className="h-3.5 w-3.5" />
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" />
                         {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.restore", "رجّعه للبيع")}
                       </button>
                     ) : (
@@ -397,13 +418,13 @@ export default function ProductsCatalogPage() {
                         type="button"
                         disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")}
                         aria-label={confirming === row.id ? t("catalog.confirmArchiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "تأكيد أرشفة {title}" }) : t("catalog.archiveLabel", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: "أرشفة {title}" })}
-                        className={`inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                        className={`inline-flex min-h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition-colors ${
                           confirming === row.id
                             ? "border-primary bg-[#fff1e6] text-[#B45309]"
                             : "border-border bg-card text-muted-foreground hover:border-primary hover:text-primary"
                         }`}
                       >
-                        <Archive className="h-3.5 w-3.5" />
+                        <Archive className="h-3.5 w-3.5 shrink-0" />
                         {confirming === row.id ? t("catalog.confirm", "تأكيد؟") : t("catalog.archive", "أرشفة")}
                       </button>
                     )}
@@ -436,9 +457,9 @@ export default function ProductsCatalogPage() {
                       <td className={TD}>
                         <div className="flex items-center gap-3">
                           {row.imageUrl ? (
-                            <img src={row.imageUrl} alt="" className="h-8 w-8 rounded-none object-cover" />
+                            <img src={row.imageUrl} alt="" loading="lazy" className="h-8 w-8 shrink-0 rounded-md bg-muted object-cover object-center" />
                           ) : (
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-none text-[10px] bg-muted text-muted-foreground">{t("catalog.noImage", "بلا صورة")}</span>
+                            <span title={t("catalog.noImage", "لا توجد صورة")} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground"><ImageIcon className="h-4 w-4" /></span>
                           )}
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-foreground">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
@@ -468,7 +489,7 @@ export default function ProductsCatalogPage() {
                             </button>
                           ) : (
                             <button type="button" disabled={!canWrite} title={writeTitle} onClick={() => changeStatus(row, "archived")} className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold ${confirming === row.id ? "border-primary bg-[#fff1e6] text-[#B45309]" : "border-border text-muted-foreground hover:border-primary hover:text-primary"}`}>
-                              <Archive className="h-3.5 w-3.5" /> {confirming === row.id ? t("catalog.confirmArchive", "تأكيد الأرشفة؟") : t("catalog.archive", "أرشفة")}
+                              <Archive className="h-3.5 w-3.5 shrink-0" /> {confirming === row.id ? t("catalog.confirmArchive", "تأكيد الأرشفة؟") : t("catalog.archive", "أرشفة")}
                             </button>
                           )}
                         </div>

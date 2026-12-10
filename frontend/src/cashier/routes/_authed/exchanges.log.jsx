@@ -13,7 +13,7 @@ import exchangeLogColumns from "@/cashier/components/exchanges/exchangeLogColumn
 import { BTN, BTN_PRIMARY, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
 import { useExchangesLog } from "@/cashier/api/usePosSale";
 import { filterExchanges, settlementOf, summarizeExchanges } from "@/cashier/api/exchangesLog";
-import { fmtDateTime, fmtInt, fmtMoney, SETTLEMENT_TYPES } from "@/cashier/lib/format";
+import { arabicCount, fmtDateTime, fmtInt, fmtMoney, SETTLEMENT_TYPES } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useT } from "@/lib/i18n";
 
@@ -82,6 +82,7 @@ export default function ExchangesLogPage() {
 
       <DataTable
         className={LEDGER}
+        tableClassName="min-w-[980px]"
         toolbarClassName={LEDGER_TOOLBAR}
         footerClassName={LEDGER_FOOTER}
         columns={columns}
@@ -96,9 +97,18 @@ export default function ExchangesLogPage() {
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
-            <span>
-              {fmtInt(rows.length)} عملية • تم تحصيل {fmtMoney(rows.reduce((s, r) => s + Math.max(0, settlementOf(r).difference), 0))} • تم رد{" "}
-              {fmtMoney(rows.reduce((s, r) => s + Math.max(0, -settlementOf(r).difference), 0))}
+            <span className="flex flex-wrap items-center gap-x-1.5">
+              {statsUnknown ? (
+                <span>{isLoading ? "جارٍ تحميل العمليات…" : "تعذّر تحميل العمليات"}</span>
+              ) : (
+                <>
+                  <span>{arabicCount(rows.length, { zero: "لا عمليات", one: "عملية واحدة", two: "عمليتان", few: "عمليات", many: "عملية" })}</span>
+                  <span aria-hidden="true">•</span>
+                  <span>تم تحصيل {fmtMoney(rows.reduce((s, r) => s + Math.max(0, settlementOf(r).difference), 0))}</span>
+                  <span aria-hidden="true">•</span>
+                  <span>تم رد {fmtMoney(rows.reduce((s, r) => s + Math.max(0, -settlementOf(r).difference), 0))}</span>
+                </>
+              )}
             </span>
           </div>
         }
