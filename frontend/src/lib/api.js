@@ -527,6 +527,10 @@ export const DEFAULT_TTL_MS = 30_000;
 export function shouldReportFailure(method, path, err) {
   if (path.startsWith("/auth/")) return false;
   const status = err?.status ?? 0;
+  // An expired/absent session (401 "login required") is an expected auth
+  // state handled by the login redirect — on ANY page, not just /auth/*.
+  // Reporting it pages the operator for every logged-out dashboard visit.
+  if (isAuthenticationFailure(status, err?.code, err?.message)) return false;
   if (status === 0 || status >= 500) return true;
   return method === "GET";
 }
