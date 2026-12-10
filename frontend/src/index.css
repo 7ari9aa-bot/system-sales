@@ -1367,3 +1367,8 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
 .workflow { margin: 36px 0 24px; }
 .proof-grid { gap: 40px; }
 .final-cta { padding: 64px 0; }
+
+/* Review2-A landing RTL order: Arabic reading starts at the right, so
+   workflow steps, scenario steps, feature/audience cards and the
+   before/after pair flow right-to-left (first item rightmost). */
+.app[data-lang="ar"] :is(.workflow,.scn-grid,.scn-tabs,.feature-grid,.audience-grid,.ba-grid) { direction: rtl; }
