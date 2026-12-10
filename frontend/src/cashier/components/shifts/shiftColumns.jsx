@@ -22,7 +22,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
       className: TD,
       render: (r) => (
         <span>
-          <span className="block num text-[12px] font-semibold text-foreground">{r.number}</span>
+          <span className="block num text-[12px] font-semibold text-foreground"><bdi>{r.number}</bdi></span>
           <span className={`mt-0.5 block ${CELL_SUB}`}>{[r.employee, tillLabel({ name: r.registerName })].filter(Boolean).join(" • ")}</span>
         </span>
       ),
@@ -37,7 +37,7 @@ export default function shiftColumns({ onClose, onDetails, onReport }) {
           <span className={`block ${CELL_MAIN}`}>
             {fmtDate(r.date)} • {fmtTime(r.date)}
           </span>
-          <span className={`mt-0.5 block ${CELL_SUB}`}>{r.closedAt ? `إغلاق ${fmtTime(r.closedAt)}` : "لم تُغلق بعد"}</span>
+          <span className={`mt-0.5 block ${CELL_SUB}`}>{r.closedAt ? `إغلاق ${fmtDate(r.closedAt)} • ${fmtTime(r.closedAt)}` : "لم تُغلق بعد"}</span>
         </span>
       ),
     },
