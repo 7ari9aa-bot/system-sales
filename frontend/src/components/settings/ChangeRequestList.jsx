@@ -35,7 +35,7 @@ export default function ChangeRequestList({
   if (changeRequests.length === 0) return null;
 
   return (
-    <div className="rounded-lg border border-border bg-card p-3 space-y-2">
+    <div className="rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card p-3 space-y-2">
       <div className="text-[13px] font-semibold">
         {t("settings.changeRequests.title")}
         <span className="ml-2 text-[11px] font-normal text-muted-foreground">

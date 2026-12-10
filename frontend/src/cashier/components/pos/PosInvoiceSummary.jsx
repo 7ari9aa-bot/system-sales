@@ -3,7 +3,7 @@ import { fmtMoney, fmtMoneyDeduction } from "@/cashier/lib/format";
 // ملخص الفاتورة: أعمدة موحّدة حتى تتراصف الأرقام أسفل بعضها.
 export default function PosInvoiceSummary({ subTotal = 0, discount = 0, total = 0 }) {
   return (
-    <div className="w-[290px] shrink-0 rounded-lg border border-border bg-card px-3 py-1.5 text-[13px]">
+    <div className="w-[290px] shrink-0 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-1.5 text-[13px]">
       <div className="grid grid-cols-[1fr_auto] items-center gap-x-5 gap-y-0.5">
         <span className="text-muted-foreground">المجموع قبل الخصم</span>
         <span className="num text-end font-semibold">{fmtMoney(subTotal)}</span>

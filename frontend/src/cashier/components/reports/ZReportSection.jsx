@@ -59,11 +59,11 @@ export default function ZReportSection({ rows }) {
 
   return (
     <div className="space-y-0">
-      <div className="flex items-center justify-between border border-b-0 border-border bg-card px-3.5 py-2 print:hidden">
+      <div className="flex items-center justify-between border border-b-0 border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2 print:hidden">
         <p className="text-[11px] text-muted-foreground">
           {open.length > 0 ? localize(t, "cashier.reports.zOpenDays", "يوجد {n} يوم مفتوح: أرقامه مبدئية حتى يُغلق.", { n: fmtInt(open.length) }) : localize(t, "cashier.reports.zAllClosed", "كل الورديات في الفترة مغلقة.")}
         </p>
-        <Button variant="outline" size="sm" className="h-7 gap-[3px] text-[11px]" onClick={() => window.print()}>
+        <Button variant="outline" size="sm" className="h-7 gap-3 text-[11px]" onClick={() => window.print()}>
           <Printer className="h-3.5 w-3.5" />
           {localize(t, "cashier.reports.zPrint", "طباعة التقرير")}
         </Button>

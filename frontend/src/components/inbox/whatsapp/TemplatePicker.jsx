@@ -102,7 +102,7 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
     <div role="dialog" aria-modal="true" aria-label={w.title} data-testid="template-picker" dir={lang === "ar" ? "rtl" : "ltr"} style={{ fontFamily }}
       className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-3" onMouseDown={(e) => { if (e.target === e.currentTarget && !busy) onClose?.(); }}>
       <div ref={ref} className="flex max-h-[88vh] w-full max-w-[520px] flex-col overflow-hidden rounded-2xl bg-[var(--wa-bg-panel)] text-[color:var(--wa-text-primary)] shadow-xl">
-        <div className="flex items-center gap-[3px] px-4 py-3">
+        <div className="flex items-center gap-3 px-4 py-3">
           <h2 className="flex-1 text-[16px] font-medium">{chosen ? chosen.name : w.title}</h2>
           {chosen && <button type="button" data-testid="template-back" disabled={busy} onClick={() => { setChosen(null); setValues({}); setTouched(false); }} className="rounded-full px-3 py-1 text-[13px] hover:bg-[var(--wa-bg-hover)]">{w.back}</button>}
           <button type="button" data-testid="template-close" aria-label={w.close} title={w.close} disabled={busy} onClick={() => onClose?.()} className="grid h-9 w-9 place-items-center rounded-full hover:bg-[var(--wa-bg-hover)]"><CloseIcon size={18} /></button>
@@ -121,12 +121,12 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
               <>
                 <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={w.search} aria-label={w.search} data-testid="template-search" className={`${field} mb-3`} />
                 {shown.length === 0 && <div data-testid="template-no-match" className="py-6 text-center text-[14px] text-[color:var(--wa-text-secondary)]">{w.noMatch}</div>}
-                <ul className="space-y-[3px]">
+                <ul className="space-y-4">
                   {shown.map((tpl) => (
                     <li key={tpl.id}>
                       <button type="button" data-testid={`template-option-${tpl.name}`} onClick={() => { setChosen(tpl); setValues({}); setTouched(false); }}
                         className="block w-full rounded-xl bg-[var(--wa-bg-input)] px-3 py-2.5 text-start hover:bg-[var(--wa-bg-hover)]">
-                        <div className="flex items-center gap-[3px]"><span className="text-[14px] font-medium">{tpl.name}</span><span dir="ltr" className="text-[12px] text-[color:var(--wa-text-secondary)]">{tpl.language}</span></div>
+                        <div className="flex items-center gap-3"><span className="text-[14px] font-medium">{tpl.name}</span><span dir="ltr" className="text-[12px] text-[color:var(--wa-text-secondary)]">{tpl.language}</span></div>
                         <div dir="auto" className="mt-0.5 line-clamp-2 text-[13px] text-[color:var(--wa-text-secondary)]">{tpl.body_text}</div>
                       </button>
                     </li>
@@ -137,13 +137,13 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
           )}
 
           {chosen && shape && (
-            <div className="space-y-[3px]">
+            <div className="space-y-4">
               {shape.header?.kind === "text" && shape.header.slots > 0 && (
                 <label className="block"><span className="mb-1 block text-[12.5px] text-[color:var(--wa-text-secondary)]">{shape.header.text}</span>
                   <input data-testid="template-header-1" className={field} value={(values.header || [])[0] || ""} onChange={(e) => setIn("header", 0, e.target.value)} />{err("header.1")}</label>
               )}
               {shape.header && shape.header.kind !== "text" && (
-                <div className="space-y-[3px]">
+                <div className="space-y-4">
                   <label className="block"><span className="mb-1 block text-[12.5px] text-[color:var(--wa-text-secondary)]">{w.headerMedia} ({w[shape.header.kind]})</span>
                     <input dir="ltr" type="url" inputMode="url" placeholder="https://" data-testid="template-header-media" className={field} value={values.headerMedia?.link || ""} onChange={(e) => setValues((v) => ({ ...v, headerMedia: { ...(v.headerMedia || {}), link: e.target.value } }))} />{err("header.media")}</label>
                   {shape.header.kind === "document" && (
@@ -164,11 +164,11 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
                 <div className="mb-1 text-[12px] text-[color:var(--wa-text-secondary)]">{w.preview}</div>
                 <div data-testid="template-preview" dir="auto" className="whitespace-pre-wrap break-words text-[14px]">{renderBody(chosen, values)}</div>
                 {shape.footer && <div className="mt-1 text-[12px] text-[color:var(--wa-text-secondary)]">{shape.footer}</div>}
-                {shape.buttons.length > 0 && <div className="mt-2 flex flex-wrap gap-[3px]">{shape.buttons.map((b) => <span key={b.index} className="rounded-full bg-[var(--wa-bg-hover)] px-3 py-1 text-[12.5px]">{b.text}</span>)}</div>}
+                {shape.buttons.length > 0 && <div className="mt-2 flex flex-wrap gap-3">{shape.buttons.map((b) => <span key={b.index} className="rounded-full bg-[var(--wa-bg-hover)] px-3 py-1 text-[12.5px]">{b.text}</span>)}</div>}
               </div>
 
               <button type="button" data-testid="template-send" disabled={busy || (touched && !result?.ok)} onClick={() => void submit()}
-                className="flex w-full items-center justify-center gap-[3px] rounded-full bg-[var(--wa-green,#00a884)] px-4 py-2.5 text-[14.5px] font-medium text-white disabled:opacity-50">
+                className="flex w-full items-center justify-center gap-3 rounded-full bg-[var(--wa-green,#00a884)] px-4 py-2.5 text-[14.5px] font-medium text-white disabled:opacity-50">
                 <SendIcon size={18} className={lang === "ar" ? "-scale-x-100" : undefined} />{busy ? w.sending : w.send}
               </button>
             </div>

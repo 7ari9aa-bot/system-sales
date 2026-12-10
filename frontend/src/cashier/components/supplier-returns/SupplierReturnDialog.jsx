@@ -82,7 +82,7 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
           <DialogTitle className="font-heading text-base">تسجيل مرتجع للمورد</DialogTitle>
           <DialogDescription>تخرج البضاعة من المخزن فورًا. تُسجَّل التسوية على حساب المورد عند موافقته، ولا حركة على أي درج.</DialogDescription>
         </DialogHeader>
-        <div className="grid gap-[3px] sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">المورد</Label>
             {sel(form.supplierId, (v) => setForm((p) => ({ ...p, supplierId: v, orderId: "", variantId: "" })), "اختر المورد", suppliers.map((s) => [s.id, s.name]))}
@@ -139,9 +139,9 @@ export default function SupplierReturnDialog({ open, onOpenChange, suppliers, or
           </div>
         </div>
         {shown && <p role="alert" className="rounded-md border border-[#F1C7C3] bg-[#FDECEA] px-3 py-2 text-xs font-semibold text-[#B3261E]">{shown}</p>}
-        <DialogFooter className="flex-wrap gap-[3px] sm:justify-between">
+        <DialogFooter className="flex-wrap gap-3 sm:justify-between">
           <p className="num text-sm">قيمة المرتجع: <span className="font-heading text-base font-bold">{value ? fmtMoney(value) : "—"}</span></p>
-          <div className="flex gap-[3px]">
+          <div className="flex gap-3">
             <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>رجوع</Button>
             <Button className="font-bold" disabled={pending} onClick={submit}>{pending ? "جارٍ التسجيل..." : "تسجيل المرتجع"}</Button>
           </div>

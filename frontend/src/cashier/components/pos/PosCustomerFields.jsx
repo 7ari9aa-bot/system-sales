@@ -23,9 +23,9 @@ export default function PosCustomerFields({
 
   if (customer) {
     return (
-      <div className="flex w-[230px] shrink-0 flex-col gap-[3px]">
-        <div className="flex h-8 items-center justify-between gap-[3px] rounded-md border bg-muted/40 px-2.5 text-[13px]">
-          <span className="flex min-w-0 items-center gap-[3px]">
+      <div className="flex w-[230px] shrink-0 flex-col gap-3">
+        <div className="flex h-8 items-center justify-between gap-3 rounded-md border bg-muted/40 px-2.5 text-[13px]">
+          <span className="flex min-w-0 items-center gap-3">
             <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" />
             <span className="truncate font-bold" title={customer.name}>{customer.name}</span>
           </span>
@@ -40,7 +40,7 @@ export default function PosCustomerFields({
 
   const term = name.trim();
   return (
-    <div className="relative flex w-[230px] shrink-0 flex-col gap-[3px]">
+    <div className="relative flex w-[230px] shrink-0 flex-col gap-3">
       <div className="relative">
         <UserRound className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
@@ -71,7 +71,7 @@ export default function PosCustomerFields({
                     onPick(c);
                     setOpen(false);
                   }}
-                  className="flex w-full items-center justify-between gap-[3px] rounded px-2 py-1.5 text-start hover:bg-accent"
+                  className="flex w-full items-center justify-between gap-3 rounded px-2 py-1.5 text-start hover:bg-accent"
                 >
                   <span className="truncate">{c.name}</span>
                   {c.phone ? <span className="num shrink-0 text-[11px] text-muted-foreground">{c.phone}</span> : null}

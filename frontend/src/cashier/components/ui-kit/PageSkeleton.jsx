@@ -16,7 +16,7 @@ export default function PageSkeleton({ label, rows = 5, testId = "cashier-page-l
           <span className="h-7 w-40 animate-pulse rounded bg-muted" />
           <span className="ms-auto h-9 w-28 animate-pulse rounded-lg bg-muted" />
         </div>
-        <div className="rounded-xl border border-border bg-card p-3">
+        <div className="rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-3">
           <div className="flex flex-wrap gap-3">
             {Array.from({ length: 3 }).map((_, index) => (
               <span key={index} className={cn("h-8 animate-pulse rounded bg-muted", index === 2 ? "w-24" : "w-36")} />

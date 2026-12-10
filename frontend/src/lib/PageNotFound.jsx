@@ -93,7 +93,7 @@ export default function PageNotFound() {
             className="w-full rounded-full border border-white/20 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/50"
           />
         </div>
-        <div className="mt-6 flex flex-wrap justify-center gap-[3px]">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           {signedIn && (
             <Link to="/dashboard" className="inline-flex rounded-full bg-[#4F6B5E] px-6 py-3 text-sm font-medium text-white hover:bg-[#3B5347]">
               {isEn ? "Back to my shop" : "ارجع لمحلك"}
@@ -108,7 +108,7 @@ export default function PageNotFound() {
           {links.length === 0 ? (
             <p className="mt-4 text-sm text-[#C6D9D4]">{isEn ? "No page matches that search." : "لا توجد صفحة تطابق هذا البحث."}</p>
           ) : (
-            <nav className="mt-4 flex flex-wrap justify-center gap-[3px]" aria-label={isEn ? "Popular pages" : "صفحات شائعة"}>
+            <nav className="mt-4 flex flex-wrap justify-center gap-3" aria-label={isEn ? "Popular pages" : "صفحات شائعة"}>
               {links.map((link) => (
                 <Link
                   key={link.href}
@@ -123,10 +123,10 @@ export default function PageNotFound() {
         </div>
       </main>
       <footer className="border-t border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-[3px] px-6 py-4 text-[12px] text-[#C6D9D4]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-4 text-[12px] text-[#C6D9D4]">
           <span>© 2026 FIHRIST</span>
           <a href="mailto:support@fihrist.world" className="hover:text-white">support@fihrist.world</a>
-          <span className="flex gap-[3px]">
+          <span className="flex gap-3">
             <Link to={`${prefix}/privacy`} className="hover:text-white">{isEn ? "Privacy" : "الخصوصية"}</Link>
             <Link to={`${prefix}/terms`} className="hover:text-white">{isEn ? "Terms" : "الشروط"}</Link>
           </span>

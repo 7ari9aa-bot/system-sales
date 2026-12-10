@@ -17,7 +17,7 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
   const visible = products.slice(0, shown);
 
   return (
-    <section className="animate-inv-rise flex flex-col gap-[3px] [animation-delay:.3s]">
+    <section className="animate-inv-rise flex flex-col gap-3 [animation-delay:.3s]">
       <div>
         <h2 className="text-[15px] font-semibold">المنتجات ضمن جدول المخزون</h2>
         <p className="mt-1 text-[11px] text-muted-foreground">
@@ -40,7 +40,7 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-[3px] sm:gap-[3px] lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-3 lg:grid-cols-3 xl:grid-cols-4">
             {visible.map((p) => (
               <ProductCard key={p.id} product={p} onOpen={(product) => onOpen(product.id)} />
             ))}

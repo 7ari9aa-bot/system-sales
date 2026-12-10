@@ -344,14 +344,14 @@ export default function AnalyticsDetail() {
       <div className="px-4 lg:px-6"><PeriodBar period={period} custom={custom} setPeriod={setPeriod} data={data} /></div>
 
       {status === "error" && !data ? (
-        <div role="alert" className="flex flex-wrap items-center gap-[3px] border-y border-border bg-card p-4 text-[13px] text-muted-foreground">
+        <div role="alert" className="flex flex-wrap items-center gap-3 border-y border-border rounded-2xl border border-border bg-card shadow-card p-4 text-[13px] text-muted-foreground">
           <span>{t("analytics.error")}</span>
           <button type="button" onClick={retry} className="font-semibold text-primary underline">
             {t("common.retry", "Retry")}
           </button>
         </div>
       ) : !data || !view ? (
-        <div className="grid gap-px border-y border-border bg-border" aria-busy="true">
+        <div className="grid gap-5" aria-busy="true">
           <div className="h-[84px] animate-pulse bg-card" />
           <div className="h-[360px] animate-pulse bg-card" />
           <span className="sr-only">{t("common.loading", "Loading…")}</span>
@@ -359,16 +359,16 @@ export default function AnalyticsDetail() {
       ) : (
         <>
         {stale || status === "error" ? (
-          <p role="alert" className="border-y border-border bg-card px-3.5 py-2 text-[12.5px]">
+          <p role="alert" className="border-y border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2 text-[12.5px]">
             {t("analytics.stalePeriod")}{" "}
             <button type="button" onClick={retry} className="font-semibold text-primary underline">
               {t("common.retry", "Retry")}
             </button>
           </p>
         ) : null}
-        <div className={cn("grid gap-px border-y border-border bg-border", status === "loading" && "opacity-60")}>
-          <div className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
-            <div className="bg-card p-3 max-md:col-span-2">
+        <div className={cn("grid gap-5", status === "loading" && "opacity-60")}>
+          <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
+            <div className="rounded-2xl border border-border bg-card shadow-card p-3 max-md:col-span-2">
               <span className="block truncate text-[12px] font-semibold text-muted-foreground">
                 {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
               </span>
@@ -383,7 +383,7 @@ export default function AnalyticsDetail() {
             </div>
             {view.related.map((r, i) => (
               <Link key={i} to={`/analytics/${r.slug}${periodSuffix}`}
-                className="bg-card p-3 hover:bg-surface">
+                className="rounded-2xl border border-border bg-card shadow-card p-3 hover:bg-surface">
                 <span className="block truncate text-[12px] font-semibold text-muted-foreground">{r.label}</span>
                 <span className="block truncate text-[18px] font-bold tabular-nums">{r.value}</span>
               </Link>
@@ -426,7 +426,7 @@ export default function AnalyticsDetail() {
 
           {view.breakdowns.length ? (
             <Module title={t(`analytics.detail.breakdown.${active?.id || "day"}`)}>
-              <div className="mb-2 flex flex-wrap gap-[3px]" role="group">
+              <div className="mb-2 flex flex-wrap gap-3" role="group">
                 {view.breakdowns.map((b, i) => (
                   <button key={`${b.id}-${i}`} type="button" aria-pressed={active === b}
                     onClick={() => setBreakdownId(b.id)}
@@ -468,7 +468,7 @@ export default function AnalyticsDetail() {
             {view.bridge?.length ? (
               <ul className="mb-2 max-w-md divide-y divide-border/60 text-[13px]">
                 {view.bridge.map(([label, value, strong], i) => (
-                  <li key={i} className={cn("flex items-center justify-between gap-[3px] py-1",
+                  <li key={i} className={cn("flex items-center justify-between gap-3 py-1",
                     strong && "font-bold")}>
                     <span className={strong ? "" : "text-muted-foreground"}>{label}</span>
                     <span className="tabular-nums">{value}</span>
@@ -499,19 +499,19 @@ export default function AnalyticsDetail() {
             </div>
           </Module>
 
-          <div className="flex flex-wrap gap-[3px] bg-card p-3">
+          <div className="flex flex-wrap gap-3 rounded-2xl border border-border bg-card shadow-card p-3">
             <Link to={`/sales-assistant?q=${encodeURIComponent(t(config.ask, title))}`}
-              className="inline-flex items-center gap-[3px] rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
+              className="inline-flex items-center gap-3 rounded-lg bg-primary px-3.5 py-2.5 text-[13px] font-semibold text-primary-foreground">
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.ask")}
             </Link>
             <button type="button" onClick={exportCsv}
-              className="inline-flex items-center gap-[3px] rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
+              className="inline-flex items-center gap-3 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2.5 text-[13px] font-semibold">
               <Download className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.exportCsv")}
             </button>
             <button type="button" onClick={exportImage}
-              className="inline-flex items-center gap-[3px] rounded-lg border border-border bg-card px-3.5 py-2.5 text-[13px] font-semibold">
+              className="inline-flex items-center gap-3 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-2.5 text-[13px] font-semibold">
               <ImageDown className="h-4 w-4" aria-hidden="true" />
               {t("analytics.detail.exportImage")}
             </button>

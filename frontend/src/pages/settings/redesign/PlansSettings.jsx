@@ -103,14 +103,14 @@ export function PlansSettings() {
         </SettingsNotice>
       )}
       {!plans && !error && (
-        <p className="flex items-center gap-[3px] py-4 text-[13px] text-muted-foreground">
+        <p className="flex items-center gap-3 py-4 text-[13px] text-muted-foreground">
           <Loader2 className="h-4 w-4 animate-spin" /> {t("settings.data.loading")}
         </p>
       )}
       {plans && (
         <>
           {subscription?.status && subscription.status !== "none" && (
-            <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-[3px] gap-y-1 border border-border bg-[var(--st-surface)] px-3 py-2 text-[13px]">
+            <div data-testid="plans-current" className="flex flex-wrap items-center gap-x-3 gap-y-1 border border-border bg-[var(--st-surface)] px-3 py-2 text-[13px]">
               <span
                 aria-hidden
                 className="inline-block h-2.5 w-2.5 rounded-full"
@@ -133,7 +133,7 @@ export function PlansSettings() {
             </div>
           )}
 
-          <div data-testid="plans-grid" className="grid gap-px border border-border bg-border sm:grid-cols-2 xl:grid-cols-5">
+          <div data-testid="plans-grid" className="grid gap-5 sm:grid-cols-2 xl:grid-cols-5">
             {plans.map((plan, index) => {
               const color = PLAN_COLORS[plan.code] || "#64748b";
               const isCurrent = plan.code === currentCode;
@@ -145,7 +145,7 @@ export function PlansSettings() {
                   className="flex flex-col bg-[var(--st-surface)]"
                   style={{ borderTop: `4px solid ${color}` }}
                 >
-                  <div className="flex items-center gap-[3px] px-3 pt-3">
+                  <div className="flex items-center gap-3 px-3 pt-3">
                     <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full" style={{ background: color }} />
                     <h2 className="text-[15px] font-bold">{planDisplayName(plan.code, lang)}</h2>
                     {isCurrent && (
@@ -162,13 +162,13 @@ export function PlansSettings() {
                   </p>
                   <ul className="flex-1 space-y-1 px-3 py-2 text-[12.5px]">
                     {planLimitBullets(plan.features, lang).map((bullet) => (
-                      <li key={bullet} className="flex gap-[3px]">
+                      <li key={bullet} className="flex gap-3">
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" style={{ color }} />
                         <span>{bullet}</span>
                       </li>
                     ))}
                     {CHANNEL_CODES.filter((ch) => !channelIncluded(plan, ch)).map((ch) => (
-                      <li key={ch} className="flex gap-[3px] text-muted-foreground">
+                      <li key={ch} className="flex gap-3 text-muted-foreground">
                         <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                         <span>{t(`plans.channel.${ch}`)}</span>
                       </li>

@@ -18,7 +18,7 @@ function ChartTooltip({ active = false, payload = null, isRtl = false }) {
       <div className="text-[11px] text-muted-foreground mb-1">{payload[0]?.payload?.label}</div>
       <div className="space-y-1">
         {payload.map((p) => (
-          <div key={p.dataKey} className="flex items-center gap-[3px] text-[12px]">
+          <div key={p.dataKey} className="flex items-center gap-3 text-[12px]">
             <span className="h-2 w-2 rounded-full" style={{ background: p.color }} />
             <span className="text-muted-foreground">{isRtl ? "صافي المبيعات" : "Net sales"}</span>
             <span className="font-semibold tabular-nums ml-auto">{formatCurrency(p.value)}</span>
@@ -52,11 +52,11 @@ export default function ApparelSalesPerformance() {
       className="h-full"
       bodyClassName="pt-2"
     >
-      <div className="flex items-center justify-between gap-[3px] mb-3">
+      <div className="flex items-center justify-between gap-3 mb-3">
         <span className="text-[12.5px] font-medium text-muted-foreground">
           {isRtl ? "صافي المبيعات اليومي" : "Daily net sales"}
         </span>
-        <div className="flex items-center gap-[3px] text-right">
+        <div className="flex items-center gap-3 text-right">
           <div>
             <div className="text-[11px] text-muted-foreground">
               {isRtl ? "صافي المبيعات (30 يوم)" : "Net sales (30 days)"}
@@ -86,7 +86,7 @@ export default function ApparelSalesPerformance() {
         ) : live.dashboardError || live.overviewError ? (
           <div
             role="alert"
-            className="grid min-h-12 place-items-center gap-[3px] px-4 text-center text-[12px] text-muted-foreground"
+            className="grid min-h-12 place-items-center gap-3 px-4 text-center text-[12px] text-muted-foreground"
           >
             <span className="max-w-full break-words">
               {live.dashboardError || live.overviewError}
@@ -101,9 +101,9 @@ export default function ApparelSalesPerformance() {
           </div>
         ) : data.length === 0 || allZero ? (
           <div className="grid h-[150px] place-items-center text-center text-xs text-muted-foreground">
-            <span className="grid gap-[3px]">
+            <span className="grid gap-3">
               <span>{isRtl ? "لسه مفيش مبيعات في آخر 30 يوم." : "No sales in the last 30 days yet."}</span>
-              <span className="flex justify-center gap-[3px]">
+              <span className="flex justify-center gap-3">
                 <Link to="/cashier/products/new" className="font-medium text-primary hover:underline">{isRtl ? "أضف منتج" : "Add a product"}</Link>
                 <Link to="/cashier/pos" className="font-medium text-primary hover:underline">{isRtl ? "افتح الكاشير" : "Open the POS"}</Link>
               </span>
@@ -122,13 +122,13 @@ export default function ApparelSalesPerformance() {
       </div>
 
       {sources.length > 0 && (
-        <div className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between gap-[3px] text-[11px] text-muted-foreground flex-wrap">
+        <div className="mt-3 pt-2.5 border-t border-border/40 flex items-center justify-between gap-3 text-[11px] text-muted-foreground flex-wrap">
           <span className="font-medium text-foreground">
             {isRtl ? "المبيعات المنسوبة لمصادرها (آخر 30 يوم):" : "Attributed sales by source (last 30 days):"}
           </span>
-          <div className="flex items-center gap-[3px] flex-wrap">
+          <div className="flex items-center gap-3 flex-wrap">
             {sources.map((s, i) => (
-              <span key={s.channel || s.source} className="inline-flex items-center gap-[3px]">
+              <span key={s.channel || s.source} className="inline-flex items-center gap-3">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: ["#2563eb", "#059669", "#d97706", "#7c3aed"][i % 4] }} />
                 <span>{sourceLabel(s.channel || s.source, isRtl)}</span>
                 <span className="font-semibold text-foreground">{formatCurrency(s.revenue)}</span>

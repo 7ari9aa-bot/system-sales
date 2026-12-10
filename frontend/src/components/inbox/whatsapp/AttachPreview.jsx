@@ -29,7 +29,7 @@ export default function AttachPreview({ file, kind, onSend, onCancel, busy = fal
     <div role="dialog" aria-modal="true" aria-label={w.title} data-testid="attach-preview" dir={lang === "ar" ? "rtl" : "ltr"}
       className="absolute inset-0 z-40 flex flex-col bg-[var(--wa-bg-input)]"
       onKeyDown={(e) => { if (e.key === "Escape" && !busy) onCancel?.(); }}>
-      <div className="flex items-center gap-[3px] bg-[var(--wa-header)] px-3 py-3 text-white">
+      <div className="flex items-center gap-3 bg-[var(--wa-header)] px-3 py-3 text-white">
         <button type="button" onClick={onCancel} disabled={busy} aria-label={w.cancel} data-testid="attach-cancel"
           className="grid h-9 w-9 place-items-center rounded-full hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-50"><CloseIcon size={22} /></button>
         <div className="min-w-0 flex-1 truncate text-[16px]" dir="auto">{file?.name || w.audio}</div>
@@ -41,7 +41,7 @@ export default function AttachPreview({ file, kind, onSend, onCancel, busy = fal
         {kind === "video" && url && <video src={url} controls data-testid="preview-video" className="max-h-full max-w-full rounded-lg shadow" />}
         {kind === "audio" && url && <audio src={url} controls data-testid="preview-audio" className="w-full max-w-sm" />}
         {kind === "document" && (
-          <div data-testid="preview-document" className="flex w-72 flex-col items-center gap-[3px] rounded-xl bg-[var(--wa-bg-panel)] p-8 text-center shadow">
+          <div data-testid="preview-document" className="flex w-72 flex-col items-center gap-3 rounded-xl bg-[var(--wa-bg-panel)] p-8 text-center shadow">
             <FileIcon size={64} className="text-[#7f66ff]" />
             <div dir="auto" className="w-full break-words text-[15px] text-[color:var(--wa-text)]">{file?.name}</div>
             <div className="text-[13px] text-[color:var(--wa-text-secondary)]">{fileSizeLabel(file?.size || 0)}</div>
@@ -50,12 +50,12 @@ export default function AttachPreview({ file, kind, onSend, onCancel, busy = fal
       </div>
 
       {error && (
-        <div role="alert" data-testid="attach-error" className="mx-3 mb-2 flex items-start gap-[3px] rounded-lg bg-[var(--wa-danger-bg)] px-3 py-2 text-[13px] text-[color:var(--wa-danger-text)]">
+        <div role="alert" data-testid="attach-error" className="mx-3 mb-2 flex items-start gap-3 rounded-lg bg-[var(--wa-danger-bg)] px-3 py-2 text-[13px] text-[color:var(--wa-danger-text)]">
           <AlertIcon size={16} className="mt-0.5 shrink-0" /><span className="flex-1">{error}</span>
         </div>
       )}
 
-      <div dir="ltr" className="flex items-end gap-[3px] px-3 pb-3">
+      <div dir="ltr" className="flex items-end gap-3 px-3 pb-3">
         <div className="min-w-0 flex-1">
           <input ref={ref} dir="auto" value={caption} onChange={(e) => setCaption(e.target.value)} disabled={!allowed || busy}
             onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }}

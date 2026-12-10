@@ -28,11 +28,11 @@ export default function InstagramStoryPerformance({ stories = [], lang = "ar", c
   return (
     <div data-testid="ig-story-performance" className={className}>
       <h3 className="text-[15px] font-semibold">{isAr ? "أداء الستوري" : "Story performance"}</h3>
-      <ul className="mt-2 space-y-[3px]">
+      <ul className="mt-2 space-y-4">
         {list.map((story) => {
           const rows = storyRows(story.insights, isAr);
           return (
-            <li key={story.id} data-testid={`ig-story-${story.id}`} className="flex gap-[3px]">
+            <li key={story.id} data-testid={`ig-story-${story.id}`} className="flex gap-3">
               {story.mediaUrl ? (
                 <img src={story.mediaUrl} alt="" className="h-16 w-12 shrink-0 rounded-md object-cover" />
               ) : (
@@ -43,7 +43,7 @@ export default function InstagramStoryPerformance({ stories = [], lang = "ar", c
                 {rows.length === 0 ? (
                   <p className="text-[13px] text-[#737373]">{isAr ? "لم تصلنا أرقامها بعد" : "No numbers delivered yet"}</p>
                 ) : (
-                  <dl className="mt-1 flex flex-wrap gap-x-[3px] gap-y-1">
+                  <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                     {rows.map((row) => (
                       <div key={row.key} className="text-[13px]">
                         <dt className="text-[#737373]">{row.label}</dt>

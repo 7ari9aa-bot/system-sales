@@ -113,7 +113,7 @@ export default function PrinterSetupDialog({ open, onOpenChange }) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-[3px] py-2">
+        <div className="space-y-4 py-2">
           {errorMsg ? (
             <p role="alert" className="text-xs font-semibold text-rose-600 bg-rose-50 p-2 rounded">
               {errorMsg}
@@ -127,7 +127,7 @@ export default function PrinterSetupDialog({ open, onOpenChange }) {
           ) : null}
 
           {!connected ? (
-            <div className="space-y-[3px]">
+            <div className="space-y-4">
               <Button
                 type="button"
                 className="w-full font-semibold"
@@ -147,8 +147,8 @@ export default function PrinterSetupDialog({ open, onOpenChange }) {
               </Button>
             </div>
           ) : (
-            <div className="space-y-[3px]">
-              <div className="flex gap-[3px]">
+            <div className="space-y-4">
+              <div className="flex gap-3">
                 <Button
                   type="button"
                   variant="outline"

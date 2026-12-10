@@ -25,7 +25,7 @@ const PANELS = [
 const BASE = "/owner/sites-platform";
 const INPUT = "w-full rounded-lg border border-border bg-background px-3 py-2 text-[13px]";
 const BTN =
-  "inline-flex items-center gap-[3px] rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50";
+  "inline-flex items-center gap-3 rounded-lg border border-border px-3 py-1.5 text-[12.5px] font-medium hover:bg-surface disabled:opacity-50";
 
 function when(value) {
   if (!value) return "—";
@@ -286,36 +286,36 @@ export default function OwnerSitesPlatform() {
       );
     if (panel === "legal")
       return (
-        <div className="space-y-[3px]">
+        <div className="space-y-4">
           {rows.map((p) => (
             <div key={p.slug} className="rounded-xl border border-border p-4">
-              <div className="flex flex-wrap items-center justify-between gap-[3px]">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <span className="font-medium">{p.title}</span>{" "}
                   <Badge tone={p.is_draft ? "warning" : "success"}>{p.is_draft ? L("مسودة", "Draft") : L("منشورة", "Published")}</Badge>
                   <div className="mt-0.5 text-[11px] text-muted-foreground">{(p.sections || []).length} {L("أقسام", "sections")} · {when(p.updated_at)}</div>
                 </div>
                 {edit?.slug !== p.slug && (
-                  <div className="flex gap-[3px]">
+                  <div className="flex gap-3">
                     <button type="button" className={BTN} onClick={() => setEdit({ slug: p.slug, title: p.title, summary: p.summary || "", sections: (p.sections || []).map((s) => ({ title: s.title || "", body: s.body || "" })) })}>{L("تعديل", "Edit")}</button>
                     <button type="button" className={BTN} disabled={busy === `pub:${p.slug}`} onClick={() => publishLegal(p, p.is_draft)}>{p.is_draft ? L("نشر", "Publish") : L("إرجاع لمسودة", "Unpublish")}</button>
                   </div>
                 )}
               </div>
               {edit?.slug === p.slug && (
-                <div className="mt-[3px] space-y-[3px]">
+                <div className="mt-4 space-y-4">
                   <input className={INPUT} value={edit.title} maxLength={120} onChange={(e) => setEdit({ ...edit, title: e.target.value })} placeholder={L("العنوان", "Title")} />
                   <input className={INPUT} value={edit.summary} maxLength={400} onChange={(e) => setEdit({ ...edit, summary: e.target.value })} placeholder={L("ملخص", "Summary")} />
                   {edit.sections.map((s, i) => (
                     <div key={i} className="rounded-lg border border-border/70 p-2">
-                      <div className="flex gap-[3px]">
+                      <div className="flex gap-3">
                         <input className={INPUT} value={s.title} maxLength={160} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} placeholder={L("عنوان القسم", "Section title")} />
                         <button type="button" className={BTN} aria-label={L("حذف القسم", "Remove section")} disabled={edit.sections.length <= 1} onClick={() => setEdit({ ...edit, sections: edit.sections.filter((_, j) => j !== i) })}><Trash2 className="h-4 w-4" /></button>
                       </div>
                       <textarea className={cn(INPUT, "mt-2 min-h-[90px]")} value={s.body} maxLength={6000} onChange={(e) => setEdit({ ...edit, sections: edit.sections.map((x, j) => (j === i ? { ...x, body: e.target.value } : x)) })} placeholder={L("نص القسم", "Section text")} />
                     </div>
                   ))}
-                  <div className="flex flex-wrap gap-[3px]">
+                  <div className="flex flex-wrap gap-3">
                     <button type="button" className={BTN} disabled={edit.sections.length >= 40} onClick={() => setEdit({ ...edit, sections: [...edit.sections, { title: "", body: "" }] })}><Plus className="h-4 w-4" />{L("قسم جديد", "Add section")}</button>
                     <button type="button" className={BTN} disabled={busy === `legal:${p.slug}`} onClick={() => saveLegal(p)}>{L("حفظ كمسودة", "Save as draft")}</button>
                     <button type="button" className={BTN} onClick={() => setEdit(null)}>{L("إلغاء", "Cancel")}</button>
@@ -356,7 +356,7 @@ export default function OwnerSitesPlatform() {
 
   return (
     <div>
-      <div className="mb-[3px] flex flex-wrap items-center gap-[3px]">
+      <div className="mb-4 flex flex-wrap items-center gap-3">
         {PANELS.map((item) => (
           <button
             key={item.id}

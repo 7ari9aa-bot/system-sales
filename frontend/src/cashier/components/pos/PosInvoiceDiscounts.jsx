@@ -15,10 +15,10 @@ export default function PosInvoiceDiscounts({
   note = "",
 }) {
   return (
-    <div className="flex shrink-0 flex-col gap-1 rounded-lg border border-border bg-card px-3 py-1.5">
+    <div className="flex shrink-0 flex-col gap-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-1.5">
       <span className="text-[11px] font-semibold text-muted-foreground">خصم الفاتورة</span>
 
-      <div className="flex items-start gap-[3px]">
+      <div className="flex items-start gap-3">
         <div className="flex flex-col gap-0.5">
           <Label htmlFor="invoice-discount-pct" className="text-[11px] font-medium text-muted-foreground">
             خصم %

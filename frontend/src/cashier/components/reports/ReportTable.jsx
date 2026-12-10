@@ -61,7 +61,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-[3px] border-t border-border px-2.5 py-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-2.5 py-1.5">
         <p className="num text-[11px] text-muted-foreground">
           {rows.length === 0
             ? localize(t, "cashier.reports.noDataPeriod", "لا توجد بيانات في هذه الفترة.")

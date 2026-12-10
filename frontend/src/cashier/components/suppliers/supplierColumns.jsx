@@ -95,7 +95,7 @@ export default function supplierColumns({ onHistory, onEdit, canWrite = true, t 
       sortable: false,
       align: "center",
       render: (s) => (
-        <span className="inline-flex items-center gap-[3px]">
+        <span className="inline-flex items-center gap-3">
           <SupplierHistoryButton onClick={() => onHistory(s)} />
           {/* التعديل كان ميتًا: الحوار والهوك موجودين وزر يفتحهم مفيش (D-03). */}
           <Button

@@ -232,7 +232,7 @@ export default function PurchasesPage() {
           ) : null
         }
         toolbar={
-          <div className="num flex items-center gap-[3px] text-[12px] text-muted-foreground">
+          <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <span>
               {fmtInt(visible.length)} فاتورة معروضة • إجمالي المستلم {fmtMoney(summary.total)} • المستحق {fmtMoney(summary.balance)}
             </span>

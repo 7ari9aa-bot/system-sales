@@ -6,7 +6,7 @@ import { fmtInt } from "@/cashier/lib/format";
 
 function Stat({ label, value, tone }) {
   return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
+    <div className="rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card px-4 py-3">
       <p className="text-[11px] text-muted-foreground">{label}</p>
       <p className={`mt-0.5 font-heading text-[22px] font-semibold ${tone ?? ""}`}>{fmtInt(value)}</p>
     </div>
@@ -22,8 +22,8 @@ export default function ReviewStep({ session, preview, busy, error, onBack, onSt
   const sample = preview?.sample_errors ?? [];
   const sheets = Object.entries(session.stats?.sheets ?? {});
   return (
-    <div className="flex flex-col gap-[3px]">
-      <div className="grid gap-[3px] sm:grid-cols-2 lg:grid-cols-4">
+    <div className="flex flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="صفوف الملف" value={totals.total} />
         <Stat label="سيتم إنشاؤها" value={totals.create} tone="text-emerald-700" />
         <Stat label="سيتم تحديثها" value={totals.update} tone="text-sky-700" />
@@ -50,13 +50,13 @@ export default function ReviewStep({ session, preview, busy, error, onBack, onSt
           title="صفوف لن تُستورد"
           description="الصفوف الصالحة ستُستورد، والمرفوضة تُترك. صحّحها في الملف وارفعه مرة أخرى."
           action={
-            <Button type="button" variant="outline" size="sm" className="gap-[3px]" onClick={onDownload}>
+            <Button type="button" variant="outline" size="sm" className="gap-3" onClick={onDownload}>
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               تنزيل ملف الأخطاء
             </Button>
           }
         >
-          <ul className="mb-3 flex flex-wrap gap-[3px]">
+          <ul className="mb-3 flex flex-wrap gap-3">
             {problems.map((p) => (
               <li key={p.code} className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] text-red-700">
                 {p.text} · {fmtInt(p.count)}
@@ -65,7 +65,7 @@ export default function ReviewStep({ session, preview, busy, error, onBack, onSt
           </ul>
           <ul className="divide-y divide-border text-[12px]">
             {sample.map((r) => (
-              <li key={`${r.sheet}-${r.row}`} className="flex gap-[3px] py-1.5">
+              <li key={`${r.sheet}-${r.row}`} className="flex gap-3 py-1.5">
                 <span className="w-28 shrink-0 text-muted-foreground">
                   {SHEET_LABEL[r.sheet] ?? r.sheet} · صف {r.row}
                 </span>
@@ -78,16 +78,16 @@ export default function ReviewStep({ session, preview, busy, error, onBack, onSt
       )}
 
       {totals.valid === 0 && (
-        <p role="alert" className="flex items-center gap-[3px] rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
+        <p role="alert" className="flex items-center gap-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">
           <XCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           لا يوجد صف صالح للاستيراد. صحّح الملف وارفعه من جديد.
         </p>
       )}
       {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[12px] text-red-700">{error}</p>}
 
-      <div className="flex items-center justify-between gap-[3px]">
+      <div className="flex items-center justify-between gap-3">
         <Button type="button" variant="outline" onClick={onBack} disabled={busy}>رجوع للربط</Button>
-        <Button type="button" onClick={onStart} disabled={busy || !canStart(session)} className="gap-[3px] bg-[#A94C08] text-white hover:bg-[#8F4006]">
+        <Button type="button" onClick={onStart} disabled={busy || !canStart(session)} className="gap-3 bg-[#A94C08] text-white hover:bg-[#8F4006]">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
           ابدأ الاستيراد ({fmtInt(totals.valid)} صف)
         </Button>

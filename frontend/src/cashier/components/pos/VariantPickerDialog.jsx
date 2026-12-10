@@ -54,7 +54,7 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
         </DialogHeader>
 
         {!model ? (
-          <div className="space-y-[3px]">
+          <div className="space-y-4">
             <div className="relative">
               <Search className="pointer-events-none absolute inset-y-0 end-3 my-auto h-4 w-4 text-muted-foreground" />
               <Input
@@ -78,7 +78,7 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
                         setModelId(m.id);
                         setColour(defaultColour(m));
                       }}
-                      className="flex w-full items-center justify-between gap-[3px] border-b border-border px-3 py-2 text-start text-[13px] last:border-b-0 hover:bg-accent"
+                      className="flex w-full items-center justify-between gap-3 border-b border-border px-3 py-2 text-start text-[13px] last:border-b-0 hover:bg-accent"
                     >
                       <span className="min-w-0">
                         <span className="block truncate font-semibold">{m.name}</span>
@@ -101,8 +101,8 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
             </ul>
           </div>
         ) : (
-          <div className="space-y-[3px]">
-            <div className="flex flex-wrap items-center gap-[3px]">
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
               {model.colours.map((c) => (
                 <button
                   key={c || "none"}
@@ -110,7 +110,7 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
                   onClick={() => setColour(c)}
                   aria-pressed={c === activeColour}
                   className={cn(
-                    "flex items-center gap-[3px] rounded-full border px-2.5 py-1 text-[12px] font-semibold",
+                    "flex items-center gap-3 rounded-full border px-2.5 py-1 text-[12px] font-semibold",
                     c === activeColour ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-accent",
                   )}
                 >
@@ -120,7 +120,7 @@ export default function VariantPickerDialog({ open, onOpenChange, catalog = [], 
               ))}
             </div>
 
-            <div className="grid grid-cols-3 gap-[3px] sm:grid-cols-4">
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
               {sizes.map((s) => (
                 <button
                   key={s.variant.id}

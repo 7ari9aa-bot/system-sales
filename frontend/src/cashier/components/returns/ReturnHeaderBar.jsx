@@ -22,16 +22,16 @@ export default function ReturnHeaderBar({ number, employee, title, numberLabel, 
   const timeLabel = now.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
   return (
-    <header className="flex flex-wrap items-center gap-x-[3px] gap-y-[3px]">
+    <header className="flex flex-wrap items-center gap-x-3 gap-y-3">
       <div className="min-w-0">
-        <h2 className="font-heading flex items-center gap-[3px] text-xl font-extrabold leading-tight">
+        <h2 className="font-heading flex items-center gap-3 text-xl font-extrabold leading-tight">
           <RotateCcw className="h-[18px] w-[18px] text-primary" aria-hidden="true" />
           {title}
         </h2>
         {number ? <p className="num text-[11px] font-semibold text-muted-foreground">{numberLabel} {number}</p> : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-[3px] gap-y-1 text-[11px] text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
         {/* Date and time are separate elements with a flex gap: a bare space between the
             Latin-digit date and time collapses visually in this RTL layout. */}
         <span className="num font-semibold text-foreground">{dayLabel}</span>
@@ -40,8 +40,8 @@ export default function ReturnHeaderBar({ number, employee, title, numberLabel, 
         <span className="font-semibold text-foreground">{employee}</span>
       </div>
 
-      <div className="ms-auto flex items-center gap-[3px]">
-        <Button asChild variant="outline" size="sm" className="h-10 gap-[3px] text-[12px] text-muted-foreground">
+      <div className="ms-auto flex items-center gap-3">
+        <Button asChild variant="outline" size="sm" className="h-10 gap-3 text-[12px] text-muted-foreground">
           <Link to={logTo}>
             <ClipboardList className="h-3.5 w-3.5" />
             {logLabel ?? t("cashier.returns.logLink", "سجل المرتجعات")}

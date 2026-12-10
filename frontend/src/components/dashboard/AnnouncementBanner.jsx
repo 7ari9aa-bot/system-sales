@@ -63,7 +63,7 @@ export default function AnnouncementBanner() {
     <div
       dir="auto"
       className={cn(
-        "mx-4 mt-3 flex items-start gap-[3px] rounded-xl border border-border px-4 py-3 text-sm sm:mx-6 lg:mx-8",
+        "mx-4 mt-3 flex items-start gap-3 rounded-xl border border-border px-4 py-3 text-sm sm:mx-6 lg:mx-8",
         kind.wrap,
         dismissing && "opacity-60"
       )}

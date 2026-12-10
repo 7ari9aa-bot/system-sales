@@ -13,7 +13,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
   const { lang } = useI18n();
   const navigate = useNavigate();
   return (
-    <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-[3px] overflow-y-auto overflow-x-hidden py-2">
+    <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-2">
       {channels.map((ch) => {
         const Icon = ICONS[ch.icon] || MessageCircle;
         const isWhatsAppChannel = ch.id === "whatsapp";

@@ -156,7 +156,7 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
               strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
           </svg>
         ) : null}
-        <div className="flex h-full items-end gap-[3px]">
+        <div className="flex h-full items-end gap-3">
           {clean.map((p, i) => {
             const v = num(p.value);
             const h = Math.max(1.5, (Math.abs(v) / span) * 88);
@@ -191,7 +191,7 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
       {showAllValues ? (
         // ≤14 points: every day labelled under its own bar (live finding:
         // endpoint-only labels hid which bar was which day).
-        <div dir="ltr" className="mt-1 flex gap-[3px] text-[10.5px] text-muted-foreground">
+        <div dir="ltr" className="mt-1 flex gap-3 text-[10.5px] text-muted-foreground">
           {clean.map((p, i) => {
             const d = p.date ? new Date(`${p.date}T12:00:00`) : null;
             const axis = d && !Number.isNaN(d.getTime())
@@ -225,7 +225,7 @@ export function RankedRows({ rows, emptyText }) {
   return (
     <ul className="divide-y divide-border/60">
       {clean.map((r, i) => (
-        <li key={i} className="relative flex min-h-[34px] items-center gap-[3px] overflow-hidden py-0.5">
+        <li key={i} className="relative flex min-h-[34px] items-center gap-3 overflow-hidden py-0.5">
           <span aria-hidden="true" className="absolute inset-y-0.5 start-0 rounded bg-primary/10"
             style={{ width: `${Math.min(100, (Math.abs(num(r.barValue) ?? 0) / (r.barMax || max)) * 100)}%` }} />
           <span className="relative w-6 shrink-0 text-center text-[11.5px] tabular-nums text-muted-foreground">
@@ -249,8 +249,8 @@ export function RankedRows({ rows, emptyText }) {
 
 export function Module({ title, detailHref, detailLabel, children, className }) {
   return (
-    <section className={cn("min-w-0 self-start bg-card p-3", className)}>
-      <header className="mb-1.5 flex items-center justify-between gap-[3px]">
+    <section className={cn("min-w-0 self-start rounded-2xl border border-border bg-card shadow-card p-3", className)}>
+      <header className="mb-1.5 flex items-center justify-between gap-3">
         <h3 className="text-[13.5px] font-bold">{title}</h3>
         {detailHref ? (
           <Link to={detailHref} className="shrink-0 text-[12px] font-semibold text-primary hover:underline">

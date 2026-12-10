@@ -97,7 +97,7 @@ export function VariantsMatrixBody({
   if (rows.length === 0) {
     // Normal empty state: no filler rows (10-row scope correction).
     return (
-      <div className="space-y-[3px]">
+      <div className="space-y-4">
         <EmptyState
           icon={Wand2}
           title="لم يتم توليد التركيبات بعد"
@@ -109,8 +109,8 @@ export function VariantsMatrixBody({
   }
 
   return (
-    <div ref={wrapRef} className="space-y-[3px]">
-      <div className="flex flex-wrap items-center justify-between gap-[3px]">
+    <div ref={wrapRef} className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <p className="num text-xs font-semibold text-foreground">
             {rows.length} تركيبة متوفرة للموديل · الحد {MAX_VARIANTS_PER_PRODUCT} تركيبة للمنتج الواحد
@@ -123,7 +123,7 @@ export function VariantsMatrixBody({
             استخدام الحد العام للمحل.
           </p>
           {sizeSummary.length > 0 && (
-            <div className="flex flex-wrap items-center gap-[3px] text-[11px] text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
               <span>توزيع المقاسات:</span>
               {sizeSummary.map((s) => (
                 <span
@@ -137,24 +137,24 @@ export function VariantsMatrixBody({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-[3px]">
+        <div className="flex flex-wrap gap-3">
           {onAddRow && (
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="gap-[3px]"
+              className="gap-3"
               onClick={() => setIsAddingCustom((v) => !v)}
             >
               <Plus className="h-3.5 w-3.5 text-primary" />
               إضافة تركيبة خاصة
             </Button>
           )}
-          <Button type="button" variant="outline" size="sm" className="gap-[3px]" onClick={onGenerate}>
+          <Button type="button" variant="outline" size="sm" className="gap-3" onClick={onGenerate}>
             <RefreshCw className="h-3.5 w-3.5" />
             إعادة التوليد
           </Button>
-          <Button type="button" variant="outline" size="sm" className="gap-[3px]" onClick={onGenerateBarcodes}>
+          <Button type="button" variant="outline" size="sm" className="gap-3" onClick={onGenerateBarcodes}>
             <Barcode className="h-3.5 w-3.5" />
             توليد الباركودات
           </Button>
@@ -162,7 +162,7 @@ export function VariantsMatrixBody({
       </div>
 
       {isAddingCustom && (
-        <div className="flex flex-wrap items-center gap-[3px] rounded-xl border border-primary/30 bg-primary/5 p-3 animate-up text-xs">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 animate-up text-xs">
           <span className="font-bold text-foreground">إضافة تركيبة خاصة بالموديل:</span>
           <Input
             placeholder="اسم اللون (مثال: كشمير)"
@@ -216,11 +216,11 @@ export function VariantsMatrixBody({
       )}
 
       {!wide && (
-      <ul className="space-y-[3px]">
+      <ul className="space-y-4">
         {rows.map((row) => (
-          <li key={row.id} data-variant-card className="space-y-[3px] rounded-xl border border-border bg-card p-3">
-            <div className="flex items-center justify-between gap-[3px]">
-              <div className="flex items-center gap-[3px]">
+          <li key={row.id} data-variant-card className="space-y-4 rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card p-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
                 <ColorSwatch color={row.color} hex={colorHex(row.color)} />
                 <span className="num rounded-md bg-muted px-2 py-0.5 text-sm font-bold">{row.size}</span>
                 {row.third ? (
@@ -239,7 +239,7 @@ export function VariantsMatrixBody({
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-[3px]">
+            <div className="grid grid-cols-2 gap-3">
               <label className="col-span-2 space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground">كود الصنف</span>
                 <Input value={row.sku} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-full text-xs" />

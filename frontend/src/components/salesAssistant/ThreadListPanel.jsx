@@ -41,7 +41,7 @@ export default function ThreadListPanel({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div data-testid="assistant-sidebar-head" className="shrink-0 space-y-[3px] p-3">
+      <div data-testid="assistant-sidebar-head" className="shrink-0 space-y-4 p-3">
         <div className="relative">
           <input
             value={search}
@@ -54,7 +54,7 @@ export default function ThreadListPanel({
           type="button"
           onClick={onNew}
           data-testid="new-chat"
-          className="inline-flex w-full items-center justify-start gap-[3px] rounded-xl border border-border bg-card px-3 py-2.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-surface active:scale-[0.99]"
+          className="inline-flex w-full items-center justify-start gap-3 rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2.5 text-[13px] font-semibold text-foreground transition-colors hover:bg-surface active:scale-[0.99]"
         >
           <MessageSquarePlus className="h-4 w-4" />
           {t("salesAssistant.newChat")}
@@ -93,7 +93,7 @@ export default function ThreadListPanel({
                           if (e.key === "Enter") commitRename(th);
                           if (e.key === "Escape") setRenamingId(null);
                         }}
-                        className="min-w-0 flex-1 rounded-lg border border-border bg-card px-2 py-1 text-[12.5px] outline-none focus:ring-1 focus:ring-primary/40"
+                        className="min-w-0 flex-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-2 py-1 text-[12.5px] outline-none focus:ring-1 focus:ring-primary/40"
                       />
                       <button
                         type="button"
@@ -140,7 +140,7 @@ export default function ThreadListPanel({
                       </span>
                     </div>
                   ) : (
-                    <div className="group flex items-start gap-[3px] px-2.5 py-2.5">
+                    <div className="group flex items-start gap-3 px-2.5 py-2.5">
                       <span
                         data-testid="thread-icon"
                         className={

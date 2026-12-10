@@ -11,7 +11,7 @@ import React from "react";
  *    dashboard theme scope where bg-card/bg-muted are white/transparent),
  *  - the page's own data-loading state (Analytics).
  *
- * Geometry mirrors the final pages edge-to-edge (hairline gap-px grids,
+ * Geometry mirrors the final pages edge-to-edge (hairline gap-5 grids,
  * no floating cards): analytics = title row + 6 KPI cells + 9 cards at
  * final spans (6/3/3, 4/4/4, 4/4/4); dashboard = 5 KPI cells +
  * needs-attention strip + chart/inventory 2/1 grid. Cells are white
@@ -22,7 +22,7 @@ import React from "react";
 function tone(boot) {
   return boot
     ? { cell: "bsk-card", bar: "bsk-bar", line: "bsk-line", page: "bsk-bg" }
-    : { cell: "bg-card", bar: "bg-muted", line: "bg-border", page: "bg-background" };
+    : { cell: "rounded-2xl border border-border bg-card shadow-card", bar: "bg-muted", line: "bg-border", page: "bg-background" };
 }
 
 function Bar({ t, className }) {
@@ -31,7 +31,7 @@ function Bar({ t, className }) {
 
 function CardSkeleton({ t, span, height }) {
   return (
-    <div aria-hidden="true" className={`flex min-w-0 flex-col gap-[3px] px-3.5 py-3 ${t.cell} ${span} ${height}`}>
+    <div aria-hidden="true" className={`flex min-w-0 flex-col gap-3 px-3.5 py-3 ${t.cell} ${span} ${height}`}>
       <Bar t={t} className="h-3.5 w-2/5" />
       <Bar t={t} className="h-7 w-1/3" />
       <Bar t={t} className="h-3 w-full" />
@@ -60,7 +60,7 @@ export function AnalyticsSkeleton({ boot = false, chrome = true }) {
   const t = tone(boot);
   const grids = (
     <>
-      <div className={`grid grid-cols-3 gap-px border-y ${boot ? "border-transparent" : "border-border"} ${t.line} lg:grid-cols-12`}>
+      <div className={`grid grid-cols-3 gap-5 lg:grid-cols-12`}>
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <div key={i} aria-hidden="true" className={`min-w-0 px-3 py-2.5 lg:col-span-2 ${t.cell}`}>
             <Bar t={t} className="h-3 w-3/5" />
@@ -69,7 +69,7 @@ export function AnalyticsSkeleton({ boot = false, chrome = true }) {
           </div>
         ))}
       </div>
-      <div className={`grid gap-px border-b ${boot ? "border-transparent" : "border-border"} ${t.line} sm:grid-cols-2 lg:grid-cols-12`}>
+      <div className={`grid gap-5 sm:grid-cols-2 lg:grid-cols-12`}>
         {ANALYTICS_CARD_ROWS.flatMap((row, r) =>
           row.map((span, i) => (
             <CardSkeleton key={`${r}-${i}`} t={t} span={span} height={["min-h-[376px]", "min-h-[309px]", "min-h-[347px]"][r]} />
@@ -83,9 +83,9 @@ export function AnalyticsSkeleton({ boot = false, chrome = true }) {
     <div
       aria-busy="true"
       data-testid="analytics-skeleton"
-      className={`pt-[3px] ${boot ? "" : t.page}`}
+      className={`pt-4 ${boot ? "" : t.page}`}
     >
-      <div className="mb-[3px] flex flex-wrap items-center gap-x-[3px] gap-y-[3px] px-3.5">
+      <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-3 px-3.5">
         <Bar t={t} className="h-7 w-36" />
         <Bar t={t} className="ms-auto h-8 w-64 max-w-full rounded-full" />
       </div>
@@ -114,9 +114,9 @@ export function DashboardSkeleton({ boot = false }) {
     <div
       aria-busy="true"
       data-testid="dashboard-skeleton"
-      className={`grid gap-px border ${boot ? "border-transparent" : "border-border"} ${t.line}`}
+      className={`grid gap-5`}
     >
-      <div className={`grid grid-cols-2 gap-px ${t.line} xl:grid-cols-5`}>
+      <div className={`grid grid-cols-2 gap-5 xl:grid-cols-5`}>
         {[0, 1, 2, 3, 4].map((i) => (
           <KpiSkeletonCell key={i} t={t} className={i === 4 ? "col-span-2 xl:col-span-1" : ""} />
         ))}
@@ -124,7 +124,7 @@ export function DashboardSkeleton({ boot = false }) {
       <div aria-hidden="true" className={`px-3 py-3 ${t.cell}`}>
         <Bar t={t} className="h-4 w-56 max-w-[60%]" />
         {[0, 1, 2].map((i) => (
-          <div key={i} className="mt-3 flex items-center gap-[3px]">
+          <div key={i} className="mt-3 flex items-center gap-3">
             <Bar t={t} className="h-9 w-9 shrink-0 rounded-lg" />
             <div className="min-w-0 flex-1">
               <Bar t={t} className="h-4 w-1/3" />
@@ -133,7 +133,7 @@ export function DashboardSkeleton({ boot = false }) {
           </div>
         ))}
       </div>
-      <div className={`grid grid-cols-1 gap-px ${t.line} xl:grid-cols-3`}>
+      <div className={`grid grid-cols-1 gap-5 xl:grid-cols-3`}>
         <div aria-hidden="true" className={`min-h-0 px-3 py-3 xl:col-span-2 ${t.cell}`}>
           <Bar t={t} className="h-4 w-48 max-w-[60%]" />
           <Bar t={t} className="mt-3 h-[200px] w-full rounded-none" />
@@ -153,9 +153,9 @@ export function DashboardSkeleton({ boot = false }) {
 export function GenericSkeleton({ boot = false }) {
   const t = tone(boot);
   return (
-    <div aria-busy="true" className="space-y-[3px]">
+    <div aria-busy="true" className="space-y-4">
       <Bar t={t} className="h-7 w-48 rounded-lg" />
-      <div className="grid gap-[3px] sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} aria-hidden="true" className={`h-28 animate-pulse rounded-none ${boot ? t.cell : t.bar}`} />
         ))}
@@ -169,19 +169,19 @@ export function GenericSkeleton({ boot = false }) {
 export function NotificationsSkeleton({ boot = false }) {
   const t = tone(boot);
   return (
-    <div aria-busy="true" data-testid="notifications-skeleton" className={`border ${t.line} ${t.cell}`}>
-      <div className={`flex items-center gap-2 border-b px-3 py-2.5 sm:px-4 ${t.line}`}>
+    <div aria-busy="true" data-testid="notifications-skeleton" className={`border ${t.cell}`}>
+      <div className={`flex items-center gap-2 border-b px-3 py-2.5 sm:px-4`}>
         <Bar t={t} className="h-5 w-36" />
         <span className="ms-auto"><Bar t={t} className="h-7 w-28" /></span>
       </div>
-      <div className={`flex gap-1.5 border-b px-3 py-2 sm:px-4 ${t.line}`}>
+      <div className={`flex gap-1.5 border-b px-3 py-2 sm:px-4`}>
         {[72, 96, 84, 88].map((w, i) => (
           <span key={i} aria-hidden="true" style={{ width: w }} className={`h-6 animate-pulse rounded-full ${t.bar}`} />
         ))}
       </div>
       <div>
         {Array.from({ length: 8 }).map((_, i) => (
-          <div key={i} aria-hidden="true" className={`flex items-center gap-3 border-b px-3 py-3 last:border-b-0 sm:px-4 ${t.line}`}>
+          <div key={i} aria-hidden="true" className={`flex items-center gap-3 border-b px-3 py-3 last:border-b-0 sm:px-4`}>
             <span className={`h-8 w-8 shrink-0 animate-pulse rounded-full ${t.bar}`} />
             <span className="min-w-0 flex-1 space-y-1.5">
               <Bar t={t} className="h-3 w-2/5" />
@@ -210,7 +210,7 @@ export function SettingsSkeleton({ boot = false }) {
         <Bar t={t} className="h-6 w-40" />
         <Bar t={t} className="ms-auto h-8 w-56 max-w-[50%] rounded-full" />
       </div>
-      <div className={`grid gap-px ${t.line}`}>
+      <div className={`grid gap-5`}>
         {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
           <div
             key={i}

@@ -24,7 +24,7 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
       <DialogContent dir={dir} className="max-h-[92vh] max-w-2xl overflow-y-auto scroll-slim">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">فاتورة توريد {order.number}</DialogTitle>
-          <DialogDescription className="flex flex-wrap items-center gap-[3px]">
+          <DialogDescription className="flex flex-wrap items-center gap-3">
             <span>{order.supplierName}</span>
             <span className="num">{fmtDateLong(order.date)}</span>
             <span className="font-semibold">{RECEIPT_LABEL[order.receipt]}</span>
@@ -50,7 +50,7 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
                   <td className="h-[34px] px-2.5 py-0">
                     <span className="block font-medium">{it.name}</span>
                     {(it.color || it.size) && (
-                      <span className="flex items-center gap-[3px] text-[11px] text-muted-foreground">
+                      <span className="flex items-center gap-3 text-[11px] text-muted-foreground">
                         {it.color && <ColorSwatch color={it.color} hex={colorHex(it.color)} showLabel={false} />}
                         {it.size && <>مقاس {it.size}</>}
                       </span>
@@ -66,7 +66,7 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
           </table>
         </div>
 
-        <div className="grid gap-[3px] sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-lg bg-muted/50 px-3 py-2">
             <p className="text-[11px] text-muted-foreground">إجمالي الفاتورة</p>
             <p className="num font-heading text-base font-bold">{fmtMoney(order.total)}</p>
@@ -84,9 +84,9 @@ export default function PurchaseDetailsDialog({ open, onOpenChange, order, onPay
         {order.note && <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{order.note}</p>}
         {error && <p role="alert" className="rounded-md border border-[#F1C7C3] bg-[#FDECEA] px-3 py-2 text-xs font-semibold text-[#B3261E]">{error}</p>}
 
-        <div className="flex flex-wrap items-center justify-between gap-[3px]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="num text-xs text-muted-foreground">{fmtInt(order.pieces)} قطعة</p>
-          <div className="flex gap-[3px]">
+          <div className="flex gap-3">
             {order.receipt === "draft" && (
               <>
                 <Button variant="outline" className="min-h-10" disabled={busy || !canWrite} title={canWrite ? undefined : t("pur.cancelInvoiceNeedsPermission", "إلغاء فاتورة يتطلب صلاحية «inventory:write» من صاحب المحل.")} onClick={() => setConfirming("cancel")}>إلغاء الفاتورة</Button>

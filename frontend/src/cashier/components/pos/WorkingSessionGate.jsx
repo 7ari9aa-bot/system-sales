@@ -96,7 +96,7 @@ export function setupAction(state, lang = "ar") {
   return state?.status === "needs_setup" ? { label: M.setupAction, to: "/cashier/shifts" } : null;
 }
 
-const CARD = "animate-fade-up mx-auto mt-16 flex max-w-md flex-col items-center gap-[3px] rounded-2xl border border-border bg-card p-8 text-center";
+const CARD = "animate-fade-up mx-auto mt-16 flex max-w-md flex-col items-center gap-3 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-8 text-center";
 
 export function GateMessage({ state, onRetry = null }) {
   const lang = useOptionalLang();
@@ -125,7 +125,7 @@ export function ChooseRegister({ registers, onPick }) {
   return (
     <div className={CARD}>
       <p className="text-sm font-semibold" role="status">{t("cashier.gate.chooseRegister", "اختر جهاز الكاشير الذي ستعمل عليه")}</p>
-      <div className="flex w-full flex-col gap-[3px]">
+      <div className="flex w-full flex-col gap-3">
         {registers.map((r) => (
           <Button key={r.id} variant="outline" onClick={() => onPick(r.id)}>{r.name || r.code}</Button>
         ))}
@@ -268,7 +268,7 @@ export function ReadOnlyBanner({ register }) {
   const lang = useOptionalLang();
   return (
     <div
-      className="mb-2 flex flex-wrap items-center justify-between gap-[3px] rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
+      className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-900"
       role="status"
       data-testid="read-only-banner"
     >

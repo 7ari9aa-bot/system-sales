@@ -304,7 +304,7 @@ function ExchangeScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-[3px] overflow-hidden">
+    <div className="animate-fade-up flex h-full min-h-0 flex-col gap-3 overflow-hidden">
       <ReturnHeaderBar title="تسجيل استبدال" numberLabel="رقم الاستبدال" logTo="/cashier/exchanges/log" logLabel="سجل الاستبدال" employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -329,12 +329,12 @@ function ExchangeScreen({ session }) {
         onClear={resetDraft}
       />
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
-      <div ref={gridRef} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-[3px] 2xl:grid-cols-2 2xl:grid-rows-1">
-        <div className="flex min-h-0 flex-col gap-[3px]">
+      <div ref={gridRef} className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-3 2xl:grid-cols-2 2xl:grid-rows-1">
+        <div className="flex min-h-0 flex-col gap-3">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={fillRows} />
           <ReturnTotalsBar totals={backTotals} />
         </div>
-        <div className="flex min-h-0 flex-col gap-[3px]">
+        <div className="flex min-h-0 flex-col gap-3">
           <ExchangeNewItemsTable
             lines={newLines}
             term={term}

@@ -31,7 +31,7 @@ export default function VaultPanel() {
       {isLoading ? (
         <p role="status" className="text-sm text-muted-foreground">{t("cashier.vault.loading", "جارٍ تحميل حركة الخزنة…")}</p>
       ) : isError ? (
-        <div role="alert" className="flex items-center justify-between gap-[3px] text-sm text-rose-700">
+        <div role="alert" className="flex items-center justify-between gap-3 text-sm text-rose-700">
           <span>{t("cashier.vault.loadFailed", "تعذّر تحميل حركة الخزنة.")}</span>
           <button type="button" className="font-semibold underline" onClick={() => refetch()}>
             إعادة المحاولة
@@ -39,9 +39,9 @@ export default function VaultPanel() {
         </div>
       ) : (
         <>
-          <div className="grid gap-[3px] sm:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-3">
             <div className="rounded-xl border border-border p-3">
-              <p className="flex items-center gap-[3px] text-xs font-semibold text-muted-foreground">
+              <p className="flex items-center gap-3 text-xs font-semibold text-muted-foreground">
                 <Landmark className="h-4 w-4" /> {t("cashier.vault.droppedTotal", "إجمالي المورّد للخزنة")}
               </p>
               <p className="num mt-1 text-lg font-extrabold">{fmtMoney(Number(data?.dropped_total ?? 0))}</p>

@@ -208,7 +208,7 @@ function ReturnScreen({ session }) {
   });
 
   return (
-    <div className="animate-fade-up flex flex-col gap-[3px]">
+    <div className="animate-fade-up flex flex-col gap-3">
       <ReturnHeaderBar employee={user?.full_name || user?.email || ""} />
       <PendingRefundsPanel
         sessionId={session?.id ?? null}
@@ -236,12 +236,12 @@ function ReturnScreen({ session }) {
       {/* Both tables are one fixed size at the same level with all 10 rows visible; the
           totals/settlement bars sit below them in normal flow and take their space below,
           never squeezing a table (HAMED). Stacked below 2xl, each table keeps its bar. */}
-      <div className="grid items-start gap-[3px] xl:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-[3px]">
+      <div className="grid items-start gap-3 xl:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
-        <div className="flex min-w-0 flex-col gap-[3px]">
+        <div className="flex min-w-0 flex-col gap-3">
           <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} />
         </div>

@@ -20,7 +20,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
 
   return (
     <div className="flex shrink-0 flex-col overflow-hidden rounded-none border border-border bg-card" style={{ height: RETURN_TABLE_HEIGHT_PX }}>
-      <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-[3px] overflow-hidden border-b border-border bg-muted/40 px-2.5">
+      <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-hidden border-b border-border bg-muted/40 px-2.5">
         <p className="font-heading text-[13px] font-bold">
           {t("cashier.returns.originalInvoice", "الفاتورة الأصلية")}
           {invoice ? <span className="num ms-1.5 text-muted-foreground">{invoice.number}</span> : null}

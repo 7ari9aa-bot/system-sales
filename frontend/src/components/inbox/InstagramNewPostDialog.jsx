@@ -78,7 +78,7 @@ export default function InstagramNewPostDialog({ lang = "ar", onPublish, onClose
 
         <div className="min-h-0 flex-1 overflow-y-auto p-4">
           {files.length > 0 && (
-            <ul data-testid="ig-picture-list" className="mb-3 grid grid-cols-3 gap-[3px]">
+            <ul data-testid="ig-picture-list" className="mb-3 grid grid-cols-3 gap-3">
               {files.map((f, i) => (
                 <li key={`${f.name}-${i}`} className="relative aspect-square overflow-hidden rounded-lg bg-[#efefef]">
                   <img src={previews[i]} alt={ar ? `الصورة ${i + 1}` : `Picture ${i + 1}`} className="h-full w-full object-cover" />
@@ -101,7 +101,7 @@ export default function InstagramNewPostDialog({ lang = "ar", onPublish, onClose
           {files.length > 1 && <p className="mt-2 text-[12px] text-[#737373]">{ar ? "ستُنشر كألبوم بنفس الترتيب أعلاه" : "Shared as a carousel in the order above"}</p>}
 
           {kind === "reel" && (
-            <label className="mt-3 flex items-center gap-[3px] text-[13px] text-[#262626]">
+            <label className="mt-3 flex items-center gap-3 text-[13px] text-[#262626]">
               <input type="checkbox" data-testid="ig-share-to-feed" checked={shareToFeed} disabled={busy} onChange={(e) => setShareToFeed(e.target.checked)} />
               <span>{ar ? "إظهار الريل في الملف الشخصي أيضًا" : "Also share the Reel to your profile"}</span>
             </label>

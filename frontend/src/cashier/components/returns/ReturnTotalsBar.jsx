@@ -7,7 +7,7 @@ export default function ReturnTotalsBar({ totals }) {
   const t = useOptionalT();
   const FlowArrow = useOptionalLang() === "ar" ? ArrowLeft : ArrowRight;
   return (
-    <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-[3px] gap-y-1 rounded-lg border border-border bg-card px-3 py-1.5">
+    <div className="flex min-h-[68px] shrink-0 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-1.5">
       <div className="text-center">
         <p className="text-[12px] font-semibold text-foreground/70">{t("cashier.returns.valueEstimate", "قيمة المرتجع (تقدير)")}</p>
         <p className="num font-heading text-[15px] font-bold text-rose-600">{fmtMoney(totals.value)}</p>

@@ -64,7 +64,7 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
                 سنجهّز لك النظام بما يناسب نشاطك. يمكنك تغيير أي شيء لاحقًا من الإعدادات.
               </DialogDescription>
             </DialogHeader>
-            <div className="grid grid-cols-2 gap-[3px]" role="radiogroup" aria-label="نوع النشاط">
+            <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="نوع النشاط">
               {cards.map((c) => (
                 <button
                   key={c.id}
@@ -89,7 +89,7 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
                 </button>
               ))}
             </div>
-            <DialogFooter className="gap-[3px] sm:justify-between">
+            <DialogFooter className="gap-3 sm:justify-between">
               <Button type="button" variant="ghost" onClick={doSkip} disabled={busy}>
                 تخطّي دلوقتي
               </Button>
@@ -111,7 +111,7 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
               </DialogDescription>
             </DialogHeader>
             {hasPreset && (
-              <div className="flex items-center gap-[3px]">
+              <div className="flex items-center gap-3">
                 <Checkbox
                   id="apply-preset"
                   checked={applyPreset}
@@ -126,11 +126,11 @@ export default function ActivitySetupDialog({ open, setup, onClose, onDone }) {
                 تعذّر الحفظ. أعد المحاولة أو تخطَّ وأكمل عملك.
               </div>
             )}
-            <DialogFooter className="gap-[3px] sm:justify-between">
+            <DialogFooter className="gap-3 sm:justify-between">
               <Button type="button" variant="ghost" onClick={doSkip} disabled={busy}>
                 تخطّي دلوقتي
               </Button>
-              <div className="flex gap-[3px]">
+              <div className="flex gap-3">
                 <Button type="button" variant="outline" onClick={() => setStep(1)} disabled={busy}>
                   رجوع
                 </Button>

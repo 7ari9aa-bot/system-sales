@@ -107,7 +107,7 @@ describe("no-gaps ledger shell", () => {
     expect(hero).toContain("min-h-[150px]");
     expect(hero).toContain("<Image");
     expect(hero).toContain("print:hidden");
-    expect(read("cashier/components/ui-kit/LedgerPage.jsx")).toContain("gap-[3px]");
+    expect(read("cashier/components/ui-kit/LedgerPage.jsx")).toContain("gap-3");
   });
 });
 

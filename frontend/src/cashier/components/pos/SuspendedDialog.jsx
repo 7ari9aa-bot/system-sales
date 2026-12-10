@@ -22,9 +22,9 @@ export default function SuspendedDialog({ open, onOpenChange, held = [], loading
         ) : held.length === 0 ? (
           <EmptyState icon={History} title="لا توجد فواتير معلقة" description="عند تعليق أي فاتورة ستظهر هنا للاستعادة." compact />
         ) : (
-          <ul className="max-h-[55vh] space-y-[3px] overflow-y-auto scroll-slim">
+          <ul className="max-h-[55vh] space-y-4 overflow-y-auto scroll-slim">
             {held.map((h) => (
-              <li key={h.id} className="flex flex-wrap items-center justify-between gap-[3px] rounded-xl border border-border p-3 transition-colors hover:bg-muted/40">
+              <li key={h.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3 transition-colors hover:bg-muted/40">
                 <div className="min-w-0">
                   <p className="text-sm font-bold">{h.label}</p>
                   <p className="num text-[11px] text-muted-foreground">
@@ -32,8 +32,8 @@ export default function SuspendedDialog({ open, onOpenChange, held = [], loading
                   </p>
                   <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{h.lines.map((l) => `${l.name} × ${l.qty}`).join("، ")}</p>
                 </div>
-                <div className="flex items-center gap-[3px]">
-                  <Button size="sm" className="h-8 gap-[3px]" disabled={busyId === h.id} onClick={() => onResume(h)}>
+                <div className="flex items-center gap-3">
+                  <Button size="sm" className="h-8 gap-3" disabled={busyId === h.id} onClick={() => onResume(h)}>
                     <Play className="h-3.5 w-3.5" />
                     استعادة
                   </Button>

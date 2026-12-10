@@ -20,7 +20,7 @@ export default function VariantQtyDialog({ product, counts, onChange, onOpenChan
   const total = product.variants.reduce((s, v) => s + (counts[v.id] ?? 0), 0);
   return (
     <Dialog open={!!product} onOpenChange={onOpenChange}>
-      <DialogContent dir={dir} className="max-w-lg rounded-lg border-border bg-card p-4 text-foreground">
+      <DialogContent dir={dir} className="max-w-lg rounded-lg border-border rounded-2xl border border-border bg-card shadow-card p-4 text-foreground">
         <DialogHeader>
           <DialogTitle className="font-heading text-[15px] font-semibold">ملصقات كل متغير — {product.name}</DialogTitle>
           <DialogDescription className="num text-[12px] text-muted-foreground">

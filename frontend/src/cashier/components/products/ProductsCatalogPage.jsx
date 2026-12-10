@@ -28,9 +28,9 @@ import { TableFillerRows } from "@/lib/tableDensity";
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
 
 const PRIMARY =
-  "inline-flex h-11 items-center gap-[3px] rounded-xl border px-5 text-[14px] font-bold shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary bg-[#A94C08] text-white hover:bg-[#8F4006] hover:border-[#8F4006]";
+  "inline-flex h-11 items-center gap-3 rounded-xl border px-5 text-[14px] font-bold shadow-[0_8px_20px_-10px_rgba(232,118,26,.8)] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#A94C08] border-primary bg-[#A94C08] text-white hover:bg-[#8F4006] hover:border-[#8F4006]";
 const GHOST =
-  "inline-flex h-11 items-center gap-[3px] rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
+  "inline-flex h-11 items-center gap-3 rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
   "h-11 min-w-0 flex-1 basis-[140px] rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
@@ -137,9 +137,9 @@ export default function ProductsCatalogPage() {
   }
 
   return (
-    <div className="-mx-2 -my-2 px-[3px] py-[3px] sm:-mx-3 bg-muted text-foreground">
-      <div className="flex w-full flex-col gap-[3px]">
-        <header className="flex flex-wrap items-end justify-between gap-[3px]">
+    <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
+      <div className="flex w-full flex-col gap-3">
+        <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="font-heading text-[26px] font-bold text-foreground">{t("products.title", "المنتجات")}</h1>
             <p className="mt-1 text-[13px] text-muted-foreground">
@@ -148,12 +148,12 @@ export default function ProductsCatalogPage() {
                 : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${fmtInt(total)} منتج · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-[3px]">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
               <button
                 type="button"
                 onClick={() => changeViewMode("cards")}
-                className={`inline-flex min-h-9 items-center gap-[3px] rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
+                className={`inline-flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "cards"
                     ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -167,7 +167,7 @@ export default function ProductsCatalogPage() {
               <button
                 type="button"
                 onClick={() => changeViewMode("table")}
-                className={`inline-flex min-h-9 items-center gap-[3px] rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
+                className={`inline-flex min-h-9 items-center gap-3 rounded-lg px-3 py-1.5 text-[12px] font-bold transition-all ${
                   viewMode === "table"
                     ? "bg-[#A94C08] text-white shadow-xs"
                     : "text-muted-foreground hover:text-foreground hover:bg-muted"
@@ -199,8 +199,8 @@ export default function ProductsCatalogPage() {
           </div>
         </header>
 
-        <div className="rounded-[18px] border p-[3px] shadow-[0_1px_2px_rgba(40,30,20,.05)] border-border bg-card">
-          <div className="flex flex-wrap items-center gap-[3px]">
+        <div className="rounded-[18px] border p-4 shadow-[0_1px_2px_rgba(40,30,20,.05)] border-border bg-card">
+          <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-[220px] flex-1">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <input
@@ -249,7 +249,7 @@ export default function ProductsCatalogPage() {
           {products.isError && rows.length === 0 ? (
             // A failed load is not an empty catalog: saying "no products"
             // here tells the owner their products are gone.
-            <div role="alert" className="flex flex-col items-center gap-[3px] p-[3px] text-center">
+            <div role="alert" className="flex flex-col items-center gap-3 p-4 text-center">
               <p className="text-[15px] font-semibold text-foreground">{t("catalog.loadError", "تعذّر تحميل المنتجات")}</p>
               <p className="max-w-[420px] text-[13px] text-muted-foreground">
                 {t("catalog.loadErrorBody", "المنتجات موجودة، بس التحميل وقف. اتأكد من الاتصال وحاول تاني.")}
@@ -259,9 +259,9 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
           ) : pagePending ? (
-            <p className="p-[3px] text-[13px] text-center text-muted-foreground">{t("catalog.loading", "جاري تحميل المنتجات…")}</p>
+            <p className="p-4 text-[13px] text-center text-muted-foreground">{t("catalog.loading", "جاري تحميل المنتجات…")}</p>
           ) : rows.length === 0 && viewMode !== "table" ? (
-            <div className="flex flex-col items-center gap-[3px] p-[3px] text-center">
+            <div className="flex flex-col items-center gap-3 p-4 text-center">
               {(() => {
                 // First use and filtered-out are different empties: the
                 // default status filter is "active", so a shop whose
@@ -278,7 +278,7 @@ export default function ProductsCatalogPage() {
                         ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث تانية، أو امسح الفلاتر عشان تشوف كل منتجاتك بما فيها المسودة والمؤرشفة.")
                         : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. لو عندك منتجات مسودة أو مؤرشفة، امسح الفلاتر عشان تشوفها.")}
                     </p>
-                    <div className="flex flex-wrap justify-center gap-[3px]">
+                    <div className="flex flex-wrap justify-center gap-3">
                       <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
                       {filtered ? (
                         <button type="button" className={GHOST} onClick={() => { setTyped(""); patch({ term: "", categoryId: "", brandId: "", season: "", status: "" }); }}>
@@ -294,7 +294,7 @@ export default function ProductsCatalogPage() {
             </div>
           ) : viewMode === "cards" ? (
             /* عرض الكروت مع مساحة بارزة للصورة */
-            <div className="grid grid-cols-2 gap-[3px] p-[3px] lg:grid-cols-4 xl:grid-cols-5">
+            <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5">
               {rows.map((row) => (
                 <div
                   key={row.id}
@@ -309,7 +309,7 @@ export default function ProductsCatalogPage() {
                         loading="lazy"
                       />
                     ) : (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-[3px] p-4 transition-colors group-hover:bg-[#f2efe9] text-center">
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-3 p-4 transition-colors group-hover:bg-[#f2efe9] text-center">
                         <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[#e2dcd3] shadow-xs transition-colors group-hover:border-[#A94C08]/50 group-hover:text-[#A94C08] bg-card text-muted-foreground">
                           <ImageIcon className="h-6 w-6 stroke-[1.75]" />
                         </div>
@@ -347,7 +347,7 @@ export default function ProductsCatalogPage() {
                         {row.title || t("catalog.unnamed", "بلا اسم")}
                       </Link>
 
-                      <div className="mt-1.5 flex items-center justify-between gap-[3px] text-[12px] text-muted-foreground">
+                      <div className="mt-1.5 flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
                         <span className="min-w-0">
                           <span className="block truncate font-mono font-medium" title={row.skus[0] ?? row.slug}>
                             {row.skus[0] ?? row.slug}
@@ -363,7 +363,7 @@ export default function ProductsCatalogPage() {
                       </div>
                     </div>
 
-                    <div className="mt-4 flex items-baseline justify-between gap-[3px] border-t border-[#f4f1ec] pt-3">
+                    <div className="mt-4 flex items-baseline justify-between gap-3 border-t border-[#f4f1ec] pt-3">
                       <div>
                         <span className="text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر: ")}</span>
                         <span className="font-heading text-[15px] font-bold text-foreground">
@@ -378,10 +378,10 @@ export default function ProductsCatalogPage() {
                   </div>
 
                   {/* الإجراءات السريعة */}
-                  <div className="flex items-center gap-[3px] border-[#f2eee9] px-3.5 py-2.5 border-t bg-background">
+                  <div className="flex items-center gap-3 border-[#f2eee9] px-3.5 py-2.5 border-t bg-background">
                     <Link
                       to={`/cashier/products/${row.id}/edit`}
-                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-[3px] rounded-lg border py-1.5 text-[12px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary"
+                      className="inline-flex min-h-9 flex-1 items-center justify-center gap-3 rounded-lg border py-1.5 text-[12px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       {t("catalog.edit", "تعديل")}
@@ -438,7 +438,7 @@ export default function ProductsCatalogPage() {
                     <tr key={row.id} className="border-b border-[#f2eee9] hover:bg-[#fbfaf8]">
                       <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-[#8a8277]">{from + index}</td>
                       <td className={TD}>
-                        <div className="flex items-center gap-[3px]">
+                        <div className="flex items-center gap-3">
                           {row.imageUrl ? (
                             <img src={row.imageUrl} alt="" className="h-8 w-8 rounded-none object-cover" />
                           ) : (
@@ -462,7 +462,7 @@ export default function ProductsCatalogPage() {
                         </span>
                       </td>
                       <td className={TD}>
-                        <div className="flex items-center gap-[3px]">
+                        <div className="flex items-center gap-3">
                           <Link to={`/cashier/products/${row.id}/edit`} className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold border-border text-foreground hover:border-primary hover:text-primary">
                             <Pencil className="h-3.5 w-3.5" /> {t("catalog.edit", "تعديل")}
                           </Link>
@@ -489,7 +489,7 @@ export default function ProductsCatalogPage() {
               </table>
             </div>
             {rows.length === 0 && (
-              <div className="flex flex-wrap items-center justify-center gap-[3px] border-t border-[#eee9e2] px-2.5 py-1.5 text-center">
+              <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[#eee9e2] px-2.5 py-1.5 text-center">
                 <p className="text-[13px] text-[#8a8277]">
                   {filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== "active"
                     ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر")
@@ -508,11 +508,11 @@ export default function ProductsCatalogPage() {
             </>
           )}
           {total > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-[3px] px-[3px] py-[3px] border-t border-border bg-background">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-background">
               <p className="text-[12px] text-muted-foreground">
                 {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${fmtInt(total)} منتج` })}
               </p>
-              <div className="flex items-center gap-[3px]">
+              <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => setPage((p) => Math.max(0, p - 1))}

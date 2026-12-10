@@ -577,7 +577,7 @@ export default function FloatingVoiceCall() {
         <div
           data-testid="floating-voice-inactive"
           dir={contentDir}
-          className="flex w-72 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-[12.5px] shadow-lg"
+          className="flex w-72 items-center gap-2 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg"
         >
           <span className="min-w-0 flex-1">{t("voice.floating.stillThere")}</span>
           <button
@@ -594,7 +594,7 @@ export default function FloatingVoiceCall() {
           data-testid="floating-voice-reconnect"
           dir={contentDir}
           role="status"
-          className="flex w-72 items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2 text-[12.5px] shadow-lg"
+          className="flex w-72 items-center gap-2 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg"
         >
           <span className="min-w-0 flex-1">
             {t(
@@ -627,7 +627,7 @@ export default function FloatingVoiceCall() {
           data-testid="floating-voice-error"
           dir={contentDir}
           role="alert"
-          className="flex w-72 items-center gap-2 rounded-2xl border border-destructive/40 bg-card px-3 py-2 text-[12.5px] shadow-lg"
+          className="flex w-72 items-center gap-2 rounded-2xl border border-destructive/40 rounded-2xl border border-border bg-card shadow-card px-3 py-2 text-[12.5px] shadow-lg"
         >
           <span className="min-w-0 flex-1 text-destructive">{voice.callFailure.message}</span>
           <button

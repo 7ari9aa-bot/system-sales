@@ -31,7 +31,7 @@ export default function ShiftOpenDialog({ open, onOpenChange, onSubmit, pending 
           <DialogDescription>عُدّ النقدية الموجودة في الدرج الآن وسجّل المبلغ الفعلي. لا يمكن البيع قبل تسجيله.</DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-[3px]">
+        <div className="grid gap-3">
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">رصيد الدرج في بداية اليوم</Label>
             <Input inputMode="decimal" autoComplete="off" placeholder="0.00" value={form.openingCash} onChange={(e) => setForm((prev) => ({ ...prev, openingCash: e.target.value }))} className="num" />
@@ -66,11 +66,11 @@ export default function ShiftOpenDialog({ open, onOpenChange, onSubmit, pending 
           ) : null}
         </div>
 
-        <DialogFooter className="flex-wrap gap-[3px] sm:justify-between">
+        <DialogFooter className="flex-wrap gap-3 sm:justify-between">
           <p className="num text-xs text-muted-foreground">
             رصيد الافتتاح: <span className="font-bold text-foreground">{opening === null ? "—" : fmtMoney(Number(opening))}</span>
           </p>
-          <div className="flex gap-[3px]">
+          <div className="flex gap-3">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               إلغاء
             </Button>

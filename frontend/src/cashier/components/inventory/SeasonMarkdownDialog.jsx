@@ -107,7 +107,7 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-[3px] sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-3">
           <div>
             <Label className="text-[12px]">الموسم المستهدف</Label>
             <Select value={season} onValueChange={edit(setSeason)}>
@@ -172,13 +172,13 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
         )}
 
         {shown && shown.rows.length === 0 && (
-          <p className="border border-border bg-card px-3.5 py-6 text-center text-[12px] text-muted-foreground" role="status">
+          <p className="border border-border rounded-2xl border border-border bg-card shadow-card px-3.5 py-6 text-center text-[12px] text-muted-foreground" role="status">
             لا توجد مقاسات نشطة مسجلة في هذا الموسم بالفلتر المختار.
           </p>
         )}
 
         {shown && shown.rows.length > 0 && (
-          <div className="space-y-[3px]">
+          <div className="space-y-4">
             {warning && <p className={`${NOTE} border-rose-300 bg-rose-50 text-rose-700`} role="alert">{warning}</p>}
             {unknown && <p className={`${NOTE} border-amber-300 bg-amber-50 text-amber-800`} role="status">{unknown}</p>}
             {floor && <p className={`${NOTE} border-border bg-card text-muted-foreground`} role="status">{floor}</p>}
@@ -188,7 +188,7 @@ export default function SeasonMarkdownDialog({ open, onOpenChange, seasons = [],
               columns={columns}
               rows={shown.rows}
             />
-            <div className="flex justify-end gap-[3px]">
+            <div className="flex justify-end gap-3">
               <Button type="button" variant="outline" onClick={() => close(false)} disabled={busy}>
                 إلغاء
               </Button>

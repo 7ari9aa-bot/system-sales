@@ -20,7 +20,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
 
   return (
     <div className="flex shrink-0 flex-col overflow-hidden rounded-none border border-border bg-card" style={{ height: RETURN_TABLE_HEIGHT_PX }}>
-      <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-[3px] overflow-hidden border-b border-border bg-muted/40 px-2.5">
+      <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-hidden border-b border-border bg-muted/40 px-2.5">
         <p className="font-heading text-[13px] font-bold">{t("cashier.returns.itemsTitle", "أصناف المرتجع")}</p>
         <p className="text-[11px] text-muted-foreground">
           {lines.length > 0 ? t("cashier.returns.movedPieces", { n: fmtInt(totals.pieces), _fallback: "القطع المنقولة من الفاتورة: {n}" }) : t("cashier.returns.moveHint", "انقل القطع من جدول الفاتورة بزر الإرجاع")}
@@ -99,7 +99,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
                   <td className={CELL}>
                     {line.returnQty > 0 ? (
                       <select
-                        className="h-7 w-full rounded-md border border-border bg-card px-1 text-[11px]"
+                        className="h-7 w-full rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-1 text-[11px]"
                         value={line.condition ?? "sellable"}
                         title={conditionEffect(line.condition, lang)}
                         aria-label={t("cashier.returns.conditionOf", { name: line.name, _fallback: "حالة القطعة {name}" })}

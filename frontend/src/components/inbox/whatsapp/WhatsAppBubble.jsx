@@ -98,7 +98,7 @@ export default function WhatsAppBubble({ m, th, lang = "ar", children, onReply, 
           />
         )}
         {m.deleted ? (
-          <div dir="auto" className="flex items-center gap-[3px] italic text-[color:var(--wa-text-secondary)]">
+          <div dir="auto" className="flex items-center gap-3 italic text-[color:var(--wa-text-secondary)]">
             <BlockedIcon size={16} />
             <span>{w.deleted}</span>
             <Meta m={m} out={out} lang={lang} />

@@ -52,10 +52,10 @@ const TAB_TRIGGER =
 
 function ErrorRetry({ message, onRetry, retryLabel }) {
   return (
-    <div role="alert" className="flex flex-wrap items-center justify-center gap-[3px] p-[3px] text-center">
+    <div role="alert" className="flex flex-wrap items-center justify-center gap-3 p-4 text-center">
       <p className="text-sm font-semibold text-rose-600">{message}</p>
       <button type="button" onClick={onRetry}
-        className="rounded-md border border-border bg-card px-3 py-1.5 text-[12px] font-semibold text-foreground hover:bg-muted">
+        className="rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-1.5 text-[12px] font-semibold text-foreground hover:bg-muted">
         {retryLabel}
       </button>
     </div>
@@ -134,15 +134,15 @@ export default function ReportsPage() {
   const periodApplies = tab !== "inventory" && tab !== "deadstock";
   const retryLabel = L("retry", "إعادة المحاولة");
   const loading = (key, ar) => (
-    <p className="p-[3px] text-center text-sm text-muted-foreground" role="status">{L(key, ar)}</p>
+    <p className="p-4 text-center text-sm text-muted-foreground" role="status">{L(key, ar)}</p>
   );
   const notice = (n, onRetry) => (
-    <div className="space-y-[3px]">
+    <div className="space-y-4">
       <p
         className={
           n.tone === "forbidden"
-            ? "border p-[3px] text-[12.5px] border-border bg-card text-center text-muted-foreground"
-            : "p-[3px] text-sm font-semibold text-center text-rose-600"
+            ? "border p-4 text-[12.5px] border-border bg-card text-center text-muted-foreground"
+            : "p-4 text-sm font-semibold text-center text-rose-600"
         }
         role="alert"
       >
@@ -151,7 +151,7 @@ export default function ReportsPage() {
       {n.tone !== "forbidden" ? (
         <p className="text-center">
           <button type="button" onClick={onRetry}
-            className="rounded-md border border-border bg-card px-3 py-1.5 text-[12px] font-semibold text-foreground hover:bg-muted">
+            className="rounded-md border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-1.5 text-[12px] font-semibold text-foreground hover:bg-muted">
             {retryLabel}
           </button>
         </p>
@@ -178,14 +178,14 @@ export default function ReportsPage() {
           disabled={!periodApplies}
         />
         {!periodApplies ? (
-          <p className="mb-[3px] text-[11.5px] text-muted-foreground" role="note">
+          <p className="mb-4 text-[11.5px] text-muted-foreground" role="note">
             {L("periodNotApplied", "فلتر الفترة لا ينطبق على هذا التقرير.")}
           </p>
         ) : null}
       </div>
 
       <Tabs value={tab} onValueChange={setTab} dir={lang === "ar" ? "rtl" : "ltr"}>
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border border-border border-b-0 bg-card p-1.5 print:hidden">
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-none border border-border border-b-0 rounded-2xl border border-border bg-card shadow-card p-1.5 print:hidden">
           {REPORTS.map((report) => (
             <TabsTrigger key={report.key} value={report.key} className={TAB_TRIGGER}>
               {L(`tab.${report.key}`, report.label)}

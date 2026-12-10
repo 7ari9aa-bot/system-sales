@@ -73,7 +73,7 @@ export default function ManagerPinPrompt({ open, onOpenChange, onGranted, action
             يختار المدير اسمه ويدخل رقمه السري؛ الموافقة صالحة عشر دقائق.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-[3px]">
+        <form onSubmit={submit} className="space-y-4">
           <label className="grid gap-1">
             <span className="text-xs font-semibold">المدير</span>
             <select
@@ -108,7 +108,7 @@ export default function ManagerPinPrompt({ open, onOpenChange, onGranted, action
               {error}
             </p>
           ) : null}
-          <DialogFooter className="gap-[3px]">
+          <DialogFooter className="gap-3">
             <Button variant="outline" type="button" onClick={() => onOpenChange(false)} disabled={loading}>
               رجوع
             </Button>

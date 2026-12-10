@@ -49,7 +49,7 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
           <div className="border-b border-border px-3.5 py-2">
             <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}</h2>
           </div>
-          <p className="p-[3px] text-[12px] text-center text-muted-foreground" role="status">
+          <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
             {days ? localize(t, "cashier.reports.deadEmptyDays", "لا يوجد مقاس له رصيد ولم يُبع منذ {n} يوماً. وهذه المدة من إعدادات المتجر.", { n: days }) : localize(t, "cashier.reports.deadEmpty", "لا يوجد مخزون راكد حالياً.")}
           </p>
         </div>
