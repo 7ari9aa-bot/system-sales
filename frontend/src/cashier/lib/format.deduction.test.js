@@ -15,7 +15,7 @@ describe("an amount taken out of the drawer", () => {
 
   it("rounds to nothing without a minus, whatever sign it arrives with", () => {
     for (const v of [0, -0, 0.004, -0.004, -0.0049, "0", "0.001", -1e-9]) {
-      expect(fmtMoneyDeduction(v), String(v)).toBe("\u20680.00 ج.م\u2069");
+      expect(fmtMoneyDeduction(v), String(v)).toBe("\u20660.00 ج.م\u2069");
     }
   });
 

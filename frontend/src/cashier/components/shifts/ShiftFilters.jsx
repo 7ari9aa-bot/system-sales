@@ -15,7 +15,7 @@ export default function ShiftFilters({ employees = [], employee, onEmployee, sta
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <Label className={FIELD_LABEL}>الموظف</Label>
           <Select value={employee || "all"} onValueChange={onEmployee}>
@@ -47,9 +47,6 @@ export default function ShiftFilters({ employees = [], employee, onEmployee, sta
           </Select>
         </div>
 
-        <div className="flex items-end">
-          <p className="text-[11px] leading-relaxed text-muted-foreground">الرصيد الدفتري لنهاية اليوم = رصيد البداية + الفواتير بكل طرق الدفع − المرتجعات، ولا يشمل المصروفات أو حركات الدرج اليدوية. عدّ الدرج الفعلي عند إغلاق وردية تأخذ مدفوعات.</p>
-        </div>
       </div>
     </FilterPanel>
   );
