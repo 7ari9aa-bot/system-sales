@@ -525,3 +525,5 @@
   .rs-hours-row { padding: 7px 14px; flex-wrap: wrap; }
   .rs-dense-row > .rs-dense-control-wide, .rs-dense-row > .rs-setting-control-wide { flex-basis: 100%; }
 }
+
+.rs-inline-input:disabled, .rs-inline-input-sm:disabled, select.rs-inline-input:disabled { opacity: .45; cursor: not-allowed; }

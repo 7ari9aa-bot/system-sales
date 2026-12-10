@@ -10,10 +10,12 @@ import { useOptionalT } from "@/lib/i18n";
 export function WeekHoursEditor({ week, onChange, idPrefix }) {
   const t = useOptionalT();
   const dayName = (d) => t(`rd.day.${d.key}`, d.ar);
-  const setDay = (key, change) =>
-    onChange({ ...week, [key]: { ...week[key], ...change } });
-
   const [undoWeek, setUndoWeek] = React.useState(null);
+  const setDay = (key, change) => {
+    setUndoWeek(null);
+    onChange({ ...week, [key]: { ...week[key], ...change } });
+  };
+
   const firstOpen = WEEK_DAYS.find((d) => !week[d.key].closed && week[d.key].open && week[d.key].close);
   const copyToAll = () => {
     if (!firstOpen) return;

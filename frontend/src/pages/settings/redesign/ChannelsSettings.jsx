@@ -651,7 +651,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                             ? t("channels.tokenExpired")
                             : t("channels.tokenExpiringSoon")}
                           {channel.tokenExpiresAt &&
-                            ` · ${tokenExpiryRelative(channel.tokenExpiresAt, isAr)} (${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium" }).format(new Date(channel.tokenExpiresAt))})`}
+                            ` · ${tokenExpiryRelative(channel.tokenExpiresAt, isAr)} (${new Intl.DateTimeFormat(isAr ? "ar-EG-u-nu-latn" : "en", { dateStyle: "medium" }).format(new Date(channel.tokenExpiresAt))})`}
                         </span>
                       )}
                       <FacebookRelinkNotice channel={channel} />
@@ -695,7 +695,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                         <p className="mb-2 text-[12px] text-muted-foreground">
                           {webhookStatusFor(channel)}
                           {channel.lastWebhookAt &&
-                            ` · ${new Intl.DateTimeFormat(isAr ? "ar-EG" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(channel.lastWebhookAt))}`}
+                            ` · ${new Intl.DateTimeFormat(isAr ? "ar-EG-u-nu-latn" : "en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(channel.lastWebhookAt))}`}
                         </p>
                       )}
                       {channel.id === "webchat" && (
