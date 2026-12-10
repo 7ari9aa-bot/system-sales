@@ -55,11 +55,12 @@ import {
  * Every tile is a real destination that exists in App.jsx:
  * account /settings/account, notifications /notifications (the full
  * page — sounds/delivery switches stay in /settings/notifications),
- * invite /settings/staff, support mailto (the Header's support
- * address), billing /settings/advanced/billing, all settings /settings.
- * HAMED 2026-12-10: no agent tile and no shortcuts tile in the card
- * (the agent lives in settings/sidebar, shortcuts stay on "?" and in
- * the Header help dialog); the freed row goes to roomier tiles/rows.
+ * invite /settings/staff, support /support page (real intake form +
+ * support email), billing /settings/advanced/billing, all settings
+ * /settings. HAMED 2026-12-10: no agent tile and no shortcuts tile in
+ * the card (the agent lives in settings/sidebar, shortcuts stay on "?"
+ * and in the Header help dialog); the freed row goes to roomier
+ * tiles/rows.
  * (Ctrl+,). Numbers are real or absent: the unread badge comes from
  * GET /notifications/unread-count, the plan chip/billing line from
  * GET /billing/subscription, the new-app price from the public plan
@@ -298,7 +299,7 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       id: "support",
       icon: LifeBuoy,
       label: t("account.card.support", "المساعدة والدعم"),
-      onSelect: () => window.location.assign("mailto:support@fihrist.world"),
+      path: "/support", onSelect: go("/support"),
     },
   ].filter(Boolean);
 

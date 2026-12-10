@@ -2,7 +2,10 @@
  * Redesign sidebar — the prototype's sidebar exactly (fidelity round 4):
  * 248px, white, physically LEFT; search inside it at the top; 8 nav
  * items; «متقدمة» collapsed group (sub-items indented, no icons);
- * quiet back/logout rows and the profile chip pinned at the BOTTOM.
+ * quiet back row and the profile chip pinned at the BOTTOM.
+ * Sign-out is NOT on the sidebar face (B2B, HAMED 2026-12-10): it
+ * lives in the account page the profile chip opens, like the
+ * dashboard profile menu.
  * كل الإعدادات stays in Advanced — the post-prototype completeness
  * safety page where every registry key remains reachable.
  *
@@ -16,7 +19,6 @@ import {
   Bell,
   Bot,
   ChevronDown,
-  LogOut,
   MessageSquare,
   Receipt,
   Settings,
@@ -65,7 +67,6 @@ export default function SettingsRedesignSidebar({
   user,
   access,
   onNavigate,
-  onLogout,
   initialAdvancedOpen = false,
   search = null,
   footerExtra = null,
@@ -163,12 +164,6 @@ export default function SettingsRedesignSidebar({
             <ArrowLeft aria-hidden="true" />
             <span className="flex-1 min-w-0 truncate">{t("settings.backToApp", "العودة للتطبيق")}</span>
           </Link>
-          {onLogout && (
-            <button type="button" className="rs-nav-item" onClick={onLogout}>
-              <LogOut aria-hidden="true" />
-              <span className="flex-1 min-w-0 truncate">{t("settings.layout.signOut", "تسجيل الخروج")}</span>
-            </button>
-          )}
           {footerExtra}
           <Link
             to="/settings/account"
