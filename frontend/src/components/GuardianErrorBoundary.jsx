@@ -34,21 +34,31 @@ export default class GuardianErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    guardianReport({
-      kind: "render",
-      source: info?.componentStack ? info.componentStack.trim().split("\n")[0] : "render",
-      message: error?.message || String(error),
-    });
     if (isChunkError(error)) {
       try {
-        if (window.sessionStorage.getItem("fihrist:chunk-reloaded") !== "1") {
-          window.sessionStorage.setItem("fihrist:chunk-reloaded", "1");
-          window.location.reload();
+        // One self-heal per minute (timestamp, not a session-long flag: a
+        // second deploy in the same session must heal too). Refresh the
+        // cached shell first (no-store bypasses the service worker's
+        // cache and replaces it) or the reload can serve the same stale
+        // shell naming the purged chunk. A chunk error that self-heals
+        // is not an operator fault, so it is not reported; only a repeat
+        // inside the window falls through to the report + error screen.
+        const last = Number(window.sessionStorage.getItem("fihrist:chunk-reloaded")) || 0;
+        if (Date.now() - last > 60000) {
+          window.sessionStorage.setItem("fihrist:chunk-reloaded", String(Date.now()));
+          const go = () => window.location.reload();
+          fetch(window.location.pathname, { cache: "no-store", credentials: "same-origin" }).then(go, go);
+          return;
         }
       } catch {
         /* private mode: manual reload button still works */
       }
     }
+    guardianReport({
+      kind: "render",
+      source: info?.componentStack ? info.componentStack.trim().split("\n")[0] : "render",
+      message: error?.message || String(error),
+    });
   }
 
   render() {

@@ -104,6 +104,12 @@ describe("boot shell", () => {
     // the recovery that makes a stale shell safe after a deploy.
     expect(vercel).toContain("public, max-age=0, stale-while-revalidate=86400");
     expect(html).toContain("vite:preloadError");
+    // The preload-error handler must NOT preventDefault: Vite's helper
+    // then swallows the failure and the dynamic import resolves
+    // undefined, so React.lazy crashes reading `.default` of undefined
+    // (production /inbox crash 2026-12-10) and the error boundary never
+    // sees the chunk error it auto-reloads on. Let it propagate.
+    expect(html).not.toContain("vite:preloadError',function(e){e.preventDefault()");
     expect(html).toContain("fihrist:boot-retry");
     expect(html).toContain("cache:'no-store'");
     expect(html).toContain("boot-done");
