@@ -70,7 +70,7 @@ async def test_the_users_example_opening_500_sales_20000_return_1000(db, tenant_
 
     report = await PosService.session_report(db, tenant_ctx.tenant_id, shift.id)
     assert report["opening_balance"] == "500.00"
-    assert report["sales"] == {"invoice_count": 20, "total": "20000.00"}
+    assert report["sales"] == {"invoice_count": 20, "pieces": 20, "total": "20000.00"}
     assert report["returns"]["return_count"] == 1
     assert report["returns"]["total"] == "1000.00"
     assert report["net_sales"] == "19000.00"

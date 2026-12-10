@@ -35,7 +35,7 @@ export default function ShiftDetailsDialog({ open, onOpenChange, shift }) {
 
         <div className="rounded-xl border border-border p-3">
           <Row label="رصيد بداية اليوم" value={fmtMoney(shift.openingCash)} />
-          <Row label="إجمالي الفواتير" value={fmtMoneyOrDash(shift.salesTotal)} />
+          <Row label="إجمالي المبيعات قبل المرتجعات" value={fmtMoneyOrDash(shift.salesTotal)} />
           <Row label="إجمالي المرتجعات" value={shift.returnsTotal == null ? "—" : fmtMoneyDeduction(shift.returnsTotal)} tone="text-rose-600" />
           <Row label="الرصيد الدفتري لنهاية اليوم" value={fmtMoneyOrDash(shift.closingBalance)} tone="font-bold" />
         </div>

@@ -71,8 +71,9 @@ export default function SalesLogPage() {
   const rows = useMemo(() => filterRows(salesQuery.data ?? [], filters), [salesQuery.data, filters]);
   // Never fake zeros: until the first sales answer lands the stat chips are
   // skeletons (a real empty log still shows its real 0 once loaded).
-  const statsPending = salesQuery.data === undefined && !salesQuery.isError;
-  const statsUnknown = salesQuery.data === undefined && salesQuery.isError;
+  const shiftsSettledEmpty = shiftsQuery.data !== undefined && shifts.length === 0;
+  const statsPending = salesQuery.data === undefined && !salesQuery.isError && !shiftsQuery.isError && !shiftsSettledEmpty;
+  const statsUnknown = salesQuery.data === undefined && (salesQuery.isError || shiftsQuery.isError || shiftsSettledEmpty);
   const activeCount = ["from", "to", "term", "status"].filter((k) => filters[k] !== "").length;
   const totals = totalsOf(rows);
 
