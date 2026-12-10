@@ -32,7 +32,7 @@ const PRIMARY =
 const GHOST =
   "inline-flex h-11 items-center gap-[3px] rounded-xl border px-4 text-[14px] font-semibold transition-colors border-border bg-card text-foreground hover:border-primary hover:text-primary";
 const FIELD =
-  "h-11 rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
+  "h-11 min-w-0 flex-1 basis-[140px] rounded-xl border px-3 text-[14px] transition-[border-color,box-shadow] focus:shadow-[0_0_0_3px_rgba(232,118,26,.15)] border-border bg-card text-foreground outline-none focus:border-primary";
 const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-foreground";
 const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
 
@@ -305,7 +305,7 @@ export default function ProductsCatalogPage() {
                       <img
                         src={row.imageUrl}
                         alt={row.title || ""}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        className="h-full w-full object-contain transition-transform duration-300 group-hover:scale-105"
                         loading="lazy"
                       />
                     ) : (

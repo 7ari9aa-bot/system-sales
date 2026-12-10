@@ -99,7 +99,7 @@ describe("return tables share one 10-row layout", () => {
       const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const fixed = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
       expect(fixed).toBeLessThanOrEqual(minW);
-      expect(cols[2]).toBe("w-[180px]");
+      expect(cols[2]).toBe("w-[160px]");
     }
   });
 

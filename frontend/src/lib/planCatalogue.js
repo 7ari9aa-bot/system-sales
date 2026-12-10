@@ -78,7 +78,7 @@ export function planPriceLabel(plan, { locale = "ar", country = "EG" } = {}) {
   if (price == null) return isAr ? "السعر في صفحة الأسعار" : "See the pricing page";
   if (price === 0) return isAr ? "مجاناً" : "Free";
   const formatted = formatMarketPrice(price, String(country).toLowerCase(), locale);
-  return isAr ? `${formatted} شهرياً` : `${formatted} / month`;
+  return isAr ? `\u2067${formatted} شهرياً\u2069` : `\u2066${formatted} / month\u2069`;
 }
 
 const CHANNEL_LABELS = {
