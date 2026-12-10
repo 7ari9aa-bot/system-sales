@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, ArrowUpRight, ArrowDownRight } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ArrowDownRight, ArrowUpLeft, ArrowDownLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { formatPercent } from "@/lib/regional";
@@ -28,7 +28,7 @@ export function Delta({ value, className }) {
   const { lang } = useI18n();
   if (!Number.isFinite(value)) return null;
   const positive = value >= 0;
-  const Icon = positive ? ArrowUpRight : ArrowDownRight;
+  const Icon = lang === "ar" ? (positive ? ArrowUpLeft : ArrowDownLeft) : (positive ? ArrowUpRight : ArrowDownRight);
   return (
     <span
       className={cn(
@@ -38,8 +38,7 @@ export function Delta({ value, className }) {
       )}>
       
       <Icon className="h-3.5 w-3.5" />
-      {positive ? "+" : ""}
-      {formatPercent(value.toFixed(1))}
+      <bdi dir="ltr">{positive ? "+" : ""}{formatPercent(value.toFixed(1))}</bdi>
       <span className="font-normal text-muted-foreground">{lang === "ar" ? "عن الـ30 يوم اللي قبلهم" : "vs prev. 30 days"}</span>
     </span>);
 
@@ -59,7 +58,7 @@ export function SectionCard({
     <section data-testid={testid} className={cn("flex min-w-0 flex-col bg-card", className)}>
       {(title || action) &&
       <div className={cn("flex items-center justify-between gap-[3px] px-4 pt-3.5 pb-2.5", headerClassName)}>
-          {title && <h2 className="font-display text-[15px] font-semibold leading-snug" title={title}>{title}</h2>}
+          {title && <h2 className="font-display text-[15px] font-semibold leading-snug" title={typeof title === "string" ? title : undefined}>{title}</h2>}
           {action && actionTo &&
         <Link
           to={actionTo}
@@ -83,7 +82,7 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
   return (
     <Link
       to={to}
-      aria-label={[label, value, sub].filter(Boolean).join(" — ")}
+      aria-label={[label, value, sub].filter((part) => typeof part === "string" || typeof part === "number").join(" — ")}
       className={cn("group relative bg-card p-4 hover:bg-surface transition-colors", className)}>
       
       <div className="flex items-center justify-between">
@@ -96,10 +95,10 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
       </div>
       <div className="mt-2.5 min-w-0">
         <div className="font-display text-[22px] sm:text-[24px] font-semibold leading-none tabular-nums tracking-tight">
-          <span className="block break-all" title={String(value)}>{value}</span>
+          <span className="block break-all" title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}>{value}</span>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-[3px] gap-y-1">
-          <span className="text-[12px] text-muted-foreground leading-snug" title={sub || undefined}>{sub}</span>
+          <span className="text-[12px] text-muted-foreground leading-snug" title={typeof sub === "string" ? sub : undefined}>{sub}</span>
           {delta != null && <Delta value={delta} className="shrink-0" />}
         </div>
       </div>

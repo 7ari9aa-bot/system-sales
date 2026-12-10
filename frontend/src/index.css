@@ -1344,3 +1344,26 @@ html[lang="en"] .app :where(h1,h2,h3,h4,p,li,small,b,strong,label,option,.kicker
 
 .app.theme-dark .auth-btn-primary{color:#17231D!important}
 .app.theme-dark .auth-icon{color:#17231D}
+
+/* Live-review A (landing+bidi): the marketing frame stays LTR (product
+   decision), but Arabic copy must read RTL inside it — otherwise final
+   punctuation lands on the wrong side and forward arrows point back.
+   Audience icons were teal-on-teal (empty tiles); the 4 feature cards
+   left an empty cell in a 3-column grid; section voids shrank to the
+   no-gaps density HAMED ordered. */
+.app[data-lang="ar"] :is(.hero-copy,.section-intro,.feature-card,.audience-card,.workflow-caption,.hero-note,.channel-chips,.footer-tagline,.ba-card figcaption,.command-results a span,.faq-item) { direction: rtl; unicode-bidi: isolate; }
+.app[data-lang="ar"] :is(.hero-copy,.feature-card,.audience-card,.ba-card figcaption) { text-align: right; }
+.app[data-lang="ar"] .section-intro.align-center { text-align: center; }
+.app[data-lang="ar"] .dir-arrow { transform: scaleX(-1); }
+.audience-card .icon-tile { color: #fff; }
+.feature-grid { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 1100px) { .feature-grid { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 720px) { .feature-grid { grid-template-columns: 1fr; } }
+.container { width: min(1440px, calc(100% - 48px)); }
+.hero { padding: 48px 0 40px; }
+.hero-grid, .detail-grid { gap: 40px; }
+.section { padding: 56px 0; }
+.section-intro { margin-bottom: 32px; }
+.workflow { margin: 36px 0 24px; }
+.proof-grid { gap: 40px; }
+.final-cta { padding: 64px 0; }

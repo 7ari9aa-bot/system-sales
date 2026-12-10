@@ -162,7 +162,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         )}
       >
         {/* Brand and desktop sidebar toggle */}
-        <div className={cn("h-16 flex items-center border-b border-sidebar-border shrink-0", collapsed ? "justify-between px-5 lg:justify-start lg:gap-1 lg:px-1.5" : "gap-[3px] px-5")}>
+        <div dir="ltr" className={cn("h-16 flex items-center border-b border-sidebar-border shrink-0", collapsed ? "justify-between px-5 lg:justify-start lg:gap-1 lg:px-1.5" : "gap-[3px] px-5")}>
           <div className={cn("flex items-center min-w-0", collapsed ? "gap-0 lg:gap-1" : "gap-[3px]")}>
             <Logo size={collapsed ? 24 : 28} />
             <div className={cn("min-w-0", collapsed && "lg:hidden")}>

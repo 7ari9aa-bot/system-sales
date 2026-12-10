@@ -115,6 +115,7 @@ export default function ApparelSalesPerformance() {
               data={data}
               gradientId="apparelRevenueGrad"
               tooltip={<ChartTooltip isRtl={isRtl} />}
+              isRtl={isRtl}
             />
           </Suspense>
         )}

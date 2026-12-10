@@ -98,7 +98,7 @@ export default function SalesPerformance() {
           </div>
         ) : (
           <Suspense fallback={<Skeleton className="h-full w-full" />}>
-            <SalesAreaChart data={data} gradientId="revGrad" primary tooltip={<ChartTooltip t={t} />} />
+            <SalesAreaChart data={data} gradientId="revGrad" primary isRtl={lang === "ar"} tooltip={<ChartTooltip t={t} />} />
           </Suspense>
         )}
       </div>
