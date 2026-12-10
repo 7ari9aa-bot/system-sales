@@ -71,7 +71,7 @@ export default function AnalyticsDetail() {
         label: r.label || "—", barValue: r.net_revenue, valueText: fmtMoney(r.net_revenue),
         shareText: r.margin_pct != null ? fmtPct(r.margin_pct) : null,
         sub: t("analytics.module.pieces", { n: fmtCount(r.units) }) })) },
-      product: { id: "product", rows: rowsOf(env.best_sellers?.rows, (r) => ({
+      product: { id: "product", rows: rowsOf((env.best_sellers?.rows || []).filter((r) => (r.units || 0) > 0), (r) => ({
         label: r.title, barValue: r.units, valueText: fmtCount(r.units),
         sub: `${fmtMoney(r.net_revenue)}${r.category ? ` · ${r.category}` : ""}` })) },
       profitable: { id: "profitable", rows: rowsOf(env.most_profitable?.rows, (r) => ({
@@ -219,7 +219,7 @@ export default function AnalyticsDetail() {
             prev: [], format: fmtMoney },
           breakdowns: [breakdowns.ageing, breakdowns.deadProduct],
           related: related([["size-colour", t("analytics.module.sellThrough"), fmtPct(env.sell_through?.value)],
-            ["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
+            ["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.find((r) => (r.units || 0) > 0)?.title || "—"],
             ["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)]]) };
       case "size-colour":
         // Headline is sell-through, so definition/n/warnings are its too —
@@ -240,7 +240,7 @@ export default function AnalyticsDetail() {
               (env.sell_through?.units_on_hand ??
                 (env.sell_through?.rows || []).reduce((s, r) => s + (r.on_hand || 0), 0))) }),
           breakdowns: [breakdowns.matrix, breakdowns.size, breakdowns.colour],
-          related: related([["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.[0]?.title || "—"],
+          related: related([["products", t("analytics.module.bestSellers"), env.best_sellers?.rows?.find((r) => (r.units || 0) > 0)?.title || "—"],
             ["dead-stock", t("analytics.module.deadStock"), fmtMoney(env.dead_stock?.value)],
             ["returns", t("analytics.kpi.returns"), (tier === "sparse" || tier === "empty" ? fmtMoney(env.return_rate?.refunded) : fmtPct(env.return_rate?.value))]]) };
       case "busy-hours":

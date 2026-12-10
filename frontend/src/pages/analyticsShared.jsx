@@ -53,7 +53,7 @@ export function useAnalytics(period, custom) {
       return undefined;
     }
     let alive = true;
-    setState((s) => ({ status: "loading", data: s.data, error: "", stale: false }));
+    setState((s) => ({ status: "loading", data: s.data, error: "", stale: Boolean(s.data) }));
     fetchAnalytics(period, lang, custom)
       .then((data) => alive && setState({ status: "ready", data, error: "", stale: false }))
       .catch((error) => {
