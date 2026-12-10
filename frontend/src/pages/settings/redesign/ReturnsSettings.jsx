@@ -71,6 +71,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
   const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState("");
   const [error, setError] = React.useState("");
+  const [original, setOriginal] = React.useState("");
 
   React.useEffect(() => {
     let alive = true;
@@ -79,9 +80,11 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
         if (!alive) return;
         const row = (Array.isArray(res?.items) ? res.items : []).find((p) => p.key === policyKey);
         setDraft(row?.content || "");
+        setOriginal(row?.content || "");
         setLoaded(true);
       })
-      .catch(() => alive && setLoaded(true));
+      // NOT loaded on failure: an empty box + Save would wipe the real policy.
+      .catch(() => alive && setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي — الحفظ مقفول عشان ما نمسحش اللي موجود.")));
     return () => {
       alive = false;
     };
@@ -93,6 +96,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
     setError("");
     try {
       await api(`/ai/store-policies/${policyKey}`, { method: "PUT", body: { content: draft } });
+      setOriginal(draft);
       setNotice(t("rd.shop.savedCheck"));
     } catch (e) {
       setError(e?.message || t("rd.returns.saveError"));
@@ -119,7 +123,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
         <button
           type="button"
           onClick={() => void save()}
-          disabled={saving || !loaded}
+          disabled={saving || !loaded || draft === original}
           className="h-9 rounded-lg bg-primary px-4 text-[13px] font-semibold text-primary-foreground disabled:opacity-40"
         >
           {saveLabel}

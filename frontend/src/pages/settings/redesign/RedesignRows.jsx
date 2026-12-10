@@ -104,7 +104,7 @@ export function RowStepper({ label, helper, value, unit, onChange, min = 0, max 
   const inc = () => onChange(Math.min(max, (Number(value) || 0) + step));
   return (
     <DenseRow label={label} helper={helper} controlId={controlId}>
-      <span className="inline-flex items-center overflow-hidden rounded-[8px] border border-[var(--st-border-strong)]">
+      <span dir="ltr" className="inline-flex items-center overflow-hidden rounded-[8px] border border-[var(--st-border-strong)]">
         <button
           type="button"
           aria-label={t("rd.common.stepperDec", { _fallback: "إنقاص {label}", label })}

@@ -18,7 +18,7 @@ import React from "react";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, test } from "vitest";
-import { DenseGroup, DenseRow, DrillRow, RedesignPage, RowSelect, RowText } from "./RedesignRows";
+import { DenseGroup, DenseRow, DrillRow, RedesignPage, RowSelect, RowStepper, RowText } from "./RedesignRows";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (...parts) => readFileSync(join(here, ...parts), "utf8");
@@ -100,5 +100,26 @@ describe("settings density source guard", () => {
     expect(css).toContain("align-items: start");
     expect(css).toMatch(/\.rs-row, \.rs-dense-row\s*\{[^}]*min-height:\s*46px/);
     expect(css).not.toContain("max-width: 1060px");
+  });
+});
+
+describe("settings live defects (2026-12-10)", () => {
+  test("stepper is LTR so minus is left and plus is right in Arabic too", () => {
+    const html = renderToString(<RowStepper label="أيام" value={3} onChange={() => {}} controlId="d" />);
+    expect(html).toContain('dir="ltr"');
+    expect(html.indexOf("−")).toBeLessThan(html.indexOf("+"));
+  });
+  test("shop profile promises no brand colour and fields carry format examples", () => {
+    const shop = read("ShopSettings.jsx");
+    for (const k of ["phone","email","address","city","postal","website"]) expect(shop).toContain(`rd.shop.${k}Placeholder`);
+    const ar = read("../../../lib/i18n/ar.js");
+    expect(ar).not.toContain("والعملة ولون العلامة");
+  });
+  test("policy save cannot wipe text when load fails or nothing changed", () => {
+    for (const f of ["ReturnsSettings.jsx","V2Sections.jsx"]) {
+      const src = read(f);
+      expect(src, f).toContain("draft === original");
+      expect(src, f).not.toContain("catch(() => alive && setLoaded(true))");
+    }
   });
 });

@@ -302,22 +302,22 @@ export function ShopSettings() {
           </LabeledField>
           {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{tenantNameNotice}</p> : null}
           <LabeledField label={t("rd.shop.phone")} htmlFor="shop-phone" hint={t("rd.shop.phoneHint")}>
-            <input id="shop-phone" type="tel" autoComplete="tel" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.phone")} />
+            <input id="shop-phone" placeholder={t("rd.shop.phonePlaceholder")} type="tel" autoComplete="tel" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.phone")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.email")} htmlFor="shop-email">
-            <input id="shop-email" type="email" autoComplete="email" inputMode="email" dir="ltr" value={s.values["business.email"] ?? ""} onChange={(e) => s.setValue("business.email", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.email")} />
+            <input id="shop-email" placeholder={t("rd.shop.emailPlaceholder")} type="email" autoComplete="email" inputMode="email" dir="ltr" value={s.values["business.email"] ?? ""} onChange={(e) => s.setValue("business.email", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.email")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.address")} htmlFor="shop-address">
-            <input id="shop-address" autoComplete="street-address" value={s.values["business.address.line1"] ?? ""} onChange={(e) => s.setValue("business.address.line1", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.line1")} />
+            <input id="shop-address" placeholder={t("rd.shop.addressPlaceholder")} autoComplete="street-address" value={s.values["business.address.line1"] ?? ""} onChange={(e) => s.setValue("business.address.line1", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.line1")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.city")} htmlFor="shop-city">
-            <input id="shop-city" autoComplete="address-level2" value={s.values["business.address.city"] ?? ""} onChange={(e) => s.setValue("business.address.city", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.city")} />
+            <input id="shop-city" placeholder={t("rd.shop.cityPlaceholder")} autoComplete="address-level2" value={s.values["business.address.city"] ?? ""} onChange={(e) => s.setValue("business.address.city", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.city")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.postal")} htmlFor="shop-postal">
-            <input id="shop-postal" autoComplete="postal-code" inputMode="numeric" dir="ltr" value={s.values["business.address.postal_code"] ?? ""} onChange={(e) => s.setValue("business.address.postal_code", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.postal_code")} />
+            <input id="shop-postal" placeholder={t("rd.shop.postalPlaceholder")} autoComplete="postal-code" inputMode="numeric" dir="ltr" value={s.values["business.address.postal_code"] ?? ""} onChange={(e) => s.setValue("business.address.postal_code", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.address.postal_code")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.website")} htmlFor="shop-website">
-            <input id="shop-website" type="url" autoComplete="url" inputMode="url" dir="ltr" value={s.values["business.website"] ?? ""} onChange={(e) => s.setValue("business.website", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.website")} />
+            <input id="shop-website" placeholder={t("rd.shop.websitePlaceholder")} type="url" autoComplete="url" inputMode="url" dir="ltr" value={s.values["business.website"] ?? ""} onChange={(e) => s.setValue("business.website", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.website")} />
           </LabeledField>
           <LabeledField label={t("rd.shop.currency")} htmlFor="shop-currency" hint={t("rd.shop.currencyHint")}>
             <select id="shop-currency" value={currency} onChange={(e) => void saveCurrency(e.target.value)}>
