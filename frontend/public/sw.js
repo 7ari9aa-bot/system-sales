@@ -22,7 +22,7 @@
  *    boot watchdog in index.html, whose fetch uses cache:"no-store";
  *    that request bypasses this worker's cache and refreshes it.
  */
-const CACHE = "fihrist-shell-v1";
+const CACHE = "fihrist-shell-v2";
 const SHELL_URL = "/index.html";
 const APP_ROUTE =
   /^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
@@ -31,7 +31,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.add(SHELL_URL))
+      .then((cache) => fetch(SHELL_URL, { cache: "no-store" }).then((r) => r.ok && cache.put(SHELL_URL, r)))
       .then(() => self.skipWaiting())
       .catch(() => self.skipWaiting()),
   );

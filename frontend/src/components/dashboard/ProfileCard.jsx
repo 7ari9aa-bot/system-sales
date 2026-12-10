@@ -37,12 +37,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 /**
  * The profile card — HAMED's approved prototype (artifact
@@ -58,8 +52,7 @@ import {
  * invite /settings/staff, support /support page (real intake form +
  * support email), billing /settings/advanced/billing, all settings
  * /settings. HAMED 2026-12-10: no agent tile and no shortcuts tile in
- * the card (the agent lives in settings/sidebar, shortcuts stay on "?"
- * and in the Header help dialog); the freed row goes to roomier
+ * the card (the agent lives in settings/sidebar, keyboard shortcuts live only in the Header help dialog); the freed row goes to roomier
  * tiles/rows.
  * (Ctrl+,). Numbers are real or absent: the unread badge comes from
  * GET /notifications/unread-count, the plan chip/billing line from
@@ -68,17 +61,6 @@ import {
  * all silent on failure (honest generic copy, never a fake number).
  */
 
-// Only shortcuts the app really handles: Ctrl+, (Sidebar), ? (here),
-// F2 (till confirm), Esc (dialogs), arrows on the voice circle,
-// Enter to send. The Header help dialog lists the same set.
-export const PROFILE_SHORTCUTS = [
-  { keys: "Ctrl + ,", labelKey: "help.shortcuts.settings" },
-  { keys: "?", labelKey: "help.shortcuts.list" },
-  { keys: "F2", labelKey: "help.shortcuts.confirmSale" },
-  { keys: "Enter", labelKey: "help.shortcuts.sendMessage" },
-  { keys: "← ↑ ↓ →", labelKey: "help.shortcuts.moveCircle" },
-  { keys: "Esc", labelKey: "help.shortcuts.closeDialog" },
-];
 
 /** Role gates for tiles, mirroring the settings redesign sidebar:
  * billing is owner/billing_manager, invite needs a settings role.
@@ -136,7 +118,6 @@ export default function ProfileCard({ collapsed = false, onClose }) {
   const { user, logout } = useAuth();
   const avatar = useAvatarUpload();
   const [open, setOpen] = React.useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
   const [loggingOut, setLoggingOut] = React.useState(false);
   const [logoutError, setLogoutError] = React.useState("");
   // Real-or-absent card data, read once per open (see header comment).
@@ -163,25 +144,6 @@ export default function ProfileCard({ collapsed = false, onClose }) {
       : t("account.card.appWord", "تطبيق")
     : "";
 
-  // "?" opens the shortcuts list — never while typing, never with a
-  // modifier (Ctrl+?/Alt+? belong to the browser/OS).
-  React.useEffect(() => {
-    function handleKeyDown(event) {
-      if (event.key !== "?" || event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target;
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))
-      ) {
-        return;
-      }
-      event.preventDefault();
-      setOpen(false);
-      setShortcutsOpen(true);
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
 
   React.useEffect(() => {
     if (!open) return undefined;
@@ -456,9 +418,9 @@ export default function ProfileCard({ collapsed = false, onClose }) {
             />
           </div>
 
-          {/* 3) Daily shortcuts */}
+          {/* 3) Quick links */}
           <div className={cn(HAIRLINE, SECTION)}>
-            <div className={LABEL}>{t("account.card.shortcutsLabel", "اختصارات بتفيدك كل يوم")}</div>
+            <div className={LABEL}>{t("account.card.quickLinks", "روابط سريعة")}</div>
             <div className="grid grid-cols-2 gap-1.5">
               {tiles.map((tile) => (
                 <DropdownMenuItem
@@ -512,14 +474,6 @@ export default function ProfileCard({ collapsed = false, onClose }) {
                   {t("account.card.allSettingsSub", "المحل، القنوات، الفريق، الإشعارات")}
                 </span>
               </span>
-              {/* Same row, before the chevron, vertically centred,
-                  never wrapping under the title/sub. */}
-              <kbd
-                dir="ltr"
-                className="shrink-0 self-center whitespace-nowrap rounded border border-[#e3dbcd] bg-[#efe9dd] px-1 font-mono text-[10px] leading-4 text-[#71807a] dark:border-[#343b38] dark:bg-[#2b302d] dark:text-[#9aa7a1]"
-              >
-                Ctrl ,
-              </kbd>
               <ChevronLeft
                 className={cn("h-4 w-4 shrink-0 self-center text-[#71807a] dark:text-[#9aa7a1]", !isAr && "rotate-180")}
                 aria-hidden="true"
@@ -586,26 +540,6 @@ export default function ProfileCard({ collapsed = false, onClose }) {
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
-        <DialogContent className="max-w-sm" dir={isAr ? "rtl" : "ltr"}>
-          <DialogHeader>
-            <DialogTitle>{t("help.shortcuts.title")}</DialogTitle>
-          </DialogHeader>
-          <ul className="space-y-4">
-            {PROFILE_SHORTCUTS.map((shortcut) => (
-              <li key={shortcut.labelKey} className="flex items-center justify-between gap-3 text-[13px]">
-                <span>{t(shortcut.labelKey)}</span>
-                <kbd
-                  dir="ltr"
-                  className="shrink-0 rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[11px]"
-                >
-                  {shortcut.keys}
-                </kbd>
-              </li>
-            ))}
-          </ul>
-        </DialogContent>
-      </Dialog>
     </>
   );
 }
