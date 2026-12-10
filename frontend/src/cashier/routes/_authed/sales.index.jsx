@@ -3,6 +3,9 @@ import { Download, FilePlus2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/cashier/components/ui/button";
+import PageHero from "@/cashier/components/ui-kit/PageHero";
+
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/6e1281bb6_generated_image.png";
 import SalesLogFilters from "@/cashier/components/sales/SalesLogFilters";
 import SalesLogTable from "@/cashier/components/sales/SalesLogTable";
 import LogBadge from "@/cashier/components/sales/LogBadge";
@@ -238,6 +241,9 @@ export default function SalesLogPage() {
 
   return (
     <div className="-mx-2 -my-2 min-h-[calc(100vh-1rem)] bg-[#FAF7F2] px-4 pb-12 pt-6 text-foreground sm:-mx-3 sm:px-8 lg:px-10 lg:pt-9">
+      <div className="-mx-4 -mt-6 mb-4 sm:-mx-8 lg:-mx-10 lg:-mt-9">
+        <PageHero image={HERO_IMAGE} imageAlt="منضدة الكاشير مع عدّ النقدية" title="سجل المبيعات" description={allMode ? "فواتير كل الورديات مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل" : "فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل"} />
+      </div>
       <PendingRefundsPanel
         sessionId={working.data?.session?.id ?? working.data?.id ?? null}
         readOnly={!hasOpenSession}
@@ -266,12 +272,6 @@ export default function SalesLogPage() {
         </div>
       ) : null}
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[26px] font-extrabold leading-[1.2] tracking-[-.03em] sm:text-[32px]">سجل المبيعات</h1>
-          <p className="mt-1.5 text-[13px] text-muted-foreground">
-            {allMode ? "فواتير كل الورديات مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل" : "فواتير الوردية المختارة مع البحث والفلاتر. اضغط أي صف لعرض التفاصيل"}
-          </p>
-        </div>
         <div className="flex flex-wrap border border-border bg-card">
           {[
             { label: "عدد الفواتير", value: `${fmtInt(rows.length)} فاتورة` },
