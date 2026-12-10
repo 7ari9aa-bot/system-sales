@@ -36,13 +36,25 @@ describe("the sales log before the invoices arrive", () => {
 });
 
 describe("the sales log after loading", () => {
+  it("shows real rows only, no filler to reach 10", () => {
+    const rows = [
+      { id: "1", number: "POS-2026-0002", pieces: 1, total: 450 },
+      { id: "2", number: "POS-2026-0001", pieces: 1, total: 110 },
+    ];
+    const html = renderToStaticMarkup(<SalesLogTable columns={columns} rows={rows} />);
+    const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
+    expect((body.match(/<tr/g) || []).length).toBe(2);
+    expect((body.match(/data-filler-row/g) || []).length).toBe(0);
+    expect(html).toContain("عرض 1–2 من 2 نتيجة");
+  });
+
   it("shows the empty state when there is nothing to show", () => {
     const html = renderToStaticMarkup(<SalesLogTable columns={columns} rows={[]} emptyTitle="لا توجد فواتير مطابقة للفلاتر" />);
     expect(html).toContain("لا توجد فواتير مطابقة للفلاتر");
     expect(html).not.toContain('data-testid="sales-log-loading"');
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
-    expect((body.match(/data-filler-row/g) || []).length).toBe(10);
-    expect(body).toContain("—");
+    expect((body.match(/data-filler-row/g) || []).length).toBe(0);
+    expect((body.match(/<tr/g) || []).length).toBe(0);
     expect(html).not.toContain("السابق");
   });
 });

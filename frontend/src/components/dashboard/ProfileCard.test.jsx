@@ -142,10 +142,8 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     for (const label of [
       "حسابي",
       "التنبيهات",
-      "الوكيل",
       "دعوة موظف",
       "المساعدة والدعم",
-      "اختصارات المفاتيح",
       "الخطة والفوترة",
       "كل الإعدادات",
       "المحل، القنوات، الفريق، الإشعارات",
@@ -153,6 +151,9 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     ]) {
       expect(screen.getByText(label)).toBeTruthy();
     }
+    // HAMED 2026-12-10: agent + shortcuts tiles removed from the card
+    expect(screen.queryByText("الوكيل")).toBeNull();
+    expect(screen.queryByText("اختصارات المفاتيح")).toBeNull();
     expect(screen.getByRole("radiogroup", { name: "المظهر" })).toBeTruthy();
     expect(screen.getByRole("radiogroup", { name: "لغة الواجهة" })).toBeTruthy();
   });
@@ -180,11 +181,11 @@ describe("ProfileCard — prototype, no scroll, real routes", () => {
     expect(screen.getByText("عرض اختصارات المفاتيح")).toBeTruthy();
   });
 
-  it("role gates hide billing/invite/agent for staff, show for owner/unknown", () => {
-    expect(profileCardGates("owner")).toEqual({ billing: true, invite: true, agent: true });
+  it("role gates hide billing/invite for staff, show for owner/unknown", () => {
+    expect(profileCardGates("owner")).toEqual({ billing: true, invite: true });
     expect(profileCardGates("billing_manager").billing).toBe(true);
-    expect(profileCardGates("cashier")).toEqual({ billing: false, invite: false, agent: false });
-    expect(profileCardGates(null)).toEqual({ billing: true, invite: true, agent: true });
+    expect(profileCardGates("cashier")).toEqual({ billing: false, invite: false });
+    expect(profileCardGates(null)).toEqual({ billing: true, invite: true });
   });
 
   it("many apps cap at current + 2 with overflow (never a scroll)", () => {

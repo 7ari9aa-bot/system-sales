@@ -3,18 +3,17 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from "lucide-react";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { cn } from "@/cashier/lib/utils";
 
-// Density contract: exactly 10 numbered rows visible by default (numbered
-// filler slots with "—" when short/empty), internal scroll beyond 10, no
+// Real rows only: no filler slots. Internal scroll beyond 10 rows, no
 // pagination. Row height 34px, header 32px, square panel.
 const VISIBLE_ROWS = 10;
 const SCROLL_MAX_HEIGHT_PX = 32 + VISIBLE_ROWS * 34;
 
-const TH = "h-8 whitespace-nowrap bg-[#F6F0E6] px-2.5 py-0 text-right align-middle text-[11px] font-bold text-muted-foreground";
-const TD = "num h-[34px] whitespace-nowrap border-t border-[#efe7da] px-2.5 py-0 text-[13px]";
+const TH = "h-8 whitespace-nowrap bg-muted px-2.5 py-0 text-right align-middle text-[11px] font-bold text-muted-foreground";
+const TD = "num h-[34px] whitespace-nowrap border-t border-border px-2.5 py-0 text-[13px]";
 
 // جدول سجل المبيعات: رأس رملي، صفوف بخطوط رفيعة، وشريط برتقالي على حافة الصف عند المرور.
 // columns: [{ key, header, render?, sortValue?, align?, className? }]
-// pageSize is accepted for caller compatibility; visible rows are fixed at 10.
+// pageSize is accepted for caller compatibility and ignored.
 export default function SalesLogTable({
   columns,
   rows,
@@ -45,7 +44,6 @@ export default function SalesLogTable({
       });
     }
   }
-  const fillerCount = Math.max(0, VISIBLE_ROWS - sorted.length);
   const isLoading = loading && rows.length === 0;
   const isEmpty = !loading && rows.length === 0;
 
@@ -54,7 +52,7 @@ export default function SalesLogTable({
   }
 
   return (
-    <div className="overflow-hidden rounded-none border border-t-2 border-[#efe7da] border-t-[#F97316] bg-card">
+    <div className="overflow-hidden rounded-none border border-t-2 border-border border-t-[#F97316] bg-card">
       <div
         className="overflow-auto scroll-slim"
         style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}
@@ -108,7 +106,7 @@ export default function SalesLogTable({
                         <span
                           aria-hidden="true"
                           className={cn(
-                            "block h-3 animate-pulse rounded-none bg-[#efe7da]",
+                            "block h-3 animate-pulse rounded-none bg-muted",
                             (rowIndex + colIndex) % 3 === 0 ? "w-1/2" : (rowIndex + colIndex) % 3 === 1 ? "w-3/4" : "w-2/3",
                           )}
                         />
@@ -120,7 +118,7 @@ export default function SalesLogTable({
                   <tr
                     key={rowKey(row)}
                     onClick={() => onRowClick?.(row)}
-                    className="group cursor-pointer transition-colors hover:bg-[#FFF7EE]"
+                    className="group cursor-pointer transition-colors hover:bg-muted/60"
                   >
                     <td className={cn(TD, "text-center text-xs text-muted-foreground")}>{index + 1}</td>
                     {columns.map((col, colIndex) => (
@@ -139,25 +137,13 @@ export default function SalesLogTable({
                     ))}
                   </tr>
                 ))}
-            {!isLoading &&
-              Array.from({ length: fillerCount }).map((_, i) => {
-                const index = sorted.length + i;
-                return (
-                  <tr key={`filler-${index}`} data-filler-row="true" className="text-muted-foreground/70">
-                    <td className={cn(TD, "text-center text-xs")}>{index + 1}</td>
-                    {columns.map((col) => (
-                      <td key={col.key} className={cn(TD, "text-center")}>—</td>
-                    ))}
-                  </tr>
-                );
-              })}
           </tbody>
         </table>
       </div>
 
       {isEmpty && <EmptyState compact icon={Inbox} title={emptyTitle} description={emptyDescription} action={emptyAction} />}
 
-      <div className="border-t border-[#efe7da] rounded-2xl border border-border bg-card shadow-card px-2.5 py-1.5">
+      <div className="border-t border-border rounded-2xl border border-border bg-card shadow-card px-2.5 py-1.5">
         <p className="num text-[11px] text-muted-foreground">
           عرض {sorted.length === 0 ? 0 : 1}–{Math.min(VISIBLE_ROWS, sorted.length)} من {sorted.length} نتيجة
         </p>
