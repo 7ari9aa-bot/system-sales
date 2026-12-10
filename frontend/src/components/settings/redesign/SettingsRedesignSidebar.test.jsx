@@ -31,7 +31,6 @@ const renderSidebar = ({ access = OWNER, path = "/settings/shop", ...props } = {
         <SettingsRedesignSidebar
           user={{ full_name: "حامد", email: "hamed@example.com" }}
           access={access}
-          onLogout={vi.fn()}
           {...props}
         />
       </MemoryRouter>

@@ -217,7 +217,6 @@ describe("confession copy + sidebar label (finding 5)", () => {
           <SettingsRedesignSidebar
             user={{ full_name: "حامد", email: "hamed@example.com" }}
             access={OWNER}
-            onLogout={() => {}}
           />
         </MemoryRouter>
       </I18nProvider>,
