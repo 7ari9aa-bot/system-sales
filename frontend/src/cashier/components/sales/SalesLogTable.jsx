@@ -3,8 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, Inbox } from "lucide-react";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import { cn } from "@/cashier/lib/utils";
 
-// Density contract: exactly 10 numbered rows visible by default (numbered
-// filler slots with "—" when short/empty), internal scroll beyond 10, no
+// Real rows only: no filler slots. Internal scroll beyond 10 rows, no
 // pagination. Row height 34px, header 32px, square panel.
 const VISIBLE_ROWS = 10;
 const SCROLL_MAX_HEIGHT_PX = 32 + VISIBLE_ROWS * 34;
@@ -14,7 +13,7 @@ const TD = "num h-[34px] whitespace-nowrap border-t border-[#efe7da] px-2.5 py-0
 
 // جدول سجل المبيعات: رأس رملي، صفوف بخطوط رفيعة، وشريط برتقالي على حافة الصف عند المرور.
 // columns: [{ key, header, render?, sortValue?, align?, className? }]
-// pageSize is accepted for caller compatibility; visible rows are fixed at 10.
+// pageSize is accepted for caller compatibility and ignored.
 export default function SalesLogTable({
   columns,
   rows,
@@ -45,7 +44,6 @@ export default function SalesLogTable({
       });
     }
   }
-  const fillerCount = Math.max(0, VISIBLE_ROWS - sorted.length);
   const isLoading = loading && rows.length === 0;
   const isEmpty = !loading && rows.length === 0;
 
@@ -139,18 +137,6 @@ export default function SalesLogTable({
                     ))}
                   </tr>
                 ))}
-            {!isLoading &&
-              Array.from({ length: fillerCount }).map((_, i) => {
-                const index = sorted.length + i;
-                return (
-                  <tr key={`filler-${index}`} data-filler-row="true" className="text-muted-foreground/70">
-                    <td className={cn(TD, "text-center text-xs")}>{index + 1}</td>
-                    {columns.map((col) => (
-                      <td key={col.key} className={cn(TD, "text-center")}>—</td>
-                    ))}
-                  </tr>
-                );
-              })}
           </tbody>
         </table>
       </div>
