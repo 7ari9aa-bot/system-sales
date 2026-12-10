@@ -4,10 +4,11 @@ import QtyStepper from "@/cashier/components/exchanges/QtyStepper";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
+import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "@/cashier/components/returns/returnTableLayout";
 
-const HCELL = "border border-slate-700 bg-slate-800 px-2 py-1.5 text-[12px] text-slate-50";
-const CELL = "border border-border px-2 py-0.5";
-const MIN_ROWS = 10; // density contract: exactly 10 numbered rows visible, scroll beyond
+const HCELL = "truncate whitespace-nowrap border border-slate-700 bg-slate-800 px-1 py-1.5 text-[12px] text-slate-50";
+const CELL = "border border-border px-1.5 py-0.5";
+const MIN_ROWS = RETURNS_VISIBLE_ROWS; // same contract as returns: exactly 10 numbered rows visible, scroll beyond
 
 // جدول المنتجات البديلة: خانة المسح/البحث داخل الصف الأخير، مع نتائج مطابقة أسفل الجدول.
 export default function ExchangeNewItemsTable({
@@ -30,30 +31,31 @@ export default function ExchangeNewItemsTable({
   const showMatches = term.trim().length > 0 && matches.length > 0;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/40 px-2.5 py-1.5">
+    <div className="relative flex min-w-0 shrink flex-col overflow-visible rounded-2xl border shadow-card border-border bg-card" style={{ height: RETURN_TABLE_HEIGHT_PX }}>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl">
+      <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-hidden border-b border-border bg-muted/40 px-2.5">
         <p className="font-heading text-[13px] font-bold">القطع البديلة</p>
         <p className="text-[11px] text-muted-foreground">
           {movedPieces > 0 ? `القطع المُحوَّلة من الفاتورة: ${fmtInt(movedPieces)}` : "امسح باركود القطعة الجديدة أو ابحث بالاسم"}
         </p>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto scroll-slim" style={{ maxHeight: (MIN_ROWS + 2) * 32 }}>
+      <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[40px]" />
-            <col className="w-[11%]" />
+            <col className="w-[32px]" />
+            <col className="w-[72px]" />
             <col />
-            <col className="w-[6%]" />
-            <col className="w-[6%]" />
-            <col className="w-[14%]" />
-            <col className="w-[9%]" />
+            <col className="w-[60px]" />
+            <col className="w-[46px]" />
             <col className="w-[112px]" />
-            <col className="w-[15%]" />
+            <col className="w-[58px]" />
+            <col className="w-[62px]" />
+            <col className="w-[36px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">
-            <tr className="font-bold">
+            <tr className="h-8 font-bold">
               <th className={cn(HCELL, "text-center")}>م</th>
               <th className={cn(HCELL, "text-center")}>الباركود</th>
               <th className={cn(HCELL, "text-start")}>اسم المنتج</th>
@@ -151,8 +153,9 @@ export default function ExchangeNewItemsTable({
         </table>
       </div>
 
+      </div>
       {(showMatches || error) && (
-        <div className="border-t border-border bg-muted/30 px-2 py-1.5">
+        <div className="absolute inset-x-0 top-full z-20 mt-1 rounded-2xl border border-border bg-card px-2 py-1.5 shadow-card">
           {error && (
             <p className="mb-1 flex items-center gap-3 text-[11px] font-semibold text-rose-600">
               <TriangleAlert className="h-3.5 w-3.5" />

@@ -1,27 +1,63 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import ExchangeNewItemsTable from "./ExchangeNewItemsTable";
+import { RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "../returns/returnTableLayout";
 
-describe("ExchangeNewItemsTable density contract", () => {
+const render = () =>
+  renderToStaticMarkup(
+    <ExchangeNewItemsTable
+      lines={[]}
+      term=""
+      onTermChange={() => {}}
+      onSubmit={() => {}}
+      onQty={() => {}}
+      onQtyStep={() => {}}
+      onRemove={() => {}}
+      matches={[]}
+      onPick={() => {}}
+      totals={{ pieces: 0, value: 0 }}
+      minRows={3}
+    />,
+  );
+
+// Exchange tables are exactly like returns (HAMED): same fixed size and level, all 10
+// rows visible, no column clipped by percentage widths.
+describe("ExchangeNewItemsTable matches the returns table layout", () => {
   it("shows exactly 10 numbered rows when empty, ignoring a smaller fill count", () => {
-    const html = renderToStaticMarkup(
-      <ExchangeNewItemsTable
-        lines={[]}
-        term=""
-        onTermChange={() => {}}
-        onSubmit={() => {}}
-        onQty={() => {}}
-        onQtyStep={() => {}}
-        onRemove={() => {}}
-        matches={[]}
-        onPick={() => {}}
-        totals={{ pieces: 0, value: 0 }}
-        minRows={3}
-      />,
-    );
+    const html = render();
     const body = html.match(/<tbody>[\s\S]*?<\/tbody>/)[0];
     expect((body.match(/<tr/g) || []).length).toBe(10);
     expect(body).toContain("—");
-    expect(html).toContain("max-height:384px");
+  });
+
+  it("is the same fixed height as the returns tables, never shrunk", () => {
+    const html = render();
+    expect(html).toContain(`height:${RETURN_TABLE_HEIGHT_PX}px`);
+    expect(html).toContain(`height:${RETURN_TABLE_SCROLL_HEIGHT_PX}px`);
+    expect(html).not.toContain("max-height");
+    expect(html).toContain("rounded-2xl");
+    expect(html).toContain("shadow-card");
+  });
+
+  it("fixed-pixel columns with a flexible name column, headers never clipped", () => {
+    const html = render();
+    const cols = [...html.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
+    expect(cols).toHaveLength(9);
+    expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
+    const px = (c) => Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0);
+    expect(cols.every((c, i) => i === 2 || px(c) > 0)).toBe(true); // no percentage columns
+    expect(px(cols[1])).toBeGreaterThanOrEqual(64); // الباركود
+    expect(px(cols[3])).toBeGreaterThanOrEqual(60); // المقاس
+    expect(px(cols[5])).toBeGreaterThanOrEqual(100); // الكمية stepper
+  });
+
+  it("the page uses the shared row layout, not a viewport fill", () => {
+    const src = readFileSync(new URL("../../routes/_authed/exchanges.index.jsx", import.meta.url), "utf8");
+    expect(src).toContain("RETURNS_VISIBLE_ROWS");
+    expect(src).not.toContain("useFillRowCount");
+    expect(src).not.toContain("overflow-hidden");
+    expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
+    expect(src).toContain("grid items-start gap-5 2xl:grid-cols-2");
   });
 });
