@@ -23,7 +23,8 @@ export default function AnalyticsDetail() {
   const { metricId } = useParams();
   const config = DETAIL_METRICS.find((m) => m.slug === metricId);
   const { period, custom, setPeriod } = usePeriodState();
-  const { status, data, retry, lang, stale } = useAnalytics(period, custom);
+  const { status, data, retry, lang, stale, dataPeriod } = useAnalytics(period, custom);
+  const shownPeriod = stale && dataPeriod ? dataPeriod.period : period;
   const [breakdownId, setBreakdownId] = useState(null);
   const [selectedDay, setSelectedDay] = useState(null);
   // A day/breakdown picked under one metric+period is meaningless under
@@ -119,7 +120,7 @@ export default function AnalyticsDetail() {
     const ns = env.net_sales || {};
     const moneyBridge = [
       [t("analytics.detail.bridge.gross"), fmtMoney(ns.gross)],
-      [t("analytics.detail.bridge.returns"), fmtMoney(-(num(ns.refunded) ?? 0))],
+      [t("analytics.detail.bridge.returns"), num(ns.refunded) == null ? "—" : fmtMoney(-num(ns.refunded))],
       [t("analytics.detail.bridge.net"), fmtMoney(ns.value), true],
     ];
     const moneyEquation = ns.gross != null && ns.refunded != null
@@ -278,7 +279,7 @@ export default function AnalyticsDetail() {
             total: fmtCount((r.units_sold || 0) + (r.on_hand || 0)) })])
       : active.rows.map((r) => [r.label, r.valueText, r.shareText || "", r.sub || ""]);
     downloadText(`fihrist-${config.slug}-${period}.csv`, buildCsv({
-      title, periodLabel: periodLabel(period, t), basis,
+      title, periodLabel: periodLabel(shownPeriod, t), basis,
       headers: [t("analytics.detail.table.name"), t("analytics.detail.table.value"),
         t("analytics.detail.table.share"), t("analytics.detail.table.n")],
       rows,
@@ -309,7 +310,7 @@ export default function AnalyticsDetail() {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">` +
       `<rect width="${W}" height="${H}" fill="#ffffff"/>` +
       `<text x="${W - 40}" y="44" font-size="26" font-weight="bold" text-anchor="end" fill="#111">${esc(title)}</text>` +
-      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${esc(periodLabel(period, t))} · ${esc(basis)}</text>` +
+      `<text x="${W - 40}" y="76" font-size="17" text-anchor="end" fill="#555">${esc(periodLabel(shownPeriod, t))} · ${esc(basis)}</text>` +
       `<line x1="40" x2="${W - 40}" y1="${zeroY}" y2="${zeroY}" stroke="#ccc"/>` +
       bars + `</svg>`;
     const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
@@ -370,7 +371,7 @@ export default function AnalyticsDetail() {
           <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
             <div className="rounded-2xl border border-border bg-card shadow-card p-3 max-md:col-span-2">
               <span className="block truncate text-[12px] font-semibold text-muted-foreground">
-                {periodLabel(period, t)}{basis ? ` · ${basis}` : ""}
+                {periodLabel(shownPeriod, t)}{basis ? ` · ${basis}` : ""}
               </span>
               <span title={typeof view.headline === "string" ? view.headline : undefined}
                 className="block truncate text-[24px] font-bold leading-tight tabular-nums">
@@ -397,8 +398,8 @@ export default function AnalyticsDetail() {
             // as profit/product/size numbers.
             ["profit", "products", "size-colour"].includes(config.slug)
             || (config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) < 30))
-          ? `${t("analytics.card.net_sales.title")} — ${periodLabel(period, t)}`
-          : `${title} — ${periodLabel(period, t)}`}>
+          ? `${t("analytics.card.net_sales.title")} — ${periodLabel(shownPeriod, t)}`
+          : `${title} — ${periodLabel(shownPeriod, t)}`}>
             <div ref={chartRef}>
               {config.slug === "busy-hours" && (num(env.busy_hours?.n) ?? 0) >= 30 ? (
                 <Heatmap rows={env.busy_hours.rows} lang={lang} t={t} />
@@ -490,7 +491,7 @@ export default function AnalyticsDetail() {
                     : t("analytics.basedOn", { n: fmtCount(view.env?.n) })}
                 {view.env?.coverage != null
                   ? ` · ${t("analytics.coverage", { pct: Math.round(num(view.env.coverage)) })}` : ""}
-                {` · ${periodLabel(period, t)}`}
+                {` · ${periodLabel(shownPeriod, t)}`}
               </p>
               {tier === "sparse" ? <p>{t("analytics.module.sparseList")}</p> : null}
               {[...new Set((view.env?.warnings || [])

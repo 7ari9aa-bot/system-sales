@@ -113,13 +113,18 @@ const CANONICAL_CHANNELS = ["pos", "whatsapp", "instagram", "messenger"];
 function AnalyticsOverview() {
   const t = useT();
   const { period, custom, setPeriod } = usePeriodState();
-  const { status, data, retry, lang, stale } = useAnalytics(period, custom);
+  const { status, data, retry, lang, stale, dataPeriod } = useAnalytics(period, custom);
+  // Labels follow the data on screen, not the requested period: while a
+  // new/invalid period is pending the old numbers keep their own name.
+  const shownPeriod = stale && dataPeriod ? dataPeriod.period : period;
+  const shownCustom = stale && dataPeriod ? dataPeriod.custom : custom;
 
   if (status === "workspace-unavailable") return <WorkspaceUnavailableNotice onRetry={retry} />;
 
   const env = data?.env || {};
   const prev = data?.previous || {};
-  const orders = num(env.orders_count?.value) ?? 0;
+  const ordersRaw = num(env.orders_count?.value);
+  const orders = ordersRaw ?? 0;
   const prevOrders = num(prev.orders_count?.value) ?? 0;
   const tier = tierOf(orders);
   const sparse = tier === "sparse" || tier === "empty";
@@ -133,8 +138,8 @@ function AnalyticsOverview() {
   const returns = env.return_rate || {};
   const dead = env.dead_stock || {};
   const trend = env.net_sales_trend?.rows || [];
-  const detailHref = (slug) => `/analytics/${slug}?period=${period}` +
-    (period === "custom" && custom.since ? `&since=${custom.since}&until=${custom.until}` : "");
+  const detailHref = (slug) => `/analytics/${slug}?period=${shownPeriod}` +
+    (shownPeriod === "custom" && shownCustom.since ? `&since=${shownCustom.since}&until=${shownCustom.until}` : "");
   const askHref = (key) => `/sales-assistant?q=${encodeURIComponent(t(key))}`;
   const meaning = (id) => t(`analytics.ov.meaning.${id}.${sparse ? "sparse" : "rich"}`);
   // Meaning strips must never state something the data contradicts: each
@@ -182,11 +187,15 @@ function AnalyticsOverview() {
     ...[...channelByCode.keys()].filter((c) => !CANONICAL_CHANNELS.includes(c))];
   const channels = channelCodes.map((code) => {
     const r = channelByCode.get(code) || {};
-    return { code, label: channelLabel(code, lang), value: num(r.net_item_revenue) ?? 0,
-      share: num(r.share_pct), orders: num(r.orders) ?? 0 };
-  }).sort((a, b) => b.value - a.value);
+    // No row = no recorded sales for that channel; when the whole
+    // envelope is missing that is unknown, not a measured zero.
+    const hasEnvelope = Boolean(env.channel_sales);
+    return { code, label: channelLabel(code, lang),
+      value: num(r.net_item_revenue) ?? (hasEnvelope ? 0 : null),
+      share: num(r.share_pct), orders: num(r.orders) };
+  }).sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
   const bestChannel = channels[0];
-  const posOrders = channelByCode.get("pos")?.orders ?? 0;
+  const posOrders = num(channelByCode.get("pos")?.orders);
 
   const kpis = [
     { slug: "net-sales", label: t("analytics.kpi.net_sales"), value: fmtMoney(net),
@@ -198,7 +207,7 @@ function AnalyticsOverview() {
       cls: popPct != null && prevOrders >= 10
         ? (popPct >= 0 ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")
         : undefined },
-    { slug: "orders-aov", label: t("analytics.kpi.orders"), value: fmtCount(orders),
+    { slug: "orders-aov", label: t("analytics.kpi.orders"), value: fmtCount(ordersRaw),
       sub: t("analytics.ov.aovSub", { value: fmtMoney(env.aov?.value) }) },
     { slug: "profit", label: t("analytics.ov.profit"), value: profitSetup ? "—" : fmtMoney(profit),
       sub: profitSetup ? t("analytics.kpi.profitSetup")
@@ -218,15 +227,15 @@ function AnalyticsOverview() {
               { value: fmtPct(env.sell_through.value) }) : null,
       cls: num(dead.value) > 0 ? "text-amber-600 dark:text-amber-400" : undefined },
     { slug: "channels", label: t("analytics.ov.bestChannel"),
-      value: bestChannel && bestChannel.value > 0
+      value: bestChannel && (bestChannel.value ?? 0) > 0
         ? (bestChannel.code === "pos" ? t("analytics.ov.shop") : bestChannel.label) : "—",
-      sub: bestChannel && bestChannel.value > 0 && bestChannel.share != null ? t("analytics.ov.ofNet", { value: fmtPct(bestChannel.share) }) : null },
+      sub: bestChannel && (bestChannel.value ?? 0) > 0 && bestChannel.share != null ? t("analytics.ov.ofNet", { value: fmtPct(bestChannel.share) }) : null },
   ];
 
   // Axis ends are the trend's real first/last merchant days: labelling
   // a custom past range (or "today", one bar) as ending "today" put a
   // date on the chart the data never claimed.
-  const startLabel = trend[0]?.date || t("analytics.ov.fromPeriod", { period: periodLabel(period, t) });
+  const startLabel = trend[0]?.date || t("analytics.ov.fromPeriod", { period: periodLabel(shownPeriod, t) });
   const endLabel = trend[trend.length - 1]?.date || t("analytics.period.today");
   const topCategory = !sparse && margin.rows?.length
     ? [...margin.rows].sort((a, b) => (num(b.margin_pct) ?? 0) - (num(a.margin_pct) ?? 0))[0] : null;
@@ -279,7 +288,7 @@ function AnalyticsOverview() {
     .reduce((s, r) => s + (num(r.sales) ?? 0), 0);
 
   const cardProps = (slug, askKey, n) => ({
-    detailHref: detailHref(slug), askHref: askHref(askKey), n, period, t,
+    detailHref: detailHref(slug), askHref: askHref(askKey), n, period: shownPeriod, t,
   });
 
   return (
@@ -329,11 +338,11 @@ function AnalyticsOverview() {
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-12">
             <Card span="sm:col-span-2 lg:col-span-6" title={t("analytics.card.net_sales.title")}
               note={t("analytics.ov.netBasis")} big={fmtMoney(net)} meaning={meaningFor("net")}
-              {...cardProps("net-sales", "analytics.card.net_sales.ask", orders)}>
+              {...cardProps("net-sales", "analytics.card.net_sales.ask", ordersRaw)}>
               <MiniBars values={trend.map((r) => r.net)} startLabel={startLabel} endLabel={endLabel} />
               <Rows rows={[
                 [t("analytics.ov.grossBeforeReturns"), fmtMoney(env.net_sales?.gross)],
-                [t("analytics.kpi.returns"), `−${fmtMoney(returns.refunded ?? env.net_sales?.refunded)}`],
+                [t("analytics.kpi.returns"), (returns.refunded ?? env.net_sales?.refunded) == null ? "—" : `−${fmtMoney(returns.refunded ?? env.net_sales?.refunded)}`],
                 [t("analytics.ov.discounts"), fmtMoney(env.net_sales?.discounts)],
                 [t("analytics.ov.net"), fmtMoney(net)],
               ]} />
@@ -341,7 +350,7 @@ function AnalyticsOverview() {
 
             <Card span="lg:col-span-3" title={t("analytics.card.gross_profit.title")}
               big={profitSetup ? "—" : fmtMoney(profit)} meaning={meaningFor("profit")}
-              {...cardProps("profit", "analytics.card.gross_profit.ask", orders)}>
+              {...cardProps("profit", "analytics.card.gross_profit.ask", ordersRaw)}>
               <Rows rows={[
                 [t("analytics.ov.margin"), fmtPct(margin.value)],
                 [t("analytics.ov.costCoverage"), coverage != null
@@ -354,31 +363,31 @@ function AnalyticsOverview() {
             </Card>
 
             <Card span="lg:col-span-3" title={t("analytics.card.orders_aov.title")}
-              big={<>{fmtCount(orders)} <small className={cn("text-[12px] font-normal", mutCls)}>{t("analytics.ov.orderUnit")}</small></>}
+              big={<>{fmtCount(ordersRaw)} <small className={cn("text-[12px] font-normal", mutCls)}>{t("analytics.ov.orderUnit")}</small></>}
               meaning={meaningFor("orders")}
-              {...cardProps("orders-aov", "analytics.card.orders_aov.ask", orders)}>
+              {...cardProps("orders-aov", "analytics.card.orders_aov.ask", ordersRaw)}>
               <MiniBars values={trend.map((r) => r.orders)} startLabel={startLabel} endLabel={endLabel} />
               <Rows rows={[
                 [t("analytics.ov.aovNet"), fmtMoney(env.aov?.value)],
                 [t("analytics.ov.piecesPerOrder"),
                   env.upt?.value != null ? String(Math.round(num(env.upt.value) * 10) / 10) : "—"],
                 [t("analytics.ov.posInvoices"), fmtCount(posOrders)],
-                [t("analytics.ov.online"), orders - posOrders >= 0 ? fmtCount(orders - posOrders) : "—"],
+                [t("analytics.ov.online"), ordersRaw != null && posOrders != null && ordersRaw - posOrders >= 0 ? fmtCount(ordersRaw - posOrders) : "—"],
               ]} />
             </Card>
 
             <Card span="lg:col-span-4" title={t("analytics.card.channel_split.title")}
               note={t("analytics.ov.channelBasis")}
               meaning={meaningFor("channels")}
-              {...cardProps("channels", "analytics.card.channel_split.ask", orders)}>
+              {...cardProps("channels", "analytics.card.channel_split.ask", ordersRaw)}>
               <div>
                 {channels.slice(0, 6).map((c) => (
                   <BarRow key={c.code} label={c.label} pct={c.share ?? 0}
-                    value={<>{fmtMoney(c.value)} <span className={cn("text-[11.5px] font-normal", mutCls)}>{c.value > 0 ? fmtPct(c.share) : "—"}</span></>} />
+                    value={<>{fmtMoney(c.value)} <span className={cn("text-[11.5px] font-normal", mutCls)}>{(c.value ?? 0) > 0 ? fmtPct(c.share) : "—"}</span></>} />
                 ))}
                 {channels.length > 6 ? (() => {
                   const rest = channels.slice(6);
-                  const restValue = rest.reduce((sum, c) => sum + c.value, 0);
+                  const restValue = rest.some((c) => c.value == null) ? null : rest.reduce((sum, c) => sum + c.value, 0);
                   const restShare = rest.reduce((sum, c) => sum + (c.share ?? 0), 0);
                   return (
                     <BarRow label={t("analytics.chart.other")} pct={restShare}
@@ -390,7 +399,7 @@ function AnalyticsOverview() {
 
             <Card span="lg:col-span-4" title={t("analytics.kpi.returns")}
               note={t("analytics.ov.returnsBasis")} big={fmtPct(returns.value)} meaning={meaningFor("returns")}
-              {...cardProps("returns", "analytics.card.returns.ask", orders)}>
+              {...cardProps("returns", "analytics.card.returns.ask", ordersRaw)}>
               <Rows rows={[
                 [t("analytics.ov.returnsValue"), fmtMoney(returns.refunded)],
                 [t("analytics.ov.returnedPieces"), t("analytics.ov.returnedOf",
@@ -407,7 +416,7 @@ function AnalyticsOverview() {
 
             <Card span="lg:col-span-4" title={t("analytics.card.sell_through.title")}
               note={t("analytics.module.sellThrough")} meaning={meaningFor("sell")}
-              {...cardProps("dead-stock", "analytics.card.sell_through.ask", dead.n ?? orders)}>
+              {...cardProps("dead-stock", "analytics.card.sell_through.ask", dead.n ?? ordersRaw)}>
               {!sellByProduct.length && !deadRows.length ? (
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
@@ -428,7 +437,7 @@ function AnalyticsOverview() {
 
             <Card span="lg:col-span-4" title={t("analytics.card.size_colour_mover.title")}
               meaning={meaningFor("size")}
-              {...cardProps("size-colour", "analytics.card.size_colour_mover.ask", env.size_curve?.n ?? orders)}>
+              {...cardProps("size-colour", "analytics.card.size_colour_mover.ask", env.size_curve?.n ?? ordersRaw)}>
               {!sizes.length && !colours.length ? (
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
@@ -456,7 +465,7 @@ function AnalyticsOverview() {
 
             <Card span="lg:col-span-4" title={t("analytics.ov.bestVsProfit")}
               meaning={meaningFor("best")}
-              {...cardProps("products", "analytics.card.gross_profit.ask", orders)}>
+              {...cardProps("products", "analytics.card.gross_profit.ask", ordersRaw)}>
               {!(env.best_sellers?.rows || []).some((r) => (r.units || 0) > 0) && !(env.most_profitable?.rows || []).some((r) => num(r.gross_profit) > 0) ? (
                 <p className={cn("py-3 text-[12.5px]", mutCls)}>{t("analytics.module.empty")}</p>
               ) : null}
@@ -470,7 +479,7 @@ function AnalyticsOverview() {
 
             <Card span="lg:col-span-4" title={t("analytics.ov.busyTeam")}
               meaning={meaningFor("busy")}
-              {...cardProps("busy-hours", "analytics.card.orders_aov.ask", orders)}>
+              {...cardProps("busy-hours", "analytics.card.orders_aov.ask", ordersRaw)}>
               <div className="grid gap-0.5" dir="ltr"
                 style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0,1fr))` }}>
                 {hours.map((h) => {
