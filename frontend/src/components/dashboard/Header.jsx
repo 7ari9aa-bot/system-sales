@@ -15,6 +15,8 @@ import { startQuietRefresh, browserWorld } from "@/lib/quietRefresh";
 import { useNotificationSounds } from "@/hooks/useNotificationSounds";
 import { URGENT_KINDS, diffNewNotifications } from "@/lib/notificationSounds";
 import { internalActionUrl } from "@/lib/notificationActionUrl";
+import { groupNotifications } from "@/lib/notificationGrouping";
+import { BidiText } from "@/lib/bidiText";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -196,11 +198,19 @@ export default function Header({ onMenu, menuOpen = false }) {
   }
 
   async function openNotification(notification) {
-    if (!notification.read_at) {
+    const ids = notification.ids || [notification.id];
+    if (notification.unread ?? !notification.read_at) {
       try {
         const updated = await api(`/notifications/${notification.id}/read`, { method: "PATCH" });
-        setNotifications((rows) => (rows || []).map((item) => item.id === notification.id ? updated : item));
-        setUnreadCount((count) => count == null ? count : Math.max(0, count - 1));
+        const rest = ids.filter((id) => id !== notification.id);
+        if (rest.length) {
+          await api("/notifications/mark-read", { method: "POST", body: { ids: rest } });
+        }
+        const idSet = new Set(ids);
+        setNotifications((rows) => (rows || []).map((item) =>
+          item.id === notification.id ? updated
+            : idSet.has(item.id) ? { ...item, read_at: item.read_at || updated.read_at } : item));
+        setUnreadCount((count) => count == null ? count : Math.max(0, count - ids.length));
         sounds.stopRepeat(notification.id);
       } catch {
         setNotificationError(t("notifications.updateError"));
@@ -213,6 +223,9 @@ export default function Header({ onMenu, menuOpen = false }) {
   const visibleNotifications = (notifications || []).filter(
     (n) => kindFilter === "all" || n.kind === kindFilter,
   );
+  // Same grouping as the full page: date bands + exact duplicates
+  // collapsed with ×N (shared lib, never a bell-only variant).
+  const notificationGroups = groupNotifications(visibleNotifications);
 
   // The greeting greets the STORE's dashboard: the brand name, never the
   // email local part the old fallback produced ("luna fihrist test ...").
@@ -338,22 +351,34 @@ export default function Header({ onMenu, menuOpen = false }) {
                     {t("notifications.empty")}
                   </div>
                 ) : (
-                  visibleNotifications.map((n) => (
+                  notificationGroups.map((group) => (
+                    <div key={group.id}>
+                      <div className="px-2.5 pb-0.5 pt-1.5 text-[11px] font-semibold text-muted-foreground">
+                        {t(`notifications.group.${group.id}`)}
+                      </div>
+                      {group.rows.map((n) => (
                     <button
                       key={n.id}
                       type="button"
                       onClick={() => openNotification(n)}
-                      className={cn("w-full text-left flex gap-[3px] px-2.5 py-2 rounded-lg hover:bg-surface", n.read_at == null && "bg-primary/5")}
+                      className={cn("w-full text-start flex gap-[3px] px-2.5 py-2 rounded-lg hover:bg-surface", n.unread && "bg-primary/5")}
                     >
-                      <span className={cn("mt-1.5 h-1.5 w-1.5 rounded-full shrink-0", n.read_at == null ? "bg-primary" : "bg-muted-foreground/40")} />
+                      <span className={cn("mt-1.5 h-1.5 w-1.5 rounded-full shrink-0", n.unread ? "bg-primary" : "bg-muted-foreground/40")} />
                       <div className="min-w-0">
                         {/* MEDIUM-4: the bell renders the Arabic copy when the
                             UI is Arabic and the row carries one; otherwise the
                             English copy — a row with no Arabic text still reads. */}
-                        <div className="text-[12.5px] font-medium leading-snug">{(isAr && n.title_ar) || n.title || kindLabel(n.kind)}</div>
-                        <div className="text-[11.5px] text-muted-foreground leading-snug">{(isAr && n.body_ar) || n.body}</div>
+                        <div className="text-[12.5px] font-medium leading-snug">
+                          <BidiText text={(isAr && n.title_ar) || n.title || kindLabel(n.kind)} />
+                          {n.count > 1 && (
+                            <span className="ms-1.5 rounded-full bg-muted px-1.5 py-px text-[11px] font-semibold tabular-nums" dir="ltr">×{n.count}</span>
+                          )}
+                        </div>
+                        <div className="text-[11.5px] text-muted-foreground leading-snug"><BidiText text={(isAr && n.body_ar) || n.body} /></div>
                       </div>
                     </button>
+                      ))}
+                    </div>
                   ))
                 )}
               </div>

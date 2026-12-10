@@ -190,16 +190,16 @@ export default function AnalyticsDetail() {
           bridge: [[t("analytics.ov.channelBasis"), fmtMoney(e.value), true],
             [t("analytics.detail.bridge.net"), fmtMoney(ns.value)]],
           equation: null,
-          headlineSub: env.channel_sales?.rows?.[0]
+          headlineSub: env.channel_sales?.rows?.[0] && num(env.channel_sales.rows[0].net_item_revenue) > 0
             ? `${channelLabel(env.channel_sales.rows[0].channel, lang)} ${fmtPct(env.channel_sales.rows[0].share_pct)}` : null,
           breakdowns: [breakdowns.channel],
           related: related([["net-sales", t("analytics.kpi.net_sales"), fmtMoney(env.net_sales?.value)],
             ["orders-aov", t("analytics.kpi.orders"), fmtCount(orders)],
             ["returns", t("analytics.kpi.returns"), (tier === "sparse" || tier === "empty" ? fmtMoney(env.return_rate?.refunded) : fmtPct(env.return_rate?.value))]]) };
       case "products":
-        return { ...base, headline: env.best_sellers?.rows?.[0]?.title || "—",
-          headlineSub: env.best_sellers?.rows?.[0]
-            ? t("analytics.module.pieces", { n: fmtCount(env.best_sellers.rows[0].units) }) : null,
+        return { ...base, headline: env.best_sellers?.rows?.find((r) => (r.units || 0) > 0)?.title || "—",
+          headlineSub: env.best_sellers?.rows?.find((r) => (r.units || 0) > 0)
+            ? t("analytics.module.pieces", { n: fmtCount(env.best_sellers.rows.find((r) => (r.units || 0) > 0).units) }) : null,
           breakdowns: [breakdowns.product, breakdowns.profitable, breakdowns.category],
           related: related([["profit", t("analytics.kpi.profit"), fmtMoney(env.gross_margin?.gross_profit)],
             ["dead-stock", t("analytics.module.deadStock"), fmtMoney(env.dead_stock?.value)],
@@ -463,7 +463,7 @@ export default function AnalyticsDetail() {
 
           <Module title={t("analytics.detail.howCalculated")}>
             {view.equation ? (
-              <p className="mb-1.5 text-[15px] font-bold tabular-nums" dir="auto">{view.equation}</p>
+              <p className="mb-1.5 text-start text-[15px] font-bold tabular-nums" dir="ltr">{view.equation}</p>
             ) : null}
             {view.bridge?.length ? (
               <ul className="mb-2 max-w-md divide-y divide-border/60 text-[13px]">
