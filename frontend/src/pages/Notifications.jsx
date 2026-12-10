@@ -57,6 +57,32 @@ export function notificationGroup(createdAt, now = new Date()) {
 const GROUP_ORDER = ["today", "yesterday", "week", "older"];
 
 /**
+ * Collapse exact duplicates (same kind/title/body/target, e.g. a burst of
+ * identical low-stock alerts) into one row carrying every id, so the page
+ * reads as events, not spam. Order = first occurrence; unread if any copy
+ * is unread; count shown as ×N.
+ */
+export function groupDuplicateNotifications(rows) {
+  const byKey = new Map();
+  const out = [];
+  for (const row of rows || []) {
+    const key = [row.kind, row.title_ar || row.title || "", row.body_ar || row.body || "",
+      row.action_url || ""].join("\u0000");
+    const existing = byKey.get(key);
+    if (existing) {
+      existing.ids.push(row.id);
+      existing.count += 1;
+      if (!row.read_at) existing.unread = true;
+    } else {
+      const grouped = { ...row, ids: [row.id], count: 1, unread: !row.read_at };
+      byKey.set(key, grouped);
+      out.push(grouped);
+    }
+  }
+  return out;
+}
+
+/**
  * The full notifications page (HAMED, 2026-12-09): the bell and the profile
  * card are badge + entry only; triage lives here. Real API only —
  * GET /notifications (unread_only/kind/limit/offset), /summary for the
@@ -158,10 +184,17 @@ export default function Notifications() {
   };
 
   async function markOne(notification) {
-    if (notification.read_at) return;
+    const ids = notification.ids || [notification.id];
+    if (notification.read_at && ids.length === 1) return;
     try {
       const updated = await api(`/notifications/${notification.id}/read`, { method: "PATCH" });
-      setRows((prev) => (prev || []).map((row) => (row.id === notification.id ? updated : row)));
+      const rest = ids.filter((id) => id !== notification.id);
+      for (let i = 0; i < rest.length; i += 100) {
+        await api("/notifications/mark-read", { method: "POST", body: { ids: rest.slice(i, i + 100) } });
+      }
+      const idSet = new Set(ids);
+      setRows((prev) => (prev || []).map((row) =>
+        row.id === notification.id ? updated : idSet.has(row.id) ? { ...row, read_at: row.read_at || updated.read_at } : row));
       void load({ quiet: true });
     } catch {
       setError(t("notifications.updateError"));
@@ -169,7 +202,7 @@ export default function Notifications() {
   }
 
   async function openRow(notification) {
-    if (!notification.read_at) void markOne(notification);
+    if (notification.unread ?? !notification.read_at) void markOne(notification);
     const target = internalActionUrl(notification.action_url);
     if (target) navigate(target);
   }
@@ -207,7 +240,7 @@ export default function Notifications() {
 
   const groups = useMemo(() => {
     const byGroup = new Map(GROUP_ORDER.map((g) => [g, []]));
-    for (const row of rows || []) byGroup.get(notificationGroup(row.created_at)).push(row);
+    for (const row of groupDuplicateNotifications(rows)) byGroup.get(notificationGroup(row.created_at)).push(row);
     return GROUP_ORDER.filter((g) => byGroup.get(g).length > 0)
       .map((g) => ({ id: g, rows: byGroup.get(g) }));
   }, [rows]);
@@ -348,7 +381,7 @@ export default function Notifications() {
               <ul className="divide-y divide-border">
                 {group.rows.map((row) => {
                   const Icon = KIND_ICONS[row.kind] || Bell;
-                  const unread = !row.read_at;
+                  const unread = row.unread ?? !row.read_at;
                   const target = internalActionUrl(row.action_url);
                   return (
                     <li key={row.id} className={cn("flex items-stretch", unread && "bg-primary/5")}>
@@ -370,6 +403,9 @@ export default function Notifications() {
                           <span className={cn("flex items-baseline gap-2 text-[13.5px] leading-snug", unread ? "font-semibold" : "font-medium")}>
                             {unread && <span className="h-1.5 w-1.5 shrink-0 translate-y-[-2px] rounded-full bg-primary" aria-hidden="true" />}
                             <bdi className="min-w-0 truncate">{(isAr && row.title_ar) || row.title || kindLabel(row.kind)}</bdi>
+                            {row.count > 1 && (
+                              <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[11px] font-semibold tabular-nums" dir="ltr">×{row.count}</span>
+                            )}
                           </span>
                           {((isAr && row.body_ar) || row.body) && (
                             <span className="mt-0.5 block w-full truncate text-start text-[12.5px] leading-snug text-muted-foreground">

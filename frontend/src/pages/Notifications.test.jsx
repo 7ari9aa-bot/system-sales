@@ -10,7 +10,7 @@ import { expect, test, vi, beforeEach } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
-import Notifications, { notificationGroup } from "./Notifications";
+import Notifications, { notificationGroup, groupDuplicateNotifications } from "./Notifications";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
 vi.mock("@/lib/api", () => ({ api: apiMock, apiCached: apiMock, peekCache: () => null }));
@@ -102,4 +102,18 @@ test("notificationGroup calendar boundaries", () => {
   expect(notificationGroup(new Date(2026, 11, 8, 23).toISOString(), noon)).toBe("yesterday");
   expect(notificationGroup(new Date(2026, 11, 4, 12).toISOString(), noon)).toBe("week");
   expect(notificationGroup(new Date(2026, 10, 20, 12).toISOString(), noon)).toBe("older");
+});
+
+test("groupDuplicateNotifications collapses exact duplicates with count and ids", () => {
+  const rows = [
+    { id: 1, kind: "low_stock", title_ar: "مخزون قليل", body_ar: "قميص", action_url: "/x", read_at: "2026-12-09T00:00:00Z" },
+    { id: 2, kind: "low_stock", title_ar: "مخزون قليل", body_ar: "قميص", action_url: "/x", read_at: null },
+    { id: 3, kind: "low_stock", title_ar: "مخزون قليل", body_ar: "بنطلون", action_url: "/x", read_at: null },
+  ];
+  const grouped = groupDuplicateNotifications(rows);
+  expect(grouped).toHaveLength(2);
+  expect(grouped[0].count).toBe(2);
+  expect(grouped[0].ids).toEqual([1, 2]);
+  expect(grouped[0].unread).toBe(true);
+  expect(grouped[1].count).toBe(1);
 });
