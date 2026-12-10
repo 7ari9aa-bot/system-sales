@@ -207,10 +207,15 @@ function AnalyticsOverview() {
     { slug: "returns", label: t("analytics.kpi.returns"), value: fmtMoney(returns.refunded),
       sub: returns.value != null ? t("analytics.ov.returnsSub", { value: fmtPct(returns.value) }) : null,
       cls: num(returns.refunded) > 0 ? "text-red-600 dark:text-red-400" : undefined },
-    { slug: "dead-stock", label: t("analytics.ov.dead"), value: fmtMoney(dead.value),
-      sub: env.sell_through?.value != null
-        ? t(sparse ? "analytics.ov.movingSub" : "analytics.ov.movingSubRich",
-          { value: fmtPct(env.sell_through.value) }) : null,
+    { slug: "dead-stock", label: t("analytics.ov.dead"),
+      value: (dead.n ?? 0) > 0 && !(num(dead.value) > 0) ? "—" : fmtMoney(dead.value),
+      sub: (dead.n ?? 0) > 0 && !(num(dead.value) > 0)
+        ? t("analytics.ov.deadUncosted", { n: fmtCount(dead.n) })
+        : !(num(dead.value) > 0) && !(dead.n > 0)
+          ? t("analytics.ov.deadNone")
+          : env.sell_through?.value != null
+            ? t(sparse ? "analytics.ov.movingSub" : "analytics.ov.movingSubRich",
+              { value: fmtPct(env.sell_through.value) }) : null,
       cls: num(dead.value) > 0 ? "text-amber-600 dark:text-amber-400" : undefined },
     { slug: "channels", label: t("analytics.ov.bestChannel"),
       value: bestChannel && bestChannel.value > 0
