@@ -104,13 +104,13 @@ export function fmtDateTime(iso) {
   const d = new Date(iso);
   const date = d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" });
   const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `${date} - ${time}`;
+  return `\u2068${date} - ${time}\u2069`;
 }
 
 export function fmtDate(iso) {
   if (!iso) return "—";
   const d = new Date(iso);
-  return d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" });
+  return `\u2068${d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" })}\u2069`;
 }
 
 /** The calendar day (YYYY-MM-DD) of an instant in the viewer's local time, for the date filters. */
@@ -122,7 +122,7 @@ export function localDay(iso) {
 
 export function fmtTime(iso) {
   if (!iso) return "—";
-  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `\u2068${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}\u2069`;
 }
 
 // Arabic labels for the shared status / type vocabularies.

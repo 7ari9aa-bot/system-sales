@@ -87,7 +87,7 @@ describe("return tables share one 10-row layout", () => {
     }
   });
 
-  it("both tables keep a readable name column at their min-width", () => {
+  it("both tables fit their container with a flexible name column, never overflow", () => {
     // Fixed-pixel columns plus a table min-width: at any narrower container the
     // table scrolls sideways, so the name column is its full 180px instead of
     // the squeezed remainder that read «اسم الم…» (finding 12).
@@ -95,11 +95,11 @@ describe("return tables share one 10-row layout", () => {
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
-      const minW = Number(h.match(/min-w-\[(\d+)px\]/)[1]);
+      expect(h).not.toMatch(/min-w-\[\d+px\]/);
       const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const fixed = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
-      expect(fixed).toBeLessThanOrEqual(minW);
-      expect(cols[2]).toBe("w-[160px]");
+      expect(fixed).toBeLessThanOrEqual(520);
+      expect(cols[2]).toBe("");
     }
   });
 
@@ -107,16 +107,16 @@ describe("return tables share one 10-row layout", () => {
     expect(RETURNS_VISIBLE_ROWS).toBe(10);
   });
 
-  it("gives the name and size columns room and scrolls sideways instead of truncating headers", () => {
+  it("gives the size column room and fits the container instead of overflowing", () => {
     for (const h of [
       wrap(<ReturnOriginalTable invoice={invoice} lines={[line]} totals={totals} onStart={() => {}} onQty={() => {}} onQtyStep={() => {}} onCancel={() => {}} onRestock={() => {}} />),
       wrap(<ReturnItemsTable lines={[line]} totals={totals} onQty={() => {}} onQtyStep={() => {}} onRemove={() => {}} />),
     ]) {
       const cols = [...h.matchAll(/<col[\s/>][^>]*>/g)].map((m) => m[0].match(/class="([^"]*)"/)?.[1] ?? "");
       const px = (c) => Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0);
-      expect(px(cols[2])).toBeGreaterThanOrEqual(160); // اسم المنتج, not «اسم الم…»
+      expect(cols[2]).toBe(""); // اسم المنتج takes the flexible remainder
       expect(px(cols[3])).toBeGreaterThanOrEqual(60); // المقاس, not «المقا…»
-      expect(h).toMatch(/min-w-\[\d+px\]/); // narrow screens scroll, never squeeze
+      expect(h).not.toMatch(/min-w-\[\d+px\]/); // fits container, never overflows
     }
   });
 

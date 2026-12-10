@@ -313,10 +313,10 @@ function AnalyticsOverview() {
           <div className="grid grid-cols-3 gap-5 lg:grid-cols-12" role="group" aria-label={t("analytics.title")}>
             {kpis.map((k) => (
               <Link key={k.slug + k.label} to={detailHref(k.slug)}
-                className="min-w-0 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-4 py-3.5 shadow-card hover:bg-muted lg:col-span-2">
+                className="flex h-full min-w-0 flex-col rounded-2xl border border-border bg-card px-4 py-3.5 shadow-card hover:bg-muted lg:col-span-2">
                 <small className={cn("block truncate text-[11px]", mutCls)}>{k.label}</small>
-                <b className="block break-words text-lg leading-tight tabular-nums">{k.value}</b>
-                {k.sub ? <span className={cn("block text-[11px] leading-snug", k.cls || mutCls)}>{k.sub}</span> : null}
+                <b className="mt-1 block min-h-[1.75rem] break-words text-lg leading-tight tabular-nums">{k.value}</b>
+                <span className={cn("mt-auto block pt-1 text-[11px] leading-snug", k.cls || mutCls)}>{k.sub || "\u00a0"}</span>
               </Link>
             ))}
           </div>

@@ -420,8 +420,8 @@ className={cn("w-full text-start flex gap-3 px-2.5 py-2 rounded-lg hover:bg-surf
         </div>
 
         {/* Greeting — far right */}
-        <div dir={isAr ? "rtl" : "ltr"} className="hidden md:block shrink-0 w-[210px] text-right">
-          <div className="font-display text-[17px] font-semibold leading-tight whitespace-nowrap truncate">
+        <div dir={isAr ? "rtl" : "ltr"} className="hidden md:block min-w-0 max-w-[340px] shrink text-right">
+          <div className="font-display text-[17px] font-semibold leading-tight break-words">
             {greeting(t)}{displayName ? <>{isAr ? "، " : ", "}<bdi>{displayName}</bdi></> : ""}
           </div>
           <div className="text-[12px] text-muted-foreground leading-tight whitespace-nowrap truncate">
