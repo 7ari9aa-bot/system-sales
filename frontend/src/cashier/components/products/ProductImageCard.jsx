@@ -94,7 +94,7 @@ export default function ProductImageCard({
 
       <div className={`${PIC} max-h-[360px]`}>
         {main ? (
-          <img src={main} alt="صورة المنتج" className="block h-full w-full object-cover" />
+          <img src={main} alt="صورة المنتج" className="block h-full w-full object-contain" />
         ) : (
           <div className="flex h-full w-full flex-col items-center justify-center gap-[3px] p-6 text-[13px] text-center text-muted-foreground">
             <ImageOff className="h-8 w-8 text-muted-foreground" />
