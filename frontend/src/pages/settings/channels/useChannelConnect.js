@@ -34,9 +34,9 @@ export function useChannelConnect({ isAr, reload }) {
   const [metaConnecting, setMetaConnecting] = React.useState("");
   // How the merchant links Instagram: "login" (Instagram Login) or "facebook" (via a Page).
   const [instagramMethod, setInstagramMethod] = React.useState("login");
-  // How the merchant links WhatsApp: "coexistence" (existing Business app number) or
-  // "cloud_api" (standard Embedded Signup, a new Cloud API number).
-  const [whatsappMethod, setWhatsappMethod] = React.useState("coexistence");
+  // ONE WhatsApp journey only (HAMED): the merchant's existing WhatsApp Business
+  // app number, linked in coexistence mode. No new-number choice anywhere.
+  const whatsappMethod = "coexistence";
   const [connectingMs, setConnectingMs] = React.useState(0);
   React.useEffect(() => {
     if (!metaConnecting) { setConnectingMs(0); return undefined; }
@@ -238,9 +238,8 @@ export function useChannelConnect({ isAr, reload }) {
 
   /** Connect WhatsApp via Embedded Signup (JS SDK popup).
    *
-   * Two journeys, chosen by the merchant: coexistence asks Meta for the Business App
-   * onboarding flow (`whatsapp_business_app_onboarding`); standard sends no such feature,
-   * so Meta runs plain Embedded Signup for a new Cloud API number.
+   * One journey only: coexistence asks Meta for the Business App onboarding flow
+   * (`whatsapp_business_app_onboarding`) on the merchant's existing app number.
    *
    * What the number really is gets decided by Meta and comes back in `coexistence_status`:
    * `verified` means the app and FIHRIST both work on the number, `not_on_business_app` means the
@@ -490,7 +489,6 @@ export function useChannelConnect({ isAr, reload }) {
     instagramMethod,
     setInstagramMethod,
     whatsappMethod,
-    setWhatsappMethod,
     connectingMs,
     whatsappSdkLoading,
     whatsappSdkError,
