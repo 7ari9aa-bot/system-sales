@@ -1,4 +1,9 @@
-"""Operator alerts: push "something is broken" to a chat webhook (M6).
+"""Operator alerts: persist "something is broken" and push it to a chat webhook (M6).
+
+Every alert that passes the flood guard is also written to the ``ops_alerts`` table
+(best-effort, own session), so monitoring that cannot receive the webhook — Luna's
+scheduled check reads the table through Supabase — still sees it. Persistence happens
+even when no webhook is configured; the webhook is an additional delivery channel.
 
 Tenants already see their own channel problems in the app (`channel_problems` and the owner bell).
 What nobody saw was the operator's side: an unhandled 500, a webhook that exhausted its retries.
@@ -27,6 +32,7 @@ import asyncio
 import hashlib
 import logging
 import time
+import uuid
 
 import httpx
 
@@ -118,34 +124,83 @@ async def _allowed(fp: str) -> bool:
         return _local_allows(fp, cooldown, per_hour)
 
 
-async def send_alert(kind: str, where: str, detail: str = "", request_id: str = "") -> bool:
-    """Send one operator alert. True only when it was delivered. Never raises."""
-    try:
-        url = (get_settings().ops_alert_webhook_url or "").strip()
-        if not url:
-            return False
-        from app.core.net_guard import assert_public_url
+async def _persist_alert(
+    kind: str, where: str, detail: str, request_id: str, *, delivered: bool
+) -> bool:
+    """Write the alert row monitoring reads. Best-effort: never raises.
 
-        assert_public_url(url)
+    Raw SQL, not the ORM model: core must not import a business module, and the
+    bare table name resolves through the connection search_path exactly like
+    every other model. Fields go through the same cleaning/redaction as the
+    webhook text, so the table can never hold a secret the webhook would not.
+    """
+    try:
+        from sqlalchemy import text
+
+        from app.core.db import get_sessionmaker
+
+        async with get_sessionmaker()() as session:
+            await session.execute(
+                text(
+                    "INSERT INTO ops_alerts "
+                    "(id, environment, kind, where_text, detail, request_id, "
+                    "fingerprint, delivered) "
+                    "VALUES (:id, :environment, :kind, :where_text, :detail, :request_id, "
+                    ":fingerprint, :delivered)"
+                ),
+                {
+                    "id": uuid.uuid4(),
+                    "environment": _clean(get_settings().environment, 20),
+                    "kind": _clean(kind, 80),
+                    "where_text": _clean(where),
+                    "detail": _clean(detail, 300) or None,
+                    "request_id": _clean(request_id, 64) or None,
+                    "fingerprint": fingerprint(kind, where),
+                    "delivered": delivered,
+                },
+            )
+            await session.commit()
+        return True
+    except Exception as exc:  # noqa: BLE001 - persistence must never break its caller
+        logger.warning("ops_alert.persist_failed error=%s", type(exc).__name__)
+        return False
+
+
+async def send_alert(kind: str, where: str, detail: str = "", request_id: str = "") -> bool:
+    """Send one operator alert. True only when the webhook delivered it. Never raises.
+
+    The alert is persisted whether or not a webhook is configured or delivery
+    succeeds — the table is the record monitoring reads; the webhook is a push.
+    """
+    delivered = False
+    try:
         if not await _allowed(fingerprint(kind, where)):
             return False
-        text = format_alert(kind, where, detail, request_id)
-        async with _client_class()(timeout=_TIMEOUT_SECONDS, follow_redirects=False) as client:
-            response = await client.post(url, json={"text": text, "content": text})
-        if response.status_code >= 300:
-            # The status only: the response body and the URL are never logged.
-            logger.warning("ops_alert.rejected status=%s", response.status_code)
-            return False
-        return True
+        url = (get_settings().ops_alert_webhook_url or "").strip()
+        if url:
+            from app.core.net_guard import assert_public_url
+
+            assert_public_url(url)
+            text = format_alert(kind, where, detail, request_id)
+            async with _client_class()(timeout=_TIMEOUT_SECONDS, follow_redirects=False) as client:
+                response = await client.post(url, json={"text": text, "content": text})
+            if response.status_code >= 300:
+                # The status only: the response body and the URL are never logged.
+                logger.warning("ops_alert.rejected status=%s", response.status_code)
+            else:
+                delivered = True
     except Exception as exc:  # noqa: BLE001 - an alert must never break its caller
         logger.warning("ops_alert.failed error=%s", type(exc).__name__)
-        return False
+    try:
+        await _persist_alert(kind, where, detail, request_id, delivered=delivered)
+    except Exception as exc:  # noqa: BLE001 - _persist_alert already swallows; belt and braces
+        logger.warning("ops_alert.persist_failed error=%s", type(exc).__name__)
+    return delivered
 
 
 def fire_and_forget(kind: str, where: str, detail: str = "", request_id: str = "") -> None:
     """Schedule an alert without making the caller wait for it. Safe with no running loop."""
-    if not alerts_enabled():
-        return
+    # No alerts_enabled() gate: persistence runs even with no webhook configured.
     try:
         task = asyncio.get_running_loop().create_task(send_alert(kind, where, detail, request_id))
     except RuntimeError:

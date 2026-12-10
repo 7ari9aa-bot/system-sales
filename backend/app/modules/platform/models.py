@@ -271,6 +271,36 @@ class VisitorEvent(Base):
     )
 
 
+class OpsAlert(Base):
+    """One operator alert, persisted whether or not the webhook delivered it.
+
+    Platform-level, no tenant column, no tenant RLS: written by
+    ``app.core.ops_alerts`` alongside the Telegram/webhook push so monitoring
+    that cannot receive the webhook (Luna's scheduled Supabase read, the
+    observability summary) still sees every crash. Fields are cleaned and
+    secret-redacted before insert, exactly like the webhook text.
+    """
+
+    __tablename__ = "ops_alerts"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    environment: Mapped[str] = mapped_column(String(20), nullable=False)
+    kind: Mapped[str] = mapped_column(String(80), nullable=False)
+    where_text: Mapped[str] = mapped_column(String(200), nullable=False)
+    detail: Mapped[str | None] = mapped_column(String(300))
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    fingerprint: Mapped[str] = mapped_column(String(20), nullable=False)
+    delivered: Mapped[bool] = mapped_column(Boolean, server_default="false", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        Index("ix_ops_alerts_created", "created_at"),
+        Index("ix_ops_alerts_fingerprint_created", "fingerprint", "created_at"),
+    )
+
+
 class ContactLead(TimestampMixin, Base):
     """A public-website intake row: contact-sales or support, from a visitor.
 
