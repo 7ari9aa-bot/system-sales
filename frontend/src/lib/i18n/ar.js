@@ -1902,7 +1902,7 @@ export default {
   "notifications.settingsLink": "إعدادات الإشعارات والأصوات",
   "notifications.group.today": "النهارده",
   "notifications.group.yesterday": "امبارح",
-  "notifications.group.week": "الأسبوع ده",
+  "notifications.group.week": "آخر 7 أيام",
   "notifications.group.older": "أقدم",
   "notifications.emptyFiltered": "مفيش إشعارات مطابقة",
   "notifications.emptyFilteredHint": "كله مقروء في الفلتر ده، أو مفيش حاجة من النوع ده لسه.",

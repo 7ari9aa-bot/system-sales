@@ -4,7 +4,7 @@ import QtyStepper from "@/cashier/components/exchanges/QtyStepper";
 import { CONDITIONS, conditionEffect, conditionLabel } from "@/cashier/api/returnPlan";
 import { useOptionalLang, useOptionalT } from "@/lib/i18n";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
-import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney, fmtMoneyOrDash } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 import { RETURNS_VISIBLE_ROWS, RETURN_TABLE_HEIGHT_PX, RETURN_TABLE_SCROLL_HEIGHT_PX } from "./returnTableLayout";
 
@@ -12,7 +12,7 @@ const HCELL = "truncate whitespace-nowrap border border-slate-700 bg-slate-800 p
 const CELL = "border border-border px-1.5 py-0.5";
 
 // جدول أصناف المرتجع: القطع المنقولة من الفاتورة الأصلية مع تعديل الكمية أو حذف البند.
-export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRemove, onCondition, minRows = RETURNS_VISIBLE_ROWS }) {
+export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRemove, onCondition, readOnly = false, minRows = RETURNS_VISIBLE_ROWS }) {
   const t = useOptionalT();
   const lang = useOptionalLang();
   void minRows; // visible-row contract is fixed at RETURNS_VISIBLE_ROWS (10)
@@ -23,7 +23,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
       <div className="flex h-10 shrink-0 flex-nowrap items-center justify-between gap-3 overflow-hidden border-b border-border bg-muted/40 px-2.5">
         <p className="font-heading text-[13px] font-bold">{t("cashier.returns.itemsTitle", "أصناف المرتجع")}</p>
         <p className="text-[11px] text-muted-foreground">
-          {lines.length > 0 ? t("cashier.returns.movedPieces", { n: fmtInt(totals.pieces), _fallback: "القطع المنقولة من الفاتورة: {n}" }) : t("cashier.returns.moveHint", "انقل القطع من جدول الفاتورة بزر الإرجاع")}
+          {lines.length > 0 ? t("cashier.returns.movedPieces", { n: totals.pieces == null ? "—" : fmtInt(totals.pieces), _fallback: "القطع المنقولة من الفاتورة: {n}" }) : t("cashier.returns.moveHint", "انقل القطع من جدول الفاتورة بزر الإرجاع")}
         </p>
       </div>
 
@@ -91,6 +91,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
                       value={line.returnQty}
                       max={line.maxQty}
                       label={line.name}
+                      disabled={readOnly}
                       onChange={(value) => onQty(line.key, value)}
                       onStep={(delta) => onQtyStep(line.key, delta)}
                     />
@@ -103,6 +104,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
                         value={line.condition ?? "sellable"}
                         title={conditionEffect(line.condition, lang)}
                         aria-label={t("cashier.returns.conditionOf", { name: line.name, _fallback: "حالة القطعة {name}" })}
+                        disabled={readOnly}
                         onChange={(e) => onCondition?.(line.key, e.target.value)}
                       >
                         {CONDITIONS.map((c) => (
@@ -120,6 +122,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
                       variant="outline"
                       size="icon"
                       className="h-6 w-6 border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={readOnly}
                       onClick={() => onRemove(line)}
                       aria-label={t("cashier.returns.deleteOf", { name: line.name, _fallback: "حذف {name}" })}
                     >
@@ -136,10 +139,10 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
               <td colSpan={5} className={cn(HCELL, "text-start")}>
                 {t("cashier.returns.itemsTotal", "إجمالي الأصناف المرتجعة")}
               </td>
-              <td className={cn(HCELL, "num text-center")}>{fmtInt(totals.pieces)}</td>
+              <td className={cn(HCELL, "num text-center")}>{totals.pieces == null ? "—" : fmtInt(totals.pieces)}</td>
               <td className={HCELL} />
               <td className={HCELL} />
-              <td className={cn(HCELL, "num text-center")}>{fmtMoney(totals.value)}</td>
+              <td className={cn(HCELL, "num text-center")}>{fmtMoneyOrDash(totals.value)}</td>
               <td className={HCELL} />
             </tr>
           </tfoot>

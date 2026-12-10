@@ -88,7 +88,9 @@ function ReturnScreen({ session }) {
   const tableLines = useMemo(() => lines.map(tableLine), [lines]);
   const pickedLines = tableLines.filter((l) => l.returnQty > 0);
   const refund = invoice ? estimateRefund(invoice.detail, lines) : "0.00";
-  const totals = { pieces: pickedLines.reduce((s, l) => s + l.returnQty, 0), value: Number(refund) };
+  // While invoices load, totals are unknown — never fake zeros.
+  const loadingTotals = salesQuery.isLoading && !invoice;
+  const totals = loadingTotals ? { pieces: null, value: null } : { pieces: pickedLines.reduce((s, l) => s + l.returnQty, 0), value: Number(refund) };
   const hasDraft = !!invoice || pickedLines.length > 0;
   // Recording the return pays money out of the drawer and restocks the shelf, so it needs the
   // open shift the return is booked on. Looking the invoice up does not.
@@ -238,12 +240,12 @@ function ReturnScreen({ session }) {
           never squeezing a table (HAMED). Stacked below 2xl, each table keeps its bar. */}
 <div className="grid items-start gap-5 2xl:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
-          <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} minRows={RETURNS_VISIBLE_ROWS} />
+          <ReturnOriginalTable invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={totals} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={totals} />
         </div>
         <div className="flex min-w-0 flex-col gap-3">
-          <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} minRows={RETURNS_VISIBLE_ROWS} />
-          <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} />
+          <ReturnItemsTable lines={pickedLines} totals={totals} onQty={setLineQty} onQtyStep={step} onRemove={(l) => cancelLine(l.key)} onCondition={setLineCondition_} readOnly={!session} minRows={RETURNS_VISIBLE_ROWS} />
+          <ReturnSettlementBar value={totals.value} restock={restock} onRestockChange={(v) => { setRestock(v); setLines((p) => p.map((l) => ({ ...l, restock: null }))); }} reasons={policy?.reasons} reason={reason} onReasonChange={setReason} lines={lines} takePayments={session?.tender?.take_payments ?? null} readOnly={!session} />
         </div>
       </div>
       <div>
@@ -254,7 +256,7 @@ function ReturnScreen({ session }) {
               : t("cashier.returns.openDayCreate", "لإنشاء مرتجع جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية.")}
           </p>
         ) : null}
-        <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} busy={busy} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />
+        <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} busy={busy} readOnly={!session} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />
       </div>
       <ConfirmDialog
         open={cancelOpen}
