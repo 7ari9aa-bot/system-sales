@@ -125,5 +125,6 @@ describe("header images on every hero page", () => {
       expect(read(`cashier/routes/_authed/${f}`), f).toMatch(/<PageHero[^>]*image=/s);
     }
     expect(read("cashier/components/labels/LabelsHero.jsx")).toMatch(/<PageHero[^>]*image=/s);
+    expect(read("cashier/components/products/ProductsCatalogPage.jsx")).toMatch(/<PageHero[^>]*image=/s);
   });
 });

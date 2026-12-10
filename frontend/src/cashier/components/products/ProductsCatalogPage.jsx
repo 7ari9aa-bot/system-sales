@@ -23,6 +23,9 @@ import { fmtInt, fmtNumber } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { TableFillerRows } from "@/lib/tableDensity";
+import PageHero from "@/cashier/components/ui-kit/PageHero";
+
+const HERO_IMAGE = "https://media.base44.com/images/public/6ad5982c1b45f350e41ffe73/9f08bfb9b_generated_f96caf77.jpg";
 
 // صفحة المنتجات: سجل الكتالوج. المخزون له شاشته (أرصدة وحركات)، وهنا الموديلات نفسها:
 // تبحث، تفلتر، تفتح للتعديل، تأرشف، أو ترجّع للبيع. عرض كروت مع مكان مخصص للصورة وعرض جدول بديل.
@@ -140,15 +143,7 @@ export default function ProductsCatalogPage() {
   return (
     <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
       <div className="flex w-full flex-col gap-3">
-        <header className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h1 className="font-heading text-[26px] font-bold text-foreground">{t("products.title", "المنتجات")}</h1>
-            <p className="mt-1 text-[13px] text-muted-foreground">
-              {countsPending
-                ? t("catalog.loading", "جاري تحميل المنتجات…")
-                : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${fmtInt(total)} منتج · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}
-            </p>
-          </div>
+        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جاري تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${fmtInt(total)} منتج · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
               <button
@@ -198,7 +193,7 @@ export default function ProductsCatalogPage() {
               <Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}
             </Link>
           </div>
-        </header>
+        </PageHero>
 
         <div className="rounded-[18px] border p-4 shadow-[0_1px_2px_rgba(40,30,20,.05)] border-border bg-card">
           <div className="flex flex-wrap items-center gap-3">
