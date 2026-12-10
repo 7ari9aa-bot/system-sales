@@ -3902,6 +3902,7 @@ export default {
   "cashier.returns.numberLabel": "Return number",
   "cashier.returns.logLink": "Returns log",
   "cashier.returns.approve": "Approve return",
+  "cashier.returns.approving": "Approving…",
   "cashier.returns.cancelOp": "Cancel operation",
   "cashier.returns.totalValue": "Total return value",
   "cashier.returns.piecesReturned": "Pieces returned",

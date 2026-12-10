@@ -22,11 +22,11 @@ export default function ReturnLogFilters({ term, onTerm, from, onFrom, to, onTo,
         </div>
         <div>
           <Label className={FIELD_LABEL}>{t("cashier.returns.log.fromDate", "من تاريخ")}</Label>
-          <Input type="date" lang={dateLang} value={from} onChange={(e) => onFrom(e.target.value)} className={FIELD} aria-label={t("cashier.returns.log.fromDate", "من تاريخ")} />
+          <Input type="date" lang={dateLang} value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} className={FIELD} aria-label={t("cashier.returns.log.fromDate", "من تاريخ")} />
         </div>
         <div>
           <Label className={FIELD_LABEL}>{t("cashier.returns.log.toDate", "إلى تاريخ")}</Label>
-          <Input type="date" lang={dateLang} value={to} onChange={(e) => onTo(e.target.value)} className={FIELD} aria-label={t("cashier.returns.log.toDate", "إلى تاريخ")} />
+          <Input type="date" lang={dateLang} value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} className={FIELD} aria-label={t("cashier.returns.log.toDate", "إلى تاريخ")} />
         </div>
       </div>
     </FilterPanel>

@@ -254,7 +254,7 @@ function ReturnScreen({ session }) {
               : t("cashier.returns.openDayCreate", "لإنشاء مرتجع جديد افتح اليوم أولاً — تقدر تبحث في الفواتير القديمة من غير وردية.")}
           </p>
         ) : null}
-        <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />
+        <ReturnActionsBar canComplete={canComplete} hasDraft={hasDraft} busy={busy} onComplete={() => confirmReturn()} onCancel={() => setCancelOpen(true)} />
       </div>
       <ConfirmDialog
         open={cancelOpen}

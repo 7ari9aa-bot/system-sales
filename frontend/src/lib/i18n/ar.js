@@ -3902,6 +3902,7 @@ export default {
   "cashier.returns.numberLabel": "رقم المرتجع",
   "cashier.returns.logLink": "سجل المرتجعات",
   "cashier.returns.approve": "اعتماد المرتجع",
+  "cashier.returns.approving": "جارٍ الاعتماد…",
   "cashier.returns.cancelOp": "إلغاء العملية",
   "cashier.returns.totalValue": "إجمالي قيمة المرتجع",
   "cashier.returns.piecesReturned": "عدد القطع المرتجعة",
