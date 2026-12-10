@@ -324,7 +324,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                     onClick={() => setKindFilter("all")}
                     className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === "all" ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
                   >
-                    {t("notifications.tabs.all")} ({summary.unread})
+                    {t("notifications.tabs.all")} ({summary.total})
                   </button>
                   {(summary.by_kind || []).map((entry) => (
                     <button
@@ -336,7 +336,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                       onClick={() => setKindFilter(entry.kind)}
                       className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === entry.kind ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
                     >
-                      {kindLabel(entry.kind)} ({entry.unread})
+                      {kindLabel(entry.kind)} ({entry.total})
                     </button>
                   ))}
                 </div>

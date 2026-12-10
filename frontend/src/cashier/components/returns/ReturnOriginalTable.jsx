@@ -2,7 +2,7 @@ import { RotateCcw, X } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import QtyStepper from "@/cashier/components/exchanges/QtyStepper";
 import ColorSwatch from "@/cashier/components/ui-kit/ColorSwatch";
-import { fmtInt, fmtMoney } from "@/cashier/lib/format";
+import { fmtInt, fmtMoney, fmtMoneyOrDash } from "@/cashier/lib/format";
 import { cn } from "@/cashier/lib/utils";
 import { lineRestock } from "@/cashier/api/returnPlan";
 import { useOptionalT } from "@/lib/i18n";
@@ -12,7 +12,7 @@ const HCELL = "truncate whitespace-nowrap border border-slate-700 bg-slate-800 p
 const CELL = "border border-border px-1.5 py-0.5";
 
 // جدول الفاتورة الأصلية: المباع وما سبق استرجاعه والمتاح، مع عمود «إرجاع» لنقل القطعة إلى جدول المرتجع.
-export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, onQtyStep, onCancel, onRestock, wholeRestock = true, totals, minRows = RETURNS_VISIBLE_ROWS }) {
+export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, onQtyStep, onCancel, onRestock, wholeRestock = true, totals, readOnly = false, minRows = RETURNS_VISIBLE_ROWS }) {
   const t = useOptionalT();
   void minRows; // visible-row contract is fixed at RETURNS_VISIBLE_ROWS (10)
   const rows = Array.from({ length: Math.max(RETURNS_VISIBLE_ROWS, lines.length) }, (_, index) => lines[index] ?? null);
@@ -125,6 +125,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                           variant="outline"
                           size="icon"
                           className="h-6 w-6 border-primary/40 text-primary hover:bg-accent hover:text-accent-foreground"
+                          disabled={readOnly}
                           onClick={() => onStart(line.key)}
                           aria-label={t("cashier.returns.returnOf", { name: line.name, _fallback: "إرجاع {name}" })}
                         >
@@ -139,6 +140,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                             value={line.returnQty}
                             max={line.maxQty}
                             label={line.name}
+                            disabled={readOnly}
                             onChange={(value) => onQty(line.key, value)}
                             onStep={(delta) => onQtyStep(line.key, delta)}
                           />
@@ -147,6 +149,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                             variant="ghost"
                             size="icon"
                             className="h-5 w-5 text-muted-foreground hover:text-destructive"
+                            disabled={readOnly}
                             onClick={() => onCancel(line.key)}
                             aria-label={t("cashier.returns.cancelReturnOf", { name: line.name, _fallback: "إلغاء إرجاع {name}" })}
                           >
@@ -162,6 +165,7 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                             <input
                               type="checkbox"
                               checked={lineRestock(line, wholeRestock)}
+                              disabled={readOnly}
                               onChange={(e) => onRestock(line.key, e.target.checked)}
                               aria-label={t("cashier.returns.restockOf", { name: line.name, _fallback: "إرجاع {name} للرف" })}
                               className="h-3 w-3 accent-[#F97316]"
@@ -183,9 +187,9 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
               <td colSpan={5} className={cn(HCELL, "text-start")}>
                 {t("cashier.returns.totalValue", "إجمالي قيمة المرتجع")}
               </td>
-              <td className={cn(HCELL, "num text-center")}>{fmtInt(totals.pieces)}</td>
+              <td className={cn(HCELL, "num text-center")}>{totals.pieces == null ? "—" : fmtInt(totals.pieces)}</td>
               <td className={HCELL} />
-              <td className={cn(HCELL, "num text-center")}>{fmtMoney(totals.value)}</td>
+              <td className={cn(HCELL, "num text-center")}>{fmtMoneyOrDash(totals.value)}</td>
               <td className={HCELL} />
             </tr>
           </tfoot>

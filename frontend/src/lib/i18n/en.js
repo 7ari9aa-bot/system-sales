@@ -1902,7 +1902,7 @@ export default {
   "notifications.settingsLink": "Notification & sound settings",
   "notifications.group.today": "Today",
   "notifications.group.yesterday": "Yesterday",
-  "notifications.group.week": "This week",
+  "notifications.group.week": "Last 7 days",
   "notifications.group.older": "Older",
   "notifications.emptyFiltered": "No matching notifications",
   "notifications.emptyFilteredHint": "Everything in this filter is read, or nothing of this type yet.",

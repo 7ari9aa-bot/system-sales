@@ -209,6 +209,7 @@ export default function Notifications() {
     if (Number.isNaN(date.getTime())) return "";
     const seconds = Math.round((date.getTime() - Date.now()) / 1000);
     const abs = Math.abs(seconds);
+    if (abs >= 7 * 86400) return date.toLocaleDateString(isAr ? "ar-EG-u-nu-latn" : "en", { day: "numeric", month: "short", year: "numeric" });
     const [value, unit] = abs < 60 ? [seconds, "second"]
       : abs < 3600 ? [Math.round(seconds / 60), "minute"]
       : abs < 86400 ? [Math.round(seconds / 3600), "hour"]
@@ -282,7 +283,7 @@ export default function Notifications() {
             data-testid={`notif-kind-${entry.kind}`}
             onClick={() => setFilter({ kind: entry.kind })} className={chip(kind === entry.kind)}>
             {kindLabel(entry.kind)}
-            <span className="tabular-nums"> ({entry.unread})</span>
+            <span className="tabular-nums"> ({state === "unread" ? entry.unread : entry.total})</span>
           </button>
         ))}
       </div>
