@@ -309,7 +309,17 @@ class AgentRunner:
         # A spoken answer is two short sentences; capping its output budget
         # caps generation time. Same model — only the length bound differs.
         max_output_tokens_override: int | None = None,
+        # Which interface this turn arrived on ("chat" | "voice"). One
+        # brain, one tool surface, one policy either way; the channel is
+        # recorded by the v2 kernel shadow wiring, never branched on.
+        channel: str = "chat",
     ) -> AgentRunResult:
+        # An unrecognised AI_V2_RUNTIME_WIRING value is an operator typo:
+        # fail loudly BEFORE the first paid model call rather than silently
+        # meaning "off" (or, worse, believing the kernel is enforcing).
+        from app.modules.ai.kernel.runtime_wiring import runtime_wiring_mode
+
+        runtime_wiring_mode()
         agent = await self._load_agent(session, tenant_id, agent_id)
         # Fail BEFORE the first paid model call when the kind has no definition:
         # an unregistered kind used to be discovered only after the loop, so a
@@ -494,6 +504,7 @@ class AgentRunner:
                 on_tool_result=on_tool_result,
                 max_tool_rounds_override=max_tool_rounds_override,
                 max_output_tokens_override=max_output_tokens_override,
+                channel=channel,
             )
         except Exception as exc:
             run.status = "failed"
@@ -1078,6 +1089,7 @@ class AgentRunner:
         # parallel calls in the rounds that remain.
         max_tool_rounds_override: int | None = None,
         max_output_tokens_override: int | None = None,
+        channel: str = "chat",
     ) -> AgentRunResult:
         # §41 input side: what the model is ABOUT to be shown is judged before
         # it is shown. The output chain cannot cover this — it only ever sees
@@ -1443,6 +1455,7 @@ class AgentRunner:
                         inbound_message_id=inbound_message_id,
                         customer_image_url=customer_image_url,
                         vision_state=vision_state,
+                        channel=channel,
                     )
                     spec = prepared["spec"]
                     plain = prepared["immediate"] is not None or (
@@ -1805,6 +1818,7 @@ class AgentRunner:
                         vision_state=vision_state,
                         on_tool_result=on_tool_result,
                         precomputed=early_outcomes or None,
+                        channel=channel,
                     ),
                     timeout=_tool_remaining,
                 )
@@ -2264,6 +2278,7 @@ class AgentRunner:
         inbound_message_id: uuid.UUID | str | None,
         customer_image_url: str | None,
         vision_state: dict | None,
+        channel: str = "chat",
     ) -> dict[str, Any]:
         """Everything about a call that is decided before its handler runs.
 
@@ -2326,6 +2341,45 @@ class AgentRunner:
                 "result": prior.result,
             }
             return prepared
+
+        # FIHRIST v2 Phase 5A: kernel shadow wiring. Flag off (default)
+        # this returns None having touched nothing -- the old path exactly.
+        # Shadow authorizes + records the kernel decision for owner-
+        # assistant calls (chat and voice, this one choke point) and never
+        # blocks, alters, or executes anything; a wiring failure is logged
+        # and the turn proceeds, because shadow must not cost an answer.
+        # The record rides ``prepared`` for traceability, never the model.
+        try:
+            from app.modules.ai.kernel.runtime_wiring import RuntimeKernelWiring
+
+            prepared["kernel_shadow"] = RuntimeKernelWiring.from_settings().observe(
+                tenant_id=tenant_id,
+                agent_kind=agent.kind if agent else None,
+                tool_name=request.name,
+                arguments=request.arguments,
+                channel=channel,
+                run_id=run.id,
+                tool_call_id=request.id,
+                handler_already_gated=bool(
+                    spec_for_key is not None
+                    and (
+                        getattr(spec_for_key.handler, "kernel_read_gateway", False)
+                        or getattr(
+                            getattr(spec_for_key.handler, "__wrapped__", None),
+                            "kernel_read_gateway",
+                            False,
+                        )
+                    )
+                ),
+            )
+        except Exception:  # noqa: BLE001 -- shadow never costs the turn
+            logger.warning(
+                "ai.kernel.runtime_shadow_failed run=%s tool=%s",
+                run.id,
+                request.name,
+                exc_info=True,
+            )
+            prepared["kernel_shadow"] = None
 
         agent_tool = next((t for t in agent_tools if t.name == request.name), None)
         prepared["agent_tool"] = agent_tool
@@ -2661,6 +2715,7 @@ class AgentRunner:
         inbound_message_id: uuid.UUID | str | None = None,
         customer_image_url: str | None = None,
         vision_state: dict | None = None,
+        channel: str = "chat",
     ) -> dict[str, Any]:
         """Run one requested tool call under the agent's policy; record the row.
 
@@ -2686,6 +2741,7 @@ class AgentRunner:
             inbound_message_id=inbound_message_id,
             customer_image_url=customer_image_url,
             vision_state=vision_state,
+            channel=channel,
         )
         if prepared["immediate"] is not None:
             return prepared["immediate"]
@@ -2725,6 +2781,7 @@ class AgentRunner:
         on_tool_result: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
         _deduped: bool = False,
         precomputed: dict[str, tuple[dict[str, Any], dict[str, Any]]] | None = None,
+        channel: str = "chat",
     ) -> list[dict[str, Any]]:
         """Execute one round of tool calls, in request order in the result.
 
@@ -2776,6 +2833,7 @@ class AgentRunner:
                     on_tool_result=on_tool_result,
                     _deduped=True,
                     precomputed=precomputed,
+                    channel=channel,
                 )
                 import copy as _copy
 
@@ -2798,6 +2856,7 @@ class AgentRunner:
                     inbound_message_id=inbound_message_id,
                     customer_image_url=customer_image_url,
                     vision_state=vision_state,
+                    channel=channel,
                 )
             )
 

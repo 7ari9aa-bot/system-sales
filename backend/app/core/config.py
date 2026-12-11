@@ -290,6 +290,16 @@ class Settings(BaseSettings):
     # Read-only L1 either way; an unrecognised value raises.
     ai_v2_analytics_evidence: str = "off"
 
+    # FIHRIST v2 Phase 5A: wire the assistant runtime (AgentRunner, chat +
+    # voice one system) to the kernel shadow path per prepared tool call.
+    # "off" (default) is zero behaviour change and is also the kill switch;
+    # "shadow" authorizes owner-assistant reads through the kernel and
+    # records the decision (would-be denials included), never blocking,
+    # altering, or executing anything; the si_memory write intent is
+    # recorded as not-yet-shadow-wired. There is deliberately no "on" yet
+    # -- an unrecognised value raises before the model call.
+    ai_v2_runtime_wiring: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the

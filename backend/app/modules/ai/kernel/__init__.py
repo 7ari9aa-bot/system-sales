@@ -92,6 +92,13 @@ from .read_gateway import (
     read_kernel_mode,
 )
 from .registry import CapabilityRegistry, RegistryError
+from .runtime_wiring import (
+    RuntimeAuditHook,
+    RuntimeKernelWiring,
+    RuntimeShadowRecord,
+    RuntimeWiringMode,
+    runtime_wiring_mode,
+)
 from .seed import build_default_registry
 from .shadow import ShadowConfig, ShadowDisabled, ShadowPreparer, ShadowResult
 from .shadow_wiring import (
@@ -184,6 +191,11 @@ __all__ = [
     "RiskLevel",
     "RolloutFlag",
     "RolloutStage",
+    "runtime_wiring_mode",
+    "RuntimeWiringMode",
+    "RuntimeShadowRecord",
+    "RuntimeKernelWiring",
+    "RuntimeAuditHook",
     "SettingSnapshot",
     "SettingsSnapshotReader",
     "ShadowAuditHook",
