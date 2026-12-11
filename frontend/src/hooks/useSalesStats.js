@@ -192,6 +192,10 @@ function useSalesStatsInternal(enabled = true) {
       refundedAmount: overview == null ? null : Number(overview.refunded_amount ?? 0),
       netSalesDelta: before ? percentDelta(overview?.net_revenue, before.net_revenue) : null,
       orders: overview == null ? null : overview.orders_count ?? 0,
+      // The server's own net AOV for this window — the card used to
+      // recompute a rounded net/orders, so dashboard AOV disagreed with
+      // analytics AOV for the same window.
+      netAov: overview == null || overview.net_aov == null ? null : Number(overview.net_aov),
       ordersDelta: before ? percentDelta(overview?.orders_count, before.orders_count) : null,
       customers,
       aiOrders: dash.ai_orders_30d ?? null,

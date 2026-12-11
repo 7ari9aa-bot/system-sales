@@ -62,7 +62,7 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           }
         />
         <YAxis
-          domain={[0, "auto"]}
+          domain={[(dataMin) => Math.min(0, dataMin), "auto"]}
           tick={
             primary
               ? { fontSize: 11, fill: "hsl(var(--muted-foreground))" }

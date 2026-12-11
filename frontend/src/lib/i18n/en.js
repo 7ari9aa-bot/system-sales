@@ -1877,6 +1877,7 @@ export default {
   "search.loading": "Loading…",
   "search.noResults": "No matches found.",
   "search.resultsCount": "{n} results",
+  "search.resultsCapped": "First {n} results — narrow the search for more",
   "search.matchedOnly": "Matched only:",
   "search.moreVariants": "+{n}",
   "notifications.title": "Notifications",
