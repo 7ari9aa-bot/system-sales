@@ -98,6 +98,16 @@ export function createVercelConfig({
   // before any HTML, so it never ran — removed loading-review2.)
   // bootShell.test.js recomputes the hash from index.html.
   return {
+    // HAMED 2026-12-11: publish main only. Preview/branch deployments
+    // burned the daily Vercel limit; branches are batched into one
+    // merge to main, and only main deploys. Project setting
+    // previewDeploymentsDisabled is also on (API-verified).
+    git: {
+      deploymentEnabled: {
+        "*": false,
+        main: true,
+      },
+    },
     headers: [
       {
         source: "/(.*)",
