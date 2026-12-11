@@ -4,7 +4,7 @@ import React, { Suspense, lazy } from "react";
 const SalesAreaChart = lazy(() => import("./SalesAreaChart"));
 import { SectionCard, Skeleton } from "@/components/dashboard/ui";
 import { Link } from "react-router-dom";
-import { bucketSources, formatCurrency, sourceLabel } from "@/lib/dashboardData";
+import { bucketSources, formatCurrency, formatDayLabel, sourceLabel } from "@/lib/dashboardData";
 import { useI18n } from "@/lib/i18n";
 import useSalesStats from "@/hooks/useSalesStats";
 import { useT } from "@/lib/i18n";
@@ -13,7 +13,7 @@ function ChartTooltip({ active, payload, t }) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-xl border border-border bg-popover shadow-lg px-3 py-2.5">
-      <div className="text-[11px] text-muted-foreground mb-1">{payload[0]?.payload?.label}</div>
+      <div className="text-[11px] text-muted-foreground mb-1">{formatDayLabel(payload[0]?.payload?.label)}</div>
       <div className="space-y-1">
         {payload.map((p) => (
           <div key={p.dataKey} className="flex items-center gap-3 text-[12px]">

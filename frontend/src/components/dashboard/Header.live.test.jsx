@@ -184,7 +184,7 @@ describe("the live bell", () => {
     expect(apiMock).toHaveBeenCalledWith("/notifications/n-2/read", { method: "PATCH" });
   });
 
-  test("the summary endpoint labels the filter tabs and the digest endpoint fills the collapsed view", async () => {
+  test("the summary endpoint labels the filter tabs; no duplicate digest chips row (live17)", async () => {
     listResponse = [n2, n1];
     summaryResponse = summaryFor(listResponse);
     digestResponse = digestFor(listResponse);
@@ -195,8 +195,8 @@ describe("the live bell", () => {
     expect(screen.getByTestId("notif-tab-all")).toBeTruthy();
     expect(screen.getByTestId("notif-tab-order_received")).toBeTruthy();
     expect(screen.getByTestId("notif-tab-low_stock")).toBeTruthy();
-    expect(screen.getByTestId("notif-digest-order_received")).toBeTruthy();
-    expect(screen.getByTestId("notif-digest-low_stock")).toBeTruthy();
+    expect(screen.queryByTestId("notif-digest-order_received")).toBeNull();
+    expect(screen.queryByTestId("notif-digest-low_stock")).toBeNull();
 
     fireEvent.click(screen.getByTestId("notif-tab-low_stock"));
     const menu = screen.getByRole("menu");
