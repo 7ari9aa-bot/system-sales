@@ -1,5 +1,5 @@
 import React from "react";
-import { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, Facebook, Lock, Loader2 } from "lucide-react";
+import { MessageCircle, Instagram, MessagesSquare, MessageSquare, Send, Facebook, Lock, Loader2, LayoutGrid } from "lucide-react";
 import { CHANNELS } from "@/lib/channels";
 import { useT, useI18n } from "@/lib/i18n";
 import { useNavigate } from "react-router-dom";
@@ -14,6 +14,13 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
   const navigate = useNavigate();
   return (
     <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-2">
+      <button type="button" data-testid="channel-all" aria-pressed={active === "all"}
+        aria-label={lang === "ar" ? "كل القنوات" : "All channels"} title={lang === "ar" ? "كل القنوات" : "All channels"}
+        onClick={() => onSelect("all")}
+        className={cn("relative grid h-11 w-11 shrink-0 place-items-center rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          active === "all" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface hover:text-foreground")}>
+        <LayoutGrid className="h-[18px] w-[18px]" />
+      </button>
       {channels.map((ch) => {
         const Icon = ICONS[ch.icon] || MessageCircle;
         const isWhatsAppChannel = ch.id === "whatsapp";
@@ -29,7 +36,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
             // goes to the connect screen for that channel.
             disabled={statusLoading}
             aria-busy={statusLoading || undefined}
-            onClick={() => { if (statusLoading) return; if (locked) navigate("/settings/channels"); else onSelect(ch.id); }}
+            onClick={() => { if (statusLoading) return; if (locked) navigate(`/settings/channels/${ch.id}`); else onSelect(ch.id); }}
             aria-pressed={isActive}
             aria-label={`${locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}${unread > 0 ? (lang === "ar" ? ` — ${unread} غير مقروءة` : ` — ${unread} unread`) : ""}`}
             title={statusLoading ? (lang === "ar" ? `جارٍ التحقق من ${ch.name}` : `Checking ${ch.name}`) : locked ? (lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`) : ch.name}

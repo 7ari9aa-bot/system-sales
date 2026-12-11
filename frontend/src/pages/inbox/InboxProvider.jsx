@@ -181,12 +181,13 @@ export function InboxProvider({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const forcedChannel = location.pathname.startsWith("/instagram") ? "instagram" : location.pathname.startsWith("/facebook") ? "facebook" : null;
-  const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "whatsapp");
+  const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "all");
   const activeChannel = forcedChannel || storedChannel;
   const setActiveChannel = (id) => {
     // A search/filter typed on one channel must not silently filter the next.
     setQuery("");
     setFilter("all");
+    if (id === "all") { setStoredChannel("all"); navigate("/inbox"); return; }
     if (id === "instagram" && forcedChannel !== "instagram") { setStoredChannel("instagram"); navigate("/instagram/direct/inbox"); return; }
     if (id === "facebook" && forcedChannel !== "facebook") { setStoredChannel("facebook"); navigate("/facebook/posts"); return; }
     if (forcedChannel && id !== forcedChannel) { setStoredChannel(id); navigate(inboxPathFor(id)); return; }
@@ -388,6 +389,7 @@ export function InboxProvider({ children }) {
   useEffect(() => () => clearTimeout(telegramListScrollTimerRef.current), []);
 
   const loadMoreConversations = useCallback(async () => {
+    if (activeChannel === "all") return;
     const cursor = cursorByChannel[activeChannel];
     if (!cursor || loadingMoreInboxRef.current) return;
     loadingMoreInboxRef.current = true;
@@ -489,7 +491,7 @@ export function InboxProvider({ children }) {
   }, [channelStatus, channelStatusFailed, convMap, demoAccount]);
 
   useEffect(() => {
-    if (channelStatus === null) return;
+    if (channelStatus === null || activeChannel === "all") return;
     const selected = channels.find((channel) => channel.id === activeChannel);
     if (selected?.connected) return;
     const firstConnected = channels.find((channel) => channel.connected);
@@ -511,7 +513,9 @@ export function InboxProvider({ children }) {
     if (viewKeyRef.current === key) return undefined;
     const id = window.setTimeout(() => {
       viewKeyRef.current = key;
-      loadChannelPage(activeChannel, { replace: true, search: query, viewFilter: filter })
+      (activeChannel === "all"
+        ? Promise.allSettled(CHANNELS.map((ch) => loadChannelPage(ch.id, { replace: true, search: query, viewFilter: filter })))
+        : loadChannelPage(activeChannel, { replace: true, search: query, viewFilter: filter }))
         .catch((e) => setInboxMoreError(errText(e, lang, "تعذر تحديث قائمة المحادثات.", "Could not refresh the conversation list.")));
     }, 300);
     return () => window.clearTimeout(id);
@@ -527,7 +531,11 @@ export function InboxProvider({ children }) {
       if (document.visibilityState !== "visible") return;
       const state = pollStateRef.current;
       if (state.demoAccount) return;
-      loadChannelPage(state.activeChannel, { replace: true, search: state.query, viewFilter: state.filter }).catch(() => {});
+      if (state.activeChannel === "all") {
+        CHANNELS.forEach((ch) => loadChannelPage(ch.id, { replace: true, search: state.query, viewFilter: state.filter }).catch(() => {}));
+      } else {
+        loadChannelPage(state.activeChannel, { replace: true, search: state.query, viewFilter: state.filter }).catch(() => {});
+      }
       reloadApprovals().catch(() => {});
       const open = activeMessageRequestRef.current;
       if (open.conversationId && !isDemoConversation(open.conversationId)) {
@@ -581,7 +589,6 @@ export function InboxProvider({ children }) {
       .catch((e) => setError(errText(e, lang, "تعذر فتح محادثة العميل.", "Could not open the customer's conversation.")));
   }, [customerParam, demoAccount, lang, t]);
 
-  const channel = getChannel(activeChannel);
   const isWhatsApp = activeChannel === "whatsapp";
   const isTelegram = activeChannel === "telegram";
   const isMessenger = activeChannel === "messenger";
@@ -590,7 +597,11 @@ export function InboxProvider({ children }) {
   // Real posts and comments for a real account; the demo account keeps its local sample data.
   const igLive = useInstagramPosts({ enabled: isInstagram && !demoAccount, lang });
   useProfileBackfill({ rows: convMap.instagram, enabled: isInstagram && !demoAccount, reload: reloadInbox });
-  const allConversations = convMap[activeChannel] || [];
+  const isAllChannels = activeChannel === "all";
+  const allConversations = isAllChannels
+    ? [...new Map(CHANNELS.flatMap((ch) => convMap[ch.id] || []).map((row) => [row.id, row])).values()]
+        .sort((a, b) => new Date(b.lastAt || 0) - new Date(a.lastAt || 0))
+    : convMap[activeChannel] || [];
   const approvalsByConversation = useMemo(() => {
     const map = new Map();
     for (const approval of approvals || []) {
@@ -654,7 +665,9 @@ export function InboxProvider({ children }) {
     : currentPool.find((conversation) => conversation.id === activeId)
       || (isWhatsApp ? conversations.find((conversation) => conversation.id === activeId) : null)
       || currentPool[0] || null;
-  activeMessageRequestRef.current = { conversationId: current?.id ?? null, channelId: activeChannel };
+  const effectiveChannelId = isAllChannels ? (current?.channel || "webchat") : activeChannel;
+  const effectiveChannel = getChannel(effectiveChannelId);
+  activeMessageRequestRef.current = { conversationId: current?.id ?? null, channelId: effectiveChannelId };
   const pendingApproval = current?.approval || null;
   const pendingApprovalCount = current?.approvalCount || 0;
   const connectedCount = channels.filter((item) => item.connected).length;
@@ -693,7 +706,7 @@ export function InboxProvider({ children }) {
     }
     let alive = true;
     const conversationId = current.id;
-    const channelId = activeChannel;
+    const channelId = current.channel || activeChannel;
     if (isDemoConversation(conversationId)) {
       setLoadingMessages(false);
       setConvMap((previous) => ({
@@ -734,7 +747,7 @@ export function InboxProvider({ children }) {
     if (!current?.id || !messageCursor || loadingOlderMessagesRef.current) return false;
     if (isDemoConversation(current.id)) return false;
     const conversationId = current.id;
-    const channelId = activeChannel;
+    const channelId = current.channel || activeChannel;
     loadingOlderMessagesRef.current = true;
     setLoadingOlderMessages(true);
     try {
@@ -761,14 +774,20 @@ export function InboxProvider({ children }) {
     }
   }, [activeChannel, current?.id, lang, messageCursor]);
 
+  const channelOfConversation = (conversationId, fallbackRow) =>
+    fallbackRow?.channel
+    || CHANNELS.map((ch) => ch.id).find((id) => (convMap[id] || []).some((row) => row.id === conversationId))
+    || (activeChannel === "all" ? "webchat" : activeChannel);
+
   function selectConversation(conversation) {
+    const rowChannel = channelOfConversation(conversation.id, conversation);
     setActiveId(conversation.id);
     if (conversation.unread <= 0) return;
     if (isDemoConversation(conversation.id)) {
       setConvMap((previous) => {
         const next = {
           ...previous,
-          [activeChannel]: (previous[activeChannel] || []).map((row) =>
+          [rowChannel]: (previous[rowChannel] || []).map((row) =>
             row.id === conversation.id ? { ...row, unread: 0 } : row
           ),
         };
@@ -792,7 +811,7 @@ export function InboxProvider({ children }) {
       .then(() => {
         setConvMap((previous) => ({
           ...previous,
-          [activeChannel]: (previous[activeChannel] || []).map((row) =>
+          [rowChannel]: (previous[rowChannel] || []).map((row) =>
             row.id === conversation.id ? { ...row, unread: 0 } : row
           ),
         }));
@@ -808,7 +827,7 @@ export function InboxProvider({ children }) {
       const saved = await api(`/conversations/${conversation.id}/list-state`, { method: "POST", body });
       setConvMap((previous) => ({
         ...previous,
-        [activeChannel]: (previous[activeChannel] || []).map((row) => row.id === conversation.id ? {
+        [channelOfConversation(conversation.id, conversation)]: (previous[channelOfConversation(conversation.id, conversation)] || []).map((row) => row.id === conversation.id ? {
           ...row,
           pinnedAt: saved.pinned_at || null,
           mutedUntil: saved.muted_until || null,
@@ -836,7 +855,7 @@ export function InboxProvider({ children }) {
       setConvMap((previous) => {
         const next = {
           ...previous,
-          [activeChannel]: (previous[activeChannel] || []).map((row) => row.id === conversationId
+          [channelOfConversation(conversationId)]: (previous[channelOfConversation(conversationId)] || []).map((row) => row.id === conversationId
             ? { ...row, preview: text, time: formatListTime(createdAt, lang), createdAt, messages: [...(row.messages || []), localMessage] }
             : row),
         };
@@ -850,7 +869,7 @@ export function InboxProvider({ children }) {
     }
     // Captured BEFORE the await: the user may switch channel while the request
     // is in flight, and the local echo must land in the channel it was sent from.
-    const channelId = activeChannel;
+    const channelId = channelOfConversation(conversationId);
     setSendingIds((prev) => new Set(prev).add(conversationId));
     setError(null);
     try {
@@ -911,7 +930,7 @@ export function InboxProvider({ children }) {
   // Show the reaction at once, then ask the server; if it refuses, put it back
   // and say why, so the screen never claims a reaction that was not sent.
   async function handleReact(conversationId, messageId, emoji, previous = "") {
-    const channelId = activeChannel;
+    const channelId = channelOfConversation(conversationId);
     if (demoAccount) {
       setConvMap((prev) => setMyReaction(prev, channelId, conversationId, messageId, emoji, previous));
       return true;
@@ -936,7 +955,7 @@ export function InboxProvider({ children }) {
   // failure after the retry does not stay invisible behind the optimistic
   // "queued" (polling also covers it, this is just faster).
   async function handleRetryMessage(conversationId, messageId) {
-    const channelId = activeChannel;
+    const channelId = channelOfConversation(conversationId);
     if (isDemoConversation(conversationId)) return false;
     const original = (convMap[channelId] || [])
       .find((row) => row.id === conversationId)?.messages
@@ -1108,7 +1127,8 @@ export function InboxProvider({ children }) {
     reloadApprovals,
     reloadInbox,
     channels,
-    channel,
+    channel: effectiveChannel,
+    isAllChannels,
     isWhatsApp,
     isTelegram,
     isInstagram,
@@ -1133,6 +1153,6 @@ export function InboxProvider({ children }) {
     handleRetryMessage,
     decideApproval,
     addInstagramPageReply,
-  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, channel, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
+  }), [t, lang, user, demoAccount, activeChannel, setActiveChannel, instagramPosts, instagramMode, setInstagramMode, chatListWidth, isResizingChatList, messengerThemes, setMessengerThemes, mobileChatOpen, setMobileChatOpen, activeId, setActiveId, instagramFolder, setInstagramFolder, filter, setFilter, query, setQuery, telegramListScrolling, setTelegramListScrolling, convMap, channelStatus, channelStatusFailed, approvals, approvalLoadError, setApprovalLoadError, loadingInbox, inboxLoadError, inboxMoreError, inboxCursor, loadingMoreInbox, setInboxRetryAttempt, loadingMessages, loadingOlderMessages, messageCursor, messagesError, setMessageRetryAttempt, sendingIds, countsByChannel, pendingApprovalCount, pendingDecision, error, setError, inboxSplitRef, telegramListScrollTimerRef, handleResizePointerDown, handleResizePointerMove, finishChatListResize, handleResizeKeyDown, loadMoreConversations, reloadApprovals, reloadInbox, channels, effectiveChannel, isAllChannels, isWhatsApp, isTelegram, isInstagram, isMessenger, isFacebook, igLive, conversations, FILTERS, filtered, instagramFolders, visibleConversations, current, pendingApproval, connectedCount, unreadByChannel, instagramAccountIdentity, loadOlderMessages, selectConversation, changeListState, handleSend, handleReact, handleRetryMessage, decideApproval, addInstagramPageReply]);
   return <InboxContext.Provider value={value}>{children}</InboxContext.Provider>;
 }

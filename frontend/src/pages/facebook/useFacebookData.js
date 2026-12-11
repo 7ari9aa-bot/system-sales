@@ -42,6 +42,7 @@ export function useFacebookData() {
     pageAvatar: pageInfo?.picture?.data?.url || "",
     pageLoading: enabled && page.isLoading,
     pageError: enabled && page.error ? page.error.message || "error" : "",
+    pageRefetch: () => page.refetch(),
     live,
     posts: live.posts,
     postsLoading: live.loading,

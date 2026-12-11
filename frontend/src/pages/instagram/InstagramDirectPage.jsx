@@ -60,7 +60,7 @@ function EmptyThread({ lang, requests }) {
       <div>
         <span className="mx-auto grid h-24 w-24 place-items-center rounded-full border-2 border-[#0c1014]"><IgMessenger size={48} /></span>
         <h2 className="mt-4 text-[20px] font-normal">{requests ? (isArabic ? "طلبات المراسلة" : "Message requests") : (isArabic ? "رسائلك" : "Your messages")}</h2>
-        <p className="mt-1 text-[14px]" style={{ color: IG.secondary }}>{requests ? (isArabic ? "افتح طلبًا لترى من يراسلك. ردّك يقبل الطلب وينقله إلى رسائلك." : "Open a request to see who is messaging you. Replying accepts it and moves it to your messages.") : (isArabic ? "أرسل رسالة لبدء محادثة." : "Send a message to start a chat.")}</p>
+        <p className="mt-1 text-[14px]" style={{ color: IG.secondary }}>{requests ? (isArabic ? "لما حد يبعتلك طلب مراسلة هيظهر هنا، وردّك عليه يقبله وينقله لرسائلك." : "When someone sends a message request it appears here; replying accepts it into your messages.") : (isArabic ? "لما عميل يبعتلك رسالة على إنستجرام هتظهر هنا وتقدر ترد عليه." : "When a customer messages you on Instagram, it appears here and you can reply.")}</p>
       </div>
     </div>
   );
@@ -131,7 +131,19 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
           </Link>
         )}
         <div className="min-h-0 flex-1 overflow-y-auto pb-4">
-          {loadingInbox && rows.length === 0 && <p role="status" className="px-6 py-4 text-[14px]" style={{ color: IG.secondary }}>{t("common.loading")}</p>}
+          {loadingInbox && rows.length === 0 && (
+            <div role="status" aria-label={t("common.loading")} data-testid="ig-list-skeleton" className="space-y-1 px-4 py-2">
+              {Array.from({ length: 6 }, (_, i) => (
+                <div key={i} aria-hidden="true" className="flex items-center gap-3 px-2 py-2">
+                  <span className="h-14 w-14 shrink-0 animate-pulse rounded-full bg-[#efefef]" />
+                  <span className="min-w-0 flex-1 space-y-2">
+                    <span className="block h-3.5 w-2/3 animate-pulse rounded bg-[#efefef]" />
+                    <span className="block h-3 w-1/2 animate-pulse rounded bg-[#efefef]" />
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
           {inboxLoadError && (
             <div role="alert" className="mx-6 my-2 text-[13px]" style={{ color: IG.error }}>
               {inboxLoadError} <button type="button" className="font-semibold underline" onClick={() => setInboxRetryAttempt((n) => n + 1)}>{t("common.retry", "Retry")}</button>
@@ -155,7 +167,11 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
           ? <InstagramThread data={data} onBack={() => navigate(showingArchive ? "/instagram/direct/archived" : folder === "requests" ? "/instagram/direct/requests" : folder === "general" ? "/instagram/direct/general" : "/instagram/direct/inbox")} />
           : threadId && !loadingInbox && !open
             ? <p role="alert" className="m-auto p-8 text-center text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "هذه المحادثة غير موجودة." : "This chat isn't available."} <Link className="font-semibold" style={{ color: IG.blue }} to="/instagram/direct/inbox">{isArabic ? "رجوع للرسائل" : "Back to messages"}</Link></p>
-            : <EmptyThread lang={lang} requests={showingRequests} />}
+            : loadingInbox
+              ? <div role="status" aria-label={t("common.loading")} data-testid="ig-pane-skeleton" className="grid h-full place-items-center p-8"><span aria-hidden="true" className="h-24 w-24 animate-pulse rounded-full bg-[#efefef]" /></div>
+              : rows.length === 0 && !query
+                ? <div aria-hidden="true" className="h-full" />
+                : <EmptyThread lang={lang} requests={showingRequests} />}
       </div>
     </div>
   );
