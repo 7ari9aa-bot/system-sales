@@ -91,3 +91,40 @@ and the decision fingerprint for approval binding.
   prepare-only and executes nothing, assistant-task job handlers are
   not registered in the worker entrypoint until an executor exists
   behind a flag.
+
+## Phase 3 (Team A): DB-backed stores
+
+- `db_stores.py` — `DbPlanStore` / `DbApprovalStore` / `DbExecutionStore`
+  over `ai_plans` / `ai_plan_approvals` / `ai_execution_records`, async
+  mirrors of the Phase-2 sync protocols (`AsyncPlanStore` /
+  `AsyncApprovalStore` / `AsyncExecutionStore`): the backend is async-only
+  (`AsyncSession` + async `bind_tenant`), so a sync DB store would need a
+  second engine or block the event loop. Same method names/semantics,
+  awaited. `ApprovalManager`/`ShadowPreparer` stay sync over the in-memory
+  stores until the wiring phase converts them -- not faked here.
+- Session contract: caller owns the transaction (stores flush, never
+  commit); every operation binds the tenant GUC first, then queries with an
+  explicit `tenant_id` filter (RLS + filter as independent guards; lessons
+  #311/#340 -- an unbound GUC hides existing rows). Mutations fetch
+  `FOR UPDATE`. Cross-tenant/malformed ids read as not-found.
+- Plan content immutable (hash re-verified on every read; a tampered row
+  raises), status only along domain edges. Approval rows are accepted only
+  bound to the stored plan (tenant/task/`changes_hash`, expiry inside the
+  plan's expiry, L4 screen-confirm, one approved decision per plan);
+  `revoke()` is APPROVED -> REVOKED. Execution keeps the full
+  PREPARED/APPROVED/SUBMITTED/CONFIRMED/FAILED/UNKNOWN machine, unique
+  `(tenant_id, idempotency_key)`, shadow can never submit, UNKNOWN resolves
+  only via probe -- no retry method exists. `mark_approved`/`mark_submitted`
+  re-check the approval is still live and covering this plan/hash.
+- Migration `fe2026121104` (down `fe2026121103`): plan idempotency becomes
+  a partial unique index over live statuses (`prepared`/`approved`). The
+  plain constraint from `fe2026121102` would refuse re-preparing the same
+  task+step+content after expiry/rejection forever -- expiry must force a
+  fresh approval, not deadlock the step. Execution-record uniqueness stays
+  plain/permanent. Flagged for integration: parallel Phase-3 teams may
+  also claim `fe2026121104`; renumber at integration if needed.
+- Defaults unchanged: no flag flips, no executor, shadow still
+  prepare-only, nothing wired into the assistant yet. A shadow execution
+  record and a live one cannot share an idempotency key (the store raises
+  instead of silently promoting shadow); the shadow->live transition rule
+  is a wiring-phase decision.
