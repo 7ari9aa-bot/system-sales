@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+const read=(p)=>readFileSync(new URL(p,import.meta.url),"utf8");
+describe("live21-a dashboard truth",()=>{
+ it("Arabic currency is one RTL isolate (rendered 450 ج.م, not م.ج)",()=>{
+   const regional=read("./lib/regional.jsx");
+   expect(regional).toContain("\\u202D${label}\\u202C");
+   expect(regional).not.toContain("\\u2066${new Intl.NumberFormat");
+   const cashier=read("./cashier/lib/format.js");
+   expect(cashier).toContain("\\u202D${sign}\\u202C");
+ });
+ it("attention card never vanishes",()=>{
+   const s=read("./apparel/dashboard/components/ApparelNeedsAttention.jsx");
+   expect(s).not.toContain("return null");
+   expect(s).toContain("مفيش موافقات أو رسائل محتاجة قرارك");
+ });
+ it("header greeting reserved, notifications one counts snapshot",()=>{
+   const h=read("./components/dashboard/Header.jsx");
+   expect(h).toContain('data-testid="header-greeting"');
+   expect(h).toContain("w-[220px]");
+   expect(h).not.toContain("/notifications/unread-count");
+   expect(h).toContain("setUnreadCount(Number(summaryResult.value?.unread)");
+ });
+});

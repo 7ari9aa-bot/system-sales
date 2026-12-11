@@ -5,15 +5,15 @@ afterEach(() => setShopCurrency(undefined));
 
 describe("amounts follow the shop's own currency", () => {
   it("is the Egyptian pound until a shop says otherwise", () => {
-    expect(fmtMoney(12.5)).toBe("\u206612.50\u00A0\u2067ج.م\u2069\u2069");
+    expect(fmtMoney(12.5)).toBe("\u206612.50\u00A0\u202Dج.م\u202C\u2069");
     expect(currencySign()).toBe("ج.م");
   });
 
   it("writes every amount in the currency the shop trades in", () => {
     setShopCurrency("SAR");
     expect(fmtMoney(12.5)).not.toMatch(/ج\.م/);
-    expect(fmtMoney(12.5)).toMatch(/^\u206612\.50[\s\u00A0]/);
-    expect(fmtMoneyOrDash(3)).toMatch(/^\u20663\.00[\s\u00A0]/);
+    expect(fmtMoney(12.5)).toMatch(/^[\u2066\u2067]12\.50[\s\u00A0]/);
+    expect(fmtMoneyOrDash(3)).toMatch(/^[\u2066\u2067]3\.00[\s\u00A0]/);
     expect(fmtMoneyOrDash(null)).toBe("—");
   });
 
@@ -29,7 +29,7 @@ describe("amounts follow the shop's own currency", () => {
     setShopCurrency("SAR");
     const sar = fmtMoney(1);
     setShopCurrency("EGP");
-    expect(fmtMoney(1)).toBe("\u20661.00\u00A0\u2067ج.م\u2069\u2069");
+    expect(fmtMoney(1)).toBe("\u20661.00\u00A0\u202Dج.م\u202C\u2069");
     expect(sar).not.toBe(fmtMoney(1));
   });
 });

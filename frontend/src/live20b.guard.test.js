@@ -11,6 +11,6 @@ describe("live20-b", () => {
     expect(read("./components/AppShellSkeleton.jsx")).toContain('dir="ltr"');
   });
   it("currency label nested RTL isolate", () => {
-    expect(fmtMoney(450)).toBe("\u2066450.00\u00A0\u2067ج.م\u2069\u2069");
+    expect(fmtMoney(450)).toBe("\u2066450.00\u00A0\u202Dج.م\u202C\u2069");
   });
 });

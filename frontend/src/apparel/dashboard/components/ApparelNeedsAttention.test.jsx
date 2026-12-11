@@ -40,16 +40,20 @@ describe("ApparelNeedsAttention transient states", () => {
     expect(html()).not.toContain(ALL_CLEAR);
   });
 
-  it("both sources answered with nothing to report: no card at all (live17: stock is not repeated here, an empty all-clear card is dead space)", () => {
+  it("both sources answered with nothing to report: card stays with scoped all-clear (live21: vanishing strip jumped the page)", () => {
     state.live = LIVE_ZERO;
     state.approvals = APPROVALS_ZERO;
-    expect(html()).toBe("");
+    const out = html();
+    expect(out).toContain("apparel-needs-attention");
+    expect(out).toContain("مفيش موافقات أو رسائل محتاجة قرارك");
   });
 
-  it("stock shortages alone do not render the card (inventory card + sidebar badge carry them)", () => {
+  it("stock shortages alone are not repeated, and the all-clear claims nothing about stock", () => {
     state.live = { ...LIVE_ZERO, lowStock: 8, outOfStock: 2 };
     state.approvals = APPROVALS_ZERO;
-    expect(html()).toBe("");
+    const out = html();
+    expect(out).toContain("مفيش موافقات أو رسائل محتاجة قرارك");
+    expect(out).not.toContain("8");
   });
 
   it("an alert from the source that answered shows even while the other loads", () => {

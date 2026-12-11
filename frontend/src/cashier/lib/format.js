@@ -50,19 +50,29 @@ export function uiDir() {
   return uiLang() === "en" ? "ltr" : "rtl";
 }
 
+// Arabic abbreviation sign (ج.م): LRO pins glyphs ج-then-م beside the
+// amount — any isolate alone renders م left of ج ("450 م.ج", live,
+// Chromium-verified). Full Arabic word: RTL isolate. Latin code: LTR.
+function moneyToken(amount) {
+  const sign = currencySign();
+  if (/[\u0600-\u06FF]/.test(sign) && sign.includes(".")) {
+    return `\u2066${amount}\u00A0\u202D${sign}\u202C\u2069`;
+  }
+  const isolate = /[\u0600-\u06FF]/.test(sign) ? "\u2067" : "\u2066";
+  return `${isolate}${amount}\u00A0${sign}\u2069`;
+}
+
 export function fmtMoney(value) {
   const n = Number(value) || 0;
-  return `\u2066${groupedNumber(n, 2)}\u00A0\u2067${currencySign()}\u2069\u2069`;
+  return moneyToken(groupedNumber(n, 2));
 }
 
 /** An amount taken out of the drawer (returns, a deduction): a minus sign only when it is not nothing.
  * A return of -0.004 rounds to 0.00, and a bare `−${fmtMoney(...)}` wrote "−0.00" for it. */
 export function fmtMoneyDeduction(value) {
   const body = fmtMoney(Math.abs(Number(value) || 0));
-  // FSI (\u2068) takes direction from first strong char — the Arabic currency
-  // sign made the isolate RTL and the minus landed after the amount ("110.00-").
-  // LRI (\u2066) pins LTR so it reads "−110.00 ج.م".
-  return /^\u20660\.00[\s\u00A0]/.test(body) ? body : `\u2066−${body.slice(1)}`;
+  // Minus inside the same isolate, before the amount logically.
+  return /^[\u2066\u2067]0\.00[\s\u00A0]/.test(body) ? body : `${body[0]}−${body.slice(1)}`;
 }
 
 /** A figure that may be unknown (null/undefined): "—" instead of a zero that looks like a real amount. */
@@ -74,7 +84,7 @@ export function fmtMoneyOrDash(value) {
  *  currency sign (deep-audit D-27: "485,000" with no sign read as a count). */
 export function fmtMoneyShort(value) {
   const n = Number(value) || 0;
-  return `\u2066${groupedNumber(n, 0)}\u00A0\u2067${currencySign()}\u2069\u2069`;
+  return moneyToken(groupedNumber(n, 0));
 }
 
 export function fmtNumber(value, digits = 2) {
