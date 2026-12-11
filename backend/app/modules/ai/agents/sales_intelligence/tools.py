@@ -7842,6 +7842,9 @@ def register_si_tools() -> None:
             args_schema=MemoryArgs,
             handler=_memory_tool,
             tags=["sales-intelligence"],
+            # The one write: MEDIUM (core risk table agrees), inline as
+            # today; kernel L3 internal write, never an L1 read.
+            risk_level="MEDIUM",
         ),
     ]
     from app.modules.ai.tools import get_tool

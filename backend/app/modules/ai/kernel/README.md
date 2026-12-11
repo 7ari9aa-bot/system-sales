@@ -40,8 +40,10 @@ Flag `AI_V2_READ_KERNEL` (default `off` = old path, handlers not even
 wrapped; `shadow` = authorize + audit, never block; `on` = denial blocks).
 L1 only: no Plan, no approval, no extra model round -- voice latency is
 unchanged apart from one in-process deterministic check. `si_memory` is
-never registered L1: it writes the asking owner's notes and stays on the
-old path until Plan/Approval classifies it. Audit seam is
+never registered L1: it writes the asking owner's notes (core risk
+MEDIUM, kernel L3 internal write) and stays on the old inline path,
+unwrapped in every read-flag mode, until the flag-gated write kernel
+routes it through Plan prepare + L3 grouped approval. Audit seam is
 `AuditHook`/`ReadAuditRecord` (structured log by default; Team C persists).
 Team B reuses `build_caller_context` + `ExecutionKernel.authorize/prepare`
 and the decision fingerprint for approval binding.
@@ -71,3 +73,21 @@ and the decision fingerprint for approval binding.
   offboarding DELETION_MANIFEST entries in the same change. DB-backed store
   implementations plug into the same protocols at integration; RLS proof is
   CI's real-Postgres census, not claimed from local runs.
+
+## Phase 2 integration (A+B+C on `feat/v2-phase2`)
+
+- Migrations: `fe2026121102` (Team B plan/approval/execution tables,
+  down `fe2026121101`) then `fe2026121103` (Team C assistant task
+  tables, down `fe2026121102`) -- one alembic head. Both teams'
+  offboarding entries are preserved child-first.
+- Plan <-> task: `task_link.py` -- `Plan.task_id` is
+  `str(AssistantTask.id)`; `link_plan_to_task` tenant/task-checks then
+  delegates to `AssistantTaskService.link_plan`; the inverse is
+  `create_task(plan_id=...)`. No FK between the tables (deliberate).
+- Audit seam: `ReadGateway(audit_hook=...)` / `ReadAuditRecord`
+  (structured log by default; persistence plugs in there, write-path
+  audit failure must fail closed).
+- Defaults change nothing live: `AI_V2_READ_KERNEL=off`, shadow is
+  prepare-only and executes nothing, assistant-task job handlers are
+  not registered in the worker entrypoint until an executor exists
+  behind a flag.

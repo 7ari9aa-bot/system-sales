@@ -9,12 +9,13 @@ raising), created explicitly in ``public`` like the other identity/platform
 tables. The same change adds all three tables to the offboarding
 DELETION_MANIFEST (child-first, before ``jobs``).
 
-``plan_id`` / ``conversation_id`` are plain UUIDs with no FK: the plan
-store (Team B) does not exist yet, and inventing a parent table here would
-be a second source of truth. The linkage interface is the column.
+``plan_id`` / ``conversation_id`` are plain UUIDs with no FK (deliberate:
+the plan tables land in fe2026121102, but cross-module FKs would couple
+task deletion/retention to plan retention; tenant-scoped service checks
+own the linkage). The linkage interface is the column.
 
-Revision ID: fe2026121102
-Revises: fe2026121101
+Revision ID: fe2026121103
+Revises: fe2026121102
 """
 
 from collections.abc import Sequence
@@ -23,8 +24,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "fe2026121102"
-down_revision: str | None = "fe2026121101"
+revision: str = "fe2026121103"
+down_revision: str | None = "fe2026121102"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -50,7 +50,7 @@ Step: `pending → running → confirmed | failed | waiting_*`, `skipped`,
 
 ## Persistence
 
-Migration `fe2026121102` (down `fe2026121101`): three tenant tables in
+Migration `fe2026121103` (down `fe2026121102`, after Team B plan tables): three tenant tables in
 `public`, FORCE RLS `tenant_isolation`, grants to `sales_app`, added to
 the offboarding `DELETION_MANIFEST` child-first before `jobs` in the same
 change. `plan_id`/`conversation_id` are plain UUIDs (no FK) until those

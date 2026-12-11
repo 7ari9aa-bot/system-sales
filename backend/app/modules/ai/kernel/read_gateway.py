@@ -69,6 +69,10 @@ from .registry import CapabilityRegistry
 logger = logging.getLogger(__name__)
 
 #: si_* tools that are not reads and must never be registered L1.
+#: si_memory writes the asking owner's notes: core risk MEDIUM, kernel
+#: L3_INTERNAL_WRITE. It stays on the old inline path until the write
+#: kernel (Plan prepare + L3 grouped approval, flag-gated) takes it over;
+#: the read flag never wraps it in any mode.
 NON_READ_SI_TOOLS = frozenset({"si_memory"})
 
 #: The one brain that talks to the owner; every si_* read is shared with it

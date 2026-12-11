@@ -1,6 +1,6 @@
 """Assistant task checkpoint persistence (FIHRIST v2 Phase 2, Team C).
 
-Three tenant-scoped tables, FORCE RLS via migration ``fe2026121102``:
+Three tenant-scoped tables, FORCE RLS via migration ``fe2026121103``:
 
 - ``assistant_tasks`` — one durable merchant task. Carries the state
   machine status, the idempotency key that makes duplicate submission a

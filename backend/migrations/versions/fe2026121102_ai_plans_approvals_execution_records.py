@@ -56,20 +56,6 @@ def _rls(table: str) -> None:
     )
 
 
-def _id() -> sa.Column:
-    return sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True)
-
-
-def _tenant_fk() -> sa.Column:
-    return sa.Column(
-        "tenant_id",
-        postgresql.UUID(as_uuid=True),
-        sa.ForeignKey("public.tenants.id", ondelete="CASCADE"),
-        nullable=False,
-        index=True,
-    )
-
-
 def _timestamps() -> tuple[sa.Column, sa.Column]:
     return (
         sa.Column(
@@ -90,8 +76,14 @@ def _timestamps() -> tuple[sa.Column, sa.Column]:
 def upgrade() -> None:
     op.create_table(
         "ai_plans",
-        _id(),
-        _tenant_fk(),
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "tenant_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("public.tenants.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("workspace_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("task_id", sa.String(128), nullable=False),
         sa.Column("step_id", sa.String(128), nullable=False),
@@ -116,14 +108,22 @@ def upgrade() -> None:
         sa.UniqueConstraint("tenant_id", "idempotency_key", name="uq_ai_plans_tenant_idempotency"),
         schema="public",
     )
-    op.create_index("ix_ai_plans_tenant_task", "ai_plans", ["tenant_id", "task_id"], schema="public")
+    op.create_index(
+        "ix_ai_plans_tenant_task", "ai_plans", ["tenant_id", "task_id"], schema="public"
+    )
     op.create_index(
         "ix_ai_plans_tenant_status", "ai_plans", ["tenant_id", "status"], schema="public"
     )
     op.create_table(
         "ai_plan_approvals",
-        _id(),
-        _tenant_fk(),
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "tenant_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("public.tenants.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column(
             "plan_id",
             postgresql.UUID(as_uuid=True),
@@ -150,8 +150,14 @@ def upgrade() -> None:
     )
     op.create_table(
         "ai_execution_records",
-        _id(),
-        _tenant_fk(),
+        sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
+        sa.Column(
+            "tenant_id",
+            postgresql.UUID(as_uuid=True),
+            sa.ForeignKey("public.tenants.id", ondelete="CASCADE"),
+            nullable=False,
+            index=True,
+        ),
         sa.Column("task_id", sa.String(128), nullable=False),
         sa.Column(
             "plan_id",

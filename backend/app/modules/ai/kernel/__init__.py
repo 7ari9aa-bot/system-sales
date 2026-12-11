@@ -69,6 +69,12 @@ from .read_gateway import (
 from .registry import CapabilityRegistry, RegistryError
 from .seed import build_default_registry
 from .shadow import ShadowConfig, ShadowDisabled, ShadowPreparer, ShadowResult
+from .task_link import (
+    assert_plan_belongs_to_task,
+    link_plan_to_task,
+    plan_task_id,
+    task_id_from_plan,
+)
 from .unknown import ProbeOutcome, Resolution, ResolutionState, resolve
 
 __all__ = [
@@ -128,11 +134,15 @@ __all__ = [
     "capability_name",
     "contract_for_tool",
     "read_kernel_mode",
+    "assert_plan_belongs_to_task",
     "canonical_fingerprint",
     "compute_changes_hash",
     "derive_idempotency_key",
+    "link_plan_to_task",
+    "plan_task_id",
     "material_diff_reasons",
     "resolve",
     "snapshot_hash",
+    "task_id_from_plan",
     "validate_args",
 ]

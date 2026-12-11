@@ -94,7 +94,8 @@ def test_each_tool_carries_its_owner_and_shared_readers(name, owner):
 def test_no_behaviour_change_gate_risk_tags_or_model_surface(name):
     spec = TOOLS[name]
     assert spec.requires == EXPECTED_REQUIRES[name]
-    assert spec.risk_level == "LOW"
+    # Reads LOW; si_memory (owner-notes write) honestly MEDIUM.
+    assert spec.risk_level == ("MEDIUM" if name == "si_memory" else "LOW")
     assert spec.tags == ["sales-intelligence"]
     assert callable(spec.handler)
     assert spec.description.strip()

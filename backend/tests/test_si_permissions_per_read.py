@@ -123,16 +123,20 @@ async def test_a_read_runs_for_the_asker_who_holds_its_permission(
     assert isinstance(out, dict)
 
 
-def test_every_owner_tool_has_a_risk_level_and_it_is_low():
+def test_every_owner_tool_has_a_risk_level_and_reads_are_low():
     """A tool the risk table does not know is treated as unknown by the platform.
 
     Found when the shop tool shipped without an entry; this makes the next new tool fail here and
-    not in production."""
-    from app.core.risk import RiskLevel, known_actions
+    not in production. The reads are LOW; si_memory is the one write (the
+    asking owner's own notes) and is honestly MEDIUM in both tables --
+    labelling it LOW would call a write a read."""
+    from app.core.risk import RiskLevel, classify, known_actions
 
     for name in T.SI_TOOLS:
         assert name in known_actions(), f"{name} has no risk level"
-        assert TOOLS[name].risk_level == "LOW", name
+        expected = "MEDIUM" if name == "si_memory" else "LOW"
+        assert TOOLS[name].risk_level == expected, name
+        assert classify(name).level is RiskLevel[expected], name
     assert RiskLevel.LOW.value
 
 
