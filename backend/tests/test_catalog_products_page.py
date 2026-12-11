@@ -105,3 +105,37 @@ async def test_a_page_never_grows_past_its_ceiling(db, tenant_ctx):
     r = await _call(owner, "GET", "/api/v1/products/page?limit=5000")
     assert r.status_code == 200
     assert len(r.json()["items"]) <= 200
+
+
+async def test_search_by_variant_colour_and_name_plus_colour(db, tenant_ctx):
+    """«أحمر» وحده و«قميص احمر» لازم يلاقوا المنتج: اللون عايش في تركيبته."""
+    owner = await ctx_for(db, tenant_ctx, "owner")
+    t = tenant_ctx.tenant_id
+    product = await CatalogService.create_product(
+        db, t, title="قميص كلاسيك", slug=f"shirt-{uuid.uuid4().hex[:8]}"
+    )
+    await CatalogService.update_product(db, t, product.id, status="active")
+    await CatalogService.add_variant(
+        db,
+        t,
+        product.id,
+        sku=f"SHIRT-{uuid.uuid4().hex[:6]}",
+        price=250,
+        option_values={"color": "أحمر", "size": "L"},
+    )
+    other = await CatalogService.create_product(
+        db, t, title="بنطلون جينز", slug=f"jeans-{uuid.uuid4().hex[:8]}"
+    )
+    await CatalogService.update_product(db, t, other.id, status="active")
+    await CatalogService.add_variant(
+        db,
+        t,
+        other.id,
+        sku=f"JEANS-{uuid.uuid4().hex[:6]}",
+        price=400,
+        option_values={"color": "أزرق", "size": "32"},
+    )
+
+    for q in ("أحمر", "احمر", "قميص احمر", "قميص L"):
+        found = await _call(owner, "GET", f"/api/v1/products/page?q={q}&limit=5")
+        assert [item["id"] for item in found.json()["items"]] == [str(product.id)], q

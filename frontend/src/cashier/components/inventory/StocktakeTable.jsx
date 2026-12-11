@@ -13,7 +13,7 @@ import { scanRefusal, scanToCount } from "@/cashier/lib/stocktakeScan";
 // screen died on "createCountQueue is not defined" before a single row could be listed.
 import { createCountQueue } from "@/cashier/api/stocktakeQueue";
 import { useApproveStocktake, useCancelStocktake, useSaveCounts } from "@/cashier/api/useStocktake";
-import { fmtInt } from "@/cashier/lib/format";
+import { arabicCount, fmtInt } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { cn } from "@/cashier/lib/utils";
 import { TableFillerRows } from "@/lib/tableDensity";
@@ -160,9 +160,9 @@ export default function StocktakeTable({ sheet, known = [] }) {
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: "إجمالي الأصناف في الجرد", value: `${fmtInt(totals.total)} صنفاً ومقاساً` },
+          { label: "إجمالي الأصناف في الجرد", value: arabicCount(totals.total, { zero: "لا أصناف ومقاسات", one: "صنف ومقاس واحد", two: "صنفان ومقاسان", few: "أصناف ومقاسات", many: "صنفًا ومقاسًا" }) },
           { label: "تم عدّها حتى الآن", value: `${fmtInt(totals.counted)} من ${fmtInt(totals.total)}` },
-          { label: "أصناف بها فرق (عجز أو زيادة)", value: `${fmtInt(totals.withDiff)} صنفاً` },
+          { label: "أصناف بها فرق (عجز أو زيادة)", value: arabicCount(totals.withDiff, { zero: "لا أصناف", one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفًا" }) },
           { label: "صافي فرق القطع", value: SIGNED(totals.net) },
         ].map((s) => (
           <div key={s.label} className="rounded-xl border border-border rounded-2xl border border-border bg-card shadow-card px-4 py-3 card-soft">
@@ -318,7 +318,7 @@ export default function StocktakeTable({ sheet, known = [] }) {
         {open && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border px-4 py-3">
             <p className="text-xs text-muted-foreground">
-              {fmtInt(totals.notCounted)} صنفاً لم يُعدّ ولن يتغير رصيده. لا تتغير الأرصدة في النظام إلا بعد الضغط على اعتماد التسوية.
+              {arabicCount(totals.notCounted, { zero: "لا أصناف لم تُعدّ", one: "صنف واحد لم يُعدّ ولن يتغير رصيده", two: "صنفان لم يُعدّا ولن يتغير رصيدهما", few: "أصناف لم تُعدّ ولن يتغير رصيدها", many: "صنفًا لم يُعدّ ولن يتغير رصيده" })}. لا تتغير الأرصدة في النظام إلا بعد الضغط على اعتماد التسوية.
             </p>
             <div className="flex gap-3">
               <Button variant="ghost" className="gap-3 text-rose-600" disabled={busy} onClick={onCancel}>

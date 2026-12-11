@@ -3,7 +3,7 @@ import { Inbox } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
 import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import ProductCard from "@/cashier/components/inventory/ProductCard";
-import { fmtInt } from "@/cashier/lib/format";
+import { arabicCount } from "@/cashier/lib/format";
 import { groupVariantsByProduct } from "@/cashier/lib/inventoryGroups";
 
 // شبكة بطاقات المنتجات المعروضة حسب فلاتر المخزون الحالية.
@@ -21,7 +21,7 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
       <div>
         <h2 className="text-[15px] font-semibold">المنتجات ضمن جدول المخزون</h2>
         <p className="mt-1 text-[11px] text-muted-foreground">
-          {fmtInt(products.length)} منتجًا • {fmtInt(rows.length)} متغيرًا حسب الفلاتر الحالية
+          {arabicCount(products.length, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} • {arabicCount(rows.length, { zero: "لا متغيرات", one: "متغير واحد", two: "متغيران", few: "متغيرات", many: "متغيرًا" })} حسب الفلاتر الحالية
         </p>
       </div>
 
@@ -47,7 +47,7 @@ export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
           </div>
           {products.length > visible.length && (
             <Button variant="outline" className="min-h-10 self-center" onClick={() => setShown((n) => n + PAGE)}>
-              عرض المزيد ({fmtInt(products.length - visible.length)} منتج متبقٍ)
+              عرض المزيد ({arabicCount(products.length - visible.length, { zero: "لا منتجات متبقية", one: "منتج واحد متبقٍ", two: "منتجان متبقيان", few: "منتجات متبقية", many: "منتجًا متبقيًا" })})
             </Button>
           )}
         </>

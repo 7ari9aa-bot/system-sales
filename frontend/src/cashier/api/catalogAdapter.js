@@ -102,8 +102,14 @@ export function searchCatalog(catalog, term, limit = 20) {
   const q = String(term ?? "").trim();
   if (!q) return [];
   // Forgiving on Arabic spelling and digits ("احمر" finds "أحمر"); see lib/searchText.js.
+  // Every typed word must match some field, so «قميص احمر» (name + colour)
+  // finds the red variant instead of demanding the whole phrase in one field.
+  const tokens = q.split(/\s+/).filter(Boolean);
   return catalog
-    .filter((v) => [v.productName, v.sku, v.barcode, v.color, v.size].some((f) => foldedIncludes(f ?? "", q)))
+    .filter((v) => {
+      const fields = [v.productName, v.sku, v.barcode, v.color, v.size, v.third, v.brand];
+      return tokens.every((token) => fields.some((f) => foldedIncludes(f ?? "", token)));
+    })
     .slice(0, limit);
 }
 

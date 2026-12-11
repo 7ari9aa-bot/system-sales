@@ -41,6 +41,10 @@ const TH = "h-8 px-2.5 py-0 text-[12px] font-semibold text-start text-muted-fore
 const TD = "h-[34px] px-2.5 py-0 text-[13px] align-middle text-start text-foreground";
 
 const STATUS_ORDER = ["", "active", "draft", "archived"];
+// The one default view. Clearing filters returns HERE — it used to jump to
+// status "" (all statuses), so "clear" silently changed what the page shows
+// (drafts/archived appeared) instead of resetting it.
+const DEFAULT_FILTERS = { term: "", categoryId: "", brandId: "", season: "", status: "active", sort: "newest" };
 
 // صورة المنتج في الكارت: مكانها محجوز بنفس المقاس دايمًا (aspect موحّد) فالكروت
 // قد بعضها، وأثناء التحميل بيظهر هيكل نابض بدل فراغ أبيض، ولو الصورة وقعت
@@ -95,7 +99,7 @@ export default function ProductsCatalogPage() {
   const t = useOptionalT();
   // على الموبايل «إضافة منتج» بيفتح الإدخال السريع بعرض الشاشة، وعلى الديسكتوب النموذج الكامل.
   const addHref = newProductHref(useIsMobile());
-  const [filters, setFilters] = useState({ term: "", categoryId: "", brandId: "", season: "", status: "active", sort: "newest" });
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [page, setPage] = useState(0);
   const [confirming, setConfirming] = useState(null);
   const [viewMode, setViewMode] = useState(() => {
@@ -150,6 +154,13 @@ export default function ProductsCatalogPage() {
     setFilters((f) => ({ ...f, ...next }));
     setPage(0);
   };
+
+  const clearFilters = () => {
+    setTyped("");
+    setFilters(DEFAULT_FILTERS);
+    setPage(0);
+  };
+  const isFiltered = Boolean(filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== DEFAULT_FILTERS.status);
 
   useEffect(() => {
     const id = setTimeout(() => {
@@ -250,7 +261,7 @@ export default function ProductsCatalogPage() {
                 value={filters.term}
                 onChange={(e) => patch({ term: e.target.value })}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setTyped(filters.term); setPage(0); } }}
-                placeholder={t("catalog.searchPlaceholder", "ابحث بالاسم أو كود الصنف أو الباركود")}
+                placeholder={t("catalog.searchPlaceholder", "ابحث بالاسم أو اللون أو المقاس أو الكود")}
                 className={`${FIELD} w-full ps-9`}
                 aria-label={t("catalog.searchLabel", "بحث في المنتجات")}
               />
@@ -319,7 +330,7 @@ export default function ProductsCatalogPage() {
                 // default status filter is "active", so a shop whose
                 // products are all drafts/archived must be offered the
                 // way out (clear filters), not told it has no products.
-                const filtered = Boolean(filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== "active");
+                const filtered = isFiltered;
                 return (
                   <>
                     <p className="text-[15px] font-semibold text-foreground">
@@ -327,17 +338,22 @@ export default function ProductsCatalogPage() {
                     </p>
                     <p className="max-w-[420px] text-[13px] text-muted-foreground">
                       {filtered
-                        ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث تانية، أو امسح الفلاتر عشان تشوف كل منتجاتك بما فيها المسودة والمؤرشفة.")
-                        : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. لو عندك منتجات مسودة أو مؤرشفة، امسح الفلاتر عشان تشوفها.")}
+                        ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث تانية، أو امسح البحث والفلاتر عشان ترجع للعرض الافتراضي.")
+                        : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. لو عندك منتجات مسودة أو مؤرشفة، اعرض كل الحالات عشان تشوفها.")}
                     </p>
                     <div className="flex flex-wrap justify-center gap-3">
                       <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
                       {filtered ? (
-                        <button type="button" className={GHOST} onClick={() => { setTyped(""); patch({ term: "", categoryId: "", brandId: "", season: "", status: "" }); }}>
+                        <button type="button" className={GHOST} onClick={clearFilters}>
                           {t("catalog.clearFilters", "مسح البحث والفلاتر")}
                         </button>
                       ) : (
-                        <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
+                        <>
+                          <button type="button" className={GHOST} onClick={() => patch({ status: "" })}>
+                            {t("catalog.showAllStatuses", "اعرض كل الحالات")}
+                          </button>
+                          <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
+                        </>
                       )}
                     </div>
                   </>
@@ -529,17 +545,22 @@ export default function ProductsCatalogPage() {
             {rows.length === 0 && (
               <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[#eee9e2] px-2.5 py-1.5 text-center">
                 <p className="text-[13px] text-[#8a8277]">
-                  {filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== "active"
+                  {isFiltered
                     ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر")
                     : t("catalog.empty", "لسه مفيش منتجات معروضة للبيع")}
                 </p>
                 <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>
-                {filters.term || filters.categoryId || filters.brandId || filters.season || filters.status !== "active" ? (
-                  <button type="button" className={GHOST} onClick={() => { setTyped(""); patch({ term: "", categoryId: "", brandId: "", season: "", status: "" }); }}>
+                {isFiltered ? (
+                  <button type="button" className={GHOST} onClick={clearFilters}>
                     {t("catalog.clearFilters", "مسح البحث والفلاتر")}
                   </button>
                 ) : (
-                  <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
+                  <>
+                    <button type="button" className={GHOST} onClick={() => patch({ status: "" })}>
+                      {t("catalog.showAllStatuses", "اعرض كل الحالات")}
+                    </button>
+                    <Link to="/cashier/inventory/import" className={GHOST}><Upload className="h-4 w-4" /> {t("catalog.importExcel", "استيراد من ملف Excel")}</Link>
+                  </>
                 )}
               </div>
             )}
