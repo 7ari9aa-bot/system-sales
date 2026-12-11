@@ -18,6 +18,7 @@ Two rules this module exists to enforce:
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from collections.abc import Awaitable, Callable
@@ -53,8 +54,50 @@ FAILURE_NOTE = (
     "إنك هتحاول تاني من نفسك."
 )
 
+#: A finished tool outcome, handed over the moment it lands.
+PartialSink = Callable[[dict[str, Any]], Awaitable[None]]
+
 #: A turn runner answers one spoken delegation and returns the text to speak.
-TurnRunner = Callable[[str, str], Awaitable[str]]
+#: It receives ``on_partial`` so each tool result reaches the voice model as
+#: it finishes instead of after the whole turn (HAMED, 2026-12-11: «الي
+#: يخلص او الي يطلع يروح علي طول»).
+TurnRunner = Callable[..., Awaitable[str]]
+
+#: A partial larger than this is not spoken from raw: paraphrasing a long
+#: list invites an invented total. It still travels as thinking, and the
+#: final commentary carries the brain's own synthesis of it.
+MAX_SPOKEN_PARTIAL_CHARS = 1200
+
+
+def _partial_frame(outcome: dict[str, Any]) -> tuple[str, str] | None:
+    """One finished tool outcome as a (kind, content) frame, or None.
+
+    A successful, bounded result is COMMENTARY framed as a finished part:
+    speak only what this part proves, never a total or a final figure —
+    other parts may still be running, and the closing commentary completes
+    (and corrects, if needed) without repeating what was said. Anything
+    else — an error, an approval park, an oversized result — is THINKING:
+    the model knows it landed, but no unverified figure is spoken from it.
+    """
+    name = str(outcome.get("name") or "tool")
+    status = str(outcome.get("status") or "")
+    result = outcome.get("result")
+    if status != "ok" or not result:
+        return ("thinking", f"جزء من الشغل خلص ({name}: {status or 'unknown'}).")
+    payload = result.get("summary", result) if isinstance(result, dict) else result
+    try:
+        rendered = json.dumps(payload, ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        return ("thinking", f"جزء من الشغل خلص ({name}).")
+    if len(rendered) > MAX_SPOKEN_PARTIAL_CHARS:
+        return ("thinking", f"جزء من الشغل خلص ({name}) ونتيجته طويلة، هتيجي في الرد الأخير.")
+    return (
+        "commentary",
+        "جزء من الإجابة خلص دلوقتي. قول لصاحب المحل بكلامك اللي الجزء ده "
+        "بيثبته بس، من غير ما تقول إجمالي أو رقم نهائي ومن غير ما تخترع "
+        "حاجة مش فيه، ومتقولش اسم أداة. لسه ممكن أجزاء تانية توصل، "
+        f"والرد الأخير هيكمّل: {rendered}",
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,8 +182,42 @@ class ClientDelegationService:
         ack_ms = int((time.perf_counter() - began) * 1000)
         turn_began = time.perf_counter()
 
+        # Progressive delivery: every tool outcome goes to the voice model
+        # the moment it finishes, in completion order, instead of the whole
+        # result waiting for the slowest part plus the answer round. The
+        # first spoken part is the latency the caller actually feels.
+        partials: dict[str, int] = {"count": 0, "spoken": 0}
+        first_partial_ms: int | None = None
+        seen: set[str] = set()
+
+        async def on_partial(outcome: dict[str, Any]) -> None:
+            nonlocal first_partial_ms
+            frame = _partial_frame(outcome)
+            if frame is None:
+                return
+            kind, content = frame
+            if content in seen:
+                return
+            seen.add(content)
+            if kind == "commentary":
+                await self._provider.append_commentary(
+                    session_id, delegation_id=request.delegation_id, content=content
+                )
+                partials["spoken"] += 1
+            else:
+                await self._provider.append_thinking(
+                    session_id, delegation_id=request.delegation_id, content=content
+                )
+            partials["count"] += 1
+            if first_partial_ms is None:
+                first_partial_ms = int((time.perf_counter() - began) * 1000)
+
         try:
-            answer = await self._turn_runner(transcript, f"delegation:{request.delegation_id}")
+            answer = await self._turn_runner(
+                transcript,
+                f"delegation:{request.delegation_id}",
+                on_partial=on_partial,
+            )
         except Exception:  # noqa: BLE001 — a failed turn must still be spoken about
             logger.exception(
                 "voice.delegation_failed session=%s delegation=%s",
@@ -150,7 +227,13 @@ class ClientDelegationService:
             await self._provider.append_commentary(
                 session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
             )
-            self._record_timing(began, ack_ms, int((time.perf_counter() - turn_began) * 1000))
+            self._record_timing(
+                began,
+                ack_ms,
+                int((time.perf_counter() - turn_began) * 1000),
+                partials=partials,
+                first_partial_ms=first_partial_ms,
+            )
             return "failed"
 
         turn_ms = int((time.perf_counter() - turn_began) * 1000)
@@ -160,16 +243,36 @@ class ClientDelegationService:
             await self._provider.append_commentary(
                 session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
             )
-            self._record_timing(began, ack_ms, turn_ms)
+            self._record_timing(
+                began, ack_ms, turn_ms, partials=partials, first_partial_ms=first_partial_ms
+            )
             return "failed"
 
+        if partials["spoken"]:
+            # Parts were already spoken as they landed; the closing frame
+            # completes the answer instead of repeating it whole.
+            answer = (
+                "ده الرد الأخير الكامل. كمّل بيه اللي لسه ما اتقالش وصحّح أي "
+                "جزء اتقال لو الرد ده بيخالفه، ومتكررش اللي اتقال خلاص بنفس "
+                f"الأرقام: {answer}"
+            )
         await self._provider.append_commentary(
             session_id, delegation_id=request.delegation_id, content=answer
         )
-        self._record_timing(began, ack_ms, turn_ms)
+        self._record_timing(
+            began, ack_ms, turn_ms, partials=partials, first_partial_ms=first_partial_ms
+        )
         return "answered"
 
-    def _record_timing(self, began: float, ack_ms: int, turn_ms: int) -> None:
+    def _record_timing(
+        self,
+        began: float,
+        ack_ms: int,
+        turn_ms: int,
+        *,
+        partials: dict[str, int] | None = None,
+        first_partial_ms: int | None = None,
+    ) -> None:
         """Keep the measured phases of this delegation, and hand them to whoever measures the call.
 
         ``ack_ms`` is the gateway round trip that tells the model the work started, ``turn_ms`` is
@@ -186,6 +289,13 @@ class ClientDelegationService:
             "total_ms": total_ms,
         }
         timing["reply_ms"] = max(0, total_ms - ack_ms - turn_ms)
+        # Progressive delivery, measured: how many finished parts reached
+        # the voice model mid-turn, how many were spoken, and when the
+        # first one landed — the caller's real time-to-first-answer.
+        timing["partials"] = (partials or {}).get("count", 0)
+        timing["spoken_partials"] = (partials or {}).get("spoken", 0)
+        if first_partial_ms is not None:
+            timing["first_partial_ms"] = first_partial_ms
         self.last_timing = timing
         if self._on_timing is not None:
             try:

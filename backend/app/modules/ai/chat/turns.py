@@ -538,6 +538,7 @@ async def run_chat_turn(
     thread,
     *,
     on_delta=None,
+    on_tool_result=None,
     visual_context: str | None = None,
     visual_image_urls: tuple[str, ...] = (),
     visual_numbers: tuple[str, ...] = (),
@@ -671,6 +672,7 @@ async def run_chat_turn(
                 # stored answer is still the authority: whatever the numbers gate changes is
                 # what the row ends up saying, and the caller is told the final text too.
                 on_delta=on_delta,
+                on_tool_result=on_tool_result,
                 spoken=spoken,
             )
             # the summary is written while the row is still generating, before it is completed

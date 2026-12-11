@@ -618,6 +618,9 @@ async def run_sales_analysis(
     # A live-stream turn hands this down so the answer reaches the reader as it is written. It
     # rides the write-out round only (see AgentRunner.run); ``None`` is the synchronous path.
     on_delta: Callable[[str], Awaitable[None]] | None = None,
+    # Each finished tool outcome, in completion order (live voice streams
+    # a finished part instead of waiting for the whole turn).
+    on_tool_result=None,
     visual_numbers: tuple[str, ...] = (),
     spoken: bool = False,
 ) -> AnalysisResult:
@@ -795,6 +798,7 @@ async def run_sales_analysis(
                 # in the system prompt; the notes above are free text and never do.
                 style_directive=style_directive,
                 on_delta=on_delta,
+                on_tool_result=on_tool_result,
                 max_tool_rounds_override=1 if spoken else None,
                 # Two spoken sentences need no chat-sized output budget;
                 # generation length is heard as waiting.

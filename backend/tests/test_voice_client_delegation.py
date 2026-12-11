@@ -47,7 +47,7 @@ def _created(delegation_id="item_1", target="client"):
 def _runner(answer="المبيعات النهاردة 12 ألف", *, boom=False):
     calls: list[tuple[str, str]] = []
 
-    async def run(transcript: str, idempotency_key: str) -> str:
+    async def run(transcript: str, idempotency_key: str, **_kwargs) -> str:
         calls.append((transcript, idempotency_key))
         if boom:
             raise RuntimeError("the backend is down")

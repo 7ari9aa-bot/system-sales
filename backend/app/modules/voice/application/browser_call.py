@@ -141,7 +141,7 @@ def _turn_runner(
     answer is refused by that same gate.
     """
 
-    async def run(transcript: str, idempotency_key: str) -> str:
+    async def run(transcript: str, idempotency_key: str, *, on_partial=None) -> str:
         if not (transcript or "").strip():
             return ""
         await _tell(send_transcript, "user", transcript)
@@ -171,6 +171,7 @@ def _turn_runner(
                 text=transcript,
                 idempotency_key=idempotency_key,
                 visual_ref=(visual or {}).get("ref"),
+                on_tool_result=on_partial,
             )
             answer = str(result.content or "")
             stored_blocks = getattr(result.message, "structured_content", None) or []

@@ -34,6 +34,7 @@ async def run_voice_turn(
     text: str,
     idempotency_key: str | None = None,
     visual_ref=None,
+    on_tool_result=None,
 ) -> AssistantTurnResult:
     """Answer one spoken turn on the thread its voice session belongs to.
 
@@ -117,6 +118,7 @@ async def run_voice_turn(
             visual_image_urls=visual_image_urls,
             visual_numbers=visual_numbers,
         ),
+        on_tool_result=on_tool_result,
     )
     # The call's own record of the turn. A failure here must not lose the answer the caller is
     # already hearing: the conversation is the record of what was said, this row is the call's
