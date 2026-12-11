@@ -359,7 +359,13 @@ class InboxQuery:
             "mine": 0,
             "unassigned": 0,
         }
-        result = {channel: dict(zero) for channel in (channels or [])}
+        # Owner/manager allowlist is None (every channel): seed all six or
+        # empty channels vanish from counts and their filters render
+        # count-less/disabled (facebook empty pane, 2026-12-11).
+        seed = channels if channels is not None else (
+            "whatsapp", "instagram", "messenger", "webchat", "telegram", "facebook",
+        )
+        result = {channel: dict(zero) for channel in seed}
         for row in rows:
             result[row.channel] = {
                 "total": int(row.total or 0),
