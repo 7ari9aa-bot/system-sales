@@ -5,7 +5,7 @@ import { fmtDateTime, fmtMoney } from "@/cashier/lib/format";
 import { settlementOf } from "@/cashier/api/exchangesLog";
 
 // أعمدة سجل الاستبدال: الرقم والتاريخ، الفاتورة الأصلية، الصنف المرتجع، البديل، قيمتيهما، الفرق، والتسوية.
-// العميل والموظف وحالة المراجعة غير محفوظة في الباك فلا تُعرض.
+// الموظف وحالة المراجعة غير محفوظة في الباك فلا تُعرض؛ العميل محفوظ ويُعرض لأن البحث يعد به.
 export default function exchangeLogColumns() {
   return [
     {
@@ -35,6 +35,7 @@ export default function exchangeLogColumns() {
         )
       ),
     },
+    { key: "customerName", header: "العميل", headerClassName: TH, className: TD, wrap: true, render: (r) => <span className={`${CELL_MAIN} block max-w-[160px] truncate`} title={r.customerName}>{r.customerName}</span> },
     { key: "returnedItem", header: "الصنف المرتجع", headerClassName: TH, className: TD, wrap: true, render: (r) => <span className={`${CELL_SUB} block max-w-[220px] truncate`} title={r.returnedItem}>{r.returnedItem}</span> },
     { key: "newItem", header: "الصنف البديل", headerClassName: TH, className: TD, wrap: true, render: (r) => <span className={`${CELL_MAIN} block max-w-[220px] truncate font-medium`} title={r.newItem}>{r.newItem}</span> },
     { key: "returnedValue", header: "قيمة المستبدل", headerClassName: TH, className: TD, align: "end", render: (r) => <span className={CELL_NUM}>{fmtMoney(r.returnedValue)}</span> },
