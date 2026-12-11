@@ -2617,6 +2617,7 @@ class AgentRunner:
         customer_image_url: str | None = None,
         vision_state: dict | None = None,
         on_tool_result: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
+        _deduped: bool = False,
     ) -> list[dict[str, Any]]:
         """Execute one round of tool calls, in request order in the result.
 
@@ -2629,6 +2630,46 @@ class AgentRunner:
         other round — one call, a denied/unknown name, anything approval-
         bound — runs serially and stops at an approval park, as before.
         """
+        # Batch design: identical calls in one round execute once. The model
+        # sometimes repeats a read (white + white); running it twice doubles
+        # DB work and delays the answer for zero new information. Outcomes
+        # are cloned back into request order; one audit row per unique call.
+        if not _deduped and len(requests) > 1:
+            seen: dict[tuple[str, str], int] = {}
+            unique: list[ToolCallRequest] = []
+            mapping: list[int] = []
+            for request in requests:
+                try:
+                    key = (
+                        request.name,
+                        json.dumps(request.arguments or {}, sort_keys=True, default=str),
+                    )
+                except (TypeError, ValueError):
+                    key = (request.name, repr(request.arguments))
+                if key not in seen:
+                    seen[key] = len(unique)
+                    unique.append(request)
+                mapping.append(seen[key])
+            if len(unique) < len(requests):
+                unique_outcomes = await self._execute_tool_round(
+                    session,
+                    tenant_id,
+                    run=run,
+                    agent=agent,
+                    agent_tools=agent_tools,
+                    requests=unique,
+                    parallel=parallel,
+                    customer_id=customer_id,
+                    conversation_id=conversation_id,
+                    inbound_message_id=inbound_message_id,
+                    customer_image_url=customer_image_url,
+                    vision_state=vision_state,
+                    on_tool_result=on_tool_result,
+                    _deduped=True,
+                )
+                import copy as _copy
+
+                return [_copy.deepcopy(unique_outcomes[i]) for i in mapping]
         prepared_calls = []
         for request in requests:
             prepared_calls.append(
@@ -2693,10 +2734,12 @@ class AgentRunner:
         ):
             from app.core.db import bind_tenant
 
+            _semaphore = asyncio.Semaphore(8)
+
             async def _run_one(prepared: dict[str, Any]) -> dict[str, Any]:
                 if prepared["immediate"] is not None:
                     return prepared["immediate"]
-                async with handler_factory() as handler_session:
+                async with _semaphore, handler_factory() as handler_session:
                     await bind_tenant(handler_session, tenant_id)
                     outcome = await self._run_prepared_tool_call(
                         session,

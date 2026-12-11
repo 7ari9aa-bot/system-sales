@@ -19,7 +19,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import text as _sql
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +34,17 @@ logger = logging.getLogger(__name__)
 # A range the model names itself is capped: the ledger is small today, but an unbounded span is
 # one typo away from a full-table scan on the live database.
 MAX_WINDOW_DAYS = 400
+
+
+class _StrictArgs(BaseModel):
+    """Every assistant tool argument model: undeclared args are refused.
+
+    Research design (assistant-tools-design 2026-12-11): strict schema +
+    additionalProperties:false so the model cannot slip tenant/scope/extra
+    fields past a handler, without depending on provider strict mode.
+    """
+
+    model_config = ConfigDict(extra="forbid")
 
 
 _TZ_CACHE: dict[uuid.UUID, tuple[float, str]] = {}
@@ -204,18 +215,24 @@ def _computable_metric(name: str) -> None:
         )
 
 
+_MONEY_METRICS_CACHE: frozenset[str] | None = None
+
+
 def _money_metrics() -> frozenset[str]:
     """The registered metrics that are money, decided by each metric's own definition.
 
     A hand-written list would drift the moment a metric is added, so the answer comes from the
     registry the compiler already reads: ``semantic_type`` is what makes a metric money.
     """
-    all_metrics, _, _, _ = _metric_registry()
-    return frozenset(
-        name
-        for name, definition in all_metrics().items()
-        if getattr(definition, "semantic_type", None) == "money"
-    )
+    global _MONEY_METRICS_CACHE
+    if _MONEY_METRICS_CACHE is None:
+        all_metrics, _, _, _ = _metric_registry()
+        _MONEY_METRICS_CACHE = frozenset(
+            name
+            for name, definition in all_metrics().items()
+            if getattr(definition, "semantic_type", None) == "money"
+        )
+    return _MONEY_METRICS_CACHE
 
 
 def _may_read_money() -> bool:
@@ -368,7 +385,7 @@ def _typed_facts(store, period, source: str, numbers) -> list[dict]:
     return [_fact_payload(store.facts[fid]) for fid in ids]
 
 
-class SIGetMetricArgs(BaseModel):
+class SIGetMetricArgs(_StrictArgs):
     metric_name: str
     days: int = Field(default=30, ge=1, le=90)
     channel: str | None = None
@@ -466,7 +483,7 @@ async def _si_get_metric(
     return payload
 
 
-class SIComparePeriodsArgs(BaseModel):
+class SIComparePeriodsArgs(_StrictArgs):
     metric_name: str
     days: int = Field(default=30, ge=1, le=90)
     start_date: date | None = None
@@ -525,7 +542,7 @@ async def _si_compare_periods(
     return payload
 
 
-class SIBreakdownArgs(BaseModel):
+class SIBreakdownArgs(_StrictArgs):
     metric_name: str
     dimension: str = "channel"
     days: int = Field(default=30, ge=1, le=90)
@@ -587,7 +604,7 @@ async def _si_breakdown(
     }
 
 
-class SIDriversArgs(BaseModel):
+class SIDriversArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
 
 
@@ -623,7 +640,7 @@ async def _si_analyze_drivers(
     }
 
 
-class SIExplainArgs(BaseModel):
+class SIExplainArgs(_StrictArgs):
     metric_name: str
 
 
@@ -651,7 +668,7 @@ async def _si_explain_metric(
 _MODES_WITH_A_METRIC = ("value", "compare", "split", "explain")
 
 
-class SalesMetricsArgs(BaseModel):
+class SalesMetricsArgs(_StrictArgs):
     """One named sales metric (or several, comma separated): value, compare, split or explain."""
 
     mode: Literal["value", "compare", "split", "explain"]
@@ -1192,7 +1209,7 @@ async def _shop_read(
     return await _si_cashier_summary(session, tenant_id, days=days, limit=limit)
 
 
-class SIStatusArgs(BaseModel):
+class SIStatusArgs(_StrictArgs):
     pass
 
 
@@ -1960,7 +1977,7 @@ def _iso_day(value) -> str | None:
     return value.date().isoformat() if hasattr(value, "date") else value.isoformat()
 
 
-class SITopProductsArgs(BaseModel):
+class SITopProductsArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
     limit: int = Field(default=5, ge=1, le=20)
 
@@ -2148,7 +2165,7 @@ async def _si_top_products(
     }
 
 
-class SIStockStatusArgs(BaseModel):
+class SIStockStatusArgs(_StrictArgs):
     limit: int = Field(default=10, ge=1, le=25)
     stagnant_days: int = Field(default=30, ge=7, le=365)
 
@@ -2839,7 +2856,7 @@ async def _si_inventory_health(
     }
 
 
-class SIExpensesArgs(BaseModel):
+class SIExpensesArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=366)
     limit: int = Field(default=8, ge=1, le=25)
 
@@ -2957,7 +2974,7 @@ async def _si_expenses_summary(
     }
 
 
-class SIProfitArgs(BaseModel):
+class SIProfitArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=366)
 
 
@@ -3084,7 +3101,7 @@ async def _si_profit_summary(
     }
 
 
-class SIPurchasingArgs(BaseModel):
+class SIPurchasingArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=366)
     limit: int = Field(default=8, ge=1, le=25)
 
@@ -3366,7 +3383,7 @@ async def _si_purchasing_summary(
     }
 
 
-class SICashierArgs(BaseModel):
+class SICashierArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=366)
     limit: int = Field(default=8, ge=1, le=25)
 
@@ -3547,12 +3564,12 @@ async def _si_cashier_summary(
     }
 
 
-class SIFindOrderArgs(BaseModel):
+class SIFindOrderArgs(_StrictArgs):
     query: str = Field(max_length=120)
     limit: int = Field(default=5, ge=1, le=10)
 
 
-class SIFindCustomerArgs(BaseModel):
+class SIFindCustomerArgs(_StrictArgs):
     query: str = Field(max_length=120)
     limit: int = Field(default=5, ge=1, le=10)
 
@@ -4334,7 +4351,7 @@ async def _si_top_customers(
     }
 
 
-class SICustomerActivityArgs(BaseModel):
+class SICustomerActivityArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
     limit: int = Field(default=10, ge=1, le=50)
 
@@ -4427,7 +4444,7 @@ async def _si_customer_activity(
     }
 
 
-class SIChannelActivityArgs(BaseModel):
+class SIChannelActivityArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
 
 
@@ -4548,7 +4565,7 @@ async def _si_channel_activity(
     }
 
 
-class SISocialCommentsArgs(BaseModel):
+class SISocialCommentsArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
     limit: int = Field(default=5, ge=1, le=20)
 
@@ -6135,7 +6152,7 @@ def _query_as_text(value: object) -> object:
     return str(value) if isinstance(value, int) and not isinstance(value, bool) else value
 
 
-class _QueryArgs(BaseModel):
+class _QueryArgs(_StrictArgs):
     """Base for tools whose query may arrive as a JSON number (a phone)."""
 
     query: str | None = Field(default=None, max_length=120)
@@ -6158,7 +6175,7 @@ class _QueryArgs(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-class SalesAnalysisArgs(BaseModel):
+class SalesAnalysisArgs(_StrictArgs):
     """Why the store moved: drivers, seasonality, customers or fulfillment."""
 
     focus: Literal["drivers", "seasonality", "customers", "fulfillment"]
@@ -6187,7 +6204,7 @@ async def _sales_analysis(
     )
 
 
-class AudienceArgs(BaseModel):
+class AudienceArgs(_StrictArgs):
     """Who contacted the shop, and who spent the most."""
 
     view: Literal["customers", "channels", "comments", "top_customers"]
@@ -6222,7 +6239,7 @@ async def _audience(
     return await _si_activity(session, tenant_id, view=view, days=days, limit=limit)
 
 
-class DataStatusArgs(BaseModel):
+class DataStatusArgs(_StrictArgs):
     """What the shop has recorded at all. No arguments."""
 
 
@@ -6234,7 +6251,7 @@ async def _data_status_tool(
     )
 
 
-class BestSellersArgs(BaseModel):
+class BestSellersArgs(_StrictArgs):
     """Best-selling products over a window."""
 
     days: int = Field(default=30, ge=1, le=90)
@@ -6361,7 +6378,7 @@ async def _product_lookup(
     return await _shop_read(session, tenant_id, view=view, query=query, limit=limit)
 
 
-class CashierArgs(BaseModel):
+class CashierArgs(_StrictArgs):
     """In-shop point-of-sale totals over a window."""
 
     days: int = Field(default=30, ge=1, le=366)
@@ -6379,7 +6396,7 @@ async def _cashier(
     return await _shop_read(session, tenant_id, view="cashier", days=days, limit=limit)
 
 
-class ShopMoneyArgs(BaseModel):
+class ShopMoneyArgs(_StrictArgs):
     """Money that came back, the drawer count, and who owes the shop."""
 
     view: Literal["refunds", "drawer", "receivables"]
@@ -6556,7 +6573,7 @@ async def _purchasing_tool(
     return await _finance_read(session, tenant_id, report=view, days=days, limit=limit, query=query)
 
 
-class AnalyticsArgs(BaseModel):
+class AnalyticsArgs(_StrictArgs):
     """Governed analytics: one of the eight metric reads, flat typed args."""
 
     view: Literal[
@@ -6999,7 +7016,7 @@ async def _analytics(
 # activity reads lived in the metric tool.
 
 
-class MemoryArgs(BaseModel):
+class MemoryArgs(_StrictArgs):
     action: Literal["list", "remember", "forget_all", "pause", "resume"]
     note: str | None = Field(default=None, max_length=500)
 
@@ -7778,7 +7795,7 @@ def register_si_tools() -> None:
             register_tool(spec)
 
 
-class SISeasonalityArgs(BaseModel):
+class SISeasonalityArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
 
 
@@ -7848,7 +7865,7 @@ async def _si_analyze_seasonality(
     }
 
 
-class SICustomersArgs(BaseModel):
+class SICustomersArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
 
 
@@ -7921,7 +7938,7 @@ async def _si_analyze_customers(
     }
 
 
-class SIFulfillmentArgs(BaseModel):
+class SIFulfillmentArgs(_StrictArgs):
     days: int = Field(default=30, ge=1, le=90)
     minimum_volume: int = Field(default=10, ge=1, le=100)
 
