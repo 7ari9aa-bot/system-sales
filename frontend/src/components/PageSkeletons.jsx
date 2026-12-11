@@ -256,7 +256,10 @@ export function InboxSkeleton({ boot = false }) {
       </div>
       <div aria-hidden="true" className={`hidden flex-col items-center gap-3 border-s py-3 lg:flex ${boot ? t.cell : "bg-card"}`}>
         {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className={`h-11 w-11 animate-pulse rounded-xl ${t.bar}`} />
+          <span key={i} className="flex w-[60px] flex-col items-center gap-1 py-2">
+            <span className={`h-[18px] w-[18px] animate-pulse rounded ${t.bar}`} />
+            <span className={`h-2.5 w-10 animate-pulse rounded ${t.bar}`} />
+          </span>
         ))}
       </div>
     </div>

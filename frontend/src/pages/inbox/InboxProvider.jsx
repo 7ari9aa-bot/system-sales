@@ -181,10 +181,15 @@ export function InboxProvider({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
   const forcedChannel = location.pathname.startsWith("/instagram") ? "instagram" : location.pathname.startsWith("/facebook") ? "facebook" : null;
+  // Latest list state, updated synchronously by every setter: composing
+  // navigates from render closures resurrected the old ?q= (clear-all and
+  // channel switch each navigated twice, the stale second one won).
+  const listStateRef = useRef(listStateFromSearch(location.search));
   const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "all");
   const activeChannel = forcedChannel || storedChannel;
   const setActiveChannel = (id) => {
     // A search/filter typed on one channel must not silently filter the next.
+    listStateRef.current = { filter: "all", query: "", folder: "primary" };
     setQueryState("");
     setFilterState("all");
     setLocalActiveId(null);
@@ -257,12 +262,9 @@ export function InboxProvider({ children }) {
   // Filter/search/folder are part of the address (like channel/conversation):
   // refresh, share and back/forward reopen the exact list the owner left.
   const syncListUrl = (next) => {
+    listStateRef.current = { ...listStateRef.current, ...next };
     if (!location.pathname.startsWith("/inbox")) return;
-    navigate(inboxPathWithListState(location.search, {
-      filter: next.filter ?? filter,
-      query: next.query ?? query,
-      folder: next.folder ?? instagramFolder,
-    }), { replace: true });
+    navigate(inboxPathWithListState(location.search, listStateRef.current), { replace: true });
   };
   const setFilter = (value) => { setFilterState(value); syncListUrl({ filter: value }); };
   const setQuery = (value) => { setQueryState(value); syncListUrl({ query: value }); };
@@ -270,6 +272,7 @@ export function InboxProvider({ children }) {
   useEffect(() => {
     if (!location.pathname.startsWith("/inbox")) return;
     const fromUrl = listStateFromSearch(location.search);
+    listStateRef.current = fromUrl;
     setFilterState((prev) => (prev === fromUrl.filter ? prev : fromUrl.filter));
     setQueryState((prev) => (prev === fromUrl.query ? prev : fromUrl.query));
     setInstagramFolderState((prev) => (prev === fromUrl.folder ? prev : fromUrl.folder));
