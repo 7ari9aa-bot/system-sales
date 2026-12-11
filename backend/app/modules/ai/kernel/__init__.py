@@ -20,11 +20,13 @@ from .approval_runtime import (
     AsyncInMemoryApprovalStore,
     AsyncInMemoryExecutionStore,
     AsyncInMemoryPlanStore,
+    AsyncRuntimeAuditHook,
     InMemoryApprovalRequestStore,
     InMemoryShadowComparisonStore,
     RuntimeAuditRecord,
     ShadowComparison,
     approval_runtime_mode,
+    build_db_approval_runtime,
 )
 from .contract import (
     BranchScope,
@@ -124,6 +126,8 @@ from .task_link import (
 from .unknown import ProbeOutcome, Resolution, ResolutionState, resolve
 
 __all__ = [
+    "AsyncRuntimeAuditHook",
+    "build_db_approval_runtime",
     "approval_ttl_seconds",
     "approval_runtime_mode",
     "ShadowComparison",

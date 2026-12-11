@@ -367,3 +367,30 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   re-checked per `observe()` call (an already-constructed shadow
   wiring stops), `.env.example` lists it `off`, and the golden flag
   seeds cover it (49 = 7 flags x 7). No flag flips; nothing executes.
+
+## Phase 6 (Team C): approval DB wiring + async audit
+
+- `approval_runtime.build_db_approval_runtime(session, permission_lookup,
+  probe_lookup, mode=None)` — factory injecting `DbPlanStore` /
+  `DbApprovalStore` / `DbExecutionStore` (`.db_stores`) plus
+  `DbApprovalRequestStore` / `DbShadowComparisonStore` /
+  `DbKernelAuditStore` (`.db_request_stores`, Team B) over ONE
+  caller-owned `AsyncSession`: same session = same transaction for the
+  decision and its audit row; the factory/runtime never commit or roll
+  back (caller owns the boundary). DB imports are lazy.
+- Flag: `mode=None` resolves `Settings.ai_v2_approval_runtime`, default
+  `off` — the factory then constructs no DB store and touches neither
+  session nor lookups (entry points no-op). `shadow` wires the DB
+  stores and still executes nothing. `on`/typos raise; no execute mode,
+  no task-worker registration, no frontend, nothing called from the
+  assistant yet.
+- Async audit: `async_audit_hook` (the audit store's async `record`) is
+  awaited inline before any entry point returns, fail-closed — a
+  failing audit propagates so the caller rolls the decision back with
+  it; never fire-and-forget. Sync `audit_hook` compat kept (both set =
+  both run, async first; neither = structured log).
+- `expire_due` prefers the request store's optional
+  `list_due(tenant_id, *, now, limit)` (open + due at `now`, oldest
+  first, at most `limit`; approved counts its approval expiry) and
+  re-bounds the result to `limit`; stores without it fall back to
+  `list_open`. `limit <= 0` sweeps nothing.
