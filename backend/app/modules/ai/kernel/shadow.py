@@ -17,8 +17,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from .contract import CapabilityContract, RolloutFlag, RolloutStage
-from .execution import ExecutionRecord, InMemoryExecutionStore
-from .plan import Change, InMemoryPlanStore, Plan, build_plan
+from .execution import ExecutionRecord, ExecutionStore, InMemoryExecutionStore
+from .plan import Change, InMemoryPlanStore, Plan, PlanStore, build_plan
 from .policy import CallerContext, Decision, ExecutionKernel, Impact, Outcome
 from .registry import CapabilityRegistry
 
@@ -54,8 +54,10 @@ class ShadowResult:
 @dataclass
 class ShadowPreparer:
     registry: CapabilityRegistry
-    plans: InMemoryPlanStore = field(default_factory=InMemoryPlanStore)
-    executions: InMemoryExecutionStore = field(default_factory=InMemoryExecutionStore)
+    # Injected store protocols (DB implementations plug in here; the
+    # in-memory defaults are for tests/local shadow drills).
+    plans: PlanStore = field(default_factory=InMemoryPlanStore)
+    executions: ExecutionStore = field(default_factory=InMemoryExecutionStore)
     config: ShadowConfig = field(default_factory=ShadowConfig)
 
     def prepare(
@@ -75,6 +77,7 @@ class ShadowPreparer:
         workflow: str = "assistant_write",
         workflow_version: str = "1",
         impact: Impact | None = None,
+        data_version: str | None = None,
         now: datetime | None = None,
     ) -> ShadowResult:
         if not self.config.allows(capability, ctx.tenant_id):
@@ -102,6 +105,7 @@ class ShadowPreparer:
             risk=contract.risk,
             reversibility=contract.reversibility,
             exceptions=exceptions,
+            data_version=data_version,
             now=now,
         )
         self.plans.put(plan)

@@ -251,6 +251,13 @@ class Settings(BaseSettings):
     # no Plan/approval friction on the voice fast path.
     ai_v2_read_kernel: str = "off"
 
+    # FIHRIST v2 Phase 3B: shadow wiring for the first L3 write capability
+    # (settings.set_single, PREPARE ONLY). "off" (default) is zero behaviour
+    # change and is also the kill switch; "shadow" prepares + records a real
+    # immutable Plan for one allowlisted setting and executes nothing. There
+    # is deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_shadow_write: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the

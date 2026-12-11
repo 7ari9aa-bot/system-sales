@@ -65,3 +65,31 @@ scheduled eval-live gate on a real model over this synthetic data.
 Voice/channel simulator + eval-live scheduling (0c), load profile +
 import-1000 acceptance + batch manifest (0d), optional temporary staging
 (0e). No staging by default; Vercel previews stay off.
+
+## v2 Phase 3 DB gate (Team C)
+
+Phase 2 reported "238 passed, 66 skipped" — the skipped DB tests were not
+green. The gate that closes them is named, in both places, with the same
+suite list (keep them in sync):
+
+```bash
+make test-db-gate   # compose twin: role -> migrations -> provision -> seed
+                    # -> gate suites with REQUIRE_DB=1
+```
+
+CI runs the identical list as the `v2-db-gate` job in
+`.github/workflows/ci.yml` (pgvector/pgvector:pg17 + redis:7-alpine
+services, `sales_app` without BYPASSRLS, guard preflight first). The list:
+`test_v2_phase3_db_gate.py` (RLS/offboarding census of the 6 Phase 2
+tables — `ai_plans`, `ai_plan_approvals`, `ai_execution_records`,
+`assistant_tasks`, `assistant_task_steps`, `assistant_task_events` — plus
+the migration round-trip fe2026121102 → fe2026121103 → fe2026121102 →
+fe2026121103 on a scratch database), `test_assistant_task_checkpoint.py`,
+`test_si_permissions_per_read.py`, `test_offboarding_manifest.py`,
+`test_test_env_guard.py`, `test_v2_phase2_integration.py`.
+
+Postgres must be 17: migrations/provision revoke the `MAINTAIN` privilege,
+which does not exist before PG17, so a local PG16 cannot build the test
+database at all. Use the compose stack (pg17 image) or CI; do not strip
+the privilege to make an older local Postgres pass — that would test a
+different privilege state than production.

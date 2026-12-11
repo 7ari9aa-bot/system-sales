@@ -16,7 +16,17 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -27,7 +37,16 @@ from app.core.model_kit import TenantMixin, TimestampMixin
 class AiPlan(TenantMixin, TimestampMixin, Base):
     __tablename__ = "ai_plans"
     __table_args__ = (
-        UniqueConstraint("tenant_id", "idempotency_key", name="uq_ai_plans_tenant_idempotency"),
+        # One LIVE plan per intent (fe2026121104): terminal plans keep their
+        # key as history but must not block re-preparing the same intent
+        # after expiry/rejection, or the task+step deadlocks forever.
+        Index(
+            "uq_ai_plans_tenant_live_idempotency",
+            "tenant_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("status IN ('prepared', 'approved')"),
+        ),
         Index("ix_ai_plans_tenant_task", "tenant_id", "task_id"),
         Index("ix_ai_plans_tenant_status", "tenant_id", "status"),
     )
