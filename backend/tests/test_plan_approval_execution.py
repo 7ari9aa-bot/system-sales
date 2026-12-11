@@ -350,7 +350,10 @@ def test_execution_tenant_isolation():
 
 
 def test_shadow_prepares_real_plan_and_executes_nothing():
-    preparer = ShadowPreparer(registry=build_default_registry())
+    preparer = ShadowPreparer(
+        registry=build_default_registry(),
+        config=ShadowConfig(shadow_capabilities=frozenset({"settings.set_single"})),
+    )
     result = preparer.prepare_settings_set_single(
         ctx(),
         key="receipt_footer",
@@ -388,7 +391,11 @@ def test_shadow_flags_per_capability_tenant_and_kill_switch():
             now=NOW,
         )
     tenant_scoped = ShadowPreparer(
-        registry=registry, config=ShadowConfig(tenant_allowlist=frozenset({OTHER_TENANT}))
+        registry=registry,
+        config=ShadowConfig(
+            shadow_capabilities=frozenset({"settings.set_single"}),
+            tenant_allowlist=frozenset({OTHER_TENANT}),
+        ),
     )
     with pytest.raises(ShadowDisabled):
         tenant_scoped.prepare_settings_set_single(
@@ -402,7 +409,10 @@ def test_shadow_flags_per_capability_tenant_and_kill_switch():
             now=NOW,
         )
     # Permission still enforced in shadow: prepare is not a bypass.
-    preparer = ShadowPreparer(registry=registry)
+    preparer = ShadowPreparer(
+        registry=registry,
+        config=ShadowConfig(shadow_capabilities=frozenset({"settings.set_single"})),
+    )
     with pytest.raises(ShadowDisabled):
         preparer.prepare_settings_set_single(
             ctx(permissions=frozenset()),

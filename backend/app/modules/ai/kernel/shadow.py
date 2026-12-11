@@ -16,6 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from app.core.v2_flags import kill_switch_engaged
+
 from .contract import CapabilityContract, RolloutFlag, RolloutStage
 from .execution import ExecutionRecord, ExecutionStore, InMemoryExecutionStore
 from .plan import Change, InMemoryPlanStore, Plan, PlanStore, build_plan
@@ -29,16 +31,19 @@ class ShadowDisabled(PermissionError):
 
 @dataclass(frozen=True)
 class ShadowConfig:
-    """Default ON in shadow for the first prepare capability; executes
-    nothing regardless. ``tenant_allowlist=None`` means every tenant may
-    shadow-prepare (zero effect); a set restricts shadow to those tenants."""
+    """Default OFF: no capability shadow-prepares until a caller opts it
+    in explicitly (Phase 5C -- a default-on shadow surface bypassed
+    every ``AI_V2_*`` flag for anyone constructing a preparer directly).
+    Executes nothing regardless. ``tenant_allowlist=None`` means every
+    tenant may shadow-prepare an opted-in capability (zero effect); a
+    set restricts shadow to those tenants."""
 
-    shadow_capabilities: frozenset[str] = frozenset({"settings.set_single"})
+    shadow_capabilities: frozenset[str] = frozenset()
     tenant_allowlist: frozenset[str] | None = None
     kill_switch: bool = False
 
     def allows(self, capability: str, tenant_id: str) -> bool:
-        if self.kill_switch or capability not in self.shadow_capabilities:
+        if self.kill_switch or kill_switch_engaged() or capability not in self.shadow_capabilities:
             return False
         return self.tenant_allowlist is None or tenant_id in self.tenant_allowlist
 

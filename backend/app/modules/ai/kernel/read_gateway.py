@@ -54,6 +54,7 @@ from enum import Enum
 from pydantic import ValidationError as PydanticValidationError
 
 from app.core.errors import ValidationError
+from app.core.v2_flags import kill_switch_engaged, resolve_mode
 
 from .contract import (
     BranchScope,
@@ -86,20 +87,15 @@ class ReadKernelMode(Enum):
     ON = "on"
 
 
-def read_kernel_mode(raw: str | None = None) -> ReadKernelMode:
+def read_kernel_mode(raw: str | None = None, *, kill_switch: bool | None = None) -> ReadKernelMode:
     """The flag, from settings unless ``raw`` is given (tests).
 
-    An unrecognised value raises instead of silently meaning "off": a typo
+    Resolution (allowed values, OFF default, global kill switch) is
+    single-sourced in ``app.core.v2_flags``. An unrecognised value
+    raises instead of silently meaning "off": a typo
     must never leave the operator believing the kernel is enforcing.
     """
-    if raw is None:
-        from app.core.config import get_settings
-
-        raw = get_settings().ai_v2_read_kernel
-    try:
-        return ReadKernelMode(str(raw).strip().lower())
-    except ValueError:
-        raise ValueError(f"AI_V2_READ_KERNEL={raw!r} is not one of off|shadow|on") from None
+    return ReadKernelMode(resolve_mode("ai_v2_read_kernel", raw, kill_switch=kill_switch))
 
 
 def capability_name(tool_name: str) -> str:
@@ -309,6 +305,12 @@ class ReadGateway:
         return wrapped
 
     async def _run(self, spec, handler, ctx, session, tenant_id, args, kwargs):
+        if kill_switch_engaged():
+            # Global kill switch (Phase 5C): mode was captured at tool
+            # registration, so without this per-call check an ON gateway
+            # would keep blocking reads after the kill. Killed = the old
+            # path exactly: no authorize, no audit, handler untouched.
+            return await handler(session, tenant_id, *args, **kwargs)
         # ``context`` is the runner's server-side binding, not a model
         # argument; it never enters kernel validation or the fingerprint.
         model_args = {k: v for k, v in kwargs.items() if k != "context"}

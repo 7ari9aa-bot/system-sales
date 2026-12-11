@@ -300,6 +300,14 @@ class Settings(BaseSettings):
     # -- an unrecognised value raises before the model call.
     ai_v2_runtime_wiring: str = "off"
 
+    # FIHRIST v2 Phase 5C: the single kill switch for every ai_v2_* flag
+    # above (registry: app/core/v2_flags.py). False (default) = not
+    # engaged; True forces every v2 mode to "off" -- shadow and on
+    # alike, even over an unrecognised flag value -- at mode resolution
+    # and at each prepare/runtime guard. One env var to stop all of v2
+    # instead of hunting six flags during an incident.
+    ai_v2_kill_switch: bool = False
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the

@@ -57,6 +57,8 @@ from datetime import UTC, datetime, timedelta
 from enum import Enum
 from typing import Protocol
 
+from app.core.v2_flags import kill_switch_engaged, resolve_mode
+
 from .approval import (
     ApprovalError,
     ApprovalStatus,
@@ -85,23 +87,16 @@ class ApprovalRuntimeMode(Enum):
     SHADOW = "shadow"  # lifecycle + recording only; zero effect, by construction
 
 
-def approval_runtime_mode(raw: str | None = None) -> ApprovalRuntimeMode:
+def approval_runtime_mode(
+    raw: str | None = None, *, kill_switch: bool | None = None
+) -> ApprovalRuntimeMode:
     """The flag, from settings unless ``raw`` is given (tests).
 
-    Only ``off`` | ``shadow`` exist in this phase. ``on`` raises instead of
-    silently meaning anything: there is no execute path to turn on yet.
+    Resolution (allowed values, OFF default, global kill switch) is
+    single-sourced in ``app.core.v2_flags``.
+    Only ``off`` | ``shadow`` exist in this phase; ``on`` raises.
     """
-    if raw is None:
-        from app.core.config import get_settings
-
-        raw = get_settings().ai_v2_approval_runtime
-    try:
-        return ApprovalRuntimeMode(str(raw).strip().lower())
-    except ValueError:
-        raise ValueError(
-            f"AI_V2_APPROVAL_RUNTIME={raw!r} is not one of off|shadow "
-            "(approval/shadow runtime phase; no execute mode exists)"
-        ) from None
+    return ApprovalRuntimeMode(resolve_mode("ai_v2_approval_runtime", raw, kill_switch=kill_switch))
 
 
 class ApprovalRuntimeError(ApprovalError):
@@ -435,7 +430,11 @@ class ApprovalShadowRuntime:
 
     @property
     def _enabled(self) -> bool:
-        return self.mode is ApprovalRuntimeMode.SHADOW and not self.kill_switch
+        return (
+            self.mode is ApprovalRuntimeMode.SHADOW
+            and not self.kill_switch
+            and not kill_switch_engaged()
+        )
 
     # -- approval lifecycle -------------------------------------------------
 

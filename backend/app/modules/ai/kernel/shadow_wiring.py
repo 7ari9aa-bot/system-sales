@@ -62,6 +62,8 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Protocol
 
+from app.core.v2_flags import kill_switch_engaged, resolve_mode
+
 from .contract import SERVER_INJECTED_FIELDS, RiskLevel, RolloutFlag, RolloutStage
 from .execution import ExecutionStore, InMemoryExecutionStore
 from .plan import Change, InMemoryPlanStore, Plan, PlanStore
@@ -111,23 +113,16 @@ class ShadowWriteMode(Enum):
     SHADOW = "shadow"  # prepare + record only; zero effect, by construction
 
 
-def shadow_write_mode(raw: str | None = None) -> ShadowWriteMode:
+def shadow_write_mode(
+    raw: str | None = None, *, kill_switch: bool | None = None
+) -> ShadowWriteMode:
     """The flag, from settings unless ``raw`` is given (tests).
 
-    Only ``off`` | ``shadow`` exist in this phase. ``on`` raises instead of
-    silently meaning anything: there is no execute path to turn on yet.
+    Resolution (allowed values, OFF default, global kill switch) is
+    single-sourced in ``app.core.v2_flags``.
+    Only ``off`` | ``shadow`` exist in this phase; ``on`` raises.
     """
-    if raw is None:
-        from app.core.config import get_settings
-
-        raw = get_settings().ai_v2_shadow_write
-    try:
-        return ShadowWriteMode(str(raw).strip().lower())
-    except ValueError:
-        raise ValueError(
-            f"AI_V2_SHADOW_WRITE={raw!r} is not one of off|shadow "
-            "(prepare-only phase; no execute mode exists)"
-        ) from None
+    return ShadowWriteMode(resolve_mode("ai_v2_shadow_write", raw, kill_switch=kill_switch))
 
 
 @dataclass(frozen=True)
@@ -259,7 +254,7 @@ class ShadowWriteWiring:
         snapshot are server-side. ``model_args``, when the runtime passes
         the raw argument dict, is checked for server-injected fields.
         """
-        if self.mode is ShadowWriteMode.OFF or self.kill_switch:
+        if self.mode is ShadowWriteMode.OFF or self.kill_switch or kill_switch_engaged():
             return None  # zero behaviour change; kill switch stops even shadow
         now = now or datetime.now(UTC)
 

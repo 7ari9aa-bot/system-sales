@@ -69,6 +69,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Protocol
 
+from app.core.v2_flags import kill_switch_engaged, resolve_mode
 from app.modules.ai.kernel.contract import (
     SERVER_INJECTED_FIELDS,
     CapabilityContract,
@@ -168,23 +169,14 @@ class StagingMode(Enum):
     SHADOW = "shadow"  # stage + prepare plan only; zero catalog writes
 
 
-def staging_mode(raw: str | None = None) -> StagingMode:
+def staging_mode(raw: str | None = None, *, kill_switch: bool | None = None) -> StagingMode:
     """The flag, from settings unless ``raw`` is given (tests).
 
-    Only ``off`` | ``shadow`` exist. ``on`` raises instead of silently
-    meaning anything: this phase has no execute path to turn on.
+    Resolution (allowed values, OFF default, global kill switch) is
+    single-sourced in ``app.core.v2_flags``.
+    Only ``off`` | ``shadow`` exist; ``on`` raises, no execute path exists.
     """
-    if raw is None:
-        from app.core.config import get_settings
-
-        raw = get_settings().ai_v2_product_import_staging
-    try:
-        return StagingMode(str(raw).strip().lower())
-    except ValueError:
-        raise ValueError(
-            f"AI_V2_PRODUCT_IMPORT_STAGING={raw!r} is not one of off|shadow "
-            "(prepare-only phase; no execute mode exists)"
-        ) from None
+    return StagingMode(resolve_mode("ai_v2_product_import_staging", raw, kill_switch=kill_switch))
 
 
 def _canonical(value: object) -> str:
@@ -1135,7 +1127,7 @@ class ProductImportStaging:
         runtime passes the raw argument dict, is checked for
         server-injected fields. File content is never consulted for any
         of these decisions."""
-        if self.mode is StagingMode.OFF or self.kill_switch:
+        if self.mode is StagingMode.OFF or self.kill_switch or kill_switch_engaged():
             return None  # zero behaviour change; kill switch stops even shadow
         now = now or datetime.now(UTC)
 
