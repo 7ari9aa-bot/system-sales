@@ -89,6 +89,7 @@ export function fmtNumber(value, digits = 2) {
  *  are the noun alone and the number is written before it with a real space. */
 export function arabicCount(n, forms) {
   const count = Number(n) || 0;
+  if (count < 0) return `${fmtInt(count)} ${forms.many}`;
   if (count === 0) return forms.zero;
   if (count === 1) return forms.one;
   if (count === 2) return forms.two;

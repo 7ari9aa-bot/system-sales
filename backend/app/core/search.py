@@ -15,7 +15,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.contact_norm import phone_search_candidates, phone_search_digits
-from app.core.sql import like_pattern
+from app.core.sql import arabic_regex, like_pattern
 
 
 @dataclass
@@ -141,14 +141,29 @@ class PostgresSearch:
                 )
 
         if "product" in wanted:
+            # Every typed word must match somewhere — title/slug or a
+            # variant's SKU/title/colour/size (option_values JSONB, e.g.
+            # {"color": "بيج", "size": "M"}) or barcode — so the dashboard
+            # search finds «قميص بيج» and «بيج» itself, not only products
+            # whose title carries the colour. Title-only matching was the
+            # live failure after the products page was fixed.
+            token_binds = {f"pt{i}": arabic_regex(tok) for i, tok in enumerate(term.split())}
+            token_sql = "".join(
+                f" AND (p.title ~* :{name} OR p.slug ~* :{name} OR EXISTS ("
+                "SELECT 1 FROM product_variants v WHERE v.tenant_id = :t "
+                "AND v.product_id = p.id AND ("
+                f"v.sku ~* :{name} OR v.title ~* :{name} "
+                f"OR CAST(v.option_values AS TEXT) ~* :{name} OR EXISTS ("
+                "SELECT 1 FROM product_identifiers pi WHERE pi.tenant_id = :t "
+                f"AND pi.variant_id = v.id AND pi.value ~* :{name}))))"
+                for name in token_binds
+            )
             if is_postgres:
                 sql = (
                     "SELECT p.id, p.title, p.status FROM products p "
-                    "WHERE p.tenant_id = :t AND p.status = 'active' AND ("
-                    "p.search_ts @@ websearch_to_tsquery('simple', :raw_q) "
-                    r"OR p.title ILIKE :q ESCAPE '\') "
-                    "ORDER BY ts_rank(p.search_ts, websearch_to_tsquery('simple', :raw_q)) DESC "
-                    "LIMIT :limit"
+                    "WHERE p.tenant_id = :t AND p.status = 'active'"
+                    + token_sql
+                    + " ORDER BY p.title LIMIT :limit"
                 )
             else:
                 sql = (
@@ -156,10 +171,11 @@ class PostgresSearch:
                     "WHERE p.tenant_id = :t AND p.status = 'active' "
                     r"AND p.title ILIKE :q ESCAPE '\' LIMIT :limit"
                 )
+                token_binds = {}
             rows = (
                 await session.execute(
                     text(sql),
-                    {"t": tenant_id, "q": pattern, "raw_q": term, "limit": limit},
+                    {"t": tenant_id, "q": pattern, "limit": limit, **token_binds},
                 )
             ).all()
             for r in rows:

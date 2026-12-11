@@ -18,7 +18,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import and_, case, column, func, or_, select, table
+from sqlalchemy import String, and_, case, cast, column, func, or_, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import arabic_regex
@@ -273,8 +273,13 @@ class StockViewService:
             query = query.where(
                 _option_matches(ProductVariant.option_values, _COLOR_KEYS, wanted_color)
             )
-        if term and term.strip():
-            spelled = arabic_regex(term)
+        # Every typed word must match somewhere — product/variant title, SKU,
+        # barcode, or the variant's colour/size in option_values
+        # ({"color": "بيج", "size": "M"} in production) — so «قميص بيج» finds
+        # the beige shirt variant. Title/SKU-only whole-phrase matching
+        # returned nothing for a colour the title does not carry.
+        for token in (term or "").split():
+            spelled = arabic_regex(token)
             codes = (
                 select(ProductIdentifier.variant_id)
                 .where(
@@ -285,7 +290,9 @@ class StockViewService:
             )
             query = query.where(
                 Product.title.op("~*")(spelled)
+                | func.coalesce(ProductVariant.title, "").op("~*")(spelled)
                 | func.coalesce(ProductVariant.sku, "").op("~*")(spelled)
+                | cast(ProductVariant.option_values, String).op("~*")(spelled)
                 | ProductVariant.id.in_(codes)
             )
         if status == "out":

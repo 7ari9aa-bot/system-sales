@@ -22,7 +22,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
 from uuid import UUID
 
-from sqlalchemy import and_, case, delete, func, or_, select
+from sqlalchemy import String, and_, case, cast, delete, func, or_, select
 from sqlalchemy import text as sa_text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -931,20 +931,24 @@ class PosService(PosReceiptReads):
             from app.core.sql import arabic_regex
 
             # Arabic-tolerant: "احمر" finds "أحمر", "حقيبه" finds "حقيبة" (see core.sql).
-            spelled = arabic_regex(needle)
-            conditions.append(
-                or_(
-                    ProductVariant.title.op("~*")(spelled),
-                    ProductVariant.sku.op("~*")(spelled),
-                    Product.title.op("~*")(spelled),
-                    ProductVariant.id.in_(
-                        select(ProductIdentifier.variant_id).where(
-                            ProductIdentifier.tenant_id == tenant_id,
-                            ProductIdentifier.value.op("~*")(spelled),
-                        )
-                    ),
+            # Every word must match somewhere, colour/size included
+            # (option_values {"color": "بيج"}): «قميص بيج» at the till.
+            for token in needle.split():
+                spelled = arabic_regex(token)
+                conditions.append(
+                    or_(
+                        ProductVariant.title.op("~*")(spelled),
+                        ProductVariant.sku.op("~*")(spelled),
+                        Product.title.op("~*")(spelled),
+                        cast(ProductVariant.option_values, String).op("~*")(spelled),
+                        ProductVariant.id.in_(
+                            select(ProductIdentifier.variant_id).where(
+                                ProductIdentifier.tenant_id == tenant_id,
+                                ProductIdentifier.value.op("~*")(spelled),
+                            )
+                        ),
+                    )
                 )
-            )
 
         total = (
             await session.execute(
@@ -5659,7 +5663,22 @@ class PosService(PosReceiptReads):
         The promise is a row in the database; this reads it back.
         """
         from app.modules.orders.models import Order, OrderPayment, Refund
+        from app.modules.pos.models import PosReceipt
 
+        # The invoice number the shop reads everywhere is the receipt's
+        # (POS-2026-0001), not the order's internal number — showing the
+        # order number labelled «فاتورة» made two numberings for one sale.
+        sale_receipt = (
+            select(PosReceipt.number)
+            .where(
+                PosReceipt.tenant_id == tenant_id,
+                PosReceipt.order_id == Order.id,
+                PosReceipt.kind == "sale",
+            )
+            .order_by(PosReceipt.issued_at.asc(), PosReceipt.id.asc())
+            .limit(1)
+            .scalar_subquery()
+        )
         rows = (
             await session.execute(
                 select(
@@ -5669,6 +5688,7 @@ class PosService(PosReceiptReads):
                     OrderPayment.method,
                     Order.id,
                     Order.number,
+                    sale_receipt,
                 )
                 .join(OrderPayment, OrderPayment.id == Refund.payment_id)
                 .join(Order, Order.id == OrderPayment.order_id)
@@ -5687,6 +5707,7 @@ class PosService(PosReceiptReads):
                 "amount": str(to_money(row.amount, "refund")),
                 "order_id": str(row[4]),
                 "order_number": row[5],
+                "receipt_number": row[6],
                 "created_at": row.created_at,
             }
             for row in rows

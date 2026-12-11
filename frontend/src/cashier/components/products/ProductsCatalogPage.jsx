@@ -19,7 +19,7 @@ import { useStockSeasons } from "@/cashier/api/useStock";
 import { PRODUCT_STATUS, priceRangeLabel } from "@/cashier/lib/productRows";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { newProductHref } from "@/products/intake/intakeDraft";
-import { fmtInt, fmtNumber } from "@/cashier/lib/format";
+import { arabicCount, fmtInt, fmtNumber } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 import { PRODUCTS_WRITE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
 import { TableFillerRows } from "@/lib/tableDensity";
@@ -201,7 +201,7 @@ export default function ProductsCatalogPage() {
   return (
     <div className="-mx-2 -my-2 px-4 py-3 sm:-mx-3 bg-muted text-foreground">
       <div className="flex w-full flex-col gap-3">
-        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جاري تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${fmtInt(total)} منتج · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
+        <PageHero image={HERO_IMAGE} imageAlt="رف ملابس في المحل" title={t("products.title", "المنتجات")} description={countsPending ? t("catalog.loading", "جاري تحميل المنتجات…") : t("catalog.summary", { total: fmtInt(total), from: fmtInt(from), to: fmtInt(to), page: fmtInt(page + 1), pages: fmtInt(pages), _fallback: `${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })} · يُعرض ${fmtInt(from)}–${fmtInt(to)}` })}>
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center rounded-xl border p-1 shadow-xs border-border bg-card">
               <button
@@ -569,7 +569,7 @@ export default function ProductsCatalogPage() {
           {total > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-border bg-background">
               <p className="text-[12px] text-muted-foreground">
-                {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${fmtInt(total)} منتج` })}
+                {t("catalog.rangeOf", { from: fmtInt(from), to: fmtInt(to), total: fmtInt(total), _fallback: `${fmtInt(from)}–${fmtInt(to)} من ${arabicCount(total, { zero: "لا منتجات", one: "منتج واحد", two: "منتجان", few: "منتجات", many: "منتجًا" })}` })}
               </p>
               <div className="flex items-center gap-3">
                 <button
