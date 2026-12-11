@@ -5,7 +5,7 @@ import { readSignalBody, supportsReadSignal } from "@/components/inbox/whatsapp/
 import { visibleRows } from "@/components/inbox/whatsapp/chatListState";
 import { CHANNELS, getChannel } from "@/lib/channels";
 import { api } from "@/lib/api";
-import { channelFromSearch, conversationFromSearch, inboxPathFor, inboxPathWithConversation } from "./channelFromSearch";
+import { channelFromSearch, conversationFromSearch, inboxPathFor, inboxPathWithConversation, inboxPathWithListState, listStateFromSearch } from "./channelFromSearch";
 import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
 import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
@@ -185,8 +185,9 @@ export function InboxProvider({ children }) {
   const activeChannel = forcedChannel || storedChannel;
   const setActiveChannel = (id) => {
     // A search/filter typed on one channel must not silently filter the next.
-    setQuery("");
-    setFilter("all");
+    setQueryState("");
+    setFilterState("all");
+    setInstagramFolderState("primary");
     setStoredChannel(id);
     // One unified inbox: Instagram and Facebook conversations open HERE,
     // in their channel theme — ejecting to /instagram/direct or
@@ -247,9 +248,30 @@ export function InboxProvider({ children }) {
       navigate(inboxPathWithConversation(location.search, id), { replace: true });
     }
   };
-  const [instagramFolder, setInstagramFolder] = useState("primary");
-  const [filter, setFilter] = useState("all");
-  const [query, setQuery] = useState("");
+  const initialList = listStateFromSearch(location.search);
+  const [instagramFolder, setInstagramFolderState] = useState(initialList.folder);
+  const [filter, setFilterState] = useState(initialList.filter);
+  const [query, setQueryState] = useState(initialList.query);
+  // Filter/search/folder are part of the address (like channel/conversation):
+  // refresh, share and back/forward reopen the exact list the owner left.
+  const syncListUrl = (next) => {
+    if (!location.pathname.startsWith("/inbox")) return;
+    navigate(inboxPathWithListState(location.search, {
+      filter: next.filter ?? filter,
+      query: next.query ?? query,
+      folder: next.folder ?? instagramFolder,
+    }), { replace: true });
+  };
+  const setFilter = (value) => { setFilterState(value); syncListUrl({ filter: value }); };
+  const setQuery = (value) => { setQueryState(value); syncListUrl({ query: value }); };
+  const setInstagramFolder = (value) => { setInstagramFolderState(value); syncListUrl({ folder: value }); };
+  useEffect(() => {
+    if (!location.pathname.startsWith("/inbox")) return;
+    const fromUrl = listStateFromSearch(location.search);
+    setFilterState((prev) => (prev === fromUrl.filter ? prev : fromUrl.filter));
+    setQueryState((prev) => (prev === fromUrl.query ? prev : fromUrl.query));
+    setInstagramFolderState((prev) => (prev === fromUrl.folder ? prev : fromUrl.folder));
+  }, [location.pathname, location.search]);
   const [telegramListScrolling, setTelegramListScrolling] = useState(false);
   const telegramListScrollTimerRef = useRef(null);
   const [convMap, setConvMap] = useState(() => Object.fromEntries(CHANNELS.map((ch) => [ch.id, []])));
