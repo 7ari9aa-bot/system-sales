@@ -166,7 +166,11 @@ class CapabilityContract:
     description: str
     owner: str  # entity-owning domain/skill; shared reads, single write owner
     risk: RiskLevel
-    permission: str  # e.g. "finance:read"; checked against the caller's grants
+    # e.g. "finance:read"; checked against the caller's grants. None means
+    # "no extra grant beyond an authenticated tenant context" and is only
+    # registrable for L1 reads (the existing si_* ungated reads); every
+    # draft/write must name its permission.
+    permission: str | None
     allowed_skills: frozenset[str]
     input_schema: tuple[FieldSpec, ...] = ()
     output_schema: tuple[FieldSpec, ...] = ()
@@ -205,9 +209,13 @@ class CapabilityContract:
             errors.append("owner (entity-owning domain) is required")
         if not self.allowed_skills:
             errors.append("allowed_skills must name at least one skill")
-        perm = self.permission.split(":")
-        if len(perm) != 2 or not all(perm):
-            errors.append(f"permission {self.permission!r} must be '<resource>:<action>'")
+        if self.permission is None:
+            if self.risk is not RiskLevel.L1_READ:
+                errors.append("permission=None (ungated) is only allowed for L1 reads")
+        else:
+            perm = self.permission.split(":")
+            if len(perm) != 2 or not all(perm):
+                errors.append(f"permission {self.permission!r} must be '<resource>:<action>'")
         for spec in (*self.input_schema, *self.output_schema):
             errors.extend(spec.validate())
         names = [s.name for s in self.input_schema]

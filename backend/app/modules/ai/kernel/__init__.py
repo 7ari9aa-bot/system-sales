@@ -27,11 +27,24 @@ from .policy import (
     derive_idempotency_key,
     validate_args,
 )
+from .read_gateway import (
+    NON_READ_SI_TOOLS,
+    AuditHook,
+    ReadAuditRecord,
+    ReadGateway,
+    ReadKernelMode,
+    build_caller_context,
+    build_read_registry,
+    capability_name,
+    contract_for_tool,
+    read_kernel_mode,
+)
 from .registry import CapabilityRegistry, RegistryError
 from .seed import build_default_registry
 from .unknown import ProbeOutcome, Resolution, ResolutionState, resolve
 
 __all__ = [
+    "NON_READ_SI_TOOLS",
     "Approval",
     "ApprovalKind",
     "BranchScope",
@@ -47,7 +60,11 @@ __all__ = [
     "PreparedEffect",
     "ProbeKind",
     "ProbeOutcome",
+    "AuditHook",
     "ProbeSpec",
+    "ReadAuditRecord",
+    "ReadGateway",
+    "ReadKernelMode",
     "RegistryError",
     "Resolution",
     "ResolutionState",
@@ -56,7 +73,12 @@ __all__ = [
     "RolloutFlag",
     "RolloutStage",
     "Verification",
+    "build_caller_context",
     "build_default_registry",
+    "build_read_registry",
+    "capability_name",
+    "contract_for_tool",
+    "read_kernel_mode",
     "canonical_fingerprint",
     "derive_idempotency_key",
     "resolve",

@@ -48,9 +48,12 @@ class ApprovalKind(Enum):
 class CallerContext:
     """Server-injected identity. Never built from model output."""
 
-    user_id: str
+    # None = unknown asker / unbound workspace. Only L1 reads may run that
+    # way (the existing ungated si_* reads, whose inner per-read checks
+    # still fail closed); drafts and writes require a known user+workspace.
+    user_id: str | None
     tenant_id: str
-    workspace_id: str
+    workspace_id: str | None
     skill: str
     permissions: frozenset[str]
     branch_id: str | None = None
@@ -147,6 +150,8 @@ def validate_args(contract: CapabilityContract, args: dict) -> list[str]:
             if spec.required:
                 errors.append(f"missing required field {spec.name!r}")
             continue
+        if args[spec.name] is None and not spec.required:
+            continue  # an optional field explicitly unset (pydantic default)
         if not _type_ok(spec.type, args[spec.name]):
             errors.append(f"field {spec.name!r} must be {spec.type}")
     return errors
@@ -268,11 +273,13 @@ class ExecutionKernel:
             reasons.append("rollout_flag_off")
         elif stage is RolloutStage.PILOT and ctx.tenant_id not in contract.rollout.pilot_tenant_ids:
             reasons.append("tenant_not_in_pilot")
-        if not (ctx.user_id and ctx.tenant_id and ctx.workspace_id):
+        if not ctx.tenant_id:
+            reasons.append("missing_authenticated_context")
+        elif contract.risk is not RiskLevel.L1_READ and not (ctx.user_id and ctx.workspace_id):
             reasons.append("missing_authenticated_context")
         if ctx.skill not in contract.allowed_skills:
             reasons.append("skill_not_allowed")
-        if contract.permission not in ctx.permissions:
+        if contract.permission is not None and contract.permission not in ctx.permissions:
             reasons.append("permission_not_held")
         if contract.branch_scope is BranchScope.BRANCH and not ctx.branch_id:
             reasons.append("branch_scope_required")
