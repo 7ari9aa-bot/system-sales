@@ -189,7 +189,7 @@ def _turn_runner(
         if not (transcript or "").strip():
             return ""
         await _tell(send_transcript, "user", transcript)
-        from app.core.db import get_sessionmaker
+        from app.core.db import bind_tenant, get_sessionmaker
         from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
         from app.modules.voice.application.assistant_turn import run_voice_turn
 
@@ -214,6 +214,15 @@ def _turn_runner(
                     tenant_id=tenant_uuid,
                     path=STREAM_PATH,
                 )
+            # The RLS binding is transaction-local to the session that built
+            # the context. A prefetched context was built in a session that
+            # is now closed, so this turn's fresh session has NO binding and
+            # FORCE-RLS tables are invisible in it — the voice_sessions row
+            # itself reads as missing and every delegation dies with
+            # "voice session not found" before any data is fetched
+            # (production 2026-12-11 19:01 UTC, four delegations, turn_ms
+            # ~170). Bind THIS session, whichever path produced the ctx.
+            await bind_tenant(session, tenant_uuid)
             result = await run_voice_turn(
                 session,
                 ctx,
