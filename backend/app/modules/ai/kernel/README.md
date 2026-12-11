@@ -168,3 +168,44 @@ and the decision fingerprint for approval binding.
   is unchanged until the coordinator wires the runtime call behind the
   same flag. DB-backed store implementations are Team A's — this
   module depends on the protocols only (in-memory defaults).
+
+## Phase 4 (Team A): async approval / shadow runtime
+
+- `approval_runtime.py` — the async lifecycle the sync Phase-2
+  `ApprovalManager` could not serve over the Phase-3 async DB stores:
+  park a prepared plan awaiting decision (`request_approval`, idempotent
+  per plan), decide later from any turn/channel (`decide`, bound to the
+  exact `changes_hash` the card rendered; L4 screen-confirm on every
+  channel, never voice-only; same-decision replay returns the stored
+  approval, conflicting decision after terminal raises), expiry
+  (`expire_due` tenant sweep, bounded; approved-but-unused expires too),
+  re-approval policy (`check_still_approved`: material drift or expiry
+  revokes the approval and supersedes/expires the plan; `supersede_with`
+  parks the re-prepared plan, which must name the old plan and stay in
+  tenant/task/capability scope), shadow recording/comparison
+  (`record_shadow`, `compare_shadow` vs the human's actual change set,
+  idempotent per actual hash, hashes/reasons only), and UNKNOWN hooks
+  (`on_execution_timeout` = UNKNOWN never FAILED/retried;
+  `apply_probe_result` through the kernel resolution machine, merchant
+  hears only "verifying" until a conclusive probe; no probe defined =
+  fail closed/escalate, never guess). Flag `AI_V2_APPROVAL_RUNTIME`
+  (`Settings.ai_v2_approval_runtime`), default `off` = zero behaviour
+  change (entry points return `None`/`()` before touching stores, audit,
+  or lookups; also the kill switch, plus `kill_switch=True`).
+  `shadow` runs the lifecycle against the injected async store protocols
+  and executes NOTHING — no submit/execute method exists, shadow records
+  can never be submitted, approvals granted here cover shadow records
+  only. Any other flag value, including `on`, raises.
+- Fail-closed identity: server-injected `CallerContext`, known
+  user+workspace in the plan's own workspace, capability permission via
+  injected lookup (unwired = refuse), cross-tenant ids read as
+  not-found. Audit hook failure propagates. Approval TTL single-sourced
+  in `approval.approval_ttl_seconds` (L4 15m / L3 60m) for sync+async.
+- Integration hooks still needed (not claimed here): DB implementations
+  of `ApprovalRequestStore`/`ShadowComparisonStore` (tenant-scoped, RLS,
+  unique live (tenant, plan), offboarding manifest — migration number to
+  be assigned at integration, none taken here); runtime/task wiring
+  (park on prepare, card render, decide endpoint, expiry-sweep worker
+  looping tenants, probe scheduling from `next_probe_delay_seconds`);
+  permission/probe lookups from the capability registry at the call
+  site. Nothing is wired into the assistant yet and no flag flips.

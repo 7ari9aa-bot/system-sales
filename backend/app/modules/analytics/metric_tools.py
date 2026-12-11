@@ -37,7 +37,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.analytics import metric_service, registry
+from app.modules.analytics import evidence_envelope, metric_service, registry
 
 _DAYS = {
     "type": "integer",
@@ -371,12 +371,26 @@ async def dispatch(
     *,
     since: datetime | None = None,
     until: datetime | None = None,
+    timezone_name: str | None = None,
+    branch_id: uuid.UUID | str | None = None,
+    currency: str | None = None,
+    data_as_of: datetime | None = None,
 ) -> dict:
     """Run one metric tool. ``tenant_id`` is the session's, never an argument.
 
     ``since``/``until`` are the caller's resolved window (the assistant
     resolves it in the shop's timezone); absent, the trailing ``days``
     window ending now is used, as before.
+
+    Evidence envelope (Phase 4D, flag ``AI_V2_ANALYTICS_EVIDENCE``,
+    default off = the result below is returned untouched): shadow/on
+    need the shop ``timezone_name`` the window was resolved in,
+    server-injected like the tenant — without it the flag-on path fails
+    closed instead of labelling a shop window as UTC. Coordinator hook:
+    the si_analytics caller passes ``timezone_name=period.timezone``
+    (it already resolves that period) in the same batch that flips the
+    flag; chat and voice share this one dispatch, so both get the same
+    envelope.
     """
     args = dict(arguments or {})
     if "tenant_id" in args or "tenant" in args:
@@ -432,7 +446,29 @@ async def dispatch(
         }
     else:
         raise KeyError(f"unknown metric tool: {tool_name}")
-    return _with_period_labels(result, since, until)
+    labelled = _with_period_labels(result, since, until)
+    mode = evidence_envelope.evidence_mode()
+    if mode is evidence_envelope.EvidenceMode.OFF:
+        return labelled
+    filters = {"view": tool_name}
+    for key in ("metric_id", "group_by", "product_id", "limit", "days_without_sale"):
+        if args.get(key) is not None:
+            filters[key] = args[key]
+    # dead_stock measures its own no-sale window, so the caller's window
+    # is not pinned as expected for it; every other view must measure
+    # exactly the window the caller resolved.
+    pin = tool_name != "dead_stock"
+    context = evidence_envelope.EvidenceContext(
+        tenant_id=tenant_id,
+        timezone_name=timezone_name or "",
+        filters=filters,
+        as_of=data_as_of,
+        branch_id=branch_id,
+        currency=currency,
+        expected_since=since if pin else None,
+        expected_until=until if pin else None,
+    )
+    return evidence_envelope.maybe_wrap_result(labelled, context, mode=mode)
 
 
 # --- Chart specs -----------------------------------------------------------

@@ -9,6 +9,22 @@ from .approval import (
     InMemoryApprovalStore,
     PlanApproval,
     approval_kind_for,
+    approval_ttl_seconds,
+)
+from .approval_runtime import (
+    ApprovalRequest,
+    ApprovalRequestStatus,
+    ApprovalRuntimeError,
+    ApprovalRuntimeMode,
+    ApprovalShadowRuntime,
+    AsyncInMemoryApprovalStore,
+    AsyncInMemoryExecutionStore,
+    AsyncInMemoryPlanStore,
+    InMemoryApprovalRequestStore,
+    InMemoryShadowComparisonStore,
+    RuntimeAuditRecord,
+    ShadowComparison,
+    approval_runtime_mode,
 )
 from .contract import (
     BranchScope,
@@ -101,6 +117,20 @@ from .task_link import (
 from .unknown import ProbeOutcome, Resolution, ResolutionState, resolve
 
 __all__ = [
+    "approval_ttl_seconds",
+    "approval_runtime_mode",
+    "ShadowComparison",
+    "RuntimeAuditRecord",
+    "InMemoryShadowComparisonStore",
+    "InMemoryApprovalRequestStore",
+    "AsyncInMemoryPlanStore",
+    "AsyncInMemoryExecutionStore",
+    "AsyncInMemoryApprovalStore",
+    "ApprovalShadowRuntime",
+    "ApprovalRuntimeMode",
+    "ApprovalRuntimeError",
+    "ApprovalRequestStatus",
+    "ApprovalRequest",
     "MERCHANT_REQUEST",
     "NON_READ_SI_TOOLS",
     "NO_HISTORY",

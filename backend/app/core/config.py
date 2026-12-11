@@ -258,6 +258,38 @@ class Settings(BaseSettings):
     # is deliberately no "on" yet -- an unrecognised value raises.
     ai_v2_shadow_write: str = "off"
 
+    # FIHRIST v2 Phase 4A: async approval/shadow runtime (park/decide/
+    # expire/re-approve + shadow recording/comparison + UNKNOWN probe
+    # hooks). "off" (default) is zero behaviour change and is also the
+    # kill switch; "shadow" runs the lifecycle against kernel stores and
+    # executes nothing. There is deliberately no "on" yet -- an
+    # unrecognised value raises.
+    ai_v2_approval_runtime: str = "off"
+
+    # FIHRIST v2 Phase 4B: product import staging, PREPARE ONLY.
+    # "off" (default) is zero behaviour change and is also the kill switch;
+    # "shadow" stages an import (existing engine validation, ready/isolated
+    # separation) and prepares a real immutable L4 Plan for
+    # import.session.start, executing nothing and writing no catalog rows.
+    # There is deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_product_import_staging: str = "off"
+
+    # FIHRIST v2 Phase 4C: operations purchase-draft, PREPARE ONLY.
+    # "off" (default) is zero behaviour change and is also the kill switch;
+    # "shadow" prepares a supplier-grouped draft Plan from low-stock
+    # balances and executes nothing (no purchase order, no stock move).
+    # There is deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_operations_purchase_draft: str = "off"
+
+    # FIHRIST v2 Phase 4D: attach the complete analytics evidence envelope
+    # (definition/period/timezone/freshness/filters/evidence/limitations,
+    # finding vs recommendation vs action-proposal separated) to governed
+    # metric dispatch results. "off" (default) is zero behaviour change;
+    # "shadow" builds + validates and logs, returning the original result;
+    # "on" attaches it and fails closed without tenant + shop timezone.
+    # Read-only L1 either way; an unrecognised value raises.
+    ai_v2_analytics_evidence: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the

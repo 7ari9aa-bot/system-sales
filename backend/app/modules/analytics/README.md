@@ -14,6 +14,7 @@ Metrics and findings: the semantic metric layer, retention, evidence-backed answ
 - `evaluation/`
 - `events.py`
 - `evidence.py`
+- `evidence_envelope.py` — v2 Phase 4D evidence envelope wiring for governed metric dispatch (definition/period/timezone/freshness/filters/evidence/limitations, finding vs recommendation vs action-proposal, insufficient-data + no-profit-without-cost refusal, tenant fail-closed, read-only L1). Flag `AI_V2_ANALYTICS_EVIDENCE` default `off` (zero behaviour change); `shadow` validates and logs; `on` attaches and needs the shop `timezone_name` server-injected into `metric_tools.dispatch`.
 - `findings.py`
 - `maturity.py`
 - `models.py`

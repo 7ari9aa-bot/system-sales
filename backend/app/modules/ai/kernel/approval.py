@@ -14,7 +14,7 @@ Deterministic, no LLM. Identity fields are server-injected.
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 
@@ -49,6 +49,12 @@ class PlanApproval:
     expires_at: datetime
 
 
+def approval_ttl_seconds(risk: RiskLevel) -> int:
+    """Approval window by risk (Phase-0 D2): L4 15m explicit, else 60m.
+    Single source for the sync manager and the async runtime."""
+    return 15 * 60 if risk is RiskLevel.L4_EXTERNAL_OR_MONEY else 60 * 60
+
+
 def approval_kind_for(plan: Plan, *, bulk_escalated: bool = False) -> ApprovalKind:
     if plan.risk is RiskLevel.L4_EXTERNAL_OR_MONEY or bulk_escalated:
         return ApprovalKind.EXPLICIT
@@ -70,6 +76,20 @@ class InMemoryApprovalStore:
         if approval is None or approval.tenant_id != tenant_id:
             return None
         return approval
+
+    def revoke(self, tenant_id: str, approval_id: str) -> PlanApproval:
+        """APPROVED -> REVOKED only (mirrors DbApprovalStore.revoke)."""
+
+        approval = self.get(tenant_id, approval_id)
+        if approval is None:
+            raise ApprovalError("approval not found for tenant")
+        if approval.status is not ApprovalStatus.APPROVED:
+            raise ApprovalError(
+                f"approval is {approval.status.value}, only approved can be revoked"
+            )
+        revoked = replace(approval, status=ApprovalStatus.REVOKED)
+        self._approvals[approval_id] = revoked
+        return revoked
 
     def for_plan(self, tenant_id: str, plan_id: str) -> tuple[PlanApproval, ...]:
         return tuple(
@@ -103,7 +123,7 @@ class ApprovalManager:
             raise ApprovalError("this risk level does not take an approval")
         if plan.risk is RiskLevel.L4_EXTERNAL_OR_MONEY and not screen_confirmed:
             raise ApprovalError("l4_requires_screen_confirm: never voice-only")
-        ttl = 15 * 60 if plan.risk is RiskLevel.L4_EXTERNAL_OR_MONEY else 60 * 60
+        ttl = approval_ttl_seconds(plan.risk)
         approval = PlanApproval(
             approval_id=str(uuid.uuid4()),
             plan_id=plan.plan_id,

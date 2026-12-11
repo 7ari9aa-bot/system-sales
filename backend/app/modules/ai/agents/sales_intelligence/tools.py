@@ -6880,6 +6880,12 @@ async def _analytics(
         },
         since=period.start,
         until=period.end,
+        # Phase 4D evidence envelope: server-injected shop timezone the
+        # window was resolved in. Flag off, dispatch ignores it and
+        # returns the labelled result untouched; shadow/on fail closed
+        # without it rather than labelling a shop window as UTC.
+        timezone_name=period.timezone,
+        data_as_of=period.data_as_of,
     )
     labels = metric_tools.period_labels(period.start, period.end)
     if view == "list_metrics":

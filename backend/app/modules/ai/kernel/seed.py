@@ -6,6 +6,10 @@ shape against real Phase-0 inventory entries; they enable nothing.
   (OCC via expected_history_id, reversible). Registered L3/OFF; execution
   does not exist in this kernel yet.
 - ``tenant.delete``: L5, recorded so refusal is explicit, never a catalog item.
+- ``purchase.plan_draft`` (Phase 4C): L2 prepare-only draft, rollout OFF.
+- ``import.session.start`` (Phase 4B): L4 bulk import, rollout OFF here
+  (its staging-local registry uses SHADOW; the shared seed stays dark so
+  registering it changes no behaviour until a flag flip).
 """
 
 from __future__ import annotations
@@ -19,8 +23,10 @@ from .contract import (
     Reversibility,
     RiskLevel,
     RolloutFlag,
+    RolloutStage,
     Verification,
 )
+from .operations_purchase_draft import purchase_draft_contract
 from .registry import CapabilityRegistry
 
 
@@ -83,5 +89,13 @@ def build_default_registry() -> CapabilityRegistry:
             rollout=RolloutFlag(flag="cap.tenant.delete"),
         )
     )
+    registry.register(purchase_draft_contract())
+    # Lazy: staging pulls the imports engine; the kernel seed must not
+    # import it at module load (cycle + weight). Built dark (OFF), unlike
+    # the staging-local SHADOW registry, so this registration alone
+    # enables nothing.
+    from app.modules.ai.product_import_staging.staging import build_import_contract
+
+    registry.register(build_import_contract(stage=RolloutStage.OFF))
     registry.freeze()
     return registry
