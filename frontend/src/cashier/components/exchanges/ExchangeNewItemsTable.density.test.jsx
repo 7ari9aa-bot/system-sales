@@ -58,6 +58,6 @@ describe("ExchangeNewItemsTable matches the returns table layout", () => {
     expect(src).not.toContain("useFillRowCount");
     expect(src).not.toContain("overflow-hidden");
     expect(src).not.toContain("grid-rows-[minmax(0,1fr)");
-    expect(src).toContain("grid items-start gap-5 2xl:grid-cols-2");
+    expect(src).toContain("grid items-start gap-5 min-[1800px]:grid-cols-2");
   });
 });

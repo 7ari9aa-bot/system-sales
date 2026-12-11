@@ -39,14 +39,14 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
-            <col className="w-[56px]" />
+            <col className="w-[84px]" />
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
             <col className="w-[44px]" />
-            <col className="w-[76px]" />
-            <col className="w-[76px]" />
-            <col className="w-[108px]" />
+            <col className="w-[92px]" />
+            <col className="w-[92px]" />
+            <col className="w-[100px]" />
           </colgroup>
 
           <thead className="sticky top-0 z-10">
@@ -113,8 +113,8 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                       </span>
                     )}
                   </td>
-                  <td className={cn(CELL, "num text-center")}>{fmtMoney(line.unitNet)}</td>
-                  <td className={cn(CELL, "num text-center font-bold")}>{fmtMoney(line.total)}</td>
+                  <td className={cn(CELL, "num whitespace-nowrap text-center text-[12px]")}>{fmtMoney(line.unitNet)}</td>
+                  <td className={cn(CELL, "num whitespace-nowrap text-center text-[12px] font-bold")}>{fmtMoney(line.total)}</td>
                   <td className={cn(CELL, "text-center")}>
                     {line.maxQty === 0 ? (
                       <span className="text-[10px] font-semibold text-muted-foreground">{t("cashier.returns.alreadyReturned", "سبق استرجاعه")}</span>

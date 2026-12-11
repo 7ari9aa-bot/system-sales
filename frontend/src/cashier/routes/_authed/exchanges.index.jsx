@@ -93,7 +93,7 @@ function ExchangeScreen({ session }) {
   }, [invoiceTerm]);
   const remote = useReceiptSearch(searchTerm);
   const remoteSales = useMemo(() => (remote.data ?? []).map(asInvoice), [remote.data]);
-  const local = key ? sales.filter((s) => s.number.toLowerCase().includes(key) || s.detail.lines.some((l) => String(l.sku ?? "").toLowerCase().includes(key))) : sales;
+  const local = key ? sales.filter((s) => s.number.toLowerCase().includes(key) || s.customerName.toLowerCase().includes(key) || s.detail.lines.some((l) => [l.sku, l.title, l.name, l.color, l.size].some((v) => String(v ?? "").toLowerCase().includes(key)))) : sales;
   const seen = new Set(local.map((s) => s.id));
   const matches = [...local, ...(key ? remoteSales.filter((s) => !seen.has(s.id)) : [])].slice(0, 6);
   const quickPicks = sales.filter((s) => s.detail.lines.some((l) => Number(l.quantity) - Number(l.returned_qty ?? 0) > 0)).slice(0, 3);
@@ -168,7 +168,7 @@ function ExchangeScreen({ session }) {
     setLines(returnableLines(inv.detail));
     setInvoiceTerm(inv.number);
     setError("");
-    toast.success(`تم تحميل الفاتورة ${inv.number}`);
+    // No toast: the loaded-invoice chip already says it, and the toast covered the view-only banner.
   }
   function resetDraft() {
     setInvoice(null);
@@ -191,10 +191,10 @@ function ExchangeScreen({ session }) {
     const exact = [...sales, ...remoteSales].find((s) => s.number.toLowerCase() === clean);
     if (exact) return selectInvoice(exact);
     if (matches.length === 1) return selectInvoice(matches[0]);
-    if (matches.length) return setError("أكثر من فاتورة مطابقة. اختر من القائمة");
+    if (matches.length) { if (invoice) { setInvoice(null); setLines([]); } return setError("أكثر من فاتورة مطابقة. اختر من القائمة"); }
     if (clean.length < RECEIPT_SEARCH_MIN) return setError(`اكتب ${RECEIPT_SEARCH_MIN} أحرف على الأقل من رقم الفاتورة`);
     if (remote.isFetching || searchTerm.trim().toLowerCase() !== clean) return setError("جارٍ البحث… أعد المحاولة بعد لحظة");
-    setError("لا توجد فاتورة بيع بهذا الرقم");
+    setInvoice(null); setLines([]); setError("لا توجد فاتورة مطابقة لبحثك");
   }
   const start = (k) => setLines((p) => setQty(p, k, 1));
   const cancelLine = (k) => setLines((p) => setQty(p, k, 0));
@@ -316,7 +316,7 @@ function ExchangeScreen({ session }) {
       />
       <ExchangeInvoiceSearch
         term={invoiceTerm}
-        onTermChange={(v) => { setInvoiceTerm(v); setError(""); }}
+        onTermChange={(v) => { setInvoiceTerm(v); setError(""); if (invoice && v.trim().toLowerCase() !== invoice.number.toLowerCase()) { setInvoice(null); setLines([]); } }}
         onSubmit={submitSearch}
         error={error}
         invoice={invoice}
@@ -329,7 +329,7 @@ function ExchangeScreen({ session }) {
       {salesQuery.isError ? <p role="alert" className="text-xs font-semibold text-rose-600">تعذّر تحميل الفواتير</p> : null}
       {/* Both tables are one fixed size at the same level with all 10 rows visible, exactly
           like returns; bars below take their space below, never squeezing a table. */}
-      <div className="grid items-start gap-5 2xl:grid-cols-2">
+      <div className="grid items-start gap-5 min-[1800px]:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-3">
           <ReturnOriginalTable readOnly={!session} invoice={invoice} lines={tableLines} onStart={start} onQty={setLineQty} onQtyStep={step} onCancel={cancelLine} onRestock={setPieceRestock} wholeRestock={restock} totals={backTotals} minRows={RETURNS_VISIBLE_ROWS} />
           <ReturnTotalsBar totals={backTotals} />

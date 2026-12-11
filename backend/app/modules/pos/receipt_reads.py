@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.customers.models import Customer
@@ -370,7 +370,12 @@ class PosReceiptReads:
     async def search_receipts(
         session: AsyncSession, tenant_id: UUID, *, q: str, limit: int = 20
     ) -> list[dict]:
-        """Find an original SALE receipt across every shift, by number — the refund picker's search.
+        """Find an original SALE receipt across every shift — the refund picker's search.
+
+        By receipt/order number, customer name/phone, or a sold line's item
+        name, SKU/barcode or variant colour/size: the screen promises all of
+        those, and a cashier holding the garment often knows only its name
+        and colour, not the invoice number.
 
         A return does not have to happen on the shift that made the sale, so the picker cannot be
         limited to the open drawer. The return state (``returned_units`` / ``refunded_total``) is
@@ -384,7 +389,29 @@ class PosReceiptReads:
         if limit < 1 or limit > 50:
             raise ValidationError("limit must be between 1 and 50")
         from app.core.sql import arabic_regex
+        from app.modules.catalog.models import ProductVariant
 
+        pattern = arabic_regex(term)
+        line_match = exists(
+            select(OrderItem.id)
+            .join(
+                ProductVariant,
+                (ProductVariant.tenant_id == OrderItem.tenant_id)
+                & (ProductVariant.id == OrderItem.variant_id),
+            )
+            .where(
+                OrderItem.tenant_id == tenant_id,
+                OrderItem.order_id == PosReceipt.order_id,
+                or_(
+                    OrderItem.title.op("~*")(pattern),
+                    OrderItem.sku.op("~*")(pattern),
+                    ProductVariant.sku.op("~*")(pattern),
+                    ProductVariant.title.op("~*")(pattern),
+                    # Colour/size live in option_values JSONB ({"color": "أحمر", ...}).
+                    cast(ProductVariant.option_values, String).op("~*")(pattern),
+                ),
+            )
+        )
         rows = (
             (
                 await session.execute(
@@ -394,13 +421,24 @@ class PosReceiptReads:
                         (Order.tenant_id == PosReceipt.tenant_id)
                         & (Order.id == PosReceipt.order_id),
                     )
+                    .outerjoin(
+                        Customer,
+                        (Customer.tenant_id == PosReceipt.tenant_id)
+                        & (Customer.id == Order.customer_id),
+                    )
                     .where(
                         PosReceipt.tenant_id == tenant_id,
                         PosReceipt.kind == "sale",
                         # A voided sale is terminal: never offer it for a return.
                         Order.status != "cancelled",
                         # Arabic-Indic digits and a missing dash still find the receipt.
-                        PosReceipt.number.op("~*")(arabic_regex(term)),
+                        or_(
+                            PosReceipt.number.op("~*")(pattern),
+                            Order.number.op("~*")(pattern),
+                            Customer.name.op("~*")(pattern),
+                            Customer.phone.op("~*")(pattern),
+                            line_match,
+                        ),
                     )
                     .order_by(PosReceipt.issued_at.desc(), PosReceipt.id.desc())
                     .limit(limit)
