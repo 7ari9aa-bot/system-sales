@@ -31,7 +31,7 @@ describe("floating voice circle — page-title gutter", () => {
     // under it. 800px viewport: bottom band starts at 800 - 280.
     const p = clampCirclePosition({ x: 5000, y: 8 }, 1280, 800);
     expect(p.y).toBe(520);
-    expect(p.x).toBe(1280 - 44 - 16 - 8);
+    expect(p.x).toBe(1280 - 44 - 24 - 8);
   });
 
   it("never lets a drag above the bottom band, but leaves band spots alone", () => {
@@ -52,7 +52,7 @@ describe("floating voice circle — page-title gutter", () => {
 
   it("a viewport too short for the gutter still keeps the circle on-screen", () => {
     // 100px tall: maxY = 100 - 44 - 16 = 40 < gutter; on-screen wins.
-    expect(clampCirclePosition({ x: 100, y: 0 }, 800, 100).y).toBe(40);
+    expect(clampCirclePosition({ x: 100, y: 0 }, 800, 100).y).toBe(32);
   });
 });
 

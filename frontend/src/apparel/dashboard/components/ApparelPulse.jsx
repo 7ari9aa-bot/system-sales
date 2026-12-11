@@ -29,7 +29,7 @@ export default function ApparelPulse() {
 
   if (!live) {
     return (
-      <div className="grid grid-cols-2 gap-5 xl:grid-cols-5" data-testid="apparel-pulse">
+      <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" data-testid="apparel-pulse">
         {usage?.error && (
           <div role="status" className="col-span-full flex items-center justify-between gap-3 text-[11.5px] text-muted-foreground">
             <span>{usage.error}</span>
@@ -46,7 +46,7 @@ export default function ApparelPulse() {
   }
 
   return (
-    <div className="grid grid-cols-2 gap-5 xl:grid-cols-5" data-testid="apparel-pulse">
+    <div className="grid auto-rows-fr grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5" data-testid="apparel-pulse">
       {live.dashboardError && (
         <div role="alert" className="col-span-full flex items-center justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <span>{live.dashboardError}</span>

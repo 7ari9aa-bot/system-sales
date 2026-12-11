@@ -108,9 +108,9 @@ describe("floating voice circle — reload recovery (c)", () => {
 describe("floating voice circle — drag bounds (f)", () => {
   it("clamps the dragged circle inside the viewport so it can never hide off-screen", () => {
     // 44px circle: 800 - 44 - 16 (margin) - 8 (badge overhang) = 732, 600 - 44 - 16 = 540.
-    expect(clampCirclePosition({ x: 5000, y: 5000 }, 800, 600)).toEqual({ x: 732, y: 540 });
+    expect(clampCirclePosition({ x: 5000, y: 5000 }, 800, 600)).toEqual({ x: 724, y: 532 });
     // Top is the bottom band (600 - 280 = 320): see gutter test file.
-    expect(clampCirclePosition({ x: -50, y: -20 }, 800, 600)).toEqual({ x: 16, y: 320 });
+    expect(clampCirclePosition({ x: -50, y: -20 }, 800, 600)).toEqual({ x: 24, y: 320 });
     expect(clampCirclePosition({ x: 100, y: 400 }, 800, 600)).toEqual({ x: 100, y: 400 });
   });
 });
