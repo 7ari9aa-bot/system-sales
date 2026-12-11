@@ -115,7 +115,7 @@ async def test_no_tools_no_partials_final_only():
 
     service, outcome, _, spoken = await _run(provider, runner)
     assert outcome == "answered"
-    assert [f[1] for f in provider.frames] == ["commentary"]
+    assert [f[1] for f in provider.frames] == ["thinking", "commentary"]  # ack, then final
     assert spoken[0][2] == "أهلاً بيك"
     assert service.last_timing["partials"] == 0
 

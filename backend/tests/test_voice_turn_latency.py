@@ -187,7 +187,7 @@ async def test_a_failed_turn_is_counted_and_does_not_escape_the_task():
 
     # The failure is spoken (the commentary frame is the apology), never silently dropped.
     assert loop.counts.get("failed") == 1
-    assert [kind for kind, _ in provider.frames] == ["commentary"]
+    assert [kind for kind, _ in provider.frames] == ["thinking", "commentary"]  # ack, then apology
 
 
 @pytest.mark.parametrize("ms_key", ["ack_ms", "turn_ms", "reply_ms"])
