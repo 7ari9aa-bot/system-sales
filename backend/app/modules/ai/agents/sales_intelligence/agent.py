@@ -201,9 +201,22 @@ class DeepAnalysisQueuedOut(BaseModel):
     status: str
 
 
+#: Agents whose SI tools this process already verified, with the monotonic
+#: time of the check. Provisioning is idempotent and tools are never
+#: detached by this path, so re-reading agent_tools on EVERY turn — voice
+#: silence before the model even starts — buys nothing. The TTL bounds
+#: how long a manual detach can go unnoticed.
+_SI_TOOLS_VERIFIED: dict[tuple[uuid.UUID, uuid.UUID], float] = {}
+_SI_TOOLS_TTL_SECONDS = 600.0
+
+
 async def ensure_si_tools(session: AsyncSession, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> None:
     """Idempotently attach the SI tools to the agent (§4.4). Read-only
     tools on the owner's own agent — no policy surface is bypassed."""
+    key = (tenant_id, agent_id)
+    verified_at = _SI_TOOLS_VERIFIED.get(key)
+    if verified_at is not None and time.monotonic() - verified_at < _SI_TOOLS_TTL_SECONDS:
+        return
     from app.modules.ai.agents.sales_intelligence.tools import SI_TOOLS
     from app.modules.ai.models import AgentTool
 
@@ -221,6 +234,7 @@ async def ensure_si_tools(session: AsyncSession, tenant_id: uuid.UUID, agent_id:
     }
     missing = [name for name in SI_TOOLS if name not in existing]
     if not missing:
+        _SI_TOOLS_VERIFIED[key] = time.monotonic()
         return
     try:
         # Two analyses can provision concurrently. The loser of the unique
@@ -236,6 +250,7 @@ async def ensure_si_tools(session: AsyncSession, tenant_id: uuid.UUID, agent_id:
             tenant_id,
             agent_id,
         )
+    _SI_TOOLS_VERIFIED[key] = time.monotonic()
 
 
 def _rebuild_evidence(tool_calls_made: list[dict]) -> dict[str, list[dict]]:

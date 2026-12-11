@@ -157,6 +157,10 @@ async def test_a_receipt_is_found_with_arabic_digits_and_without_the_dash(db, te
         ("بنطلون جينز أزرق", "بناطيل"),
         ("جاكيت شتوي", "جاكيتات"),
         ("بلوزة صيفي", "بلوزات"),
+        ("قميص كتان أبيض", "بيضاء"),  # gendered colour adjective
+        ("فستان أسود سهرة", "سوداء"),
+        ("قميص كتان أبيض", "كتانية"),  # nisba adjective names the material
+        ("بنطلون قطن", "قطنية"),
     ],
 )
 def test_a_broken_plural_finds_the_singular_on_the_shelf(stored, typed):
