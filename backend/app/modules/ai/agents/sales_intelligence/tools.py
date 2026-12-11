@@ -7854,15 +7854,33 @@ def register_si_tools() -> None:
     # as an unowned tool in production.
     if set(SI_TOOL_OWNERS) != {spec.name for spec in specs}:
         raise ValueError("SI_TOOL_OWNERS must cover exactly the registered si_* tools")
+    # FIHRIST v2 Phase 2A: the read tools are re-registered as L1
+    # capabilities and, flag permitting, authorized through the execution
+    # kernel before their handler runs. Flag off (the default) constructs
+    # no gateway and wraps nothing -- the old path exactly. si_memory is
+    # not a read (it writes the asking owner's notes) and is never wrapped
+    # here; see kernel/read_gateway.py.
+    from app.modules.ai.kernel.read_gateway import (
+        NON_READ_SI_TOOLS,
+        ReadGateway,
+        ReadKernelMode,
+        read_kernel_mode,
+    )
+
+    for spec in specs:
+        spec.owner = SI_TOOL_OWNERS[spec.name]
+        spec.readable_by = SI_TOOL_READERS
+    mode = read_kernel_mode()
+    gateway = ReadGateway(specs, mode=mode) if mode is not ReadKernelMode.OFF else None
     for spec in specs:
         if get_tool(spec.name) is None:
-            spec.owner = SI_TOOL_OWNERS[spec.name]
-            spec.readable_by = SI_TOOL_READERS
             handler = _only_measured_figures(
                 _say_it_without_figures(_explain_unsupported(spec.handler))
             )
             if spec.name in _DATA_RECORDED_TOOLS:
                 handler = _with_data_recorded(handler)
+            if gateway is not None and spec.name not in NON_READ_SI_TOOLS:
+                handler = gateway.wrap(spec, handler)
             spec.handler = with_progress(spec.name, handler)
             register_tool(spec)
 

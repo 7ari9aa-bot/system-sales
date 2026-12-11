@@ -32,7 +32,16 @@ One registry, deterministic policy, **no write execution yet**.
   `settings.set_single` (L3, best first Execute candidate), `tenant.delete`
   (L5 explicit refusal).
 
-Not wired into the live assistant in this slice (ownership: new modules +
-tests only). Coordinator integration step: Phase 1 re-registers the existing
-`si_*` reads here with zero behaviour change, then the read path authorizes
-through this kernel before any write capability is added.
+Phase 2A wired the READ path (`read_gateway.py`): the 18 read-only `si_*`
+tools are re-registered as L1 capabilities derived from their ToolSpecs
+(owner/readers/`requires`/strict args schema, so registry and tool surface
+cannot drift) and authorized through this kernel before their handler runs.
+Flag `AI_V2_READ_KERNEL` (default `off` = old path, handlers not even
+wrapped; `shadow` = authorize + audit, never block; `on` = denial blocks).
+L1 only: no Plan, no approval, no extra model round -- voice latency is
+unchanged apart from one in-process deterministic check. `si_memory` is
+never registered L1: it writes the asking owner's notes and stays on the
+old path until Plan/Approval classifies it. Audit seam is
+`AuditHook`/`ReadAuditRecord` (structured log by default; Team C persists).
+Team B reuses `build_caller_context` + `ExecutionKernel.authorize/prepare`
+and the decision fingerprint for approval binding.

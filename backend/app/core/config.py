@@ -244,6 +244,13 @@ class Settings(BaseSettings):
     ai_voice_audio_input: bool = False
     ai_voice_model_alias: str = "omni"
 
+    # FIHRIST v2 Phase 2A: route the assistant's si_* READ tools through the
+    # capability registry / execution kernel. "off" (default) is the old
+    # path untouched; "shadow" authorizes + audits but never blocks;
+    # "on" blocks a denied read before its handler runs. L1 reads only --
+    # no Plan/approval friction on the voice fast path.
+    ai_v2_read_kernel: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the
