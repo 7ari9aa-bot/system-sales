@@ -159,7 +159,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                   <td className="h-[34px] px-2.5 py-0 min-w-[200px]">
                     <div className="font-semibold text-foreground text-[13px]">{m.name}</div>
                     {matchedOnly && (
-                      <span className="mt-1 inline-block rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">المطابق للبحث فقط</span>
+                      <span className="mt-1 inline-block whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">المطابق للبحث فقط</span>
                     )}
                     <div className="flex items-center gap-3 mt-1 text-[11px] text-muted-foreground">
                       {m.season !== "—" && <span className="rounded bg-muted px-1.5 py-0.5">{m.season}</span>}

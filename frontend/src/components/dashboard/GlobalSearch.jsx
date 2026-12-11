@@ -8,6 +8,18 @@ import { cn } from "@/lib/utils";
 const ENTITY_ICONS = { customer: Users, order: ShoppingBag, product: Package };
 
 /**
+ * Matched-only snippet: the backend lists EVERY matched variant
+ * («SKU · بيج · M، SKU · بيج · L، …»). Rendering that whole string in a
+ * truncated one-liner clipped it mid-variant with no sign anything was
+ * hidden (live15). Show the first two variants whole and count the rest
+ * as +N; the full list stays in the title tooltip.
+ */
+export function snippetSummary(snippet, max = 2) {
+  const parts = String(snippet ?? "").split("، ").map((x) => x.trim()).filter(Boolean);
+  return { shown: parts.slice(0, max), extra: Math.max(0, parts.length - max) };
+}
+
+/**
  * A result opens the entity itself, not the unfiltered list it came from
  * (review team 2: a product hit landed on inventory, a customer hit on the
  * customers list, and the searched-for row had to be found again).
@@ -146,7 +158,7 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
         </div>
       )}
       {open && q.trim().length >= 2 && (
-        <div ref={listRef} id="global-search-listbox" role="listbox" aria-label={t("header.search")} className="absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg animate-fade-in scrollbar-thin">
+        <div ref={listRef} id="global-search-listbox" role="listbox" aria-label={t("header.search")} className="absolute inset-x-0 top-full z-50 mt-2 max-h-80 overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-lg animate-fade-in scrollbar-thin" aria-busy={busy}>
           {error ? (
             <div className="px-2.5 py-3 text-[12.5px] text-destructive" role="alert">
               <span>{error}</span>
@@ -160,7 +172,12 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
             </div>
           ) : flat.length === 0 ? (
             <div className="px-2.5 py-3 text-[12.5px] text-muted-foreground">
-              {busy ? t("common.loading") : t("search.noResults")}
+              {busy ? (
+                <span className="flex items-center gap-2" role="status">
+                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  {t("search.loading", "جارٍ البحث…")}
+                </span>
+              ) : t("search.noResults")}
             </div>
           ) : (
             <>
@@ -186,19 +203,35 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
                 >
                   <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2">
+                    <span className="flex min-w-0 items-center gap-2">
                       <span className="truncate text-[12.5px] font-medium">{hit.title}</span>
-                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-normal text-muted-foreground">
+                      <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-normal text-muted-foreground">
                         {t(`search.type.${hit.entity_type}`, hit.entity_type)}
                       </span>
                     </span>
-                    {hit.snippet && (
-                      <span className="mt-0.5 block truncate text-[11.5px] text-muted-foreground">
-                        {hit.entity_type === "product" ? `${t("search.matchedOnly", "المطابق فقط:")} ${hit.snippet}` : hit.snippet}
-                      </span>
-                    )}
+                    {hit.snippet && (() => {
+                      const { shown, extra } = hit.entity_type === "product"
+                        ? snippetSummary(hit.snippet)
+                        : { shown: [hit.snippet], extra: 0 };
+                      return (
+                        <span
+                          className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11.5px] leading-relaxed text-muted-foreground"
+                          title={hit.snippet}
+                        >
+                          {hit.entity_type === "product" && (
+                            <span className="shrink-0 whitespace-nowrap font-semibold">{t("search.matchedOnly", "المطابق فقط:")}</span>
+                          )}
+                          <span className="min-w-0 break-words"><bdi>{shown.join("، ")}</bdi></span>
+                          {extra > 0 && (
+                            <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-px text-[10.5px] font-bold" dir="ltr">
+                              {t("search.moreVariants", { n: extra, _fallback: `+${extra}` })}
+                            </span>
+                          )}
+                        </span>
+                      );
+                    })()}
                   </span>
-                  <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary">
+                  <span className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-semibold text-primary">
                     <Pencil className="h-3 w-3" />
                     {hit.entity_type === "product" ? t("search.editProduct", "تعديل المنتج") : t("search.open", "فتح")}
                   </span>
