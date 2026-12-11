@@ -85,7 +85,7 @@ function InstagramShell() {
   // Like instagram.com, the rail folds to icons while a chat is open.
   const compact = pathname.startsWith("/instagram/direct");
   return (
-    <div dir="ltr" className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_52px] overflow-hidden">
+    <div dir="ltr" className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_64px] overflow-hidden">
       <div dir={isArabic ? "rtl" : "ltr"} data-testid="instagram-app" data-instagram-app="" className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden bg-white text-[#0c1014] md:flex-row" style={{ fontFamily: IG.font }}>
         <Rail compact={compact} onCreate={!demoAccount && actions.publish ? () => setCreating(true) : null} />
         <main className="flex min-h-0 min-w-0 flex-1 flex-col">

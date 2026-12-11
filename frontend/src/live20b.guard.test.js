@@ -1,0 +1,16 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { fmtMoney } from "@/cashier/lib/format";
+const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+describe("live20-b", () => {
+  it("voice gutter reserved, rail 64, solid header, skeleton ltr shell", () => {
+    expect(read("./components/dashboard/DashboardLayout.jsx")).toContain("lg:pr-24");
+    expect(read("./pages/facebook/FacebookLayout.jsx")).toContain("_64px]");
+    expect(read("./pages/instagram/InstagramLayout.jsx")).toContain("_64px]");
+    expect(read("./components/dashboard/Header.jsx")).not.toContain("bg-background/80");
+    expect(read("./components/AppShellSkeleton.jsx")).toContain('dir="ltr"');
+  });
+  it("currency label nested RTL isolate", () => {
+    expect(fmtMoney(450)).toBe("\u2066450.00\u00A0\u2067ج.م\u2069\u2069");
+  });
+});

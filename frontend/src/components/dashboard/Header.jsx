@@ -233,7 +233,7 @@ export default function Header({ onMenu, menuOpen = false }) {
   const displayName = accountPrimaryName(user);
 
   return (
-    <header className="sticky top-0 z-20 bg-background/80 backdrop-blur-md border-b border-border">
+    <header className="sticky top-0 z-20 bg-background border-b border-border">
       <div className="h-16 px-4 sm:px-6 flex items-center gap-3">
         <button
           onClick={onMenu}

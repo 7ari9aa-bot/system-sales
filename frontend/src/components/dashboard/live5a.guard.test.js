@@ -6,7 +6,7 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 describe("live5-a guards", () => {
   it("currency reads amount then label (LRI isolate)", () => {
-    expect(fmtMoney(450)).toBe("\u2066450.00 ج.م\u2069");
+    expect(fmtMoney(450)).toBe("\u2066450.00\u00A0\u2067ج.م\u2069\u2069");
   });
   it("greeting name has visible space", () => {
     expect(read("./Header.jsx")).toContain('<bdi className="ms-1">');

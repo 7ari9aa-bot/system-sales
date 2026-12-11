@@ -97,11 +97,15 @@ export default function DashboardLayout() {
         <main className={cn(
           "w-full min-w-0",
           (isInbox || isAssistant) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
+          // Voice gutter: pb alone only clears at scroll end; the docked
+          // circle covered the chart/facebook rail mid-scroll. Reserve
+          // the physical-right SAFE_GUTTER strip it docks in (lg).
+          isInbox && "lg:pr-24",
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5",
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
           // padding around separated cards; bottom padding clears the
           // floating voice circle instead of a side gutter.
-          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 lg:p-8 lg:pb-28"
+          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
