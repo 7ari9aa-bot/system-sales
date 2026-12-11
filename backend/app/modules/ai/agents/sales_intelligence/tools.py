@@ -5890,8 +5890,13 @@ async def _si_purchases(
                         "recent_returns": [],
                     },
                     "limitations": [
-                        f"no purchases from this supplier in the last {days} days: "
-                        "state the amount explicitly as 0.00 with the shop currency "
+                        (
+                            "no purchases from this supplier in everything recorded "
+                            "(all-time, no period was named — do not name a period): "
+                            if days is None
+                            else f"no purchases from this supplier in the last {days} days: "
+                        )
+                        + "state the amount explicitly as 0.00 with the shop currency "
                         "word (ج.م for EGP, ر.س for SAR), in one on-topic sentence",
                     ],
                     "facts": _typed_facts(
@@ -6034,7 +6039,12 @@ async def _si_purchases(
             "recent_returns": returns,
         },
         "limitations": [
-            "purchased_total counts non-cancelled purchase orders dated in the window"
+            (
+                "purchased_total counts non-cancelled purchase orders in everything "
+                "recorded (all-time, no period was named — do not name a period)"
+                if days is None
+                else "purchased_total counts non-cancelled purchase orders dated in the window"
+            )
             + (" for the supplier asked about" if terms else ""),
             f"showing at most {limit} purchase orders, newest first",
             "state purchased_total with the shop currency word (ج.م for EGP, "
@@ -6548,7 +6558,18 @@ class PurchasingArgs(_QueryArgs):
     """What the shop bought, from whom, and what it owes each supplier."""
 
     view: Literal["purchasing", "purchases", "suppliers"]
-    days: int | None = Field(default=None, ge=1, le=366)
+    # Omit days when the owner named no period: the read is then all
+    # recorded purchases. Passing a window the owner never asked for
+    # (the model habitually sent 30) silently shrinks the answer.
+    days: int | None = Field(
+        default=None,
+        ge=1,
+        le=366,
+        description=(
+            "Only when the owner named a period. Omit for all recorded "
+            "purchases; never assume 30 days."
+        ),
+    )
     limit: int | None = Field(default=None, ge=1, le=25)
 
     @model_validator(mode="after")
@@ -7752,8 +7773,10 @@ def register_si_tools() -> None:
                 "orders in detail with lines, payments and returns, query naming a supplier or "
                 "purchase-order number («اشترينا من المتحدة بكام؟» is purchases with their name); "
                 "view=suppliers is the supplier record: contact, phone, city, active or not, "
-                "last purchase and balance, query narrowing it. Days 1-366 for purchasing and "
-                "purchases, limit up to 25. Money customers owe the shop is si_shop_money "
+                "last purchase and balance, query narrowing it. Omit days when no period "
+                "was named — purchasing and purchases then read ALL recorded purchases; "
+                "pass days 1-366 only for a period the owner actually named, never an "
+                "assumed 30. Limit up to 25. Money customers owe the shop is si_shop_money "
                 "view=receivables, the opposite ledger; expenses are si_expenses_profit. "
                 "Read-only."
             ),

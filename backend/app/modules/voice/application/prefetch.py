@@ -27,6 +27,11 @@ PREFETCH_TTL_SECONDS = 60.0
 MIN_SPECULATIVE_CHARS = 12
 #: At most one speculative refresh per this window while speech streams.
 SPECULATIVE_DEBOUNCE_SECONDS = 0.25
+#: Longest a delegation waits for an in-flight warm before preparing
+#: inline. Preparation is overlap, never a gate: with the snapshot in
+#: the warm (#339) an unbounded await could park first useful speech
+#: behind the tail of five serial reads.
+GET_WAIT_SECONDS = 0.3
 
 
 class VoicePrefetch:
@@ -68,8 +73,11 @@ class VoicePrefetch:
             value = await self._prepare()
         except Exception:  # noqa: BLE001 — speculation never costs the call
             logger.debug("voice.prefetch_failed", exc_info=True)
-            self._value = None
-            self._prepared_at = None
+            # A failed REFRESH keeps the still-fresh value it was
+            # replacing; only a cold failure leaves nothing.
+            if not self.fresh():
+                self._value = None
+                self._prepared_at = None
             return None
         self._value = value
         self._prepared_at = time.monotonic()
@@ -78,23 +86,26 @@ class VoicePrefetch:
         return value
 
     def fresh(self) -> bool:
-        return (
-            self._prepared_at is not None
-            and time.monotonic() - self._prepared_at < self._ttl
-        )
+        return self._prepared_at is not None and time.monotonic() - self._prepared_at < self._ttl
 
-    async def get(self) -> Any:
-        """The prepared value if fresh (awaiting an in-flight warm), else None.
+    async def get(self, *, wait_seconds: float = GET_WAIT_SECONDS) -> Any:
+        """The prepared value if fresh, else None — never parked on a warm.
 
-        Awaiting an in-flight warm is still a win: it started during
-        speech, so only its tail remains. A cold or stale cache returns
-        None and the caller prepares inline exactly as before.
+        A fresh value returns immediately even while a refresh runs
+        (stale-while-revalidate: the refresh lands for the next turn).
+        With nothing fresh, an in-flight warm gets a bounded wait —
+        it started during speech, so its tail is usually short — and
+        past that the caller prepares inline exactly as before, while
+        the warm keeps running for the next turn.
         """
         if self.fresh():
             self.counts["hits"] += 1
             return self._value
         if self._task is not None and not self._task.done():
-            value = await self._task
+            try:
+                value = await asyncio.wait_for(asyncio.shield(self._task), timeout=wait_seconds)
+            except TimeoutError:
+                value = None
             if value is not None and self.fresh():
                 self.counts["hits"] += 1
                 return value
@@ -117,10 +128,12 @@ class VoicePrefetch:
             return False
         self._last_speculative_at = now
         self.counts["speculations"] += 1
-        # Force a refresh even inside TTL once speech is underway, so the
-        # delegation reuses preparation from seconds ago, not a minute ago.
+        # Refresh even inside TTL once speech is underway, so the next
+        # delegation reuses preparation from seconds ago, not a minute
+        # ago — WITHOUT discarding the fresh value: clearing it here
+        # (the old code) turned every delegation during a refresh into
+        # an unbounded await of the whole rebuild.
         if self._task is None or self._task.done():
-            self._prepared_at = None
             self._task = asyncio.ensure_future(self._run())
         return True
 
