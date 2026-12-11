@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, MessageSquare, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2, MessageSquare, ShieldCheck } from "lucide-react";
 import { SectionCard, Skeleton } from "@/components/dashboard/ui";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -50,12 +50,12 @@ export default function ApparelNeedsAttention() {
   };
 
   // Stock shortages are NOT repeated here: the inventory card directly
-  // below and the sidebar badge already carry them — the same alert sat
-  // in four places on one screen (live 2026-12-11). This card is only
-  // for decisions/messages, and with none it does not render at all
-  // instead of a near-empty all-clear card.
+  // below and the sidebar badge already carry them. But the card must
+  // not VANISH when decisions/messages clear (live 2026-12-11: unread
+  // corrected to 0 and the whole strip disappeared, jumping the page
+  // and reading as broken). It stays with a scoped all-clear that
+  // claims nothing about stock.
   const loadError = live?.dashboardError || approvals?.error;
-  if (items.length === 0 && !loadError && live && approvals != null) return null;
   const retryUnavailable = () => {
     if (live?.dashboardError) live.retryDashboard();
     if (approvals?.error) approvals.retry();
@@ -77,6 +77,14 @@ export default function ApparelNeedsAttention() {
               </div>
             </div>
           ))}
+        </div>
+      ) : items.length === 0 && !loadError ? (
+        <div role="status" className="flex min-h-12 items-center gap-3 rounded-xl bg-success/5 px-3 py-2.5">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
+          <div className="min-w-0">
+            <p className="text-[13px] font-semibold">{isRtl ? "مفيش موافقات أو رسائل محتاجة قرارك" : "No approvals or messages need your decision"}</p>
+            <p className="text-[12px] text-muted-foreground">{isRtl ? "أي موافقة معلقة أو رسالة غير مقروءة هتظهر هنا." : "Pending approvals and unread messages will appear here."}</p>
+          </div>
         </div>
       ) : loadError && items.length === 0 ? (
         <div role="alert" className="grid min-h-16 place-items-center gap-3 py-4 text-center text-xs text-muted-foreground">

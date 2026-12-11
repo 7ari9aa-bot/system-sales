@@ -21,8 +21,8 @@ export function formatMonthlyPrice(price, currency, locale = "ar") {
   const label = locale === "en" ? currency || "" : CURRENCY_LABEL[currency] || currency || "";
   const shown = Number.isInteger(amount) ? String(amount) : amount.toFixed(2);
   return locale === "en"
-    ? `\u2066${shown}\u00A0\u2067${label}\u2069\u2069 / month`
-    : `\u2066${shown}\u00A0\u2067${label}\u2069\u2069 / شهرياً`;
+    ? `\u2066${shown}\u00A0${label}\u2069 / month`
+    : `\u2066${shown}\u00A0\u202D${label}\u202C\u2069 / شهرياً`;
 }
 
 /**

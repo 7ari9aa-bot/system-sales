@@ -45,7 +45,7 @@ export default function TokenIndicator() {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className="flex items-center gap-3 h-9 px-2.5 rounded-lg border border-border text-[12.5px] font-medium hover:bg-surface transition-colors cursor-pointer outline-none"
+          className="flex min-w-[92px] items-center justify-center gap-2 h-9 px-2.5 rounded-lg border border-border text-[12.5px] font-medium hover:bg-surface transition-colors cursor-pointer outline-none"
           title={t("ai.stat.tokens")}
           aria-label={t("ai.usage.title")}
         >

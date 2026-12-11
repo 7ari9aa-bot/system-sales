@@ -132,9 +132,11 @@ export default function Header({ onMenu, menuOpen = false }) {
   const loadNotifications = useCallback(async ({ quiet = false } = {}) => {
     const seq = ++loadSeqRef.current;
     if (!quiet) setNotificationError("");
-    const [listResult, countResult, summaryResult] = await Promise.allSettled([
+    // ONE counts snapshot: badge and tabs both read /summary. The old
+    // parallel /unread-count read raced it, so badge and tab totals
+    // could disagree within the same open (live 2026-12-11).
+    const [listResult, summaryResult] = await Promise.allSettled([
       api("/notifications?limit=50"),
-      api("/notifications/unread-count"),
       api("/notifications/summary"),
     ]);
     if (seq !== loadSeqRef.current) return; // older load must not overwrite newer counters
@@ -150,15 +152,12 @@ export default function Header({ onMenu, menuOpen = false }) {
       // "Check the notifications RLS policy or the notifications table schema."
       errors.push(t("notifications.loadError"));
     }
-    if (countResult.status === "fulfilled") {
-      setUnreadCount(Number(countResult.value?.count) || 0);
+    if (summaryResult.status === "fulfilled") {
+      setSummary(summaryResult.value);
+      setUnreadCount(Number(summaryResult.value?.unread) || 0);
     } else {
       errors.push(t("notifications.loadError"));
     }
-    // The summary labels the filter tabs; a failure there must not break
-    // the bell, so it fails silent. (No digest chips row: it repeated the
-    // tabs' kinds and counts verbatim — live 2026-12-11.)
-    if (summaryResult.status === "fulfilled") setSummary(summaryResult.value);
     setNotificationError([...new Set(errors)].join(" · "));
   }, [t]);
 
@@ -190,6 +189,7 @@ export default function Header({ onMenu, menuOpen = false }) {
       const readAt = new Date().toISOString();
       setNotifications((rows) => (rows || []).map((item) => ({ ...item, read_at: item.read_at || readAt })));
       setUnreadCount(0);
+      setSummary((s) => s ? { ...s, unread: 0, by_kind: (s.by_kind || []).map((e) => ({ ...e, unread: 0 })) } : s);
       sounds.stopAllRepeats();
     } catch {
       setNotificationError(t("notifications.updateError"));
@@ -212,6 +212,8 @@ export default function Header({ onMenu, menuOpen = false }) {
           item.id === notification.id ? updated
             : idSet.has(item.id) ? { ...item, read_at: item.read_at || updated.read_at } : item));
         setUnreadCount((count) => count == null ? count : Math.max(0, count - ids.length));
+        setSummary((s) => s ? { ...s, unread: Math.max(0, (s.unread || 0) - ids.length),
+          by_kind: (s.by_kind || []).map((e) => e.kind === notification.kind ? { ...e, unread: Math.max(0, (e.unread || 0) - ids.length) } : e) } : s);
         sounds.stopRepeat(notification.id);
       } catch {
         setNotificationError(t("notifications.updateError"));
@@ -310,7 +312,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                     onClick={() => setKindFilter("all")}
                     className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === "all" ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
                   >
-                    {t("notifications.tabs.all")} <bdi dir="ltr">({summary.total})</bdi>
+                    {t("notifications.tabs.all")} <bdi dir="ltr">({summary.total})</bdi>{summary.unread > 0 && summary.unread !== summary.total ? <span className="opacity-80"> · {summary.unread} {t("notifications.tabs.unread")}</span> : null}
                   </button>
                   {(summary.by_kind || []).map((entry) => (
                     <button
@@ -411,9 +413,10 @@ className={cn("w-full text-start flex gap-3 px-2.5 py-2 rounded-lg hover:bg-surf
         </div>
 
         {/* Greeting — far right */}
-        <div dir={isAr ? "rtl" : "ltr"} className="hidden md:block min-w-0 max-w-[420px] shrink-0 text-right">
-          <div className="flex items-baseline gap-1.5 font-display text-[17px] font-semibold leading-tight whitespace-nowrap">
-            <span>{greeting(t)}{displayName ? (isAr ? "،" : ",") : ""}</span>{displayName ? <bdi className="min-w-0 truncate">{displayName}</bdi> : null}
+        <div dir={isAr ? "rtl" : "ltr"} className="hidden md:block w-[220px] min-w-0 shrink-0 text-right" data-testid="header-greeting">
+          <div className="flex h-[22px] items-baseline gap-1.5 font-display text-[17px] font-semibold leading-tight whitespace-nowrap">
+            {user ? (<><span>{greeting(t)}{displayName ? (isAr ? "،" : ",") : ""}</span>{displayName ? <bdi className="min-w-0 truncate">{displayName}</bdi> : null}</>)
+              : <span aria-hidden="true" className="skeleton h-4 w-36 rounded-md" />}
           </div>
           <div className="text-[12px] text-muted-foreground leading-tight whitespace-nowrap truncate">
             {t("header.greetingUser")}

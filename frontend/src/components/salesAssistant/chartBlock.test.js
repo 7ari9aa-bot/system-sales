@@ -22,7 +22,7 @@ describe("chart block contract", () => {
       { label: "السبت", value: 450 },
       { label: "الأحد", value: 300 },
     ]);
-    expect(out.spec.formatValue(450)).toBe("\u2066450\u00A0\u2067ج.م\u2069\u2069");
+    expect(out.spec.formatValue(450)).toBe("\u2066450\u00A0\u202Dج.م\u202C\u2069");
     expect(out.n).toBe(12);
     expect(out.coverage).toBe(0.9);
     expect(out.warnings).toEqual(["عينة صغيرة"]);
@@ -99,8 +99,8 @@ describe("chart block contract", () => {
       ],
       n: 2,
     });
-    expect(out.spec.formatValue(450)).toBe("\u2066450\u00A0\u2067ج.م\u2069\u2069");
-    expect(out.spec.formatValue(0)).toBe("\u20660\u00A0\u2067ج.م\u2069\u2069");
+    expect(out.spec.formatValue(450)).toBe("\u2066450\u00A0\u202Dج.م\u202C\u2069");
+    expect(out.spec.formatValue(0)).toBe("\u20660\u00A0\u202Dج.م\u202C\u2069");
     expect(out.headline).toBeNull();
   });
 

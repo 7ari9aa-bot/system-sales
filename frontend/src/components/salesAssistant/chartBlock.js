@@ -50,7 +50,7 @@ const group = (value) =>
 export function chartFormatValue(unit, lang, unitLabelAr) {
   if (unit === "percent" || unit === "pct") return (v) => `\u2066${Math.round(Number(v) * 10) / 10}%\u2069`;
   if (unit === "currency" || unit === "money")
-    return (v) => `\u2066${group(v)}\u00A0\u2067${lang === "ar" ? "ج.م" : "EGP"}\u2069\u2069`;
+    return (v) => lang === "ar" ? `\u2066${group(v)}\u00A0\u202Dج.م\u202C\u2069` : `\u2066${group(v)}\u00A0EGP\u2069`;
   if (unit === "weeks")
     return (v) => `\u2066${group(v)}\u00A0\u2067${lang === "ar" ? unitLabelAr || "أسبوع" : "weeks"}\u2069\u2069`;
   if (unit === "count" && unitLabelAr && lang === "ar")

@@ -173,12 +173,18 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
       String(currency).toUpperCase() === "USD" && !compact
         ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
         : opts;
-    // LRI, not FSI: FSI resolves RTL from the Arabic label, so the
-    // token rendered label-first ("ج.م 450") in numeric columns and
-    // LTR chart labels — read as reversed currency (live review2).
-    // LRI keeps amount-then-label visual order everywhere.
-    // NBSP: a plain space let the label wrap alone onto the next line ("ج.م" orphaned).
-    return `\u2066${new Intl.NumberFormat("en-US", amountOpts).format(n)}\u00A0\u2067${label}\u2069\u2069`;
+    // Rendered-bidi verified in Chromium (live21a proof): an Arabic
+    // abbreviation (ج.م) inside any isolate renders م left of ج, so
+    // the token scans "450 م.ج" — reported live three rounds running.
+    // The abbreviation is a symbol, not a word: LRO pins its glyphs
+    // ج-then-م left-to-right beside the amount ("450 ج.م") in both
+    // RTL and LTR containers, logical order untouched for copy/search.
+    // A full word (دولار) keeps the plain RTL isolate.
+    // NBSP: a plain space let the label wrap alone onto the next line.
+    const amount = new Intl.NumberFormat("en-US", amountOpts).format(n);
+    return label.includes(".")
+      ? `\u2066${amount}\u00A0\u202D${label}\u202C\u2069`
+      : `\u2067${amount}\u00A0${label}\u2069`;
   }
   try {
     const formatted = new Intl.NumberFormat(activeLocale, {
