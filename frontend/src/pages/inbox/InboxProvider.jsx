@@ -191,6 +191,9 @@ export function InboxProvider({ children }) {
     if (id === "facebook" && forcedChannel !== "facebook") { setStoredChannel("facebook"); navigate("/facebook/posts"); return; }
     if (forcedChannel && id !== forcedChannel) { setStoredChannel(id); navigate(inboxPathFor(id)); return; }
     setStoredChannel(id);
+    // Keep the channel in the address: refresh/share must reopen the same
+    // channel (webchat included), not fall back to WhatsApp.
+    if (location.pathname.startsWith("/inbox")) navigate(inboxPathFor(id), { replace: true });
   };
   const [instagramPosts, setInstagramPosts] = useState([]);
   const [instagramMode, setInstagramMode] = useState("comments");
@@ -463,6 +466,12 @@ export function InboxProvider({ children }) {
           tokenState: "unknown",
           tokenExpiresAt: null,
         };
+      }
+      // Status not loaded yet is UNKNOWN, never "disconnected": showing a
+      // lock (and ejecting clicks to settings) before the answer lands
+      // told connected shops their WhatsApp was gone.
+      if (channelStatus === null) {
+        return { ...channel, connected: false, locked: false, statusLoading: true, lifecycle: "loading", webhookStatus: "loading", tokenState: "unknown", tokenExpiresAt: null };
       }
       const connected = Boolean(status?.connected && status?.enabled_for_me);
       return {
