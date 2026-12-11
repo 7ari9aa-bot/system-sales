@@ -1,6 +1,6 @@
-import React from "react";
-import { Link } from "react-router-dom";
-import { MessagesSquare, Search, X } from "lucide-react";
+import React, { useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { Search, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
 import ChannelChat from "@/components/inbox/ChannelChat";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
@@ -43,7 +43,7 @@ export default function InboxWorkspace({ embedded = false }) {
     instagramAccountIdentity,
     instagramFolder,
     instagramFolders,
-    isAllChannels,
+    isFacebook,
     isInstagram,
     isMessenger,
     isResizingChatList,
@@ -83,6 +83,13 @@ export default function InboxWorkspace({ embedded = false }) {
     unreadByChannel,
     visibleConversations,
   } = useInbox();
+  const navigate = useNavigate();
+  // Original shape: Facebook has its own pages (/facebook/...); the inbox
+  // never draws a second copy of them.
+  useEffect(() => {
+    if (isFacebook) navigate("/facebook/posts", { replace: true });
+  }, [isFacebook, navigate]);
+  if (isFacebook) return null;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -100,7 +107,7 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       )}
 
-      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_64px] overflow-hidden"}>
+      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_52px] overflow-hidden"}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div
         ref={inboxSplitRef}
@@ -108,17 +115,21 @@ export default function InboxWorkspace({ embedded = false }) {
         style={{ "--inbox-chat-list-width": `${chatListWidth}px` }}
         className={cn(
           "grid min-h-0 flex-1 grid-cols-1",
-          // B-09: one mobile pattern for every channel — full-screen list,
-          // full-screen chat with a back button; side-by-side only on lg.
           isWhatsApp
             ? "grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--inbox-chat-list-width)_1px_minmax(0,1fr)] lg:gap-0"
-            : "gap-0 grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1"
+            : isTelegram
+              ? "gap-0 lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1 grid-rows-[minmax(180px,30dvh)_minmax(0,1fr)] sm:grid-rows-[minmax(240px,32dvh)_minmax(0,1fr)]"
+              : isInstagram
+                ? "gap-0 lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1 grid-rows-[minmax(180px,30dvh)_minmax(0,1fr)] sm:grid-rows-[minmax(240px,32dvh)_minmax(0,1fr)]"
+                : isMessenger
+                  ? "gap-0 grid-rows-[minmax(0,1fr)] lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1"
+                  : "gap-0 lg:grid-cols-[var(--inbox-chat-list-width)_5px_minmax(0,1fr)] lg:grid-rows-1 grid-rows-[minmax(180px,30dvh)_minmax(0,1fr)] sm:grid-rows-[minmax(240px,32dvh)_minmax(0,1fr)]"
         )}
       >
         <div className={cn(
           "bg-card border flex-col min-h-0 overflow-hidden",
           isWhatsApp ? "rounded-none border-0 bg-[var(--wa-bg-panel)]" : isTelegram ? "rounded-none border-0 border-r border-[color:var(--tg-divider)] bg-[var(--tg-panel)]" : isInstagram ? "rounded-none border-0 border-r border-[color:var(--ig-border)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-r border-[color:var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border",
-          mobileChatOpen ? "hidden lg:flex" : "flex"
+          (isWhatsApp || isMessenger) && mobileChatOpen ? "hidden lg:flex" : "flex"
         )}>
           {isWhatsApp ? (
             loadingInbox ? (
@@ -156,11 +167,9 @@ export default function InboxWorkspace({ embedded = false }) {
             )
           ) : (
           <>
-          <div dir={lang === "ar" ? "rtl" : "ltr"} className={cn(isTelegram ? "space-y-0 p-2" : isInstagram ? "space-y-4 px-4 pb-3 pt-4" : isMessenger ? "space-y-4 p-4" : "space-y-4 p-4", isWhatsApp ? "border-b border-[#d1d7db]" : isTelegram ? "border-b border-[#e4e9ec]" : isInstagram ? "border-b border-[#dbdbdb]" : isMessenger ? "border-b border-[#e4e6eb]" : "border-b border-border")}>
+          <div dir={lang === "ar" ? "rtl" : "ltr"} className={cn(isTelegram ? "space-y-0 p-2" : isInstagram ? "space-y-3 px-4 pb-3 pt-4" : isMessenger ? "space-y-3 p-4" : "space-y-2.5 p-3", isWhatsApp ? "border-b border-[#d1d7db]" : isTelegram ? "border-b border-[#e4e9ec]" : isInstagram ? "border-b border-[#dbdbdb]" : isMessenger ? "border-b border-[#e4e6eb]" : "border-b border-border")}>
             {isInstagram && <div className="flex items-center justify-between"><h2 className="text-[19px] font-semibold tracking-tight text-[#262626]">{lang === "ar" ? "الرسائل" : "Messages"}</h2>{instagramAccountIdentity && <span dir="ltr" className="text-[12px] font-semibold text-[#8e8e8e]">{instagramAccountIdentity.startsWith("@") ? instagramAccountIdentity : `@${instagramAccountIdentity}`}</span>}</div>}
             {isMessenger && <h2 className="text-[20px] font-bold tracking-[-0.02em] text-[#050505]">{lang === "ar" ? "المحادثات" : "Chats"}</h2>}
-            {isAllChannels && <h2 className="text-[20px] font-bold tracking-[-0.02em]">{lang === "ar" ? "كل القنوات" : "All channels"}</h2>}
-            {!isInstagram && !isMessenger && !isAllChannels && !isTelegram && <h2 title={channel.name} className="truncate text-[20px] font-bold tracking-[-0.02em]">{channel.name}</h2>}
             <div className="relative">
               <Search className={cn("absolute top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground", (isWhatsApp || isInstagram || isMessenger) && lang === "ar" ? "right-3" : "left-3")} />
               <input
@@ -184,25 +193,18 @@ export default function InboxWorkspace({ embedded = false }) {
               )}
             </div>
             {isInstagram ? (
-              <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="flex flex-wrap items-center gap-1">
-                {instagramFolders.map((folder) => { const n = folder.id === "archived" ? conversations.filter((c) => c.archivedAt).length : conversations.filter((c) => !c.archivedAt && (c.folder || "primary") === folder.id).length; return <button key={folder.id} type="button" role="tab" disabled={instagramFolder !== folder.id && n === 0} aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("whitespace-nowrap px-2 py-1.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-40", instagramFolder === folder.id ? "border-b-2 border-[#262626] text-[#262626]" : "border-b-2 border-transparent text-[#8e8e8e] hover:text-[#262626]")}>{folder.label} <span className="tabular-nums opacity-70">{n}</span></button>; })}
+              <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="flex items-center justify-between gap-1">
+                {instagramFolders.map((folder) => <button key={folder.id} type="button" role="tab" aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("whitespace-nowrap px-2 py-1.5 text-[12px] font-semibold", instagramFolder === folder.id ? "border-b-2 border-[#262626] text-[#262626]" : "border-b-2 border-transparent text-[#8e8e8e] hover:text-[#262626]")}>{folder.label}</button>)}
               </div>
-            ) : !isTelegram && <div className={cn("flex flex-wrap gap-1", isWhatsApp && "-mb-3 border-b border-[#d1d7db]")}>
-              {FILTERS.map((item) => {
-                const counts = isAllChannels
-                  ? (Object.keys(countsByChannel).length ? Object.values(countsByChannel).reduce((acc, c) => ({ total: acc.total + (c?.total || 0), waiting: acc.waiting + (c?.waiting || 0), approvals: acc.approvals + (c?.approvals || 0), unread: acc.unread + (c?.unread || 0), mine: acc.mine + (c?.mine || 0), unassigned: acc.unassigned + (c?.unassigned || 0) }), { total: 0, waiting: 0, approvals: 0, unread: 0, mine: 0, unassigned: 0 }) : null)
-                  : countsByChannel[activeChannel];
-                const n = !counts ? null : item.id === "all" ? counts.total : counts[item.id] ?? null;
-                const disabled = item.id !== "all" && filter !== item.id && (n === null || n === 0);
-                return (
+            ) : !isTelegram && <div className={cn("flex gap-1", isWhatsApp && "-mb-3 border-b border-[#d1d7db]")}>
+              {FILTERS.map((item) => (
                 <button
                   key={item.id}
                   type="button"
-                  disabled={disabled}
                   aria-pressed={filter === item.id}
                   onClick={() => setFilter(item.id)}
                   className={cn(
-                    "inline-flex h-7 items-center whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
+                    "whitespace-nowrap transition-colors",
                     isWhatsApp
                       ? cn("px-2.5 py-2 text-[12px]", filter === item.id ? "border-b-2 border-[#00a884] font-semibold text-[#008f72]" : "border-b-2 border-transparent text-[#667781] hover:text-[#111b21]")
                       : isMessenger
@@ -211,10 +213,8 @@ export default function InboxWorkspace({ embedded = false }) {
                   )}
                 >
                   {item.label}
-                  <span aria-hidden={n === null} className="ms-1 inline-block min-w-[1.25ch] text-center tabular-nums opacity-80">{n === null ? "\u00a0" : n}</span>
                 </button>
-                );
-              })}
+              ))}
             </div>}
           </div>
           <div
@@ -252,34 +252,9 @@ export default function InboxWorkspace({ embedded = false }) {
                 </button>
               </div>
             ) : visibleConversations.length === 0 ? (
-              channelStatus && connectedCount === 0 && !query.trim() && filter === "all" ? null : (
-              <div className="p-4 text-center space-y-4">
-                <MessagesSquare aria-hidden="true" data-testid="inbox-empty-icon" className="mx-auto h-8 w-8 text-muted-foreground/60" />
-                <p className="text-[13px] text-muted-foreground">
-                  {query.trim()
-                    ? (lang === "ar" ? `لا نتائج مطابقة لـ«${query.trim()}» في هذه القناة` : `No matches for "${query.trim()}" in this channel`)
-                    : filter !== "all"
-                      ? (lang === "ar" ? "لا محادثات في هذا التصنيف" : "No conversations in this filter")
-                      : isAllChannels
-                        ? (lang === "ar" ? "لا توجد محادثات بعد في أي قناة. لما عميل يبعتلك رسالة هتظهر هنا." : "No conversations in any channel yet. When a customer messages you, it will appear here.")
-                        : t("inbox.noConversations")}
-                </p>
-                {(query.trim() || filter !== "all") && (
-                  <button type="button" onClick={() => { setQuery(""); setFilter("all"); }} className="text-[12.5px] font-medium text-primary hover:underline">
-                    {lang === "ar" ? "عرض كل المحادثات" : "Show all conversations"}
-                  </button>
-                )}
-                {channelStatus && channels.some((ch) => !ch.connected) && !query.trim() && filter === "all" && (
-                  <div data-testid="empty-connect-list" className="flex flex-wrap justify-center gap-2 pt-1 lg:hidden">
-                    {channels.filter((ch) => !ch.connected && (isAllChannels || ch.id === activeChannel)).map((ch) => (
-                      <Link key={ch.id} to={`/settings/channels/${ch.id}`} className="rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-surface">
-                        {lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`}
-                      </Link>
-                    ))}
-                  </div>
-                )}
+              <div className="py-8 text-center px-4">
+                <p className="text-[13px] text-muted-foreground">{t("inbox.noConversations")}</p>
               </div>
-              )
             ) : visibleConversations.map((conversation) => (
               <button
                 key={conversation.id}
@@ -325,11 +300,6 @@ export default function InboxWorkspace({ embedded = false }) {
                     <span className={cn("px-1.5 py-0.5 text-[10px]", isWhatsApp ? "rounded-full bg-[#f0f2f5] text-[#667781]" : "rounded-md bg-surface text-muted-foreground")}>
                       {t(`inbox.status.${conversation.status}`)}
                     </span>
-                    {isAllChannels && conversation.channel && (
-                      <span data-testid="row-channel" className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                        {channels.find((ch) => ch.id === conversation.channel)?.name || conversation.channel}
-                      </span>
-                    )}
                     {conversation.unread > 0 && (
                       <span className={cn("ml-auto text-[10px] font-semibold px-1.5 py-0.5 tabular-nums", isWhatsApp ? "min-w-5 rounded-full bg-[#25d366] text-center text-white" : isTelegram ? "min-w-5 rounded-full bg-[#2aabee] text-center text-white" : "rounded-md bg-primary text-primary-foreground")}>
                         {conversation.unread > 99 ? "99+" : conversation.unread}
@@ -352,9 +322,14 @@ export default function InboxWorkspace({ embedded = false }) {
           </div>
           </>
           )}
+          {channelStatus && connectedCount === 0 && (
+            <p className="shrink-0 border-t border-border px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              {t("inbox.noConnectedChannels", "Connect a channel in Settings → Channels to start receiving messages.")}
+            </p>
+          )}
         </div>
 
-        {(
+        {!isFacebook && (
           <div
             role="separator"
             aria-label={lang === "ar" ? "تغيير عرض قائمة المحادثات" : "Resize conversation list"}
@@ -380,40 +355,6 @@ export default function InboxWorkspace({ embedded = false }) {
           </div>
         )}
 
-        {channelStatus && connectedCount === 0 && !loadingInbox ? (
-          <div className="grid flex-1 place-items-center border border-border rounded-2xl border border-border bg-card shadow-card p-4 text-center">
-            <div className="max-w-sm space-y-4">
-              <h2 className="text-[16px] font-bold">{lang === "ar" ? "اربط أول قناة لاستقبال رسائل عملائك" : "Connect your first channel to receive customer messages"}</h2>
-              <p className="text-[13px] leading-relaxed text-muted-foreground">
-                {lang === "ar"
-                  ? "واتساب، ماسنجر، إنستجرام، تيليجرام أو ويب شات — كل المحادثات هتظهر هنا في مكان واحد."
-                  : "WhatsApp, Messenger, Instagram, Telegram or Web Chat — every conversation lands here in one place."}
-              </p>
-              <Link to="/settings/channels" className="inline-flex h-10 items-center rounded-xl bg-primary px-4 text-[13px] font-semibold text-primary-foreground hover:opacity-90">
-                {t("inbox.connectChannel", "Connect a channel")}
-              </Link>
-            </div>
-          </div>
-        ) : !current && !loadingInbox && visibleConversations.length === 0 ? (
-          <div className="hidden place-items-center bg-card p-8 text-center lg:grid">
-            <div className="max-w-sm space-y-3">
-              <MessagesSquare aria-hidden="true" className="mx-auto h-10 w-10 text-muted-foreground/60" />
-              <p className="text-[14px] font-medium">{lang === "ar" ? "لا توجد محادثات هنا بعد" : "No conversations here yet"}</p>
-              <p className="text-[13px] leading-relaxed text-muted-foreground">
-                {lang === "ar" ? "لما عميل يبعتلك رسالة على القناة دي هتظهر هنا وتقدر ترد عليه." : "When a customer messages you on this channel, it will appear here and you can reply."}
-              </p>
-              {channelStatus && channels.some((ch) => !ch.connected && (isAllChannels || ch.id === activeChannel)) && (
-                <div className="flex flex-wrap justify-center gap-2 pt-1">
-                  {channels.filter((ch) => !ch.connected && (isAllChannels || ch.id === activeChannel)).map((ch) => (
-                    <Link key={ch.id} to={`/settings/channels/${ch.id}`} className="rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-surface">
-                      {lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`}
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        ) : (
         <ChannelChat
           channel={channel}
           lang={lang}
@@ -446,7 +387,6 @@ export default function InboxWorkspace({ embedded = false }) {
           onApprove={() => decideApproval(pendingApproval, "APPROVED")}
           onDecline={() => decideApproval(pendingApproval, "REJECTED")}
         />
-        )}
       </div>
       </div>
       {!embedded && <aside className="z-10 flex min-h-0 min-w-0 flex-col items-center border-l border-border/80 bg-card" aria-label={t("inbox.title")}>

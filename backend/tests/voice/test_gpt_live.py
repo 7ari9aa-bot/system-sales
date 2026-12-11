@@ -60,6 +60,11 @@ class TestTheStartFrame:
         assert session["audio"]["output"]["voice"] == "marin"
         assert session["audio"]["format"] == {"type": "audio/pcm", "rate": PCM_RATE}
         assert session["instructions"] == "اتكلم بالمصري."
+        # Exact proven shape only. acknowledgement_delay_ms here made the
+        # gateway reject session.start as malformed (2026-12-11: every call
+        # connected silent, zero session.started) — never add fields back
+        # without a live gateway session reaching session.started.
+        assert session["delegation"] == {"type": "client"}
 
     async def test_it_refuses_to_carry_a_tenant_or_a_persona(self) -> None:
         provider, transport = _provider()

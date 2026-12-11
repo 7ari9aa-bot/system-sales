@@ -185,7 +185,7 @@ export function InboxProvider({ children }) {
   // navigates from render closures resurrected the old ?q= (clear-all and
   // channel switch each navigated twice, the stale second one won).
   const listStateRef = useRef(listStateFromSearch(location.search));
-  const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "all");
+  const [storedChannel, setStoredChannel] = useState(() => channelFromSearch(location.search) || "whatsapp");
   const activeChannel = forcedChannel || storedChannel;
   const setActiveChannel = (id) => {
     // A search/filter typed on one channel must not silently filter the next.
@@ -195,12 +195,10 @@ export function InboxProvider({ children }) {
     setLocalActiveId(null);
     setMobileChatOpen(false);
     setInstagramFolderState("primary");
+    // Original shape: Instagram and Facebook have their own pages.
+    if (id === "instagram" && forcedChannel !== "instagram") { setStoredChannel("instagram"); navigate("/instagram/direct/inbox"); return; }
+    if (id === "facebook" && forcedChannel !== "facebook") { setStoredChannel("facebook"); navigate("/facebook/posts"); return; }
     setStoredChannel(id);
-    // One unified inbox: Instagram and Facebook conversations open HERE,
-    // in their channel theme — ejecting to /instagram/direct or
-    // /facebook/posts made "all channels" a lie and lost the owner's place.
-    // The channel (and any customer/conversation deep link) stays in the
-    // address: refresh/share/back must reopen the same channel.
     if (location.pathname.startsWith("/inbox")) {
       navigate(inboxPathFor(id, location.search), { replace: true });
     } else if (forcedChannel) {
@@ -211,7 +209,7 @@ export function InboxProvider({ children }) {
   // the channel follows the URL, not the first render's memory of it.
   useEffect(() => {
     if (!location.pathname.startsWith("/inbox")) return;
-    const fromUrl = channelFromSearch(location.search) || "all";
+    const fromUrl = channelFromSearch(location.search) || "whatsapp";
     setStoredChannel((previous) => (previous === fromUrl ? previous : fromUrl));
   }, [location.pathname, location.search]);
   const [instagramPosts, setInstagramPosts] = useState([]);
@@ -540,10 +538,16 @@ export function InboxProvider({ children }) {
     });
   }, [channelStatus, channelStatusFailed, convMap, demoAccount]);
 
-  // No auto-swap away from an unconnected channel: it silently rewrote a
-  // deep link (?channel=whatsapp) to whatever channel happened to be
-  // connected, so the owner landed somewhere they never asked for. The
-  // workspace shows that channel's empty/connect state instead.
+  // Original behaviour: landing on a disconnected channel opens the first
+  // connected one instead of an empty, locked screen.
+  useEffect(() => {
+    if (!channelStatus || forcedChannel || !location.pathname.startsWith("/inbox")) return;
+    const selected = channels.find((channel) => channel.id === activeChannel);
+    if (selected?.connected) return;
+    const firstConnected = channels.find((channel) => channel.connected);
+    if (firstConnected && firstConnected.id !== activeChannel) setActiveChannel(firstConnected.id);
+    // setActiveChannel is recreated each render; channel/status drive this.
+  }, [activeChannel, channels, channelStatus, forcedChannel, location.pathname]);
 
   // Server search/filter for the active channel (B-05/B-18/B-34), debounced.
   // The unfiltered first pages for every channel already loaded on mount, so

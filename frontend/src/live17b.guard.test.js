@@ -5,18 +5,17 @@ import { channelFromSearch, inboxPathFor } from "./pages/inbox/channelFromSearch
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 describe("live17-b inbox defects", () => {
-  test("/inbox defaults to unified all-channels, never auto-ejects to instagram", () => {
+  test("original shape: no unified all-channels, facebook/instagram own pages", () => {
     const provider = read("./pages/inbox/InboxProvider.jsx");
-    expect(provider).toContain('channelFromSearch(location.search) || "all"');
-    expect(provider).toContain('activeChannel === "all") return;');
-    expect(provider).toContain("isAllChannels");
-    expect(channelFromSearch("?channel=all")).toBe("all");
-    expect(inboxPathFor("all")).toBe("/inbox");
-    expect(read("./components/inbox/ChannelSwitcher.jsx")).toContain('data-testid="channel-all"');
-    expect(read("./pages/inbox/InboxWorkspace.jsx")).toContain('data-testid="row-channel"');
+    expect(provider).toContain('channelFromSearch(location.search) || "whatsapp"');
+    expect(channelFromSearch("?channel=all")).toBeNull();
+    expect(read("./components/inbox/ChannelSwitcher.jsx")).not.toContain('data-testid="channel-all"');
+    expect(read("./pages/inbox/InboxWorkspace.jsx")).not.toContain('data-testid="row-channel"');
   });
-  test("disconnected channel goes to its own settings page, not the list top", () => {
-    expect(read("./components/inbox/ChannelSwitcher.jsx")).toContain("`/settings/channels/${ch.id}`");
+  test("disconnected channel is locked in the original rail", () => {
+    const sw = read("./components/inbox/ChannelSwitcher.jsx");
+    expect(sw).toContain("disabled={locked}");
+    expect(sw).not.toContain("channel-label-");
   });
   test("facebook error banner has retry + dismiss and is honest when posts loaded", () => {
     const layout = read("./pages/facebook/FacebookLayout.jsx");

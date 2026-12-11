@@ -23,11 +23,11 @@ describe("live19-a inbox roots stay fixed", () => {
       .toBe("/inbox?channel=telegram");
     expect(read("./pages/inbox/InboxProvider.jsx")).toContain("inboxPathWithListState");
   });
-  it("channel rail shows visible labels, filters disable at zero, empty offers connect", () => {
-    expect(read("./components/inbox/ChannelSwitcher.jsx")).toContain("channel-label-");
+  it("original rail is icon-only; filters have no counts; no connect buttons", () => {
+    expect(read("./components/inbox/ChannelSwitcher.jsx")).not.toContain("channel-label-");
     const ws = read("./pages/inbox/InboxWorkspace.jsx");
-    expect(ws).toContain("disabled={disabled}");
-    expect(ws).toContain("`/settings/channels/${ch.id}`");
-    expect(ws).not.toContain("noConnectedChannels");
+    expect(ws).not.toContain("disabled={disabled}");
+    expect(ws).not.toContain("empty-connect-list");
+    expect(ws).toContain("noConnectedChannels");
   });
 });

@@ -4,7 +4,7 @@ import { CHANNELS } from "@/lib/channels";
 export function channelFromSearch(search) {
   if (!search) return null;
   const id = new URLSearchParams(search).get("channel");
-  return id === "all" || (id && CHANNELS.some((channel) => channel.id === id)) ? id : null;
+  return id && CHANNELS.some((channel) => channel.id === id) ? id : null;
 }
 
 /** "?conversation=<id>" on /inbox opens that conversation. */

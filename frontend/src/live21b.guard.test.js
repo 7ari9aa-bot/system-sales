@@ -13,17 +13,16 @@ describe("live21-b inbox", () => {
     expect(provider).toContain("listStateRef.current = { ...listStateRef.current, ...next }");
     expect(inboxPathWithListState("?q=abc&filter=unread", { filter: "all", query: "", folder: "primary" })).toBe("/inbox");
   });
-  it("empty connect buttons render once per viewport; filters use server counts", () => {
+  it("original empty state has no connect buttons or filter counts", () => {
     const ws = read("./pages/inbox/InboxWorkspace.jsx");
-    expect(ws).toContain('data-testid="empty-connect-list" className="flex flex-wrap justify-center gap-2 pt-1 lg:hidden"');
-    expect(ws).toContain("mine: acc.mine + (c?.mine || 0)");
-    expect(ws).not.toContain("localCount");
-    expect(ws).toContain("n === null || n === 0");
+    expect(ws).not.toContain("empty-connect-list");
+    expect(ws).not.toContain("mine: acc.mine");
+    expect(ws).toContain('t("inbox.noConversations")');
   });
-  it("channel names are not truncated and no voice gutter", () => {
+  it("original channel rail is icon-only 40px tiles, no voice gutter", () => {
     const sw = read("./components/inbox/ChannelSwitcher.jsx");
-    expect(sw).not.toContain("max-w-full truncate");
-    expect(sw).toContain("w-[60px]");
+    expect(sw).toContain("h-10 w-10");
+    expect(sw).not.toContain("w-[60px]");
     expect(read("./components/dashboard/DashboardLayout.jsx")).not.toContain("pr-24");
   });
 });
