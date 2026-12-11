@@ -394,3 +394,41 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   first, at most `limit`; approved counts its approval expiry) and
   re-bounds the result to `limit`; stores without it fall back to
   `list_open`. `limit <= 0` sweeps nothing.
+
+## Phase 7A (Team A): plan-approval decide surface + task waiting + expiry worker
+
+- Flag `AI_V2_DECIDE_SURFACE` (`Settings.ai_v2_decide_surface`, registry
+  `app/core/v2_flags.py`, allowed `off|shadow`, default `off`, wired):
+  composes with `AI_V2_APPROVAL_RUNTIME` — BOTH must be `shadow` for
+  anything to list/decide/park/expire. Off (or kill switch): routes
+  answer 404, the expiry worker registers nothing, service entry
+  points refuse/no-op before touching a store. `on` raises; no execute
+  mode, `executed: false` on every payload.
+- API (`routers/plan_approvals.py`, `ai:approve` + capability
+  permission, tenant/workspace scoped, cross-tenant reads as 404):
+  `GET /api/v1/ai/v2/plan-approvals?limit=50`,
+  `GET /api/v1/ai/v2/plan-approvals/{request_id}`,
+  `POST /api/v1/ai/v2/plan-approvals/{request_id}/decide` with
+  `{decision: approve|reject, expected_changes_hash, screen_confirmed}`.
+  Hash-bound (echo the card's `changes_hash`), L4 approve needs
+  `screen_confirmed: true` (never voice-only), expiry enforced at
+  decide (410) and by the sweep, decide idempotent per approver
+  (`idempotent_replay`), conflicting decision 409, hash mismatch 409.
+  Distinct from the legacy `/ai/approvals` queue, untouched.
+- Service (`kernel/decide_surface.py`): list/get/decide/park/expire
+  over the Phase-6 DB runtime (one session/transaction, DB audit hook
+  records parked/approved/rejected/expired); capability permission
+  from the one registry, unknown capability hidden + undecidable.
+- Task wiring (`AssistantTaskService.park_waiting_approval` /
+  `exit_waiting_approval`): park moves PLANNING/RUNNING/EXECUTING ->
+  WAITING_APPROVAL keyed by `request_id` (idempotent same request,
+  conflict on a different one); approve -> QUEUED (step back to
+  PENDING, NO job enqueued — no executor handler is registered yet,
+  the executor phase sweeps QUEUED approved tasks); reject ->
+  CANCELLED; expire -> EXPIRED (incl. approved-but-unused from
+  QUEUED). Decision recorded on `result.approval_decision` + event;
+  replay of the same outcome/request is a no-op.
+- Expiry worker (`workers/plan_approval_expiry.py`, scheduler job
+  `ai.v2.plan_approval_expiry`, 5m): registered at scheduler import
+  ONLY when both flags are shadow; handler also no-ops when off, so a
+  row outliving a flag flip expires nothing. Bounded per tenant.

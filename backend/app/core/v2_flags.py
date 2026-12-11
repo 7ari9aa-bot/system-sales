@@ -3,7 +3,7 @@
 Phase 5C. Before this module each v2 surface parsed its own
 ``Settings.ai_v2_*`` string in its own module, with its own allowed values
 and its own idea of a kill switch ("set my flag back to off"). An operator
-facing a bad shadow/on rollout had to find and flip up to seven env vars,
+facing a bad shadow/on rollout had to find and flip up to eight env vars,
 and nothing pinned the full set: a new flag could ship with a non-off
 default and no test would notice.
 
@@ -80,7 +80,7 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         settings_field="ai_v2_approval_runtime",
         allowed=(OFF, SHADOW),
         surface="async approval/shadow runtime lifecycle",
-        wired=False,  # no park/decide endpoint or worker yet
+        wired=True,  # decide surface + expiry worker (also need AI_V2_DECIDE_SURFACE)
     ),
     V2Flag(
         env_name="AI_V2_PRODUCT_IMPORT_STAGING",
@@ -109,6 +109,13 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         allowed=(OFF, SHADOW),
         surface="assistant runtime per-call kernel shadow authorize+record (L1/L3 intent)",
         wired=True,  # AgentRunner._prepare_tool_call, shared by chat + voice
+    ),
+    V2Flag(
+        env_name="AI_V2_DECIDE_SURFACE",
+        settings_field="ai_v2_decide_surface",
+        allowed=(OFF, SHADOW),
+        surface="plan-approval decide API + task waiting wiring + expiry worker",
+        wired=True,  # routers/plan_approvals + workers/plan_approval_expiry
     ),
 )
 

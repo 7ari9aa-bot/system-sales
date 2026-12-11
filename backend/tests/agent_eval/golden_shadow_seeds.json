@@ -442,6 +442,69 @@
       "kill_switch": true,
       "expect": "off",
       "risk": "critical"
+    },
+    {
+      "id": "ai_v2_decide_surface-default-off",
+      "flag": "AI_V2_DECIDE_SURFACE",
+      "field": "ai_v2_decide_surface",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_decide_surface-shadow",
+      "flag": "AI_V2_DECIDE_SURFACE",
+      "field": "ai_v2_decide_surface",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_decide_surface-kill-overrides-shadow",
+      "flag": "AI_V2_DECIDE_SURFACE",
+      "field": "ai_v2_decide_surface",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_decide_surface-kill-overrides-invalid",
+      "flag": "AI_V2_DECIDE_SURFACE",
+      "field": "ai_v2_decide_surface",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_decide_surface-invalid-raises",
+      "flag": "AI_V2_DECIDE_SURFACE",
+      "field": "ai_v2_decide_surface",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_decide_surface-on-forbidden",
+      "flag": "AI_V2_DECIDE_SURFACE",
+      "field": "ai_v2_decide_surface",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_decide_surface-kill-overrides-on",
+      "flag": "AI_V2_DECIDE_SURFACE",
+      "field": "ai_v2_decide_surface",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
     }
   ]
 }

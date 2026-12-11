@@ -35,6 +35,7 @@ from app.core.db import SessionLocal, bind_tenant
 from app.core.events.bus import Event
 from app.modules.platform.models import ScheduledJob
 from app.workers.base import StreamWorker
+from app.workers.plan_approval_expiry import register_plan_approval_expiry_worker
 
 logger = logging.getLogger(__name__)
 
@@ -449,6 +450,11 @@ async def _handle_expire_approvals(session, tenant_id, payload: dict) -> dict:
 
 
 register_job_handler("expire_approvals", _handle_expire_approvals)
+
+# FIHRIST v2 Phase 7A: kernel plan-approval expiry. Registered only
+# when AI_V2_DECIDE_SURFACE + AI_V2_APPROVAL_RUNTIME are both shadow
+# (default off = no handler, no recurring job, zero behaviour change).
+register_plan_approval_expiry_worker()
 
 
 async def _handle_expire_budget_reservations(session, tenant_id, payload: dict) -> dict:

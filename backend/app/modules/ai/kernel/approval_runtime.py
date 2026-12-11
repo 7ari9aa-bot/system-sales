@@ -282,7 +282,9 @@ class ApprovalRequestStore(Protocol):
     async def put(self, request: ApprovalRequest) -> ApprovalRequest: ...
     async def get(self, tenant_id: str, request_id: str) -> ApprovalRequest | None: ...
     async def for_plan(self, tenant_id: str, plan_id: str) -> ApprovalRequest | None: ...
-    async def list_open(self, tenant_id: str) -> tuple[ApprovalRequest, ...]: ...
+    async def list_open(
+        self, tenant_id: str, *, limit: int = 100
+    ) -> tuple[ApprovalRequest, ...]: ...
 
 
 class ShadowComparisonStore(Protocol):
@@ -313,13 +315,21 @@ class InMemoryApprovalRequestStore:
                 return request
         return None
 
-    async def list_open(self, tenant_id: str) -> tuple[ApprovalRequest, ...]:
-        return tuple(
-            r
-            for r in self._requests.values()
-            if r.tenant_id == tenant_id
-            and r.status in (ApprovalRequestStatus.PENDING, ApprovalRequestStatus.APPROVED)
+    async def list_open(
+        self, tenant_id: str, *, limit: int = 100
+    ) -> tuple[ApprovalRequest, ...]:
+        # Mirrors DbApprovalRequestStore.list_open: bounded, soonest
+        # expiry first, so callers see the same page shape either way.
+        open_requests = sorted(
+            (
+                r
+                for r in self._requests.values()
+                if r.tenant_id == tenant_id
+                and r.status in (ApprovalRequestStatus.PENDING, ApprovalRequestStatus.APPROVED)
+            ),
+            key=lambda r: (r.expires_at, r.request_id),
         )
+        return tuple(open_requests[:limit])
 
 
 @dataclass

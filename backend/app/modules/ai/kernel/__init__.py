@@ -49,6 +49,15 @@ from .db_stores import (
     DbExecutionStore,
     DbPlanStore,
 )
+from .decide_surface import (
+    Decider,
+    DecideSurfaceError,
+    DecideSurfaceMode,
+    capability_permission,
+    decide_surface_mode,
+    expire_due_for_tenant,
+    park_plan_for_approval,
+)
 from .execution import (
     ExecutionError,
     ExecutionRecord,
@@ -233,4 +242,11 @@ __all__ = [
     "snapshot_hash",
     "task_id_from_plan",
     "validate_args",
+    "DecideSurfaceError",
+    "DecideSurfaceMode",
+    "Decider",
+    "capability_permission",
+    "decide_surface_mode",
+    "expire_due_for_tenant",
+    "park_plan_for_approval",
 ]

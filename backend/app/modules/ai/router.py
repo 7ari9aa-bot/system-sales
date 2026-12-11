@@ -19,6 +19,7 @@ from app.modules.ai.routers.knowledge import router as _knowledge_router
 from app.modules.ai.routers.memories import router as _memories_router
 from app.modules.ai.routers.observability import router as _observability_router
 from app.modules.ai.routers.owner_memory import router as _owner_memory_router
+from app.modules.ai.routers.plan_approvals import router as _plan_approvals_router
 from app.modules.ai.routers.sales import router as _sales_router
 
 # ── Assemble the public router exactly as before ─────────────────────────
@@ -47,6 +48,7 @@ for _sub in (
     _memories_router,
     _owner_memory_router,
     _budget_router,
+    _plan_approvals_router,
 ):
     router.routes.extend(_sub.routes)
 

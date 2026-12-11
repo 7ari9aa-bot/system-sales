@@ -39,18 +39,22 @@ def test_on_exists_only_where_an_enforce_or_attach_path_exists():
 
 
 def test_wiring_gap_is_pinned_not_assumed():
-    """Read-kernel, evidence and runtime wiring have production callers.
+    """Wired surfaces have production callers; the rest change nothing.
 
-    The other four surfaces are built and tested but nothing in the
-    live assistant calls them; flipping their flags changes nothing.
-    This pin fails when wiring lands so the registry (and the review
-    doc) get updated in the same change, not after.
+    Phase 7A wired the approval runtime through the decide surface
+    (both flags must be shadow). The other three surfaces are built
+    and tested but nothing in the live assistant calls them; flipping
+    their flags changes nothing. This pin fails when wiring lands so
+    the registry (and the review doc) get updated in the same change,
+    not after.
     """
     wired = {f.env_name for f in V2_FLAGS if f.wired}
     assert wired == {
         "AI_V2_READ_KERNEL",
         "AI_V2_ANALYTICS_EVIDENCE",
         "AI_V2_RUNTIME_WIRING",
+        "AI_V2_APPROVAL_RUNTIME",
+        "AI_V2_DECIDE_SURFACE",
     }
 
 
@@ -186,7 +190,7 @@ def test_shadow_config_defaults_off_and_global_kill_bites(monkeypatch):
 
 def test_golden_flag_seeds_all_pass():
     result = shadow_harness.run_flag_seeds()
-    assert result["total"] == 49  # 7 flags x 7 seeds; grow deliberately
+    assert result["total"] == 56  # 8 flags x 7 seeds; grow deliberately
     assert result["failed"] == []
     assert result["gate_passed"] is True
 

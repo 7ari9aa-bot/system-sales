@@ -206,7 +206,7 @@ def test_the_openapi_document_publishes_no_open_object_for_ai() -> None:
     )
 
 
-def test_the_ai_surface_has_64_routes_to_cover() -> None:
+def test_the_ai_surface_has_67_routes_to_cover() -> None:
     """Keeps the gate honest: a walk over an empty route list passes anything.
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
@@ -221,8 +221,12 @@ def test_the_ai_surface_has_64_routes_to_cover() -> None:
     /ai/budget/models. The settings Phase 5 agent section (G7) adds one more:
     the version-history read (GET /ai/agents/{agent_id}/versions). They are
     covered by the typed-body and no-open-object checks above, not exempted.
+    FIHRIST v2 Phase 7A adds three plan-approval decide routes
+    (GET /ai/v2/plan-approvals, GET /ai/v2/plan-approvals/{request_id},
+    POST /ai/v2/plan-approvals/{request_id}/decide), flag-off 404 by
+    default and typed like the rest: 64 + 3 = 67.
     """
-    assert len(_routes()) == 64, f"expected 64 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 67, f"expected 67 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:

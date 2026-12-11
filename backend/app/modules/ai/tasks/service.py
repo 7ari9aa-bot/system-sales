@@ -453,6 +453,128 @@ class AssistantTaskService:
         await session.flush()
         return task
 
+    # ------------------------------------------------- approval waiting --
+    @staticmethod
+    async def park_waiting_approval(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        task_id: uuid.UUID,
+        *,
+        waiting: dict[str, Any],
+    ) -> AssistantTask:
+        """Enter WAITING_APPROVAL for one parked plan-approval request.
+
+        ``waiting`` must carry ``request_id`` (the approval request the
+        task is parked on); it is stored verbatim for the UI and is the
+        identity every exit checks, so a decision for a different
+        request can never release this task. Idempotent for the same
+        request (re-parking returns the task unchanged); a different
+        request while already waiting is a conflict, never a swap.
+        Legal entry states are the state machine's: PLANNING / RUNNING /
+        EXECUTING. A QUEUED/CREATED task has not reached its approval
+        step yet and a terminal task never parks -- both raise, and the
+        caller's transaction (which also parked the request) rolls back.
+        """
+        request_id = waiting.get("request_id")
+        if not request_id:
+            raise ValueError("waiting payload must carry request_id")
+        task = await AssistantTaskService.get_task(session, tenant_id, task_id)
+        status = TaskStatus(task.status)
+        if status is TaskStatus.WAITING_APPROVAL:
+            if (task.waiting or {}).get("request_id") == request_id:
+                return task  # same request: already parked, no duplicate event
+            raise ValueError("task is already waiting on a different approval request")
+        if status not in (TaskStatus.PLANNING, TaskStatus.RUNNING, TaskStatus.EXECUTING):
+            raise ValueError(f"task is {status.value}, cannot wait for approval")
+        step_key = waiting.get("step_key")
+        if step_key:
+            steps = await AssistantTaskService.list_steps(session, tenant_id, task_id)
+            for step in steps:
+                if step.step_key == step_key and StepStatus(step.status) is StepStatus.RUNNING:
+                    AssistantTaskService._set_step(step, StepStatus.WAITING_APPROVAL)
+        await AssistantTaskService.transition(
+            session, task, TaskStatus.WAITING_APPROVAL, waiting=dict(waiting)
+        )
+        return task
+
+    @staticmethod
+    async def exit_waiting_approval(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        task_id: uuid.UUID,
+        *,
+        outcome: str,
+        decision: dict[str, Any],
+    ) -> AssistantTask:
+        """Leave WAITING_APPROVAL on a recorded decision (Phase 7A).
+
+        ``outcome`` is ``approved`` | ``rejected`` | ``expired`` and
+        ``decision`` must carry the ``request_id`` it decides; it is
+        stored on ``result.approval_decision`` as the audit record and
+        the idempotency key: replaying the same outcome for the same
+        request returns the task unchanged (a decide replay must not
+        transition or enqueue twice), a different outcome/request
+        raises.
+
+        - approved -> QUEUED, waiting step back to PENDING. No job is
+          enqueued: no assistant-task executor handler is registered
+          yet, and enqueueing would only manufacture a failing job.
+          The executor phase registers the handler and sweeps QUEUED
+          tasks carrying an approved decision.
+        - rejected -> CANCELLING -> CANCELLED, open steps cancelled.
+          The rejected plan never executes and the task does not
+          resume; a new attempt is a new task/plan.
+        - expired -> EXPIRED (from WAITING_APPROVAL, or from QUEUED
+          when an approved-but-unused approval lapses), open steps
+          cancelled. Re-prepare is a fresh plan, never an extension.
+        """
+        if outcome not in ("approved", "rejected", "expired"):
+            raise ValueError(f"unknown approval outcome {outcome!r}")
+        request_id = decision.get("request_id")
+        if not request_id:
+            raise ValueError("decision payload must carry request_id")
+        task = await AssistantTaskService.get_task(session, tenant_id, task_id)
+        recorded = (task.result or {}).get("approval_decision") or {}
+        if recorded.get("request_id") == request_id and recorded.get("outcome") == outcome:
+            return task  # idempotent replay: already exited on this decision
+        status = TaskStatus(task.status)
+        waiting_request = (task.waiting or {}).get("request_id")
+        if status is TaskStatus.WAITING_APPROVAL:
+            if waiting_request != request_id:
+                raise ValueError("task is waiting on a different approval request")
+        elif not (
+            outcome == "expired"
+            and status is TaskStatus.QUEUED
+            and recorded.get("request_id") == request_id
+            and recorded.get("outcome") == "approved"
+        ):
+            raise ValueError(f"task is {status.value}, not waiting on this approval")
+        task.result = {**(task.result or {}), "approval_decision": dict(decision)}
+        if outcome == "approved":
+            steps = await AssistantTaskService.list_steps(session, tenant_id, task_id)
+            for step in steps:
+                if StepStatus(step.status) is StepStatus.WAITING_APPROVAL:
+                    AssistantTaskService._set_step(step, StepStatus.PENDING)
+            task.waiting = None
+            await AssistantTaskService.transition(session, task, TaskStatus.QUEUED)
+        elif outcome == "rejected":
+            await AssistantTaskService.transition(
+                session, task, TaskStatus.CANCELLING, error="plan approval rejected"
+            )
+            await AssistantTaskService._cancel_open_steps(session, task)
+            await AssistantTaskService.transition(session, task, TaskStatus.CANCELLED)
+        else:  # expired
+            await AssistantTaskService._cancel_open_steps(session, task)
+            await AssistantTaskService.transition(
+                session, task, TaskStatus.EXPIRED, error="plan approval expired"
+            )
+        task.version += 1
+        await AssistantTaskService._emit(
+            session, task, "task.approval_decided", payload={"decision": dict(decision)}
+        )
+        await session.flush()
+        return task
+
     @staticmethod
     async def request_cancel(
         session: AsyncSession, tenant_id: uuid.UUID, task_id: uuid.UUID

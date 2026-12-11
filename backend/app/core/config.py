@@ -302,12 +302,24 @@ class Settings(BaseSettings):
     # -- an unrecognised value raises before the model call.
     ai_v2_runtime_wiring: str = "off"
 
+    # FIHRIST v2 Phase 7A: the plan-approval decide surface (list/get/
+    # decide API + task WAITING_APPROVAL enter/exit + approval expiry
+    # worker). "off" (default) is zero behaviour change: the routes
+    # answer 404, the expiry worker is not registered, and no task is
+    # parked or released. "shadow" exposes the surface over the Phase-6
+    # DB stores and executes nothing -- an approval covers a shadow
+    # record only, and the approved task queues without a job until an
+    # executor exists. It composes with AI_V2_APPROVAL_RUNTIME: BOTH
+    # must be "shadow" for a decision to be recorded. There is
+    # deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_decide_surface: str = "off"
+
     # FIHRIST v2 Phase 5C: the single kill switch for every ai_v2_* flag
     # above (registry: app/core/v2_flags.py). False (default) = not
     # engaged; True forces every v2 mode to "off" -- shadow and on
     # alike, even over an unrecognised flag value -- at mode resolution
     # and at each prepare/runtime guard. One env var to stop all of v2
-    # instead of hunting seven flags during an incident.
+    # instead of hunting eight flags during an incident.
     ai_v2_kill_switch: bool = False
 
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
