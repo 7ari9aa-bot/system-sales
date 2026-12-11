@@ -802,6 +802,17 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                         </div>
                       </Field>
                       <p className="mt-1.5 text-[12px] leading-relaxed text-[var(--st-text-muted)]">{t("channels.webchatKey.desc")}</p>
+                      {(values.public_key || editing.publicKey) && (
+                        <Field label={isAr ? "رابط الويب شات" : "Web chat URL"} htmlFor="webchat-url">
+                          <div className="flex gap-2">
+                            <SettingsTextInput id="webchat-url" data-testid="rd-webchat-url" value={`${window.location.origin}/api/v1/webchat/${values.public_key || editing.publicKey}/messages`} readOnly dir="ltr" className="min-w-0 flex-1 font-mono text-[12px]" />
+                            <SettingsButton type="button" variant="secondary" size="sm" onClick={() => copyValue(`${window.location.origin}/api/v1/webchat/${values.public_key || editing.publicKey}/messages`, "webchat-url")}>
+                              <Copy className="h-3.5 w-3.5" />
+                              {copiedTarget === "webchat-url" ? t("channels.copied") : t("channels.copy")}
+                            </SettingsButton>
+                          </div>
+                        </Field>
+                      )}
                       <div className="mt-2">
                         <SettingsButton type="button" variant="secondary" size="sm" onClick={closeConnection}>
                           {t("ls.cancel")}
