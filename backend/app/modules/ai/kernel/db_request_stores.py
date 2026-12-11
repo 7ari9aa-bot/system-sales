@@ -534,7 +534,6 @@ def _comparison_to_row(comparison: ShadowComparison) -> AiShadowComparison:
         compared_at=comparison.compared_at,
         executed=False,
         created_at=comparison.compared_at,
-        updated_at=comparison.compared_at,
     )
 
 
@@ -745,7 +744,6 @@ class DbKernelAuditStore:
             reasons=list(record.reasons),
             executed=record.executed,
             created_at=now,
-            updated_at=now,
         )
         try:
             async with self._session.begin_nested():
