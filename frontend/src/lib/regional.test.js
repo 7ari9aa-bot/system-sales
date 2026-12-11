@@ -43,12 +43,12 @@ describe("formatCurrency speaks Arabic under an Arabic UI (finding 13)", () => {
   }
   it("writes ج.م, never the EGP code, in Arabic", () => {
     stubUiLang("ar");
-    expect(formatCurrency(0)).toBe("\u20660 ج.م\u2069");
-    expect(formatCurrency(124820)).toBe("\u2066124,820 ج.م\u2069");
+    expect(formatCurrency(0)).toBe("\u20660\u00A0ج.م\u2069");
+    expect(formatCurrency(124820)).toBe("\u2066124,820\u00A0ج.م\u2069");
   });
   it("writes دولار, never US$, for the assistant spend in Arabic", () => {
     stubUiLang("ar");
-    expect(formatCurrency(0, false, "USD")).toBe("\u20660.00 دولار\u2069");
+    expect(formatCurrency(0, false, "USD")).toBe("\u20660.00\u00A0دولار\u2069");
   });
   it("keeps the code form in English", () => {
     stubUiLang("en");

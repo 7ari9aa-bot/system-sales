@@ -169,9 +169,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
             ? <p role="alert" className="m-auto p-8 text-center text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "هذه المحادثة غير موجودة." : "This chat isn't available."} <Link className="font-semibold" style={{ color: IG.blue }} to="/instagram/direct/inbox">{isArabic ? "رجوع للرسائل" : "Back to messages"}</Link></p>
             : loadingInbox
               ? <div role="status" aria-label={t("common.loading")} data-testid="ig-pane-skeleton" className="grid h-full place-items-center p-8"><span aria-hidden="true" className="h-24 w-24 animate-pulse rounded-full bg-[#efefef]" /></div>
-              : rows.length === 0 && !query
-                ? <div aria-hidden="true" className="h-full" />
-                : <EmptyThread lang={lang} requests={showingRequests} />}
+              : <EmptyThread lang={lang} requests={showingRequests} />}
       </div>
     </div>
   );

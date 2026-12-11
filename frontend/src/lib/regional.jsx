@@ -177,7 +177,8 @@ export function formatCurrency(n, compact = false, currency = activeCurrency) {
     // token rendered label-first ("ج.م 450") in numeric columns and
     // LTR chart labels — read as reversed currency (live review2).
     // LRI keeps amount-then-label visual order everywhere.
-    return `\u2066${new Intl.NumberFormat("en-US", amountOpts).format(n)} ${label}\u2069`;
+    // NBSP: a plain space let the label wrap alone onto the next line ("ج.م" orphaned).
+    return `\u2066${new Intl.NumberFormat("en-US", amountOpts).format(n)}\u00A0${label}\u2069`;
   }
   try {
     const formatted = new Intl.NumberFormat(activeLocale, {
