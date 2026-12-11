@@ -18,3 +18,17 @@ describe("groupNotifications (bell = page grouping)", () => {
     expect(groups[0].rows[0]).toMatchObject({ count: 2, ids: [1, 2], unread: true });
   });
 });
+
+describe("duplicate notifications (live18)", () => {
+  it("same id twice is one row, and a daily low-stock re-fire collapses", () => {
+    const now = new Date(2026, 11, 11, 12);
+    const base = { kind: "low_stock", title_ar: "تنبيه انخفاض المخزون", action_url: "/inventory" };
+    const groups = groupNotifications([
+      { ...base, id: 1, body_ar: "قميص وصل إلى 2 (الحد الأدنى: 5).", created_at: new Date(2026, 11, 11, 9).toISOString(), read_at: null },
+      { ...base, id: 1, body_ar: "قميص وصل إلى 2 (الحد الأدنى: 5).", created_at: new Date(2026, 11, 11, 9).toISOString(), read_at: null },
+      { ...base, id: 2, body_ar: "قميص وصل إلى 1 (الحد الأدنى: 5).", created_at: new Date(2026, 11, 11, 8).toISOString(), read_at: null },
+    ], now);
+    expect(groups[0].rows).toHaveLength(1);
+    expect(groups[0].rows[0]).toMatchObject({ count: 2, ids: [1, 2] });
+  });
+});

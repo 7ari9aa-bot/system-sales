@@ -5,7 +5,7 @@ import { readSignalBody, supportsReadSignal } from "@/components/inbox/whatsapp/
 import { visibleRows } from "@/components/inbox/whatsapp/chatListState";
 import { CHANNELS, getChannel } from "@/lib/channels";
 import { api } from "@/lib/api";
-import { channelFromSearch, inboxPathFor } from "./channelFromSearch";
+import { channelFromSearch, conversationFromSearch, inboxPathFor, inboxPathWithConversation } from "./channelFromSearch";
 import { useInstagramPosts } from "@/hooks/useInstagramPosts";
 import { useProfileBackfill } from "@/hooks/useProfileBackfill";
 import { appendLocalMessage, retryMessage, sendReaction, sendReply, setMyReaction } from "@/lib/inboxSend";
@@ -187,15 +187,25 @@ export function InboxProvider({ children }) {
     // A search/filter typed on one channel must not silently filter the next.
     setQuery("");
     setFilter("all");
-    if (id === "all") { setStoredChannel("all"); navigate("/inbox"); return; }
-    if (id === "instagram" && forcedChannel !== "instagram") { setStoredChannel("instagram"); navigate("/instagram/direct/inbox"); return; }
-    if (id === "facebook" && forcedChannel !== "facebook") { setStoredChannel("facebook"); navigate("/facebook/posts"); return; }
-    if (forcedChannel && id !== forcedChannel) { setStoredChannel(id); navigate(inboxPathFor(id)); return; }
     setStoredChannel(id);
-    // Keep the channel in the address: refresh/share must reopen the same
-    // channel (webchat included), not fall back to WhatsApp.
-    if (location.pathname.startsWith("/inbox")) navigate(inboxPathFor(id), { replace: true });
+    // One unified inbox: Instagram and Facebook conversations open HERE,
+    // in their channel theme — ejecting to /instagram/direct or
+    // /facebook/posts made "all channels" a lie and lost the owner's place.
+    // The channel (and any customer/conversation deep link) stays in the
+    // address: refresh/share/back must reopen the same channel.
+    if (location.pathname.startsWith("/inbox")) {
+      navigate(inboxPathFor(id, location.search), { replace: true });
+    } else if (forcedChannel) {
+      navigate(inboxPathFor(id));
+    }
   };
+  // Back/forward and pasted links change the address without remounting:
+  // the channel follows the URL, not the first render's memory of it.
+  useEffect(() => {
+    if (!location.pathname.startsWith("/inbox")) return;
+    const fromUrl = channelFromSearch(location.search) || "all";
+    setStoredChannel((previous) => (previous === fromUrl ? previous : fromUrl));
+  }, [location.pathname, location.search]);
   const [instagramPosts, setInstagramPosts] = useState([]);
   const [instagramMode, setInstagramMode] = useState("comments");
   const [chatListWidth, setChatListWidth] = useState(() => {
@@ -223,13 +233,18 @@ export function InboxProvider({ children }) {
   const resizePointerRef = useRef(null);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [localActiveId, setLocalActiveId] = useState(null);
-  const urlConversationId = (location.pathname.match(/^\/instagram\/direct\/t\/([^/]+)/) || [])[1] || null;
+  const urlConversationId = (location.pathname.match(/^\/instagram\/direct\/t\/([^/]+)/) || [])[1]
+    || (location.pathname.startsWith("/inbox") ? conversationFromSearch(location.search) : null);
   const activeId = urlConversationId || localActiveId;
   const setActiveId = (id) => {
     setLocalActiveId(id);
     // On the Instagram pages the open chat lives in the address, so back/refresh keep your place.
     if (forcedChannel && location.pathname.startsWith("/instagram/direct")) {
       navigate(id ? `/instagram/direct/t/${encodeURIComponent(id)}` : "/instagram/direct/inbox");
+    } else if (location.pathname.startsWith("/inbox")) {
+      // The open conversation lives in the address too, so a shared or
+      // refreshed link reopens the same chat, not the first row.
+      navigate(inboxPathWithConversation(location.search, id), { replace: true });
     }
   };
   const [instagramFolder, setInstagramFolder] = useState("primary");
@@ -490,16 +505,10 @@ export function InboxProvider({ children }) {
     });
   }, [channelStatus, channelStatusFailed, convMap, demoAccount]);
 
-  useEffect(() => {
-    if (channelStatus === null || activeChannel === "all") return;
-    const selected = channels.find((channel) => channel.id === activeChannel);
-    if (selected?.connected) return;
-    const firstConnected = channels.find((channel) => channel.connected);
-    if (firstConnected) {
-      setActiveChannel(firstConnected.id);
-      setActiveId(null);
-    }
-  }, [activeChannel, channels, channelStatus]);
+  // No auto-swap away from an unconnected channel: it silently rewrote a
+  // deep link (?channel=whatsapp) to whatever channel happened to be
+  // connected, so the owner landed somewhere they never asked for. The
+  // workspace shows that channel's empty/connect state instead.
 
   // Server search/filter for the active channel (B-05/B-18/B-34), debounced.
   // The unfiltered first pages for every channel already loaded on mount, so
@@ -695,10 +704,6 @@ export function InboxProvider({ children }) {
   }, [current?.id, current?.unread, activeId]);
 
   useEffect(() => {
-    if (activeChannel === "facebook") {
-      setLoadingMessages(false);
-      return undefined;
-    }
     if (!current?.id) {
       setLoadingMessages(false);
       setMessagesError(null);
