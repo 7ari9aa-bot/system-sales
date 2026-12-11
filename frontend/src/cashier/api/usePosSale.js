@@ -523,8 +523,9 @@ export function useReceiptSearch(term) {
     queryKey: ["cashier", "receipt-search", q],
     enabled: q.length >= RECEIPT_SEARCH_MIN,
     staleTime: 10_000,
-    queryFn: async () => {
-      const found = saleReceipts((await posApi.searchReceipts(q)) ?? []).filter(
+    retry: false, // a typed search must answer or fail fast, never hang through retries
+    queryFn: async ({ signal }) => {
+      const found = saleReceipts((await posApi.searchReceipts(q, 20, signal)) ?? []).filter(
         (r) => r.order_status !== "cancelled",
       );
       return returnableDetails(posApi, found);

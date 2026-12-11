@@ -38,14 +38,14 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
       <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[38px]" />
+            <col className="w-[32px]" />
             <col className="w-[56px]" />
             <col />
             <col className="w-[52px]" />
-            <col className="w-[52px]" />
+            <col className="w-[84px]" />
             <col className="w-[44px]" />
-            <col className="w-[84px]" />
-            <col className="w-[84px]" />
+            <col className="w-[76px]" />
+            <col className="w-[76px]" />
             <col className="w-[108px]" />
           </colgroup>
 
@@ -95,15 +95,15 @@ export default function ReturnOriginalTable({ invoice, lines, onStart, onQty, on
                   )}
                 >
                   <td className={cn(CELL, "num text-center text-xs text-muted-foreground")}>{index + 1}</td>
-                  <td className={cn(CELL, "num truncate text-center text-[12px] text-muted-foreground")} title={line.barcode}>
+                  <td className={cn(CELL, "num break-all text-center text-[11px] leading-tight text-muted-foreground")} title={line.barcode}>
                     {line.barcode}
                   </td>
-                  <td className={cn(CELL, "truncate", "font-medium")} title={line.name}>
+                  <td className={cn(CELL, "whitespace-normal break-words leading-tight font-medium")} title={line.name}>
                     {line.name}
                   </td>
                   <td className={cn(CELL, "text-center font-semibold")}>{line.size}</td>
                   <td className={cn(CELL, "truncate")} title={line.color}>
-                    <ColorSwatch color={line.color} hex={line.hex} showLabel={false} className="justify-center" />
+                    <ColorSwatch color={line.color} hex={line.hex} showLabel className="justify-center" />
                   </td>
                   <td className={cn(CELL, "num text-center")}>
                     {fmtInt(line.qty)}

@@ -45,7 +45,7 @@ const STATUS_ORDER = ["", "active", "draft", "archived"];
 // صورة المنتج في الكارت: مكانها محجوز بنفس المقاس دايمًا (aspect موحّد) فالكروت
 // قد بعضها، وأثناء التحميل بيظهر هيكل نابض بدل فراغ أبيض، ولو الصورة وقعت
 // بيظهر بديل «لا توجد صورة» بدل أيقونة صورة مكسورة. القص موحّد object-cover.
-function ProductCardImage({ row, t }) {
+function ProductCardImage({ row, t, priority = false }) {
   // No effect resetting to "loading": a cached image can fire onLoad before
   // effects run, and the reset then stranded it on the placeholder until a
   // view switch remounted it. Remount per URL via key at the call site.
@@ -76,7 +76,9 @@ function ProductCardImage({ row, t }) {
         onLoad={() => setState("ready")}
         onError={() => setState("error")}
         className={`h-full w-full object-cover object-center transition-all duration-300 group-hover:scale-105 ${state === "ready" ? "opacity-100" : "opacity-0"}`}
-        loading="lazy"
+        loading={priority ? "eager" : "lazy"}
+        fetchPriority={priority ? "high" : undefined}
+        decoding="async"
       />
     </>
   );
@@ -331,13 +333,13 @@ export default function ProductsCatalogPage() {
           ) : viewMode === "cards" ? (
             /* عرض الكروت مع مساحة بارزة للصورة */
             <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5">
-              {rows.map((row) => (
+              {rows.map((row, index) => (
                 <div
                   key={row.id}
                   className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-[#f8f6f3]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
-                    <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} />
+                    <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} />
 
                     {/* شارة الحالة أعلى اليمين */}
                     <span

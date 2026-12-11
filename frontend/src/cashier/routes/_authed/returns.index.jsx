@@ -231,6 +231,7 @@ function ReturnScreen({ session }) {
         invoice={invoice}
         matches={matches}
         quickPicks={quickPicks}
+        searching={key.length >= RECEIPT_SEARCH_MIN && (remote.isFetching || searchTerm.trim().toLowerCase() !== key)}
         onPick={selectInvoice}
         onClear={resetDraft}
       />
