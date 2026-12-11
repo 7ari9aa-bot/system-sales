@@ -16,6 +16,7 @@ const FOLD = {
   ة: "ه",
   ى: "ي", ئ: "ي",
   ؤ: "و",
+  چ: "ج",
 };
 
 // Tashkeel (U+064B-U+065F, U+0670) and tatweel (U+0640): typed or stored, they never change the word.
@@ -34,7 +35,9 @@ export function foldText(text) {
   return toAsciiDigits(text)
     .toLowerCase()
     .replace(MARKS, "")
-    .replace(/[أإآٱةىئؤ]/g, (ch) => FOLD[ch])
+    .replace(/[أإآٱةىئؤچ]/g, (ch) => FOLD[ch])
+    // Same colour, either language: beige == بيج == بيچ (backend _SYNONYMS).
+    .replace(/\bbeige\b/g, "بيج")
     .trim();
 }
 

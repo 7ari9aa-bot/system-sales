@@ -41,7 +41,11 @@ _ARABIC_CLASSES = {
     "ة": "[ةه]", "ه": "[ةه]",
     "ي": "[يىئ]", "ى": "[يىئ]", "ئ": "[يىئ]",
     "و": "[وؤ]", "ؤ": "[وؤ]",
+    "ج": "[جچ]", "چ": "[جچ]",
 }  # fmt: skip
+# Colour words shops type in either language/spelling for the same shelf
+# colour: «beige» typed or stored must find «بيج»/«بيچ» and vice versa.
+_SYNONYMS = {"beige": "(?:beige|بي[جچ])", "بيج": "(?:beige|بي[جچ])", "بيچ": "(?:beige|بي[جچ])"}
 # Tashkeel + tatweel: typed or stored, they never decide whether two words are the same.
 _MARKS = "ًٌٍَُِّْٰـ"
 _MARKS_TABLE = {ord(c): None for c in _MARKS}
@@ -66,6 +70,8 @@ def arabic_regex(fragment: str) -> str:
     classes or escaped, so a term can never inject regex syntax.
     """
     cleaned = normalize_digits(fragment).translate(_MARKS_TABLE).strip()
+    if synonym := _SYNONYMS.get(cleaned.lower()):
+        return synonym
     # "R-002999", "R002999" and "R 002999" are one receipt to the person reading it out, so a code
     # (letters/digits and separators only, no Arabic) tolerates a dash, slash or space between ANY
     # two of its characters. Prose keeps its own spaces: "فستان احمر" must not match "فستاناحمر".

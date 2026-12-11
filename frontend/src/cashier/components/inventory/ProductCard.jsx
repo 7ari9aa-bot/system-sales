@@ -37,12 +37,17 @@ export default function ProductCard({ product, onOpen }) {
         </div>
 
         <span className="num text-[11px] text-muted-foreground">{product.sku}</span>
+        {product.matchedOnly && (
+          <span className="w-fit rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+            المطابق للبحث فقط
+          </span>
+        )}
 
         <div className="grid grid-cols-3 gap-3 border-t border-[#EFEBE2] pt-2.5">
           <Cell label="السعر" value={fmtMoneyShort(product.price)} />
           {/* «الرصيد» على البطاقة معناه اللي يت sold: المحجوز لطلبات مفتوحة مش متاح. */}
-          <Cell label="الرصيد" value={fmtInt(product.available ?? product.stock)} />
-          <Cell label="التركيبات" value={fmtInt(product.variantsCount)} />
+          <Cell label={product.matchedOnly ? "رصيد المطابق فقط" : "الرصيد"} value={fmtInt(product.available ?? product.stock)} />
+          <Cell label={product.matchedOnly ? "تركيبات مطابقة فقط" : "التركيبات"} value={fmtInt(product.variantsCount)} />
         </div>
       </div>
     </button>

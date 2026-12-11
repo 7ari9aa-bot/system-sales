@@ -31,6 +31,10 @@ SPELLINGS = [
     ("مِعطف صوف", "معطف"),  # tashkeel stored, not typed
     ("فستان سهرة", "فُستان"),  # tashkeel typed, not stored
     ("Premium Shirt", "premium"),  # latin case
+    ("قميص بيج", "beige"),  # colour typed in English (live14)
+    ("قميص beige", "بيج"),  # colour stored in English
+    ("قميص بيج", "بيچ"),  # cheh spelling
+    ("قميص بيچ", "بيج"),
 ]
 
 

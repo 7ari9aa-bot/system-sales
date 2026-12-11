@@ -18,7 +18,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import String, and_, case, cast, column, func, or_, select, table
+from sqlalchemy import and_, case, column, func, or_, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.sql import arabic_regex
@@ -68,9 +68,15 @@ def variant_token_condition(tenant_id, token: str):
         )
         .scalar_subquery()
     )
+
+    def option_value_matches(variant):
+        # Values only: casting JSONB to text also matched its keys.
+        each = func.jsonb_each_text(variant.option_values).table_valued("key", "value")
+        return select(1).select_from(each).where(each.c.value.op("~*")(spelled)).exists()
+
     own = or_(
         func.coalesce(ProductVariant.sku, "").op("~*")(spelled),
-        cast(ProductVariant.option_values, String).op("~*")(spelled),
+        option_value_matches(ProductVariant),
         ProductVariant.id.in_(sibling_codes),
     )
     scoped_elsewhere = (
@@ -80,7 +86,7 @@ def variant_token_condition(tenant_id, token: str):
             sibling.product_id == Product.id,
             or_(
                 func.coalesce(sibling.sku, "").op("~*")(spelled),
-                cast(sibling.option_values, String).op("~*")(spelled),
+                option_value_matches(sibling),
                 sibling.id.in_(sibling_codes),
             ),
         )

@@ -8,7 +8,7 @@ export function worstStatus(statuses) {
   return statuses.reduce((worst, s) => ((SEVERITY[s] ?? 0) > (SEVERITY[worst] ?? 0) ? s : worst), "in");
 }
 
-export function groupVariantsByProduct(rows) {
+export function groupVariantsByProduct(rows, { matchedOnly = false } = {}) {
   const groups = new Map();
 
   rows.forEach((v) => {
@@ -24,6 +24,7 @@ export function groupVariantsByProduct(rows) {
         stock: 0,
         available: 0,
         variants: [],
+        matchedOnly,
       };
     group.stock += v.stock;
     group.available += v.available ?? v.stock;
@@ -44,8 +45,8 @@ export function groupVariantsByProduct(rows) {
  * shows up at once. Keeping a copy taken at click time would keep showing the old status.
  * A product that comes whole (the mock "system products" section) is shown as it is.
  */
-export function resolveOpenProduct(open, rows) {
+export function resolveOpenProduct(open, rows, opts) {
   if (!open) return null;
   if (typeof open !== "string") return open;
-  return groupVariantsByProduct(rows).find((g) => g.id === open) ?? null;
+  return groupVariantsByProduct(rows, opts).find((g) => g.id === open) ?? null;
 }
