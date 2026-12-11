@@ -1,4 +1,4 @@
-import { FileSearch, Search, TriangleAlert, X } from "lucide-react";
+import { FileSearch, Loader2, Search, TriangleAlert, X } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/cashier/components/ui/badge";
 import { Button } from "@/cashier/components/ui/button";
@@ -7,7 +7,7 @@ import { fmtDateTime, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 
 // شريط البحث عن الفاتورة الأصلية: رقم الفاتورة أو باركود أو هاتف العميل.
-export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, error, invoice, matches, onPick, onClear, quickPicks = [] }) {
+export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, error, invoice, matches, onPick, onClear, quickPicks = [], searching = false }) {
   const t = useOptionalT();
   const [open, setOpen] = useState(false);
   const showList = open && !invoice && term.trim().length >= 2;
@@ -56,7 +56,12 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
 
           {showList && (
             <ul className="absolute start-0 top-full z-20 mt-1 max-h-56 w-full overflow-y-auto scroll-slim rounded-lg border border-border bg-popover p-1 shadow-lg">
-              {matches.length === 0 ? (
+              {searching && matches.length === 0 ? (
+                <li className="flex items-center gap-2 px-2 py-2 text-[12px] font-semibold text-muted-foreground" role="status">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                  {t("cashier.search.searching", "جارٍ البحث عن الفاتورة…")}
+                </li>
+              ) : matches.length === 0 ? (
                 <li className="px-2 py-2 text-start">
                   <span className="block text-[12px] font-bold text-foreground">{t("cashier.search.noMatches", "لا توجد فاتورة مطابقة لبحثك")}</span>
                   <span className="block text-[11px] text-muted-foreground">{t("cashier.search.noMatchesHint", "اتأكد من رقم الفاتورة أو كود الصنف، أو امسح البحث وشوف الفواتير الأخيرة.")}</span>
@@ -87,8 +92,8 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
           )}
         </div>
 
-        <Button size="sm" className="h-8 gap-1.5" onClick={onSubmit}>
-          <Search className="h-3.5 w-3.5" />
+        <Button size="sm" className="h-8 gap-1.5" onClick={onSubmit} disabled={searching}>
+          {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
           {t("cashier.search.button", "بحث")}
         </Button>
 

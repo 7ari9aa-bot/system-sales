@@ -322,6 +322,7 @@ function ExchangeScreen({ session }) {
         invoice={invoice}
         matches={matches}
         quickPicks={quickPicks}
+        searching={key.length >= RECEIPT_SEARCH_MIN && (remote.isFetching || searchTerm.trim().toLowerCase() !== key)}
         onPick={selectInvoice}
         onClear={resetDraft}
       />
@@ -390,7 +391,7 @@ function ExchangeScreen({ session }) {
             {tenderPlan.message}
           </p>
         ) : null}
-        <ExchangeActionsBar canComplete={canComplete} hasDraft={hasDraft} busy={busy} label="إتمام الاستبدال" onComplete={onComplete} onCancel={() => setDialog("cancel")} />
+        <ExchangeActionsBar summary={{ back: backTotals.value, next: shownNew, diff: Number(fromMinor(diffMinor)) }} canComplete={canComplete} hasDraft={hasDraft} busy={busy} label="إتمام الاستبدال" onComplete={onComplete} onCancel={() => setDialog("cancel")} />
       </div>
       <ConfirmDialog
         open={dialog === "cancel"}

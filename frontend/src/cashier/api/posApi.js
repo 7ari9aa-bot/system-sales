@@ -126,7 +126,7 @@ export const posApi = {
   vaultLedger: (limit = 100, offset = 0) => api(`/pos/cash-movements?limit=${limit}&offset=${offset}`),
   receipt: (id) => api(`/pos/receipts/${seg(id)}`),
   sessionItems: (id, offset = 0, limit = 60) => api(`/pos/sessions/${seg(id)}/items?limit=${limit}&offset=${offset}`),
-  searchReceipts: (q, limit = 20) => api(`/pos/receipts/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+  searchReceipts: (q, limit = 20, signal) => api(`/pos/receipts/search?q=${encodeURIComponent(q)}&limit=${limit}`, { signal }),
   heldCarts: (id) => api(`/pos/sessions/${seg(id)}/held-carts`),
   dailyReport: (query = "") => api(`/pos/reports/daily${query ? `?${query}` : ""}`),
   /** Sales per shop day over [since, until] (YYYY-MM-DD, inclusive), newest first. */
