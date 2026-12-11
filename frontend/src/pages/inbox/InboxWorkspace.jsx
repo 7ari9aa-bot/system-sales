@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React from "react";
+import { Link } from "react-router-dom";
 import { MessagesSquare, Search, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
 import ChannelChat from "@/components/inbox/ChannelChat";
@@ -44,7 +44,6 @@ export default function InboxWorkspace({ embedded = false }) {
     instagramFolder,
     instagramFolders,
     isAllChannels,
-    isFacebook,
     isInstagram,
     isMessenger,
     isResizingChatList,
@@ -84,13 +83,6 @@ export default function InboxWorkspace({ embedded = false }) {
     unreadByChannel,
     visibleConversations,
   } = useInbox();
-  const navigate = useNavigate();
-  // Facebook has its own pages (/facebook/...), built on the Page's real posts and comments. The
-  // inbox never draws a second, local-only copy of them: landing here on Facebook goes there.
-  useEffect(() => {
-    if (isFacebook) navigate("/facebook/posts", { replace: true });
-  }, [isFacebook, navigate]);
-  if (isFacebook) return null;
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden">
@@ -357,7 +349,7 @@ export default function InboxWorkspace({ embedded = false }) {
           )}
         </div>
 
-        {!isFacebook && (
+        {(
           <div
             role="separator"
             aria-label={lang === "ar" ? "تغيير عرض قائمة المحادثات" : "Resize conversation list"}
@@ -398,7 +390,15 @@ export default function InboxWorkspace({ embedded = false }) {
             </div>
           </div>
         ) : !current && !loadingInbox && visibleConversations.length === 0 ? (
-          <div aria-hidden="true" className="hidden bg-card lg:block" />
+          <div className="hidden place-items-center bg-card p-8 text-center lg:grid">
+            <div className="max-w-sm space-y-3">
+              <MessagesSquare aria-hidden="true" className="mx-auto h-10 w-10 text-muted-foreground/60" />
+              <p className="text-[14px] font-medium">{lang === "ar" ? "لا توجد محادثات هنا بعد" : "No conversations here yet"}</p>
+              <p className="text-[13px] leading-relaxed text-muted-foreground">
+                {lang === "ar" ? "لما عميل يبعتلك رسالة على القناة دي هتظهر هنا وتقدر ترد عليه." : "When a customer messages you on this channel, it will appear here and you can reply."}
+              </p>
+            </div>
+          </div>
         ) : (
         <ChannelChat
           channel={channel}

@@ -22,9 +22,23 @@ export const NOTIFICATION_GROUP_ORDER = ["today", "yesterday", "week", "older"];
  */
 export function groupDuplicateNotifications(rows) {
   const byKey = new Map();
+  const seenIds = new Set();
   const out = [];
   for (const row of rows || []) {
-    const key = [row.kind, row.title_ar || row.title || "", row.body_ar || row.body || "",
+    // The same row can arrive twice (stream frame + quiet refresh); one id
+    // is one notification, never a ×2.
+    if (row.id != null) {
+      if (seenIds.has(row.id)) continue;
+      seenIds.add(row.id);
+    }
+    // A recurring alert (low stock re-fires daily with a new count in the
+    // body) is the same event: digits are the changing detail, not identity.
+    // Only stock counts change inside an otherwise identical alert; a phone
+    // number in another kind is identity and must never be stripped.
+    const identity = (text) => (row.kind === "low_stock"
+      ? String(text || "").replace(/[0-9\u0660-\u0669]+/g, "#")
+      : String(text || ""));
+    const key = [row.kind, identity(row.title_ar || row.title), identity(row.body_ar || row.body),
       row.action_url || ""].join("\u0000");
     const existing = byKey.get(key);
     if (existing) {

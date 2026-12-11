@@ -29,7 +29,7 @@ describe("live17-b inbox defects", () => {
     expect(page).not.toContain("أرسل رسالة لبدء محادثة");
     expect(page).toContain('data-testid="ig-list-skeleton"');
     expect(page).toContain('data-testid="ig-pane-skeleton"');
-    expect(page).toContain("rows.length === 0 && !query");
+    expect(page).toContain("<EmptyThread lang={lang} requests={showingRequests} />");
   });
   test("inbox route skeleton is list+chat+rail, not dashboard cards", () => {
     const sk = read("./components/PageSkeletons.jsx");
