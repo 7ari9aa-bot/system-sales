@@ -51,12 +51,10 @@ describe("REDESIGN_NAV_ITEMS", () => {
     ]);
   });
 
-  test("Advanced holds einvoice + barcode + activity + all-settings", () => {
+  test("Advanced holds einvoice + barcode only (activity/all moved to shop page)", () => {
     expect(REDESIGN_ADVANCED_ITEMS.map((item) => item.to)).toEqual([
       "/settings/advanced/einvoice",
       "/settings/advanced/barcode",
-      "/settings/advanced/activity",
-      "/settings/all",
     ]);
   });
 });
@@ -146,8 +144,8 @@ describe("SettingsRedesignSidebar", () => {
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain("الفاتورة الإلكترونية");
     expect(html).toContain("الباركود والأجهزة");
-    expect(html).toContain("سجل النشاط");
-    expect(html).toContain("كل الإعدادات");
+    expect(html).not.toContain("سجل النشاط");
+    expect(html).not.toContain("كل الإعدادات");
     // No API item: there is no key-issuance backend, so the page was removed
     // from the product surface entirely (never a placeholder dead end).
     expect(html).not.toContain("الربط البرمجي");

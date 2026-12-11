@@ -55,8 +55,8 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(sidebar).toContain("rs-side-foot");
     expect(sidebar).not.toContain("rs-sidebar-label");
     expect(sidebar).not.toContain("ChevronLeft");
-    // Advanced sub-items carry no icons; كل الإعدادات stays (documented).
-    expect(sidebar).toContain('labelKey: "settings.redesign.nav.all"');
+    // Advanced sub-items carry no icons; كل الإعدادات/سجل النشاط left the nav.
+    expect(sidebar).not.toContain('labelKey: "settings.redesign.nav.all"');
     expect(sidebar).not.toMatch(/advancedEinvoice.*icon/);
   });
 

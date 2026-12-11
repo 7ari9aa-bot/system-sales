@@ -31,13 +31,11 @@ export function scopeForSection(slug) {
 /**
  * The scope of a settings pathname, for pages that have no section prop
  * (hand-built pages, unlisted screens). `/settings/agents` is per-store even
- * though it is not a manifest section; `/settings/all` edits every scope at
- * once, so it carries no badge rather than a wrong one.
+ * though it is not a manifest section.
  */
 export function scopeForPath(pathname) {
   const path = (pathname || "").replace(/\/+$/, "");
   if (path === "/settings/agents" || path.startsWith("/settings/agents/")) return "store";
-  if (path === "/settings/all") return null;
   const section = sectionByPath(path);
   if (!section) return null;
   return section.scope || (section.personal ? "personal" : null);

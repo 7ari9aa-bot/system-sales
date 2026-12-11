@@ -32,6 +32,8 @@ export function FoldedSection({ id, title, sub, children, defaultOpen = false, l
       if (e.detail === id) { setOpen(true); setEverOpened(true); }
     };
     window.addEventListener("v2-open-section", onOpen);
+    // Old /settings/all + /settings/advanced/activity links land here by hash.
+    if (window.location?.hash === `#${id}`) { setOpen(true); setEverOpened(true); }
     // Search landing inside this fold: open before the highlight scrolls.
     try {
       const queued = window.sessionStorage?.getItem("fihrist:settings-search-highlight");

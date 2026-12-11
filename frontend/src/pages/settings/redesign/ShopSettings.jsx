@@ -30,6 +30,7 @@ import { defaultWeek, formatHoursText, parseHoursText, validateWeek } from "./wo
 import { CATALOG_POLICY, INVENTORY_ORDERS, PURCHASING, clusterDefaults, clusterKeys } from "./registryClusters";
 import { FoldedSection, PolicyTextRow, RegistryRows, V2Layout } from "./V2Sections";
 import { LabeledField, PairedFields } from "@/components/settings/redesign/SettingsPrimitives";
+import { PendingApprovalsSection, SettingsHomeFolds } from "./SettingsHomeSections";
 import {
   DenseGroup,
   RedesignPage,
@@ -285,7 +286,10 @@ export function ShopSettings() {
         { id: "shop-purchasing", label: t("rd.shop.purchasing") },
         { id: "shop-catalog", label: t("rd.shop.catalog") },
         { id: "shop-policies", label: t("rd.shop.policies") },
+        { id: "shop-history", label: t("rd.shop.history", "السجل") },
+        { id: "shop-advanced", label: t("rd.shop.advanced", "متقدم") },
       ]}>
+      <PendingApprovalsSection />
       <SavedLine saved={s.saved} error={s.error} />
       {missingProfile.length ? (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
@@ -462,6 +466,7 @@ export function ShopSettings() {
           {t("rd.shop.shippingLogoNote")}
         </p>
       </FoldedSection>
+      <SettingsHomeFolds />
       </V2Layout>
     </RedesignPage>
     </div>

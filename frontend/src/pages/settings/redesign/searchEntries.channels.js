@@ -293,8 +293,8 @@ export const channelsSearchEntries = [
     label: "سجل النشاط",
     helper: "مين غيّر إيه في الإعدادات وإمتى",
     synonyms: ["سجل النشاط", "activity", "سجل", "log", "مين غير", "تاريخ التغييرات", "audit"],
-    route: "/settings/advanced/activity",
-    controlId: "rd-activity-list",
+    route: "/settings/shop",
+    controlId: "shop-history",
   },
 ];
 

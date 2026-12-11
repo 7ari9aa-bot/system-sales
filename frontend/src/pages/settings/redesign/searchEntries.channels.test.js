@@ -36,7 +36,7 @@ const REQUIRED = [
   ["/settings/advanced/billing", "rd-billing-plan"],
   ["/settings/advanced/billing", "rd-billing-invoices"],
   ["/settings/advanced/billing", "rd-billing-plan-change"],
-  ["/settings/advanced/activity", "rd-activity-list"],
+  ["/settings/shop", "shop-history"],
 ];
 
 describe("channelsSearchEntries", () => {

@@ -97,7 +97,7 @@ function dayName(iso, lang) {
   }
 }
 
-export function ActivitySettings() {
+export function ActivitySettings({ embedded = false } = {}) {
   const t = useT();
   const { lang } = useI18n();
   const { access, loading: accessLoading } = useSettingsAccess();
@@ -135,8 +135,8 @@ export function ActivitySettings() {
     };
   }, [lang, isOwner, limit]);
 
-  return (
-    <SettingsShell title={t("rd.activity.title")} subtitle={t("rd.activity.desc")}>
+  const content = (
+    <>
       {accessLoading ? (
         <SectionRail title={t("rd.activity.title")} desc={t("rd.adv.activityRecentDesc")}>
           <p role="status" className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>
@@ -181,6 +181,11 @@ export function ActivitySettings() {
         </div>
         </SectionRail>
       )}
+    </>
+  );
+  return embedded ? content : (
+    <SettingsShell title={t("rd.activity.title")} subtitle={t("rd.activity.desc")}>
+      {content}
     </SettingsShell>
   );
 }

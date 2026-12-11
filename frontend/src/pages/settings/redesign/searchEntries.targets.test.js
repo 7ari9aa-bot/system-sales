@@ -39,7 +39,6 @@ const ROUTE_FILES = {
   "/settings/advanced/billing": ["AdvancedBillingSettings.jsx"],
   "/settings/advanced/einvoice": ["AdvancedEinvoiceSettings.jsx"],
   "/settings/advanced/barcode": ["AdvancedBarcodeSettings.jsx"],
-  "/settings/advanced/activity": ["ActivitySettings.jsx"],
 };
 
 /**
@@ -122,7 +121,6 @@ describe("search entries resolve to real controls", () => {
       "/settings/advanced/billing": "advanced/billing",
       "/settings/advanced/einvoice": "advanced/einvoice",
       "/settings/advanced/barcode": "advanced/barcode",
-      "/settings/advanced/activity": "advanced/activity",
     };
     const checked = new Set();
     const toLoad = [];
@@ -132,7 +130,7 @@ describe("search entries resolve to real controls", () => {
         // Non-redesign destinations: sizes/colours live on the product
         // screen (route exists in cashier/CashierApp.jsx); the agent page
         // is a real settings-adjacent page outside the redesign shell.
-        expect(["/cashier/products/new", "/settings/agents", "/settings/all"], entry.id).toContain(entry.route);
+        expect(["/cashier/products/new", "/settings/agents"], entry.id).toContain(entry.route);
       }
     }
     // Load every redesign route module, not only routes search happens to

@@ -260,7 +260,7 @@ export default function EtaIdentityPanel({ plain = false } = {}) {
             ))}
           </ul>
           <p className="mt-3 text-[13px]">
-            <Link to="/settings/all" className="font-semibold text-primary underline">
+            <Link to="/settings/shop#shop-advanced" className="font-semibold text-primary underline">
               {t("settings.einvoice.identity.divergenceLink")}
             </Link>
           </p>
