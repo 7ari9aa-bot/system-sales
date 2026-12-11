@@ -186,6 +186,36 @@ export function isWorkspaceUnavailableError(error) {
 export const REQUEST_TIMEOUT_MS = 20_000;
 export const UPLOAD_TIMEOUT_MS = 60_000;
 
+/** Deploy-restart ride-out for idempotent reads. Production runs ONE API
+ *  instance whose start command runs `alembic upgrade head` before uvicorn
+ *  opens the port, so every merge opens a window where the gateway answers
+ *  502/503/504 (or the connection dies) for several seconds — ops alerts
+ *  2026-12-11 13:27Z: HTTP 503 on /dashboard six seconds after the deploy
+ *  completed, then a 20s timeout on /facebook/posts while the single
+ *  worker was still warming. A GET is safe to repeat, so it retries with
+ *  backoff across that window instead of surfacing a fault; mutations and
+ *  real 500s never retry. Only the final failure is reported to ops. */
+export const TRANSIENT_RETRY_DELAYS_MS = [1_200, 3_000, 6_000];
+const GATEWAY_STATUSES = new Set([502, 503, 504]);
+
+function sleepAbortable(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(Object.assign(new Error("The request was aborted"), { name: "AbortError" }));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(Object.assign(new Error("The request was aborted"), { name: "AbortError" }));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
 /** fetch with a deadline. Aborts when `timeoutMs` elapses or when the caller's
  *  own `signal` aborts (route change, unmount). A timeout becomes
  *  ApiError(code "timeout", retryable); a caller abort is re-thrown untouched
@@ -373,6 +403,7 @@ export async function api(path, {
   signal,
   timeoutMs,
   netRetry = true,
+  attempt = 0,
 } = {}) {
   const isMutation = method !== "GET";
   const deadline = timeoutMs ?? (rawBody ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
@@ -395,19 +426,28 @@ export async function api(path, {
   } catch (networkErr) {
     // The caller cancelled on purpose (unmount, newer search): not a failure.
     if (isCallerAbort(networkErr)) throw networkErr;
+    // فشل الشبكة (الخادم وايقف، انقطاع نت، اعتراض) — أخطر أنواع الفشل
+    // الصامت لأن مفيش status أصلاً: لازم يتسجل زي أي قراءة فاشلة.
+    // A read that lands in the deploy-restart window fails at the network
+    // layer or times out behind the warming single worker. Retry the
+    // idempotent GET with backoff (a timeout only once: it already burned
+    // the full deadline) and report only if every attempt fails.
+    const timedOut = networkErr instanceof ApiError && networkErr.code === "timeout";
+    if (
+      method === "GET" && netRetry
+      && attempt < TRANSIENT_RETRY_DELAYS_MS.length
+      && (!timedOut || attempt === 0)
+      && (!(networkErr instanceof ApiError) || timedOut)
+    ) {
+      await sleepAbortable(TRANSIENT_RETRY_DELAYS_MS[attempt], signal);
+      return api(path, {
+        method, body, rawBody, contentType, retry, headers, signal, timeoutMs,
+        netRetry, attempt: attempt + 1,
+      });
+    }
     if (networkErr instanceof ApiError) {
       if (shouldReportFailure(method, path, networkErr)) reportFailure(path, networkErr);
       throw networkErr;
-    }
-    // فشل الشبكة (الخادم وايقف، انقطاع نت، اعتراض) — أخطر أنواع الفشل
-    // الصامت لأن مفيش status أصلاً: لازم يتسجل زي أي قراءة فاشلة.
-    // Backend deploys restart the API container on every merge; a
-    // read that lands in that window fails at the network layer.
-    // One delayed retry of an idempotent GET rides out the restart
-    // instead of surfacing a fault (ops alerts 2026-12-11).
-    if (method === "GET" && netRetry) {
-      await new Promise((r) => setTimeout(r, 1200));
-      return api(path, { method, body, rawBody, contentType, retry, headers, signal, timeoutMs, netRetry: false });
     }
     const err = new ApiError("تعذّر الوصول إلى الخادم (شبكة)", {
       status: 0,
@@ -433,6 +473,25 @@ export async function api(path, {
     }
   }
 
+  // The gateway itself answered 502/503/504: no API instance was up (the
+  // deploy-restart window above), so this is not an application error.
+  // Ride it out with the same backoff, honouring Retry-After when sent.
+  if (
+    method === "GET" && netRetry
+    && GATEWAY_STATUSES.has(res.status)
+    && attempt < TRANSIENT_RETRY_DELAYS_MS.length
+  ) {
+    const retryAfter = Number(res.headers?.get?.("Retry-After"));
+    const delay = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(retryAfter * 1000, 10_000)
+      : TRANSIENT_RETRY_DELAYS_MS[attempt];
+    await sleepAbortable(delay, signal);
+    return api(path, {
+      method, body, rawBody, contentType, retry, headers, signal, timeoutMs,
+      netRetry, attempt: attempt + 1,
+    });
+  }
+
   const authenticationFailure = isAuthenticationFailure(res.status, errorCode, errorMessage);
   const inactiveAccount =
     errorCode === "account_inactive"
@@ -446,7 +505,7 @@ export async function api(path, {
       if (shouldReportFailure(method, path, refreshError)) reportFailure(path, refreshError);
       throw refreshError;
     }
-    if (ok) return api(path, { method, body, rawBody, contentType, retry: false, headers, signal, timeoutMs });
+    if (ok) return api(path, { method, body, rawBody, contentType, retry: false, headers, signal, timeoutMs, netRetry, attempt });
     setTokens(null);
   }
 

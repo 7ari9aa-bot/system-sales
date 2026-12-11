@@ -41,7 +41,9 @@ describe("api() timeouts", () => {
     vi.stubGlobal("fetch", hangingFetch());
     const { api, ApiError, REQUEST_TIMEOUT_MS } = await load();
     const pending = api("/inbox").catch((e) => e);
-    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
+    // First hang times out, the idempotent GET retries once after backoff,
+    // and the second hang is the terminal timeout.
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 2 + 1_200 + 1);
     const err = await pending;
     expect(err).toBeInstanceOf(ApiError);
     expect(err.code).toBe("timeout");
@@ -72,7 +74,7 @@ describe("api() timeouts", () => {
     vi.stubGlobal("fetch", hangingFetch());
     const { api } = await load();
     const pending = api("/x", { timeoutMs: 500 }).catch((e) => e);
-    await vi.advanceTimersByTimeAsync(501);
+    await vi.advanceTimersByTimeAsync(500 * 2 + 1_200 + 1);
     expect((await pending).code).toBe("timeout");
   });
 });
@@ -200,7 +202,7 @@ describe("api() existing behaviour is preserved", () => {
 
   it("maps a 5xx to a retryable ApiError and a 4xx to a non-retryable one", async () => {
     vi.stubGlobal("fetch", vi.fn()
-      .mockResolvedValueOnce(json(503, { detail: "down" }))
+      .mockResolvedValueOnce(json(500, { detail: "down" }))
       .mockResolvedValueOnce(json(422, { detail: "bad" })));
     const { api } = await load();
     const a = await api("/x").catch((e) => e);
@@ -227,7 +229,9 @@ describe("refresh timeout", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { api, REQUEST_TIMEOUT_MS } = await load();
     const pending = api("/inbox").catch((e) => e);
-    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
+    // First hang times out, the idempotent GET retries once after backoff,
+    // and the second hang is the terminal timeout.
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 2 + 1_200 + 1);
     const err = await pending;
     expect(err.code).toBe("timeout");
     expect(err.retryable).toBe(true);
@@ -352,5 +356,86 @@ describe("prefetchDashboard()", () => {
     await flushPrefetch();
     const urls = fetchMock.mock.calls.map(([url]) => String(url));
     expect(urls).toContain("/api/v1/analytics/overview?days=30");
+  });
+});
+
+describe("api() deploy-restart ride-out (ops alerts 2026-12-11)", () => {
+  it("retries a GET through gateway 503s until the instance is back", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(json(503, { detail: "no instance" }))
+      .mockResolvedValueOnce(json(502, { detail: "bad gateway" }))
+      .mockResolvedValueOnce(json(200, { ok: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const pending = api("/dashboard");
+    await vi.advanceTimersByTimeAsync(1_200 + 3_000 + 1);
+    await expect(pending).resolves.toEqual({ ok: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("gives up after the backoff budget and surfaces the 503", async () => {
+    const fetchMock = vi.fn(async () => json(503, { detail: "down" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const pending = api("/dashboard").catch((e) => e);
+    await vi.advanceTimersByTimeAsync(1_200 + 3_000 + 6_000 + 1);
+    const err = await pending;
+    expect(err.status).toBe(503);
+    expect(err.retryable).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("never retries a mutation on 503 (it may have landed)", async () => {
+    const fetchMock = vi.fn(async () => json(503, { detail: "down" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const err = await api("/orders", { method: "POST", body: {} }).catch((e) => e);
+    expect(err.status).toBe(503);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a GET after a network failure, not just once", async () => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(json(200, { ok: 2 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const pending = api("/facebook/posts?limit=25");
+    await vi.advanceTimersByTimeAsync(1_200 + 3_000 + 1);
+    await expect(pending).resolves.toEqual({ ok: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("retries a timed-out GET once (warming single worker)", async () => {
+    let calls = 0;
+    const fetchMock = vi.fn((_url, init) => {
+      calls += 1;
+      if (calls > 1) return Promise.resolve(json(200, { items: [] }));
+      return new Promise((_resolve, reject) => {
+        init.signal.addEventListener("abort", () => {
+          reject(Object.assign(new Error("aborted"), { name: "AbortError" }));
+        });
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const { api, REQUEST_TIMEOUT_MS } = await load();
+    const pending = api("/facebook/posts?limit=25");
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1_200 + 1);
+    await expect(pending).resolves.toEqual({ items: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("caller abort during backoff stops the retry", async () => {
+    const fetchMock = vi.fn(async () => json(503, { detail: "down" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { api } = await load();
+    const ctrl = new AbortController();
+    const pending = api("/dashboard", { signal: ctrl.signal }).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(100);
+    ctrl.abort();
+    const err = await pending;
+    expect(err.name).toBe("AbortError");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
