@@ -69,7 +69,7 @@ if not os.environ.get("PYTEST_ALLOW_DOTENV"):
 
 # These imports must stay below the env_file suppression above, so the test
 # settings never read a developer's backend/.env.
-import pytest  # noqa: E402
+import pytest  # noqa: E402, I001
 import sqlalchemy as sa  # noqa: E402
 from sqlalchemy.ext.asyncio import (  # noqa: E402
     AsyncConnection,
@@ -91,10 +91,89 @@ from app.core.security import hash_password  # noqa: E402
 from app.modules.identity.models import Role, Tenant, TenantUser, User, Workspace  # noqa: E402
 
 
+# ---------------------------------------------------------------------------
+# Test-environment guard + REQUIRE_DB (v2 Phase 0a, infra/test-env/guard.py)
+#
+# Two failure modes this closes:
+# 1. A test process pointed at a production-shaped host. Refused at
+#    configure time, always — the near-miss in ci.yml (provision.py's .env
+#    hardcoding the prod pooler) was stopped only by a wrong password.
+# 2. DB tests silently skipping and the run reporting green. Under
+#    REQUIRE_DB=1 (CI, `make test-db`) a skipped DB test is a FAILURE:
+#    tests using db fixtures are auto-marked `db` at collection and any
+#    skip of a marked test, or any skip whose reason says the database /
+#    broker / role was not really there, is rewritten as a failure.
+#    Legitimate conditional skips stay skips.
+# ---------------------------------------------------------------------------
+def _load_guard():
+    """Load infra/test-env/guard.py by path (single canonical implementation)."""
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[2] / "infra" / "test-env" / "guard.py"
+    spec = importlib.util.spec_from_file_location("fihrist_test_env_guard", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+_guard = _load_guard()
+
+
+# Named exemptions: db-marked tests whose skip is legitimate in a correct
+# plain-Postgres test env. Each entry is declared debt with its reason;
+# anything not listed here fails under REQUIRE_DB=1. Burn down, never grow
+# silently — a new entry needs the same justification in review.
+_REQUIRE_DB_EXEMPT = {
+    # Supabase-only roles do not exist on plain Postgres (CI/compose).
+    "test_anon_and_authenticated_hold_no_public_privileges": "plain Postgres, no Supabase roles",
+    "test_new_public_tables_are_not_granted_to_anon": "plain Postgres, no default ACLs",
+    # Perf budget self-skips when the runner's DB round-trip baseline is
+    # already over the limit; the budget would measure the runner, not us.
+    "test_hot_path_latency_budgets": "perf baseline over limit on this runner",
+    # Needs a pre-existing tenant row; shard DBs are provisioned tenant-less.
+    # Fix by seeding via tenant_ctx instead of reading an ambient tenant.
+    "test_seed_tenant_defaults_reports_metric_definitions": "ambient tenant assumed",
+}
+
+_DB_FIXTURES = {"db", "tenant_ctx", "make_tenant", "admin_url", "db_url", "_engine"}
+
+
+def pytest_configure(config):
+    errors = _guard.check_env()
+    if errors:
+        raise pytest.UsageError("test-environment guard refused this run:\n" + "\n".join(errors))
+
+
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if _DB_FIXTURES & set(getattr(item, "fixturenames", ())):
+            item.add_marker(pytest.mark.db)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    if report.skipped and _guard.require_db():
+        reason = ""
+        if isinstance(report.longrepr, tuple) and len(report.longrepr) == 3:
+            reason = str(report.longrepr[2])
+        exempt = any(name in item.nodeid for name in _REQUIRE_DB_EXEMPT)
+        if not exempt and (item.get_closest_marker("db") is not None or _guard.is_db_skip(reason)):
+            report.outcome = "failed"
+            report.longrepr = (
+                f"REQUIRE_DB=1: DB test skipped instead of running "
+                f"({reason or 'no reason given'}). A skipped DB test is not green."
+            )
+
+
 @pytest.fixture(scope="session")
 def db_url() -> str:
     url = get_settings().database_url_app_admin or get_settings().database_url_app
     if not url:
+        if _guard.require_db():
+            pytest.fail("REQUIRE_DB=1 but no app database URL configured")
         pytest.skip("no app database URL configured (DATABASE_URL_APP_ADMIN)")
     return url
 
@@ -265,6 +344,8 @@ def admin_url() -> str:
 
     url = get_settings().database_url_admin
     if not url:
+        if _guard.require_db():
+            pytest.fail("REQUIRE_DB=1 but no admin database URL configured")
         pytest.skip(
             "no owner database URL (DATABASE_URL_ADMIN): cannot clean up a committed test tenant "
             "safely"

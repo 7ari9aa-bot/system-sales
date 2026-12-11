@@ -99,5 +99,6 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = [
     "gate: pre-production architecture gate scenarios",
+    "db: needs a real database (auto-applied in conftest; REQUIRE_DB=1 skip = fail)",
     "live_eval: runs the customer-agent golden set against a REAL model (needs AI_API_KEY_PRIMARY, AI_MODEL_PRIMARY, AI_BASE_URL_PRIMARY; costs money)",
 ]
