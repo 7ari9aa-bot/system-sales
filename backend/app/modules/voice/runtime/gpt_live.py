@@ -155,8 +155,11 @@ class GptLiveProvider:
                     # mode is accepted at session.start, and a reply carrying an
                     # unknown delegation_id is refused with
                     # "Unknown client or Decision delegation", so the ids below are
-                    # the only ones this adapter will ever answer.
-                    "delegation": {"type": "client"},
+                    # the only ones this adapter will ever answer. The 800ms
+                    # acknowledgement delay races our first append: a fast
+                    # partial/final cancels the spoken filler, a slow turn
+                    # gets one ack instead of dead air.
+                    "delegation": {"type": "client", "acknowledgement_delay_ms": 800},
                     "instructions": str(config.get("instructions", "")),
                     "audio": {
                         "format": {"type": "audio/pcm", "rate": PCM_RATE},

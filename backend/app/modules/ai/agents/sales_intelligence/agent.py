@@ -621,6 +621,43 @@ async def _recorded_days_concurrent(session, tenant_id, *, actor_permissions=Non
         return await _recorded_days(sibling, tenant_id, actor_permissions=actor_permissions)
 
 
+async def _parallel_prep(session, tenant_id, *, agent_id, user_id):
+    """ensure_si_tools + profile + owner notes, overlapped when possible.
+
+    Sibling sessions need an engine-bound session; a connection-bound
+    (test) session keeps the exact serial reads. ensure_si_tools stays
+    on the main session because it may provision (write) tool rows.
+    """
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+    if not isinstance(session.bind, AsyncEngine):
+        await ensure_si_tools(session, tenant_id, agent_id)
+        profile = await load_store_metric_profile(session, tenant_id)
+        owner_notes = await _owner_notes_for_prompt(session, tenant_id, user_id)
+        return profile, owner_notes
+
+    from app.core.db import bind_tenant
+
+    factory = async_sessionmaker(bind=session.bind, expire_on_commit=False)
+
+    async def _profile():
+        async with factory() as sibling:
+            await bind_tenant(sibling, tenant_id)
+            return await load_store_metric_profile(sibling, tenant_id)
+
+    async def _notes():
+        async with factory() as sibling:
+            await bind_tenant(sibling, tenant_id)
+            return await _owner_notes_for_prompt(sibling, tenant_id, user_id)
+
+    _, profile, owner_notes = await asyncio.gather(
+        ensure_si_tools(session, tenant_id, agent_id), _profile(), _notes()
+    )
+    return profile, owner_notes
+
+
 async def run_sales_analysis(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -747,10 +784,12 @@ async def run_sales_analysis(
         logger.warning("si_knowledge.context_failed tenant=%s", tenant_id, exc_info=True)
         knowledge_chunks = []
 
-    await ensure_si_tools(session, tenant_id, agent_id)
-
-    profile = await load_store_metric_profile(session, tenant_id)
-    owner_notes = await _owner_notes_for_prompt(session, tenant_id, user_id)
+    # Parallel composite preparation: tool provisioning (main session),
+    # metric profile and owner notes (sibling sessions) are independent
+    # reads — serially they were pure pre-model silence on every turn.
+    profile, owner_notes = await _parallel_prep(
+        session, tenant_id, agent_id=agent_id, user_id=user_id
+    )
 
     if spoken:
         # Heard, not read: two short sentences, figure first. Same brain,
