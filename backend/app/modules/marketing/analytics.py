@@ -368,8 +368,10 @@ async def dashboard_summary(session: AsyncSession, tenant_id: UUID) -> dict:
                 SELECT
                   (SELECT COUNT(*) FROM conversations
                     WHERE tenant_id = :tenant_id AND status = 'open') AS open_conversations,
-                  (SELECT COALESCE(SUM(unread_count), 0) FROM conversations
-                    WHERE tenant_id = :tenant_id) AS unread_messages,
+                  (SELECT COALESCE(SUM(unread_count), 0)
+                          + COUNT(*) FILTER (WHERE marked_unread AND unread_count = 0)
+                     FROM conversations
+                    WHERE tenant_id = :tenant_id AND archived_at IS NULL) AS unread_messages,
                   (SELECT COUNT(*) FROM customers
                     WHERE tenant_id = :tenant_id) AS total_customers,
                   (SELECT COUNT(*) FROM products
@@ -387,6 +389,10 @@ async def dashboard_summary(session: AsyncSession, tenant_id: UUID) -> dict:
     return {
         "orders": orders,
         "ai_orders_30d": row.ai_orders,
+        # Unread uses the inbox definition (InboxQuery.counts): archived
+        # chats are out of the inbox, so their unread must not light the
+        # dashboard badge (live: dashboard 31 vs inbox 0), and a chat
+        # marked unread counts even with unread_count = 0.
         "conversations": {"open": row.open_conversations, "unread": int(row.unread_messages)},
         "customers": row.total_customers,
         "products_active": row.active_products,

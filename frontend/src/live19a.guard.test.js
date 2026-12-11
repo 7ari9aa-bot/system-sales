@@ -20,7 +20,7 @@ describe("live19-a inbox roots stay fixed", () => {
     expect(inboxPathWithListState("?channel=messenger", { filter: "unread", query: "x", folder: "primary" }))
       .toBe("/inbox?channel=messenger&filter=unread&q=x");
     expect(inboxPathFor("telegram", "?channel=messenger&filter=unread&q=x&folder=requests&customer=9"))
-      .toBe("/inbox?channel=telegram&customer=9");
+      .toBe("/inbox?channel=telegram");
     expect(read("./pages/inbox/InboxProvider.jsx")).toContain("inboxPathWithListState");
   });
   it("channel rail shows visible labels, filters disable at zero, empty offers connect", () => {
