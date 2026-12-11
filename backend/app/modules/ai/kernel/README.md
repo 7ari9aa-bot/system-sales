@@ -209,3 +209,28 @@ and the decision fingerprint for approval binding.
   looping tenants, probe scheduling from `next_probe_delay_seconds`);
   permission/probe lookups from the capability registry at the call
   site. Nothing is wired into the assistant yet and no flag flips.
+## Phase 5 (Team B): DB store hardening
+
+- The Phase-3 DB stores already existed; Phase 5 audits and hardens them
+  instead of duplicating. Session boundary: a transaction already bound
+  to a different tenant GUC is never silently rebound -- writes fail
+  closed, reads answer not-found and leave the GUC untouched (one tenant
+  per transaction; workers end the transaction to switch tenants).
+- Idempotency is full immutable-content equality (workspace/task/step/
+  summary/data_version/risk/reversibility/exceptions included), not
+  hash-only, for plan replay, live-key re-prepare, approval replay
+  (revoked replay returns the revoked row, never resurrects) and
+  execution create (task/hash/capability/shadow). In-memory stores mirror
+  the same rules so tests cannot pass on semantics production refuses.
+- Approval kind by risk is enforced at persistence: L4 = EXPLICIT +
+  screen-confirmed only (GROUPED refused), L2 takes no approval.
+  Execution create locks the plan row and approve/submit lock the
+  approval row, so expire/supersede/revoke serialize with the transition
+  that depends on them instead of racing past the check.
+- UNKNOWN resolves only via `apply_probe`: `mark_confirmed` and
+  `mark_failed_before_submit` both refuse UNKNOWN (previously either
+  could manufacture an outcome for an unproven submitted effect), probe
+  elapsed time must be non-negative, escalation is monotonic, and
+  `list_unknown(tenant, limit<=500)` is the bounded tenant-scoped
+  listing the probe scheduler consumes. No retry method exists.
+- No migration, no flag flips, nothing wired into the assistant yet.

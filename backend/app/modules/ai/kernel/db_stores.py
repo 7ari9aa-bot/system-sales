@@ -1,4 +1,8 @@
-"""DB-backed Plan / approval / execution stores (FIHRIST v2 Phase 3, Team A).
+"""DB-backed Plan / approval / execution stores (FIHRIST v2 Phase 3, Team A;
+Phase 5 Team B hardening: session-boundary tenant guard, full-content
+idempotency equality, approval-kind-by-risk, row locks on the approval/
+plan rows a transition depends on, UNKNOWN resolvable only by probe, and a
+bounded tenant-scoped UNKNOWN listing for probe scheduling).
 
 Durable form of the Phase-2 spine over ``ai_plans`` / ``ai_plan_approvals`` /
 ``ai_execution_records`` (migration fe2026121102, partial-unique live-plan
@@ -50,7 +54,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -102,6 +106,12 @@ class AsyncExecutionStore(Protocol):
 
     async def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord: ...
     async def get(self, tenant_id: str, record_id: str) -> ExecutionRecord | None: ...
+    async def get_by_idempotency_key(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ExecutionRecord | None: ...
+    async def list_unknown(
+        self, tenant_id: str, *, limit: int = 100
+    ) -> tuple[ExecutionRecord, ...]: ...
     async def mark_approved(
         self, tenant_id: str, record_id: str, approval_id: str, *, now: datetime | None = None
     ) -> ExecutionRecord: ...
@@ -188,6 +198,39 @@ async def _one(session: AsyncSession, stmt) -> object | None:
 
 async def _all(session: AsyncSession, stmt) -> list:
     return list((await session.execute(stmt)).scalars().all())
+
+
+async def _bind_tenant(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    error: type[ValueError],
+    *,
+    write: bool,
+) -> bool:
+    """Bind the tenant GUC at the store boundary -- never silently rebind.
+
+    ``bind_tenant`` is transaction-local, so a transaction that already
+    carries a *different* tenant GUC is mid-flight for that tenant:
+    rebinding it here would let one transaction read/write two tenants
+    (RLS would happily follow the new GUC) and break the one-tenant-per-
+    transaction contract every caller/worker loop relies on. Writes fail
+    closed; reads return ``False`` so the caller answers not-found without
+    touching the other tenant's rows or disturbing the bound GUC (no
+    existence oracle, no scope leak). Unbound or same-tenant binds as
+    before. The caller ends its transaction to switch tenants.
+    """
+    current = (
+        await session.execute(text("SELECT current_setting('app.tenant_id', true)"))
+    ).scalar_one_or_none()
+    if current and str(current) != str(tenant_id):
+        if write:
+            raise error(
+                "session transaction is already bound to a different tenant; "
+                "end the transaction before switching tenants"
+            )
+        return False
+    await bind_tenant(session, tenant_id)
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -289,8 +332,56 @@ class DbPlanStore:
         return await _one(self._session, stmt)  # type: ignore[return-value]
 
     @staticmethod
+    def _content_matches(existing: AiPlan, plan: Plan, *, exact_identity: bool) -> bool:
+        """Full immutable-content equality, not just ``changes_hash``.
+
+        The hash covers tenant/capability/versions/workflow/scope/changes/
+        snapshot, but NOT workspace, task/step, summary, data_version,
+        risk, reversibility or exceptions -- an idempotent replay (or a
+        forged idempotency key) differing in any of those is a different
+        intent and must conflict, never silently return the stored plan.
+        ``exact_identity`` (same plan_id replay) also pins supersedes and
+        the created/expiry window; a live-key re-prepare legitimately has
+        a new plan_id and a fresh window, so those are excluded there.
+        Status is excluded both ways: a live plan may already be APPROVED
+        when the same intent is re-prepared.
+        """
+        if (
+            str(existing.tenant_id) != plan.tenant_id
+            or str(existing.workspace_id) != plan.workspace_id
+            or existing.task_id != plan.task_id
+            or existing.step_id != plan.step_id
+            or existing.capability != plan.capability
+            or existing.capability_version != plan.capability_version
+            or existing.workflow != plan.workflow
+            or existing.workflow_version != plan.workflow_version
+            or existing.scope != _require_json_stable(plan.scope, "scope")
+            or existing.changes
+            != _require_json_stable([c.as_dict() for c in plan.changes], "changes")
+            or existing.summary != plan.summary
+            or existing.changes_hash != plan.changes_hash
+            or existing.snapshot_hash != plan.snapshot_hash
+            or existing.data_version != plan.data_version
+            or existing.risk != plan.risk.name
+            or existing.reversibility != plan.reversibility.value
+            or list(existing.exceptions) != list(plan.exceptions)
+            or existing.idempotency_key != plan.idempotency_key
+        ):
+            return False
+        if exact_identity:
+            if (str(existing.supersedes_plan_id) if existing.supersedes_plan_id else None) != (
+                plan.supersedes_plan_id
+            ):
+                return False
+            if _aware(existing.created_at) != _aware(plan.created_at):
+                return False
+            if _aware(existing.expires_at) != _aware(plan.expires_at):
+                return False
+        return True
+
+    @staticmethod
     def _existing_or_conflict(existing: AiPlan, plan: Plan) -> Plan:
-        if existing.changes_hash != plan.changes_hash or str(existing.tenant_id) != plan.tenant_id:
+        if not DbPlanStore._content_matches(existing, plan, exact_identity=True):
             raise PlanError("plan_id already stored with different content (immutable)")
         return _row_to_plan(existing)
 
@@ -311,7 +402,7 @@ class DbPlanStore:
         ):
             _require_len(value, limit, field, PlanError)
         row = _plan_to_row(plan)  # validates workspace/supersedes UUIDs + JSON
-        await bind_tenant(self._session, tenant_id)
+        await _bind_tenant(self._session, tenant_id, PlanError, write=True)
         existing = await self._fetch(tenant_id, plan_id)
         if existing is not None:
             return self._existing_or_conflict(existing, plan)
@@ -320,7 +411,7 @@ class DbPlanStore:
             # Same intent re-prepared while the first plan is still live:
             # the stored plan is the plan (idempotent prepare). A live key
             # bound to different content is a collision, never an overwrite.
-            if live.changes_hash != plan.changes_hash:
+            if not self._content_matches(live, plan, exact_identity=False):
                 raise PlanError("idempotency key already bound to a different live plan")
             return _row_to_plan(live)
         try:
@@ -336,7 +427,7 @@ class DbPlanStore:
             if existing is not None:
                 return self._existing_or_conflict(existing, plan)
             live = await self._fetch_live_by_key(tenant_id, plan.idempotency_key)
-            if live is not None and live.changes_hash == plan.changes_hash:
+            if live is not None and self._content_matches(live, plan, exact_identity=False):
                 return _row_to_plan(live)
             raise PlanError("plan insert conflicted with an existing row") from None
         return _row_to_plan(row)
@@ -346,14 +437,15 @@ class DbPlanStore:
         plan = _try_uuid(plan_id)
         if tenant is None or plan is None:
             return None
-        await bind_tenant(self._session, tenant)
+        if not await _bind_tenant(self._session, tenant, PlanError, write=False):
+            return None
         row = await self._fetch(tenant, plan)
         return _row_to_plan(row) if row is not None else None
 
     async def transition(self, tenant_id: str, plan_id: str, status: PlanStatus) -> Plan:
         tenant = _require_uuid(tenant_id, PlanError, "tenant_id")
         plan = _require_uuid(plan_id, PlanError, "plan_id")
-        await bind_tenant(self._session, tenant)
+        await _bind_tenant(self._session, tenant, PlanError, write=True)
         row = await self._fetch(tenant, plan, for_update=True)
         if row is None:
             raise PlanError("plan not found for tenant")
@@ -367,7 +459,8 @@ class DbPlanStore:
         tenant = _try_uuid(tenant_id)
         if tenant is None:
             return ()
-        await bind_tenant(self._session, tenant)
+        if not await _bind_tenant(self._session, tenant, PlanError, write=False):
+            return ()
         stmt = (
             select(AiPlan)
             .where(AiPlan.tenant_id == tenant, AiPlan.task_id == task_id)
@@ -426,7 +519,19 @@ def _row_to_approval(row: AiPlanApproval) -> PlanApproval:
 
 def _same_approval(row: AiPlanApproval, approval: PlanApproval) -> bool:
     stored = _row_to_approval(row)
-    return stored == approval
+    # Stored timestamps read back aware; a replay carrying naive UTC (the
+    # _aware convention) is the same decision, not a content conflict.
+    replay = replace(
+        approval,
+        decided_at=_aware(approval.decided_at),
+        expires_at=_aware(approval.expires_at),
+    )
+    if stored.status is ApprovalStatus.REVOKED and replay.status is ApprovalStatus.APPROVED:
+        # Replay of the original decision after revocation returns the
+        # revoked row -- it must never resurrect the approval, and an
+        # idempotent caller should learn the current state, not an error.
+        replay = replace(replay, status=ApprovalStatus.REVOKED)
+    return stored == replay
 
 
 class DbApprovalStore:
@@ -456,7 +561,7 @@ class DbApprovalStore:
         _require_len(approval.task_id, 128, "task_id", ApprovalError)
         _require_len(approval.channel, 32, "channel", ApprovalError)
         row = _approval_to_row(approval)  # validates approver UUID
-        await bind_tenant(self._session, tenant_id)
+        await _bind_tenant(self._session, tenant_id, ApprovalError, write=True)
         existing = await self._fetch(tenant_id, approval_id)
         if existing is not None:
             if _same_approval(existing, approval):
@@ -480,11 +585,19 @@ class DbApprovalStore:
         if approval.status is ApprovalStatus.APPROVED:
             if approval.kind is ApprovalKind.NONE:
                 raise ApprovalError("an approved decision must carry an approval kind")
-            if plan.risk is RiskLevel.L4_EXTERNAL_OR_MONEY and not approval.screen_confirmed:
-                raise ApprovalError("l4_requires_screen_confirm: never voice-only")
-            if approval.expires_at <= approval.decided_at:
+            if plan.risk is RiskLevel.L2_DRAFT:
+                raise ApprovalError("this risk level does not take an approval")
+            if plan.risk is RiskLevel.L4_EXTERNAL_OR_MONEY:
+                # L4 is explicit + screen-confirmed, never grouped/voice-only:
+                # a GROUPED kind persisted here would launder a bulk tap
+                # into a money/external approval.
+                if approval.kind is not ApprovalKind.EXPLICIT:
+                    raise ApprovalError("l4_requires_explicit_approval")
+                if not approval.screen_confirmed:
+                    raise ApprovalError("l4_requires_screen_confirm: never voice-only")
+            if _aware(approval.expires_at) <= _aware(approval.decided_at):
                 raise ApprovalError("approval expiry must be after the decision")
-            if approval.expires_at > plan.expires_at:
+            if _aware(approval.expires_at) > _aware(plan.expires_at):
                 raise ApprovalError("approval cannot outlive the plan it approves")
             others = await _all(
                 self._session,
@@ -497,7 +610,7 @@ class DbApprovalStore:
             if others:
                 raise ApprovalError("plan already has an approved decision")
         elif approval.status is ApprovalStatus.REJECTED:
-            if approval.expires_at > approval.decided_at:
+            if _aware(approval.expires_at) > _aware(approval.decided_at):
                 raise ApprovalError("a rejected decision grants no approval window")
         else:
             raise ApprovalError("revoked approvals are reached by revoke(), never inserted")
@@ -517,7 +630,8 @@ class DbApprovalStore:
         approval = _try_uuid(approval_id)
         if tenant is None or approval is None:
             return None
-        await bind_tenant(self._session, tenant)
+        if not await _bind_tenant(self._session, tenant, ApprovalError, write=False):
+            return None
         row = await self._fetch(tenant, approval)
         return _row_to_approval(row) if row is not None else None
 
@@ -526,7 +640,8 @@ class DbApprovalStore:
         plan = _try_uuid(plan_id)
         if tenant is None or plan is None:
             return ()
-        await bind_tenant(self._session, tenant)
+        if not await _bind_tenant(self._session, tenant, ApprovalError, write=False):
+            return ()
         stmt = (
             select(AiPlanApproval)
             .where(AiPlanApproval.tenant_id == tenant, AiPlanApproval.plan_id == plan)
@@ -540,7 +655,7 @@ class DbApprovalStore:
         store; the row stays as the audit record of the decision."""
         tenant = _require_uuid(tenant_id, ApprovalError, "tenant_id")
         approval = _require_uuid(approval_id, ApprovalError, "approval_id")
-        await bind_tenant(self._session, tenant)
+        await _bind_tenant(self._session, tenant, ApprovalError, write=True)
         row = await self._fetch(tenant, approval, for_update=True)
         if row is None:
             raise ApprovalError("approval not found for tenant")
@@ -631,6 +746,12 @@ class DbExecutionStore:
     ) -> ExecutionRecord:
         if str(existing.plan_id) != plan.plan_id:
             raise ExecutionError("idempotency key already bound to a different plan")
+        if (
+            existing.task_id != plan.task_id
+            or existing.changes_hash != plan.changes_hash
+            or existing.capability != plan.capability
+        ):
+            raise ExecutionError("idempotency key already bound to different plan content")
         if existing.shadow != shadow:
             # A shadow record must never silently become the real effect's
             # record (or vice versa): shadow executes nothing, and treating
@@ -643,13 +764,18 @@ class DbExecutionStore:
     async def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord:
         tenant_id = _require_uuid(plan.tenant_id, ExecutionError, "tenant_id")
         plan_id = _require_uuid(plan.plan_id, ExecutionError, "plan_id")
-        await bind_tenant(self._session, tenant_id)
+        await _bind_tenant(self._session, tenant_id, ExecutionError, write=True)
         existing = await self._fetch_by_key(tenant_id, plan.idempotency_key)
         if existing is not None:
             return self._existing_or_conflict(existing, plan, shadow)
+        # FOR UPDATE: a concurrent plan transition to a terminal status
+        # (expire/supersede) must serialize with record creation, not race
+        # past the live-status check below.
         plan_row = await _one(
             self._session,
-            select(AiPlan).where(AiPlan.tenant_id == tenant_id, AiPlan.id == plan_id),
+            select(AiPlan)
+            .where(AiPlan.tenant_id == tenant_id, AiPlan.id == plan_id)
+            .with_for_update(),
         )
         if plan_row is None:
             raise ExecutionError("execution record references a plan not stored for this tenant")
@@ -694,7 +820,8 @@ class DbExecutionStore:
         record = _try_uuid(record_id)
         if tenant is None or record is None:
             return None
-        await bind_tenant(self._session, tenant)
+        if not await _bind_tenant(self._session, tenant, ExecutionError, write=False):
+            return None
         row = await self._fetch(tenant, record)
         return _row_to_execution(row) if row is not None else None
 
@@ -704,16 +831,44 @@ class DbExecutionStore:
         tenant = _try_uuid(tenant_id)
         if tenant is None:
             return None
-        await bind_tenant(self._session, tenant)
+        if not await _bind_tenant(self._session, tenant, ExecutionError, write=False):
+            return None
         row = await self._fetch_by_key(tenant, idempotency_key)
         return _row_to_execution(row) if row is not None else None
+
+    async def list_unknown(
+        self, tenant_id: str, *, limit: int = 100
+    ) -> tuple[ExecutionRecord, ...]:
+        """Bounded UNKNOWN listing for the probe scheduler (task layer).
+
+        Tenant-bound + tenant-filtered like every read; oldest-updated
+        first so the longest-unproven effects probe first. Listing never
+        moves a record and never retries an effect.
+        """
+        tenant = _try_uuid(tenant_id)
+        if tenant is None:
+            return ()
+        if not 1 <= limit <= 500:
+            raise ExecutionError("list_unknown limit must be within 1..500")
+        if not await _bind_tenant(self._session, tenant, ExecutionError, write=False):
+            return ()
+        stmt = (
+            select(AiExecutionRecord)
+            .where(
+                AiExecutionRecord.tenant_id == tenant,
+                AiExecutionRecord.status == ExecutionStatus.UNKNOWN.value,
+            )
+            .order_by(AiExecutionRecord.updated_at, AiExecutionRecord.id)
+            .limit(limit)
+        )
+        return tuple(_row_to_execution(row) for row in await _all(self._session, stmt))
 
     async def _require_row(
         self, tenant_id: str, record_id: str
     ) -> tuple[uuid.UUID, AiExecutionRecord, ExecutionRecord]:
         tenant = _require_uuid(tenant_id, ExecutionError, "tenant_id")
         record = _require_uuid(record_id, ExecutionError, "record_id")
-        await bind_tenant(self._session, tenant)
+        await _bind_tenant(self._session, tenant, ExecutionError, write=True)
         row = await self._fetch(tenant, record, for_update=True)
         if row is None:
             raise ExecutionError("execution record not found for tenant")
@@ -732,11 +887,13 @@ class DbExecutionStore:
         submit: a revoked/expired approval must stop the effect, not just
         the card."""
         approval_uuid = _require_uuid(approval_id, ExecutionError, "approval_id")
+        # FOR UPDATE: revoke() takes the same row lock, so a revocation
+        # cannot commit between this live-check and the submit flush.
         row = await _one(
             self._session,
-            select(AiPlanApproval).where(
-                AiPlanApproval.tenant_id == tenant_id, AiPlanApproval.id == approval_uuid
-            ),
+            select(AiPlanApproval)
+            .where(AiPlanApproval.tenant_id == tenant_id, AiPlanApproval.id == approval_uuid)
+            .with_for_update(),
         )
         if row is None:
             raise ExecutionError("approval not found for tenant")
@@ -744,7 +901,7 @@ class DbExecutionStore:
             raise ExecutionError("approval does not cover this plan")
         if row.status != ApprovalStatus.APPROVED.value:  # type: ignore[attr-defined]
             raise ExecutionError(f"approval is {row.status}")  # type: ignore[attr-defined]
-        if _aware(row.expires_at) <= now:  # type: ignore[attr-defined]
+        if _aware(row.expires_at) <= _aware(now):  # type: ignore[attr-defined]
             raise ExecutionError("approval expired")
 
     async def mark_approved(
@@ -771,8 +928,15 @@ class DbExecutionStore:
     async def mark_confirmed(
         self, tenant_id: str, record_id: str, *, now: datetime | None = None
     ) -> ExecutionRecord:
-        """Only after read-back verification against the source system."""
+        """Only after read-back verification against the source system.
+
+        UNKNOWN is excluded: a submitted effect whose outcome is unproven
+        resolves only through ``apply_probe`` (FOUND), never by a caller
+        asserting confirmation -- that would manufacture a success claim.
+        """
         _, row, record = await self._require_row(tenant_id, record_id)
+        if record.status is ExecutionStatus.UNKNOWN:
+            raise ExecutionError("UNKNOWN resolves only via a conclusive probe")
         return await self._save(
             row, record._move(ExecutionStatus.CONFIRMED, now or datetime.now(UTC))
         )
@@ -781,7 +945,7 @@ class DbExecutionStore:
         self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
     ) -> ExecutionRecord:
         _, row, record = await self._require_row(tenant_id, record_id)
-        if record.status is ExecutionStatus.SUBMITTED:
+        if record.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.UNKNOWN):
             raise ExecutionError("submitted effect cannot be declared failed without a probe")
         return await self._save(
             row,
@@ -814,6 +978,8 @@ class DbExecutionStore:
     ) -> ExecutionRecord:
         """Kernel-owned UNKNOWN resolution; capability defines the probe.
         Inconclusive/weak-not-found stays UNKNOWN with retry forbidden."""
+        if elapsed_seconds < 0:
+            raise ExecutionError("probe elapsed_seconds cannot be negative")
         _, row, record = await self._require_row(tenant_id, record_id)
         if record.status is not ExecutionStatus.UNKNOWN:
             raise ExecutionError("probe applies only to UNKNOWN records")
@@ -840,7 +1006,7 @@ class DbExecutionStore:
             replace(
                 record,
                 probe_attempts=attempts,
-                escalated=resolution.escalate_ops,
+                escalated=record.escalated or resolution.escalate_ops,
                 updated_at=now,
             ),
         )
