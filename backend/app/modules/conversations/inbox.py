@@ -341,7 +341,7 @@ class InboxQuery:
                        WHERE c.status IN ('waiting_approval', 'approval')
                    ) AS approvals,
                    count(*) FILTER (
-                       WHERE :user_id IS NOT NULL
+                       WHERE CAST(:user_id AS uuid) IS NOT NULL
                          AND c.assignee_user_id = CAST(:user_id AS uuid)
                    ) AS mine,
                    count(*) FILTER (WHERE c.assignee_user_id IS NULL) AS unassigned

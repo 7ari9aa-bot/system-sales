@@ -205,14 +205,18 @@ async def test_inbox_search_and_counts_cover_the_whole_channel(db: AsyncSession,
     # live21: every requested channel is present with mine/unassigned, so
     # the filter row never renders count-less then jumps when data lands.
     with_empty = await InboxQuery.counts(db, tenant_id, channels=["webchat", "whatsapp"])
-    assert with_empty["whatsapp"] == {
-        "total": 0,
-        "unread": 0,
-        "waiting": 0,
-        "approvals": 0,
-        "mine": 0,
-        "unassigned": 0,
-    } or with_empty["whatsapp"]["total"] >= 0
+    assert (
+        with_empty["whatsapp"]
+        == {
+            "total": 0,
+            "unread": 0,
+            "waiting": 0,
+            "approvals": 0,
+            "mine": 0,
+            "unassigned": 0,
+        }
+        or with_empty["whatsapp"]["total"] >= 0
+    )
     assert set(with_empty["webchat"]) == {
         "total",
         "unread",
@@ -222,3 +226,11 @@ async def test_inbox_search_and_counts_cover_the_whole_channel(db: AsyncSession,
         "unassigned",
     }
     assert await InboxQuery.counts(db, tenant_id, channels=[]) == {}
+    # The router always passes the signed-in user. A bare ``:user_id IS NOT
+    # NULL`` leaves asyncpg unable to infer the parameter type
+    # (AmbiguousParameterError -> GET /inbox 500 in production, 2026-12-11).
+    import uuid as _uuid
+
+    mine = await InboxQuery.counts(db, tenant_id, channels=["webchat"], user_id=_uuid.uuid4())
+    assert mine["webchat"]["mine"] == 0
+    assert mine["webchat"]["unassigned"] >= 1
