@@ -39,9 +39,20 @@ the stored approval instead of deciding twice; a conflicting decision
 after a terminal one raises. Shadow comparison is keyed by the hash of
 the actual change set, so re-comparing the same human action records
 once. In-process races are serialised with a lock; the DB stores'
-uniqueness/FOR-UPDATE rules are the cross-process guard (integration:
-the request/comparison stores below still need DB implementations --
-see README; no migration is claimed here).
+uniqueness/FOR-UPDATE rules are the cross-process guard.
+
+Phase 6 (Team C): DB wiring. :func:`build_db_approval_runtime` injects
+the DB plan/approval/execution stores plus the DB request/comparison/
+audit stores (``.db_request_stores``, Team B) over ONE caller-owned
+``AsyncSession`` -- same session, same transaction for every store and
+for the audit record, so an approval decision and its audit row commit
+or roll back together. The runtime never commits/rolls back; the caller
+owns the transaction boundary. Audit hooks may be async (awaited,
+fail-closed: a failing audit propagates and the caller must roll back)
+or sync (existing compat); if both are set both run, async first. Flag
+default stays ``off`` (factory then constructs no DB store and touches
+nothing); ``on`` still raises -- no execute mode, no task-worker
+registration, nothing wired into the assistant here.
 """
 
 from __future__ import annotations
@@ -51,7 +62,7 @@ import hashlib
 import json
 import logging
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import Enum
@@ -183,6 +194,12 @@ class RuntimeAuditRecord:
 #: decision that cannot be recorded must not silently proceed.
 RuntimeAuditHook = Callable[[RuntimeAuditRecord], None]
 
+#: Async audit seam (DB audit store ``record``): awaited inline, in the
+#: caller's transaction, before the entry point returns; failure
+#: propagates fail-closed exactly like the sync hook. If both hooks are
+#: set both run (async first); neither set = structured log only.
+AsyncRuntimeAuditHook = Callable[[RuntimeAuditRecord], Awaitable[None]]
+
 #: Capability -> permission the approver must hold, server-side (registry
 #: lookup at the call site). ``None`` (unknown capability) fails closed.
 PermissionLookup = Callable[[str], str | None]
@@ -251,9 +268,16 @@ class AsyncExecutionStoreLike(Protocol):
 
 
 class ApprovalRequestStore(Protocol):
-    """Persistence boundary for parked requests. DB implementation is an
-    integration hook (tenant-scoped, RLS, unique live (tenant, plan));
-    semantics: tenant-scoped reads, one live request per plan."""
+    """Persistence boundary for parked requests (DB implementation:
+    ``.db_request_stores.DbApprovalRequestStore``, tenant-scoped, RLS,
+    unique live (tenant, plan)); semantics: tenant-scoped reads, one
+    live request per plan.
+
+    Optional ``list_due(tenant_id, *, now, limit)``: open requests due
+    for expiry at ``now`` (pending past ``expires_at``; approved past
+    the earlier of request/approval expiry), oldest first, at most
+    ``limit`` rows. ``expire_due`` prefers it (bounded sweep, no full
+    open-list scan) and falls back to ``list_open`` when absent."""
 
     async def put(self, request: ApprovalRequest) -> ApprovalRequest: ...
     async def get(self, tenant_id: str, request_id: str) -> ApprovalRequest | None: ...
@@ -420,6 +444,7 @@ class ApprovalShadowRuntime:
     probe_lookup: ProbeLookup | None = None
     mode: ApprovalRuntimeMode = ApprovalRuntimeMode.OFF
     audit_hook: RuntimeAuditHook | None = None
+    async_audit_hook: AsyncRuntimeAuditHook | None = None
     kill_switch: bool = False
     tenant_allowlist: frozenset[str] | None = None
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
@@ -487,7 +512,7 @@ class ApprovalShadowRuntime:
                 expires_at=stored.expires_at,
             )
             await self.requests.put(request)
-            self._audit(ctx, "parked", stored, request=request)
+            await self._audit(ctx, "parked", stored, request=request)
             return request
 
     async def decide(
@@ -579,7 +604,7 @@ class ApprovalShadowRuntime:
                     await self.executions.mark_approved(
                         ctx.tenant_id, record.record_id, approval.approval_id, now=now
                     )
-            self._audit(
+            await self._audit(
                 ctx,
                 "approved" if approve else "rejected",
                 plan,
@@ -596,10 +621,19 @@ class ApprovalShadowRuntime:
         plan expires too: approval is a window, not a standing grant."""
         if not self._enabled:
             return ()
+        if limit <= 0:
+            return ()
         now = now or datetime.now(UTC)
         expired: list[ApprovalRequest] = []
         async with self._lock:
-            for request in await self.requests.list_open(tenant_id):
+            list_due = getattr(self.requests, "list_due", None)
+            if callable(list_due):
+                # Bounded at the store (LIMIT) and again here: a store
+                # returning more than asked must not widen the sweep.
+                candidates = tuple(await list_due(tenant_id, now=now, limit=limit))[:limit]
+            else:
+                candidates = await self.requests.list_open(tenant_id)
+            for request in candidates:
                 if len(expired) >= limit:
                     break
                 plan = await self.plans.get(tenant_id, request.plan_id)
@@ -670,7 +704,7 @@ class ApprovalShadowRuntime:
                     await self.plans.transition(ctx.tenant_id, plan.plan_id, PlanStatus.SUPERSEDED)
                 marked = replace(request, status=ApprovalRequestStatus.REAPPROVAL_REQUIRED)
                 await self.requests.put(marked)
-                self._audit(
+                await self._audit(
                     ctx,
                     "reapproval_required",
                     plan,
@@ -728,7 +762,7 @@ class ApprovalShadowRuntime:
                 )
                 await self.requests.put(superseded)
                 if old_plan is not None:
-                    self._audit(ctx, "superseded", old_plan, request=superseded)
+                    await self._audit(ctx, "superseded", old_plan, request=superseded)
         return new_request
 
     # -- shadow recording / comparison ---------------------------------------
@@ -745,7 +779,7 @@ class ApprovalShadowRuntime:
         if stored is None or stored.changes_hash != plan.changes_hash:
             raise ApprovalRuntimeError("plan not found for tenant")
         record = await self.executions.create(stored, shadow=True)
-        self._audit(ctx, "shadow_recorded", stored)
+        await self._audit(ctx, "shadow_recorded", stored)
         return record
 
     async def compare_shadow(
@@ -786,7 +820,7 @@ class ApprovalShadowRuntime:
             compared_at=now,
         )
         await self.comparisons.put(comparison)
-        self._audit(ctx, "shadow_compared", plan, reasons=comparison.reasons)
+        await self._audit(ctx, "shadow_compared", plan, reasons=comparison.reasons)
         return comparison
 
     # -- UNKNOWN hooks ---------------------------------------------------------
@@ -808,7 +842,7 @@ class ApprovalShadowRuntime:
         updated = await self.executions.mark_timeout_unknown(ctx.tenant_id, record_id, now=now)
         probe = self.probe_lookup(record.capability) if self.probe_lookup else None
         delay = backoff_seconds(probe, 1) if probe is not None else None
-        self._audit(
+        await self._audit(
             ctx,
             "unknown",
             None,
@@ -861,7 +895,7 @@ class ApprovalShadowRuntime:
             elapsed_seconds=elapsed_seconds,
             now=now,
         )
-        self._audit(
+        await self._audit(
             ctx,
             "probe",
             None,
@@ -921,10 +955,10 @@ class ApprovalShadowRuntime:
             await self.plans.transition(request.tenant_id, plan.plan_id, PlanStatus.EXPIRED)
         expired = replace(request, status=ApprovalRequestStatus.EXPIRED)
         await self.requests.put(expired)
-        self._audit(ctx, "expired", plan, request=expired, approval_id=request.approval_id)
+        await self._audit(ctx, "expired", plan, request=expired, approval_id=request.approval_id)
         return expired
 
-    def _audit(
+    async def _audit(
         self,
         ctx: CallerContext | None,
         event: str,
@@ -949,4 +983,83 @@ class ApprovalShadowRuntime:
             approval_id=approval_id,
             reasons=reasons,
         )
-        (self.audit_hook or _log_audit)(record)  # fail closed: see hook docs
+        # Fail closed, same caller transaction: the async (DB) audit is
+        # awaited inline -- never fire-and-forget -- so its row commits
+        # or rolls back with the decision it records; a failure
+        # propagates before the entry point returns. Sync hook compat:
+        # still called (after the async one) when set.
+        if self.async_audit_hook is not None:
+            await self.async_audit_hook(record)
+        if self.audit_hook is not None:
+            self.audit_hook(record)
+        if self.async_audit_hook is None and self.audit_hook is None:
+            _log_audit(record)
+
+
+def build_db_approval_runtime(
+    session: object,
+    permission_lookup: PermissionLookup | None,
+    probe_lookup: ProbeLookup | None,
+    mode: ApprovalRuntimeMode | str | None = None,
+    *,
+    kill_switch: bool = False,
+    tenant_allowlist: frozenset[str] | None = None,
+) -> ApprovalShadowRuntime:
+    """DB-backed runtime over ONE caller-owned ``AsyncSession``.
+
+    Every store -- plan/approval/execution (``.db_stores``) and
+    request/comparison/audit (``.db_request_stores``, Team B) -- is
+    constructed on the same ``session`` object, and the audit store's
+    async ``record`` is the runtime's async audit hook: decision +
+    audit share the caller's transaction (this factory/runtime never
+    commit or roll back; the caller owns that boundary).
+
+    ``mode=None`` resolves ``Settings.ai_v2_approval_runtime`` (default
+    ``off``); a string resolves through the same flag registry, so
+    ``on`` (and any typo) raises -- there is no execute mode. When the
+    resolved mode is ``off`` NO DB store is constructed and the session
+    is not touched at all (zero behaviour change; the returned runtime
+    no-ops every entry point). DB imports are lazy for the same reason:
+    importing this module / building an off runtime must not require
+    the DB store modules.
+    """
+    if isinstance(mode, ApprovalRuntimeMode):
+        resolved = mode
+    elif mode is None:
+        resolved = approval_runtime_mode()
+    else:
+        resolved = approval_runtime_mode(mode)  # "on"/typos raise here
+    if resolved is ApprovalRuntimeMode.OFF:
+        return ApprovalShadowRuntime(
+            permission_lookup=permission_lookup,
+            probe_lookup=probe_lookup,
+            mode=resolved,
+            kill_switch=kill_switch,
+            tenant_allowlist=tenant_allowlist,
+        )
+    if session is None:
+        raise ApprovalRuntimeError("db approval runtime requires a session: fail closed")
+    from .db_request_stores import (
+        DbApprovalRequestStore,
+        DbKernelAuditStore,
+        DbShadowComparisonStore,
+    )
+    from .db_stores import DbApprovalStore, DbExecutionStore, DbPlanStore
+
+    audit_store = DbKernelAuditStore(session)  # type: ignore[arg-type]
+    record = getattr(audit_store, "record", None)
+    if not callable(record):
+        raise ApprovalRuntimeError("DbKernelAuditStore.record (async audit) not wired: fail closed")
+    return ApprovalShadowRuntime(
+        plans=DbPlanStore(session),  # type: ignore[arg-type]
+        approvals=DbApprovalStore(session),  # type: ignore[arg-type]
+        executions=DbExecutionStore(session),  # type: ignore[arg-type]
+        requests=DbApprovalRequestStore(session),  # type: ignore[arg-type]
+        comparisons=DbShadowComparisonStore(session),  # type: ignore[arg-type]
+        permission_lookup=permission_lookup,
+        probe_lookup=probe_lookup,
+        mode=resolved,
+        async_audit_hook=record,
+        kill_switch=kill_switch,
+        tenant_allowlist=tenant_allowlist,
+    )
