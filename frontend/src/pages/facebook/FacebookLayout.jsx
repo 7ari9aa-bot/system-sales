@@ -79,7 +79,7 @@ function FacebookShell() {
   const [creating, setCreating] = useState(false);
   const ar = lang === "ar";
   return (
-    <div dir="ltr" className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_52px] overflow-hidden">
+    <div dir="ltr" className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_64px] overflow-hidden">
       <div dir={ar ? "rtl" : "ltr"} data-testid="facebook-app" className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden" style={{ background: FB.bg, color: FB.text, fontFamily: FB.font }}>
         <TopBar onCreate={canAct ? () => setCreating(true) : null} />
         {(pageError || live.error) && !errorDismissed && (

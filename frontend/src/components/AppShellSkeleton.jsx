@@ -31,7 +31,7 @@ export default function AppShellSkeleton({ variant = "dashboard" }) {
   const collapsed = typeof window !== "undefined" && window.localStorage?.getItem("fihrist:collapsed") === "1";
   const pathname = typeof window !== "undefined" ? window.location.pathname : "";
   return (
-    <div role="status" aria-label="جارٍ التحميل" data-testid="app-shell-skeleton" className="flex min-h-screen bsk-bg">
+    <div role="status" aria-label="جارٍ التحميل" data-testid="app-shell-skeleton" dir="ltr" className="flex min-h-screen bsk-bg">
       <div
         aria-hidden="true"
         className={`hidden flex-none px-4 py-5 lg:block bsk-rail ${collapsed ? "w-[68px]" : "w-[248px]"}`}
@@ -43,7 +43,7 @@ export default function AppShellSkeleton({ variant = "dashboard" }) {
       </div>
       {/* Same 3px frame as DashboardLayout's <main>, so the
           page-matched skeleton lands exactly where the page will. */}
-      <div aria-hidden="true" className="min-w-0 flex-1 p-4">
+      <div aria-hidden="true" dir={typeof window !== "undefined" && window.localStorage?.getItem("salesos.lang") === "en" ? "ltr" : "rtl"} className="min-w-0 flex-1 p-4">
         <RoutePageSkeleton pathname={pathname} boot />
       </div>
     </div>

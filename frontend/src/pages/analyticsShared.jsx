@@ -104,7 +104,7 @@ export function PeriodBar({ period, custom, setPeriod, data, askHref, bare = fal
   const comparisonCode = data?.comparison?.code || (period === "today" ? "same_weekday" : "previous_period");
   const fresh = freshnessLabel(data?.freshness, t, lang);
   return (
-    <div className={bare ? "ms-auto" : "sticky top-0 z-20 -mx-1 bg-background/95 px-1 py-2 backdrop-blur"}>
+    <div className={bare ? "ms-auto" : "sticky top-0 z-20 -mx-1 bg-background px-1 py-2"}>
       <div className="flex flex-wrap items-center gap-3">
         <div className={bare
             ? "flex flex-wrap gap-1 rounded-full border border-border rounded-2xl border border-border bg-card shadow-card p-0.5"

@@ -14,7 +14,7 @@ describe("planPrices — the price before the commitment", () => {
     const prices = await fetchPlanPrices("EG", apiFn);
     expect(apiFn).toHaveBeenCalledWith("/public/markets/EG", { method: "GET" });
     expect(planPriceLine(prices, "starter", "ar")).toBe("مجاناً");
-    expect(planPriceLine(prices, "pro", "ar")).toBe("\u2068499 ج.م\u2069 / شهرياً");
+    expect(planPriceLine(prices, "pro", "ar")).toBe("\u2066499\u00A0\u2067ج.م\u2069\u2069 / شهرياً");
     expect(planPriceLine(prices, "enterprise", "ar")).toContain("سعر مخصص");
     expect(planPriceLine(prices, "basic", "ar")).toBeNull();
   });
@@ -23,7 +23,7 @@ describe("planPrices — the price before the commitment", () => {
     expect(await fetchPlanPrices("SA", async () => { throw new Error("down"); })).toBeNull();
     expect(await fetchPlanPrices("", async () => ({}))).toBeNull();
     expect(formatMonthlyPrice(null, "SAR", "ar")).toBeNull();
-    expect(formatMonthlyPrice(199, "SAR", "ar")).toBe("\u2068199 ر.س\u2069 / شهرياً");
-    expect(formatMonthlyPrice(499, "EGP", "en")).toBe("\u2068499 EGP\u2069 / month");
+    expect(formatMonthlyPrice(199, "SAR", "ar")).toBe("\u2066199\u00A0\u2067ر.س\u2069\u2069 / شهرياً");
+    expect(formatMonthlyPrice(499, "EGP", "en")).toBe("\u2066499\u00A0\u2067EGP\u2069\u2069 / month");
   });
 });

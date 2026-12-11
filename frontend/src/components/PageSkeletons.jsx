@@ -226,7 +226,7 @@ export function SettingsSkeleton({ boot = false }) {
 export function InboxSkeleton({ boot = false }) {
   const t = tone(boot);
   return (
-    <div aria-busy="true" data-testid="inbox-skeleton" className="grid h-full min-h-[420px] grid-cols-1 overflow-hidden lg:grid-cols-[350px_minmax(0,1fr)_52px]">
+    <div aria-busy="true" data-testid="inbox-skeleton" className="grid h-full min-h-[420px] grid-cols-1 overflow-hidden lg:grid-cols-[350px_minmax(0,1fr)_64px]">
       <div aria-hidden="true" className={`min-w-0 border-e p-4 ${boot ? t.cell : "bg-card"}`}>
         <Bar t={t} className="h-5 w-32" />
         <Bar t={t} className="mt-4 h-9 w-full rounded-full" />

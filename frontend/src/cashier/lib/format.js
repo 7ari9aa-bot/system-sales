@@ -52,7 +52,7 @@ export function uiDir() {
 
 export function fmtMoney(value) {
   const n = Number(value) || 0;
-  return `\u2066${groupedNumber(n, 2)} ${currencySign()}\u2069`;
+  return `\u2066${groupedNumber(n, 2)}\u00A0\u2067${currencySign()}\u2069\u2069`;
 }
 
 /** An amount taken out of the drawer (returns, a deduction): a minus sign only when it is not nothing.
@@ -62,7 +62,7 @@ export function fmtMoneyDeduction(value) {
   // FSI (\u2068) takes direction from first strong char — the Arabic currency
   // sign made the isolate RTL and the minus landed after the amount ("110.00-").
   // LRI (\u2066) pins LTR so it reads "−110.00 ج.م".
-  return /^\u20660\.00 /.test(body) ? body : `\u2066−${body.replace(/[\u2066\u2068\u2069]/g, "")}\u2069`;
+  return /^\u20660\.00[\s\u00A0]/.test(body) ? body : `\u2066−${body.slice(1)}`;
 }
 
 /** A figure that may be unknown (null/undefined): "—" instead of a zero that looks like a real amount. */
@@ -74,7 +74,7 @@ export function fmtMoneyOrDash(value) {
  *  currency sign (deep-audit D-27: "485,000" with no sign read as a count). */
 export function fmtMoneyShort(value) {
   const n = Number(value) || 0;
-  return `\u2066${groupedNumber(n, 0)} ${currencySign()}\u2069`;
+  return `\u2066${groupedNumber(n, 0)}\u00A0\u2067${currencySign()}\u2069\u2069`;
 }
 
 export function fmtNumber(value, digits = 2) {

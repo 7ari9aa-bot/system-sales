@@ -22,7 +22,7 @@ describe("chart block contract", () => {
       { label: "السبت", value: 450 },
       { label: "الأحد", value: 300 },
     ]);
-    expect(out.spec.formatValue(450)).toBe("450 ج.م");
+    expect(out.spec.formatValue(450)).toBe("\u2066450\u00A0\u2067ج.م\u2069\u2069");
     expect(out.n).toBe(12);
     expect(out.coverage).toBe(0.9);
     expect(out.warnings).toEqual(["عينة صغيرة"]);
@@ -99,8 +99,8 @@ describe("chart block contract", () => {
       ],
       n: 2,
     });
-    expect(out.spec.formatValue(450)).toBe("450 ج.م");
-    expect(out.spec.formatValue(0)).toBe("0 ج.م");
+    expect(out.spec.formatValue(450)).toBe("\u2066450\u00A0\u2067ج.م\u2069\u2069");
+    expect(out.spec.formatValue(0)).toBe("\u20660\u00A0\u2067ج.م\u2069\u2069");
     expect(out.headline).toBeNull();
   });
 
@@ -114,7 +114,7 @@ describe("chart block contract", () => {
         { label: "لون", value: "1", share: "33.3" },
       ],
     });
-    expect(out.spec.formatValue(2)).toBe("2 قطعة");
+    expect(out.spec.formatValue(2)).toBe("\u20662\u00A0\u2067قطعة\u2069\u2069");
     expect(out.spec.points[0].share).toBe(66.7);
     expect(out.headline).toEqual({ label: "نسبة المرتجعات", text: "\u206619.6%\u2069" });
   });
@@ -125,7 +125,7 @@ describe("chart block contract", () => {
       unit: "weeks", unit_label_ar: "أسبوع",
       points: [{ label: "هودي", value: "4.0" }, { label: "بنطلون", value: "12.0" }],
     });
-    expect(weeks.spec.formatValue(4)).toBe("4 أسبوع");
+    expect(weeks.spec.formatValue(4)).toBe("\u20664\u00A0\u2067أسبوع\u2069\u2069");
     const pct = chartSpecOf({
       type: "chart", chart_type: "bar", title: "هامش الربح", unit: "percent",
       points: [{ label: "هودي", value: "40.0" }, { label: "بنطلون", value: "10.0" }],

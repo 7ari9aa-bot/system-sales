@@ -339,7 +339,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
         onClick={(event) => event.stopPropagation()}
       >
         {/* Header */}
-        <div className="sticky top-0 z-20 bg-card/95 backdrop-blur-md px-4 py-4 sm:px-6 border-b border-border flex items-center justify-between shrink-0">
+        <div className="sticky top-0 z-20 bg-card px-4 py-4 sm:px-6 border-b border-border flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="h-11 w-11 rounded-2xl bg-primary/10 text-primary grid place-items-center text-[15px] font-bold shrink-0">
               {customerInitials(profile.name)}

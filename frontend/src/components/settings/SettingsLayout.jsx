@@ -224,7 +224,7 @@ function SettingsLayoutBody() {
       </aside>
 
       <div className="lg:pl-[264px] min-w-0" dir={lang === "ar" ? "rtl" : "ltr"} data-settings-content>
-        <header className="sticky top-0 z-20 h-16 bg-background/80 backdrop-blur-md border-b border-border flex items-center gap-3 px-4 sm:px-6">
+        <header className="sticky top-0 z-20 h-16 bg-background border-b border-border flex items-center gap-3 px-4 sm:px-6">
           <button
             className="lg:hidden h-9 w-9 grid place-items-center rounded-lg border border-border hover:bg-surface text-muted-foreground"
             onClick={() => setOpen(true)}
