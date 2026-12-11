@@ -190,7 +190,7 @@ const FRAGMENT_BREADCRUMBS = {
   "/settings/advanced/billing": "الإعدادات / الخطة والفوترة",
   "/settings/advanced/einvoice": "الإعدادات / متقدمة / الفاتورة الإلكترونية",
   "/settings/advanced/barcode": "الإعدادات / متقدمة / الباركود والأجهزة",
-  "/settings/advanced/activity": "الإعدادات / متقدمة / سجل النشاط",
+  
 };
 
 /** Fill a fragment entry's missing breadcrumb from its route. */
@@ -295,9 +295,9 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
     label: "سجل النشاط",
     helper: "من فعل ماذا ومتى: المرتجعات وتغيير الأسعار",
     synonyms: ["نشاط", "سجل", "activity", "log", "من فعل"],
-    route: "/settings/advanced/activity",
-    controlId: "rd-activity-list",
-    breadcrumb: "الإعدادات / متقدمة / سجل النشاط",
+    route: "/settings/shop",
+    controlId: "shop-history",
+    breadcrumb: "الإعدادات / المحل والفروع / السجل",
   },
   {
     id: "agents",
@@ -346,12 +346,12 @@ const RAW_SETTINGS_SEARCH_ENTRIES = [
   },
   {
     id: "all-settings",
-    label: "كل الإعدادات",
+    label: "متقدم — كل مفاتيح الإعدادات",
     helper: "كل إعدادات النظام وطلبات التغيير اللي مستنية اعتماد",
     synonyms: ["كل الإعدادات", "طلب تغيير", "اعتماد", "موافقة", "all settings"],
-    route: "/settings/all",
-    controlId: null,
-    breadcrumb: "الإعدادات / متقدمة / كل الإعدادات",
+    route: "/settings/shop",
+    controlId: "shop-advanced",
+    breadcrumb: "الإعدادات / المحل والفروع / متقدم",
   },
   {
     id: "security-policies",

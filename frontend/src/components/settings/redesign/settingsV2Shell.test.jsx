@@ -39,8 +39,6 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
     expect(REDESIGN_ADVANCED_ITEMS.map((i) => i.to)).toEqual([
       "/settings/advanced/einvoice",
       "/settings/advanced/barcode",
-      "/settings/advanced/activity",
-      "/settings/all",
     ]);
   });
   test("sidebar physically left, content direction follows language", () => {
@@ -131,13 +129,13 @@ describe("registry coverage: every enforced key reachable or consciously headles
     expect(capNames).toHaveLength(8);
   });
 
-  test("كل الإعدادات renders every definition (grouped) with scope + change requests", () => {
+  test("registry editor renders every definition (grouped) with scope; approvals on settings home", () => {
     const unified = read("pages/settings/UnifiedSettings.jsx");
     expect(unified).toContain("s.grouped");
     expect(unified).toContain("ScopeSelector");
-    expect(unified).toContain("ChangeRequestList");
+    expect(read("pages/settings/redesign/SettingsHomeSections.jsx")).toContain("ChangeRequestList");
     expect(unified).toContain("submitChangeRequest");
-    // Reachable = in Advanced nav (previous describe) AND rendered here.
+    // Reachable = «متقدم» fold on /settings/shop AND rendered here.
     // Every non-headless key is therefore reachable; headless ones are
     // still listed here too, just never a designed-page control.
     const unreachable = allKeys.filter((k) => !HEADLESS.has(k) && !unified.includes("s.grouped"));

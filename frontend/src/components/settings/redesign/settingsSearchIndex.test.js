@@ -69,7 +69,6 @@ describe("settingsSearchEntries shape", () => {
       "/settings/advanced/einvoice",
       "/settings/advanced/barcode",
       "/settings/advanced/billing",
-      "/settings/advanced/activity",
     ]) {
       expect(routes).toContain(route);
     }

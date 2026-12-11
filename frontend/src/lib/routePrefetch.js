@@ -20,7 +20,7 @@ import { getTokens, prefetchAnalytics } from "@/lib/api";
  * Settings closure: layout chunk (same specifier as App.jsx's lazy)
  * plus the page chunk for the exact address. Redesign pages resolve
  * through their own registry (preloadRedesignRoute shares the load
- * promise with the click); agents/all are App.jsx lazy pages.
+ * promise with the click); agents is an App.jsx lazy page.
  * "/settings" itself lands on /settings/shop.
  */
 function loadSettingsClosure(path) {
@@ -29,8 +29,6 @@ function loadSettingsClosure(path) {
   let page;
   if (target === "/settings/agents") {
     page = import("@/pages/settings/AgentSettings");
-  } else if (target === "/settings/all") {
-    page = import("@/pages/settings/UnifiedSettings");
   } else {
     page = import("@/components/settings/redesign/settingsRedesignRoutes").then(
       ({ preloadRedesignRoute }) =>

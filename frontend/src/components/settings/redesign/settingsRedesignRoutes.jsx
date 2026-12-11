@@ -1,6 +1,6 @@
 /**
  * The redesign route tree under /settings — new routes, old→new redirects, and the
- * two stays (/settings/agents and /settings/all live in App.jsx, unchanged).
+ * one stay (/settings/agents lives in App.jsx, unchanged).
  *
  * Each page is loaded through a VARIABLE dynamic import with a .catch to the
  * placeholder, so a failed chunk load degrades instead of crashing the shell.
@@ -38,7 +38,6 @@ export const REDESIGN_PAGE_MODULES = {
   "advanced/einvoice": "AdvancedEinvoiceSettings",
   "advanced/barcode": "AdvancedBarcodeSettings",
   "advanced/billing": "AdvancedBillingSettings",
-  "advanced/activity": "ActivitySettings",
 };
 
 /**
@@ -65,7 +64,6 @@ const REDESIGN_PAGE_LOADERS = {
     import("@/pages/settings/redesign/AdvancedBarcodeSettings.jsx"),
   AdvancedBillingSettings: () =>
     import("@/pages/settings/redesign/AdvancedBillingSettings.jsx"),
-  ActivitySettings: () => import("@/pages/settings/redesign/ActivitySettings.jsx"),
 };
 
 const pageModuleCache = new Map();
@@ -101,7 +99,6 @@ const ROUTE_TO_MODULE_KEY = {
   "/settings/advanced/einvoice": "advanced/einvoice",
   "/settings/advanced/barcode": "advanced/barcode",
   "/settings/advanced/billing": "advanced/billing",
-  "/settings/advanced/activity": "advanced/activity",
 };
 
 /**
@@ -141,7 +138,6 @@ export const redesignLazyPages = {
     einvoice: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/einvoice"]),
     barcode: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/barcode"]),
     billing: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/billing"]),
-    activity: redesignLazyPage(REDESIGN_PAGE_MODULES["advanced/activity"]),
   },
 };
 
@@ -158,7 +154,6 @@ export const REDESIGN_ROUTES = [
   "/settings/advanced/einvoice",
   "/settings/advanced/barcode",
   "/settings/advanced/billing",
-  "/settings/advanced/activity",
 ];
 
 /**
@@ -173,6 +168,9 @@ export const REDESIGN_ROUTES = [
  */
 export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings", to: "/settings/shop" },
+  // Retired pages (2026-12-11): functions live on the main settings page.
+  { from: "/settings/all", to: "/settings/shop#shop-advanced" },
+  { from: "/settings/advanced/activity", to: "/settings/shop#shop-history" },
   { from: "/settings/profile", to: "/settings/account" },
   { from: "/settings/workspace", to: "/settings/shop" },
   { from: "/settings/workspace/:section", to: "/settings/shop" },
@@ -218,7 +216,7 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
 /**
  * The full redesign route objects. `pages` is the page-component map (the lazy pages
  * in App.jsx, stubs in tests): { shop, branch, staff, receipt, returns, channels,
- * notifications, account, advanced: { einvoice, barcode, billing, activity } }.
+ * notifications, account, advanced: { einvoice, barcode, billing } }.
  *
  * The einvoice receipts queue is the one exception to the einvoice redirect: it stays
  * alive but unlisted, rendering the old section page. It is registered BEFORE the
@@ -243,7 +241,6 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },
     { path: "/settings/advanced/barcode", element: page(pages.advanced.barcode) },
     { path: "/settings/advanced/billing", element: page(pages.advanced.billing) },
-    { path: "/settings/advanced/activity", element: page(pages.advanced.activity) },
     // The receipts queue stays alive but unlisted — do not redirect it.
     {
       path: "/settings/einvoice/receipts",

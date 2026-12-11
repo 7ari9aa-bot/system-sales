@@ -71,7 +71,7 @@ export function redesignSectionForPath(pathname) {
   if (path === "/settings/advanced/billing") {
     return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
   }
-  if (path.startsWith("/settings/advanced/") || path === "/settings/all" || path === "/settings/einvoice/receipts") {
+  if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
     return { permission: SETTINGS_READ, roles: ["owner"] };
   }
   if (
@@ -100,7 +100,6 @@ export function redesignTitleForPath(pathname, t) {
   }
   if (path === "/settings/account") return t("settings.redesign.nav.account", "حسابي");
   if (path === "/settings/agents") return t("settings.redesign.nav.agent", "الوكيل");
-  if (path === "/settings/all") return t("settings.redesign.nav.all", "كل الإعدادات");
   return t("settings.title", "الإعدادات");
 }
 

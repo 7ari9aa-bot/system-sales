@@ -61,7 +61,6 @@ const NewApp = lazy(() => import('@/pages/NewApp'));
 const SetupChecklist = lazy(() => import('@/pages/SetupChecklist'));
 const SettingsSection = lazy(() => import('@/pages/settings/SettingsSection'));
 const AgentSettings = lazy(() => import('@/pages/settings/AgentSettings'));
-const UnifiedSettings = lazy(() => import('@/pages/settings/UnifiedSettings'));
 
 /** الموقع العام (الماركتنج) — عام للزوار، بدون مصادقة.
  *  Fihrist بيقرأ المسار بنفسه ويرسم الصفحة المناسبة داخل Layout الموحد. */
@@ -228,7 +227,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/advanced/billing" element={<redesignLazyPages.advanced.billing />} />
           <Route path="/settings/plans" element={<PlansSettings />} />
           <Route path="/settings/billing/plans" element={<Navigate to="/settings/plans" replace />} />
-          <Route path="/settings/advanced/activity" element={<redesignLazyPages.advanced.activity />} />
+          <Route path="/settings/advanced/activity" element={<Navigate to="/settings/shop#shop-history" replace />} />
           {/* Old → new redirects. */}
           <Route path="/settings/profile" element={<Navigate to="/settings/account" replace />} />
           <Route path="/settings/workspace" element={<Navigate to="/settings/shop" replace />} />
@@ -286,7 +285,7 @@ const DashboardRoutes = () => (
               governance views are gone — merged here 2026-12-07. Unchanged by the
               redesign: not in the new sidebar, still linked from /sales-assistant. */}
           <Route path="/settings/agents" element={<AgentSettings />} />
-          <Route path="/settings/all" element={<UnifiedSettings />} />
+          <Route path="/settings/all" element={<Navigate to="/settings/shop#shop-advanced" replace />} />
           {/* The store section pages keep rendering until the siblings migrate
               their content into the redesign pages; the coordinator deletes the
               leftovers at integration if unreferenced. */}

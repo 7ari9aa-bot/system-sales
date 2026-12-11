@@ -7,7 +7,6 @@ import SettingsShell from "@/components/settings/SettingsShell";
 import { useSettings } from "@/components/settings/useSettings";
 import ScopeSelector from "@/components/settings/ScopeSelector";
 import PreviewPanel from "@/components/settings/PreviewPanel";
-import ChangeRequestList from "@/components/settings/ChangeRequestList";
 import { SettingsButton, SettingsNotice, SettingsSelect, SettingsTextInput } from "@/components/settings/ui";
 // The change-request reason field is the only text input on the screen, and it renders
 // only when approval-required changes exist — so a missing import here crashed exactly the
@@ -64,7 +63,7 @@ const DOMAIN_LABELS_EN = {
 
 export { MASKED_VALUE, isProtectedValue, SettingField } from "@/components/settings/SettingField";
 
-export default function UnifiedSettings() {
+export default function UnifiedSettings({ embedded = false } = {}) {
   const { t, lang } = useI18n();
   const isAr = lang === "ar";
   const [scope, setScope] = useState("tenant");
@@ -77,14 +76,14 @@ export default function UnifiedSettings() {
   const s = useSettings({ scope, scopeId, segment: segment || undefined });
 
   if (s.loading) {
-    return (
-      <SettingsShell
-        title={t("settings.all.title")}
-        subtitle={t("settings.all.subtitleLoading")}
-      >
-        <div className="py-8 text-center text-[13px] text-muted-foreground">
-          {s.error || t("settings.all.loading")}
-        </div>
+    const body = (
+      <div className="py-8 text-center text-[13px] text-muted-foreground">
+        {s.error || t("settings.all.loading")}
+      </div>
+    );
+    return embedded ? body : (
+      <SettingsShell title={t("settings.all.title")} subtitle={t("settings.all.subtitleLoading")}>
+        {body}
       </SettingsShell>
     );
   }
@@ -121,11 +120,7 @@ export default function UnifiedSettings() {
     change_request_rejected: t("settings.all.crRejected"),
   }[s.notice];
 
-  return (
-    <SettingsShell
-      title={t("settings.all.title")}
-      subtitle={t("settings.all.subtitle")}
-      actions={
+  const actions = (
         <div className="flex items-center gap-2">
           {s.dirty && (
             <SettingsButton variant="secondary" size="sm" onClick={s.reset} disabled={s.saving}>
@@ -167,8 +162,10 @@ export default function UnifiedSettings() {
             </SettingsButton>
           )}
         </div>
-      }
-    >
+  );
+  const content = (
+    <>
+      <div className="flex items-center justify-end gap-2 px-4 pt-3">{actions}</div>
       {/* Scope overrides + segment: tenant / branch / warehouse values. */}
       <SectionRail title={isAr ? "النطاق" : "Scope"} desc={isAr ? "القيم دي بتتطبق على المحل كله أو فرع أو مخزن بعينه." : "Values apply to the whole shop, one branch, or one warehouse."}>
       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -294,21 +291,7 @@ export default function UnifiedSettings() {
         />
       )}
 
-      {/* Change-request approval: sensitive changes wait here. */}
-      <SectionRail title={isAr ? "طلبات التغيير" : "Change requests"} desc={isAr ? "التغييرات الحساسة بتتنفذ بعد اعتمادها هنا." : "Sensitive changes apply after approval here."}>
-      {(s.changeRequests?.length ?? 0) === 0 ? (
-        <p className="px-4 py-3 text-[13px] text-muted-foreground">{isAr ? "مفيش طلبات تغيير مستنية اعتماد دلوقتي." : "No change requests are waiting for approval."}</p>
-      ) : (
-        <div className="px-4 py-3">
-          <ChangeRequestList
-            changeRequests={s.changeRequests}
-            onApprove={(id) => s.approveChangeRequest(id)}
-            onReject={(id) => s.rejectChangeRequest(id)}
-            isAr={isAr}
-          />
-        </div>
-      )}
-      </SectionRail>
+      {/* Approvals live at the top of the main settings page now. */}
 
       {domains.map((dom, index) => {
         const domDefs = grouped[dom];
@@ -334,6 +317,11 @@ export default function UnifiedSettings() {
           </FoldedSection>
         );
       })}
+    </>
+  );
+  return embedded ? content : (
+    <SettingsShell title={t("settings.all.title")} subtitle={t("settings.all.subtitle")} actions={actions}>
+      {content}
     </SettingsShell>
   );
 }

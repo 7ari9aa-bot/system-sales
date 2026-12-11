@@ -6,8 +6,8 @@
  * Sign-out is NOT on the sidebar face (B2B, HAMED 2026-12-10): it
  * lives in the account page the profile chip opens, like the
  * dashboard profile menu.
- * كل الإعدادات stays in Advanced — the post-prototype completeness
- * safety page where every registry key remains reachable.
+ * «كل الإعدادات»/«سجل النشاط» are not pages any more (2026-12-11):
+ * approvals/history/registry editor live on /settings/shop.
  *
  * Advanced is OWNER-ONLY: hidden entirely for non-owners. Plan is
  * top-level for owner + billing_manager, mirroring the route guard.
@@ -47,8 +47,6 @@ export const REDESIGN_NAV_ITEMS = [
 export const REDESIGN_ADVANCED_ITEMS = [
   { id: "einvoice", to: "/settings/advanced/einvoice", labelKey: "settings.redesign.nav.advancedEinvoice" },
   { id: "barcode", to: "/settings/advanced/barcode", labelKey: "settings.redesign.nav.advancedBarcode" },
-  { id: "activity", to: "/settings/advanced/activity", labelKey: "settings.redesign.nav.advancedActivity" },
-  { id: "all", to: "/settings/all", labelKey: "settings.redesign.nav.all" },
 ];
 
 /** Only the owner sees Advanced. Anything else hides it. */
@@ -78,7 +76,7 @@ export default function SettingsRedesignSidebar({
   // item is visible. Billing is the top-level Plan item, not Advanced.
   React.useEffect(() => {
     if (
-      ["/settings/advanced/einvoice", "/settings/advanced/barcode", "/settings/advanced/activity", "/settings/all"].includes(pathname)
+      ["/settings/advanced/einvoice", "/settings/advanced/barcode"].includes(pathname)
     ) setAdvancedOpen(true);
   }, [pathname]);
   const displayName = accountPrimaryName(user) || "—";

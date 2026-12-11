@@ -188,7 +188,7 @@ describe("sibling pages load lazily and tolerate absence", () => {
     for (const key of ["shop", "branch", "staff", "receipt", "returns", "channels", "notifications", "account"]) {
       expect(redesignLazyPages[key], key).toBeTruthy();
     }
-    for (const key of ["einvoice", "barcode", "billing", "activity"]) {
+    for (const key of ["einvoice", "barcode", "billing"]) {
       expect(redesignLazyPages.advanced[key], `advanced/${key}`).toBeTruthy();
     }
   });
