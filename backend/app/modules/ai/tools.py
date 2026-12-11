@@ -44,6 +44,12 @@ class ToolSpec:
     # The permission code the ASKER must hold to see this tool at all (e.g. ``finance:read``).
     # ``None`` = no extra requirement. See ``tools_visible_to``.
     requires: str | None = None
+    # FIHRIST v2 ownership metadata: the specialist accountable for this tool
+    # and the specialists who may read through it. Host-side only — never
+    # sent to the model, and not a visibility gate (``requires`` above is).
+    # ``None`` / ``()`` = no v2 owner declared, exactly as before v2.
+    owner: str | None = None
+    readable_by: tuple[str, ...] = ()
 
 
 TOOLS: dict[str, ToolSpec] = {}
