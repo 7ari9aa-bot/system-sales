@@ -9,7 +9,7 @@ import EmptyState from "@/cashier/components/ui-kit/EmptyState";
 import OperationsLogDialog from "@/cashier/components/sales/OperationsLogDialog";
 import ReceiptDialog from "@/cashier/components/pos/ReceiptDialog";
 import { useInvoice } from "@/cashier/api/usePosSale";
-import { fmtDateTime, fmtInt, fmtMoney, PAYMENT_METHODS } from "@/cashier/lib/format";
+import { fmtDateTime, fmtInt, fmtMoney, PAYMENT_METHODS, arabicCount } from "@/cashier/lib/format";
 import { useT } from "@/lib/i18n";
 import { TABLE_SCROLL_MAX_HEIGHT_PX } from "@/lib/tableDensity";
 
@@ -183,7 +183,7 @@ export default function InvoiceDetailPage() {
         </div>
 
         <div className="min-w-0 lg:col-span-8 space-y-4">
-          <SectionCard title="الأصناف المباعة" description={`${invoice.items.length} صنفًا • ${fmtInt(invoice.pieces)} قطعة`} noPadding>
+          <SectionCard title="الأصناف المباعة" description={`${arabicCount(invoice.items.length, { zero: "لا أصناف", one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفًا" })} • ${arabicCount(invoice.pieces, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}`} noPadding>
             <div className="overflow-auto scroll-slim" style={{ maxHeight: TABLE_SCROLL_MAX_HEIGHT_PX }}>
               <table className="w-full text-sm">
                 <thead className="sticky top-0 z-10">

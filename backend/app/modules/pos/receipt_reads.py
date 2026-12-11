@@ -11,7 +11,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import String, cast, exists, func, or_, select
+from sqlalchemy import String, and_, cast, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.customers.models import Customer
@@ -391,26 +391,41 @@ class PosReceiptReads:
         from app.core.sql import arabic_regex
         from app.modules.catalog.models import ProductVariant
 
-        pattern = arabic_regex(term)
-        line_match = exists(
-            select(OrderItem.id)
-            .join(
-                ProductVariant,
-                (ProductVariant.tenant_id == OrderItem.tenant_id)
-                & (ProductVariant.id == OrderItem.variant_id),
+        def _matches(pattern):
+            line_match = exists(
+                select(OrderItem.id)
+                .join(
+                    ProductVariant,
+                    (ProductVariant.tenant_id == OrderItem.tenant_id)
+                    & (ProductVariant.id == OrderItem.variant_id),
+                )
+                .where(
+                    OrderItem.tenant_id == tenant_id,
+                    OrderItem.order_id == PosReceipt.order_id,
+                    or_(
+                        OrderItem.title.op("~*")(pattern),
+                        OrderItem.sku.op("~*")(pattern),
+                        ProductVariant.sku.op("~*")(pattern),
+                        ProductVariant.title.op("~*")(pattern),
+                        # Colour/size live in option_values JSONB ({"color": "بيج"}).
+                        cast(ProductVariant.option_values, String).op("~*")(pattern),
+                    ),
+                )
             )
-            .where(
-                OrderItem.tenant_id == tenant_id,
-                OrderItem.order_id == PosReceipt.order_id,
-                or_(
-                    OrderItem.title.op("~*")(pattern),
-                    OrderItem.sku.op("~*")(pattern),
-                    ProductVariant.sku.op("~*")(pattern),
-                    ProductVariant.title.op("~*")(pattern),
-                    # Colour/size live in option_values JSONB ({"color": "أحمر", ...}).
-                    cast(ProductVariant.option_values, String).op("~*")(pattern),
-                ),
+            return or_(
+                PosReceipt.number.op("~*")(pattern),
+                Order.number.op("~*")(pattern),
+                Customer.name.op("~*")(pattern),
+                Customer.phone.op("~*")(pattern),
+                line_match,
             )
+
+        # Whole term (an invoice number typed with spaces/dashes) OR every
+        # word matching somewhere («قميص بيج»: name on the line, colour in
+        # option_values) — whole-phrase-only returned nothing for name+colour.
+        term_match = or_(
+            _matches(arabic_regex(term)),
+            and_(*[_matches(arabic_regex(tok)) for tok in term.split()]),
         )
         rows = (
             (
@@ -431,14 +446,7 @@ class PosReceiptReads:
                         PosReceipt.kind == "sale",
                         # A voided sale is terminal: never offer it for a return.
                         Order.status != "cancelled",
-                        # Arabic-Indic digits and a missing dash still find the receipt.
-                        or_(
-                            PosReceipt.number.op("~*")(pattern),
-                            Order.number.op("~*")(pattern),
-                            Customer.name.op("~*")(pattern),
-                            Customer.phone.op("~*")(pattern),
-                            line_match,
-                        ),
+                        term_match,
                     )
                     .order_by(PosReceipt.issued_at.desc(), PosReceipt.id.desc())
                     .limit(limit)

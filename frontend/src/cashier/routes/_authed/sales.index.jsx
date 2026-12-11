@@ -24,7 +24,7 @@ import { posApi } from "@/cashier/api/posApi";
 import { createIntentStore } from "@/cashier/api/intentStore";
 import { receiptFromApi } from "@/cashier/api/receiptAdapter";
 import { filterRows, totalsOf } from "@/cashier/api/salesLog";
-import { fmtDateTime, fmtInt, fmtMoney, INVOICE_STATUS } from "@/cashier/lib/format";
+import { fmtDateTime, fmtInt, fmtMoney, INVOICE_STATUS, arabicCount } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useT } from "@/lib/i18n";
 
@@ -278,7 +278,7 @@ export default function SalesLogPage() {
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-wrap border border-border bg-card">
           {[
-            { label: "عدد الفواتير", value: `${fmtInt(rows.length)} فاتورة` },
+            { label: "عدد الفواتير", value: arabicCount(rows.length, { zero: "لا فواتير", one: "فاتورة واحدة", two: "فاتورتان", few: "فواتير", many: "فاتورة" }) },
             { label: "إجمالي المبيعات قبل المرتجعات (بعد الخصم)", value: fmtMoney(totals.total) },
             { label: "المرتجعات", value: fmtMoney(totals.returned) },
             { label: "صافي المبيعات بعد المرتجعات", value: fmtMoney(totals.net) },

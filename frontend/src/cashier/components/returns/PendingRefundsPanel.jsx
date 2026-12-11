@@ -106,8 +106,8 @@ export default function PendingRefundsPanel({ pending = [], sessionId, onConfirm
             <span className="font-semibold text-foreground">
               {methodLabel(row.method)}: {fmtMoney(row.amount)}
             </span>
-            {row.order_number ? (
-              <span className="num text-[11px] text-muted-foreground">{t("cashier.returns.invoiceOf", { number: row.order_number, _fallback: "فاتورة {number}" })}</span>
+            {row.receipt_number || row.order_number ? (
+              <span className="num text-[11px] text-muted-foreground">{t("cashier.returns.invoiceOf", { number: row.receipt_number || row.order_number, _fallback: "فاتورة {number}" })}</span>
             ) : null}
             <input
               value={references[row.refund_id] ?? ""}
