@@ -258,6 +258,15 @@ class Settings(BaseSettings):
     # is deliberately no "on" yet -- an unrecognised value raises.
     ai_v2_shadow_write: str = "off"
 
+    # FIHRIST v2 Phase 4D: attach the complete analytics evidence envelope
+    # (definition/period/timezone/freshness/filters/evidence/limitations,
+    # finding vs recommendation vs action-proposal separated) to governed
+    # metric dispatch results. "off" (default) is zero behaviour change;
+    # "shadow" builds + validates and logs, returning the original result;
+    # "on" attaches it and fails closed without tenant + shop timezone.
+    # Read-only L1 either way; an unrecognised value raises.
+    ai_v2_analytics_evidence: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the
