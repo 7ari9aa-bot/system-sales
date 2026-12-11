@@ -899,6 +899,9 @@ async def run_sales_analysis(
                 # Two spoken sentences need no chat-sized output budget;
                 # generation length is heard as waiting.
                 max_output_tokens_override=320 if spoken else None,
+                # One brain, one policy: voice is an interface, recorded
+                # as the channel by the v2 kernel shadow wiring.
+                channel="voice" if spoken else "chat",
             )
     except Exception:
         _recorded_task.cancel()

@@ -209,3 +209,38 @@ and the decision fingerprint for approval binding.
   looping tenants, probe scheduling from `next_probe_delay_seconds`);
   permission/probe lookups from the capability registry at the call
   site. Nothing is wired into the assistant yet and no flag flips.
+
+## Phase 5 (Team A): assistant runtime wiring, shadow only
+
+- `runtime_wiring.py` — the assistant runtime now actually calls the
+  kernel shadow path. The one call site is
+  `AgentRunner._prepare_tool_call`, the choke point every owner-assistant
+  tool call passes exactly once (chat and voice one system; early-streamed
+  and parallel reads prepare through it, deduped/idempotent-replay calls
+  prepare once). `channel` (`chat` | `voice`, from the spoken turn in
+  `run_sales_analysis`) is recorded, never branched on. Flag
+  `AI_V2_RUNTIME_WIRING` (`Settings.ai_v2_runtime_wiring`), default `off`
+  = zero behaviour change (returns `None` before touching registry,
+  contextvars, or audit; also the kill switch, plus `kill_switch=True`).
+  `shadow` authorizes each prepared `sales_intelligence` read through
+  `ReadGateway.authorize` on a SHADOW-stage registry derived from the live
+  ToolSpecs (process-cached, keyed by the spec set) and records the
+  decision (`allow` / `shadow_denied` with reasons + fingerprint, no
+  argument values); it never blocks, alters, or executes anything, and a
+  wiring/audit failure is logged while the turn proceeds. Any other flag
+  value, including `on`, raises before the model call — no execute mode
+  exists. Identity is server-injected (tenant argument + asker/scope
+  contextvars), never model arguments; model-supplied server-injected
+  fields record as shadow denials.
+- `si_memory` (the one owner write, L3, never L1) is recorded as
+  `shadow_refused` / `write_capability_not_shadow_wired` instead of
+  silently bypassing the seam; its Plan-prepare path is not wired yet and
+  the old inline path is unchanged. If `AI_V2_READ_KERNEL` already wraps
+  the handler, the record is `already_gated` — one call is never
+  double-counted. Every other agent kind/tool is untouched: the customer
+  agent is a separate trust domain.
+- Still not wired (not claimed here): a settings/write tool surface
+  calling `ShadowWriteWiring.maybe_prepare` with the real
+  `SettingsService` snapshot reader, approval park/decide/card/expiry
+  over DB stores, and audit persistence (structured log + injectable hook
+  today). Nothing executes; no flag flips.
