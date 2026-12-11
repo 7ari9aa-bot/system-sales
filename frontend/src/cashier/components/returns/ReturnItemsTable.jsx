@@ -33,7 +33,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
       <div className="shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[28px]" />
+            <col className="w-[38px]" />
             <col className="w-[56px]" />
             <col />
             <col className="w-[52px]" />
@@ -136,7 +136,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
 
           <tfoot className="sticky bottom-0 z-10">
             <tr className="h-8 font-bold">
-              <td colSpan={5} className={cn(HCELL, "text-start")}>
+              <td colSpan={5} className={cn(HCELL, "px-2.5 text-start")}>
                 {t("cashier.returns.itemsTotal", "إجمالي الأصناف المرتجعة")}
               </td>
               <td className={cn(HCELL, "num whitespace-nowrap text-center")}>{totals.pieces == null ? "—" : fmtInt(totals.pieces)}</td>

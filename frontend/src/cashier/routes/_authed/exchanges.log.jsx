@@ -26,6 +26,7 @@ const EXPORT_COLUMNS = [
   { header: "إيصال المرتجع", key: "returnReceiptNumber" },
   { header: "التاريخ", value: (r) => fmtDateTime(r.date) },
   { header: "الفاتورة الأصلية", key: "invoiceNumber" },
+  { header: "العميل", key: "customerName" },
   { header: "الصنف المرتجع", key: "returnedItem" },
   { header: "الصنف البديل", key: "newItem" },
   { header: "قيمة المستبدل", key: "returnedValue" },
@@ -82,7 +83,7 @@ export default function ExchangesLogPage() {
 
       <DataTable
         className={LEDGER}
-        tableClassName="min-w-[980px]"
+        tableClassName="min-w-[1120px]"
         toolbarClassName={LEDGER_TOOLBAR}
         footerClassName={LEDGER_FOOTER}
         columns={columns}

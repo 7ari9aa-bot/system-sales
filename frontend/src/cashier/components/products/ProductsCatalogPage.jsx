@@ -46,8 +46,10 @@ const STATUS_ORDER = ["", "active", "draft", "archived"];
 // قد بعضها، وأثناء التحميل بيظهر هيكل نابض بدل فراغ أبيض، ولو الصورة وقعت
 // بيظهر بديل «لا توجد صورة» بدل أيقونة صورة مكسورة. القص موحّد object-cover.
 function ProductCardImage({ row, t }) {
+  // No effect resetting to "loading": a cached image can fire onLoad before
+  // effects run, and the reset then stranded it on the placeholder until a
+  // view switch remounted it. Remount per URL via key at the call site.
   const [state, setState] = useState(row.imageUrl ? "loading" : "none");
-  useEffect(() => { setState(row.imageUrl ? "loading" : "none"); }, [row.imageUrl]);
   if (!row.imageUrl || state === "error") {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
@@ -68,6 +70,7 @@ function ProductCardImage({ row, t }) {
         </span>
       )}
       <img
+        ref={(el) => { if (el?.complete && el.naturalWidth > 0 && state !== "ready") setState("ready"); }}
         src={row.imageUrl}
         alt={row.title || ""}
         onLoad={() => setState("ready")}
@@ -334,7 +337,7 @@ export default function ProductsCatalogPage() {
                   className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-[#f8f6f3]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
-                    <ProductCardImage row={row} t={t} />
+                    <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} />
 
                     {/* شارة الحالة أعلى اليمين */}
                     <span

@@ -44,7 +44,7 @@ describe("live6-a products/exchange defects", () => {
     const rows = [{ number: "EX-1", returnReceiptNumber: "R-1", invoiceNumber: "POS-1", newItem: "قميص", returnedItem: "بنطلون", customerName: "أحمد", date: "2026-12-10", returnedValue: 100, newValue: 120 }];
     expect(filterExchanges(rows, { term: "أحمد" })).toHaveLength(1);
     const log = read("../cashier/routes/_authed/exchanges.log.jsx");
-    expect(log).toContain('tableClassName="min-w-[980px]"');
+    expect(log).toContain('tableClassName="min-w-[1120px]"');
     expect(log).toContain("arabicCount(rows.length");
     expect(log).not.toContain("عملية • تم تحصيل");
     const filters = read("../cashier/components/exchanges/ExchangeLogFilters.jsx");
