@@ -302,6 +302,9 @@ class AgentRunner:
         # latency is heard, chat latency is seen. Same model, same tools,
         # parallel calls in the rounds that remain.
         max_tool_rounds_override: int | None = None,
+        # A spoken answer is two short sentences; capping its output budget
+        # caps generation time. Same model — only the length bound differs.
+        max_output_tokens_override: int | None = None,
     ) -> AgentRunResult:
         agent = await self._load_agent(session, tenant_id, agent_id)
         # Fail BEFORE the first paid model call when the kind has no definition:
@@ -484,6 +487,8 @@ class AgentRunner:
                 vision_state=vision_state,
                 style_directive=style_directive,
                 on_delta=on_delta,
+                max_tool_rounds_override=max_tool_rounds_override,
+                max_output_tokens_override=max_output_tokens_override,
             )
         except Exception as exc:
             run.status = "failed"
@@ -1066,6 +1071,7 @@ class AgentRunner:
         # latency is heard, chat latency is seen. Same model, same tools,
         # parallel calls in the rounds that remain.
         max_tool_rounds_override: int | None = None,
+        max_output_tokens_override: int | None = None,
     ) -> AgentRunResult:
         # §41 input side: what the model is ABOUT to be shown is judged before
         # it is shown. The output chain cannot cover this — it only ever sees
@@ -1245,6 +1251,11 @@ class AgentRunner:
         if _definition is not None and _definition.max_tool_calls is not None:
             max_tool_calls = min(max_tool_calls, _definition.max_tool_calls)
         parallel_tool_calls = bool(_definition and _definition.parallel_tool_calls)
+        _budget = self._output_budget(agent)
+        if max_output_tokens_override is not None:
+            _budget = (
+                min(_budget, max_output_tokens_override) if _budget else max_output_tokens_override
+            )
         tool_rounds_used = 0
         tools_exhausted = False
         final_instruction_sent = False
@@ -1321,7 +1332,7 @@ class AgentRunner:
                             tools=tools,
                             on_delta=on_delta,
                             temperature=min(self._temperature(agent), 0.3),
-                            max_tokens=self._output_budget(agent),
+                            max_tokens=_budget,
                             disable_reasoning=tools is None,
                             reasoning_effort="minimal" if tools else None,
                             agent_id=agent.id,
@@ -1402,7 +1413,7 @@ class AgentRunner:
                         # model may still be deciding, and a half-written tool call is unusable.
                         on_delta=on_delta if final_step else None,
                         temperature=self._temperature(agent),
-                        max_tokens=self._output_budget(agent),
+                        max_tokens=_budget,
                         # With no tools offered there is nothing left to decide: the answer is
                         # written from the results already in hand. Asking for the private
                         # reasoning pass here costs the owner the whole wait — measured through
@@ -1502,7 +1513,7 @@ class AgentRunner:
                                 tools=None if final_step else tools_schema,
                                 on_delta=on_delta if final_step else None,
                                 temperature=self._temperature(agent),
-                                max_tokens=self._output_budget(agent),
+                                max_tokens=_budget,
                                 agent_id=agent.id,
                                 run_id=run.id,
                             ),
@@ -1606,7 +1617,7 @@ class AgentRunner:
                             messages=flat,
                             tools=None,
                             temperature=self._temperature(agent),
-                            max_tokens=self._output_budget(agent),
+                            max_tokens=_budget,
                             disable_reasoning=True,
                             agent_id=agent.id,
                             run_id=run.id,
@@ -1825,7 +1836,7 @@ class AgentRunner:
                             ],
                             tools=None,  # the correction must reuse gathered facts only
                             temperature=self._temperature(agent),
-                            max_tokens=self._output_budget(agent),
+                            max_tokens=_budget,
                             disable_reasoning=True,
                             agent_id=agent.id,
                             run_id=run.id,

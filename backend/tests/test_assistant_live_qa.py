@@ -380,3 +380,43 @@ async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
     assert "COALESCE(MAX(s.reorder_level), :default_level)" in __import__(
         "app.modules.ai.agents.sales_intelligence.tools", fromlist=["_STOCK_SQL"]
     )._STOCK_SQL
+
+
+def test_plural_product_name_resolves_and_period_label_is_one_wording():
+    from datetime import UTC, datetime
+    from types import SimpleNamespace
+
+    from app.modules.ai.agents.sales_intelligence.tools import _name_matches, _period_label
+
+    assert _name_matches("قمصان", "قميص كتان أبيض")
+    assert _name_matches("فساتين", "فستان أسود")
+    assert _name_matches("بناطيل", "بنطلون جينز")
+    assert not _name_matches("أحمد", "محمد علي")
+    period = SimpleNamespace(
+        start=datetime(2026, 11, 30, 22, tzinfo=UTC),  # 1 Dec 00:00 Cairo
+        end=datetime(2026, 12, 11, 10, tzinfo=UTC),
+        timezone="Africa/Cairo",
+    )
+    assert _period_label(period) == "الشهر ده من 1 لحد 11 ديسمبر"
+
+
+def test_low_stock_payload_groups_every_low_variant():
+    import inspect
+
+    from app.modules.ai.agents.sales_intelligence import tools
+
+    assert "low_stock_by_product" in inspect.getsource(tools._si_stock_status)
+    assert "by_product" in inspect.getsource(tools._si_inventory_health)
+
+
+def test_spoken_turn_caps_reach_the_loop():
+    import inspect
+
+    from app.modules.ai.runtime import AgentRunner
+
+    # run() accepted max_tool_rounds_override and dropped it before _loop:
+    # spoken turns ran the chat two-round loop and paid an extra model call.
+    assert "max_tool_rounds_override=max_tool_rounds_override" in inspect.getsource(
+        AgentRunner.run
+    )
+    assert "max_output_tokens_override" in inspect.signature(AgentRunner.run).parameters
