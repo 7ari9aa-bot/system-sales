@@ -310,3 +310,51 @@ def test_cards_never_contradict_or_fill_with_zero():
     ]
     kpis = [b for b in build_structured_blocks(result) if b["type"] == "kpi"]
     assert [(b["metric"], b["value"]) for b in kpis] == [("reply_agent_runs", "7")]
+
+
+async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
+    """White M = 5, product total = 35: both measured, distinctly scoped."""
+    from app.modules.ai.agents.sales_intelligence.permissions import asking_with
+    from app.modules.ai.agents.sales_intelligence.tools import _shop_read
+    from app.modules.catalog.models import Product, ProductVariant
+    from app.modules.inventory.models import InventoryBalance, Warehouse
+
+    tenant_id = tenant_ctx.tenant_id
+    product = Product(
+        tenant_id=tenant_id, title="قميص كتان أبيض",
+        slug=f"linen-{uuid.uuid4().hex[:8]}", status="active",
+    )
+    warehouse = Warehouse(tenant_id=tenant_id, name="Main", code=f"W{uuid.uuid4().hex[:4]}")
+    db.add_all([product, warehouse])
+    await db.flush()
+    for color, size, qty in (("أبيض", "M", 5), ("بيج", "M", 30)):
+        variant = ProductVariant(
+            tenant_id=tenant_id, product_id=product.id,
+            sku=f"LN{uuid.uuid4().hex[:6]}", title=f"{color} / {size}",
+            price=Decimal("450"), option_values={"color": color, "size": size},
+        )
+        db.add(variant)
+        await db.flush()
+        db.add(InventoryBalance(
+            tenant_id=tenant_id, variant_id=variant.id,
+            warehouse_id=warehouse.id, on_hand=qty, reserved=0,
+        ))
+    await db.flush()
+
+    with asking_with({"products:read"}):
+        result = await _shop_read(db, tenant_id, view="product", query="قميص كتان")
+    totals = [f for f in result["facts"] if f["metric"] == "product_available_total"]
+    assert totals and Decimal(str(totals[0]["value"])) == 35
+    assert totals[0]["filters"]["title"] == "قميص كتان أبيض"
+    variant_facts = [f for f in result["facts"] if f["metric"] == "variant_available"]
+    assert {Decimal(str(f["value"])) for f in variant_facts} == {Decimal(5), Decimal(30)}
+    assert {f["filters"]["color"] for f in variant_facts} == {"أبيض", "بيج"}
+
+    with asking_with({"inventory:read"}):
+        stock = await _shop_read(db, tenant_id, view="stock", query="قميص كتان")
+    agg = [p for p in stock["summary"]["products"] if p["title"] == "قميص كتان أبيض"]
+    assert agg and agg[0]["available"] == 35 and agg[0]["variants"] == 2
+    assert any(
+        f["metric"] == "product_stock_available" and Decimal(str(f["value"])) == 35
+        for f in stock["facts"]
+    )

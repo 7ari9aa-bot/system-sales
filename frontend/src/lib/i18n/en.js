@@ -325,6 +325,7 @@ export default {
   "kpi.metric.channels_connected": "Connected channels",
   "kpi.metric.variant_price": "Variant price",
   "kpi.metric.variant_available": "Variant available",
+  "kpi.metric.product_available_total": "Product available (all variants)",
   "kpi.metric.variant_sold_total": "Variant sold total",
   "kpi.metric.purchase_orders": "Purchase orders",
   "kpi.metric.pending_purchase_orders": "Pending purchase orders",
