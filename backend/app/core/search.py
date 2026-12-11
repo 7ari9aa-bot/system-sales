@@ -159,8 +159,23 @@ class PostgresSearch:
                 for name in token_binds
             )
             if is_postgres:
+                # Snippet explains WHY it matched (the beige variant), so
+                # «بيج» does not return a shirt whose title says white with
+                # no visible reason.
+                any_token = " OR ".join(
+                    f"(v.sku ~* :{name} OR v.title ~* :{name} "
+                    f"OR CAST(v.option_values AS TEXT) ~* :{name})"
+                    for name in token_binds
+                )
                 sql = (
-                    "SELECT p.id, p.title, p.status FROM products p "
+                    "SELECT p.id, p.title, p.status, ("
+                    "SELECT string_agg(DISTINCT trim(both ' ' from "
+                    "concat_ws(' · ', v.sku, v.option_values->>'color', "
+                    "v.option_values->>'اللون', v.option_values->>'size', "
+                    "v.option_values->>'المقاس')), '، ') "
+                    "FROM product_variants v WHERE v.tenant_id = :t "
+                    f"AND v.product_id = p.id AND ({any_token})) AS snippet "
+                    "FROM products p "
                     "WHERE p.tenant_id = :t AND p.status = 'active'"
                     + token_sql
                     + " ORDER BY p.title LIMIT :limit"
@@ -179,7 +194,7 @@ class PostgresSearch:
                 )
             ).all()
             for r in rows:
-                hits.append(SearchHit(entity_type="product", entity_id=r.id, title=r.title))
+                hits.append(SearchHit(entity_type="product", entity_id=r.id, title=r.title, snippet=getattr(r, "snippet", None)))
 
         return hits[:limit]
 

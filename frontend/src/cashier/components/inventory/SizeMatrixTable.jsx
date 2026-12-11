@@ -1,12 +1,10 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertCircle, CheckCircle2, ChevronRight, Layers, Package, PackageX, Printer, Search, Shirt } from "lucide-react";
+import { AlertCircle, CheckCircle2, Layers, Package, PackageX } from "lucide-react";
 import { Button } from "@/cashier/components/ui/button";
-import { Input } from "@/cashier/components/ui/input";
 import { Badge } from "@/cashier/components/ui/badge";
 import { sizeRank } from "@/cashier/lib/variantPicker";
-import { fmtInt } from "@/cashier/lib/format";
-import { foldedIncludes } from "@/cashier/lib/searchText";
+import { arabicCount, fmtInt } from "@/cashier/lib/format";
 import { TableFillerRows } from "@/lib/tableDensity";
 
 /**
@@ -15,7 +13,6 @@ import { TableFillerRows } from "@/lib/tableDensity";
  */
 export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = "" }) {
   const [filterBrokenOnly, setFilterBrokenOnly] = useState(false);
-  const [search, setSearch] = useState("");
   const [shown, setShown] = useState(40);
 
   // تجميع الصفوف حسب الموديل
@@ -79,16 +76,13 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
     });
   }, [rows]);
 
-  // التصفية والبحث
-  const filtered = useMemo(() => {
-    return modelMatrix.filter((m) => {
-      if (filterBrokenOnly && m.curveStatus !== "broken") return false;
-      if (search.trim()) {
-        if (!foldedIncludes(m.name, search) && !foldedIncludes(m.material, search) && !foldedIncludes(m.season, search)) return false;
-      }
-      return true;
-    });
-  }, [modelMatrix, filterBrokenOnly, search]);
+  // No second search box here: rows arrive already filtered by the one
+  // inventory search above (name/colour/size/code). A local box that only
+  // knew name/material/season contradicted it («بيج» found nothing here).
+  const filtered = useMemo(
+    () => modelMatrix.filter((m) => !filterBrokenOnly || m.curveStatus === "broken"),
+    [modelMatrix, filterBrokenOnly],
+  );
 
   const brokenTotal = useMemo(() => {
     return modelMatrix.filter((m) => m.curveStatus === "broken").length;
@@ -107,7 +101,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
             onClick={() => setFilterBrokenOnly(!filterBrokenOnly)}
           >
             <AlertCircle className="h-3.5 w-3.5" />
-            <span>عرض الموديلات ذات المقاسات الناقصة فقط ({brokenTotal})</span>
+            <span>عرض الموديلات ذات المقاسات الناقصة فقط ({arabicCount(brokenTotal, { zero: "لا موديلات", one: "موديل واحد", two: "موديلان", few: "موديلات", many: "موديلًا" })})</span>
           </Button>
 
           {filterBrokenOnly && (
@@ -118,20 +112,15 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
               className="text-xs h-8 text-muted-foreground"
               onClick={() => setFilterBrokenOnly(false)}
             >
-              عرض كافة الموديلات
+              مسح الفلتر وعرض كافة الموديلات
             </Button>
           )}
+          <span className="text-[11px] text-muted-foreground">
+            المعروض: {arabicCount(filtered.length, { zero: "لا موديلات", one: "موديل واحد", two: "موديلان", few: "موديلات", many: "موديلًا" })}
+            {filterBrokenOnly ? ` من ${arabicCount(modelMatrix.length, { zero: "لا موديلات", one: "موديل واحد", two: "موديلان", few: "موديلات", many: "موديلًا" })}` : ""}
+          </span>
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute inset-y-0 end-2.5 my-auto h-3.5 w-3.5 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث باسم الموديل أو الخامة أو الموسم…"
-            className="h-9 text-xs pe-8"
-          />
-        </div>
       </div>
 
       {/* جدول مصفوفة المقاسات */}
@@ -155,7 +144,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                     ? "جميع الموديلات مكتملة المقاسات حالياً ولا توجد أي سيريا ناقصة!"
                     : emptyHint
                       ? emptyHint
-                      : "لا توجد نتائج تطابق كلمات البحث."}
+                      : "لا توجد موديلات مطابقة لفلاتر المخزون فوق."}
                 </td>
               </tr>
             ) : (
@@ -169,7 +158,9 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                       {m.season !== "—" && <span className="rounded bg-muted px-1.5 py-0.5">{m.season}</span>}
                       {m.material !== "—" && <span>خامة: {m.material}</span>}
                       {m.colorsList.length > 0 && (
-                        <span>({m.colorsList.length} ألوان)</span>
+                        <span title={m.colorsList.join("، ")}>
+                          {arabicCount(m.colorsList.length, { zero: "لا ألوان", one: "لون واحد", two: "لونان", few: "ألوان", many: "لونًا" })}: {m.colorsList.join("، ")}
+                        </span>
                       )}
                     </div>
                   </td>
@@ -268,7 +259,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
       </div>
       {filtered.length > shown && (
         <Button variant="outline" className="min-h-10 self-center" onClick={() => setShown((n) => n + 40)}>
-          عرض المزيد ({fmtInt(filtered.length - shown)} موديل متبقٍ)
+          عرض المزيد ({arabicCount(filtered.length - shown, { zero: "لا موديلات متبقية", one: "موديل واحد متبقٍ", two: "موديلان متبقيان", few: "موديلات متبقية", many: "موديلًا متبقيًا" })})
         </Button>
       )}
     </div>

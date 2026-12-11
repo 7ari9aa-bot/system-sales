@@ -1,4 +1,4 @@
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
@@ -50,10 +50,15 @@ export default function StockFilters({ values, onChange, categories = [], brands
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <div className="sm:col-span-2 lg:col-span-1">
-          <Label className={FIELD_LABEL}>بحث بالمنتج أو الكود أو الباركود</Label>
+          <Label className={FIELD_LABEL}>بحث بالمنتج أو اللون أو المقاس أو الكود</Label>
           <div className="relative">
             <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={term} onChange={(e) => set("term")(e.target.value)} placeholder="اسم المنتج أو الكود أو الباركود" className={`ps-10 ${FIELD}`} />
+            <Input value={term} onChange={(e) => set("term")(e.target.value)} placeholder="ابحث بالاسم أو اللون أو المقاس أو الكود" className={`ps-10 pe-9 ${FIELD}`} />
+            {term && (
+              <button type="button" aria-label="مسح البحث" onClick={() => set("term")("")} className="absolute end-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground">
+                <X className="h-4 w-4" />
+              </button>
+            )}
           </div>
         </div>
         <Pick label="التصنيف" allLabel="كل التصنيفات" value={category} onChange={set("category")} options={categories.map((c) => ({ value: c.id, label: c.name }))} />

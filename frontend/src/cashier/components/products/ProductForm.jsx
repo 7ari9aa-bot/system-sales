@@ -1126,7 +1126,7 @@ export default function ProductForm({
           {cur.status === "done" && cur.createdProductId && (
             <div className="bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl p-3 text-xs font-bold flex flex-wrap items-center justify-between gap-3 animate-up">
               <div className="flex items-center gap-3">
-                <span>✓ تم حفظ هذا الموديل بنجاح في النظام وهو متاح الآن في البيع (كود المنتج: {cur.createdProductId})</span>
+                <span>✓ تم حفظ هذا الموديل بنجاح وهو متاح الآن في البيع</span>
                 <span className="text-[11px] bg-emerald-200 text-emerald-900 px-2 py-0.5 rounded-full font-bold">مقفل — لا يقبل التعديل</span>
               </div>
               <a
@@ -1368,7 +1368,7 @@ export default function ProductForm({
           <div className="flex items-center gap-3">
             {!canWrite && (
               <span className="text-xs font-semibold text-muted-foreground" data-testid="product-form-readonly">
-                الحفظ يتطلب صلاحية «products:write» من صاحب المحل — النموذج للعرض فقط.
+                اطلب من صاحب المحل يفتح لك صلاحية تعديل المنتجات — النموذج للعرض فقط.
               </span>
             )}
             <button

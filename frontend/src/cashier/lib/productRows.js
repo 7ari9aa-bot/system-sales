@@ -6,6 +6,7 @@
  * في أي مخزن لسه بيظهر — لأنه موجود فعلًا ويحتاج تعديل أو أرشفة.
  */
 import { currencySign } from "@/cashier/lib/format";
+import { foldedIncludes } from "@/cashier/lib/searchText";
 
 const money = (value) => {
   const n = Number(value);
@@ -18,8 +19,17 @@ export const PRODUCT_STATUS = {
   archived: { label: "مؤرشف", labelKey: "catalog.status.archived", tone: "bg-[#f1efec] text-muted-foreground border-border" },
 };
 
-export function toProductRow(product = {}) {
-  const variants = Array.isArray(product.variants) ? product.variants : [];
+export function toProductRow(product = {}, term = "") {
+  const allVariants = Array.isArray(product.variants) ? product.variants : [];
+  // Searching «بيج» must total the beige variants only: aggregating every
+  // colour made the card claim the whole model's stock for one colour.
+  const tokens = String(term ?? "").trim().split(/\s+/).filter(Boolean);
+  const variantText = (v) => [v.sku, v.barcode, v.title, ...Object.values(v.option_values ?? {})].join(" ");
+  const matched = tokens.length
+    ? allVariants.filter((v) => tokens.every((tok) => foldedIncludes(product.title ?? "", tok) || foldedIncludes(product.slug ?? "", tok) || foldedIncludes(variantText(v), tok)))
+    : [];
+  const matchedOnly = matched.length > 0 && matched.length < allVariants.length;
+  const variants = matchedOnly ? matched : allVariants;
   const prices = variants.map((v) => money(v.price)).filter((n) => n !== null);
   const active = variants.filter((v) => v.is_active !== false);
   const image = Array.isArray(product.images) ? product.images[0] : null;
@@ -33,6 +43,8 @@ export function toProductRow(product = {}) {
     categoryId: product.category_id ? String(product.category_id) : "",
     brandId: product.brand_id ? String(product.brand_id) : "",
     variantCount: variants.length,
+    totalVariantCount: allVariants.length,
+    matchedOnly,
     // Pieces on the shelf across every combination (finding 12): the
     // products table/card showed combinations only, never the stock.
     stockPieces: variants.reduce((sum, v) => sum + (Number(v.stock) || 0), 0),

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Users, ShoppingBag, Package, Loader2 } from "lucide-react";
+import { Search, Users, ShoppingBag, Package, Loader2, X, Pencil } from "lucide-react";
 import { api } from "@/lib/api";
 import { useT } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -133,6 +133,11 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
           className="h-full min-w-0 flex-1 bg-transparent text-[13px] text-foreground outline-hidden placeholder:text-muted-foreground"
         />
         {busy && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />}
+        {!busy && q && (
+          <button type="button" aria-label={t("search.clear", "مسح البحث")} onClick={() => { setQ(""); setHits(null); }} className="shrink-0 rounded-full p-1 text-muted-foreground hover:text-foreground">
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {open && q.trim().length === 1 && (
@@ -177,15 +182,19 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
                 >
                   <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12.5px] font-medium">
-                      {hit.title}
-                      <span className="ms-2 text-[11px] font-normal text-muted-foreground">
+                    <span className="flex items-center gap-2">
+                      <span className="truncate text-[12.5px] font-medium">{hit.title}</span>
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-normal text-muted-foreground">
                         {t(`search.type.${hit.entity_type}`, hit.entity_type)}
                       </span>
                     </span>
                     {hit.snippet && (
-                      <span className="block truncate text-[11.5px] text-muted-foreground">{hit.snippet}</span>
+                      <span className="mt-0.5 block truncate text-[11.5px] text-muted-foreground">{hit.snippet}</span>
                     )}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary">
+                    <Pencil className="h-3 w-3" />
+                    {hit.entity_type === "product" ? t("search.editProduct", "تعديل المنتج") : t("search.open", "فتح")}
                   </span>
                 </button>
               );
