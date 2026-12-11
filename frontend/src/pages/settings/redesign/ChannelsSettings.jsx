@@ -25,7 +25,7 @@
  *   backend — none is faked; quick replies keep their honest note.
  */
 import React from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { Copy, Facebook, Globe, Instagram, LinkIcon, Loader2, Lock, MessageCircle, MessagesSquare, Send, ShieldCheck, Unplug } from "lucide-react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
@@ -183,7 +183,18 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     handleConnect,
   } = useChannelConnect({ isAr, reload });
 
-  const [editingId, setEditingId] = React.useState(openChannel || "");
+  const { channel: channelParam } = useParams();
+  const deepLinkChannel = CHANNEL_ORDER.includes(channelParam) ? channelParam : "";
+  const [editingId, setEditingId] = React.useState(openChannel || deepLinkChannel || "");
+  // Deep link /settings/channels/<id> (from the inbox rail) must land ON
+  // that channel: open its panel and scroll it into view, not dump the
+  // owner on the generic list with WhatsApp expanded.
+  React.useEffect(() => {
+    if (!deepLinkChannel) return;
+    setEditingId(deepLinkChannel);
+    const node = document.getElementById(`rd-channel-${deepLinkChannel}`);
+    node?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+  }, [deepLinkChannel, loading]);
   const [manageId, setManageId] = React.useState("");
   const [values, setValues] = React.useState({});
   const [saving, setSaving] = React.useState(false);
@@ -631,7 +642,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                 </SettingsButton>
               );
               return (
-                <div key={channel.id} data-testid={`rd-channel-${channel.id}`}>
+                <div key={channel.id} id={`rd-channel-${channel.id}`} data-testid={`rd-channel-${channel.id}`} className={deepLinkChannel === channel.id ? "rounded-xl ring-2 ring-primary/50" : undefined}>
                   <div className="rs-row">
                     <span className={`rs-chan-ic ${CHANNEL_TILE_CLASS[channel.id] || "rs-ic-web"}`} aria-hidden="true">
                       <TileIcon />
