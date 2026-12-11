@@ -73,6 +73,19 @@ class AssistantTurnService:
             candidates=candidates,
         )
 
+    @staticmethod
+    async def build_prefetch_snapshot(session, tenant_id, *, actor_permissions=None, user_id=None):
+        """Bounded measured shop state for a turn about to happen.
+
+        Routed through this service (the voice module's existing
+        ``voice -> ai`` edge) so voice gains no new cross-module import.
+        """
+        from app.modules.ai.agents.sales_intelligence.snapshot import build_snapshot
+
+        return await build_snapshot(
+            session, tenant_id, actor_permissions=actor_permissions, user_id=user_id
+        )
+
     async def run(
         self, session, ctx, thread, turn: AssistantTurnInput, *, on_delta=None, on_tool_result=None
     ) -> AssistantTurnResult:
@@ -104,6 +117,8 @@ class AssistantTurnService:
             visual_image_urls=turn.visual_image_urls,
             visual_numbers=turn.visual_numbers,
             current_path=turn.current_path,
+            prefetched_context=turn.prefetched_context,
+            prefetched_numbers=turn.prefetched_numbers,
             spoken=turn.modality == LIVE_VOICE,
         )
         logger.info(

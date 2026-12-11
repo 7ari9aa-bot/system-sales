@@ -83,15 +83,33 @@ def _prepare_context(tenant_id, user_id):
     """Read-only preparation: resolve identity/permissions ahead of need."""
 
     async def prepare():
-        from app.core.db import get_sessionmaker
+        from app.core.db import bind_tenant, get_sessionmaker
 
         async with get_sessionmaker()() as session:
-            return await build_tenant_context_for_user(
+            ctx = await build_tenant_context_for_user(
                 session,
                 user_id=uuid.UUID(str(user_id)),
                 tenant_id=uuid.UUID(str(tenant_id)),
                 path=STREAM_PATH,
             )
+            # Bounded measured snapshot, built while the owner speaks so
+            # the brain can answer headline questions in ONE round. Same
+            # governed reads/permissions as the tools; a failure here is
+            # preparation lost, never the call.
+            snapshot = None
+            try:
+                await bind_tenant(session, uuid.UUID(str(tenant_id)))
+                from app.modules.ai.assistant.service import AssistantTurnService
+
+                snapshot = await AssistantTurnService.build_prefetch_snapshot(
+                    session,
+                    uuid.UUID(str(tenant_id)),
+                    actor_permissions=getattr(ctx, "permission_codes", None),
+                    user_id=uuid.UUID(str(user_id)),
+                )
+            except Exception:  # noqa: BLE001 - prefetch never costs the call
+                logger.debug("voice.snapshot_prefetch_failed", exc_info=True)
+            return ctx, snapshot
 
     return prepare
 
@@ -183,7 +201,8 @@ def _turn_runner(
             # BUDGET_LOCK_WAIT_SECONDS and fails on a rate limit it did not earn. The
             # mark makes the reservation take its own short transaction instead.
             session.sync_session.info[SHORT_TRANSACTION_FLAG] = True
-            ctx = await prefetch.get() if prefetch is not None else None
+            prepared = await prefetch.get() if prefetch is not None else None
+            ctx, snapshot = prepared if isinstance(prepared, tuple) else (prepared, None)
             if ctx is not None:
                 # Prepared seconds ago under the same gates; rebind it to
                 # this turn's session (the prepared session is closed).
@@ -203,6 +222,8 @@ def _turn_runner(
                 idempotency_key=idempotency_key,
                 visual_ref=(visual or {}).get("ref"),
                 on_tool_result=on_partial,
+                prefetched_context=snapshot[0] if snapshot else None,
+                prefetched_numbers=snapshot[1] if snapshot else (),
             )
             answer = str(result.content or "")
             stored_blocks = getattr(result.message, "structured_content", None) or []

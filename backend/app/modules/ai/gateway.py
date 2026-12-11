@@ -335,6 +335,9 @@ class AIGateway:
         # are not offered there): a half-written tool call cannot be acted on. ``None`` (every
         # caller that is not a streaming chat turn) is byte-for-byte the old behaviour.
         on_delta: Callable[[str], Awaitable[None]] | None = None,
+        # Each tool call the moment its arguments complete on a streamed
+        # tool round, so a plain read starts while the model still writes.
+        on_tool_call: Callable[[Any], Awaitable[None]] | None = None,
         _client: Any | None = None,
     ) -> ChatCompletionResult:
         # §42 reserve: hold budget BEFORE anything else, so a run that cannot
@@ -457,7 +460,9 @@ class AIGateway:
             # Streaming is for the round that only WRITES the answer: with tools offered the
             # model may be deciding, and a half-written tool call cannot be acted on. A streamed
             # send returns the same complete, accounted result, so everything below is unchanged.
-            _stream = on_delta is not None and not tools
+            _stream = (on_delta is not None and not tools) or (
+                on_tool_call is not None and bool(tools)
+            )
 
             async def _send(active: dict) -> ChatCompletionResult:
                 if _stream:
@@ -467,6 +472,7 @@ class AIGateway:
                         api_key=active["api_key"],
                         model=active["model"],
                         messages=messages,
+                        tools=tools,
                         temperature=temperature,
                         max_tokens=max_tokens,
                         # The streamed round is the ANSWER round: dropping
@@ -476,6 +482,7 @@ class AIGateway:
                         disable_reasoning=disable_reasoning,
                         reasoning_effort=reasoning_effort,
                         on_delta=on_delta,
+                        on_tool_call=on_tool_call,
                         _client=_client,
                     )
                 return await self._provider_breaker(active).call(
@@ -517,13 +524,17 @@ class AIGateway:
                 # the budget), not another mystery «الرد رجع فاضي».
                 logger.warning(
                     "ai.empty_completion alias=%s model=%s finish_reason=%s "
-                    "tokens_in=%s tokens_out=%s streamed=%s",
+                    "tokens_in=%s tokens_out=%s streamed=%s first_token_ms=%s "
+                    "first_tool_call_ms=%s cached_tokens=%s",
                     alias,
                     config.get("model") if config else None,
                     getattr(result, "finish_reason", None),
                     result.tokens_in,
                     result.tokens_out,
                     _stream,
+                    result.first_token_ms,
+                    result.first_tool_call_ms,
+                    result.cached_tokens,
                 )
             return result
         except Exception:

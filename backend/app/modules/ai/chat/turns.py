@@ -544,6 +544,8 @@ async def run_chat_turn(
     visual_numbers: tuple[str, ...] = (),
     current_path: str | None = None,
     spoken: bool = False,
+    prefetched_context: str | None = None,
+    prefetched_numbers: tuple[str, ...] = (),
 ) -> AIChatMessage:
     """Execute one assistant turn against the SI agent and persist the answer.
 
@@ -674,6 +676,8 @@ async def run_chat_turn(
                 on_delta=on_delta,
                 on_tool_result=on_tool_result,
                 spoken=spoken,
+                prefetched_context=prefetched_context,
+                prefetched_numbers=prefetched_numbers,
             )
             # the summary is written while the row is still generating, before it is completed
             await chat_trace.finish(phases)
