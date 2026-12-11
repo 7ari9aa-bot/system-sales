@@ -40,10 +40,16 @@ describe("ApparelNeedsAttention transient states", () => {
     expect(html()).not.toContain(ALL_CLEAR);
   });
 
-  it("both sources answered with nothing to report: the real all-clear", () => {
+  it("both sources answered with nothing to report: no card at all (live17: stock is not repeated here, an empty all-clear card is dead space)", () => {
     state.live = LIVE_ZERO;
     state.approvals = APPROVALS_ZERO;
-    expect(html()).toContain(ALL_CLEAR);
+    expect(html()).toBe("");
+  });
+
+  it("stock shortages alone do not render the card (inventory card + sidebar badge carry them)", () => {
+    state.live = { ...LIVE_ZERO, lowStock: 8, outOfStock: 2 };
+    state.approvals = APPROVALS_ZERO;
+    expect(html()).toBe("");
   });
 
   it("an alert from the source that answered shows even while the other loads", () => {

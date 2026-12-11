@@ -194,7 +194,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
           data-testid="sidebar-nav"
           dir={lang === "ar" ? "rtl" : "ltr"}
           onScroll={(event) => { savedNavScrollTop = event.currentTarget.scrollTop; }}
-          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-4 space-y-4", collapsed ? "px-3 lg:px-2" : "px-3")}
+          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-3 space-y-3", collapsed ? "px-3 lg:px-2" : "px-3")}
         >
           {NAV.map((group) => (
             <div key={group.section} className={collapsed ? "space-y-1" : undefined}>
@@ -232,7 +232,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                             <span className={cn("shrink-0 whitespace-nowrap text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-pill text-pill-foreground tabular-nums", collapsed && "lg:hidden")}>
                               {item.badge}
                             </span>
-                            {collapsed ? <span aria-hidden="true" className="absolute top-0 right-0 hidden h-1.5 w-1.5 rounded-full bg-primary lg:block" /> : null}
+                            {collapsed ? <span aria-hidden="true" className="absolute -top-1 -right-1 hidden min-w-4 h-4 px-0.5 place-items-center rounded-full bg-primary text-[9px] font-bold leading-4 text-primary-foreground tabular-nums lg:grid">{item.badge > 99 ? "99+" : item.badge}</span> : null}
                           </>
                         ) : null}
                       </Link>

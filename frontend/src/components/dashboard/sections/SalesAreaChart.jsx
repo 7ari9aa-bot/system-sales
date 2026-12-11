@@ -1,4 +1,7 @@
 import React from "react";
+import { formatDayLabel } from "@/lib/dashboardData";
+
+export { formatDayLabel };
 import {
   AreaChart,
   Area,
@@ -25,13 +28,6 @@ export function formatAxisValue(v) {
   if (Math.abs(n) >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 ? 1 : 0)}M`;
   if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(n % 1000 ? 1 : 0)}k`;
   return `${n}`;
-}
-
-/** Short axis day label: 2026-12-09 -> 9/12 (full ISO dates overlapped
- *  each other on the X axis; the tooltip keeps the full date). */
-export function formatDayLabel(v) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ""));
-  return m ? `${Number(m[3])}/${Number(m[2])}` : String(v ?? "");
 }
 
 export default function SalesAreaChart({ data, gradientId, tooltip, primary = false, isRtl = false }) {
@@ -83,7 +79,7 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           cursor={primary ? { stroke: "hsl(var(--border))", strokeWidth: 1 } : undefined}
         />
         <Area
-          type="monotone"
+          type="linear"
           dataKey="revenue"
           stroke={color}
           strokeWidth={primary ? 2.5 : 2}

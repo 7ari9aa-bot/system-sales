@@ -17,6 +17,26 @@ function previousWindow(overview) {
   return `/analytics/overview?${params.toString()}`;
 }
 
+/** Fill the calendar days the server omitted (days with no sales have no
+ *  row): without this the chart spaces a 3-day gap like a 1-day gap and
+ *  the axis lies about time (live 2026-12-11). Pure; rows keep their
+ *  values, missing days are honest zeros. */
+export function fillDailyTrend(rows) {
+  const list = (rows || []).filter((r) => /^\d{4}-\d{2}-\d{2}/.test(String(r?.label ?? "")));
+  if (list.length < 2) return rows || [];
+  const byDay = new Map(list.map((r) => [String(r.label).slice(0, 10), r]));
+  const days = [...byDay.keys()].sort();
+  const out = [];
+  const cursor = new Date(`${days[0]}T00:00:00Z`);
+  const last = new Date(`${days[days.length - 1]}T00:00:00Z`);
+  while (cursor <= last) {
+    const day = cursor.toISOString().slice(0, 10);
+    out.push(byDay.get(day) || { label: day, revenue: 0, orders: 0 });
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+  return out;
+}
+
 function percentDelta(current, previous) {
   const now = Number(current);
   const before = Number(previous);
@@ -181,7 +201,7 @@ function useSalesStatsInternal(enabled = true) {
       lowStock: dash.low_stock_count ?? null,
       outOfStock: dash.out_of_stock_count ?? null,
       sources: dash.revenue_by_source ?? null,
-      trend: trend.length ? trend : [],
+      trend: fillDailyTrend(trend),
       overviewLoading: overview == null && !overviewError,
       overviewError,
       dashboardError,
