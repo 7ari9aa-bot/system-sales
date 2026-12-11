@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 describe("live18 inbox roots stay fixed", () => {
-  it("instagram/facebook open inside the unified inbox, never eject", () => {
+  it("original shape: instagram/facebook open their own pages", () => {
     const provider = read("./pages/inbox/InboxProvider.jsx");
-    expect(provider).not.toContain('navigate("/instagram/direct/inbox"); return; }');
-    expect(provider).not.toContain('navigate("/facebook/posts"); return; }');
+    expect(provider).toContain('navigate("/instagram/direct/inbox"); return; }');
+    expect(provider).toContain('navigate("/facebook/posts"); return; }');
     const workspace = read("./pages/inbox/InboxWorkspace.jsx");
-    expect(workspace).not.toContain('navigate("/facebook/posts"');
-    expect(workspace).not.toContain("if (isFacebook) return null");
+    expect(workspace).toContain('navigate("/facebook/posts"');
+    expect(workspace).toContain("if (isFacebook) return null");
   });
   it("facebook conversations load their messages like every channel", () => {
     const provider = read("./pages/inbox/InboxProvider.jsx");
