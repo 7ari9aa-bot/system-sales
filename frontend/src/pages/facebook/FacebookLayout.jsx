@@ -73,7 +73,8 @@ function TopBar({ onCreate }) {
 }
 
 function FacebookShell() {
-  const { lang, canAct, live, pageError } = useFacebookData();
+  const { lang, canAct, live, pageError, pageRefetch, posts } = useFacebookData();
+  const [errorDismissed, setErrorDismissed] = useState(false);
   const { channels, unreadByChannel, setActiveChannel, activeChannel, t } = useInbox();
   const [creating, setCreating] = useState(false);
   const ar = lang === "ar";
@@ -81,7 +82,19 @@ function FacebookShell() {
     <div dir="ltr" className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_52px] overflow-hidden">
       <div dir={ar ? "rtl" : "ltr"} data-testid="facebook-app" className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden" style={{ background: FB.bg, color: FB.text, fontFamily: FB.font }}>
         <TopBar onCreate={canAct ? () => setCreating(true) : null} />
-        {(pageError || live.error) && <div role="alert" className="border-b bg-white px-4 py-2 text-[13px]" style={{ borderColor: FB.divider, color: FB.red }}>{pageError || live.error}</div>}
+        {(pageError || live.error) && !errorDismissed && (
+          <div role="alert" className="flex flex-wrap items-center gap-3 border-b bg-white px-4 py-2 text-[13px]" style={{ borderColor: FB.divider, color: FB.red }}>
+            <span className="min-w-0 flex-1">{posts.length
+              ? (ar ? "تعذّر تحديث بعض بيانات الصفحة، والمعروض آخر نسخة وصلتنا." : "Some Page data could not refresh; showing the last copy we received.")
+              : (pageError || live.error)}</span>
+            <button type="button" data-testid="fb-error-retry" className="shrink-0 font-semibold underline"
+              onClick={() => { setErrorDismissed(false); void pageRefetch(); void live.refresh(); }}>
+              {ar ? "إعادة المحاولة" : "Retry"}
+            </button>
+            <button type="button" aria-label={ar ? "إغلاق" : "Dismiss"} className="shrink-0 font-semibold"
+              onClick={() => setErrorDismissed(true)}>×</button>
+          </div>
+        )}
         <main className="min-h-0 min-w-0 flex-1 overflow-hidden"><Outlet /></main>
       </div>
       {/* Same channel strip as the inbox, pinned to the physical right edge whatever the language direction. */}
