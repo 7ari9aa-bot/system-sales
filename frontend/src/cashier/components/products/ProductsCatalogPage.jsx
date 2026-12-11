@@ -45,11 +45,16 @@ const STATUS_ORDER = ["", "active", "draft", "archived"];
 // صورة المنتج في الكارت: مكانها محجوز بنفس المقاس دايمًا (aspect موحّد) فالكروت
 // قد بعضها، وأثناء التحميل بيظهر هيكل نابض بدل فراغ أبيض، ولو الصورة وقعت
 // بيظهر بديل «لا توجد صورة» بدل أيقونة صورة مكسورة. القص موحّد object-cover.
-function ProductCardImage({ row, t, priority = false }) {
+function ProductCardImage({ row, t, priority = false, pending = false }) {
   // No effect resetting to "loading": a cached image can fire onLoad before
   // effects run, and the reset then stranded it on the placeholder until a
   // view switch remounted it. Remount per URL via key at the call site.
   const [state, setState] = useState(row.imageUrl ? "loading" : "none");
+  // While the catalog read is still settling, a missing imageUrl is not yet
+  // "no image" — show the loading skeleton, never the no-image claim first.
+  if (!row.imageUrl && pending) {
+    return <span aria-hidden="true" className="absolute inset-0 flex animate-pulse items-center justify-center bg-muted text-muted-foreground"><ImageIcon className="h-8 w-8 stroke-[1.5]" /></span>;
+  }
   if (!row.imageUrl || state === "error") {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-4 text-center transition-colors group-hover:bg-[#f2efe9]">
@@ -244,10 +249,12 @@ export default function ProductsCatalogPage() {
               <input
                 value={filters.term}
                 onChange={(e) => patch({ term: e.target.value })}
+                onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setTyped(filters.term); setPage(0); } }}
                 placeholder={t("catalog.searchPlaceholder", "ابحث بالاسم أو كود الصنف أو الباركود")}
                 className={`${FIELD} w-full ps-9`}
                 aria-label={t("catalog.searchLabel", "بحث في المنتجات")}
               />
+              <span className="mt-1 block text-[11px] text-muted-foreground">{t("catalog.searchHint", "البحث بيشتغل وانت بتكتب — أو دوس Enter للبحث فورًا")}</span>
             </div>
             <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={SELECT} aria-label={t("catalog.status", "الحالة")}>
               {STATUS_ORDER.map((value) => (
@@ -256,20 +263,20 @@ export default function ProductsCatalogPage() {
                 </option>
               ))}
             </select>
-            <select value={filters.categoryId} onChange={(e) => patch({ categoryId: e.target.value })} className={SELECT} aria-label={t("catalog.category", "التصنيف")}>
-              <option value="">{t("catalog.allCategories", "كل التصنيفات")}</option>
+            <select value={filters.categoryId} disabled={!categories.data?.length} title={!categories.data?.length ? t("catalog.noCategories", "لا تصنيفات بعد") : undefined} onChange={(e) => patch({ categoryId: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.category", "التصنيف")}>
+              <option value="">{categories.isLoading ? t("catalog.filterLoading", "جاري التحميل…") : categories.data?.length ? t("catalog.allCategories", "كل التصنيفات") : t("catalog.noCategories", "لا تصنيفات بعد")}</option>
               {(categories.data ?? []).map((c) => (
                 <option key={c.id} value={String(c.id)}>{c.name}</option>
               ))}
             </select>
-            <select value={filters.brandId} onChange={(e) => patch({ brandId: e.target.value })} className={SELECT} aria-label={t("catalog.brand", "الماركة")}>
-              <option value="">{t("catalog.allBrands", "كل الماركات")}</option>
+            <select value={filters.brandId} disabled={!brands.data?.length} title={!brands.data?.length ? t("catalog.noBrands", "لا ماركات بعد") : undefined} onChange={(e) => patch({ brandId: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.brand", "الماركة")}>
+              <option value="">{brands.isLoading ? t("catalog.filterLoading", "جاري التحميل…") : brands.data?.length ? t("catalog.allBrands", "كل الماركات") : t("catalog.noBrands", "لا ماركات بعد")}</option>
               {(brands.data ?? []).map((b) => (
                 <option key={b.id} value={String(b.id)}>{b.name}</option>
               ))}
             </select>
-            <select value={filters.season} onChange={(e) => patch({ season: e.target.value })} className={SELECT} aria-label={t("catalog.season", "الموسم")}>
-              <option value="">{t("catalog.allSeasons", "كل المواسم")}</option>
+            <select value={filters.season} disabled={!seasons.data?.length} title={!seasons.data?.length ? t("catalog.noSeasons", "لا مواسم بعد") : undefined} onChange={(e) => patch({ season: e.target.value })} className={`${SELECT} disabled:cursor-not-allowed disabled:opacity-50`} aria-label={t("catalog.season", "الموسم")}>
+              <option value="">{seasons.isLoading ? t("catalog.filterLoading", "جاري التحميل…") : seasons.data?.length ? t("catalog.allSeasons", "كل المواسم") : t("catalog.noSeasons", "لا مواسم بعد")}</option>
               {(seasons.data ?? []).map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
@@ -297,7 +304,14 @@ export default function ProductsCatalogPage() {
               </button>
             </div>
           ) : pagePending ? (
-            <p className="p-4 text-[13px] text-center text-muted-foreground">{t("catalog.loading", "جاري تحميل المنتجات…")}</p>
+            <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5" role="status" aria-label={t("catalog.loading", "جاري تحميل المنتجات…")}>
+              {Array.from({ length: 10 }).map((_, i) => (
+                <div key={i} aria-hidden="true" className="overflow-hidden rounded-2xl border border-border">
+                  <div className="aspect-[4/3] animate-pulse bg-muted" />
+                  <div className="space-y-2 p-4"><div className="h-4 w-3/4 animate-pulse rounded bg-muted" /><div className="h-3 w-1/2 animate-pulse rounded bg-muted" /></div>
+                </div>
+              ))}
+            </div>
           ) : rows.length === 0 && viewMode !== "table" ? (
             <div className="flex flex-col items-center gap-3 p-4 text-center">
               {(() => {
@@ -339,7 +353,7 @@ export default function ProductsCatalogPage() {
                   className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-[0_1px_3px_rgba(40,30,20,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[0_10px_24px_-8px_rgba(40,30,20,.12)]"> {/* مكان الصورة المخصص للمنتج */} <Link to={`/cashier/products/${row.id}/edit`} className="relative block aspect-[4/3] w-full overflow-hidden border-b border-border bg-[#f8f6f3]"
                     title={t("catalog.editProduct", { title: row.title || t("catalog.productFallback", "المنتج"), _fallback: `تعديل ${row.title || "المنتج"}` })}
                   >
-                    <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} />
+                    <ProductCardImage key={row.imageUrl || "none"} row={row} t={t} priority={index < 10} pending={products.isFetching} />
 
                     {/* شارة الحالة أعلى اليمين */}
                     <span
@@ -373,15 +387,17 @@ export default function ProductsCatalogPage() {
                         <span className="min-w-0">
                           <span className="block truncate font-mono font-medium" title={row.skus[0] ?? row.slug}>
                             {row.skus[0] ?? row.slug}
-                            {row.skus.length > 1 ? ` +${fmtInt(row.skus.length - 1)}` : ""}
+                            {row.skus.length > 1 ? <span title={row.skus.slice(1).join("، ")}> {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود آخر" })}</span> : ""}
                           </span>
                           {row.barcodes?.[0] && (
                             <span className="num block truncate text-[11px]" title={row.barcodes[0]}>{row.barcodes[0]}</span>
                           )}
                         </span>
-                        <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}>
-                          {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ") || "—"}
-                        </span>
+                        {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).length > 0 && (
+                          <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}>
+                            {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -468,7 +484,7 @@ export default function ProductsCatalogPage() {
                           )}
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-foreground">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
-                            <p className="truncate text-[11px] text-muted-foreground" title={row.skus[0] ?? row.slug}>{row.skus[0] ?? row.slug}{row.skus.length > 1 ? ` +${fmtInt(row.skus.length - 1)}` : ""}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
+                            <p className="truncate text-[11px] text-muted-foreground" title={row.skus[0] ?? row.slug}>{row.skus[0] ?? row.slug}{row.skus.length > 1 ? <span title={row.skus.slice(1).join("، ")}> {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود آخر" })}</span> : ""}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
                           </div>
                         </div>
                       </td>

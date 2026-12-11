@@ -53,6 +53,8 @@ export default function ExchangesLogPage() {
         <PageHero image={HERO_IMAGE} imageAlt={HERO_ALT} title="سجل الاستبدال" description="سجل عمليات استبدال الأصناف مع فرق التحصيل أو الرد لكل عملية">
           <Button
             className={BTN}
+            disabled={rows.length === 0 || statsUnknown}
+            title={rows.length === 0 ? t("cashier.exchanges.log.exportEmpty", "مفيش عمليات معروضة للتصدير") : undefined}
             onClick={() => {
               exportCsv("سجل-الاستبدال.csv", EXPORT_COLUMNS, rows);
               toast.success(t("cashier.exchanges.log.exported", { n: rows.length, _fallback: "تم تصدير {n} عملية استبدال (المعروضة بعد الفلاتر، من كل الورديات) كملف CSV" }));
@@ -91,8 +93,8 @@ export default function ExchangesLogPage() {
         pageSize={10}
         loading={isLoading}
         loadingLabel="جارٍ تحميل سجل الاستبدال…"
-        emptyTitle={isError ? t("cashier.exchanges.log.loadFailed", "تعذّر تحميل سجل الاستبدال") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYet", "لا توجد عمليات استبدال بعد") : t("cashier.exchanges.log.noneMatch", "لا توجد عمليات استبدال مطابقة")}
-        emptyDescription={isError ? t("cashier.exchanges.log.loadFailedHint", "تحقق من الاتصال ثم أعد المحاولة.") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYetHint", "أول عملية استبدال تسجّلها ستظهر هنا.") : "حاول تغيير الفلتر أو البحث برقم آخر."}
+        emptyTitle={isError ? t("cashier.exchanges.log.loadFailed", "تعذّر تحميل سجل الاستبدال") : term || settlement ? t("cashier.exchanges.log.noneMatch", "لا توجد عمليات استبدال مطابقة لبحثك") : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYet", "لا توجد عمليات استبدال بعد") : t("cashier.exchanges.log.noneMatch", "لا توجد عمليات استبدال مطابقة")}
+        emptyDescription={isError ? t("cashier.exchanges.log.loadFailedHint", "تحقق من الاتصال ثم أعد المحاولة.") : term || settlement ? "جرّب كلمة بحث تانية أو امسح البحث والفلتر." : all.length === 0 && !isLoading ? t("cashier.exchanges.log.noneYetHint", "أول عملية استبدال تسجّلها ستظهر هنا.") : "حاول تغيير الفلتر أو البحث برقم آخر."}
         emptyAction={isError ? <Button variant="outline" size="sm" onClick={() => refetch()}>إعادة المحاولة</Button> : null}
         toolbar={
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
