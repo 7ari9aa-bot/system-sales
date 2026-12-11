@@ -271,7 +271,7 @@ export default function InboxWorkspace({ embedded = false }) {
                 )}
                 {channelStatus && channels.some((ch) => !ch.connected) && !query.trim() && filter === "all" && (
                   <div data-testid="empty-connect-list" className="flex flex-wrap justify-center gap-2 pt-1 lg:hidden">
-                    {channels.filter((ch) => !ch.connected).map((ch) => (
+                    {channels.filter((ch) => !ch.connected && (isAllChannels || ch.id === activeChannel)).map((ch) => (
                       <Link key={ch.id} to={`/settings/channels/${ch.id}`} className="rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-surface">
                         {lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`}
                       </Link>
@@ -402,9 +402,9 @@ export default function InboxWorkspace({ embedded = false }) {
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 {lang === "ar" ? "لما عميل يبعتلك رسالة على القناة دي هتظهر هنا وتقدر ترد عليه." : "When a customer messages you on this channel, it will appear here and you can reply."}
               </p>
-              {channelStatus && channels.some((ch) => !ch.connected) && (
+              {channelStatus && channels.some((ch) => !ch.connected && (isAllChannels || ch.id === activeChannel)) && (
                 <div className="flex flex-wrap justify-center gap-2 pt-1">
-                  {channels.filter((ch) => !ch.connected).map((ch) => (
+                  {channels.filter((ch) => !ch.connected && (isAllChannels || ch.id === activeChannel)).map((ch) => (
                     <Link key={ch.id} to={`/settings/channels/${ch.id}`} className="rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-surface">
                       {lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`}
                     </Link>

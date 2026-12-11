@@ -20,10 +20,10 @@ describe("live21-b inbox", () => {
     expect(ws).not.toContain("localCount");
     expect(ws).toContain("n === null || n === 0");
   });
-  it("channel names are not truncated and voice gutter starts at md", () => {
+  it("channel names are not truncated and no voice gutter", () => {
     const sw = read("./components/inbox/ChannelSwitcher.jsx");
     expect(sw).not.toContain("max-w-full truncate");
     expect(sw).toContain("w-[60px]");
-    expect(read("./components/dashboard/DashboardLayout.jsx")).toContain('isInbox && "md:pr-24"');
+    expect(read("./components/dashboard/DashboardLayout.jsx")).not.toContain("pr-24");
   });
 });

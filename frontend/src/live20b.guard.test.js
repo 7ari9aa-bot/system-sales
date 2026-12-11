@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { fmtMoney } from "@/cashier/lib/format";
 const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 describe("live20-b", () => {
-  it("voice gutter reserved, rail 64, solid header, skeleton ltr shell", () => {
-    expect(read("./components/dashboard/DashboardLayout.jsx")).toContain("lg:pr-24");
+  it("no voice gutter, rail 64, solid header, skeleton ltr shell", () => {
+    expect(read("./components/dashboard/DashboardLayout.jsx")).not.toContain("pr-24");
     expect(read("./pages/facebook/FacebookLayout.jsx")).toContain("_64px]");
     expect(read("./pages/instagram/InstagramLayout.jsx")).toContain("_64px]");
     expect(read("./components/dashboard/Header.jsx")).not.toContain("bg-background/80");
