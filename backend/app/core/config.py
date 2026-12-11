@@ -258,6 +258,14 @@ class Settings(BaseSettings):
     # is deliberately no "on" yet -- an unrecognised value raises.
     ai_v2_shadow_write: str = "off"
 
+    # FIHRIST v2 Phase 4A: async approval/shadow runtime (park/decide/
+    # expire/re-approve + shadow recording/comparison + UNKNOWN probe
+    # hooks). "off" (default) is zero behaviour change and is also the
+    # kill switch; "shadow" runs the lifecycle against kernel stores and
+    # executes nothing. There is deliberately no "on" yet -- an
+    # unrecognised value raises.
+    ai_v2_approval_runtime: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the
