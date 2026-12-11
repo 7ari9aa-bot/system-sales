@@ -31,8 +31,9 @@ describe("ProductPricingSection with total quantity (عدد القطع)", () => 
     const html = renderToStaticMarkup(
       <ProductPricingSection form={form} onPatch={() => {}} rowsCount={4} onDistributeQuantity={() => {}} quantityReadOnly />
     );
-    expect(html).toContain('value="100"');
-    expect(html.toLowerCase()).toContain("readonly");
+    // No duplicate total field in edit: summary + matrix already show it.
+    expect(html).not.toContain('value="100"');
+    expect(html).toContain("ملخص المخزون");
     expect(html).not.toContain("توزيع الـ");
     expect(html).toContain("/cashier/inventory");
   });

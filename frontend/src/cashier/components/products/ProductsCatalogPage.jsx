@@ -9,6 +9,7 @@ import {
   Plus,
   RotateCcw,
   Search,
+  X,
   TableProperties,
   Upload,
 } from "lucide-react";
@@ -265,6 +266,11 @@ export default function ProductsCatalogPage() {
                 className={`${FIELD} w-full ps-9`}
                 aria-label={t("catalog.searchLabel", "بحث في المنتجات")}
               />
+              {filters.term && (
+                <button type="button" aria-label={t("catalog.clearSearch", "مسح البحث")} onClick={() => patch({ term: "" })} className="absolute end-2 top-5 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:text-foreground">
+                  <X className="h-4 w-4" />
+                </button>
+              )}
               <span className="mt-1 block text-[11px] text-muted-foreground">{t("catalog.searchHint", "البحث بيشتغل وانت بتكتب — أو دوس Enter للبحث فورًا")}</span>
             </div>
             <select value={filters.status} onChange={(e) => patch({ status: e.target.value })} className={SELECT} aria-label={t("catalog.status", "الحالة")}>
@@ -401,9 +407,8 @@ export default function ProductsCatalogPage() {
 
                       <div className="mt-1.5 flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
                         <span className="min-w-0">
-                          <span className="block truncate font-mono font-medium" title={row.skus[0] ?? row.slug}>
-                            {row.skus[0] ?? row.slug}
-                            {row.skus.length > 1 ? <span title={row.skus.slice(1).join("، ")}> {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود آخر" })}</span> : ""}
+                          <span className="block truncate font-medium" title={row.skus.join("، ")}>
+                            {row.skus[0] ? <>{t("catalog.variantSku", "كود تركيبة:")} <span className="font-mono">{row.skus[0]}</span>{row.skus.length > 1 ? <span> {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}</span> : ""}</> : t("catalog.noSku", "لا كود تركيبة بعد")}
                           </span>
                           {row.barcodes?.[0] && (
                             <span className="num block truncate text-[11px]" title={row.barcodes[0]}>{row.barcodes[0]}</span>
@@ -426,7 +431,7 @@ export default function ProductsCatalogPage() {
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
                         <Layers className="h-3 w-3 text-muted-foreground" />
-                        {fmtInt(row.variantCount)} {row.variantCount === 1 ? t("catalog.variantOne", "تركيبة") : t("catalog.variantMany", "تركيبات")} · {fmtInt(row.stockPieces ?? 0)} {t("catalog.pieces", "قطعة")}
+                        {row.matchedOnly ? `${t("catalog.matchedOnly", "المطابق للبحث:")} ` : ""}{arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · {arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}
                       </span>
                     </div>
                   </div>
@@ -500,7 +505,7 @@ export default function ProductsCatalogPage() {
                           )}
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-foreground">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
-                            <p className="truncate text-[11px] text-muted-foreground" title={row.skus[0] ?? row.slug}>{row.skus[0] ?? row.slug}{row.skus.length > 1 ? <span title={row.skus.slice(1).join("، ")}> {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود آخر" })}</span> : ""}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
+                            <p className="truncate text-[11px] text-muted-foreground" title={row.skus.join("، ")}>{row.skus[0] ? `${t("catalog.variantSku", "كود تركيبة:")} ${row.skus[0]}${row.skus.length > 1 ? ` ${t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}` : ""}` : t("catalog.noSku", "لا كود تركيبة بعد")}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
                           </div>
                         </div>
                       </td>

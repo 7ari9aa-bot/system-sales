@@ -43,6 +43,7 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
           )}
         </FormField>
 
+        {!quantityReadOnly && (
         <FormField label="عدد القطع (الكمية الإجمالية للموديل) *">
           <div className="flex flex-col gap-3">
             <Input
@@ -75,6 +76,14 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
             )}
           </div>
         </FormField>
+        )}
+        {quantityReadOnly && (
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            الرصيد الحالي ظاهر في «ملخص المخزون» وجدول التركيبات تحت، ويتغيّر من الجرد أو حركات المخزون في{" "}
+            <a href="/cashier/inventory" className="font-bold text-primary hover:underline">شاشة المخزون</a>
+            ، مش من تعديل المنتج.
+          </p>
+        )}
 
         <FormField label="حد التنبيه عند انخفاض المخزون">
           <Input

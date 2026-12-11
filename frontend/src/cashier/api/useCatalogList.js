@@ -42,7 +42,7 @@ export function useCatalogPage(filters, page = 0, pageSize = PAGE_SIZE) {
       const res = await catalogApi.productsPage(params);
       const items = Array.isArray(res) ? res : (res?.items ?? []);
       return {
-        rows: items.map(toProductRow),
+        rows: items.map((item) => toProductRow(item, params.term)),
         total: Number(res?.total ?? items.length),
         hasMore: Boolean(res?.has_more),
       };

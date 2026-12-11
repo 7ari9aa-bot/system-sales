@@ -31,7 +31,7 @@ const draw0 = () =>
 describe("the stock filters", () => {
   it("offers search, category, brand, season, material and status, each with its Arabic label", () => {
     const html = draw();
-    for (const label of ["بحث بالمنتج أو الكود أو الباركود", "التصنيف", "العلامة التجارية", "الموسم", "الخامة", "المقاس", "اللون", "حالة الرصيد"]) {
+    for (const label of ["بحث بالمنتج أو اللون أو المقاس أو الكود", "التصنيف", "العلامة التجارية", "الموسم", "الخامة", "المقاس", "اللون", "حالة الرصيد"]) {
       expect(html).toContain(label);
     }
   });
