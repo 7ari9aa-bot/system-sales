@@ -153,6 +153,7 @@ async def test_seed_pack_tenants_verify_against_real_db(db):
     the db fixture leaves nothing behind.
     """
     import sqlalchemy as sa
+
     from app.modules.identity.models import Tenant
 
     existing = (

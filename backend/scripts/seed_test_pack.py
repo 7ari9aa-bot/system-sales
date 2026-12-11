@@ -205,6 +205,7 @@ async def _seed_tenant(session, *, slug, name, email, shirt, low, sale_qty, retu
 async def _verify(session, tenant_id) -> dict:
     """Read back the pack numbers from inventory balances (source of truth)."""
     import sqlalchemy as sa
+
     from app.core.db import bind_tenant
 
     await bind_tenant(session, tenant_id)
@@ -240,6 +241,7 @@ async def main() -> int:
         return 1
 
     import sqlalchemy as sa
+
     from app.modules.identity.models import Tenant
 
     print(f"seed pack v{PACK_VERSION} checksum={pack_checksum()}")
