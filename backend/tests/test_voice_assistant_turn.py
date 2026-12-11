@@ -225,3 +225,128 @@ async def test_live_voice_turn_resolves_the_session_thread_id_to_a_row(db, tenan
         await db.execute(select(VoiceSessionRow).where(VoiceSessionRow.id == session_id))
     ).scalar_one()
     assert session_row.ai_chat_thread_id == result.thread_id
+
+
+# ── Regression: answer replaced by "مقدرتش أجيب بيانات" (2026-12-11) ──
+
+
+async def test_turn_row_is_rebound_and_flushed_after_the_runtime_commits(wired, monkeypatch):
+    """The runtime commits the answer, ending the txn-local RLS binding.
+
+    The voice_turns row written after that must re-bind the tenant and flush
+    inside the guarded block; before the fix its INSERT violated RLS at the
+    caller's commit, outside the guard, and the delegation failure note
+    replaced a real data-backed answer on every spoken turn.
+    """
+    events: list[str] = []
+
+    async def recording_bind(session, tenant_id):
+        events.append("bind")
+
+    monkeypatch.setattr(assistant_turn, "bind_tenant", recording_bind)
+
+    class _Savepoint:
+        async def __aenter__(self):
+            events.append("savepoint")
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+    class _RecordingSession(_Session):
+        def begin_nested(self):
+            return _Savepoint()
+
+        async def flush(self):
+            events.append("flush")
+
+        async def execute(self, *args, **kwargs):
+            from types import SimpleNamespace as _NS
+
+            return _NS(scalar_one=lambda: 0)
+
+        def add(self, row):
+            events.append("add")
+
+    result = await assistant_turn.run_voice_turn(
+        _RecordingSession(), _ctx(), session_id=VOICE_SESSION, text="الأوردر وصل؟"
+    )
+
+    assert result.content == "أيوه، الأوردر اتشحن"
+    # bind (question) ... bind again after the runtime, then savepoint+add+flush
+    assert events.count("bind") >= 2
+    assert events[-4:] == ["bind", "savepoint", "add", "flush"]
+
+
+async def test_voice_turn_row_survives_the_runtime_commit(db, tenant_ctx, monkeypatch):
+    """DB regression: fake runtime commits like run_chat_turn does.
+
+    Without re-binding, the caller's commit raises the voice_turns RLS
+    violation seen in production and no turn row ever lands.
+    """
+    from sqlalchemy import select
+
+    from app.modules.ai.assistant.contracts import AssistantTurnResult
+    from app.modules.ai.assistant.service import AssistantTurnService
+    from app.modules.ai.models import AIChatMessage
+    from app.modules.voice.application.session_thread import ensure_session_thread
+    from app.modules.voice.domain.models import VoiceSessionRow, VoiceTurnRow
+    from tests.test_si_agent import _seed
+
+    await _seed(db, tenant_ctx.tenant_id)
+    session_id = uuid.uuid4()
+    db.add(
+        VoiceSessionRow(
+            id=session_id,
+            tenant_id=tenant_ctx.tenant_id,
+            principal_type="merchant_user",
+            principal_id=tenant_ctx.user.id,
+            persona="merchant_assistant",
+            channel="web_voice",
+            state="active",
+            authentication_level=1,
+            scopes=["analytics:read"],
+            trace_id="t-voice-data",
+        )
+    )
+    await db.flush()
+    thread_id = await ensure_session_thread(db, tenant_ctx, session_id=session_id)
+    answer_row = AIChatMessage(
+        tenant_id=tenant_ctx.tenant_id,
+        thread_id=thread_id,
+        sequence_no=2,
+        role="assistant",
+        status="completed",
+        content="متاح 35 قطعة.",
+    )
+    db.add(answer_row)
+    await db.flush()
+
+    async def fake_run(self, session, ctx, thread, turn, on_delta=None):
+        # run_chat_turn commits the durable answer before returning.
+        await session.commit()
+        return AssistantTurnResult(
+            thread_id=thread.id,
+            agent_id=thread.agent_id,
+            assistant_message_id=answer_row.id,
+            content="متاح 35 قطعة.",
+            status="completed",
+            modality=LIVE_VOICE,
+            message=None,
+        )
+
+    monkeypatch.setattr(AssistantTurnService, "run", fake_run)
+
+    result = await assistant_turn.run_voice_turn(
+        db, tenant_ctx, session_id=session_id, text="فاضل منه كام؟"
+    )
+    await db.commit()  # the browser-call commit that used to raise RLS
+
+    assert result.content == "متاح 35 قطعة."
+    rows = (
+        (await db.execute(select(VoiceTurnRow).where(VoiceTurnRow.session_id == session_id)))
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert rows[0].assistant_message_id == answer_row.id

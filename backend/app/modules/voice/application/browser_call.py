@@ -172,9 +172,22 @@ def _turn_runner(
                 idempotency_key=idempotency_key,
                 visual_ref=(visual or {}).get("ref"),
             )
-            await session.commit()
             answer = str(result.content or "")
             stored_blocks = getattr(result.message, "structured_content", None) or []
+            try:
+                await session.commit()
+            except Exception:  # noqa: BLE001 - the answer is already durable
+                # run_chat_turn committed the answer itself; this commit only
+                # carries the call's bookkeeping (the voice_turns row). When
+                # it failed (RLS, 2026-12-11) the exception replaced a real,
+                # data-backed answer with the delegation failure note. Roll
+                # the bookkeeping back and still speak the answer.
+                logger.warning(
+                    "voice.turn_bookkeeping_commit_failed session=%s",
+                    session_id,
+                    exc_info=True,
+                )
+                await session.rollback()
             await _tell(send_transcript, "assistant", answer, blocks=list(stored_blocks))
             # Reverse direction: when the answer is about exactly one named
             # product/supplier, focus its card on the owner's screen. Only
@@ -184,8 +197,13 @@ def _turn_runner(
             visual_ref = (visual or {}).get("ref")
             owner_focused = visual_ref is not None and visual_ref.item_id is not None
             if send_transcript is not None and not owner_focused and answer:
+                from app.core.db import bind_tenant
                 from app.modules.voice.application.visual_context import find_visual_focus
 
+                # The commit above ended the transaction-local RLS binding;
+                # without re-binding this read sees no rows and the card
+                # never focuses.
+                await bind_tenant(session, tenant_uuid)
                 focus = await find_visual_focus(session, tenant_id=tenant_uuid, answer=answer)
                 if focus is not None:
                     try:

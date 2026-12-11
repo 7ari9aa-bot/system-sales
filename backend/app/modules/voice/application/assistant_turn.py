@@ -121,17 +121,30 @@ async def run_voice_turn(
     # The call's own record of the turn. A failure here must not lose the answer the caller is
     # already hearing: the conversation is the record of what was said, this row is the call's
     # bookkeeping of how it arrived.
+    #
+    # The runtime COMMITS the answer (run_chat_turn), and COMMIT ends the
+    # transaction-local RLS binding. Writing the turn row after that without
+    # re-binding made its INSERT violate the voice_turns RLS policy at the
+    # caller's commit — outside this try — so every spoken turn that had
+    # actually fetched its data was replaced by the delegation failure note
+    # ("مقدرتش أجيب بيانات", production 2026-12-11 10:56 UTC: assistant.turn
+    # succeeded, then voice.delegation_failed on the commit). Re-bind, and
+    # flush inside a savepoint so a bookkeeping failure is caught HERE and
+    # rolled back alone instead of poisoning the caller's commit.
     try:
-        await record_voice_turn(
-            session,
-            tenant_id=ctx.tenant_id,
-            voice_session_id=session_id,
-            messages=TurnMessages(
-                user_message_id=user_row.id,
-                assistant_message_id=getattr(result, "assistant_message_id", None),
-            ),
-            completion_reason=getattr(result, "status", None),
-        )
+        await bind_tenant(session, ctx.tenant_id)
+        async with session.begin_nested():
+            await record_voice_turn(
+                session,
+                tenant_id=ctx.tenant_id,
+                voice_session_id=session_id,
+                messages=TurnMessages(
+                    user_message_id=user_row.id,
+                    assistant_message_id=getattr(result, "assistant_message_id", None),
+                ),
+                completion_reason=getattr(result, "status", None),
+            )
+            await session.flush()
     except Exception:  # noqa: BLE001 - the answer outranks the bookkeeping
         logger.warning("voice.turn_row_not_written session=%s", session_id, exc_info=True)
     return result
