@@ -372,6 +372,7 @@ export async function api(path, {
   headers = {},
   signal,
   timeoutMs,
+  netRetry = true,
 } = {}) {
   const isMutation = method !== "GET";
   const deadline = timeoutMs ?? (rawBody ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS);
@@ -400,6 +401,14 @@ export async function api(path, {
     }
     // فشل الشبكة (الخادم وايقف، انقطاع نت، اعتراض) — أخطر أنواع الفشل
     // الصامت لأن مفيش status أصلاً: لازم يتسجل زي أي قراءة فاشلة.
+    // Backend deploys restart the API container on every merge; a
+    // read that lands in that window fails at the network layer.
+    // One delayed retry of an idempotent GET rides out the restart
+    // instead of surfacing a fault (ops alerts 2026-12-11).
+    if (method === "GET" && netRetry) {
+      await new Promise((r) => setTimeout(r, 1200));
+      return api(path, { method, body, rawBody, contentType, retry, headers, signal, timeoutMs, netRetry: false });
+    }
     const err = new ApiError("تعذّر الوصول إلى الخادم (شبكة)", {
       status: 0,
       code: "network",

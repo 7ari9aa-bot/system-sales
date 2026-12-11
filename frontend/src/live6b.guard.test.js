@@ -47,6 +47,6 @@ describe("live6-b profile/settings guards", () => {
   });
 
   it("service worker shell cache was bumped so stale profile cards purge", () => {
-    expect(read("../public/sw.js")).toContain("fihrist-shell-v2");
+    expect(read("../public/sw.js")).toContain("fihrist-shell-v3");
   });
 });

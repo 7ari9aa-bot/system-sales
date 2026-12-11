@@ -22,7 +22,9 @@
  *    boot watchdog in index.html, whose fetch uses cache:"no-store";
  *    that request bypasses this worker's cache and refreshes it.
  */
-const CACHE = "fihrist-shell-v2";
+const CACHE = "fihrist-shell-v3";
+const ASSET_CACHE = "fihrist-assets-v1";
+const ASSET_LIMIT = 400;
 const SHELL_URL = "/index.html";
 const APP_ROUTE =
   /^\/(dashboard|inbox|instagram|facebook|customers|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders|login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/;
@@ -42,7 +44,7 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))),
+        Promise.all(keys.filter((k) => k !== CACHE && k !== ASSET_CACHE).map((k) => caches.delete(k))),
       )
       .then(() => self.clients.claim()),
   );
@@ -59,9 +61,36 @@ self.addEventListener("fetch", (event) => {
   if (request.cache === "no-store" && APP_ROUTE.test(url.pathname)) {
     event.respondWith(
       fetch(request).then((response) => {
+        if (!response.ok) return response;
+        const copy = response.clone();
+        // Await the put: the recovery reload must never race ahead of
+        // the fresh shell landing in cache, or it re-serves the stale
+        // shell naming the purged chunk (production /inbox crash
+        // 2026-12-11, heal raced and the 60s guard then trapped it).
+        return caches.open(CACHE).then((cache) => cache.put(SHELL_URL, copy)).then(() => response);
+      }),
+    );
+    return;
+  }
+
+  // Hashed /assets/* are immutable and a stale shell names the
+  // PREVIOUS deploy's hashes, which Vercel no longer serves on the
+  // domain. Runtime-caching every asset this client has loaded makes
+  // any shell it can be served fully loadable — the deploy-mid-session
+  // chunk crash cannot happen for a chunk seen before, and a first
+  // visit to a lazy route after a deploy heals via the boundary.
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.open(ASSET_CACHE).then(async (cache) => {
+        const hit = await cache.match(request);
+        if (hit) return hit;
+        const response = await fetch(request);
         if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then((cache) => cache.put(SHELL_URL, copy));
+          await cache.put(request, response.clone());
+          const keys = await cache.keys();
+          if (keys.length > ASSET_LIMIT) {
+            await Promise.all(keys.slice(0, keys.length - ASSET_LIMIT).map((k) => cache.delete(k)));
+          }
         }
         return response;
       }),
@@ -76,7 +105,7 @@ self.addEventListener("fetch", (event) => {
       const cached = await cache.match(SHELL_URL);
       const network = fetch(request)
         .then((response) => {
-          if (response.ok) cache.put(SHELL_URL, response.clone());
+          if (response.ok) return cache.put(SHELL_URL, response.clone()).then(() => response);
           return response;
         })
         .catch(() => null);
