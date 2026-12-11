@@ -102,18 +102,28 @@ export function fmtInt(value) {
   return text === "-0" ? "0" : text;
 }
 
+// Shop time is Cairo time (period.js SHOP_TZ), never the viewer's browser
+// zone: an invoice issued 20:00 in the shop read 18:00 UTC on a UTC device.
+// A naive timestamp from the server is UTC, so say so instead of letting
+// Date() read it as browser-local.
+const SHOP_TZ = "Africa/Cairo";
+function parseInstant(iso) {
+  const text = String(iso);
+  return new Date(/(?:Z|[+-]\d{2}:?\d{2})$/.test(text) ? text : `${text}Z`);
+}
+
 export function fmtDateTime(iso) {
   if (!iso) return "—";
-  const d = new Date(iso);
-  const date = d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" });
-  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const d = parseInstant(iso);
+  const date = d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: SHOP_TZ });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: SHOP_TZ });
   return `\u2068${date} - ${time}\u2069`;
 }
 
 export function fmtDate(iso) {
   if (!iso) return "—";
-  const d = new Date(iso);
-  return `\u2068${d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric" })}\u2069`;
+  const d = parseInstant(iso);
+  return `\u2068${d.toLocaleDateString("ar-EG-u-nu-latn", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: SHOP_TZ })}\u2069`;
 }
 
 /** The calendar day (YYYY-MM-DD) of an instant in the viewer's local time, for the date filters. */
