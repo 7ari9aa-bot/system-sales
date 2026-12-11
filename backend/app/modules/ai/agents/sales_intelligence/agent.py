@@ -658,6 +658,28 @@ async def _parallel_prep(session, tenant_id, *, agent_id, user_id):
     return profile, owner_notes
 
 
+def _default_period_hint(setting) -> str | None:
+    """The chosen reporting period as a directive, or None.
+
+    Only a period the shop actually chose is instructed. The registry
+    default ("30d") is not a choice: injecting it made the model pass
+    days=30 explicitly on questions naming no period — supplier
+    purchases included — so the all-recorded reads never ran (live
+    2026-12-11, «في آخر 30 يوم … المتحدة» twice). Even a chosen period
+    scopes to sales/analytics reporting, never supplier records.
+    """
+    value = getattr(setting, "value", None)
+    if not value or getattr(setting, "is_default", True):
+        return None
+    return (
+        f"Default reporting period: {value}."
+        " Use this for sales/analytics reporting questions that do not"
+        " specify a time range. It never applies to supplier or purchase"
+        " record questions: with no period named those read all recorded"
+        " purchases, so omit days there."
+    )
+
+
 async def run_sales_analysis(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -738,14 +760,10 @@ async def run_sales_analysis(
     style_directive = _system_directive_for(
         tenant_row[1] if tenant_row else None, merchant_currency, tenant_id, merchant_tz
     )
-    # §settings: analytics_agent.default_period — append to the system directive
-    # so the model knows the preferred default period when the question omits one.
-    default_period = _agent_settings["analytics_agent.default_period"].value
-    if default_period:
-        _period_hint = (
-            f"Default reporting period: {default_period}."
-            " Use this when the question does not specify a time range."
-        )
+    # §settings: analytics_agent.default_period — a chosen period only;
+    # see _default_period_hint for why the registry default stays silent.
+    _period_hint = _default_period_hint(_agent_settings["analytics_agent.default_period"])
+    if _period_hint:
         style_directive = (
             f"{style_directive}\n\n{_period_hint}" if style_directive else _period_hint
         )
