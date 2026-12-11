@@ -52,6 +52,8 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Protocol
 
+from app.core.v2_flags import kill_switch_engaged, resolve_mode
+
 from .contract import (
     SERVER_INJECTED_FIELDS,
     BranchScope,
@@ -108,23 +110,18 @@ class PurchaseDraftMode(Enum):
     SHADOW = "shadow"  # prepare + record only; zero effect, by construction
 
 
-def purchase_draft_mode(raw: str | None = None) -> PurchaseDraftMode:
+def purchase_draft_mode(
+    raw: str | None = None, *, kill_switch: bool | None = None
+) -> PurchaseDraftMode:
     """The flag, from settings unless ``raw`` is given (tests).
 
-    Default OFF. Only ``off`` | ``shadow`` exist; ``on`` raises instead of
-    silently meaning anything, because no execute path exists.
+    Resolution (allowed values, OFF default, global kill switch) is
+    single-sourced in ``app.core.v2_flags``.
+    Only ``off`` | ``shadow`` exist; ``on`` raises, no execute path exists.
     """
-    if raw is None:
-        from app.core.config import get_settings
-
-        raw = get_settings().ai_v2_operations_purchase_draft
-    try:
-        return PurchaseDraftMode(str(raw).strip().lower())
-    except ValueError:
-        raise ValueError(
-            f"{FLAG_NAME}={raw!r} is not one of off|shadow "
-            "(prepare-only phase; no execute mode exists)"
-        ) from None
+    return PurchaseDraftMode(
+        resolve_mode("ai_v2_operations_purchase_draft", raw, kill_switch=kill_switch)
+    )
 
 
 def purchase_draft_contract() -> CapabilityContract:
@@ -458,7 +455,7 @@ class PurchaseDraftPreparer:
         ``model_args`` may carry only an explicit period. Executes
         nothing, ever.
         """
-        if self.mode is PurchaseDraftMode.OFF or self.kill_switch:
+        if self.mode is PurchaseDraftMode.OFF or self.kill_switch or kill_switch_engaged():
             return None
         now = now or datetime.now(UTC)
 

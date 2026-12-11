@@ -209,3 +209,89 @@ and the decision fingerprint for approval binding.
   looping tenants, probe scheduling from `next_probe_delay_seconds`);
   permission/probe lookups from the capability registry at the call
   site. Nothing is wired into the assistant yet and no flag flips.
+
+## Phase 5C (Team C): flag registry, kill switch, shadow eval, adversarial review
+
+- `app/core/v2_flags.py` — the single registry for all six `AI_V2_*`
+  flags (env name, Settings field, allowed modes, surface, wired?).
+  Every default is `off`, pinned by `tests/test_v2_phase5_flags_eval.py`
+  against the Settings fields themselves, so a seventh flag shipping
+  non-off (or unregistered) fails CI. All six surface mode functions
+  resolve through it; `on` exists only for read-kernel + analytics
+  evidence (the only enforce/attach paths), everywhere else it raises.
+  Registry lives in `core` because analytics resolves flags too and
+  the dependency direction is ai -> analytics, never the reverse.
+- `AI_V2_KILL_SWITCH` (`Settings.ai_v2_kill_switch`, default `false` =
+  not engaged) — one emergency stop for all of v2. Engaged, it forces
+  every mode `off` at resolution (even over `shadow`/`on`/an invalid
+  value, so the emergency path cannot crash on the misconfiguration
+  it is stopping) and is re-checked at every guard, because modes are
+  captured at construction/registration: approval runtime, shadow
+  write, purchase draft, import staging, `ShadowConfig.allows`, and
+  per-call in the read gateway (an ON gateway would otherwise keep
+  blocking reads after the kill). Settings are process-cached, so
+  engaging it in production is env change + restart/redeploy, same as
+  every flag — there is no runtime flag service yet.
+- Shadow eval harness (`tests/agent_eval/shadow_harness.py` +
+  `golden_shadow_seeds.json`, 42 seeds = 6 flags x default/shadow/
+  kill-over-shadow/kill-over-invalid/invalid/on/kill-over-on) executes
+  the seeds against the real resolver, and `compare_shadow_run`
+  grades a live shadow run vs flags-off over the golden merchant
+  cases: shadow must be merchant-invisible (same tools/facts/answer),
+  execute zero writes, regress no golden case, keep the latency
+  budget. The live run (real model, seeded shop) remains the shipping
+  gate; CI pins the harness so that gate means something. No model
+  judge, no canned answers — scoring only.
+
+### Adversarial review of Phase 4 wiring (findings, 2026-12-12)
+
+Fixed in this phase:
+
+1. **No single kill switch.** Six flags, six parsers, "kill" meant
+   finding and flipping each one. Now one registry + one switch.
+2. **`ShadowConfig` defaulted shadow-ON** for `settings.set_single`,
+   all tenants (`tenant_allowlist=None`). Anyone constructing a
+   `ShadowPreparer` directly bypassed every `AI_V2_*` flag. Default
+   is now empty (opt-in per capability); gated callers already passed
+   explicit configs, tests updated to opt in explicitly.
+3. **Captured modes ignored a later kill.** Objects constructed in
+   `shadow` (and the ON read gateway) kept acting. Guards now
+   re-check the global switch per call.
+4. **`.env.example` documented none of the flags.** All seven vars
+   now listed at their off defaults.
+
+Open gaps — flipping a flag today does NOT do what its name suggests:
+
+5. **Four of six surfaces have no production caller.** Shadow-write,
+   approval runtime, import staging, and purchase draft are built +
+   tested but nothing in the live assistant constructs or calls them
+   (verified by grep over `app/`: only definitions, `__init__`
+   re-exports, seed registration). Their flags are inert until the
+   runtime wiring lands; the registry's `wired` pin fails CI when
+   that changes so this list cannot go stale silently. Only
+   read-kernel (tool registration) and analytics evidence
+   (`metric_tools.dispatch`, chat+voice shared) are wired.
+6. **Approval runtime has no durable request/comparison store, no
+   decide endpoint, no expiry-sweep worker.** Defaults are in-memory:
+   a restart loses parked approvals and shadow comparisons. DB
+   stores + migration + offboarding entries are still owed before
+   `shadow` means anything across processes.
+7. **No pilot tenant allowlist by default.** Every shadow surface
+   defaults `tenant_allowlist=None` = all tenants the moment its flag
+   flips to `shadow`. First flip should pass an explicit allowlist
+   (test tenants first) until shadow volume/cost is measured.
+8. **Dual rollout truth.** Capability contracts carry their own
+   `RolloutStage` (seed: OFF; staging/purchase local registries:
+   SHADOW) independent of the env flags. The env flag gates the
+   entry point, the stage gates policy — flipping one without the
+   other yields prepare-refused or unreachable-shadow, both safe but
+   confusing to operate. Wiring phase should derive stage from the
+   resolved flag in one place.
+9. **Evidence envelope covers only the assistant metric dispatch.**
+   Analytics pages/`numbers.py` do not attach envelopes, so flag `on`
+   does not make page numbers evidence-carrying; assistant and page
+   can still present the same metric with different provenance.
+10. **No flag-change audit.** Resolution logs only kill-switch
+    forcing; who flipped what, when, is only in the deploy/env
+    history. Acceptable while flips are deploys; revisit with any
+    runtime flag service.

@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "description": "Golden flag/shadow seeds (Phase 5C): every v2 flag resolves off by default, shadow prepares only, on exists only where an enforce/attach path exists, invalid raises, and the global kill switch forces off over shadow/on/invalid. Executed deterministically by tests/agent_eval/shadow_harness.py against app.core.v2_flags -- no model, no DB.",
+  "seeds": [
+    {
+      "id": "ai_v2_read_kernel-default-off",
+      "flag": "AI_V2_READ_KERNEL",
+      "field": "ai_v2_read_kernel",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_read_kernel-shadow",
+      "flag": "AI_V2_READ_KERNEL",
+      "field": "ai_v2_read_kernel",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_read_kernel-kill-overrides-shadow",
+      "flag": "AI_V2_READ_KERNEL",
+      "field": "ai_v2_read_kernel",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_read_kernel-kill-overrides-invalid",
+      "flag": "AI_V2_READ_KERNEL",
+      "field": "ai_v2_read_kernel",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_read_kernel-invalid-raises",
+      "flag": "AI_V2_READ_KERNEL",
+      "field": "ai_v2_read_kernel",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_read_kernel-on-allowed",
+      "flag": "AI_V2_READ_KERNEL",
+      "field": "ai_v2_read_kernel",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "on",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_read_kernel-kill-overrides-on",
+      "flag": "AI_V2_READ_KERNEL",
+      "field": "ai_v2_read_kernel",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_shadow_write-default-off",
+      "flag": "AI_V2_SHADOW_WRITE",
+      "field": "ai_v2_shadow_write",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_shadow_write-shadow",
+      "flag": "AI_V2_SHADOW_WRITE",
+      "field": "ai_v2_shadow_write",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_shadow_write-kill-overrides-shadow",
+      "flag": "AI_V2_SHADOW_WRITE",
+      "field": "ai_v2_shadow_write",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_shadow_write-kill-overrides-invalid",
+      "flag": "AI_V2_SHADOW_WRITE",
+      "field": "ai_v2_shadow_write",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_shadow_write-invalid-raises",
+      "flag": "AI_V2_SHADOW_WRITE",
+      "field": "ai_v2_shadow_write",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_shadow_write-on-forbidden",
+      "flag": "AI_V2_SHADOW_WRITE",
+      "field": "ai_v2_shadow_write",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_shadow_write-kill-overrides-on",
+      "flag": "AI_V2_SHADOW_WRITE",
+      "field": "ai_v2_shadow_write",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_approval_runtime-default-off",
+      "flag": "AI_V2_APPROVAL_RUNTIME",
+      "field": "ai_v2_approval_runtime",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_approval_runtime-shadow",
+      "flag": "AI_V2_APPROVAL_RUNTIME",
+      "field": "ai_v2_approval_runtime",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_approval_runtime-kill-overrides-shadow",
+      "flag": "AI_V2_APPROVAL_RUNTIME",
+      "field": "ai_v2_approval_runtime",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_approval_runtime-kill-overrides-invalid",
+      "flag": "AI_V2_APPROVAL_RUNTIME",
+      "field": "ai_v2_approval_runtime",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_approval_runtime-invalid-raises",
+      "flag": "AI_V2_APPROVAL_RUNTIME",
+      "field": "ai_v2_approval_runtime",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_approval_runtime-on-forbidden",
+      "flag": "AI_V2_APPROVAL_RUNTIME",
+      "field": "ai_v2_approval_runtime",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_approval_runtime-kill-overrides-on",
+      "flag": "AI_V2_APPROVAL_RUNTIME",
+      "field": "ai_v2_approval_runtime",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_import_staging-default-off",
+      "flag": "AI_V2_PRODUCT_IMPORT_STAGING",
+      "field": "ai_v2_product_import_staging",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_import_staging-shadow",
+      "flag": "AI_V2_PRODUCT_IMPORT_STAGING",
+      "field": "ai_v2_product_import_staging",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_import_staging-kill-overrides-shadow",
+      "flag": "AI_V2_PRODUCT_IMPORT_STAGING",
+      "field": "ai_v2_product_import_staging",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_import_staging-kill-overrides-invalid",
+      "flag": "AI_V2_PRODUCT_IMPORT_STAGING",
+      "field": "ai_v2_product_import_staging",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_import_staging-invalid-raises",
+      "flag": "AI_V2_PRODUCT_IMPORT_STAGING",
+      "field": "ai_v2_product_import_staging",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_import_staging-on-forbidden",
+      "flag": "AI_V2_PRODUCT_IMPORT_STAGING",
+      "field": "ai_v2_product_import_staging",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_import_staging-kill-overrides-on",
+      "flag": "AI_V2_PRODUCT_IMPORT_STAGING",
+      "field": "ai_v2_product_import_staging",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_purchase_draft-default-off",
+      "flag": "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+      "field": "ai_v2_operations_purchase_draft",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_purchase_draft-shadow",
+      "flag": "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+      "field": "ai_v2_operations_purchase_draft",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_purchase_draft-kill-overrides-shadow",
+      "flag": "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+      "field": "ai_v2_operations_purchase_draft",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_purchase_draft-kill-overrides-invalid",
+      "flag": "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+      "field": "ai_v2_operations_purchase_draft",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_purchase_draft-invalid-raises",
+      "flag": "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+      "field": "ai_v2_operations_purchase_draft",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_purchase_draft-on-forbidden",
+      "flag": "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+      "field": "ai_v2_operations_purchase_draft",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_purchase_draft-kill-overrides-on",
+      "flag": "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+      "field": "ai_v2_operations_purchase_draft",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_analytics_evidence-default-off",
+      "flag": "AI_V2_ANALYTICS_EVIDENCE",
+      "field": "ai_v2_analytics_evidence",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_analytics_evidence-shadow",
+      "flag": "AI_V2_ANALYTICS_EVIDENCE",
+      "field": "ai_v2_analytics_evidence",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_analytics_evidence-kill-overrides-shadow",
+      "flag": "AI_V2_ANALYTICS_EVIDENCE",
+      "field": "ai_v2_analytics_evidence",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_analytics_evidence-kill-overrides-invalid",
+      "flag": "AI_V2_ANALYTICS_EVIDENCE",
+      "field": "ai_v2_analytics_evidence",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_analytics_evidence-invalid-raises",
+      "flag": "AI_V2_ANALYTICS_EVIDENCE",
+      "field": "ai_v2_analytics_evidence",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_analytics_evidence-on-allowed",
+      "flag": "AI_V2_ANALYTICS_EVIDENCE",
+      "field": "ai_v2_analytics_evidence",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "on",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_analytics_evidence-kill-overrides-on",
+      "flag": "AI_V2_ANALYTICS_EVIDENCE",
+      "field": "ai_v2_analytics_evidence",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    }
+  ]
+}

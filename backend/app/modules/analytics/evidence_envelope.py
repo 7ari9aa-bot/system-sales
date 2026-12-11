@@ -44,6 +44,7 @@ from enum import Enum
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from app.core.v2_flags import resolve_mode
 from app.modules.analytics import registry
 
 logger = logging.getLogger(__name__)
@@ -71,20 +72,15 @@ class EvidenceMode(Enum):
     ON = "on"
 
 
-def evidence_mode(raw: str | None = None) -> EvidenceMode:
+def evidence_mode(raw: str | None = None, *, kill_switch: bool | None = None) -> EvidenceMode:
     """The flag, from settings unless ``raw`` is given (tests).
 
-    An unrecognised value raises instead of silently meaning ``off``: a
+    Resolution (allowed values, OFF default, global kill switch) is
+    single-sourced in ``app.core.v2_flags``. An unrecognised value
+    raises instead of silently meaning "off": a
     typo must never leave the operator believing evidence is attached.
     """
-    if raw is None:
-        from app.core.config import get_settings
-
-        raw = get_settings().ai_v2_analytics_evidence
-    try:
-        return EvidenceMode(str(raw).strip().lower())
-    except ValueError:
-        raise ValueError(f"AI_V2_ANALYTICS_EVIDENCE={raw!r} is not one of off|shadow|on") from None
+    return EvidenceMode(resolve_mode("ai_v2_analytics_evidence", raw, kill_switch=kill_switch))
 
 
 @dataclass(frozen=True)
