@@ -68,6 +68,33 @@ class InMemoryApprovalStore:
     _approvals: dict[str, PlanApproval] = field(default_factory=dict)
 
     def put(self, approval: PlanApproval) -> PlanApproval:
+        existing = self._approvals.get(approval.approval_id)
+        if existing is not None:
+            # Immutable like DbApprovalStore: an identical replay returns
+            # the stored decision (revocation included); different content
+            # under the same id conflicts instead of overwriting history.
+            comparable = replace(
+                approval,
+                status=existing.status,
+                decided_at=approval.decided_at.replace(tzinfo=UTC)
+                if approval.decided_at.tzinfo is None
+                else approval.decided_at,
+                expires_at=approval.expires_at.replace(tzinfo=UTC)
+                if approval.expires_at.tzinfo is None
+                else approval.expires_at,
+            )
+            stored = replace(
+                existing,
+                decided_at=existing.decided_at.replace(tzinfo=UTC)
+                if existing.decided_at.tzinfo is None
+                else existing.decided_at,
+                expires_at=existing.expires_at.replace(tzinfo=UTC)
+                if existing.expires_at.tzinfo is None
+                else existing.expires_at,
+            )
+            if comparable != stored:
+                raise ApprovalError("approval_id already stored with different content (immutable)")
+            return existing
         self._approvals[approval.approval_id] = approval
         return approval
 

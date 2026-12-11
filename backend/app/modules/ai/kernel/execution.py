@@ -107,6 +107,14 @@ class InMemoryExecutionStore:
             existing = self._records[existing_id]
             if existing.plan_id != plan.plan_id:
                 raise ExecutionError("idempotency key already bound to a different plan")
+            if (
+                existing.task_id != plan.task_id
+                or existing.changes_hash != plan.changes_hash
+                or existing.capability != plan.capability
+            ):
+                raise ExecutionError("idempotency key already bound to different plan content")
+            if existing.shadow != shadow:
+                raise ExecutionError("idempotency key already bound to a shadow/non-shadow record")
             return existing  # same intent, same record: no duplicate effect
         record = ExecutionRecord(
             record_id=str(uuid.uuid4()),
@@ -127,6 +135,23 @@ class InMemoryExecutionStore:
         if record is None or record.tenant_id != tenant_id:
             return None
         return record
+
+    def get_by_idempotency_key(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ExecutionRecord | None:
+        record_id = self._by_key.get((tenant_id, idempotency_key))
+        return self.get(tenant_id, record_id) if record_id is not None else None
+
+    def list_unknown(self, tenant_id: str, *, limit: int = 100) -> tuple[ExecutionRecord, ...]:
+        if not 1 <= limit <= 500:
+            raise ExecutionError("list_unknown limit must be within 1..500")
+        unknown = [
+            r
+            for r in self._records.values()
+            if r.tenant_id == tenant_id and r.status is ExecutionStatus.UNKNOWN
+        ]
+        unknown.sort(key=lambda r: (r.updated_at, r.record_id))
+        return tuple(unknown[:limit])
 
     def _save(self, record: ExecutionRecord) -> ExecutionRecord:
         self._records[record.record_id] = record
@@ -159,15 +184,17 @@ class InMemoryExecutionStore:
     def mark_confirmed(
         self, tenant_id: str, record_id: str, *, now: datetime | None = None
     ) -> ExecutionRecord:
-        """Only after read-back verification against the source system."""
+        """Only after read-back verification. UNKNOWN resolves only via probe."""
         record = self._require(tenant_id, record_id)
+        if record.status is ExecutionStatus.UNKNOWN:
+            raise ExecutionError("UNKNOWN resolves only via a conclusive probe")
         return self._save(record._move(ExecutionStatus.CONFIRMED, now or datetime.now(UTC)))
 
     def mark_failed_before_submit(
         self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
     ) -> ExecutionRecord:
         record = self._require(tenant_id, record_id)
-        if record.status is ExecutionStatus.SUBMITTED:
+        if record.status in (ExecutionStatus.SUBMITTED, ExecutionStatus.UNKNOWN):
             raise ExecutionError("submitted effect cannot be declared failed without a probe")
         return self._save(
             record._move(
@@ -196,6 +223,8 @@ class InMemoryExecutionStore:
         now: datetime | None = None,
     ) -> ExecutionRecord:
         """Kernel-owned UNKNOWN resolution; capability defines the probe."""
+        if elapsed_seconds < 0:
+            raise ExecutionError("probe elapsed_seconds cannot be negative")
         record = self._require(tenant_id, record_id)
         if record.status is not ExecutionStatus.UNKNOWN:
             raise ExecutionError("probe applies only to UNKNOWN records")
@@ -220,7 +249,7 @@ class InMemoryExecutionStore:
             replace(
                 record,
                 probe_attempts=attempts,
-                escalated=resolution.escalate_ops,
+                escalated=record.escalated or resolution.escalate_ops,
                 updated_at=now,
             )
         )

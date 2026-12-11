@@ -285,9 +285,33 @@ class InMemoryPlanStore:
     def put(self, plan: Plan) -> Plan:
         existing = self._plans.get(plan.plan_id)
         if existing is not None:
-            if existing.changes_hash != plan.changes_hash or existing.tenant_id != plan.tenant_id:
+            # Full content equality (status may have moved), mirroring
+            # DbPlanStore: hash-only equality would let a replay differing
+            # in workspace/task/summary/risk silently return the old plan.
+            if replace(existing, status=plan.status) != plan:
                 raise PlanError("plan_id already stored with different content (immutable)")
             return existing
+        # Live idempotency-key parity with the DB partial unique index:
+        # re-preparing the same intent while a plan is live returns that
+        # plan; the same key bound to different content conflicts. A
+        # terminal plan releases its key.
+        for other in self._plans.values():
+            if (
+                other.tenant_id == plan.tenant_id
+                and other.idempotency_key == plan.idempotency_key
+                and other.status in (PlanStatus.PREPARED, PlanStatus.APPROVED)
+            ):
+                comparable = replace(
+                    other,
+                    plan_id=plan.plan_id,
+                    created_at=plan.created_at,
+                    expires_at=plan.expires_at,
+                    status=plan.status,
+                    supersedes_plan_id=plan.supersedes_plan_id,
+                )
+                if comparable != plan:
+                    raise PlanError("idempotency key already bound to a different live plan")
+                return other
         self._plans[plan.plan_id] = plan
         return plan
 
