@@ -137,36 +137,55 @@ class PostgresSearch:
                         entity_id=r.id,
                         title=r.name,
                         snippet=r.email or r.phone,
+                        rank=(
+                            0.0
+                            if term.lower() in r.name.lower()
+                            else 1.0
+                            if all(tok in r.name.lower() for tok in term.lower().split())
+                            else 3.0
+                        ),
                     )
                 )
 
         if "product" in wanted:
-            # Every typed word must match somewhere — title/slug or a
-            # variant's SKU/title/colour/size (option_values JSONB, e.g.
-            # {"color": "بيج", "size": "M"}) or barcode — so the dashboard
-            # search finds «قميص بيج» and «بيج» itself, not only products
-            # whose title carries the colour. Title-only matching was the
-            # live failure after the products page was fixed.
-            token_binds = {f"pt{i}": arabic_regex(tok) for i, tok in enumerate(term.split())}
-            token_sql = "".join(
-                f" AND (p.title ~* :{name} OR p.slug ~* :{name} OR EXISTS ("
-                "SELECT 1 FROM product_variants v WHERE v.tenant_id = :t "
-                "AND v.product_id = p.id AND ("
-                f"v.sku ~* :{name} OR v.title ~* :{name} "
-                f"OR CAST(v.option_values AS TEXT) ~* :{name} OR EXISTS ("
-                "SELECT 1 FROM product_identifiers pi WHERE pi.tenant_id = :t "
-                f"AND pi.variant_id = v.id AND pi.value ~* :{name}))))"
-                for name in token_binds
-            )
-            if is_postgres:
-                # Snippet explains WHY it matched (the beige variant), so
-                # «بيج» does not return a shirt whose title says white with
-                # no visible reason.
-                any_token = " OR ".join(
-                    f"(v.sku ~* :{name} "
-                    f"OR CAST(v.option_values AS TEXT) ~* :{name})"
-                    for name in token_binds
+            # AND means ONE variant: «بيج M» must not match a product whose
+            # beige variant is L and whose grey variant is M (each word
+            # matched a different variant — the live OR failure). A word
+            # some variant matches by colour/size/SKU/barcode is
+            # variant-scoped (title cannot vouch for other variants, live13);
+            # a word no variant matches (قميص) may match the title. The
+            # snippet lists only variants satisfying EVERY word, so it is
+            # the matched-only explanation, never any-token variants.
+            tokens = term.split()
+            token_binds = {f"pt{i}": arabic_regex(tok) for i, tok in enumerate(tokens)}
+
+            def own(name: str, alias: str = "v") -> str:
+                return (
+                    f"(coalesce({alias}.sku, '') ~* :{name} "
+                    f"OR EXISTS (SELECT 1 FROM jsonb_each_text("
+                    f"coalesce({alias}.option_values, '{{}}'::jsonb)) ov "
+                    f"WHERE ov.value ~* :{name}) OR EXISTS ("
+                    "SELECT 1 FROM product_identifiers pi WHERE pi.tenant_id = :t "
+                    f"AND pi.variant_id = {alias}.id AND pi.value ~* :{name}))"
                 )
+
+            def scoped(name: str) -> str:
+                return (
+                    "EXISTS (SELECT 1 FROM product_variants sv "
+                    "WHERE sv.tenant_id = :t AND sv.product_id = p.id AND " + own(name, "sv") + ")"
+                )
+
+            def satisfied(name: str) -> str:
+                return (
+                    f"({own(name)} OR ((p.title ~* :{name} OR p.slug ~* :{name} "
+                    f"OR coalesce(v.title, '') ~* :{name}) AND NOT {scoped(name)}))"
+                )
+
+            all_satisfied = " AND ".join(satisfied(n) for n in token_binds)
+            any_own = " OR ".join(own(n) for n in token_binds)
+            all_own = " AND ".join(own(n) for n in token_binds)
+            title_all = " AND ".join(f"p.title ~* :{n}" for n in token_binds)
+            if is_postgres:
                 sql = (
                     "SELECT p.id, p.title, p.status, ("
                     "SELECT string_agg(DISTINCT trim(both ' ' from "
@@ -174,12 +193,24 @@ class PostgresSearch:
                     "v.option_values->>'اللون', v.option_values->>'size', "
                     "v.option_values->>'المقاس')), '، ') "
                     "FROM product_variants v WHERE v.tenant_id = :t "
-                    f"AND v.product_id = p.id AND ({any_token})) AS snippet "
+                    f"AND v.product_id = p.id AND ({all_satisfied}) "
+                    f"AND ({any_own})) AS snippet, "
+                    "CASE WHEN p.title ~* :phrase THEN 0 "
+                    f"WHEN ({title_all}) THEN 1 "
+                    "WHEN EXISTS (SELECT 1 FROM product_variants v "
+                    "WHERE v.tenant_id = :t AND v.product_id = p.id "
+                    f"AND ({all_own})) THEN 2 ELSE 3 END AS rank "
                     "FROM products p "
-                    "WHERE p.tenant_id = :t AND p.status = 'active'"
-                    + token_sql
-                    + " ORDER BY p.title LIMIT :limit"
+                    "WHERE p.tenant_id = :t AND p.status = 'active' AND ("
+                    "EXISTS (SELECT 1 FROM product_variants v "
+                    "WHERE v.tenant_id = :t AND v.product_id = p.id "
+                    f"AND ({all_satisfied})) "
+                    "OR (NOT EXISTS (SELECT 1 FROM product_variants v "
+                    "WHERE v.tenant_id = :t AND v.product_id = p.id) "
+                    f"AND ({title_all}))) "
+                    "ORDER BY rank, p.title LIMIT :limit"
                 )
+                token_binds["phrase"] = arabic_regex(term)
             else:
                 sql = (
                     "SELECT p.id, p.title, p.status FROM products p "
@@ -194,24 +225,21 @@ class PostgresSearch:
                 )
             ).all()
             for r in rows:
-                hits.append(SearchHit(entity_type="product", entity_id=r.id, title=r.title, snippet=getattr(r, "snippet", None)))
+                hits.append(
+                    SearchHit(
+                        entity_type="product",
+                        entity_id=r.id,
+                        title=r.title,
+                        snippet=getattr(r, "snippet", None),
+                        rank=float(getattr(r, "rank", 3)),
+                    )
+                )
 
-        # Order by relevance, not by entity block: customers used to fill
-        # the whole limit before products were appended, so «بيج» could
-        # bury the products under customers and the count lied.
-        tokens = term.lower().split()
-
-        def relevance(hit: SearchHit) -> tuple:
-            title = hit.title.lower()
-            if term.lower() in title:
-                rank = 0
-            elif all(tok in title for tok in tokens):
-                rank = 1
-            else:
-                rank = 2  # matched a variant colour/size/SKU only
-            return (rank, 0 if hit.entity_type == "product" else 1, title)
-
-        hits.sort(key=relevance)
+        # Order by relevance, not by entity block: exact phrase, then all
+        # words in the title/name, then one variant matching every word
+        # (بيج M on the same variant), then title+variant mixes. Products
+        # before customers only inside the same rank.
+        hits.sort(key=lambda h: (h.rank, 0 if h.entity_type == "product" else 1, h.title.lower()))
         return hits[:limit]
 
     async def delete_from_index(

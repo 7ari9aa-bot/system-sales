@@ -130,7 +130,8 @@ export default function InventoryPage() {
   const totals = summary.data;
   const access = usePermissions();
   const canMarkdown = mayWrite(access, POS_OVERRIDE);
-  const openProduct = resolveOpenProduct(detailsOf, rows);
+  const matchedOnly = Boolean(term.trim() || size || color || status);
+  const openProduct = resolveOpenProduct(detailsOf, rows, { matchedOnly });
 
   return (
     <div className="-mx-2 -my-2 flex min-w-0 flex-col gap-3 overflow-x-hidden px-4 py-3 sm:-mx-3 bg-muted text-foreground">
@@ -314,9 +315,9 @@ export default function InventoryPage() {
         <>
           <p className="num text-[12px] text-muted-foreground">نتائج الفلاتر: {arabicCount(rows.length, { zero: "لا أصناف ومقاسات معروضة", one: "صنف ومقاس واحد معروض", two: "صنفان ومقاسان معروضان", few: "أصناف ومقاسات معروضة", many: "صنفًا ومقاسًا معروضًا" })} تحت — الأرقام اللي فوق للمحل كله.</p>
           {viewMode === "matrix" ? (
-        <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} emptyHint={emptyHint} />
+        <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} emptyHint={emptyHint} matchedOnly={matchedOnly} />
       ) : (
-            <InventoryProductGrid rows={rows} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
+            <InventoryProductGrid rows={rows} matchedOnly={matchedOnly} onOpen={setDetailsOf} onShowLow={() => setFilters((f) => ({ ...f, status: "low" }))} />
           )}
         </>
       )}

@@ -9,8 +9,8 @@ import { groupVariantsByProduct } from "@/cashier/lib/inventoryGroups";
 // شبكة بطاقات المنتجات المعروضة حسب فلاتر المخزون الحالية.
 const PAGE = 60;
 
-export default function InventoryProductGrid({ rows, onOpen, onShowLow }) {
-  const products = groupVariantsByProduct(rows);
+export default function InventoryProductGrid({ rows, onOpen, onShowLow, matchedOnly = false }) {
+  const products = groupVariantsByProduct(rows, { matchedOnly });
   // Rendering every card of a big catalogue janks low-end phones (D-15):
   // show a page at a time, with the rest one tap away.
   const [shown, setShown] = useState(PAGE);

@@ -193,7 +193,9 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
                       </span>
                     </span>
                     {hit.snippet && (
-                      <span className="mt-0.5 block truncate text-[11.5px] text-muted-foreground">{hit.snippet}</span>
+                      <span className="mt-0.5 block truncate text-[11.5px] text-muted-foreground">
+                        {hit.entity_type === "product" ? `${t("search.matchedOnly", "المطابق فقط:")} ${hit.snippet}` : hit.snippet}
+                      </span>
                     )}
                   </span>
                   <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold text-primary">

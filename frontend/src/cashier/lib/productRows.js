@@ -43,8 +43,10 @@ export function toProductRow(product = {}, term = "") {
         ),
       )
     : [];
-  const matchedOnly = matched.length > 0 && matched.length < allVariants.length;
-  const variants = matchedOnly ? matched : allVariants;
+  // A search that matches no single variant (beige-L + grey-M for
+  // «بيج M») must say 0 matched, never fall back to whole-model totals.
+  const matchedOnly = tokens.length > 0 && matched.length < allVariants.length;
+  const variants = tokens.length ? matched : allVariants;
   const prices = variants.map((v) => money(v.price)).filter((n) => n !== null);
   const active = variants.filter((v) => v.is_active !== false);
   const image = Array.isArray(product.images) ? product.images[0] : null;

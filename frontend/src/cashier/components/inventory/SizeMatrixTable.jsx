@@ -11,7 +11,7 @@ import { TableFillerRows } from "@/lib/tableDensity";
  * مصفوفة المقاسات والنواقص لتجار الملابس.
  * تتيح فحص الموديلات بنظرة واحدة، وتحديد المقاسات المكسورة (Broken Curves) التي نفدت من الرف.
  */
-export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = "" }) {
+export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = "", matchedOnly = false }) {
   const [filterBrokenOnly, setFilterBrokenOnly] = useState(false);
   const [shown, setShown] = useState(40);
 
@@ -136,7 +136,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
               <th className="h-8 px-2.5 py-0 text-start font-semibold">الموديل والمواصفات</th>
               <th className="h-8 px-2.5 py-0 text-start font-semibold">اكتمال المقاسات (السيريا)</th>
               <th className="h-8 px-2.5 py-0 text-start font-semibold">المقاسات والكميات المتوفرة بالمحل</th>
-              <th className="h-8 px-2.5 py-0 text-center font-semibold">إجمالي القطع</th>
+              <th className="h-8 px-2.5 py-0 text-center font-semibold">{matchedOnly ? "قطع المطابق فقط" : "إجمالي القطع"}</th>
               <th className="h-8 px-2.5 py-0 text-end font-semibold">الإجراءات</th>
             </tr>
           </thead>
@@ -158,6 +158,9 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
                   {/* الموديل */}
                   <td className="h-[34px] px-2.5 py-0 min-w-[200px]">
                     <div className="font-semibold text-foreground text-[13px]">{m.name}</div>
+                    {matchedOnly && (
+                      <span className="mt-1 inline-block rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">المطابق للبحث فقط</span>
+                    )}
                     <div className="flex items-center gap-3 mt-1 text-[11px] text-muted-foreground">
                       {m.season !== "—" && <span className="rounded bg-muted px-1.5 py-0.5">{m.season}</span>}
                       {m.material !== "—" && <span>خامة: {m.material}</span>}

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import String, cast, func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -437,36 +437,77 @@ class ProductServiceMixin:
         """
         clauses = [Product.tenant_id == tenant_id]
         term = (q or "").strip()
-        # Every typed word must match somewhere — name, slug, or any variant's
-        # SKU/title/colour/size/barcode — so «قميص أحمر» finds the red shirt
-        # variant instead of demanding the whole phrase in one field (the old
-        # single LIKE over title/slug/SKU missed variant colours entirely and
-        # returned 0 for name+colour). arabic_regex forgives spelling/digits.
-        for token in term.split():
-            pattern = arabic_regex(token)
+        tokens = term.split()
+        if tokens:
+            # AND means ONE variant (live14): «بيج M» must not match beige-L
+            # plus grey-M across variants. A word some variant matches by
+            # colour/size/SKU/barcode is variant-scoped; a word no variant
+            # matches (قميص) may match the title. Same rule as global
+            # search (core/search.py) and the till/stock row search.
+            from sqlalchemy.orm import aliased
+
+            sibling = aliased(ProductVariant)
+
+            def own(variant, pattern):
+                # Option VALUES only: casting the JSONB to text also matched
+                # its keys, so typing «color» matched every variant.
+                each = func.jsonb_each_text(variant.option_values).table_valued("key", "value")
+                return or_(
+                    func.coalesce(variant.sku, "").op("~*")(pattern),
+                    select(1).select_from(each).where(each.c.value.op("~*")(pattern)).exists(),
+                    select(ProductIdentifier.id)
+                    .where(
+                        ProductIdentifier.tenant_id == tenant_id,
+                        ProductIdentifier.variant_id == variant.id,
+                        ProductIdentifier.value.op("~*")(pattern),
+                    )
+                    .exists(),
+                )
+
+            satisfied = []
+            for token in tokens:
+                pattern = arabic_regex(token)
+                scoped = (
+                    select(sibling.id)
+                    .where(
+                        sibling.tenant_id == tenant_id,
+                        sibling.product_id == Product.id,
+                        own(sibling, pattern),
+                    )
+                    .correlate(Product)
+                    .exists()
+                )
+                satisfied.append(
+                    or_(
+                        own(ProductVariant, pattern),
+                        and_(
+                            or_(
+                                Product.title.op("~*")(pattern),
+                                Product.slug.op("~*")(pattern),
+                                func.coalesce(ProductVariant.title, "").op("~*")(pattern),
+                            ),
+                            ~scoped,
+                        ),
+                    )
+                )
             clauses.append(
                 or_(
-                    Product.title.op("~*")(pattern),
-                    Product.slug.op("~*")(pattern),
                     select(ProductVariant.id)
                     .where(
                         ProductVariant.tenant_id == tenant_id,
                         ProductVariant.product_id == Product.id,
-                        or_(
-                            ProductVariant.sku.op("~*")(pattern),
-                            ProductVariant.title.op("~*")(pattern),
-                            # Colour/size live in option_values JSONB.
-                            cast(ProductVariant.option_values, String).op("~*")(pattern),
-                            select(ProductIdentifier.id)
-                            .where(
-                                ProductIdentifier.tenant_id == tenant_id,
-                                ProductIdentifier.variant_id == ProductVariant.id,
-                                ProductIdentifier.value.op("~*")(pattern),
-                            )
-                            .exists(),
-                        ),
+                        *satisfied,
                     )
                     .exists(),
+                    and_(
+                        ~select(ProductVariant.id)
+                        .where(
+                            ProductVariant.tenant_id == tenant_id,
+                            ProductVariant.product_id == Product.id,
+                        )
+                        .exists(),
+                        *[Product.title.op("~*")(arabic_regex(tok)) for tok in tokens],
+                    ),
                 )
             )
         if status and status != "all":

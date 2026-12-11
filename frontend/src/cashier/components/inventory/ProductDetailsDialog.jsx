@@ -74,6 +74,11 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           <DialogDescription className="num text-[12px] text-muted-foreground">
             {[product.sku, product.category, product.brand].filter(Boolean).join(" • ")}
           </DialogDescription>
+          {product.matchedOnly && (
+            <span className="w-fit rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+              المطابق للبحث فقط — الأرقام تحت للمطابق، مش للموديل كله
+            </span>
+          )}
           <div className="flex flex-wrap items-center gap-3">
             {editTo && (
               <Button asChild variant="ghost" className={EDIT_BTN}>
@@ -128,8 +133,8 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
         <div className="grid grid-cols-3 gap-3 rounded-2xl border p-3 border-border bg-muted">
           {[
             ["سعر البيع", fmtMoneyShort(product.price)],
-            ["الرصيد الإجمالي", fmtInt(product.stock)],
-            ["عدد التركيبات (لون × مقاس)", fmtInt(product.variantsCount)],
+            [product.matchedOnly ? "رصيد المطابق فقط" : "الرصيد الإجمالي", fmtInt(product.stock)],
+            [product.matchedOnly ? "تركيبات مطابقة فقط (لون × مقاس)" : "عدد التركيبات (لون × مقاس)", fmtInt(product.variantsCount)],
           ].map(([label, value]) => (
             <span key={label} className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
               {label}
