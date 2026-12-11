@@ -19,6 +19,13 @@ export default function ApparelPulse() {
   const customers = live?.customers ?? null;
   const aiOrders = live?.aiOrders ?? null;
   const aiCost = usage?.totals?.cost ?? null;
+  // A KPI whose read FAILED (or whose field the server omitted) is not
+  // "still loading": painting a skeleton forever reads as an empty/broken
+  // card. Skeleton only while the read is genuinely in flight; a failed
+  // or absent figure is an honest dash next to the retry banner.
+  const overviewPending = Boolean(live?.overviewLoading);
+  const kpiValue = (value, pending, width, format) =>
+    value != null ? format(value) : pending ? <Skeleton className={`h-6 ${width}`} /> : "—";
 
   if (!live) {
     return (
@@ -60,7 +67,7 @@ export default function ApparelPulse() {
       {/* Net Apparel Sales */}
       <KpiCard
         label={isRtl ? "صافي المبيعات (آخر 30 يوم)" : "Net sales (last 30 days)"}
-        value={netSales == null ? <Skeleton className="h-6 w-28" /> : formatCurrency(netSales)}
+        value={kpiValue(netSales, overviewPending, "w-28", formatCurrency)}
         sub={
           refunded > 0 && grossSales != null
             ? (
@@ -75,14 +82,14 @@ export default function ApparelPulse() {
             : orders == null ? undefined : (isRtl ? `${orders} طلب في آخر 30 يوم` : `${orders} orders in the last 30 days`)
         }
         delta={live.netSalesDelta}
-        to="/cashier/pos"
+        to="/cashier/sales"
         accent={{ icon: <Banknote />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
       />
 
       {/* Garments & Variant Orders */}
       <KpiCard
         label={isRtl ? "الطلبات (آخر 30 يوم)" : "Orders (last 30 days)"}
-        value={orders == null ? <Skeleton className="h-6 w-16" /> : formatCount(orders)}
+        value={kpiValue(orders, overviewPending, "w-16", formatCount)}
         sub={isRtl ? "كل قنوات البيع" : "All sales channels"}
         delta={live.ordersDelta}
         to="/cashier/sales"
@@ -92,7 +99,7 @@ export default function ApparelPulse() {
       {/* Fashion Store Customers */}
       <KpiCard
         label={isRtl ? "كل العملاء" : "All customers"}
-        value={customers == null ? <Skeleton className="h-6 w-16" /> : formatCount(customers)}
+        value={kpiValue(customers, false, "w-16", formatCount)}
         sub={isRtl ? "إجمالي العملاء المسجلين" : "Total registered customers"}
         to="/customers"
         accent={{ icon: <Users />, bg: "bg-emerald-500/10", color: "text-emerald-600 dark:text-emerald-400" }}
@@ -101,7 +108,7 @@ export default function ApparelPulse() {
       {/* AI Fashion Assistant Sales */}
       <KpiCard
         label={isRtl ? "طلبات قناة الذكاء" : "AI-channel orders"}
-        value={aiOrders == null ? <Skeleton className="h-6 w-16" /> : formatCount(aiOrders)}
+        value={kpiValue(aiOrders, false, "w-16", formatCount)}
         sub={isRtl ? "في آخر 30 يوم" : "In the last 30 days"}
         to="/sales-assistant"
         accent={{ icon: <Sparkles />, bg: "bg-amber-500/10", color: "text-amber-600 dark:text-amber-400" }}
@@ -110,7 +117,7 @@ export default function ApparelPulse() {
       {/* AI Compute Spend */}
       <KpiCard className="col-span-2 xl:col-span-1"
         label={isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}
-        value={aiCost == null ? <Skeleton className="h-6 w-24" /> : formatCurrency(Number(aiCost), false, "USD")}
+        value={kpiValue(aiCost, usage == null, "w-24", (v) => formatCurrency(Number(v), false, "USD"))}
         sub={isRtl ? "بالدولار الأمريكي" : "In US dollars"}
         to="/usage"
         accent={{ icon: <Coins />, bg: "bg-indigo-500/10", color: "text-indigo-600 dark:text-indigo-400" }}
