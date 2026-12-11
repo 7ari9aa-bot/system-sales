@@ -20,10 +20,14 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
     const map = new Map();
 
     for (const v of rows) {
-      const modelKey = String(v.productId || v.productName);
+      // One row per model+colour: aggregating colours made a size chip
+      // sum beige+grey, so «بيج» stock could not be read off the matrix.
+      const modelKey = `${v.productId || v.productName}::${v.color || ""}`;
       if (!map.has(modelKey)) {
         map.set(modelKey, {
-          id: modelKey,
+          id: String(v.productId || v.productName),
+          rowKey: modelKey,
+          color: v.color || "",
           name: v.productName || "موديل بلا اسم",
           season: v.season || "—",
           material: v.material || "—",
@@ -149,7 +153,7 @@ export default function SizeMatrixTable({ rows = [], onOpenModel, emptyHint = ""
               </tr>
             ) : (
               filtered.slice(0, shown).map((m, index) => (
-                <tr key={m.id} className="hover:bg-muted/30 transition-colors">
+                <tr key={m.rowKey} className="hover:bg-muted/30 transition-colors">
                   <td className="num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground">{index + 1}</td>
                   {/* الموديل */}
                   <td className="h-[34px] px-2.5 py-0 min-w-[200px]">

@@ -163,7 +163,11 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
               {busy ? t("common.loading") : t("search.noResults")}
             </div>
           ) : (
-            flat.map((hit, i) => {
+            <>
+              <div className="px-2.5 pb-1 pt-2 text-[11px] font-semibold text-muted-foreground">
+                {t("search.resultsCount", { n: flat.length, _fallback: "{n} نتيجة" })}
+              </div>
+              {flat.map((hit, i) => {
               const Icon = ENTITY_ICONS[hit.entity_type] || Search;
               return (
                 <button
@@ -198,7 +202,8 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
                   </span>
                 </button>
               );
-            })
+              })}
+            </>
           )}
         </div>
       )}

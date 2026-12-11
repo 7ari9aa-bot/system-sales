@@ -1,4 +1,4 @@
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import {
   AlertCircle,
@@ -62,8 +62,9 @@ export default function InventoryPage() {
   const t = useOptionalT();
   // الرابط بيحدد الحالة اللي القايمة تفتح عليها: داشبورد «قاربت على النفاد» بيفتح على النواقص.
   const { search } = useLocation();
-  const [filters, setFilters] = useState({
-    term: "",
+  const [, setSearchParams] = useSearchParams();
+  const [filters, setFiltersState] = useState({
+    term: new URLSearchParams(search).get("q") ?? "",
     category: "",
     brand: "",
     season: "",
@@ -74,6 +75,20 @@ export default function InventoryPage() {
     warehouse: "",
   });
   const { term, category, brand, season, material, size, color, status, warehouse } = filters;
+  // Search lives in the URL (?q=بيج) like the products page.
+  const setFilters = (next) => {
+    const value = typeof next === "function" ? next(filters) : next;
+    setFiltersState(value);
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        if (value.term) params.set("q", value.term);
+        else params.delete("q");
+        return params;
+      },
+      { replace: true },
+    );
+  };
   const [movementsOf, setMovementsOf] = useState(null);
   const [detailsOf, setDetailsOf] = useState(null);
   const [markdownOpen, setMarkdownOpen] = useState(false);

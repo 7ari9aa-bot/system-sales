@@ -163,7 +163,7 @@ class PostgresSearch:
                 # «بيج» does not return a shirt whose title says white with
                 # no visible reason.
                 any_token = " OR ".join(
-                    f"(v.sku ~* :{name} OR v.title ~* :{name} "
+                    f"(v.sku ~* :{name} "
                     f"OR CAST(v.option_values AS TEXT) ~* :{name})"
                     for name in token_binds
                 )
@@ -196,6 +196,22 @@ class PostgresSearch:
             for r in rows:
                 hits.append(SearchHit(entity_type="product", entity_id=r.id, title=r.title, snippet=getattr(r, "snippet", None)))
 
+        # Order by relevance, not by entity block: customers used to fill
+        # the whole limit before products were appended, so «بيج» could
+        # bury the products under customers and the count lied.
+        tokens = term.lower().split()
+
+        def relevance(hit: SearchHit) -> tuple:
+            title = hit.title.lower()
+            if term.lower() in title:
+                rank = 0
+            elif all(tok in title for tok in tokens):
+                rank = 1
+            else:
+                rank = 2  # matched a variant colour/size/SKU only
+            return (rank, 0 if hit.entity_type == "product" else 1, title)
+
+        hits.sort(key=relevance)
         return hits[:limit]
 
     async def delete_from_index(

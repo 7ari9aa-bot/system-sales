@@ -928,28 +928,13 @@ class PosService(PosReceiptReads):
             conditions.append(Product.category_id.in_([UUID(s) for s in scope]))
         needle = (q or "").strip()
         if needle:
-            from app.core.sql import arabic_regex
-
             # Arabic-tolerant: "احمر" finds "أحمر", "حقيبه" finds "حقيبة" (see core.sql).
             # Every word must match somewhere, colour/size included
             # (option_values {"color": "بيج"}): «قميص بيج» at the till.
-            for token in needle.split():
-                spelled = arabic_regex(token)
-                conditions.append(
-                    or_(
-                        ProductVariant.title.op("~*")(spelled),
-                        ProductVariant.sku.op("~*")(spelled),
-                        Product.title.op("~*")(spelled),
-                        cast(ProductVariant.option_values, String).op("~*")(spelled),
-                        ProductVariant.id.in_(
-                            select(ProductIdentifier.variant_id).where(
-                                ProductIdentifier.tenant_id == tenant_id,
-                                ProductIdentifier.value.op("~*")(spelled),
-                            )
-                        ),
-                    )
-                )
+            from app.modules.pos.stock_view import variant_token_condition
 
+            for token in needle.split():
+                conditions.append(variant_token_condition(tenant_id, token))
         total = (
             await session.execute(
                 select(func.count())
