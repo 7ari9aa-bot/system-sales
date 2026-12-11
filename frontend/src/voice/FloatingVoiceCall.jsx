@@ -571,7 +571,7 @@ export default function FloatingVoiceCall() {
         // column runs in reverse — the circle renders on top, the panel
         // below it. Upward keeps the normal order (panel above the circle).
         placement?.opensDown ? "flex-col-reverse " : ""
-      }${pos ? "" : "bottom-24 right-6"}`}
+      }${pos ? "" : "bottom-24 right-8"}`}
     >
       {voice.inactivePrompt && voice.calling ? (
         <div
