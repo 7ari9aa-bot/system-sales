@@ -100,7 +100,7 @@ export default function DashboardLayout() {
           // Voice gutter: pb alone only clears at scroll end; the docked
           // circle covered the chart/facebook rail mid-scroll. Reserve
           // the physical-right SAFE_GUTTER strip it docks in (lg).
-          isInbox && "lg:pr-24",
+          isInbox && "md:pr-24",
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5",
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
           // padding around separated cards; bottom padding clears the

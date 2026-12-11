@@ -13,14 +13,14 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
   const { lang } = useI18n();
   const navigate = useNavigate();
   return (
-    <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-3 overflow-y-auto overflow-x-hidden py-2">
+    <nav aria-label={t("inbox.title")} className="flex w-full flex-col items-center gap-3 overflow-y-auto overflow-x-hidden px-0.5 pb-32 pt-2 md:pb-2">
       <button type="button" data-testid="channel-all" aria-pressed={active === "all"}
         aria-label={lang === "ar" ? "كل القنوات" : "All channels"} title={lang === "ar" ? "كل القنوات" : "All channels"}
         onClick={() => onSelect("all")}
-        className={cn("relative flex w-14 shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+        className={cn("relative flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-xl px-0 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
           active === "all" ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface hover:text-foreground")}>
         <LayoutGrid className="h-[18px] w-[18px]" />
-        <span className="max-w-full truncate text-[9px] font-medium leading-none">{lang === "ar" ? "كل القنوات" : "All"}</span>
+        <span className="w-full text-center text-[9px] font-medium leading-[1.15]">{lang === "ar" ? "كل القنوات" : "All"}</span>
       </button>
       {channels.map((ch) => {
         const Icon = ICONS[ch.icon] || MessageCircle;
@@ -42,7 +42,7 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
             aria-label={`${locked ? t("inbox.lockedChannel", { name: ch.name }) : ch.name}${unread > 0 ? (lang === "ar" ? ` — ${unread} غير مقروءة` : ` — ${unread} unread`) : ""}`}
             title={statusLoading ? (lang === "ar" ? `جارٍ التحقق من ${ch.name}` : `Checking ${ch.name}`) : locked ? (lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`) : ch.name}
             className={cn(
-              "group relative flex w-14 shrink-0 flex-col items-center gap-1 rounded-xl px-1 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+              "group relative flex w-[60px] shrink-0 flex-col items-center gap-1 rounded-xl px-0 py-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
               locked
                 ? "text-muted-foreground/60 hover:bg-surface"
                 : isActive
@@ -57,8 +57,8 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
             ) : (
               <Icon className={cn("h-[18px] w-[18px]", locked && "opacity-50")} />
             )}
-            <span data-testid={`channel-label-${ch.id}`} className="max-w-full truncate text-[9px] font-medium leading-none">{ch.name}</span>
-            {statusLoading && <Loader2 aria-hidden="true" data-testid="channel-status-loading" className="absolute bottom-1 right-1 h-3 w-3 animate-spin rounded-full bg-background p-px" />}
+            <span data-testid={`channel-label-${ch.id}`} className="w-full break-words text-center text-[9px] font-medium leading-[1.15]">{ch.name}</span>
+            {statusLoading && <Loader2 aria-hidden="true" data-testid="channel-status-loading" className="absolute left-1 top-1 h-3 w-3 animate-spin rounded-full bg-background p-px" />}
             {locked && <Lock aria-hidden="true" className="absolute right-1 top-1 h-2.5 w-2.5 rounded-full bg-background p-px opacity-75" />}
             {unread > 0 && (
               <span aria-hidden="true" className="absolute right-0 top-0 min-w-[17px] rounded-full bg-[#2aabee] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">

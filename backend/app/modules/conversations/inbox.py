@@ -304,17 +304,24 @@ class InboxQuery:
         tenant_id: UUID,
         *,
         channels: list[str] | None = None,
+        user_id: UUID | None = None,
     ) -> dict[str, dict[str, int]]:
         """Per-channel totals over the WHOLE inbox (B-05).
 
         Rail unread badges and filter counts used to be sums of the first 50
         loaded conversations across all channels, so a busy WhatsApp starved
         every other channel's badge. One grouped statement answers total /
-        unread / waiting / approval per channel, respecting the caller's
-        channel allowlist and excluding archived chats.
+        unread / waiting / approval / mine / unassigned per channel,
+        respecting the caller's channel allowlist and excluding archived
+        chats. Every requested channel is present (zeros included): an
+        absent channel made the filter row render count-less and enabled,
+        then jump/disable when data landed (live21).
         """
         where = ["c.tenant_id = :tenant_id", "c.archived_at IS NULL"]
-        params: dict[str, object] = {"tenant_id": str(tenant_id)}
+        params: dict[str, object] = {
+            "tenant_id": str(tenant_id),
+            "user_id": str(user_id) if user_id else None,
+        }
         if channels is not None:
             if not channels:
                 where.append("FALSE")
@@ -332,22 +339,37 @@ class InboxQuery:
                    ) AS waiting,
                    count(*) FILTER (
                        WHERE c.status IN ('waiting_approval', 'approval')
-                   ) AS approvals
+                   ) AS approvals,
+                   count(*) FILTER (
+                       WHERE :user_id IS NOT NULL
+                         AND c.assignee_user_id = CAST(:user_id AS uuid)
+                   ) AS mine,
+                   count(*) FILTER (WHERE c.assignee_user_id IS NULL) AS unassigned
               FROM conversations c
              WHERE {" AND ".join(where)}
              GROUP BY c.channel
             """
         )
         rows = (await session.execute(sql, params)).all()
-        return {
-            row.channel: {
+        zero = {
+            "total": 0,
+            "unread": 0,
+            "waiting": 0,
+            "approvals": 0,
+            "mine": 0,
+            "unassigned": 0,
+        }
+        result = {channel: dict(zero) for channel in (channels or [])}
+        for row in rows:
+            result[row.channel] = {
                 "total": int(row.total or 0),
                 "unread": int(row.unread or 0),
                 "waiting": int(row.waiting or 0),
                 "approvals": int(row.approvals or 0),
+                "mine": int(row.mine or 0),
+                "unassigned": int(row.unassigned or 0),
             }
-            for row in rows
-        }
+        return result
 
     @staticmethod
     def _to_item(row: Any, *, reference: datetime) -> dict[str, Any]:
