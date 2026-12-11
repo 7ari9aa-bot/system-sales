@@ -36,3 +36,29 @@ Not wired into the live assistant in this slice (ownership: new modules +
 tests only). Coordinator integration step: Phase 1 re-registers the existing
 `si_*` reads here with zero behaviour change, then the read path authorizes
 through this kernel before any write capability is added.
+
+## Phase 2 (Team B): Plan / Approval / Execution / Shadow
+
+- `plan.py` — immutable Plan (plan_id, tenant/workspace/task, capability +
+  workflow versions, scope, exact operand changes, summary, changes_hash,
+  snapshot-hash/data_version, risk L2–L4, reversibility, exceptions,
+  idempotency key, expiry L3 60m/L4 15m, status). Content never edits; an
+  edit is a new plan superseding the old. `PlanStore` protocol +
+  in-memory store (tenant-scoped reads, immutable put, status edges only).
+- `approval.py` — ApprovalManager: approval bound to user + task + plan +
+  changes_hash, TTL by risk, L4 screen-confirm only (never voice-only),
+  strict re-approval on money/stock/price/record-set/snapshot drift.
+- `execution.py` — ExecutionRecord PREPARED→APPROVED→SUBMITTED→
+  CONFIRMED/FAILED/UNKNOWN. Timeout = UNKNOWN; no retry before probe
+  verification (`unknown.resolve`); retry only after conclusive not-found.
+  Idempotency-key uniqueness per tenant; shadow records can never submit.
+- `shadow.py` — Shadow Mode: per-capability/tenant flags + kill switch,
+  default shadow ON for `settings.set_single` prepare-only. Produces a real
+  stored Plan + shadow record through kernel authorization, executes
+  nothing (no executor exists). Interfaces for Teams A/C: `ShadowPreparer`,
+  `PlanStore`, `ApprovalManager.validate`, `InMemoryExecutionStore`.
+- `models.py` + migration `fe2026121102` — `ai_plans`, `ai_plan_approvals`,
+  `ai_execution_records` in `public`, FORCE RLS + tenant_isolation, grants,
+  offboarding DELETION_MANIFEST entries in the same change. DB-backed store
+  implementations plug into the same protocols at integration; RLS proof is
+  CI's real-Postgres census, not claimed from local runs.

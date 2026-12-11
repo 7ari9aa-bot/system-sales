@@ -1,6 +1,15 @@
-"""FIHRIST v2 thin execution kernel: one capability registry + deterministic
-authorization/preparation. No write execution in this slice."""
+"""FIHRIST v2 execution kernel: capability registry + deterministic policy +
+immutable Plan / approval / execution-record spine (Phase 2, shadow-first).
+No write execution yet: shadow prepares real plans and executes nothing."""
 
+from .approval import (
+    ApprovalError,
+    ApprovalManager,
+    ApprovalStatus,
+    InMemoryApprovalStore,
+    PlanApproval,
+    approval_kind_for,
+)
 from .contract import (
     BranchScope,
     CapabilityContract,
@@ -13,6 +22,24 @@ from .contract import (
     RolloutFlag,
     RolloutStage,
     Verification,
+)
+from .execution import (
+    ExecutionError,
+    ExecutionRecord,
+    ExecutionStatus,
+    InMemoryExecutionStore,
+)
+from .plan import (
+    Change,
+    InMemoryPlanStore,
+    Plan,
+    PlanError,
+    PlanStatus,
+    PlanStore,
+    build_plan,
+    compute_changes_hash,
+    material_diff_reasons,
+    snapshot_hash,
 )
 from .policy import (
     Approval,
@@ -29,21 +56,37 @@ from .policy import (
 )
 from .registry import CapabilityRegistry, RegistryError
 from .seed import build_default_registry
+from .shadow import ShadowConfig, ShadowDisabled, ShadowPreparer, ShadowResult
 from .unknown import ProbeOutcome, Resolution, ResolutionState, resolve
 
 __all__ = [
     "Approval",
+    "ApprovalError",
     "ApprovalKind",
+    "ApprovalManager",
+    "ApprovalStatus",
     "BranchScope",
     "CallerContext",
     "CapabilityContract",
     "CapabilityRegistry",
+    "Change",
     "Decision",
+    "ExecutionError",
     "ExecutionKernel",
+    "ExecutionRecord",
+    "ExecutionStatus",
     "FieldSpec",
     "Idempotency",
     "Impact",
+    "InMemoryApprovalStore",
+    "InMemoryExecutionStore",
+    "InMemoryPlanStore",
     "Outcome",
+    "Plan",
+    "PlanApproval",
+    "PlanError",
+    "PlanStatus",
+    "PlanStore",
     "PreparedEffect",
     "ProbeKind",
     "ProbeOutcome",
@@ -55,10 +98,19 @@ __all__ = [
     "RiskLevel",
     "RolloutFlag",
     "RolloutStage",
+    "ShadowConfig",
+    "ShadowDisabled",
+    "ShadowPreparer",
+    "ShadowResult",
     "Verification",
+    "approval_kind_for",
     "build_default_registry",
+    "build_plan",
     "canonical_fingerprint",
+    "compute_changes_hash",
     "derive_idempotency_key",
+    "material_diff_reasons",
     "resolve",
+    "snapshot_hash",
     "validate_args",
 ]
