@@ -298,6 +298,10 @@ class AgentRunner:
         # the round that writes (no tools offered) is streamed; ``None`` keeps every other caller
         # waiting for the whole completion exactly as before.
         on_delta: Callable[[str], Awaitable[None]] | None = None,
+        # A spoken turn caps tool rounds below the kind's bound: voice
+        # latency is heard, chat latency is seen. Same model, same tools,
+        # parallel calls in the rounds that remain.
+        max_tool_rounds_override: int | None = None,
     ) -> AgentRunResult:
         agent = await self._load_agent(session, tenant_id, agent_id)
         # Fail BEFORE the first paid model call when the kind has no definition:
@@ -1058,6 +1062,10 @@ class AgentRunner:
         vision_state: dict | None = None,
         style_directive: str | None = None,
         on_delta: Callable[[str], Awaitable[None]] | None = None,
+        # A spoken turn caps tool rounds below the kind's bound: voice
+        # latency is heard, chat latency is seen. Same model, same tools,
+        # parallel calls in the rounds that remain.
+        max_tool_rounds_override: int | None = None,
     ) -> AgentRunResult:
         # §41 input side: what the model is ABOUT to be shown is judged before
         # it is shown. The output chain cannot cover this — it only ever sees
@@ -1232,6 +1240,8 @@ class AgentRunner:
 
         _definition = AgentRegistry.get_or_none(agent.kind)
         max_tool_rounds = max(1, _definition.max_tool_rounds) if _definition else 1
+        if max_tool_rounds_override is not None:
+            max_tool_rounds = max(1, min(max_tool_rounds, int(max_tool_rounds_override)))
         if _definition is not None and _definition.max_tool_calls is not None:
             max_tool_calls = min(max_tool_calls, _definition.max_tool_calls)
         parallel_tool_calls = bool(_definition and _definition.parallel_tool_calls)

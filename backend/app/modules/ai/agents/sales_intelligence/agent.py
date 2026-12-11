@@ -604,6 +604,7 @@ async def run_sales_analysis(
     # rides the write-out round only (see AgentRunner.run); ``None`` is the synchronous path.
     on_delta: Callable[[str], Awaitable[None]] | None = None,
     visual_numbers: tuple[str, ...] = (),
+    spoken: bool = False,
 ) -> AnalysisResult:
     """One sales question → an evidence-backed answer (or a safe one).
 
@@ -618,7 +619,19 @@ async def run_sales_analysis(
     from app.modules.settings.service import SettingsService
 
     _settings = SettingsService(session, tenant_id)
-    agent_enabled = await _settings.value("analytics_agent.enabled")
+    # One batched settings read for the whole turn: four sequential
+    # resolve_many round-trips before the model even starts were pure
+    # latency on every reply.
+    _agent_settings = await _settings.resolve_many(
+        [
+            "analytics_agent.enabled",
+            "analytics_agent.default_period",
+            "analytics_agent.include_branches",
+            "analytics_agent.min_confidence",
+        ],
+        with_history=False,
+    )
+    agent_enabled = _agent_settings["analytics_agent.enabled"].value
     if not agent_enabled:
         # Disabled is a system state, not an answer: raise the honest error
         # (chat lands a failed row with its reason, voice speaks the failure
@@ -650,7 +663,7 @@ async def run_sales_analysis(
     )
     # §settings: analytics_agent.default_period — append to the system directive
     # so the model knows the preferred default period when the question omits one.
-    default_period = await _settings.value("analytics_agent.default_period")
+    default_period = _agent_settings["analytics_agent.default_period"].value
     if default_period:
         _period_hint = (
             f"Default reporting period: {default_period}."
@@ -663,7 +676,7 @@ async def run_sales_analysis(
     # §settings: analytics_agent.include_branches — scope the analysis to the
     # specified branch IDs. Empty = all branches. Passed as a directive so the
     # model focuses its queries and reasoning on the allowed branches only.
-    include_branches = await _settings.value("analytics_agent.include_branches")
+    include_branches = _agent_settings["analytics_agent.include_branches"].value
     if include_branches:
         branch_ids = ", ".join(str(b) for b in include_branches)
         _branch_hint = (
@@ -701,6 +714,16 @@ async def run_sales_analysis(
     profile = await load_store_metric_profile(session, tenant_id)
     owner_notes = await _owner_notes_for_prompt(session, tenant_id, user_id)
 
+    if spoken:
+        # Heard, not read: two short sentences, figure first. Same brain,
+        # same tools, same facts — only the shape and the round budget
+        # differ, because voice latency is silence in the owner's ear.
+        _spoken = (
+            "This answer will be SPOKEN aloud: at most two short sentences, "
+            "the figure first, no lists. Call every tool you need in parallel "
+            "in your first round; there is no second tool round."
+        )
+        style_directive = f"{style_directive}\n\n{_spoken}" if style_directive else _spoken
     runner = runner or AgentRunner(gateway=AIGateway())
     analysis_id = uuid.uuid4()
     from app.modules.analytics.events import emit_analysis_event
@@ -752,6 +775,7 @@ async def run_sales_analysis(
                 # in the system prompt; the notes above are free text and never do.
                 style_directive=style_directive,
                 on_delta=on_delta,
+                max_tool_rounds_override=1 if spoken else None,
             )
     except Exception:
         # A started event with no counterpart reads as "stuck forever" to
@@ -783,7 +807,7 @@ async def run_sales_analysis(
 
     # §settings: analytics_agent.min_confidence — filter findings below the
     # tenant's confidence threshold so low-certainty suggestions are excluded.
-    min_confidence = await _settings.value("analytics_agent.min_confidence")
+    min_confidence = _agent_settings["analytics_agent.min_confidence"].value
     if min_confidence is None:
         min_confidence = 0.7
 

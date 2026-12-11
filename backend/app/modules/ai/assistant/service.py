@@ -13,6 +13,7 @@ import logging
 
 from app.core.errors import ValidationError
 from app.modules.ai.assistant.contracts import (
+    LIVE_VOICE,
     MODALITIES,
     AssistantTurnInput,
     AssistantTurnResult,
@@ -102,6 +103,7 @@ class AssistantTurnService:
             visual_image_urls=turn.visual_image_urls,
             visual_numbers=turn.visual_numbers,
             current_path=turn.current_path,
+            spoken=turn.modality == LIVE_VOICE,
         )
         logger.info(
             "assistant.turn modality=%s thread=%s message=%s voice_session=%s",
