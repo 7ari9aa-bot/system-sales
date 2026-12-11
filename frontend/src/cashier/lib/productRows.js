@@ -24,9 +24,24 @@ export function toProductRow(product = {}, term = "") {
   // Searching «بيج» must total the beige variants only: aggregating every
   // colour made the card claim the whole model's stock for one colour.
   const tokens = String(term ?? "").trim().split(/\s+/).filter(Boolean);
-  const variantText = (v) => [v.sku, v.barcode, v.title, ...Object.values(v.option_values ?? {})].join(" ");
+  const variantText = (v) => [v.sku, v.barcode, ...Object.values(v.option_values ?? {})].join(" ");
+  // «بيج» sits in the hoodie's NAME: title matching vouched for its grey
+  // variants too, inflating counts and hiding the matched-only badge. A
+  // word some variant matches by colour/size/SKU/barcode is variant-scoped
+  // — only those variants count; the name only satisfies words no variant
+  // matches (هودي، قميص). Same rule as the backend stock/till search.
+  const scoped = tokens.map((tok) => allVariants.some((v) => foldedIncludes(variantText(v), tok)));
   const matched = tokens.length
-    ? allVariants.filter((v) => tokens.every((tok) => foldedIncludes(product.title ?? "", tok) || foldedIncludes(product.slug ?? "", tok) || foldedIncludes(variantText(v), tok)))
+    ? allVariants.filter((v) =>
+        tokens.every((tok, i) =>
+          scoped[i]
+            ? foldedIncludes(variantText(v), tok)
+            : foldedIncludes(product.title ?? "", tok) ||
+              foldedIncludes(product.slug ?? "", tok) ||
+              foldedIncludes(v.title ?? "", tok) ||
+              foldedIncludes(variantText(v), tok),
+        ),
+      )
     : [];
   const matchedOnly = matched.length > 0 && matched.length < allVariants.length;
   const variants = matchedOnly ? matched : allVariants;

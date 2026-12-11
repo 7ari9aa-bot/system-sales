@@ -68,7 +68,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent dir="rtl" className="max-w-3xl border-border">
+      <DialogContent dir="rtl" className="max-h-[90dvh] max-w-3xl overflow-y-auto border-border">
         <DialogHeader>
           <DialogTitle className="font-heading text-base">{product.name}</DialogTitle>
           <DialogDescription className="num text-[12px] text-muted-foreground">
@@ -89,7 +89,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
                 variant="ghost"
                 className={ARCHIVE_BTN}
                 disabled={!canWrite}
-                title={canWrite ? undefined : "الأرشفة تتطلب صلاحية products:write"}
+                title={canWrite ? undefined : "اطلب من صاحب المحل يفتح لك صلاحية أرشفة المنتجات"}
                 onClick={() => setAsking(true)}
               >
                 <Archive className="h-4 w-4 shrink-0" />
@@ -99,7 +99,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
           </div>
           {!canWrite && (
             <p className="m-0 mt-1 text-[12px] font-semibold text-muted-foreground" data-testid="archive-readonly">
-              الأرشفة للعرض فقط: تتطلب صلاحية «products:write» من صاحب المحل.
+              الأرشفة للعرض فقط عندك: اطلب من صاحب المحل يفتح لك صلاحية أرشفة المنتجات.
             </p>
           )}
           {asking && (

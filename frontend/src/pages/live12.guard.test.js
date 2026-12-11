@@ -40,7 +40,7 @@ describe("live12 search counts", () => {
     const page = read("../cashier/components/products/ProductsCatalogPage.jsx");
     expect(page).toContain("كود تركيبة:");
     expect(page).not.toContain("row.skus[0] ?? row.slug");
-    expect(page).toContain("المطابق للبحث:");
+    expect(page).toContain("المطابق فقط: {n} من {total}");
   });
 
   it("global search separates type, explains match, offers edit", () => {

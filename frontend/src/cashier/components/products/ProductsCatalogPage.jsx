@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
@@ -100,7 +100,9 @@ export default function ProductsCatalogPage() {
   const t = useOptionalT();
   // على الموبايل «إضافة منتج» بيفتح الإدخال السريع بعرض الشاشة، وعلى الديسكتوب النموذج الكامل.
   const addHref = newProductHref(useIsMobile());
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  // Search lives in the URL (?q=بيج) so refresh/share/back keep it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [filters, setFilters] = useState(() => ({ ...DEFAULT_FILTERS, term: searchParams.get("q") ?? "" }));
   const [page, setPage] = useState(0);
   const [confirming, setConfirming] = useState(null);
   const [viewMode, setViewMode] = useState(() => {
@@ -167,6 +169,7 @@ export default function ProductsCatalogPage() {
     const id = setTimeout(() => {
       setTyped(filters.term);
       setPage(0);
+      setSearchParams(filters.term ? { q: filters.term } : {}, { replace: true });
     }, 300);
     return () => clearTimeout(id);
   }, [filters.term]);
@@ -431,7 +434,12 @@ export default function ProductsCatalogPage() {
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
                         <Layers className="h-3 w-3 text-muted-foreground" />
-                        {row.matchedOnly ? `${t("catalog.matchedOnly", "المطابق للبحث:")} ` : ""}{arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · {arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}
+                        {row.matchedOnly && (
+                          <span className="rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+                            {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
+                          </span>
+                        )}
+                        {arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · {arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}
                       </span>
                     </div>
                   </div>
@@ -512,7 +520,14 @@ export default function ProductsCatalogPage() {
                       <td className={TD}>{categoryName.get(row.categoryId) ?? "—"}</td>
                       <td className={TD}>{brandName.get(row.brandId) ?? "—"}</td>
                       <td className={TD}>{[row.season, row.material].filter(Boolean).join(" / ") || "—"}</td>
-                      <td className={`${TD} num`}>{fmtInt(row.variantCount)}</td>
+                      <td className={`${TD} num`}>
+                        {fmtInt(row.variantCount)}
+                        {row.matchedOnly && (
+                          <span className="ms-2 rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+                            {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
+                          </span>
+                        )}
+                      </td>
                       <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
                       <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
                       <td className={TD}>

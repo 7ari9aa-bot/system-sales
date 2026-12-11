@@ -47,6 +47,52 @@ def _option_matches(option_values, keys: tuple[str, ...], wanted: str):
     return or_(*[func.btrim(func.lower(option_values.op("->>")(key))) == lowered for key in keys])
 
 
+def variant_token_condition(tenant_id, token: str):
+    """One search word against ONE variant row, matched-variant scoped.
+
+    «بيج» is in the hoodie's NAME, so title matching returned its grey
+    variants too and every count inflated. A word that matches some
+    variant's colour/size/SKU/barcode is variant-scoped: only variants it
+    actually matches pass, the name cannot vouch for the others. A word no
+    variant matches (هودي، قميص) may still match the product/variant title.
+    """
+    spelled = arabic_regex(token)
+    from sqlalchemy.orm import aliased
+
+    sibling = aliased(ProductVariant)
+    sibling_codes = (
+        select(ProductIdentifier.variant_id)
+        .where(
+            ProductIdentifier.tenant_id == tenant_id,
+            ProductIdentifier.value.op("~*")(spelled),
+        )
+        .scalar_subquery()
+    )
+    own = or_(
+        func.coalesce(ProductVariant.sku, "").op("~*")(spelled),
+        cast(ProductVariant.option_values, String).op("~*")(spelled),
+        ProductVariant.id.in_(sibling_codes),
+    )
+    scoped_elsewhere = (
+        select(sibling.id)
+        .where(
+            sibling.tenant_id == tenant_id,
+            sibling.product_id == Product.id,
+            or_(
+                func.coalesce(sibling.sku, "").op("~*")(spelled),
+                cast(sibling.option_values, String).op("~*")(spelled),
+                sibling.id.in_(sibling_codes),
+            ),
+        )
+        .exists()
+    )
+    by_title = or_(
+        Product.title.op("~*")(spelled),
+        func.coalesce(ProductVariant.title, "").op("~*")(spelled),
+    )
+    return or_(own, and_(by_title, ~scoped_elsewhere))
+
+
 # `variant_costs` is purchasing's table. Importing its model would add a pos -> purchasing edge and
 # close the {expenses, pos, purchasing} import cycle (purchasing already imports pos), so the one
 # column this read needs is declared as a lightweight table instead. The schema stays owned by
@@ -279,22 +325,7 @@ class StockViewService:
         # the beige shirt variant. Title/SKU-only whole-phrase matching
         # returned nothing for a colour the title does not carry.
         for token in (term or "").split():
-            spelled = arabic_regex(token)
-            codes = (
-                select(ProductIdentifier.variant_id)
-                .where(
-                    ProductIdentifier.tenant_id == tenant_id,
-                    ProductIdentifier.value.op("~*")(spelled),
-                )
-                .scalar_subquery()
-            )
-            query = query.where(
-                Product.title.op("~*")(spelled)
-                | func.coalesce(ProductVariant.title, "").op("~*")(spelled)
-                | func.coalesce(ProductVariant.sku, "").op("~*")(spelled)
-                | cast(ProductVariant.option_values, String).op("~*")(spelled)
-                | ProductVariant.id.in_(codes)
-            )
+            query = query.where(variant_token_condition(tenant_id, token))
         if status == "out":
             query = query.where(on_hand <= 0)
         elif status == "low":
