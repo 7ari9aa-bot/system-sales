@@ -33,12 +33,12 @@ _DEFINITION = AgentDefinition(
     # gateway never fails over from — empty replies reached the owner.
     min_output_tokens=1024,
     temperature_ceiling=0.3,
-    # Bounded agent loop on the same strong brain: up to four tool rounds
-    # (parallel independent reads, sequential drill-down, self-correction
+    # Bounded agent loop on the same strong brain: up to two tool rounds
+    # (parallel independent reads in round one, one drill-down/self-correction
     # from tool errors) and eight calls total, then the answer round.
     # Chat and voice resolve this same kind, so both get the same loop.
-    max_tool_rounds=4,
-    max_tool_calls=8,
+    max_tool_rounds=2,
+    max_tool_calls=6,
     parallel_tool_calls=True,
     default_tools=list(SI_TOOLS),
     allowed_tools=list(SI_TOOLS),

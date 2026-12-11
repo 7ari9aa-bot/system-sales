@@ -113,8 +113,8 @@ def test_the_definition_bounds_the_loop_on_the_strong_model():
     from app.modules.ai.core.registry import AgentRegistry
 
     defn = AgentRegistry.get("sales_intelligence")
-    assert defn.max_tool_rounds == 4
-    assert defn.max_tool_calls == 8
+    assert defn.max_tool_rounds == 2
+    assert defn.max_tool_calls == 6
     assert defn.parallel_tool_calls is True
     assert defn.default_model == "strong"
     assert sorted(defn.allowed_tools) == sorted(T.SI_TOOLS)

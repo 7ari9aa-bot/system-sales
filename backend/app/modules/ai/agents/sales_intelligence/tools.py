@@ -2065,7 +2065,7 @@ _STOCK_SQL = (
     # here too: without it a warehouse full of held stock reported itself as sellable.
     "  COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0) - b.reserved, 0)), 0)"
     "   AS available,"
-    "  COALESCE(MAX(s.reorder_level), 0) AS reorder_level"
+    "  COALESCE(MAX(s.reorder_level), :default_level) AS reorder_level"
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " LEFT JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
@@ -2165,10 +2165,18 @@ async def _si_stock_status(
     window = await _resolve_window(session, tenant_id, 1)
     since = datetime.now(UTC) - timedelta(days=stagnant_days)
     wanted_season = (season or "").strip() or None
+    from app.modules.inventory.stock_view import shop_default_level
+
+    default_level = await shop_default_level(session, tenant_id)
     rows = (
         await session.execute(
             _sql(_STOCK_SQL),
-            {"tenant_id": str(tenant_id), "since": since, "season": wanted_season},
+            {
+                "tenant_id": str(tenant_id),
+                "since": since,
+                "season": wanted_season,
+                "default_level": default_level,
+            },
         )
     ).all()
 
@@ -2203,6 +2211,13 @@ async def _si_stock_status(
         agg["variants"] += 1
         agg["on_hand"] += item["on_hand"]
         agg["available"] += item["available"]
+        color = str(item.get("color") or "")
+        if color:
+            slot = agg.setdefault("by_color", {}).setdefault(
+                color, {"color": color, "variants": 0, "available": 0}
+            )
+            slot["variants"] += 1
+            slot["available"] += item["available"]
     product_totals = sorted(by_product.values(), key=lambda x: x["available"])
     shown_low, shown_out = low[:limit], out[:limit]
     shown_stagnant, shown_untracked = stagnant[:limit], not_tracked[:limit]
@@ -2246,7 +2261,9 @@ async def _si_stock_status(
             limitations.append(f"showing {len(shown)} of {total} variants {name}")
     limitations.append(
         f"unsold = no non-cancelled sale in the last {stagnant_days} days; "
-        "running low = at or under the shop's own reorder level (not set = never low)"
+        "running low = at or under the effective reorder level: the variant's own level, "
+        "or the shop default (inventory.low_stock_threshold) when none is stored — the same "
+        "rule the dashboard and inventory screen count by; a stored 0 means never low"
     )
     if wanted_query and not matched_rows:
         limitations.append(
@@ -2293,6 +2310,23 @@ async def _si_stock_status(
                     if wanted_query
                     else product_totals[:limit]
                 )
+            ),
+            # Per-colour totals: «الأبيض منه كام؟» is 17 (5+6+6), not the
+            # white-M variant figure 5 and not the product total 35; without
+            # a measured colour aggregate the model states one of those.
+            *(
+                (
+                    "product_color_available_total",
+                    slot["available"],
+                    "count",
+                    {"title": agg["title"], "color": slot["color"]},
+                )
+                for agg in (
+                    [a for a in product_totals if a["title"] in {r["title"] for r in matched_rows}]
+                    if wanted_query
+                    else product_totals[:limit]
+                )
+                for slot in (agg.get("by_color") or {}).values()
             ),
             # The named product's own total, scoped by its title so the gate
             # never reads it as the whole shop's stock.
@@ -2372,24 +2406,30 @@ _DEAD_STOCK_SQL = (
     " ORDER BY tied_value DESC"
 )
 
-#: Variants at or below their policy min_stock (available = on_hand - quarantined - reserved).
+#: Variants at or below their EFFECTIVE reorder level — the variant's own
+#: stored level, or the shop default (inventory.low_stock_threshold) when
+#: none is stored; a stored 0 means never low. This is the one rule the
+#: dashboard, the inventory screen and the stock-status read count by;
+#: this view used to read inventory_policies.min_stock alone, a third
+#: definition that disagreed with both (low stock 5 here, 8 on screen).
 _LOW_STOCK_SQL = (
     "SELECT v.sku, p.title AS product, v.title AS variant,"
-    " GREATEST(b.on_hand - COALESCE(b.quarantined, 0) - COALESCE(b.reserved, 0), 0)"
-    "   AS available,"
-    " pol.min_stock, pol.max_stock"
-    " FROM inventory_policies pol"
-    " JOIN inventory_balances b"
-    "   ON b.variant_id = pol.variant_id AND b.warehouse_id = pol.warehouse_id"
-    "   AND b.tenant_id = pol.tenant_id"
-    " JOIN product_variants v ON v.id = pol.variant_id AND v.tenant_id = pol.tenant_id"
+    " COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
+    "   - COALESCE(b.reserved, 0), 0)), 0) AS available,"
+    " COALESCE(MAX(s.reorder_level), :default_level) AS min_stock"
+    " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
-    " WHERE pol.tenant_id = :tenant_id"
-    "   AND GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
-    "       - COALESCE(b.reserved, 0), 0) <= pol.min_stock"
-    " ORDER BY (pol.min_stock"
-    "   - GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
-    "       - COALESCE(b.reserved, 0), 0)) DESC"
+    " JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
+    " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
+    " WHERE v.tenant_id = :tenant_id AND v.is_active AND p.status = 'active'"
+    " GROUP BY v.id, v.sku, p.title, v.title"
+    " HAVING COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
+    "   - COALESCE(b.reserved, 0), 0)), 0) > 0"
+    "  AND COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
+    "   - COALESCE(b.reserved, 0), 0)), 0)"
+    "   <= COALESCE(MAX(s.reorder_level), :default_level)"
+    "  AND COALESCE(MAX(s.reorder_level), :default_level) > 0"
+    " ORDER BY available ASC"
 )
 
 #: Lots expiring within the next N days (default 30) — FEFO visibility.
@@ -2480,8 +2520,15 @@ async def _si_inventory_health(
     ]
     total_dead_value = sum(Decimal(str(r.tied_value)) for r in dead_rows)
 
-    # 3. Low stock alerts (below policy min_stock)
-    low_rows = (await session.execute(_sql(_LOW_STOCK_SQL), params)).all()
+    # 3. Low stock alerts (effective reorder level, dashboard rule)
+    from app.modules.inventory.stock_view import shop_default_level
+
+    low_rows = (
+        await session.execute(
+            _sql(_LOW_STOCK_SQL),
+            {**params, "default_level": await shop_default_level(session, tenant_id)},
+        )
+    ).all()
     low_items = [
         {
             "sku": r.sku,
@@ -4475,6 +4522,22 @@ def _fa_no_match(capability: str, what: str) -> dict:
     }
 
 
+def _option_totals(variants: list[dict], key: str) -> list[dict]:
+    """Available/sold summed per colour (or size) across a product's variants."""
+    slots: dict[str, dict] = {}
+    for v in variants:
+        value = str((v.get("options") or {}).get(key) or "")
+        if not value:
+            continue
+        slot = slots.setdefault(
+            value, {"value": value, "variants": 0, "available_total": 0, "sold_total": 0}
+        )
+        slot["variants"] += 1
+        slot["available_total"] += int(v.get("available_total") or 0)
+        slot["sold_total"] += int(v.get("sold_total") or 0)
+    return [slots[k] for k in sorted(slots)]
+
+
 async def _si_product_detail(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -4635,6 +4698,8 @@ async def _si_product_detail(
                 "material": r.material,
                 "description": _untrusted_text((r.description or "")[:500]) or None,
                 "variants": vs,
+                "by_color": _option_totals(vs, "color"),
+                "by_size": _option_totals(vs, "size"),
                 "available_total": sum(v["available_total"] for v in vs),
                 "sold_total": sum(v["sold_total"] for v in vs),
                 "sold_30d": sum(v["sold_30d"] for v in vs),
@@ -4655,6 +4720,27 @@ async def _si_product_detail(
         numbers.append(
             ("product_sold_total", match["sold_total"], "count", {"title": match["title"]})
         )
+        # Colour/size totals as measured facts: white = 17 and beige = 18
+        # are neither a variant figure (white M = 5) nor the product total
+        # (35); asked for a colour, the model had no true number to state.
+        for slot in match["by_color"]:
+            numbers.append(
+                (
+                    "product_color_available_total",
+                    slot["available_total"],
+                    "count",
+                    {"title": match["title"], "color": slot["value"]},
+                )
+            )
+        for slot in match["by_size"]:
+            numbers.append(
+                (
+                    "product_size_available_total",
+                    slot["available_total"],
+                    "count",
+                    {"title": match["title"], "size": slot["value"]},
+                )
+            )
     limitations = ["available = on hand - quarantined - reserved, per branch"]
     if not may_cost:
         limitations.append("cost is not shown: it needs the purchasing:read permission")

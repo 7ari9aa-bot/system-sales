@@ -327,7 +327,7 @@ async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
     warehouse = Warehouse(tenant_id=tenant_id, name="Main", code=f"W{uuid.uuid4().hex[:4]}")
     db.add_all([product, warehouse])
     await db.flush()
-    for color, size, qty in (("أبيض", "M", 5), ("بيج", "M", 30)):
+    for color, size, qty in (("أبيض", "M", 5), ("أبيض", "L", 12), ("بيج", "M", 18)):
         variant = ProductVariant(
             tenant_id=tenant_id, product_id=product.id,
             sku=f"LN{uuid.uuid4().hex[:6]}", title=f"{color} / {size}",
@@ -347,14 +347,36 @@ async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
     assert totals and Decimal(str(totals[0]["value"])) == 35
     assert totals[0]["filters"]["title"] == "قميص كتان أبيض"
     variant_facts = [f for f in result["facts"] if f["metric"] == "variant_available"]
-    assert {Decimal(str(f["value"])) for f in variant_facts} == {Decimal(5), Decimal(30)}
+    values = {Decimal(str(f["value"])) for f in variant_facts}
+    assert values == {Decimal(5), Decimal(12), Decimal(18)}
     assert {f["filters"]["color"] for f in variant_facts} == {"أبيض", "بيج"}
 
     with asking_with({"inventory:read"}):
         stock = await _shop_read(db, tenant_id, view="stock", query="قميص كتان")
     agg = [p for p in stock["summary"]["products"] if p["title"] == "قميص كتان أبيض"]
-    assert agg and agg[0]["available"] == 35 and agg[0]["variants"] == 2
+    assert agg and agg[0]["available"] == 35 and agg[0]["variants"] == 3
     assert any(
         f["metric"] == "product_stock_available" and Decimal(str(f["value"])) == 35
         for f in stock["facts"]
     )
+
+
+    # Colour totals are their own measured facts: white = 17 (5+12),
+    # beige = 18 — neither a variant figure nor the product total 35.
+    colour = {
+        f["filters"]["color"]: Decimal(str(f["value"]))
+        for f in result["facts"]
+        if f["metric"] == "product_color_available_total"
+    }
+    assert colour == {"أبيض": Decimal(17), "بيج": Decimal(18)}
+    stock_colour = {
+        f["filters"]["color"]: Decimal(str(f["value"]))
+        for f in stock["facts"]
+        if f["metric"] == "product_color_available_total"
+    }
+    assert stock_colour == {"أبيض": Decimal(17), "بيج": Decimal(18)}
+    # No stored reorder level: the shop default (2) applies, so a variant
+    # at 2 is low here exactly as on the dashboard; stored 0 stays quiet.
+    assert "COALESCE(MAX(s.reorder_level), :default_level)" in __import__(
+        "app.modules.ai.agents.sales_intelligence.tools", fromlist=["_STOCK_SQL"]
+    )._STOCK_SQL
