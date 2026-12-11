@@ -1877,6 +1877,7 @@ export default {
   "search.loading": "جارٍ التحميل…",
   "search.noResults": "لا توجد نتائج مطابقة.",
   "search.resultsCount": "{n} نتيجة",
+  "search.resultsCapped": "أول {n} نتيجة — ضيّق البحث لنتائج أدق",
   "search.matchedOnly": "المطابق فقط:",
   "search.moreVariants": "+{n}",
   "notifications.title": "الإشعارات",

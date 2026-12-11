@@ -65,7 +65,9 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
       return;
     }
     setBusy(true);
-    setHits(null);
+    // Keep the previous results on screen while the new query runs
+    // (spinner shows it is refreshing): clearing them flashed an empty
+    // "loading" box on every keystroke and results vanished/reappeared.
     setError("");
     // Cancel the superseded request on the wire, not only ignore its answer.
     const controller = new AbortController();
@@ -90,6 +92,11 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
   }, [q, attempt, t]);
 
   const flat = useMemo(() => hits ?? [], [hits]);
+  // New hits can be shorter than the highlighted index (hover/keys on the
+  // previous list): clamp, or Enter picks undefined and aria points nowhere.
+  useEffect(() => {
+    if (active > 0 && active >= flat.length) setActive(Math.max(0, flat.length - 1));
+  }, [active, flat.length]);
 
   function pick(item) {
     navigate(hrefForHit(item));
@@ -182,7 +189,9 @@ export default function GlobalSearch({ autoFocus, className, onPick }) {
           ) : (
             <>
               <div className="px-2.5 pb-1 pt-2 text-[11px] font-semibold text-muted-foreground">
-                {t("search.resultsCount", { n: flat.length, _fallback: "{n} نتيجة" })}
+                {flat.length >= 8
+                  ? t("search.resultsCapped", { n: flat.length, _fallback: "أول {n} نتيجة — ضيّق البحث لنتائج أدق" })
+                  : t("search.resultsCount", { n: flat.length, _fallback: "{n} نتيجة" })}
               </div>
               {flat.map((hit, i) => {
               const Icon = ENTITY_ICONS[hit.entity_type] || Search;
