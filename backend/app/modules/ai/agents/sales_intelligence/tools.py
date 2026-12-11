@@ -2191,6 +2191,19 @@ async def _si_stock_status(
         "on_hand": sum(i["on_hand"] for i in items),
         "available": sum(i["available"] for i in items),
     }
+    # Per-PRODUCT totals across every tracked variant: a variant row (white M = 5)
+    # must never be readable as the product total (35). The model gets the
+    # measured aggregate, scoped by product title in the facts below.
+    by_product: dict[str, dict] = {}
+    for item in items:
+        agg = by_product.setdefault(
+            item["title"],
+            {"title": item["title"], "variants": 0, "on_hand": 0, "available": 0},
+        )
+        agg["variants"] += 1
+        agg["on_hand"] += item["on_hand"]
+        agg["available"] += item["available"]
+    product_totals = sorted(by_product.values(), key=lambda x: x["available"])
     shown_low, shown_out = low[:limit], out[:limit]
     shown_stagnant, shown_untracked = stagnant[:limit], not_tracked[:limit]
     shown_items = sorted(items, key=lambda x: x["available"])[:limit]
@@ -2268,6 +2281,19 @@ async def _si_stock_status(
                 )
                 for r in shown_items + shown_low + shown_stagnant
             ),
+            *(
+                (
+                    "product_stock_available",
+                    agg["available"],
+                    "count",
+                    {"title": agg["title"]},
+                )
+                for agg in (
+                    [a for a in product_totals if a["title"] in {r["title"] for r in matched_rows}]
+                    if wanted_query
+                    else product_totals[:limit]
+                )
+            ),
             # The named product's own total, scoped by its title so the gate
             # never reads it as the whole shop's stock.
             *(
@@ -2296,6 +2322,7 @@ async def _si_stock_status(
         "summary": {
             "counts": counts,
             "total_units": totals,
+            "products": product_totals[:limit],
             "items": shown_items,
             "low_stock": shown_low,
             "out_of_stock": shown_out,
@@ -4582,7 +4609,16 @@ async def _si_product_detail(
         variants_by_product.setdefault(v.product_id, []).append(entry)
         numbers.append(("variant_price", Decimal(str(v.price)), "money", {"sku": v.sku or ""}))
         numbers.append(
-            ("variant_available", entry["available_total"], "count", {"sku": v.sku or ""})
+            (
+                "variant_available",
+                entry["available_total"],
+                "count",
+                {
+                    "sku": v.sku or "",
+                    "color": str((v.option_values or {}).get("color") or ""),
+                    "size": str((v.option_values or {}).get("size") or ""),
+                },
+            )
         )
         numbers.append(("variant_sold_total", int(v.sold_total), "count", {"sku": v.sku or ""}))
     matches = []
@@ -4603,6 +4639,21 @@ async def _si_product_detail(
                 "sold_total": sum(v["sold_total"] for v in vs),
                 "sold_30d": sum(v["sold_30d"] for v in vs),
             }
+        )
+    # Product-level totals as their own facts, scoped by title: without them
+    # the only measured stock numbers were per-variant, and a variant figure
+    # (white M = 5) was answered as the product total (35).
+    for match in matches:
+        numbers.append(
+            (
+                "product_available_total",
+                match["available_total"],
+                "count",
+                {"title": match["title"]},
+            )
+        )
+        numbers.append(
+            ("product_sold_total", match["sold_total"], "count", {"title": match["title"]})
         )
     limitations = ["available = on hand - quarantined - reserved, per branch"]
     if not may_cost:

@@ -109,6 +109,8 @@ const METRIC_KEYS = {
   channels_connected: "kpi.metric.channels_connected",
   variant_price: "kpi.metric.variant_price",
   variant_available: "kpi.metric.variant_available",
+  product_available_total: "kpi.metric.product_available_total",
+  product_stock_available: "kpi.metric.product_available_total",
   variant_sold_total: "kpi.metric.variant_sold_total",
   purchase_orders: "kpi.metric.purchase_orders",
   pending_purchase_orders: "kpi.metric.pending_purchase_orders",

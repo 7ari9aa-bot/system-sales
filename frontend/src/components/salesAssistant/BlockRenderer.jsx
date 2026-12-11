@@ -5,6 +5,7 @@
  *  for DISPLAY only; never parsed into math. Unknown types render nothing. */
 
 import React from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Banknote,
@@ -54,14 +55,31 @@ function metricIcon(metric) {
   return Sparkles;
 }
 
+// A card that looks like a button must act like one: known metrics link to
+// the screen that owns the number; anything else renders flat, no shadow.
+const METRIC_ROUTES = [
+  [["stock", "inventory", "variant_available", "product_available", "product_stock"], "/cashier/inventory"],
+  [["refund", "returns"], "/cashier/returns/log"],
+  [["customer"], "/customers"],
+  [["revenue", "sales", "orders", "aov", "collected"], "/cashier/sales"],
+];
+function metricRoute(metric) {
+  const needle = (metric || "").toLowerCase();
+  for (const [frags, route] of METRIC_ROUTES) {
+    if (frags.some((f) => needle.includes(f))) return route;
+  }
+  return null;
+}
+
 function KpiCard({ block }) {
   const t = useT();
   const { lang } = useI18n();
   const Icon = metricIcon(block.metric);
   const unit = unitLabel(block.unit, lang);
   const windowText = periodLabel(block, t, lang);
-  return (
-    <div className="rounded-2xl border border-border bg-card shadow-card p-3 min-w-0">
+  const route = metricRoute(block.metric);
+  const body = (
+    <>
       <div className="flex items-center justify-between gap-3">
         <span className="h-8 w-8 shrink-0 rounded-lg grid place-items-center bg-primary/10 text-primary">
           <Icon className="h-4 w-4" />
@@ -80,7 +98,18 @@ function KpiCard({ block }) {
         className="mt-1.5 text-[11.5px] text-muted-foreground leading-tight truncate">
         {metricLabel(block.metric, t, lang) || labelLabel(block.label, lang) || t("kpi.metric.unnamed")}
       </div>
-    </div>
+    </>
+  );
+  if (!route) {
+    return <div className="rounded-2xl border border-border bg-card p-3 min-w-0">{body}</div>;
+  }
+  return (
+    <Link
+      to={route}
+      className="block rounded-2xl border border-border bg-card shadow-card p-3 min-w-0 transition hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+    >
+      {body}
+    </Link>
   );
 }
 

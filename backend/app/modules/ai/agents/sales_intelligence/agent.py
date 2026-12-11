@@ -520,7 +520,7 @@ def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] |
             if len(matches) == 1 and matches[0].get("available_total") is not None:
                 cards = [
                     {
-                        "metric": "variant_available",
+                        "metric": "product_available_total",
                         "value": str(matches[0]["available_total"]),
                         "unit": "count",
                         "window": "",
@@ -528,7 +528,7 @@ def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] |
                 ]
                 cards.extend(only("variant_price")[:1])
                 return cards
-        return only("variant_available", "stock_available", "variant_price")
+        return only("product_available_total", "stock_available", "variant_price")
     if "purchases" in capabilities:
         return only("purchased_total")
     if "find_customer" in capabilities:

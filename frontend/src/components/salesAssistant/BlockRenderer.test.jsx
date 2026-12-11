@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { I18nProvider } from "@/lib/i18n";
+import { MemoryRouter } from "react-router-dom";
 import BlockRenderer from "./BlockRenderer";
 
 // Live 2026-12-09: «بعت بكام امبارح؟» — four cards badged «النهارده», the
@@ -20,9 +21,11 @@ const cards = [
 
 const html = (blocks) =>
   renderToStaticMarkup(
-    <I18nProvider forceLang="ar">
-      <BlockRenderer blocks={blocks} />
-    </I18nProvider>,
+    <MemoryRouter>
+      <I18nProvider forceLang="ar">
+        <BlockRenderer blocks={blocks} />
+      </I18nProvider>
+    </MemoryRouter>,
   );
 
 describe("KPI card period badges and grid", () => {
@@ -38,6 +41,15 @@ describe("KPI card period badges and grid", () => {
     expect(out).toContain("sm:grid-cols-2");
     expect(out).toContain("xl:grid-cols-4");
     expect(out).not.toContain("xl:grid-cols-3");
+  });
+
+  it("cards link to the screen that owns the number, never dead buttons", () => {
+    const out = html(cards);
+    expect(out).toContain('href="/cashier/sales"');
+    expect(out).toContain('href="/cashier/returns/log"');
+    const stock = html([{ type: "kpi", metric: "product_available_total", label: "", value: "35", unit: "pieces" }]);
+    expect(stock).toContain('href="/cashier/inventory"');
+    expect(stock).toContain("المتاح من المنتج كله");
   });
 
   it("lays three cards in one row of three and two in one row of two", () => {

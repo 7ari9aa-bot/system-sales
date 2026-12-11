@@ -325,6 +325,7 @@ export default {
   "kpi.metric.channels_connected": "قنوات مربوطة",
   "kpi.metric.variant_price": "سعر الصنف",
   "kpi.metric.variant_available": "المتاح من الصنف",
+  "kpi.metric.product_available_total": "المتاح من المنتج كله",
   "kpi.metric.variant_sold_total": "إجمالي مبيعات الصنف",
   "kpi.metric.purchase_orders": "أوامر الشراء",
   "kpi.metric.pending_purchase_orders": "أوامر شراء معلقة",

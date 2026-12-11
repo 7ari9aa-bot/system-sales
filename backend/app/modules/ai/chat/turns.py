@@ -289,13 +289,15 @@ def build_structured_blocks(result) -> list[dict]:
         # "money" the frontend had to drop; a stock count says pieces.
         if unit == "money":
             unit = str(getattr(result, "currency", "") or "EGP")
-        elif unit == "count" and (metric.startswith(("variant_available", "stock_", "inventory_"))):
+        elif unit == "count" and metric.startswith(
+            ("variant_available", "product_available", "product_stock", "stock_", "inventory_")
+        ):
             unit = "pieces"
         # A snapshot (stock on the shelf, a customer's lifetime total) has
         # no measurement window; the 366-day lookup period stamped on its
         # fact is provenance, not a period the owner asked about.
         snapshot = metric.startswith(
-            ("variant_", "stock_", "customer_", "channels_", "owner_memory_")
+            ("variant_", "product_", "stock_", "customer_", "channels_", "owner_memory_")
         )
         window = "" if snapshot else _fact_window(f)
         period = (
