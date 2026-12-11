@@ -24,7 +24,9 @@ export const QUIET_REFRESH_MS = 45 * 1000;
 // to the caller so the screen can say so, instead of pretending it was sent.
 export function useFacebookPosts({ enabled, lang, pageName = "" }) {
   const [posts, setPosts] = useState([]);
-  const [loading, setLoading] = useState(false);
+  // Loading from the first paint: false flashed "no posts yet" at shops
+  // whose Page feed simply had not answered yet.
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState("");
   const alive = useRef(true);
   // Bumped by every action the owner takes. A quiet look that started before one is stale: its answer

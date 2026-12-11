@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, X } from "lucide-react";
+import { MessagesSquare, Search, X } from "lucide-react";
 import ChannelSwitcher from "@/components/inbox/ChannelSwitcher";
 import ChannelChat from "@/components/inbox/ChannelChat";
 import ConversationAvatar from "@/components/inbox/ConversationAvatar";
@@ -189,10 +189,10 @@ export default function InboxWorkspace({ embedded = false }) {
               )}
             </div>
             {isInstagram ? (
-              <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="flex items-center justify-between gap-1">
+              <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="flex flex-wrap items-center gap-1">
                 {instagramFolders.map((folder) => <button key={folder.id} type="button" role="tab" aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("whitespace-nowrap px-2 py-1.5 text-[12px] font-semibold", instagramFolder === folder.id ? "border-b-2 border-[#262626] text-[#262626]" : "border-b-2 border-transparent text-[#8e8e8e] hover:text-[#262626]")}>{folder.label}</button>)}
               </div>
-            ) : !isTelegram && <div className={cn("flex gap-1 overflow-x-auto scrollbar-thin", isWhatsApp && "-mb-3 border-b border-[#d1d7db]")}>
+            ) : !isTelegram && <div className={cn("flex flex-wrap gap-1", isWhatsApp && "-mb-3 border-b border-[#d1d7db]")}>
               {FILTERS.map((item) => (
                 <button
                   key={item.id}
@@ -253,6 +253,7 @@ export default function InboxWorkspace({ embedded = false }) {
               </div>
             ) : visibleConversations.length === 0 ? (
               <div className="p-4 text-center space-y-4">
+                <MessagesSquare aria-hidden="true" data-testid="inbox-empty-icon" className="mx-auto h-8 w-8 text-muted-foreground/60" />
                 <p className="text-[13px] text-muted-foreground">
                   {query.trim()
                     ? (lang === "ar" ? `لا نتائج مطابقة لـ«${query.trim()}» في هذه القناة` : `No matches for "${query.trim()}" in this channel`)

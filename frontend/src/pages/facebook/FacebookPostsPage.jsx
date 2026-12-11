@@ -6,6 +6,7 @@ import FbPostCard from "@/components/facebook/FbPostCard";
 import { FB } from "@/components/facebook/fbTheme";
 import { FbClock } from "@/components/facebook/fbIcons";
 import { fetchScheduled } from "@/lib/facebookApi";
+import FacebookNewPostDialog from "@/components/facebook/FacebookNewPostDialog";
 import { useFacebookData } from "./useFacebookData";
 
 function Scheduled({ lang, enabled }) {
@@ -34,6 +35,7 @@ export default function FacebookPostsPage() {
   const { lang, live, posts, postsLoading, pageName, pageAvatar, page, canAct } = useFacebookData();
   const { postId } = useParams();
   const [insights, setInsights] = useState(null);
+  const [creating, setCreating] = useState(false);
   const ar = lang === "ar";
   const shown = useMemo(() => (postId ? posts.filter((p) => p.id === postId) : posts), [posts, postId]);
   const actions = live;
@@ -50,6 +52,12 @@ export default function FacebookPostsPage() {
           </div>
           {canAct && <button type="button" onClick={live.refresh} disabled={postsLoading} className="rounded-md bg-[#e4e6eb] px-3 py-1.5 text-[14px] font-semibold hover:bg-[#d8dadf] disabled:opacity-60">{postsLoading ? (ar ? "جارٍ التحديث..." : "Refreshing...") : (ar ? "تحديث" : "Refresh")}</button>}
         </section>
+        {canAct && (
+          <button type="button" data-testid="fb-create-post" onClick={() => setCreating(true)} className="flex w-full items-center gap-3 rounded-lg bg-white p-4 text-start shadow-[0_1px_2px_rgba(0,0,0,0.2)] hover:bg-[#f2f2f2]">
+            <FbAvatar src={pageAvatar} name={pageName} size="h-10 w-10" />
+            <span className="flex-1 rounded-full bg-[#f0f2f5] px-4 py-2.5 text-[15px]" style={{ color: FB.text2 }}>{ar ? "اكتب منشورًا للصفحة…" : "Write a post for the Page…"}</span>
+          </button>
+        )}
         <Scheduled lang={lang} enabled={canAct} />
         {shown.map((post) => (
           <FbPostCard key={post.id} post={post} pageName={pageName} pageAvatar={pageAvatar} lang={lang} actions={actions} onOpenInsights={setInsights} />
@@ -61,6 +69,7 @@ export default function FacebookPostsPage() {
         )}
         {postsLoading && shown.length === 0 && <p role="status" className="p-8 text-center text-[15px]" style={{ color: FB.text2 }}>{ar ? "جارٍ التحميل..." : "Loading..."}</p>}
       </div>
+      {creating && canAct && <FacebookNewPostDialog lang={lang} onPublish={live.publish} onClose={() => setCreating(false)} />}
       {insights && <FbPostInsightsDialog post={insights} lang={lang} onClose={() => setInsights(null)} />}
     </div>
   );

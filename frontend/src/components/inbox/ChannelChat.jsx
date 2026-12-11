@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   Search,
+  MessagesSquare,
   Sparkles,
   X,
   Check,
@@ -367,7 +368,7 @@ export default function ChannelChat({
       <div className={cn("flex-1 grid place-items-center border bg-card text-center p-8", isWhatsApp ? "rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0" : isInstagram ? "rounded-none border-0 bg-white" : "rounded-2xl border-border", className, "lg:items-center lg:justify-center")}>
         <div>
           <div className="h-12 w-12 rounded-full bg-surface grid place-items-center mx-auto mb-3">
-            <Sparkles className="h-5 w-5 text-muted-foreground" />
+            <MessagesSquare aria-hidden="true" data-testid="chat-empty-icon" className="h-5 w-5 text-muted-foreground" />
           </div>
           <p className="text-[13.5px] text-muted-foreground">{t("inbox.selectConversation")}</p>
         </div>
