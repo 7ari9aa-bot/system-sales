@@ -43,11 +43,22 @@ export default class GuardianErrorBoundary extends React.Component {
         // shell naming the purged chunk. A chunk error that self-heals
         // is not an operator fault, so it is not reported; only a repeat
         // inside the window falls through to the report + error screen.
-        const last = Number(window.sessionStorage.getItem("fihrist:chunk-reloaded")) || 0;
-        if (Date.now() - last > 60000) {
-          window.sessionStorage.setItem("fihrist:chunk-reloaded", String(Date.now()));
+        // Guard per failed chunk, not per minute: deploys land every
+        // few minutes, and a blanket 60s guard trapped the second
+        // deploy's crash on the error screen (2026-12-11 /inbox).
+        // The same chunk failing again inside the window means the
+        // fresh shell is broken too — then report + error screen.
+        const chunk = String(error?.message || "").match(/\/assets\/[^\s'"]+/)?.[0] || "";
+        const [lastAt, lastChunk] = (window.sessionStorage.getItem("fihrist:chunk-reloaded") || "").split("|");
+        if (!(chunk && chunk === lastChunk && Date.now() - (Number(lastAt) || 0) < 60000)) {
+          window.sessionStorage.setItem("fihrist:chunk-reloaded", `${Date.now()}|${chunk}`);
           const go = () => window.location.reload();
-          fetch(window.location.pathname, { cache: "no-store", credentials: "same-origin" }).then(go, go);
+          const clear = "caches" in window
+            ? caches.keys().then((ks) => Promise.all(ks.filter((x) => x.startsWith("fihrist-shell-")).map((x) => caches.delete(x))))
+            : Promise.resolve();
+          clear
+            .then(() => fetch(window.location.pathname, { cache: "no-store", credentials: "same-origin" }))
+            .then(go, go);
           return;
         }
       } catch {
