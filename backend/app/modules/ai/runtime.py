@@ -1407,6 +1407,106 @@ class AgentRunner:
             call_timeout = remaining
             if not final_step and tool_calls_made and remaining > 35:
                 call_timeout = remaining - 25
+            # Early execution on a streamed tool round: a call whose
+            # arguments are complete starts NOW if it is a plain LOW read,
+            # on its own tenant-bound session, while the model keeps
+            # writing. Its finished outcome goes to the carrier at once
+            # (voice speaks the part); recording stays serial after the
+            # round, exactly as the parallel path. Writes, money and
+            # approval-bound calls never start early — they wait for the
+            # whole round and the normal policy path.
+            early_outcomes: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+            early_tasks: list[asyncio.Task] = []
+            _early_seen: set[tuple[str, str]] = set()
+            _early_budget = max(0, max_tool_calls - len(tool_calls_made))
+
+            async def _run_early(request, _outcomes=early_outcomes) -> None:
+                from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+                if not isinstance(session.bind, AsyncEngine):
+                    return
+                from app.core.db import bind_tenant
+                from app.modules.ai.tools import _money_action_for_tool, _mutating_verb_for_tool
+
+                factory = async_sessionmaker(bind=session.bind, expire_on_commit=False)
+                async with factory() as sibling:
+                    await bind_tenant(sibling, tenant_id)
+                    prepared = await self._prepare_tool_call(
+                        sibling,
+                        tenant_id,
+                        run=run,
+                        agent=agent,
+                        agent_tools=agent_tools,
+                        request=request,
+                        customer_id=customer_id,
+                        conversation_id=conversation_id,
+                        inbound_message_id=inbound_message_id,
+                        customer_image_url=customer_image_url,
+                        vision_state=vision_state,
+                    )
+                    spec = prepared["spec"]
+                    plain = prepared["immediate"] is not None or (
+                        spec is not None
+                        and prepared["status"] == "ok"
+                        and spec.risk_level == "LOW"
+                        and _mutating_verb_for_tool(spec.name) is None
+                        and _money_action_for_tool(spec.name) is None
+                    )
+                    if not plain:
+                        return
+                    if prepared["immediate"] is not None:
+                        outcome = {
+                            "status": prepared["immediate"].get("status") or "ok",
+                            "error": prepared["immediate"].get("error"),
+                            "result": prepared["immediate"].get("result"),
+                            "duration_ms": None,
+                        }
+                        shaped = prepared["immediate"]
+                    else:
+                        outcome = await self._run_prepared_tool_call(
+                            sibling,
+                            tenant_id,
+                            run=run,
+                            agent=agent,
+                            prepared=prepared,
+                            conversation_id=conversation_id,
+                            handler_session=sibling,
+                        )
+                        result = outcome["result"]
+                        if outcome["status"] == "denied":
+                            result = {"error": outcome["error"]}
+                        elif outcome["status"] == "error":
+                            result = {"error": outcome["error"] or "tool failed"}
+                        shaped = {
+                            "name": request.name,
+                            "status": outcome["status"],
+                            "error": outcome["error"],
+                            "result": result,
+                            "args": request.arguments or {},
+                        }
+                    _outcomes[request.id] = (prepared, outcome)
+                    if on_tool_result is not None:
+                        try:
+                            await on_tool_result(shaped)
+                        except Exception:  # noqa: BLE001 - streaming never costs the answer
+                            logger.warning("ai.tool_result_stream_failed", exc_info=True)
+
+            async def _on_tool_call(
+                request,
+                _seen=_early_seen,
+                _tasks=early_tasks,
+                _budget=_early_budget,
+                _run=_run_early,
+            ) -> None:
+                key = (
+                    request.name,
+                    json.dumps(request.arguments or {}, sort_keys=True, default=str),
+                )
+                if key in _seen or len(_seen) >= _budget:
+                    return
+                _seen.add(key)
+                _tasks.append(asyncio.ensure_future(_run(request)))
+
             try:
                 chat_result = await asyncio.wait_for(
                     self.gateway.chat(
@@ -1415,9 +1515,12 @@ class AgentRunner:
                         alias=chat_alias,
                         messages=messages,
                         tools=None if final_step else tools_schema,
-                        # The write-out round is the only one that streams: with tools offered the
-                        # model may still be deciding, and a half-written tool call is unusable.
                         on_delta=on_delta if final_step else None,
+                        # Tool rounds stream when a carrier waits on parts:
+                        # each complete call starts its plain read early.
+                        on_tool_call=(
+                            _on_tool_call if not final_step and on_tool_result is not None else None
+                        ),
                         temperature=self._temperature(agent),
                         max_tokens=_budget,
                         # With no tools offered there is nothing left to decide: the answer is
@@ -1683,6 +1786,8 @@ class AgentRunner:
             if _tool_remaining <= 0:
                 hit_limit = "max_wall_time"
                 break
+            if early_tasks:
+                await asyncio.gather(*early_tasks, return_exceptions=True)
             try:
                 outcomes = await asyncio.wait_for(
                     self._execute_tool_round(
@@ -1699,6 +1804,7 @@ class AgentRunner:
                         customer_image_url=customer_image_url,
                         vision_state=vision_state,
                         on_tool_result=on_tool_result,
+                        precomputed=early_outcomes or None,
                     ),
                     timeout=_tool_remaining,
                 )
@@ -2618,6 +2724,7 @@ class AgentRunner:
         vision_state: dict | None = None,
         on_tool_result: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
         _deduped: bool = False,
+        precomputed: dict[str, tuple[dict[str, Any], dict[str, Any]]] | None = None,
     ) -> list[dict[str, Any]]:
         """Execute one round of tool calls, in request order in the result.
 
@@ -2642,10 +2749,12 @@ class AgentRunner:
                 try:
                     key = (
                         request.name,
-                        json.dumps(request.arguments or {}, sort_keys=True, default=str),
+                        json.dumps(
+                            getattr(request, "arguments", None) or {}, sort_keys=True, default=str
+                        ),
                     )
                 except (TypeError, ValueError):
-                    key = (request.name, repr(request.arguments))
+                    key = (request.name, repr(getattr(request, "arguments", None)))
                 if key not in seen:
                     seen[key] = len(unique)
                     unique.append(request)
@@ -2666,12 +2775,16 @@ class AgentRunner:
                     vision_state=vision_state,
                     on_tool_result=on_tool_result,
                     _deduped=True,
+                    precomputed=precomputed,
                 )
                 import copy as _copy
 
                 return [_copy.deepcopy(unique_outcomes[i]) for i in mapping]
         prepared_calls = []
         for request in requests:
+            if precomputed and request.id in precomputed:
+                prepared_calls.append(precomputed[request.id][0])
+                continue
             prepared_calls.append(
                 await self._prepare_tool_call(
                     session,
@@ -2737,6 +2850,8 @@ class AgentRunner:
             _semaphore = asyncio.Semaphore(8)
 
             async def _run_one(prepared: dict[str, Any]) -> dict[str, Any]:
+                if precomputed and prepared["request"].id in precomputed:
+                    return precomputed[prepared["request"].id][1]
                 if prepared["immediate"] is not None:
                     return prepared["immediate"]
                 async with _semaphore, handler_factory() as handler_session:
@@ -2779,21 +2894,31 @@ class AgentRunner:
                             inbound_message_id=inbound_message_id,
                         )
                     indexed[index] = outcome
-                    await _emit(outcome)
+                    # An early-executed read was already handed to the
+                    # carrier when it finished during the model stream;
+                    # emitting again would make voice repeat itself.
+                    if not (precomputed and prepared["request"].id in precomputed):
+                        await _emit(outcome)
             return [outcome for outcome in indexed if outcome is not None]
 
         for prepared in prepared_calls:
+            early = precomputed.get(prepared["request"].id) if precomputed else None
             if prepared["immediate"] is not None:
                 outcomes.append(prepared["immediate"])
-                await _emit(prepared["immediate"])
+                if early is None:
+                    await _emit(prepared["immediate"])
                 continue
-            outcome = await self._run_prepared_tool_call(
-                session,
-                tenant_id,
-                run=run,
-                agent=agent,
-                prepared=prepared,
-                conversation_id=conversation_id,
+            outcome = (
+                early[1]
+                if early is not None
+                else await self._run_prepared_tool_call(
+                    session,
+                    tenant_id,
+                    run=run,
+                    agent=agent,
+                    prepared=prepared,
+                    conversation_id=conversation_id,
+                )
             )
             recorded = await self._record_tool_call(
                 session,
@@ -2805,7 +2930,8 @@ class AgentRunner:
                 inbound_message_id=inbound_message_id,
             )
             outcomes.append(recorded)
-            await _emit(recorded)
+            if early is None:
+                await _emit(recorded)
             if outcome["status"] == "awaiting_approval":
                 # §135: suspend — later calls in the round do not run.
                 break

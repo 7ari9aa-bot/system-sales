@@ -680,6 +680,8 @@ async def run_sales_analysis(
     on_tool_result=None,
     visual_numbers: tuple[str, ...] = (),
     spoken: bool = False,
+    prefetched_context: str | None = None,
+    prefetched_numbers: tuple[str, ...] = (),
 ) -> AnalysisResult:
     """One sales question → an evidence-backed answer (or a safe one).
 
@@ -857,7 +859,19 @@ async def run_sales_analysis(
                 # The owner's notes are free text, so they travel as UNTRUSTED context (a separate
                 # user message the model is told is data), never in the system prompt and never
                 # as system-owned facts.
-                knowledge_context=owner_notes or None,
+                knowledge_context=(
+                    "\n\n".join(
+                        part
+                        for part in (
+                            owner_notes,
+                            ("[Measured shop snapshot — system-owned facts]\n" + prefetched_context)
+                            if prefetched_context
+                            else None,
+                        )
+                        if part
+                    )
+                    or None
+                ),
                 # The dialect is trusted wording the server picked from a closed list, so it goes
                 # in the system prompt; the notes above are free text and never do.
                 style_directive=style_directive,
@@ -930,7 +944,7 @@ async def run_sales_analysis(
     allowed = allowed_numbers_from_facts(evidence, findings)
     # The focused card's typed measured numbers (server-read, permission-
     # gated upstream) are measured facts for this turn, voice and chat.
-    for _n in visual_numbers or ():
+    for _n in (*(visual_numbers or ()), *(prefetched_numbers or ())):
         if isinstance(_n, str) and _n.strip():
             allowed.add(_n.strip())
     # Arithmetic over the measured fact values (difference, percent change)

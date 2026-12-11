@@ -56,6 +56,10 @@ class AssistantTurnInput:
     #: ``/settings/receipt``), when the carrier knows it. A ranking hint
     #: for system-knowledge retrieval, never an authority.
     current_path: str | None = None
+    #: Bounded measured shop state prepared before the turn (voice
+    #: prefetch, overlapped with speech). Facts only; tools stay live.
+    prefetched_context: str | None = None
+    prefetched_numbers: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

@@ -94,6 +94,12 @@ class ChatCompletionResult:
     # content with finish_reason="length" is a reasoning pass that ate the
     # whole output budget — evidence, not a mystery.
     finish_reason: str | None = None
+    #: Listener-side clocks for THIS call, measured at the transport:
+    #: first content/tool fragment, and first COMPLETE tool call. The
+    #: 5-10s first round was argued about without this split.
+    first_token_ms: int | None = None
+    first_tool_call_ms: int | None = None
+    cached_tokens: int = 0
 
 
 _THINK_BLOCK = re.compile(r"<think(?:ing)?>.*?</think(?:ing)?>", re.DOTALL | re.IGNORECASE)
@@ -331,14 +337,38 @@ def _auth_headers(api_key: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
 
+#: One pooled client per event loop for every provider call. A fresh
+#: AsyncClient per model round threw away DNS/TCP/TLS every time — on a
+#: voice turn that handshake was paid twice (tool round + answer round)
+#: before a single token moved. Keep-alive pooling is the transport
+#: every big platform ships; the per-request timeout still rides each
+#: call, so a hung provider cannot borrow another call's budget.
+_POOLED_CLIENTS: dict[int, httpx.AsyncClient] = {}
+
+
+def _pooled_client() -> httpx.AsyncClient:
+    loop = asyncio.get_running_loop()
+    client = _POOLED_CLIENTS.get(id(loop))
+    if client is None or client.is_closed:
+        client = httpx.AsyncClient(
+            timeout=_TIMEOUT_SECONDS,
+            trust_env=False,
+            limits=httpx.Limits(
+                max_connections=32, max_keepalive_connections=16, keepalive_expiry=120.0
+            ),
+        )
+        _POOLED_CLIENTS[id(loop)] = client
+    return client
+
+
 def _acquire_client(
     _client: httpx.AsyncClient | None,
     timeout: float = _TIMEOUT_SECONDS,
 ) -> tuple[httpx.AsyncClient, bool]:
-    """Return (client, owned) — owned clients must be closed by the caller."""
+    """Return (client, owned). The pooled client is never owned/closed."""
     if _client is not None:
         return _client, False
-    return httpx.AsyncClient(timeout=timeout), True
+    return _pooled_client(), False
 
 
 class AIProvider:
@@ -508,6 +538,9 @@ class AIProvider:
                 thought_signature=google_extra.get("thought_signature"),
                 reasoning=_reasoning_text(message),
                 finish_reason=(body["choices"][0].get("finish_reason") or None),
+                cached_tokens=int(
+                    (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+                ),
             )
         except ExternalProviderError:
             raise
@@ -521,11 +554,13 @@ class AIProvider:
         api_key: str,
         model: str,
         messages: list[dict],
+        tools: list[dict] | None = None,
         temperature: float = 0.7,
         max_tokens: int | None = None,
         disable_reasoning: bool = False,
         reasoning_effort: str | None = None,
         on_delta: Callable[[str], Awaitable[None]] | None = None,
+        on_tool_call: Callable[[ToolCallRequest], Awaitable[None]] | None = None,
         _client: httpx.AsyncClient | None = None,
     ) -> ChatCompletionResult:
         """The same completion, delivered piece by piece as the provider writes it.
@@ -540,8 +575,13 @@ class AIProvider:
         arrives; the return value is still one complete, accounted ``ChatCompletionResult`` so the
         caller's validation, cost recording and storage are unchanged.
 
-        Deliberately text only: a tool-calling round is not streamed, because a half-written
-        tool call cannot be acted on and the sales agent reads its facts before it answers.
+        A tool-calling round streams too: each call is handed to
+        ``on_tool_call`` the moment ITS arguments are complete (the next
+        call starts, or the round finishes), never half-written — so a
+        plain read executes while the model is still writing the next
+        call, instead of every tool waiting for the whole round. That
+        serial wait was the voice first-content floor: tools measured
+        150-466ms, the round before them 5-10s.
 
         The streamed request carries the SAME controls as the plain one —
         reasoning effort, the rate-limit lane/window, transient retry. It
@@ -565,6 +605,9 @@ class AIProvider:
         }
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
+        if tools:
+            payload["tools"] = tools
+            payload["parallel_tool_calls"] = True
         effort = "none" if disable_reasoning else reasoning_effort
         if effort:
             payload["reasoning"] = {"effort": effort}
@@ -594,6 +637,7 @@ class AIProvider:
                         model=model,
                         payload=payload,
                         on_delta=on_delta,
+                        on_tool_call=on_tool_call,
                     )
                 except _StreamOptionsRefused:
                     # Some OpenAI-compatible endpoints refuse the usage flag
@@ -654,12 +698,49 @@ class AIProvider:
         model: str,
         payload: dict,
         on_delta: Callable[[str], Awaitable[None]] | None,
+        on_tool_call: Callable[[ToolCallRequest], Awaitable[None]] | None = None,
     ) -> ChatCompletionResult:
+        import time as _time
+
+        began = _time.perf_counter()
         streamed = _StreamingAnswerFilter()
         raw_model = model
         usage: dict = {}
         finish_reason: str | None = None
         reasoning_parts: list[str] = []
+        first_token_ms: int | None = None
+        first_tool_call_ms: int | None = None
+        # Streamed tool calls arrive as indexed fragments: id/name first,
+        # then argument JSON in pieces. A call is COMPLETE when a higher
+        # index starts or the round finishes — only then is it handed
+        # over, whole, exactly as the non-streamed path would return it.
+        pending: dict[int, dict] = {}
+        completed: list[ToolCallRequest] = []
+
+        async def _complete(index: int) -> None:
+            nonlocal first_tool_call_ms
+            entry = pending.pop(index, None)
+            if entry is None or not entry.get("name"):
+                return
+            raw_args = entry.get("arguments") or "{}"
+            try:
+                arguments = json.loads(raw_args)
+            except (ValueError, TypeError):
+                arguments = {}
+            if not isinstance(arguments, dict):
+                arguments = {}
+            call = ToolCallRequest(
+                id=str(entry.get("id") or f"call_{index}"),
+                name=str(entry["name"]),
+                arguments=arguments,
+                thought_signature=entry.get("thought_signature"),
+            )
+            completed.append(call)
+            if first_tool_call_ms is None:
+                first_tool_call_ms = int((_time.perf_counter() - began) * 1000)
+            if on_tool_call is not None:
+                await on_tool_call(call)
+
         async with client.stream(
             "POST", url, json=payload, headers=_auth_headers(api_key)
         ) as response:
@@ -696,28 +777,54 @@ class AIProvider:
                 if choices[0].get("finish_reason"):
                     finish_reason = str(choices[0]["finish_reason"])
                 delta_obj = choices[0].get("delta") or {}
-                # Reasoning arrives in its own field on gateways that split
-                # it; keep it apart from the answer, like the plain path.
                 for key in ("reasoning", "reasoning_content"):
                     piece = delta_obj.get(key)
                     if isinstance(piece, str) and piece:
                         reasoning_parts.append(piece)
+                for fragment in delta_obj.get("tool_calls") or []:
+                    if first_token_ms is None:
+                        first_token_ms = int((_time.perf_counter() - began) * 1000)
+                    index = int(fragment.get("index") or 0)
+                    for lower in sorted(i for i in pending if i < index):
+                        await _complete(lower)
+                    entry = pending.setdefault(
+                        index,
+                        {"id": None, "name": None, "arguments": "", "thought_signature": None},
+                    )
+                    if fragment.get("id"):
+                        entry["id"] = fragment["id"]
+                    function = fragment.get("function") or {}
+                    if function.get("name"):
+                        entry["name"] = (entry["name"] or "") + str(function["name"])
+                    if function.get("arguments"):
+                        entry["arguments"] += str(function["arguments"])
+                    signature = ((fragment.get("extra_content") or {}).get("google") or {}).get(
+                        "thought_signature"
+                    )
+                    if signature:
+                        entry["thought_signature"] = signature
                 delta = delta_obj.get("content")
                 if not delta:
                     continue
-                # M1: streamed deltas go through the same thinking strip as the whole
-                # reply — a verbatim forward leaked <think> blocks to the client.
+                if first_token_ms is None:
+                    first_token_ms = int((_time.perf_counter() - began) * 1000)
                 clean = streamed.feed(delta)
                 if clean and on_delta is not None:
                     await on_delta(clean)
+        for index in sorted(list(pending)):
+            await _complete(index)
+        details = usage.get("prompt_tokens_details") or {}
         return ChatCompletionResult(
             content=streamed.flush() or None,
-            tool_calls=[],
+            tool_calls=completed,
             tokens_in=int(usage.get("prompt_tokens") or 0),
             tokens_out=int(usage.get("completion_tokens") or 0),
             raw_model=raw_model,
             reasoning="".join(reasoning_parts).strip() or None,
             finish_reason=finish_reason,
+            first_token_ms=first_token_ms,
+            first_tool_call_ms=first_tool_call_ms,
+            cached_tokens=int(details.get("cached_tokens") or usage.get("cached_tokens") or 0),
         )
 
 
