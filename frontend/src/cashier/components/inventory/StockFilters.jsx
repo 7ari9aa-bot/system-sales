@@ -49,11 +49,11 @@ export default function StockFilters({ values, onChange, categories = [], brands
       onReset={() => onChange({ term: "", category: "", brand: "", season: "", material: "", size: "", color: "", status: "", warehouse: "" })}
     >
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div>
+        <div className="sm:col-span-2 lg:col-span-1">
           <Label className={FIELD_LABEL}>بحث بالمنتج أو الكود أو الباركود</Label>
           <div className="relative">
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={term} onChange={(e) => set("term")(e.target.value)} placeholder="اكتب اسم المنتج أو الكود أو الباركود…" className={`pe-10 ${FIELD}`} />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input value={term} onChange={(e) => set("term")(e.target.value)} placeholder="اسم المنتج أو الكود أو الباركود" className={`ps-10 ${FIELD}`} />
           </div>
         </div>
         <Pick label="التصنيف" allLabel="كل التصنيفات" value={category} onChange={set("category")} options={categories.map((c) => ({ value: c.id, label: c.name }))} />

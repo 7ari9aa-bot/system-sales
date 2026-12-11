@@ -34,7 +34,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
-            <col className="w-[84px]" />
+            <col className="w-[120px]" />
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
@@ -78,7 +78,7 @@ export default function ReturnItemsTable({ lines, totals, onQty, onQtyStep, onRe
               return (
                 <tr key={line.key} className={cn("h-8 transition-colors", index % 2 === 1 ? "bg-muted/20" : "bg-card", "hover:bg-accent/25")}>
                   <td className={cn(CELL, "num text-center text-xs text-muted-foreground")}>{index + 1}</td>
-                  <td className={cn(CELL, "num break-all text-center text-[11px] leading-tight text-muted-foreground")}>{line.barcode}</td>
+                  <td className={cn(CELL, "num break-all text-center text-[10px] leading-tight text-muted-foreground")} title={line.barcode}>{line.barcode}</td>
                   <td className={cn(CELL, "whitespace-normal break-words leading-tight font-medium")} title={line.name}>
                     {line.name}
                   </td>

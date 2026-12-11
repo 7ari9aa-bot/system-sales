@@ -14,7 +14,7 @@ import movementColumns from "@/cashier/components/inventory/movementColumns";
 import { BTN, LEDGER, LEDGER_FOOTER, LEDGER_TOOLBAR } from "@/cashier/components/ui-kit/ledgerStyles";
 import { useAllMovements } from "@/cashier/api/useMovements";
 import { movementTotals } from "@/cashier/api/movementsAdapter";
-import { MOVEMENT_TYPES, fmtDateTime, fmtInt, localDay } from "@/cashier/lib/format";
+import { MOVEMENT_TYPES, arabicCount, fmtDateTime, fmtInt, localDay } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { foldedIncludes } from "@/cashier/lib/searchText";
 
@@ -141,7 +141,7 @@ export default function MovementsPage() {
           <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
             <Image src={HERO_IMAGE} alt={HERO_ALT} className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
             <span>
-              {fmtInt(rows.length)} حركة • داخل {fmtInt(totals.in)} • خارج {fmtInt(totals.out)} • صافي {fmtInt(totals.in - totals.out)} قطعة
+              {arabicCount(rows.length, { zero: "لا حركات", one: "حركة واحدة", two: "حركتان", few: "حركات", many: "حركة" })} • داخل {fmtInt(totals.in)} • خارج {fmtInt(totals.out)} • صافي {arabicCount(totals.in - totals.out, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}
             </span>
           </div>
         }

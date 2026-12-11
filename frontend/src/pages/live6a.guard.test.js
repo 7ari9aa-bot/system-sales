@@ -31,9 +31,9 @@ describe("live6-a products/exchange defects", () => {
       expect(src).toContain('w-[52px]'); // المقاس
       expect(src).toContain("whitespace-nowrap text-center"); // totals
     }
-    expect(orig).toContain('w-[84px]'); // كود الصنف (live9-a: 56 clipped the header/code)
+    expect(orig).toContain('w-[120px]'); // كود الصنف (live10: 84 wrapped the SKU and the fixed row clipped it)
     expect(repl).toContain("colSpan={isEntryRow ? 3 : 1}");
-    expect(repl).toContain('placeholder="ابحث بالاسم أو الباركود"');
+    expect(repl).toContain('placeholder="الاسم أو اللون أو الباركود"');
     expect(repl).toContain("disabled={readOnly}");
     const page = read("../cashier/routes/_authed/exchanges.index.jsx");
     expect(page).toContain("readOnly={!session}");

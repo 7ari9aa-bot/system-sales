@@ -31,7 +31,7 @@ import SeasonMarkdownDialog from "@/cashier/components/inventory/SeasonMarkdownD
 import { costLabel } from "@/cashier/api/stockAdapter";
 import { useStock, useStockCategories, useStockMaterials, useStockSeasons, useStockSummary, useStockWarehouses } from "@/cashier/api/useStock";
 import { useBrands } from "@/cashier/api/useCatalogWrite";
-import { INVENTORY_STATUS, fmtInt, fmtMoneyShort } from "@/cashier/lib/format";
+import { INVENTORY_STATUS, arabicCount, fmtInt, fmtMoneyShort } from "@/cashier/lib/format";
 import { resolveOpenProduct } from "@/cashier/lib/inventoryGroups";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { POS_OVERRIDE, mayWrite, usePermissions } from "@/cashier/lib/usePermissions";
@@ -231,7 +231,7 @@ export default function InventoryPage() {
           value={totals ? fmtMoneyShort(totals.costValue) : "…"}
           hint={
             totals?.unknownCost
-              ? `يوجد ${fmtInt(totals.unknownCost)} صنفاً بدون تسجيل سعر التكلفة`
+              ? `${arabicCount(totals.unknownCost, { zero: "لا أصناف", one: "صنف واحد", two: "صنفان", few: "أصناف", many: "صنفًا" })} بدون تسجيل سعر التكلفة`
               : "المبلغ الإجمالي المدفوع لشراء البضاعة"
           }
         />
@@ -243,7 +243,7 @@ export default function InventoryPage() {
         <Stat
           label={t("inv.lowAll", "أصناف قاربت على النفاد (الكل)")}
           value={totals ? fmtInt(totals.alerts) : "…"}
-          hint={totals ? `${fmtInt(totals.out)} صنفاً نفد تماماً • ${fmtInt(totals.low)} صنفاً منخفضاً` : ""}
+          hint={totals ? `${arabicCount(totals.out, { zero: "لا أصناف نفدت", one: "صنف واحد نفد تمامًا", two: "صنفان نفدا تمامًا", few: "أصناف نفدت تمامًا", many: "صنفًا نفد تمامًا" })} • ${arabicCount(totals.low, { zero: "لا أصناف منخفضة", one: "صنف واحد منخفض", two: "صنفان منخفضان", few: "أصناف منخفضة", many: "صنفًا منخفضًا" })}` : ""}
         />
       </div>
 
@@ -297,7 +297,7 @@ export default function InventoryPage() {
         <InventoryGridSkeleton />
       ) : (
         <>
-          <p className="num text-[12px] text-muted-foreground">نتائج الفلاتر: {fmtInt(rows.length)} صنف ومقاس معروض تحت — الأرقام اللي فوق للمحل كله.</p>
+          <p className="num text-[12px] text-muted-foreground">نتائج الفلاتر: {arabicCount(rows.length, { zero: "لا أصناف ومقاسات معروضة", one: "صنف ومقاس واحد معروض", two: "صنفان ومقاسان معروضان", few: "أصناف ومقاسات معروضة", many: "صنفًا ومقاسًا معروضًا" })} تحت — الأرقام اللي فوق للمحل كله.</p>
           {viewMode === "matrix" ? (
         <SizeMatrixTable rows={rows} onOpenModel={setDetailsOf} emptyHint={emptyHint} />
       ) : (

@@ -4,13 +4,19 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.sql import like_pattern
+from app.core.sql import arabic_regex
 from app.modules.catalog.limits import MATERIAL_MAX_LENGTH, SEASON_MAX_LENGTH
-from app.modules.catalog.models import Brand, Category, Product, ProductVariant
+from app.modules.catalog.models import (
+    Brand,
+    Category,
+    Product,
+    ProductIdentifier,
+    ProductVariant,
+)
 from app.modules.catalog.services._common import (
     _PRODUCT_STATUSES,
     _positive_decimal,
@@ -431,18 +437,34 @@ class ProductServiceMixin:
         """
         clauses = [Product.tenant_id == tenant_id]
         term = (q or "").strip()
-        if term:
-            # الاسم أو الـslug أو كود أي صنف داخل المنتج: التاجر بيدوّر باللي قدامه.
-            like = like_pattern(term.lower())
+        # Every typed word must match somewhere — name, slug, or any variant's
+        # SKU/title/colour/size/barcode — so «قميص أحمر» finds the red shirt
+        # variant instead of demanding the whole phrase in one field (the old
+        # single LIKE over title/slug/SKU missed variant colours entirely and
+        # returned 0 for name+colour). arabic_regex forgives spelling/digits.
+        for token in term.split():
+            pattern = arabic_regex(token)
             clauses.append(
                 or_(
-                    func.lower(Product.title).like(like, escape="\\"),
-                    func.lower(Product.slug).like(like, escape="\\"),
+                    Product.title.op("~*")(pattern),
+                    Product.slug.op("~*")(pattern),
                     select(ProductVariant.id)
                     .where(
                         ProductVariant.tenant_id == tenant_id,
                         ProductVariant.product_id == Product.id,
-                        func.lower(func.coalesce(ProductVariant.sku, "")).like(like, escape="\\"),
+                        or_(
+                            ProductVariant.sku.op("~*")(pattern),
+                            ProductVariant.title.op("~*")(pattern),
+                            # Colour/size live in option_values JSONB.
+                            cast(ProductVariant.option_values, String).op("~*")(pattern),
+                            select(ProductIdentifier.id)
+                            .where(
+                                ProductIdentifier.tenant_id == tenant_id,
+                                ProductIdentifier.variant_id == ProductVariant.id,
+                                ProductIdentifier.value.op("~*")(pattern),
+                            )
+                            .exists(),
+                        ),
                     )
                     .exists(),
                 )
