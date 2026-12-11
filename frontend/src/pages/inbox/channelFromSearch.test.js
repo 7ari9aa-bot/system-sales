@@ -22,10 +22,10 @@ describe("leaving a channel page for the inbox", () => {
 });
 
 describe("deep links survive a channel switch (live18)", () => {
-  it("keeps customer/conversation params and only swaps the channel", () => {
+  it("drops the previous channel's customer/conversation (live20)", () => {
     expect(inboxPathFor("instagram", "?customer=9&conversation=abc"))
-      .toBe("/inbox?customer=9&conversation=abc&channel=instagram");
-    expect(inboxPathFor("all", "?channel=facebook&customer=9")).toBe("/inbox?customer=9");
+      .toBe("/inbox?channel=instagram");
+    expect(inboxPathFor("all", "?channel=facebook&customer=9")).toBe("/inbox");
     expect(inboxPathFor("facebook")).toBe("/inbox?channel=facebook");
   });
   it("reads and writes the open conversation in the address", () => {

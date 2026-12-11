@@ -187,6 +187,8 @@ export function InboxProvider({ children }) {
     // A search/filter typed on one channel must not silently filter the next.
     setQueryState("");
     setFilterState("all");
+    setLocalActiveId(null);
+    setMobileChatOpen(false);
     setInstagramFolderState("primary");
     setStoredChannel(id);
     // One unified inbox: Instagram and Facebook conversations open HERE,
@@ -365,7 +367,14 @@ export function InboxProvider({ children }) {
     return params;
   }, [user?.id]);
 
+  // Per-channel request sequence: a slow filtered/search answer for a
+  // view the owner already left must not land after the newer answer and
+  // leak that filter's rows into the channel (live20). Only the latest
+  // request per channel may write convMap/cursor/counts.
+  const channelRequestRef = useRef({});
   const loadChannelPage = useCallback(async (channelId, { cursor = null, replace = false, search = "", viewFilter = "all" } = {}) => {
+    const requestSeq = (channelRequestRef.current[channelId] || 0) + 1;
+    channelRequestRef.current[channelId] = requestSeq;
     const params = channelParams(channelId, { cursor, search, viewFilter });
     const activeRequest = api(`/inbox?${params.toString()}`);
     // Archived rows ride along on an unfiltered first page so the Archived
@@ -375,6 +384,7 @@ export function InboxProvider({ children }) {
       : null;
     const response = await activeRequest;
     const archivedResponse = archivedRequest ? await archivedRequest : null;
+    if (channelRequestRef.current[channelId] !== requestSeq) return null;
     if (response?.counts) setCountsByChannel(response.counts);
     const seen = new Set();
     const rows = [];
@@ -665,7 +675,7 @@ export function InboxProvider({ children }) {
   // server answer lands, with Arabic-normalized matching incl. phone.
   const filtered = conversations.filter((conversation) => {
     const matchesFilter = filter === "all"
-      || (filter === "waiting" && conversation.status !== "resolved" && conversation.status !== "approval")
+      || (filter === "waiting" && !["closed", "resolved", "waiting_approval", "approval"].includes(conversation.status))
       || (filter === "unread" && (conversation.unread > 0 || conversation.markedUnread))
       || (filter === "approvals" && (Boolean(conversation.approval) || conversation.status === "approval"))
       || (filter === "mine" && conversation.assigneeUserId && conversation.assigneeUserId === user?.id)

@@ -325,7 +325,8 @@ class InboxQuery:
             f"""
             SELECT c.channel,
                    count(*) AS total,
-                   COALESCE(sum(c.unread_count), 0) AS unread,
+                   COALESCE(sum(c.unread_count), 0)
+                     + count(*) FILTER (WHERE c.marked_unread AND c.unread_count = 0) AS unread,
                    count(*) FILTER (
                        WHERE c.status NOT IN ('closed', 'waiting_approval', 'approval')
                    ) AS waiting,

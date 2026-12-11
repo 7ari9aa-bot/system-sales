@@ -14,15 +14,18 @@ export function conversationFromSearch(search) {
 }
 
 /**
- * The /inbox link that opens a given channel. Other params (customer,
- * conversation) ride along: switching channel must not silently drop a
- * deep link the owner arrived with.
+ * The /inbox link that opens a given channel. List state and the open
+ * conversation/customer belong to the channel being left, so they do
+ * not ride along (live19/live20).
  */
 export function inboxPathFor(channelId, search = "") {
   const params = new URLSearchParams(search || "");
   // Switching channel starts a fresh list: a filter/search/folder typed on
   // one channel must not silently filter the next (nor resurrect on refresh).
   params.delete("filter"); params.delete("q"); params.delete("folder");
+  // The open conversation/customer belong to the previous channel: keeping
+  // them reopened that chat (or a dead id) under the new channel's URL.
+  params.delete("conversation"); params.delete("customer");
   if (channelId === "all") params.delete("channel");
   else params.set("channel", channelId);
   const qs = params.toString();
