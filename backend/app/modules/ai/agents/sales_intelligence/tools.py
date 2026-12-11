@@ -260,6 +260,40 @@ def _window_days(start: datetime, end: datetime) -> int:
     return int(whole) + (1 if rest else 0)
 
 
+_MONTHS_AR = (
+    "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو",
+    "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+)  # fmt: skip
+
+
+def _period_label(period) -> str:
+    """The measured window named once, in the shop zone, for the answer to copy.
+
+    The model used to rename the window itself («آخر 30 يوم» over a
+    calendar-month read, or dates contradicting the card) because the
+    fact carried only a day count. One label, computed here from the
+    actual bounds, is the only period wording the answer may use.
+    """
+    from zoneinfo import ZoneInfo
+
+    try:
+        zone = ZoneInfo(str(getattr(period, "timezone", "UTC")))
+    except Exception:  # noqa: BLE001 - a bad zone name must not lose the fact
+        zone = UTC
+    start = period.start.astimezone(zone)
+    end = period.end.astimezone(zone)
+    # Half-open [start, end): the last measured day is the day before an
+    # exact-midnight end, else the end day itself (partial, still trading).
+    last = end - timedelta(days=1) if end.time() == time.min else end
+    if start.date() == last.date():
+        return f"يوم {start.day} {_MONTHS_AR[start.month - 1]}"
+    if start.day == 1 and start.month == last.month and start.year == last.year:
+        return f"الشهر ده من 1 لحد {last.day} {_MONTHS_AR[start.month - 1]}"
+    return (
+        f"من {start.day} {_MONTHS_AR[start.month - 1]} لحد {last.day} {_MONTHS_AR[last.month - 1]}"
+    )
+
+
 def _fact_payload(fact) -> dict:
     """P1-20: transfers complete provenance metadata through fact payload."""
     return {
@@ -280,6 +314,7 @@ def _fact_payload(fact) -> dict:
         # The measured period, explicit in every fact: start/end in the shop zone,
         # its length in shop days, and whether it reaches into today (partial).
         "period": {
+            "label": _period_label(fact.period),
             "start": fact.period.start.isoformat(),
             "end": fact.period.end.isoformat(),
             "timezone": getattr(fact.period, "timezone", "UTC"),
@@ -815,7 +850,56 @@ async def _several_metrics(
         "explain": lambda m: _si_explain_metric(session, tenant_id, metric_name=m),
     }
     run = reads[mode]
-    results = [await run(name) for name in names]
+    # The bundle is 4-6 independent reads; serially they were most of the
+    # tool-round wall time. Each gets its own tenant-bound session (an
+    # async session is not concurrency-safe), exactly as the parallel
+    # tool round does; a connection-bound session stays serial.
+    from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+    if isinstance(session.bind, AsyncEngine) and len(names) > 1:
+        import asyncio
+
+        from app.core.db import bind_tenant
+
+        factory = async_sessionmaker(bind=session.bind, expire_on_commit=False)
+
+        async def _one(name: str) -> dict:
+            async with factory() as sibling:
+                await bind_tenant(sibling, tenant_id)
+                reads_sibling = {
+                    "value": lambda m: _si_get_metric(
+                        sibling,
+                        tenant_id,
+                        metric_name=m,
+                        days=days,
+                        channel=channel,
+                        start_date=start_date,
+                        end_date=end_date,
+                    ),
+                    "compare": lambda m: _si_compare_periods(
+                        sibling,
+                        tenant_id,
+                        metric_name=m,
+                        days=days,
+                        start_date=start_date,
+                        end_date=end_date,
+                    ),
+                    "split": lambda m: _si_breakdown(
+                        sibling,
+                        tenant_id,
+                        metric_name=m,
+                        dimension=dimension,
+                        days=days,
+                        start_date=start_date,
+                        end_date=end_date,
+                    ),
+                    "explain": lambda m: _si_explain_metric(sibling, tenant_id, metric_name=m),
+                }
+                return await reads_sibling[mode](name)
+
+        results = list(await asyncio.gather(*(_one(name) for name in names)))
+    else:
+        results = [await run(name) for name in names]
     merged: dict = {
         "capability": f"{mode}_several",
         "status": "ok" if all(r.get("status") == "ok" for r in results) else "partial",
@@ -2219,6 +2303,13 @@ async def _si_stock_status(
             slot["variants"] += 1
             slot["available"] += item["available"]
     product_totals = sorted(by_product.values(), key=lambda x: x["available"])
+    # Every low variant, grouped by product: the answer listed 4 of 8
+    # because a flat variant list in a three-sentence reply gets cut by
+    # the model, not by the tool. Grouped, the whole list is one short
+    # line per product and completeness is visible in the payload.
+    low_by_product: dict[str, list[dict]] = {}
+    for row in low:
+        low_by_product.setdefault(row["title"], []).append(row)
     shown_low, shown_out = low[:limit], out[:limit]
     shown_stagnant, shown_untracked = stagnant[:limit], not_tracked[:limit]
     shown_items = sorted(items, key=lambda x: x["available"])[:limit]
@@ -2259,6 +2350,11 @@ async def _si_stock_status(
     ):
         if total > len(shown):
             limitations.append(f"showing {len(shown)} of {total} variants {name}")
+    if low:
+        limitations.append(
+            f"low_stock_by_product lists EVERY low variant ({len(low)}); "
+            "name them all in the answer, grouped by product — never a subset"
+        )
     limitations.append(
         f"unsold = no non-cancelled sale in the last {stagnant_days} days; "
         "running low = at or under the effective reorder level: the variant's own level, "
@@ -2359,6 +2455,10 @@ async def _si_stock_status(
             "products": product_totals[:limit],
             "items": shown_items,
             "low_stock": shown_low,
+            "low_stock_by_product": [
+                {"title": title, "variants": rows}
+                for title, rows in list(low_by_product.items())[:25]
+            ],
             "out_of_stock": shown_out,
             "stagnant": shown_stagnant,
             "not_tracked": shown_untracked,
@@ -2583,7 +2683,9 @@ async def _si_inventory_health(
     if not may_cost:
         limitations.append("stock value is not shown: it needs the purchasing:read permission")
     limitations.append(
-        "dead stock = no sale in 90 days; low stock = at or under policy min_stock; "
+        "dead stock = no sale in 90 days; low stock = at or under the effective "
+        "reorder level, and low_stock.by_product lists every low variant — name "
+        "them all, grouped by product, never a subset; "
         "expiring = lots expiring within 30 days; valuation = FIFO cost layers"
     )
     if valued_units < total_units:
@@ -2601,17 +2703,9 @@ async def _si_inventory_health(
         [
             ("inventory_total_units", total_units, "count", {}),
             ("inventory_valued_units", valued_units, "count", {}),
-            *(
-                [("inventory_total_value", total_value, "money", {})]
-                if may_cost
-                else []
-            ),
+            *([("inventory_total_value", total_value, "money", {})] if may_cost else []),
             ("inventory_dead_stock_count", len(dead_rows), "count", {}),
-            *(
-                [("inventory_dead_stock_value", total_dead_value, "money", {})]
-                if may_cost
-                else []
-            ),
+            *([("inventory_dead_stock_value", total_dead_value, "money", {})] if may_cost else []),
             ("inventory_low_stock_count", len(low_rows), "count", {}),
             ("inventory_expiring_lots", len(exp_rows), "count", {}),
             ("inventory_pending_reorders", len(reorder_rows), "count", {}),
@@ -2635,6 +2729,21 @@ async def _si_inventory_health(
             "low_stock": {
                 "count": len(low_rows),
                 "items": low_items,
+                "by_product": [
+                    {
+                        "title": title,
+                        "variants": [
+                            {
+                                "sku": r.sku,
+                                "variant": r.variant,
+                                "available": int(r.available),
+                            }
+                            for r in low_rows
+                            if r.product == title
+                        ],
+                    }
+                    for title in dict.fromkeys(r.product for r in low_rows)
+                ][:25],
             },
             "expiring_lots": {
                 "count": len(exp_rows),
@@ -3453,12 +3562,36 @@ def _name_tokens(query: str) -> list[str]:
 
 
 def _name_matches(query: str, *fields: str | None) -> bool:
-    """Every significant token of ``query`` appears in the joined fields."""
+    """Every significant token of ``query`` appears in the joined fields.
+
+    A broken plural token («قمصان») matches the singular on the shelf
+    («قميص») through the shared consonant skeleton — the same widening
+    ``arabic_regex`` applies in SQL, so the in-memory stock read and the
+    SQL product read resolve a plural name identically.
+    """
+    from app.core.sql import arabic_skeleton
+
     tokens = _name_tokens(query)
     if not tokens:
         return False
     haystack = " ".join(str(f or "") for f in fields).casefold()
-    return all(token.casefold() in haystack for token in tokens)
+    hay_skeletons = {
+        skel
+        for word in re.split(r"[^\w]+", haystack, flags=re.UNICODE)
+        if (skel := arabic_skeleton(word))
+    }
+
+    def _hit(token: str) -> bool:
+        if token.casefold() in haystack:
+            return True
+        skeleton = arabic_skeleton(token)
+        return (
+            bool(skeleton)
+            and skeleton in hay_skeletons
+            and (token.endswith(("ات", "ان", "ين", "ون", "يز")) or len(skeleton) >= 4)
+        )
+
+    return all(_hit(token) for token in tokens)
 
 
 def _name_token_clause(query: str, column: str) -> tuple[str, dict]:

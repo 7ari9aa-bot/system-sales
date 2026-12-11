@@ -147,3 +147,23 @@ async def test_a_receipt_is_found_with_arabic_digits_and_without_the_dash(db, te
     for typed in (number, number.lower(), arabic_digits, no_dash):
         found = await PosService.search_receipts(db, tenant_ctx.tenant_id, q=typed)
         assert [r["order_id"] for r in found] == [sold["order_id"]], typed
+
+
+@pytest.mark.parametrize(
+    ("stored", "typed"),
+    [
+        ("قميص كتان أبيض", "قمصان"),  # broken plural finds the singular
+        ("فستان أسود سهرة", "فساتين"),
+        ("بنطلون جينز أزرق", "بناطيل"),
+        ("جاكيت شتوي", "جاكيتات"),
+        ("بلوزة صيفي", "بلوزات"),
+    ],
+)
+def test_a_broken_plural_finds_the_singular_on_the_shelf(stored, typed):
+    assert re.search(arabic_regex(typed), stored, re.IGNORECASE), (stored, typed)
+
+
+def test_a_short_singular_skeleton_is_not_a_plural():
+    # أحمد and محمد share the skeleton حمد; widening it would merge two
+    # different customers into one search result.
+    assert not re.search(arabic_regex("أحمد"), "محمد علي", re.IGNORECASE)

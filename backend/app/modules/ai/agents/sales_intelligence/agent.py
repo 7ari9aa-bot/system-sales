@@ -724,6 +724,11 @@ async def run_sales_analysis(
             "in your first round; there is no second tool round."
         )
         style_directive = f"{style_directive}\n\n{_spoken}" if style_directive else _spoken
+    if spoken and history:
+        # Voice is heard, not read: the last two exchanges resolve «ده/منها»
+        # follow-ups; twelve history lines only slow every model round.
+        # The visual-card entry rides last and is kept.
+        history = history[-5:] if len(history) > 5 else history
     runner = runner or AgentRunner(gateway=AIGateway())
     analysis_id = uuid.uuid4()
     from app.modules.analytics.events import emit_analysis_event
@@ -776,6 +781,9 @@ async def run_sales_analysis(
                 style_directive=style_directive,
                 on_delta=on_delta,
                 max_tool_rounds_override=1 if spoken else None,
+                # Two spoken sentences need no chat-sized output budget;
+                # generation length is heard as waiting.
+                max_output_tokens_override=320 if spoken else None,
             )
     except Exception:
         # A started event with no counterpart reads as "stuck forever" to

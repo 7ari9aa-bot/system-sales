@@ -57,6 +57,35 @@ _SEPARATORS = set("-/ ")
 _OPTIONAL_SEPARATOR = "[-/ ]?"
 
 
+# Broken plurals are how a shop owner names a shelf: «قمصان» for قميص,
+# «فساتين» for فستان, «بناطيل» for بنطلون. Neither is a substring of the
+# stored singular, so a plural question found nothing (live 2026-12-11).
+# The stem drops the plural suffix, then the consonant skeleton (long
+# vowels ا/ي/و removed) is shared by singular and plural alike:
+# قمصان/قميص -> قمص, فساتين/فستان -> فست, بناطيل/بنطلون -> بنطل.
+_PLURAL_SUFFIXES = ("ات", "ان", "ين", "ون", "يز")
+_FOLD = str.maketrans(
+    {"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ئ": "ي", "ؤ": "و", "چ": "ج"}
+)
+
+
+def arabic_skeleton(word: str) -> str:
+    """Consonant skeleton of one Arabic word, plural suffix dropped.
+
+    Empty when the skeleton is too short to mean anything (هودي -> هد
+    would match half the shelf), so callers fall back to exact matching.
+    """
+    cleaned = normalize_digits(word).translate(_MARKS_TABLE).translate(_FOLD).strip()
+    if cleaned.startswith("ال") and len(cleaned) > 4:
+        cleaned = cleaned[2:]
+    for suffix in _PLURAL_SUFFIXES:
+        if cleaned.endswith(suffix) and len(cleaned) - len(suffix) >= 3:
+            cleaned = cleaned[: -len(suffix)]
+            break
+    skeleton = "".join(ch for ch in cleaned if ch not in "ايو")
+    return skeleton if len(skeleton) >= 3 else ""
+
+
 def normalize_digits(term: str) -> str:
     """Arabic-Indic and Persian digits to ASCII, so `R-٠٠٢٩٩٩` finds `R-002999`."""
     return term.translate(_DIGITS)
@@ -82,6 +111,26 @@ def arabic_regex(fragment: str) -> str:
         cleaned = "".join(ch for ch in cleaned if ch not in _SEPARATORS)
     glue = _OPTIONAL_SEPARATOR if is_code else _OPTIONAL_MARKS
     parts: list[str] = []
+    # One Arabic word also matches its broken-plural/singular skeleton, so
+    # «قمصان» finds قميص and «قميص» finds a shelf labelled قمصان. The
+    # skeleton letters may have a long vowel between them in storage.
+    if not is_code and " " not in cleaned:
+        skeleton = arabic_skeleton(cleaned)
+        # Widen only a plural form (قمصان) or a long skeleton (بناطيل):
+        # a short singular skeleton is a different name, not a plural —
+        # أحمد must never match محمد through their shared حمد.
+        folded = cleaned.translate(_FOLD)
+        plural = any(folded.endswith(sfx) for sfx in _PLURAL_SUFFIXES)
+        if skeleton and skeleton != folded and (plural or len(skeleton) >= 4):
+            exact = "".join(
+                (_ARABIC_CLASSES.get(ch, "\\" + ch if ch in _REGEX_SPECIAL else ch)) + glue
+                for ch in cleaned
+            )
+            stem = "[ايو]?".join(
+                _ARABIC_CLASSES.get(ch, "\\" + ch if ch in _REGEX_SPECIAL else ch)
+                for ch in skeleton
+            )
+            return f"(?:{exact}|{stem})"
     for ch in cleaned:
         if ch in _ARABIC_CLASSES:
             parts.append(_ARABIC_CLASSES[ch])
