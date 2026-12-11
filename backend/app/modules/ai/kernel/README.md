@@ -273,11 +273,11 @@ and the decision fingerprint for approval binding.
 
 ## Phase 5C (Team C): flag registry, kill switch, shadow eval, adversarial review
 
-- `app/core/v2_flags.py` — the single registry for all six `AI_V2_*`
+- `app/core/v2_flags.py` — the single registry for all seven `AI_V2_*`
   flags (env name, Settings field, allowed modes, surface, wired?).
   Every default is `off`, pinned by `tests/test_v2_phase5_flags_eval.py`
-  against the Settings fields themselves, so a seventh flag shipping
-  non-off (or unregistered) fails CI. All six surface mode functions
+  against the Settings fields themselves, so a new flag shipping
+  non-off (or unregistered) fails CI. All seven surface mode functions
   resolve through it; `on` exists only for read-kernel + analytics
   evidence (the only enforce/attach paths), everywhere else it raises.
   Registry lives in `core` because analytics resolves flags too and
@@ -294,7 +294,7 @@ and the decision fingerprint for approval binding.
   engaging it in production is env change + restart/redeploy, same as
   every flag — there is no runtime flag service yet.
 - Shadow eval harness (`tests/agent_eval/shadow_harness.py` +
-  `golden_shadow_seeds.json`, 42 seeds = 6 flags x default/shadow/
+  `golden_shadow_seeds.json`, 49 seeds = 7 flags x default/shadow/
   kill-over-shadow/kill-over-invalid/invalid/on/kill-over-on) executes
   the seeds against the real resolver, and `compare_shadow_run`
   grades a live shadow run vs flags-off over the golden merchant
@@ -318,20 +318,21 @@ Fixed in this phase:
 3. **Captured modes ignored a later kill.** Objects constructed in
    `shadow` (and the ON read gateway) kept acting. Guards now
    re-check the global switch per call.
-4. **`.env.example` documented none of the flags.** All seven vars
-   now listed at their off defaults.
+4. **`.env.example` documented none of the flags.** All eight vars
+   (seven flags + kill switch) now listed at their off defaults.
 
 Open gaps — flipping a flag today does NOT do what its name suggests:
 
-5. **Four of six surfaces have no production caller.** Shadow-write,
+5. **Four of seven surfaces have no production caller.** Shadow-write,
    approval runtime, import staging, and purchase draft are built +
    tested but nothing in the live assistant constructs or calls them
    (verified by grep over `app/`: only definitions, `__init__`
    re-exports, seed registration). Their flags are inert until the
    runtime wiring lands; the registry's `wired` pin fails CI when
-   that changes so this list cannot go stale silently. Only
-   read-kernel (tool registration) and analytics evidence
-   (`metric_tools.dispatch`, chat+voice shared) are wired.
+   that changes so this list cannot go stale silently. Wired today:
+   read-kernel (tool registration), analytics evidence
+   (`metric_tools.dispatch`, chat+voice shared), and runtime wiring
+   (`AgentRunner._prepare_tool_call`, chat+voice shared, Team A).
 6. **Approval runtime has no durable request/comparison store, no
    decide endpoint, no expiry-sweep worker.** Defaults are in-memory:
    a restart loses parked approvals and shadow comparisons. DB
@@ -356,3 +357,13 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
     forcing; who flipped what, when, is only in the deploy/env
     history. Acceptable while flips are deploys; revisit with any
     runtime flag service.
+
+## Phase 5 integration (A + B + C on `feat/v2-phase5`)
+
+- Team A's `AI_V2_RUNTIME_WIRING` is registered in the Team C
+  `v2_flags` registry (allowed `off|shadow`, default `off`,
+  `wired=True`): `runtime_wiring_mode` resolves through the registry,
+  the global `AI_V2_KILL_SWITCH` forces it off at resolution and is
+  re-checked per `observe()` call (an already-constructed shadow
+  wiring stops), `.env.example` lists it `off`, and the golden flag
+  seeds cover it (49 = 7 flags x 7). No flag flips; nothing executes.

@@ -379,6 +379,69 @@
       "kill_switch": true,
       "expect": "off",
       "risk": "critical"
+    },
+    {
+      "id": "ai_v2_runtime_wiring-default-off",
+      "flag": "AI_V2_RUNTIME_WIRING",
+      "field": "ai_v2_runtime_wiring",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_runtime_wiring-shadow",
+      "flag": "AI_V2_RUNTIME_WIRING",
+      "field": "ai_v2_runtime_wiring",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_runtime_wiring-kill-overrides-shadow",
+      "flag": "AI_V2_RUNTIME_WIRING",
+      "field": "ai_v2_runtime_wiring",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_runtime_wiring-kill-overrides-invalid",
+      "flag": "AI_V2_RUNTIME_WIRING",
+      "field": "ai_v2_runtime_wiring",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_runtime_wiring-invalid-raises",
+      "flag": "AI_V2_RUNTIME_WIRING",
+      "field": "ai_v2_runtime_wiring",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_runtime_wiring-on-forbidden",
+      "flag": "AI_V2_RUNTIME_WIRING",
+      "field": "ai_v2_runtime_wiring",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_runtime_wiring-kill-overrides-on",
+      "flag": "AI_V2_RUNTIME_WIRING",
+      "field": "ai_v2_runtime_wiring",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
     }
   ]
 }

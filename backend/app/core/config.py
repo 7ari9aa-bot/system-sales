@@ -292,7 +292,9 @@ class Settings(BaseSettings):
 
     # FIHRIST v2 Phase 5A: wire the assistant runtime (AgentRunner, chat +
     # voice one system) to the kernel shadow path per prepared tool call.
-    # "off" (default) is zero behaviour change and is also the kill switch;
+    # "off" (default) is zero behaviour change; the global
+    # AI_V2_KILL_SWITCH below also forces it off (registry:
+    # app/core/v2_flags.py);
     # "shadow" authorizes owner-assistant reads through the kernel and
     # records the decision (would-be denials included), never blocking,
     # altering, or executing anything; the si_memory write intent is
@@ -305,7 +307,7 @@ class Settings(BaseSettings):
     # engaged; True forces every v2 mode to "off" -- shadow and on
     # alike, even over an unrecognised flag value -- at mode resolution
     # and at each prepare/runtime guard. One env var to stop all of v2
-    # instead of hunting six flags during an incident.
+    # instead of hunting seven flags during an incident.
     ai_v2_kill_switch: bool = False
 
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.

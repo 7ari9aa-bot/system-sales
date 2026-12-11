@@ -39,7 +39,7 @@ def test_on_exists_only_where_an_enforce_or_attach_path_exists():
 
 
 def test_wiring_gap_is_pinned_not_assumed():
-    """Only read-kernel + evidence have a production caller today.
+    """Read-kernel, evidence and runtime wiring have production callers.
 
     The other four surfaces are built and tested but nothing in the
     live assistant calls them; flipping their flags changes nothing.
@@ -47,7 +47,11 @@ def test_wiring_gap_is_pinned_not_assumed():
     doc) get updated in the same change, not after.
     """
     wired = {f.env_name for f in V2_FLAGS if f.wired}
-    assert wired == {"AI_V2_READ_KERNEL", "AI_V2_ANALYTICS_EVIDENCE"}
+    assert wired == {
+        "AI_V2_READ_KERNEL",
+        "AI_V2_ANALYTICS_EVIDENCE",
+        "AI_V2_RUNTIME_WIRING",
+    }
 
 
 def test_env_example_documents_every_flag_off():
@@ -94,6 +98,10 @@ def test_every_surface_mode_fn_honours_the_kill_switch():
         purchase_draft_mode,
     )
     from app.modules.ai.kernel.read_gateway import ReadKernelMode, read_kernel_mode
+    from app.modules.ai.kernel.runtime_wiring import (
+        RuntimeWiringMode,
+        runtime_wiring_mode,
+    )
     from app.modules.ai.kernel.shadow_wiring import ShadowWriteMode, shadow_write_mode
     from app.modules.ai.product_import_staging.staging import StagingMode, staging_mode
     from app.modules.analytics.evidence_envelope import EvidenceMode, evidence_mode
@@ -104,8 +112,16 @@ def test_every_surface_mode_fn_honours_the_kill_switch():
     assert purchase_draft_mode("shadow", kill_switch=True) is PurchaseDraftMode.OFF
     assert staging_mode("shadow", kill_switch=True) is StagingMode.OFF
     assert evidence_mode("on", kill_switch=True) is EvidenceMode.OFF
+    assert runtime_wiring_mode("shadow", kill_switch=True) is RuntimeWiringMode.OFF
+    assert runtime_wiring_mode("onn", kill_switch=True) is RuntimeWiringMode.OFF
     # Prepare-only surfaces still refuse "on" when not killed.
-    for fn in (shadow_write_mode, approval_runtime_mode, purchase_draft_mode, staging_mode):
+    for fn in (
+        shadow_write_mode,
+        approval_runtime_mode,
+        purchase_draft_mode,
+        staging_mode,
+        runtime_wiring_mode,
+    ):
         with pytest.raises(ValueError):
             fn("on", kill_switch=False)
 
@@ -132,6 +148,27 @@ async def test_kill_switch_stops_already_constructed_shadow_runtime(monkeypatch)
     assert await runtime.request_approval(ctx, plan=None) is None  # type: ignore[arg-type]
 
 
+def test_kill_switch_stops_already_constructed_runtime_wiring(monkeypatch):
+    """Runtime wiring captures SHADOW at construction; kill must still bite."""
+    from app.modules.ai.kernel import runtime_wiring as wiring_mod
+    from app.modules.ai.kernel.runtime_wiring import (
+        RuntimeKernelWiring,
+        RuntimeWiringMode,
+    )
+
+    wiring = RuntimeKernelWiring(mode=RuntimeWiringMode.SHADOW)
+    monkeypatch.setattr(wiring_mod, "kill_switch_engaged", lambda: True)
+    assert (
+        wiring.observe(
+            tenant_id="t",
+            agent_kind="sales_intelligence",
+            tool_name="si_shop_money",
+            arguments={"view": "drawer"},
+        )
+        is None
+    )
+
+
 def test_shadow_config_defaults_off_and_global_kill_bites(monkeypatch):
     from app.modules.ai.kernel import shadow as shadow_mod
     from app.modules.ai.kernel.shadow import ShadowConfig
@@ -149,7 +186,7 @@ def test_shadow_config_defaults_off_and_global_kill_bites(monkeypatch):
 
 def test_golden_flag_seeds_all_pass():
     result = shadow_harness.run_flag_seeds()
-    assert result["total"] == 42  # 6 flags x 7 seeds; grow deliberately
+    assert result["total"] == 49  # 7 flags x 7 seeds; grow deliberately
     assert result["failed"] == []
     assert result["gate_passed"] is True
 

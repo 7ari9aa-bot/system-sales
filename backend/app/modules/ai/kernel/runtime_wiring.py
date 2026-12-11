@@ -8,11 +8,13 @@ wiring, the same policy, the same record; ``channel`` is recorded, never
 branched on for L1/L3.
 
 Flag ``AI_V2_RUNTIME_WIRING`` (``Settings.ai_v2_runtime_wiring``), default
-**off**:
+**off**, registered in ``app.core.v2_flags`` like every v2 flag:
 
 - ``off``    -- zero behaviour change: :meth:`RuntimeKernelWiring.observe`
   returns ``None`` before touching the tool registry, the asker/scope
-  contextvars, or the audit hook. It is also the kill switch.
+  contextvars, or the audit hook. The global ``AI_V2_KILL_SWITCH`` forces
+  this mode at resolution and is re-checked per call, so an already
+  constructed shadow wiring stops when it engages.
 - ``shadow`` -- each prepared owner-assistant (``sales_intelligence``) tool
   call is authorized through the execution kernel and the decision is
   recorded, but nothing is ever blocked, altered, or executed by this
@@ -68,6 +70,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 
+from app.core.v2_flags import kill_switch_engaged, resolve_mode
+
 from .policy import canonical_fingerprint
 from .read_gateway import (
     NON_READ_SI_TOOLS,
@@ -92,23 +96,18 @@ class RuntimeWiringMode(Enum):
     SHADOW = "shadow"  # authorize + record only; never blocks, never executes
 
 
-def runtime_wiring_mode(raw: str | None = None) -> RuntimeWiringMode:
+def runtime_wiring_mode(
+    raw: str | None = None, *, kill_switch: bool | None = None
+) -> RuntimeWiringMode:
     """The flag, from settings unless ``raw`` is given (tests).
 
-    Only ``off`` | ``shadow`` exist in this phase. ``on`` raises instead of
-    silently meaning anything: no execute path exists to turn on.
+    Resolution (allowed values, OFF default, global kill switch) is
+    single-sourced in ``app.core.v2_flags``.
+    Only ``off`` | ``shadow`` exist in this phase; ``on`` raises.
     """
-    if raw is None:
-        from app.core.config import get_settings
-
-        raw = get_settings().ai_v2_runtime_wiring
-    try:
-        return RuntimeWiringMode(str(raw).strip().lower())
-    except ValueError:
-        raise ValueError(
-            f"AI_V2_RUNTIME_WIRING={raw!r} is not one of off|shadow "
-            "(shadow-only phase; no execute mode exists)"
-        ) from None
+    return RuntimeWiringMode(
+        resolve_mode("ai_v2_runtime_wiring", raw, kill_switch=kill_switch)
+    )
 
 
 @dataclass(frozen=True)
@@ -209,7 +208,7 @@ class RuntimeKernelWiring:
         not the owner assistant's surface -- return ``None`` having
         touched nothing. Never blocks, never executes, never alters the
         call; the runner proceeds exactly as it would have."""
-        if self.mode is RuntimeWiringMode.OFF or self.kill_switch:
+        if self.mode is RuntimeWiringMode.OFF or self.kill_switch or kill_switch_engaged():
             return None  # zero behaviour change; kill switch stops even shadow
         if agent_kind != OWNER_ASSISTANT_KIND:
             return None  # separate trust domain; never observed here

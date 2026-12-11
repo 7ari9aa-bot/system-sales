@@ -3,8 +3,8 @@
 Phase 5C. Before this module each v2 surface parsed its own
 ``Settings.ai_v2_*`` string in its own module, with its own allowed values
 and its own idea of a kill switch ("set my flag back to off"). An operator
-facing a bad shadow/on rollout had to find and flip up to six env vars, and
-nothing pinned the full set: a seventh flag could ship with a non-off
+facing a bad shadow/on rollout had to find and flip up to seven env vars,
+and nothing pinned the full set: a new flag could ship with a non-off
 default and no test would notice.
 
 Now:
@@ -102,6 +102,13 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         allowed=(OFF, SHADOW, ON),
         surface="analytics evidence envelope on metric dispatch (L1)",
         wired=True,  # metric_tools.dispatch, shared by chat + voice
+    ),
+    V2Flag(
+        env_name="AI_V2_RUNTIME_WIRING",
+        settings_field="ai_v2_runtime_wiring",
+        allowed=(OFF, SHADOW),
+        surface="assistant runtime per-call kernel shadow authorize+record (L1/L3 intent)",
+        wired=True,  # AgentRunner._prepare_tool_call, shared by chat + voice
     ),
 )
 
