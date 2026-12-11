@@ -601,6 +601,26 @@ def _card_facts_for(facts: list[dict], tool_results: list[dict]) -> list[dict] |
     return [] if analytics else None
 
 
+async def _recorded_days_concurrent(session, tenant_id, *, actor_permissions=None):
+    """Recorded-days on a sibling session, started before the model round.
+
+    It used to run AFTER the runner: seven sequential source counts of
+    pure post-model overhead on every reply. On an engine-bound session
+    it overlaps the model call; a connection-bound session (tests)
+    keeps the serial read after, exactly as before.
+    """
+    from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+    if not isinstance(session.bind, AsyncEngine):
+        return None
+    from app.core.db import bind_tenant
+
+    factory = async_sessionmaker(bind=session.bind, expire_on_commit=False)
+    async with factory() as sibling:
+        await bind_tenant(sibling, tenant_id)
+        return await _recorded_days(sibling, tenant_id, actor_permissions=actor_permissions)
+
+
 async def run_sales_analysis(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -770,6 +790,11 @@ async def run_sales_analysis(
     note = note_for_the_model(held.reason) if held.decision != "allow" else None
     message_for_the_model = note or question
     result = None
+    import asyncio
+
+    _recorded_task = asyncio.create_task(
+        _recorded_days_concurrent(session, tenant_id, actor_permissions=actor_permissions)
+    )
     _t_runner = time.perf_counter()
     try:
         # A tool that covers several reads checks the permission of the read it was asked for, and
@@ -805,6 +830,7 @@ async def run_sales_analysis(
                 max_output_tokens_override=320 if spoken else None,
             )
     except Exception:
+        _recorded_task.cancel()
         # A started event with no counterpart reads as "stuck forever" to
         # anything pairing them. Best-effort: a poisoned transaction (the
         # statement-timeout case the chat turn handler knows about) can refuse
@@ -828,8 +854,11 @@ async def run_sales_analysis(
     run_id = result.run_id
     _t_span = time.perf_counter()
     evidence = _rebuild_evidence(result.tool_calls_made)
-    evidence["recorded_days"] = await _recorded_days(
-        session, tenant_id, actor_permissions=actor_permissions
+    _recorded = await _recorded_task
+    evidence["recorded_days"] = (
+        _recorded
+        if _recorded is not None
+        else await _recorded_days(session, tenant_id, actor_permissions=actor_permissions)
     )
 
     # §settings: analytics_agent.min_confidence — filter findings below the

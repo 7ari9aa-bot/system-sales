@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time as _time
 import uuid
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
@@ -35,13 +36,26 @@ logger = logging.getLogger(__name__)
 MAX_WINDOW_DAYS = 400
 
 
+_TZ_CACHE: dict[uuid.UUID, tuple[float, str]] = {}
+_TZ_TTL_SECONDS = 60.0
+
+
 async def _shop_timezone(session: AsyncSession, tenant_id: uuid.UUID):
-    """The shop's reporting zone. The analytics import lives here, once, not in each tool."""
+    """The shop's reporting zone. The analytics import lives here, once, not in each tool.
+
+    Every tool read resolved the zone with its own tenant-row query —
+    several round trips of pure overhead inside one turn. Cached for a
+    minute per tenant, like the verified-tools cache in agent.py."""
     from zoneinfo import ZoneInfo
 
+    cached = _TZ_CACHE.get(tenant_id)
+    if cached is not None and _time.monotonic() - cached[0] < _TZ_TTL_SECONDS:
+        return ZoneInfo(cached[1])
     from app.modules.analytics.service import resolve_report_timezone
 
-    return ZoneInfo(str(await resolve_report_timezone(session, tenant_id)))
+    zone = str(await resolve_report_timezone(session, tenant_id))
+    _TZ_CACHE[tenant_id] = (_time.monotonic(), zone)
+    return ZoneInfo(zone)
 
 
 async def _resolve_window(
@@ -995,7 +1009,7 @@ async def _finance_read(
     tenant_id: uuid.UUID,
     *,
     report: str,
-    days: int = 30,
+    days: int | None = None,
     limit: int | None = None,
     query: str | None = None,
     context: dict | None = None,
@@ -1020,7 +1034,7 @@ async def _finance_read(
             f"report must be one of: {', '.join(_FINANCE_REPORTS)} (got {report!r})"
         )
     if report == "profit":
-        return await _si_profit_summary(session, tenant_id, days=days)
+        return await _si_profit_summary(session, tenant_id, days=days or 30)
     default, ceiling = _EXPENSES_LIMIT
     if limit is None:
         limit = default
@@ -1031,10 +1045,12 @@ async def _finance_read(
     if report == "purchases":
         return await _si_purchases(session, tenant_id, query=query, days=days, limit=limit)
     if report == "expense_items":
-        return await _si_expense_items(session, tenant_id, query=query, days=days, limit=limit)
+        return await _si_expense_items(
+            session, tenant_id, query=query, days=days or 30, limit=limit
+        )
     if report == "suppliers":
         return await _si_suppliers_summary(session, tenant_id, limit=limit, query=query)
-    return await _si_expenses_summary(session, tenant_id, days=days, limit=limit)
+    return await _si_expenses_summary(session, tenant_id, days=days or 30, limit=limit)
 
 
 # Each read the shop tool can run: (the permission THAT read needs, default limit, highest limit,
@@ -1903,27 +1919,28 @@ async def _si_data_status(
     from a gap in the shop's own records. Every source is always listed (an empty one says so), so
     the model can state WHICH thing is missing instead of a vague "no data".
     """
+    # One UNION round trip, not seven sequential counts: this read also
+    # runs after every assistant turn (recorded-days gate), so its
+    # round trips were measured overhead on every reply.
+    union = " UNION ALL ".join(
+        f"SELECT '{name}' AS source, COUNT(*) AS n, MIN({date_col})::text AS first,"
+        f" MAX({date_col})::text AS last FROM {table}"
+        f" WHERE tenant_id = :tenant_id AND {extra}"
+        for name, table, date_col, extra in _DATA_SOURCES
+    )
+    rows = (await session.execute(_sql(union), {"tenant_id": str(tenant_id)})).all()
+    by_source = {r.source: r for r in rows}
     sources = []
-    for name, table, date_col, extra in _DATA_SOURCES:
-        row = (
-            await session.execute(
-                # the names come from the fixed tuple above, never from the model or the owner
-                _sql(
-                    f"SELECT COUNT(*) AS n, MIN({date_col}) AS first, "
-                    f"MAX({date_col}) AS last "
-                    f"FROM {table} WHERE tenant_id = :tenant_id AND {extra}"
-                ),
-                {"tenant_id": str(tenant_id)},
-            )
-        ).one()
-        count = int(row.n or 0)
+    for name, _table, _date_col, _extra in _DATA_SOURCES:
+        row = by_source.get(name)
+        count = int(row.n or 0) if row is not None else 0
         sources.append(
             {
                 "source": name,
                 "recorded": count > 0,
                 "count": count,
-                "first": _iso_day(row.first) if count else None,
-                "last": _iso_day(row.last) if count else None,
+                "first": _iso_day(row.first) if count and row is not None else None,
+                "last": _iso_day(row.last) if count and row is not None else None,
             }
         )
     return {
@@ -1938,6 +1955,8 @@ def _iso_day(value) -> str | None:
     """A date or datetime as ``YYYY-MM-DD``: a day is all the model needs to see."""
     if value is None:
         return None
+    if isinstance(value, str):
+        return value[:10]
     return value.date().isoformat() if hasattr(value, "date") else value.isoformat()
 
 
@@ -2149,12 +2168,15 @@ _STOCK_SQL = (
     # here too: without it a warehouse full of held stock reported itself as sellable.
     "  COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0) - b.reserved, 0)), 0)"
     "   AS available,"
+    # Sellable is the inventory screen/dashboard low-stock basis:
+    # on_hand minus quarantined, reserved does NOT subtract there.
+    "  GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0) AS sellable,"
     "  COALESCE(MAX(s.reorder_level), :default_level) AS reorder_level"
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " LEFT JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
     " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
-    " WHERE v.tenant_id = :tenant_id AND v.is_active AND p.status = 'active'"
+    " WHERE v.tenant_id = :tenant_id AND v.is_active AND COALESCE(p.status, 'draft') <> 'archived'"
     # The season is the shop's own label on the product (SS26, FW26…), compared the way the
     # inventory screen compares it: case and surrounding spaces ignored. A shop that keeps no
     # season on its products passes no season and reads the whole shelf as before.
@@ -2171,8 +2193,8 @@ _STOCK_SQL = (
     "SELECT st.*,"
     " (st.balance_rows > 0) AS tracked,"
     " (st.balance_rows > 0 AND st.available = 0) AS is_out,"
-    " (st.balance_rows > 0 AND st.available > 0 AND st.reorder_level > 0"
-    "   AND st.available <= st.reorder_level) AS is_low,"
+    " (st.balance_rows > 0 AND st.sellable > 0 AND st.reorder_level > 0"
+    "   AND st.sellable <= st.reorder_level) AS is_low,"
     " (st.balance_rows > 0 AND st.available > 0 AND sd.variant_id IS NULL) AS is_stagnant "
     "FROM stock st LEFT JOIN sold sd ON sd.variant_id = st.variant_id"
 )
@@ -2190,6 +2212,7 @@ def _stock_row(row) -> dict:
         "on_hand": int(row.on_hand),
         "reserved": int(row.reserved),
         "available": int(row.available),
+        "sellable": int(getattr(row, "sellable", row.available)),
         "reorder_level": int(row.reorder_level),
     }
 
@@ -2223,6 +2246,38 @@ def _season_note(wanted: str, seasons: list[str], matched: bool) -> str:
         "the shop labels no season on any product, so a season cannot be filtered: the owner can "
         "set a season per product. Nothing was measured for the season asked for."
     )
+
+
+def _scoped_option_values(query: str, rows: list[dict], key: str) -> set[str]:
+    """Option values the query itself names (a colour, a size).
+
+    «قمصان كتان بيضاء» over «قميص كتان أبيض» whose beige variants carry
+    the colour only in option_values: the product title satisfied the
+    colour token for EVERY variant, so the matched total was the whole
+    product (35) instead of the white scope asked for (17). When the
+    query names a value that exists on the shelf, the match is scoped
+    to variants carrying that value; the title can no longer widen it.
+    """
+    from app.core.sql import SYNONYM_GROUPS
+
+    tokens = [t.casefold() for t in _name_tokens(query)]
+    # A size can be one letter («M»): _name_tokens drops it as noise.
+    tokens += [t.casefold() for t in re.split(r"[^\w]+", query or "") if len(t) == 1]
+    if not tokens:
+        return set()
+    scoped: set[str] = set()
+    for row in rows:
+        value = str(row.get(key) or "").strip()
+        if not value:
+            continue
+        folded = value.casefold()
+        if folded in tokens:
+            scoped.add(value)
+            continue
+        for group in SYNONYM_GROUPS:
+            if folded in group and any(token in group for token in tokens):
+                scoped.add(value)
+    return scoped
 
 
 async def _si_stock_status(
@@ -2337,6 +2392,12 @@ async def _si_stock_status(
                 *(str(v) for v in (r.option_values or {}).values()),
             )
         ]
+    scoped_colours = _scoped_option_values(wanted_query, matched_rows, "color")
+    scoped_sizes = _scoped_option_values(wanted_query, matched_rows, "size")
+    if scoped_colours:
+        matched_rows = [r for r in matched_rows if r.get("color") in scoped_colours]
+    if scoped_sizes:
+        matched_rows = [r for r in matched_rows if r.get("size") in scoped_sizes]
     tracked_ids = {item["variant_id"] for item in items}
     matched_tracked = [row for row in matched_rows if row["variant_id"] in tracked_ids]
     matched = {
@@ -2345,6 +2406,8 @@ async def _si_stock_status(
         "total_available": sum(row["available"] for row in matched_tracked),
         "total_on_hand": sum(row["on_hand"] for row in matched_tracked),
         "tracked_variants": len(matched_tracked),
+        **({"scoped_colours": sorted(scoped_colours)} if scoped_colours else {}),
+        **({"scoped_sizes": sorted(scoped_sizes)} if scoped_sizes else {}),
     }
 
     limitations = []
@@ -2370,6 +2433,13 @@ async def _si_stock_status(
         "or the shop default (inventory.low_stock_threshold) when none is stored — the same "
         "rule the dashboard and inventory screen count by; a stored 0 means never low"
     )
+    if scoped_colours or scoped_sizes:
+        limitations.append(
+            "the query names "
+            + ", ".join(sorted(scoped_colours) + sorted(scoped_sizes))
+            + ": matched.total_available is that scope only, not the whole product; "
+            "answer the scoped total, and name the product total separately only if asked"
+        )
     if wanted_query and not matched_rows:
         limitations.append(
             f"no active product matches {wanted_query!r}: say it was not found, "
@@ -2525,20 +2595,20 @@ _LOW_STOCK_SQL = (
     "SELECT v.sku, p.title AS product, v.title AS variant,"
     " COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
     "   - COALESCE(b.reserved, 0), 0)), 0) AS available,"
+    " GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0) AS sellable,"
     " COALESCE(MAX(s.reorder_level), :default_level) AS min_stock"
     " FROM product_variants v"
     " JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id"
     " JOIN inventory_balances b ON b.variant_id = v.id AND b.tenant_id = v.tenant_id"
     " LEFT JOIN variant_stock_settings s ON s.variant_id = v.id AND s.tenant_id = v.tenant_id"
-    " WHERE v.tenant_id = :tenant_id AND v.is_active AND p.status = 'active'"
+    " WHERE v.tenant_id = :tenant_id AND v.is_active"
+    "  AND COALESCE(p.status, 'draft') <> 'archived'"
     " GROUP BY v.id, v.sku, p.title, v.title"
-    " HAVING COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
-    "   - COALESCE(b.reserved, 0), 0)), 0) > 0"
-    "  AND COALESCE(SUM(GREATEST(b.on_hand - COALESCE(b.quarantined, 0)"
-    "   - COALESCE(b.reserved, 0), 0)), 0)"
+    " HAVING GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0) > 0"
+    "  AND GREATEST(COALESCE(SUM(b.on_hand), 0) - COALESCE(SUM(b.quarantined), 0), 0)"
     "   <= COALESCE(MAX(s.reorder_level), :default_level)"
     "  AND COALESCE(MAX(s.reorder_level), :default_level) > 0"
-    " ORDER BY available ASC"
+    " ORDER BY sellable ASC"
 )
 
 #: Lots expiring within the next N days (default 30) — FEFO visibility.
@@ -2644,6 +2714,7 @@ async def _si_inventory_health(
             "product": r.product,
             "variant": r.variant,
             "available": int(r.available),
+            "sellable": int(r.sellable),
             "min_stock": int(r.min_stock),
             "deficit": int(r.min_stock) - int(r.available),
         }
@@ -3154,7 +3225,9 @@ async def _si_suppliers_summary(
         )
     limitations.append("purchases and owed are all-time, not limited to a period")
 
-    window = await _resolve_window(session, tenant_id, 30)
+    # All-time record: a 30-day fact window made the model report the
+    # supplier totals as «آخر 30 يوم» though nothing was windowed.
+    window = await _lookup_window(session, tenant_id)
     numbers = [
         ("suppliers_total", total, "count", {}),
         ("suppliers_active", active, "count", {}),
@@ -3188,7 +3261,7 @@ async def _si_purchasing_summary(
     session: AsyncSession,
     tenant_id: uuid.UUID,
     *,
-    days: int = 30,
+    days: int | None = None,
     limit: int = 8,
     context: dict | None = None,
 ) -> dict:
@@ -3196,8 +3269,16 @@ async def _si_purchasing_summary(
 
     Read-only. A draft order is waiting, not bought. The balance owed uses the same formula as the
     supplier statement, so the two screens never disagree; negative = the supplier owes the shop."""
-    window = await _resolve_window(session, tenant_id, days)
+    # No period named = all recorded purchases, never an assumed 30
+    # days the owner did not ask for.
+    window = (
+        await _resolve_window(session, tenant_id, days)
+        if days is not None
+        else await _lookup_window(session, tenant_id)
+    )
     start_date, end_date = _window_dates(window)
+    if days is None:
+        start_date = date(1970, 1, 1)
     params = {"tenant_id": str(tenant_id)}
     owed_rows = (await session.execute(_sql(_OWED_SQL), params)).all()
     if not owed_rows:
@@ -3247,7 +3328,12 @@ async def _si_purchasing_summary(
         for name, owed in sorted((b for b in balances if b[1] != 0), key=lambda kv: -kv[1])[:limit]
     ]
     limitations = [
-        "purchases are orders received in the window; drafts are waiting, not bought",
+        (
+            "purchases are every recorded order received (no period was named); "
+            "drafts are waiting, not bought"
+            if days is None
+            else "purchases are orders received in the window; drafts are waiting, not bought"
+        ),
         "the balance owed is the standing total, not limited to the window",
         "total_owed is the shop's net position: a supplier that was overpaid offsets a debt",
     ]
@@ -4895,6 +4981,22 @@ async def _si_product_detail(
                 )
             )
     limitations = ["available = on hand - quarantined - reserved, per branch"]
+    for match in matches:
+        scoped = _scoped_option_values(
+            query,
+            [{"color": slot["value"]} for slot in match["by_color"]],
+            "color",
+        )
+        if scoped:
+            match["scoped_colours"] = sorted(scoped)
+            match["scoped_available_total"] = sum(
+                slot["available_total"] for slot in match["by_color"] if slot["value"] in scoped
+            )
+            limitations.append(
+                f"the query names {', '.join(sorted(scoped))}: "
+                f"{match['title']} scoped_available_total is that colour only; "
+                "available_total is every colour — answer the scoped figure"
+            )
     if not may_cost:
         limitations.append("cost is not shown: it needs the purchasing:read permission")
     total_matches = int(rows[0].total_matches)
@@ -5678,7 +5780,7 @@ async def _si_purchases(
     tenant_id: uuid.UUID,
     *,
     query: str | None = None,
-    days: int = 30,
+    days: int | None = None,
     limit: int = 10,
     context: dict | None = None,
 ) -> dict:
@@ -5688,8 +5790,14 @@ async def _si_purchases(
     supplier's in the window; a purchase-order number finds that one order whenever it was.
     """
     terms = _lookup_terms(query) if (query or "").strip() else None
-    window = await _resolve_window(session, tenant_id, days)
+    window = (
+        await _resolve_window(session, tenant_id, days)
+        if days is not None
+        else await _lookup_window(session, tenant_id)
+    )
     start_date, end_date = _window_dates(window)
+    if days is None:
+        start_date = date(1970, 1, 1)
     params = {
         "tenant_id": str(tenant_id),
         "has_query": terms is not None,
@@ -5931,8 +6039,14 @@ async def _si_expense_items(
 ) -> dict:
     """Individual expenses, searchable by description, category or expense number."""
     terms = _lookup_terms(query) if (query or "").strip() else None
-    window = await _resolve_window(session, tenant_id, days)
+    window = (
+        await _resolve_window(session, tenant_id, days)
+        if days is not None
+        else await _lookup_window(session, tenant_id)
+    )
     start_date, end_date = _window_dates(window)
+    if days is None:
+        start_date = date(1970, 1, 1)
     rows = (
         await session.execute(
             _sql(
@@ -6439,9 +6553,7 @@ async def _purchasing_tool(
     query: str | None = None,
     context: dict | None = None,
 ) -> dict:
-    return await _finance_read(
-        session, tenant_id, report=view, days=days or 30, limit=limit, query=query
-    )
+    return await _finance_read(session, tenant_id, report=view, days=days, limit=limit, query=query)
 
 
 class AnalyticsArgs(BaseModel):
