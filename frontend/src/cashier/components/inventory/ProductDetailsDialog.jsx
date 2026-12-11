@@ -75,7 +75,7 @@ export default function ProductDetailsDialog({ product, open, onOpenChange, onMo
             {[product.sku, product.category, product.brand].filter(Boolean).join(" • ")}
           </DialogDescription>
           {product.matchedOnly && (
-            <span className="w-fit rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+            <span className="w-fit max-w-full rounded-2xl bg-[#fff1e6] px-2.5 py-1 text-[10.5px] font-bold leading-relaxed text-[#B45309]">
               المطابق للبحث فقط — الأرقام تحت للمطابق، مش للموديل كله
             </span>
           )}

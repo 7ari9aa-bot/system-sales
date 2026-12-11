@@ -25,10 +25,10 @@ export default function ProductCard({ product, onOpen }) {
 
       <div className="flex flex-col gap-3 p-3.5">
         <div className="flex items-center justify-between gap-3">
-          <span className="line-clamp-2 text-[15px] font-semibold leading-snug" title={product.name}>{product.name}</span>
+          <span className="min-w-0 line-clamp-2 text-[15px] font-semibold leading-snug" title={product.name}>{product.name}</span>
           <span
             className={cn(
-              "shrink-0 whitespace-nowrap rounded-full border border-border bg-muted px-2.5 py-3 text-[11px] font-semibold",
+              "shrink-0 whitespace-nowrap rounded-full border border-border bg-muted px-2.5 py-1 text-[11px] font-semibold",
               STATUS_TONE[product.statusValue] ?? "text-foreground",
             )}
           >
@@ -36,9 +36,9 @@ export default function ProductCard({ product, onOpen }) {
           </span>
         </div>
 
-        <span className="num text-[11px] text-muted-foreground">{product.sku}</span>
+        <span className="num break-all text-[11px] leading-relaxed text-muted-foreground"><bdi>{product.sku}</bdi></span>
         {product.matchedOnly && (
-          <span className="w-fit rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+          <span className="w-fit max-w-full whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
             المطابق للبحث فقط
           </span>
         )}

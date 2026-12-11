@@ -4,6 +4,7 @@ import {
   Archive,
   Image as ImageIcon,
   Layers,
+  Loader2,
   LayoutGrid,
   Pencil,
   Plus,
@@ -140,6 +141,10 @@ export default function ProductsCatalogPage() {
   // refetch landed (UX pass Part 2, finding 11). Rows already on screen
   // stay through a background refetch — only the empty/zero claim waits.
   const pagePending = rows.length === 0 && (products.isLoading || products.isFetching);
+  // Stale results must say so: placeholderData keeps the previous page on
+  // screen while typing/filtering refetches, and with no indicator the old
+  // rows read as the answer to the new search (live15).
+  const refreshing = rows.length > 0 && (typed !== filters.term || products.isFetching);
   const countsPending = !products.data || pagePending;
   const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const to = page * PAGE_SIZE + rows.length;
@@ -310,7 +315,13 @@ export default function ProductsCatalogPage() {
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_1px_2px_rgba(40,30,20,.05)]">
+        <div aria-busy={refreshing || pagePending} className="overflow-hidden rounded-[18px] border border-border bg-card shadow-[0_1px_2px_rgba(40,30,20,.05)]">
+          {refreshing && (
+            <div role="status" className="flex items-center gap-2 border-b border-border bg-muted/60 px-4 py-2 text-[12px] font-semibold text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+              {t("catalog.refreshing", "جاري تحديث النتائج…")}
+            </div>
+          )}
           {products.isError && rows.length === 0 ? (
             // A failed load is not an empty catalog: saying "no products"
             // here tells the owner their products are gone.
@@ -371,7 +382,7 @@ export default function ProductsCatalogPage() {
             </div>
           ) : viewMode === "cards" ? (
             /* عرض الكروت مع مساحة بارزة للصورة */
-            <div className="grid grid-cols-2 gap-3 p-4 lg:grid-cols-4 xl:grid-cols-5">
+            <div className={`grid grid-cols-2 gap-3 p-4 transition-opacity lg:grid-cols-4 xl:grid-cols-5 ${refreshing ? "opacity-60" : ""}`}>
               {rows.map((row, index) => (
                 <div
                   key={row.id}
@@ -382,7 +393,7 @@ export default function ProductsCatalogPage() {
 
                     {/* شارة الحالة أعلى اليمين */}
                     <span
-                      className={`absolute top-2.5 start-2.5 inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-md ${
+                      className={`absolute top-2.5 start-2.5 inline-flex items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold shadow-xs backdrop-blur-md ${
                         (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone
                       }`}
                     >
@@ -391,7 +402,7 @@ export default function ProductsCatalogPage() {
 
                     {/* شارة الموسم أو الخامة أعلى اليسار */}
                     {(row.season || row.material) && (
-                      <span title={[row.season, row.material].filter(Boolean).join(" / ")} className="absolute top-2.5 end-2.5 max-w-[55%] truncate rounded-full border border-black/10 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-md">
+                      <span title={[row.season, row.material].filter(Boolean).join(" / ")} className="absolute top-2.5 end-2.5 max-w-[55%] truncate whitespace-nowrap rounded-full border border-black/10 bg-black/65 px-2.5 py-0.5 text-[10px] font-semibold text-white shadow-xs backdrop-blur-md">
                         {[row.season, row.material].filter(Boolean).join(" / ")}
                       </span>
                     )}
@@ -408,15 +419,23 @@ export default function ProductsCatalogPage() {
                         {row.title || t("catalog.unnamed", "بلا اسم")}
                       </Link>
 
-                      <div className="mt-1.5 flex items-center justify-between gap-3 text-[12px] text-muted-foreground">
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium" title={row.skus.join("، ")}>
-                            {row.skus[0] ? <>{t("catalog.variantSku", "كود تركيبة:")} <span className="font-mono">{row.skus[0]}</span>{row.skus.length > 1 ? <span> {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}</span> : ""}</> : t("catalog.noSku", "لا كود تركيبة بعد")}
-                          </span>
-                          {row.barcodes?.[0] && (
-                            <span className="num block truncate text-[11px]" title={row.barcodes[0]}>{row.barcodes[0]}</span>
-                          )}
+                      <div className="mt-1.5 flex flex-col gap-0.5 text-[12px] text-muted-foreground">
+                        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-medium" title={row.skus.join("، ")}>
+                          {row.skus[0] ? (
+                            <>
+                              <span className="shrink-0 whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")}</span>
+                              <bdi className="min-w-0 break-all font-mono">{row.skus[0]}</bdi>
+                              {row.skus.length > 1 && (
+                                <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-px text-[10.5px] font-bold">
+                                  {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}
+                                </span>
+                              )}
+                            </>
+                          ) : t("catalog.noSku", "لا كود تركيبة بعد")}
                         </span>
+                        {row.barcodes?.[0] && (
+                          <span className="num block break-all text-[11px]" title={row.barcodes[0]}><bdi>{row.barcodes[0]}</bdi></span>
+                        )}
                         {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).length > 0 && (
                           <span className="truncate" title={[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}>
                             {[categoryName.get(row.categoryId), brandName.get(row.brandId)].filter(Boolean).join(" · ")}
@@ -426,20 +445,20 @@ export default function ProductsCatalogPage() {
                     </div>
 
 <div className="mt-4 flex flex-wrap items-baseline justify-between gap-3 border-t border-[#f4f1ec] pt-3">
-                      <div>
-                        <span className="text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر: ")}</span>
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="whitespace-nowrap text-[11px] font-medium text-muted-foreground">{t("catalog.priceLabel", "السعر:")}</span>
                         <span className="font-heading whitespace-nowrap text-[15px] font-bold text-foreground">
                           {priceRangeLabel(row, (n) => fmtNumber(n, 2))}
                         </span>
                       </div>
-                      <span className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-md border border-border bg-background px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
                         <Layers className="h-3 w-3 text-muted-foreground" />
                         {row.matchedOnly && (
-                          <span className="rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+                          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
-                        {arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · {arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}
+                        <span className="whitespace-nowrap">{arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · {arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}</span>
                       </span>
                     </div>
                   </div>
@@ -484,7 +503,7 @@ export default function ProductsCatalogPage() {
             </div>
           ) : (
             <>
-            <div className="overflow-auto scroll-slim">
+            <div className={`overflow-auto scroll-slim transition-opacity ${refreshing ? "opacity-60" : ""}`}>
               <table className="w-full min-w-[900px] border-collapse">
                 <thead className="sticky top-0 z-10 border-b border-border bg-background">
                   <tr>
@@ -513,7 +532,20 @@ export default function ProductsCatalogPage() {
                           )}
                           <div className="min-w-0">
                             <p className="truncate font-semibold text-foreground">{row.title || t("catalog.unnamed", "بلا اسم")}</p>
-                            <p className="truncate text-[11px] text-muted-foreground" title={row.skus.join("، ")}>{row.skus[0] ? `${t("catalog.variantSku", "كود تركيبة:")} ${row.skus[0]}${row.skus.length > 1 ? ` ${t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}` : ""}` : t("catalog.noSku", "لا كود تركيبة بعد")}{row.barcodes?.[0] ? ` · ${row.barcodes[0]}` : ""}</p>
+                            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-relaxed text-muted-foreground" title={row.skus.join("، ")}>
+                              {row.skus[0] ? (
+                                <>
+                                  <span className="shrink-0 whitespace-nowrap">{t("catalog.variantSku", "كود تركيبة:")}</span>
+                                  <bdi className="min-w-0 break-all font-mono">{row.skus[0]}</bdi>
+                                  {row.skus.length > 1 && (
+                                    <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-1.5 py-px font-bold">
+                                      {t("catalog.moreSkus", { n: fmtInt(row.skus.length - 1), _fallback: "+{n} كود تركيبة آخر" })}
+                                    </span>
+                                  )}
+                                </>
+                              ) : t("catalog.noSku", "لا كود تركيبة بعد")}
+                              {row.barcodes?.[0] && <span className="whitespace-nowrap">· <bdi>{row.barcodes[0]}</bdi></span>}
+                            </p>
                           </div>
                         </div>
                       </td>
@@ -523,7 +555,7 @@ export default function ProductsCatalogPage() {
                       <td className={`${TD} num`}>
                         {fmtInt(row.variantCount)}
                         {row.matchedOnly && (
-                          <span className="ms-2 rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10.5px] font-bold text-[#B45309]">
+                          <span className="ms-2 inline-block shrink-0 whitespace-nowrap rounded-full bg-[#fff1e6] px-2 py-0.5 align-middle text-[10.5px] font-bold text-[#B45309]">
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
@@ -531,7 +563,7 @@ export default function ProductsCatalogPage() {
                       <td className={`${TD} num`}>{fmtInt(row.stockPieces ?? 0)}</td>
                       <td className={`${TD} num whitespace-nowrap`}>{priceRangeLabel(row, (n) => fmtNumber(n, 2))}</td>
                       <td className={TD}>
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
+                        <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold ${(PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).tone}`}>
                           {t((PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).labelKey, (PRODUCT_STATUS[row.status] ?? PRODUCT_STATUS.draft).label)}
                         </span>
                       </td>
