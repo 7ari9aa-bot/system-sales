@@ -67,6 +67,53 @@ async def build_snapshot(
     held = set(actor_permissions or ())
     reads: dict[str, Any] = {}
 
+    # Read factories, not coroutines: each read must be able to run on
+    # its own tenant-bound sibling session (an async session is not
+    # concurrency-safe), exactly as the parallel tool round does.
+    factories: list[tuple[str, Any]] = []
+    # Money metrics need finance:read (the tool dispatcher's guard);
+    # orders_count is a count, readable with analytics alone. With
+    # neither permission the sales block is simply absent.
+    if "finance:read" in held:
+        factories.append(
+            (
+                "sales_today",
+                lambda s: si_tools._several_metrics(
+                    s,
+                    tenant_id,
+                    ["net_sales", "orders_count"],
+                    mode="value",
+                    days=1,
+                    dimension="channel",
+                    channel=None,
+                ),
+            )
+        )
+        factories.append(
+            (
+                "sales_last_30_days",
+                lambda s: si_tools._several_metrics(
+                    s,
+                    tenant_id,
+                    ["net_sales", "orders_count"],
+                    mode="value",
+                    days=30,
+                    dimension="channel",
+                    channel=None,
+                ),
+            )
+        )
+    if "inventory:read" in held:
+        factories.append(("stock", lambda s: si_tools._si_stock_status(s, tenant_id, limit=10)))
+    if "orders:read" in held:
+        factories.append(
+            (
+                "top_products_last_30_days",
+                lambda s: si_tools._si_top_products(s, tenant_id, days=30, limit=5),
+            )
+        )
+    factories.append(("data_status", lambda s: si_tools._si_data_status(s, tenant_id)))
+
     async def _guarded(name: str, coro) -> None:
         try:
             reads[name] = await coro
@@ -74,54 +121,28 @@ async def build_snapshot(
             logger.debug("si.snapshot_read_failed read=%s", name, exc_info=True)
 
     with asking_with(actor_permissions, user_id=user_id):
-        jobs = []
-        # Money metrics need finance:read (the tool dispatcher's guard);
-        # orders_count is a count, readable with analytics alone. With
-        # neither permission the sales block is simply absent.
-        if "finance:read" in held:
-            jobs.append(
-                _guarded(
-                    "sales_today",
-                    si_tools._several_metrics(
-                        session,
-                        tenant_id,
-                        ["net_sales", "orders_count"],
-                        mode="value",
-                        days=1,
-                        dimension="channel",
-                        channel=None,
-                    ),
-                )
-            )
-            jobs.append(
-                _guarded(
-                    "sales_last_30_days",
-                    si_tools._several_metrics(
-                        session,
-                        tenant_id,
-                        ["net_sales", "orders_count"],
-                        mode="value",
-                        days=30,
-                        dimension="channel",
-                        channel=None,
-                    ),
-                )
-            )
-        if "inventory:read" in held:
-            jobs.append(_guarded("stock", si_tools._si_stock_status(session, tenant_id, limit=10)))
-        if "orders:read" in held:
-            jobs.append(
-                _guarded(
-                    "top_products_last_30_days",
-                    si_tools._si_top_products(session, tenant_id, days=30, limit=5),
-                )
-            )
-        jobs.append(_guarded("data_status", si_tools._si_data_status(session, tenant_id)))
-        # Serial on the caller's session: sibling-session fan-out lives
-        # inside _several_metrics already, and this whole build runs
-        # overlapped with speech, so its wall time is hidden, not heard.
-        for job in jobs:
-            await job
+        # Parallel on sibling sessions when the caller session is
+        # engine-bound: serially the five reads were the warm's whole
+        # wall time, and a delegation landing mid-warm heard the tail.
+        # A connection-bound session (tests) stays serial.
+        from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+
+        if isinstance(getattr(session, "bind", None), AsyncEngine) and len(factories) > 1:
+            import asyncio
+
+            from app.core.db import bind_tenant
+
+            factory = async_sessionmaker(bind=session.bind, expire_on_commit=False)
+
+            async def _one(name: str, make) -> None:
+                async with factory() as sibling:
+                    await bind_tenant(sibling, tenant_id)
+                    await _guarded(name, make(sibling))
+
+            await asyncio.gather(*(_one(name, make) for name, make in factories))
+        else:
+            for name, make in factories:
+                await _guarded(name, make(session))
 
     if not reads:
         return None
