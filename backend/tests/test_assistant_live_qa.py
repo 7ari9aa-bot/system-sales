@@ -391,6 +391,10 @@ def test_plural_product_name_resolves_and_period_label_is_one_wording():
     assert _name_matches("قمصان", "قميص كتان أبيض")
     assert _name_matches("فساتين", "فستان أسود")
     assert _name_matches("بناطيل", "بنطلون جينز")
+    # The owner's exact live phrasing: plural + gendered colour, and the
+    # beige colour that lives only in option_values.
+    assert _name_matches("قمصان كتان بيضاء", "قميص كتان أبيض", "أبيض / M", "أبيض", "M")
+    assert _name_matches("قمصان كتان بيج", "قميص كتان أبيض", "بيج / M", "بيج", "M")
     assert not _name_matches("أحمد", "محمد علي")
     period = SimpleNamespace(
         start=datetime(2026, 11, 30, 22, tzinfo=UTC),  # 1 Dec 00:00 Cairo

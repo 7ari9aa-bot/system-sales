@@ -45,7 +45,20 @@ _ARABIC_CLASSES = {
 }  # fmt: skip
 # Colour words shops type in either language/spelling for the same shelf
 # colour: «beige» typed or stored must find «بيج»/«بيچ» and vice versa.
-_SYNONYMS = {"beige": "(?:beige|بي[جچ])", "بيج": "(?:beige|بي[جچ])", "بيچ": "(?:beige|بي[جچ])"}
+# Gendered colour adjectives are the same shelf colour too: the owner asks
+# «قمصان كتان بيضاء» over a product stored «قميص كتان أبيض» (live
+# 2026-12-11: not found), and «بلوزة سوداء» over «أسود». Neither form is
+# a substring of the other, so each group matches every form in it.
+SYNONYM_GROUPS = (
+    ("beige", "بيج", "بيچ"),
+    ("أبيض", "ابيض", "بيضاء", "بيضا"),
+    ("أسود", "اسود", "سوداء", "سودا"),
+    ("أحمر", "احمر", "حمراء", "حمرا"),
+    ("أخضر", "اخضر", "خضراء", "خضرا"),
+    ("أصفر", "اصفر", "صفراء", "صفرا"),
+    ("أزرق", "ازرق", "زرقاء", "زرقا"),
+)
+_SYNONYMS = {word: "(?:" + "|".join(group) + ")" for group in SYNONYM_GROUPS for word in group}
 # Tashkeel + tatweel: typed or stored, they never decide whether two words are the same.
 _MARKS = "ًٌٍَُِّْٰـ"
 _MARKS_TABLE = {ord(c): None for c in _MARKS}
@@ -82,6 +95,11 @@ def arabic_skeleton(word: str) -> str:
         if cleaned.endswith(suffix) and len(cleaned) - len(suffix) >= 3:
             cleaned = cleaned[: -len(suffix)]
             break
+    # Nisba adjective: «كتانية»/«قطنية» name the material «كتان»/«قطن» —
+    # dropping ية makes their skeletons equal (كتن), so the adjective
+    # question finds the noun on the shelf.
+    if cleaned.endswith("يه") and len(cleaned) - 2 >= 3:
+        cleaned = cleaned[:-2]
     skeleton = "".join(ch for ch in cleaned if ch not in "ايو")
     return skeleton if len(skeleton) >= 3 else ""
 
@@ -121,7 +139,8 @@ def arabic_regex(fragment: str) -> str:
         # أحمد must never match محمد through their shared حمد.
         folded = cleaned.translate(_FOLD)
         plural = any(folded.endswith(sfx) for sfx in _PLURAL_SUFFIXES)
-        if skeleton and skeleton != folded and (plural or len(skeleton) >= 4):
+        nisba = folded.endswith("يه")
+        if skeleton and skeleton != folded and (plural or nisba or len(skeleton) >= 4):
             exact = "".join(
                 (_ARABIC_CLASSES.get(ch, "\\" + ch if ch in _REGEX_SPECIAL else ch)) + glue
                 for ch in cleaned
