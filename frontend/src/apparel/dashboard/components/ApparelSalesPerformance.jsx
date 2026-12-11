@@ -34,10 +34,9 @@ export default function ApparelSalesPerformance() {
   const isRtl = lang !== "en";
   const live = useSalesStats();
   const data = live?.trend || [];
-  const netSales = live?.netSales ?? null;
   const orders = live?.orders ?? null;
   const sources = bucketSources(live?.sources ?? []);
-  const allZero = data.length > 0 && data.every((d) => !(Number(d.revenue) > 0));
+  const allZero = data.length > 0 && data.every((d) => Number(d.revenue) === 0);
   const chartPending = !live || (data.length === 0 && live.overviewLoading);
   const chartUnavailable = Boolean(
     live?.dashboardError || live?.overviewError || (data.length === 0 && !chartPending)
@@ -57,14 +56,16 @@ export default function ApparelSalesPerformance() {
           {isRtl ? "صافي المبيعات اليومي" : "Daily net sales"}
         </span>
         <div className="flex items-center gap-3 text-right">
-          <div className="hidden sm:block">
+          <div>
             <div className="text-[11px] text-muted-foreground">
               {isRtl ? "متوسط قيمة الطلب" : "Avg Order"}
             </div>
             <div className="font-display text-[18px] font-semibold tabular-nums leading-none">
-              {netSales == null || !orders
-                ? "—"
-                : formatCurrency(Math.round(netSales / orders))}
+              {live?.overviewLoading
+                ? <Skeleton className="h-[18px] w-20" />
+                : live?.netAov == null || !orders
+                  ? "—"
+                  : formatCurrency(live.netAov)}
             </div>
           </div>
         </div>

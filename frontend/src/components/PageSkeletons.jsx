@@ -96,7 +96,7 @@ export function AnalyticsSkeleton({ boot = false, chrome = true }) {
 
 function KpiSkeletonCell({ t, className = "" }) {
   return (
-    <div aria-hidden="true" className={`p-3 ${t.cell} ${className}`}>
+    <div aria-hidden="true" className={`p-4 ${t.cell} ${className}`}>
       <div className="flex items-center justify-between">
         <Bar t={t} className="h-3.5 w-20" />
         <Bar t={t} className="h-7 w-7 rounded-lg" />
@@ -116,23 +116,16 @@ export function DashboardSkeleton({ boot = false }) {
       data-testid="dashboard-skeleton"
       className={`grid gap-5`}
     >
+      {/* The page title row — without it every load jumped by its height. */}
+      <Bar t={t} className="h-7 w-72 max-w-[80%]" />
       <div className={`grid grid-cols-2 gap-5 xl:grid-cols-5`}>
         {[0, 1, 2, 3, 4].map((i) => (
           <KpiSkeletonCell key={i} t={t} className={i === 4 ? "col-span-2 xl:col-span-1" : ""} />
         ))}
       </div>
-      <div aria-hidden="true" className={`px-3 py-3 ${t.cell}`}>
-        <Bar t={t} className="h-4 w-56 max-w-[60%]" />
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="mt-3 flex items-center gap-3">
-            <Bar t={t} className="h-9 w-9 shrink-0 rounded-lg" />
-            <div className="min-w-0 flex-1">
-              <Bar t={t} className="h-4 w-1/3" />
-              <Bar t={t} className="mt-1.5 h-3 w-2/3" />
-            </div>
-          </div>
-        ))}
-      </div>
+      {/* No needs-attention strip: that card renders only when there are
+          approvals/unread (live17), so an unconditional strip in the
+          skeleton always collapsed on load — the mismatch jump. */}
       <div className={`grid grid-cols-1 gap-5 xl:grid-cols-3`}>
         <div aria-hidden="true" className={`min-h-0 px-3 py-3 xl:col-span-2 ${t.cell}`}>
           <Bar t={t} className="h-4 w-48 max-w-[60%]" />
