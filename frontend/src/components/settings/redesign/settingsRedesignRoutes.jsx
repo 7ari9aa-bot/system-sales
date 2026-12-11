@@ -110,7 +110,7 @@ const ROUTE_TO_MODULE_KEY = {
  * removes the second.
  */
 export function preloadRedesignRoute(route) {
-  const key = ROUTE_TO_MODULE_KEY[route];
+  const key = ROUTE_TO_MODULE_KEY[route] || (route?.startsWith("/settings/channels/") ? "channels" : null);
   if (!key) return null;
   return loadRedesignPageModule(REDESIGN_PAGE_MODULES[key]);
 }
@@ -149,6 +149,7 @@ export const REDESIGN_ROUTES = [
   "/settings/receipt",
   "/settings/returns",
   "/settings/channels",
+  "/settings/channels/:channel",
   "/settings/notifications",
   "/settings/account",
   "/settings/advanced/einvoice",
@@ -208,7 +209,6 @@ export const SETTINGS_REDESIGN_REDIRECTS = [
   { from: "/settings/channels/data-sync", to: "/settings/channels" },
   { from: "/settings/channels/external-integrations", to: "/settings/channels" },
   { from: "/settings/channels/connection-health", to: "/settings/channels" },
-  { from: "/settings/channels/:channel", to: "/settings/channels" },
   { from: "/settings/store/business-policies", to: "/settings/returns" },
   { from: "/settings/store/:page", to: "/settings/shop" },
 ];
@@ -236,6 +236,7 @@ export function redesignRouteObjects(pages) {
     { path: "/settings/receipt", element: page(pages.receipt) },
     { path: "/settings/returns", element: page(pages.returns) },
     { path: "/settings/channels", element: page(pages.channels) },
+    { path: "/settings/channels/:channel", element: page(pages.channels) },
     { path: "/settings/notifications", element: page(pages.notifications) },
     { path: "/settings/account", element: page(pages.account) },
     { path: "/settings/advanced/einvoice", element: page(pages.advanced.einvoice) },

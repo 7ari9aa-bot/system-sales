@@ -274,7 +274,7 @@ const DashboardRoutes = () => (
           <Route path="/settings/channels/data-sync" element={<Navigate to="/settings/channels" replace />} />
           <Route path="/settings/channels/external-integrations" element={<Navigate to="/settings/channels" replace />} />
           <Route path="/settings/channels/connection-health" element={<Navigate to="/settings/channels" replace />} />
-          <Route path="/settings/channels/:channel" element={<Navigate to="/settings/channels" replace />} />
+          <Route path="/settings/channels/:channel" element={<redesignLazyPages.channels />} />
           {/* The AI console is retired (settings v2): provision/toggle/approvals/
               usage/dialect all live on the agent page now, so the old console
               route lands there instead of a second screen. */}

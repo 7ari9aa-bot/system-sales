@@ -100,7 +100,7 @@ export default function InboxWorkspace({ embedded = false }) {
         </div>
       )}
 
-      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_52px] overflow-hidden"}>
+      <div dir="ltr" className={embedded ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_64px] overflow-hidden"}>
       <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div
         ref={inboxSplitRef}
@@ -185,17 +185,26 @@ export default function InboxWorkspace({ embedded = false }) {
             </div>
             {isInstagram ? (
               <div role="tablist" aria-label={lang === "ar" ? "مجلدات الرسائل" : "Message folders"} className="flex flex-wrap items-center gap-1">
-                {instagramFolders.map((folder) => <button key={folder.id} type="button" role="tab" aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("whitespace-nowrap px-2 py-1.5 text-[12px] font-semibold", instagramFolder === folder.id ? "border-b-2 border-[#262626] text-[#262626]" : "border-b-2 border-transparent text-[#8e8e8e] hover:text-[#262626]")}>{folder.label}</button>)}
+                {instagramFolders.map((folder) => { const n = folder.id === "archived" ? conversations.filter((c) => c.archivedAt).length : conversations.filter((c) => !c.archivedAt && (c.folder || "primary") === folder.id).length; return <button key={folder.id} type="button" role="tab" disabled={instagramFolder !== folder.id && n === 0} aria-selected={instagramFolder === folder.id} onClick={() => { setInstagramFolder(folder.id); setActiveId(null); }} className={cn("whitespace-nowrap px-2 py-1.5 text-[12px] font-semibold disabled:cursor-not-allowed disabled:opacity-40", instagramFolder === folder.id ? "border-b-2 border-[#262626] text-[#262626]" : "border-b-2 border-transparent text-[#8e8e8e] hover:text-[#262626]")}>{folder.label} <span className="tabular-nums opacity-70">{n}</span></button>; })}
               </div>
             ) : !isTelegram && <div className={cn("flex flex-wrap gap-1", isWhatsApp && "-mb-3 border-b border-[#d1d7db]")}>
-              {FILTERS.map((item) => (
+              {FILTERS.map((item) => {
+                const counts = isAllChannels
+                  ? Object.values(countsByChannel).reduce((acc, c) => ({ total: acc.total + (c?.total || 0), waiting: acc.waiting + (c?.waiting || 0), approvals: acc.approvals + (c?.approvals || 0), unread: acc.unread + (c?.unread || 0) }), { total: 0, waiting: 0, approvals: 0, unread: 0 })
+                  : countsByChannel[activeChannel];
+                const localCount = item.id === "mine" ? conversations.filter((c) => c.assigneeUserId).length
+                  : item.id === "unassigned" ? conversations.filter((c) => !c.assigneeUserId).length : null;
+                const n = localCount ?? (!counts ? null : item.id === "all" ? counts.total : item.id === "waiting" ? counts.waiting : item.id === "approvals" ? counts.approvals : item.id === "unread" ? counts.unread : null);
+                const disabled = item.id !== "all" && filter !== item.id && n === 0;
+                return (
                 <button
                   key={item.id}
                   type="button"
+                  disabled={disabled}
                   aria-pressed={filter === item.id}
                   onClick={() => setFilter(item.id)}
                   className={cn(
-                    "whitespace-nowrap transition-colors",
+                    "whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
                     isWhatsApp
                       ? cn("px-2.5 py-2 text-[12px]", filter === item.id ? "border-b-2 border-[#00a884] font-semibold text-[#008f72]" : "border-b-2 border-transparent text-[#667781] hover:text-[#111b21]")
                       : isMessenger
@@ -204,15 +213,10 @@ export default function InboxWorkspace({ embedded = false }) {
                   )}
                 >
                   {item.label}
-                  {(() => {
-                    const counts = isAllChannels
-                      ? Object.values(countsByChannel).reduce((acc, c) => ({ total: acc.total + (c?.total || 0), waiting: acc.waiting + (c?.waiting || 0), approvals: acc.approvals + (c?.approvals || 0), unread: acc.unread + (c?.unread || 0) }), { total: 0, waiting: 0, approvals: 0, unread: 0 })
-                      : countsByChannel[activeChannel];
-                    const n = !counts ? null : item.id === "all" ? counts.total : item.id === "waiting" ? counts.waiting : item.id === "approvals" ? counts.approvals : item.id === "unread" ? counts.unread : null;
-                    return n ? <span className="ms-1 tabular-nums opacity-80">{n}</span> : null;
-                  })()}
+                  {n !== null && <span className="ms-1 tabular-nums opacity-80">{n}</span>}
                 </button>
-              ))}
+                );
+              })}
             </div>}
           </div>
           <div
@@ -250,6 +254,7 @@ export default function InboxWorkspace({ embedded = false }) {
                 </button>
               </div>
             ) : visibleConversations.length === 0 ? (
+              channelStatus && connectedCount === 0 && !query.trim() && filter === "all" ? null : (
               <div className="p-4 text-center space-y-4">
                 <MessagesSquare aria-hidden="true" data-testid="inbox-empty-icon" className="mx-auto h-8 w-8 text-muted-foreground/60" />
                 <p className="text-[13px] text-muted-foreground">
@@ -266,7 +271,17 @@ export default function InboxWorkspace({ embedded = false }) {
                     {lang === "ar" ? "عرض كل المحادثات" : "Show all conversations"}
                   </button>
                 )}
+                {channelStatus && channels.some((ch) => !ch.connected) && !query.trim() && filter === "all" && (
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    {channels.filter((ch) => !ch.connected).map((ch) => (
+                      <Link key={ch.id} to={`/settings/channels/${ch.id}`} className="rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-surface">
+                        {lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`}
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
+              )
             ) : visibleConversations.map((conversation) => (
               <button
                 key={conversation.id}
@@ -339,14 +354,6 @@ export default function InboxWorkspace({ embedded = false }) {
           </div>
           </>
           )}
-          {channelStatus && connectedCount === 0 && (
-            <p className="shrink-0 border-t border-border px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
-              {t("inbox.noConnectedChannels", "No channel connected yet — to start receiving messages, connect a channel from the Channels settings:")}{" "}
-              <Link to="/settings/channels" className="font-medium text-primary hover:underline">
-                {t("inbox.connectChannel", "Connect a channel")}
-              </Link>
-            </p>
-          )}
         </div>
 
         {(
@@ -397,6 +404,15 @@ export default function InboxWorkspace({ embedded = false }) {
               <p className="text-[13px] leading-relaxed text-muted-foreground">
                 {lang === "ar" ? "لما عميل يبعتلك رسالة على القناة دي هتظهر هنا وتقدر ترد عليه." : "When a customer messages you on this channel, it will appear here and you can reply."}
               </p>
+              {channelStatus && channels.some((ch) => !ch.connected) && (
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {channels.filter((ch) => !ch.connected).map((ch) => (
+                    <Link key={ch.id} to={`/settings/channels/${ch.id}`} className="rounded-full border border-border px-3 py-1.5 text-[12px] font-medium text-primary hover:bg-surface">
+                      {lang === "ar" ? `ربط ${ch.name}` : `Connect ${ch.name}`}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         ) : (
