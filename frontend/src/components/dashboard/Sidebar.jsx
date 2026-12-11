@@ -223,13 +223,13 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                         )}
                       >
                         <Icon className={cn("h-[17px] w-[17px] shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
-                        <span className={cn("flex-1 min-w-0 truncate text-start", collapsed && "lg:hidden")}>{item.label}</span>
+                        <span title={item.label} className={cn("flex-1 min-w-0 truncate text-start", collapsed && "lg:hidden")}>{item.label}</span>
                         {item.locked ? (
                           <Lock className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", collapsed && "lg:absolute lg:top-1 lg:right-1 lg:h-2.5 lg:w-2.5")} aria-label={t("website.locked")} />
                         ) : null}
                         {item.badge ? (
                           <>
-                            <span className={cn("text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-pill text-pill-foreground tabular-nums", collapsed && "lg:hidden")}>
+                            <span className={cn("shrink-0 whitespace-nowrap text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-pill text-pill-foreground tabular-nums", collapsed && "lg:hidden")}>
                               {item.badge}
                             </span>
                             {collapsed ? <span aria-hidden="true" className="absolute top-0 right-0 hidden h-1.5 w-1.5 rounded-full bg-primary lg:block" /> : null}
@@ -256,7 +256,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                                 )}
                               >
                                 <ChildIcon className={cn("h-[17px] w-[17px] shrink-0", childActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
-                                <span className="flex-1 min-w-0 truncate text-start">{child.label}</span>
+                                <span title={child.label} className="flex-1 min-w-0 truncate text-start">{child.label}</span>
                               </Link>
                             );
                           })}

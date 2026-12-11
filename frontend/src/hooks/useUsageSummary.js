@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { apiCached, peekCache } from "@/lib/api";
+import { apiCached, peekCache, subscribeCache } from "@/lib/api";
 
 /** استهلاك الذكاء الحقيقي من GET /ai/usage/summary — بتاع واحد UTC
  *  وإجماليات الفترة. بيرجع null أثناء التحميل. */
@@ -21,9 +21,8 @@ export default function useUsageSummary() {
         setError("");
       })
       .catch((e) => alive && setError(e?.message || "Could not load AI usage"));
-    return () => {
-      alive = false;
-    };
+    const unsubscribe = subscribeCache("/ai/usage/summary", (d) => alive && setData(d));
+    return () => { alive = false; unsubscribe(); };
   }, [attempt]);
 
   return data ? { ...data, error, retry } : error ? { totals: null, error, retry } : null;

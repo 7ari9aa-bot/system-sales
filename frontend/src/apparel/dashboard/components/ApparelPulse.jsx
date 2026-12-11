@@ -1,6 +1,6 @@
 import React from "react";
 import { DollarSign, Shirt, Sparkles, TrendingUp, Users } from "lucide-react";
-import { KpiCard, KpiSkeleton } from "@/components/dashboard/ui";
+import { KpiCard, KpiSkeleton, Skeleton } from "@/components/dashboard/ui";
 import { formatCount, formatCurrency } from "@/lib/dashboardData";
 import { useI18n } from "@/lib/i18n";
 import useSalesStats from "@/hooks/useSalesStats";
@@ -60,7 +60,7 @@ export default function ApparelPulse() {
       {/* Net Apparel Sales */}
       <KpiCard
         label={isRtl ? "صافي المبيعات (آخر 30 يوم)" : "Net sales (last 30 days)"}
-        value={netSales == null ? "—" : formatCurrency(netSales)}
+        value={netSales == null ? <Skeleton className="h-6 w-28" /> : formatCurrency(netSales)}
         sub={
           refunded > 0 && grossSales != null
             ? (isRtl
@@ -76,7 +76,7 @@ export default function ApparelPulse() {
       {/* Garments & Variant Orders */}
       <KpiCard
         label={isRtl ? "الطلبات (آخر 30 يوم)" : "Orders (last 30 days)"}
-        value={orders == null ? "—" : formatCount(orders)}
+        value={orders == null ? <Skeleton className="h-6 w-16" /> : formatCount(orders)}
         sub={isRtl ? "كل قنوات البيع" : "All sales channels"}
         delta={live.ordersDelta}
         to="/cashier/sales"
@@ -86,7 +86,7 @@ export default function ApparelPulse() {
       {/* Fashion Store Customers */}
       <KpiCard
         label={isRtl ? "كل العملاء" : "All customers"}
-        value={customers == null ? "—" : formatCount(customers)}
+        value={customers == null ? <Skeleton className="h-6 w-16" /> : formatCount(customers)}
         sub={isRtl ? "إجمالي العملاء المسجلين" : "Total registered customers"}
         to="/customers"
         accent={{ icon: <Users />, bg: "bg-emerald-500/10", color: "text-emerald-600 dark:text-emerald-400" }}
@@ -95,7 +95,7 @@ export default function ApparelPulse() {
       {/* AI Fashion Assistant Sales */}
       <KpiCard
         label={isRtl ? "طلبات قناة الذكاء" : "AI-channel orders"}
-        value={aiOrders == null ? "—" : formatCount(aiOrders)}
+        value={aiOrders == null ? <Skeleton className="h-6 w-16" /> : formatCount(aiOrders)}
         sub={isRtl ? "في آخر 30 يوم" : "In the last 30 days"}
         to="/sales-assistant"
         accent={{ icon: <Sparkles />, bg: "bg-amber-500/10", color: "text-amber-600 dark:text-amber-400" }}
@@ -104,7 +104,7 @@ export default function ApparelPulse() {
       {/* AI Compute Spend */}
       <KpiCard className="col-span-2 xl:col-span-1"
         label={isRtl ? "تكلفة الذكاء الاصطناعي" : "AI cost"}
-        value={aiCost == null ? "—" : formatCurrency(Number(aiCost), false, "USD")}
+        value={aiCost == null ? <Skeleton className="h-6 w-24" /> : formatCurrency(Number(aiCost), false, "USD")}
         sub={isRtl ? "خلال هذا الشهر" : "This Month"}
         to="/usage"
         accent={{ icon: <TrendingUp />, bg: "bg-indigo-500/10", color: "text-indigo-600 dark:text-indigo-400" }}

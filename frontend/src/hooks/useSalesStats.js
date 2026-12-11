@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { OVERVIEW_PATH, apiCached, isWorkspaceUnavailableError, peekCache } from "@/lib/api";
+import { OVERVIEW_PATH, apiCached, isWorkspaceUnavailableError, peekCache, subscribeCache } from "@/lib/api";
 import { setRegionalConfig } from "@/lib/regional";
 
 /** نافذة سابقة بنفس الطول، محسوبة من `since`/`until` اللي رجّعهم السيرفر نفسه —
@@ -96,9 +96,11 @@ function useSalesStatsInternal(enabled = true) {
           setDashboardError(error?.message || "Could not load dashboard data");
         }
       });
-    return () => {
-      alive = false;
-    };
+    // SWR revalidation lands in cache behind us: subscribe or mounted
+    // cards keep painting the stale orders/customers until remount
+    // (live16: orders 6 -> 2 only after navigation).
+    const unsubscribe = subscribeCache("/analytics/dashboard", (d) => alive && setDash(d));
+    return () => { alive = false; unsubscribe(); };
   }, [dashboardAttempt, enabled]);
 
   useEffect(() => {
@@ -119,9 +121,8 @@ function useSalesStatsInternal(enabled = true) {
           setOverviewFailure({ path, error: error?.message || "Could not load sales overview" });
         }
       });
-    return () => {
-      alive = false;
-    };
+    const unsubscribe = subscribeCache(path, (d) => alive && setOverviewState({ path, data: d }));
+    return () => { alive = false; unsubscribe(); };
   }, [path, overviewAttempt, enabled]);
 
   const prevPath = useMemo(() => (overview ? previousWindow(overview) : null), [overview]);
@@ -137,9 +138,8 @@ function useSalesStatsInternal(enabled = true) {
     apiCached(prevPath)
       .then((d) => alive && setPrevious({ path: prevPath, data: d }))
       .catch(() => alive && setPrevious({ path: prevPath, data: null }));
-    return () => {
-      alive = false;
-    };
+    const unsubscribe = subscribeCache(prevPath, (d) => alive && setPrevious({ path: prevPath, data: d }));
+    return () => { alive = false; unsubscribe(); };
   }, [prevPath, enabled]);
 
   return useMemo(() => {
