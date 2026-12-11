@@ -45,9 +45,12 @@ def runtime(monkeypatch):
         thread,
         *,
         on_delta=None,
+        on_tool_result=None,
         visual_context=None,
         visual_image_urls=(),
+        visual_numbers=(),
         current_path=None,
+        spoken=False,
     ):
         calls.append((thread.id, visual_context, visual_image_urls, current_path))
         return SimpleNamespace(

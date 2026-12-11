@@ -74,7 +74,7 @@ class AssistantTurnService:
         )
 
     async def run(
-        self, session, ctx, thread, turn: AssistantTurnInput, *, on_delta=None
+        self, session, ctx, thread, turn: AssistantTurnInput, *, on_delta=None, on_tool_result=None
     ) -> AssistantTurnResult:
         """Answer one turn on ``thread`` and say which conversation answered.
 
@@ -99,6 +99,7 @@ class AssistantTurnService:
             ctx,
             thread,
             on_delta=on_delta,
+            on_tool_result=on_tool_result,
             visual_context=turn.visual_context,
             visual_image_urls=turn.visual_image_urls,
             visual_numbers=turn.visual_numbers,

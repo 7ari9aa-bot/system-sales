@@ -298,6 +298,10 @@ class AgentRunner:
         # the round that writes (no tools offered) is streamed; ``None`` keeps every other caller
         # waiting for the whole completion exactly as before.
         on_delta: Callable[[str], Awaitable[None]] | None = None,
+        # Each tool outcome the moment it finishes (completion order), for a
+        # carrier that can use a finished part before the whole turn ends
+        # (live voice). ``None`` keeps every other caller exactly as before.
+        on_tool_result: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
         # A spoken turn caps tool rounds below the kind's bound: voice
         # latency is heard, chat latency is seen. Same model, same tools,
         # parallel calls in the rounds that remain.
@@ -487,6 +491,7 @@ class AgentRunner:
                 vision_state=vision_state,
                 style_directive=style_directive,
                 on_delta=on_delta,
+                on_tool_result=on_tool_result,
                 max_tool_rounds_override=max_tool_rounds_override,
                 max_output_tokens_override=max_output_tokens_override,
             )
@@ -1067,6 +1072,7 @@ class AgentRunner:
         vision_state: dict | None = None,
         style_directive: str | None = None,
         on_delta: Callable[[str], Awaitable[None]] | None = None,
+        on_tool_result: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
         # A spoken turn caps tool rounds below the kind's bound: voice
         # latency is heard, chat latency is seen. Same model, same tools,
         # parallel calls in the rounds that remain.
@@ -1692,6 +1698,7 @@ class AgentRunner:
                         inbound_message_id=inbound_message_id,
                         customer_image_url=customer_image_url,
                         vision_state=vision_state,
+                        on_tool_result=on_tool_result,
                     ),
                     timeout=_tool_remaining,
                 )
@@ -2609,6 +2616,7 @@ class AgentRunner:
         inbound_message_id: uuid.UUID | str | None = None,
         customer_image_url: str | None = None,
         vision_state: dict | None = None,
+        on_tool_result: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     ) -> list[dict[str, Any]]:
         """Execute one round of tool calls, in request order in the result.
 
@@ -2651,6 +2659,20 @@ class AgentRunner:
                 and _money_action_for_tool(spec.name) is None
             )
 
+        async def _emit(outcome: dict[str, Any]) -> None:
+            """Hand one finished outcome to the carrier immediately.
+
+            A carrier failure (the voice socket went away) never costs the
+            turn: the outcome is already recorded, and the final answer
+            still carries it.
+            """
+            if on_tool_result is None:
+                return
+            try:
+                await on_tool_result(outcome)
+            except Exception:  # noqa: BLE001 - streaming never costs the answer
+                logger.warning("ai.tool_result_stream_failed", exc_info=True)
+
         outcomes: list[dict[str, Any]] = []
         # Parallel handlers need their own sessions from the SAME engine the
         # run session is bound to. A session bound to a single connection
@@ -2687,15 +2709,24 @@ class AgentRunner:
                     )
                 return outcome
 
-            raw_outcomes = await asyncio.gather(
-                *(_run_one(prepared) for prepared in prepared_calls)
-            )
-            for prepared, outcome in zip(prepared_calls, raw_outcomes, strict=True):
-                if prepared["immediate"] is not None:
-                    outcomes.append(outcome)
-                else:
-                    outcomes.append(
-                        await self._record_tool_call(
+            # Completion order, not request order: a finished part is
+            # recorded and handed to the carrier the moment it lands, so a
+            # slow sibling never holds a fast result hostage. The returned
+            # list stays in request order (the model reads its calls back
+            # in the order it issued them).
+            indexed: list[dict[str, Any] | None] = [None] * len(prepared_calls)
+            pending = {
+                asyncio.ensure_future(_run_one(prepared)): index
+                for index, prepared in enumerate(prepared_calls)
+            }
+            while pending:
+                done, _ = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                for task in done:
+                    index = pending.pop(task)
+                    prepared = prepared_calls[index]
+                    outcome = task.result()
+                    if prepared["immediate"] is None:
+                        outcome = await self._record_tool_call(
                             session,
                             tenant_id,
                             run=run,
@@ -2704,12 +2735,14 @@ class AgentRunner:
                             conversation_id=conversation_id,
                             inbound_message_id=inbound_message_id,
                         )
-                    )
-            return outcomes
+                    indexed[index] = outcome
+                    await _emit(outcome)
+            return [outcome for outcome in indexed if outcome is not None]
 
         for prepared in prepared_calls:
             if prepared["immediate"] is not None:
                 outcomes.append(prepared["immediate"])
+                await _emit(prepared["immediate"])
                 continue
             outcome = await self._run_prepared_tool_call(
                 session,
@@ -2719,17 +2752,17 @@ class AgentRunner:
                 prepared=prepared,
                 conversation_id=conversation_id,
             )
-            outcomes.append(
-                await self._record_tool_call(
-                    session,
-                    tenant_id,
-                    run=run,
-                    prepared=prepared,
-                    outcome=outcome,
-                    conversation_id=conversation_id,
-                    inbound_message_id=inbound_message_id,
-                )
+            recorded = await self._record_tool_call(
+                session,
+                tenant_id,
+                run=run,
+                prepared=prepared,
+                outcome=outcome,
+                conversation_id=conversation_id,
+                inbound_message_id=inbound_message_id,
             )
+            outcomes.append(recorded)
+            await _emit(recorded)
             if outcome["status"] == "awaiting_approval":
                 # §135: suspend — later calls in the round do not run.
                 break

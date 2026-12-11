@@ -69,7 +69,7 @@ class _SlowTurn:
         self.started = asyncio.Event()
         self.questions: list[str] = []
 
-    async def __call__(self, transcript: str, idempotency_key: str) -> str:
+    async def __call__(self, transcript: str, idempotency_key: str, **_kwargs) -> str:
         self.questions.append(transcript)
         self.started.set()
         await self.release.wait()
@@ -137,7 +137,7 @@ async def test_every_phase_of_a_spoken_turn_has_a_measured_number():
     """The breakdown the owner reads: no unnamed bundle, and each phase is its own mark."""
     provider = _Provider([_delegation("item_1"), _delta(b"\x03\x04" * 4)])
 
-    async def slow_turn(transcript: str, idempotency_key: str) -> str:
+    async def slow_turn(transcript: str, idempotency_key: str, **_kwargs) -> str:
         await asyncio.sleep(0.02)
         return "المبيعات 15,432"
 
@@ -170,7 +170,7 @@ async def test_a_failed_turn_is_counted_and_does_not_escape_the_task():
     """A task's exception would otherwise vanish: the call would go quiet with no reason."""
     provider = _Provider([_delegation("item_1")])
 
-    async def broken_turn(transcript: str, idempotency_key: str) -> str:
+    async def broken_turn(transcript: str, idempotency_key: str, **_kwargs) -> str:
         raise RuntimeError("provider refused")
 
     delegations = ClientDelegationService(provider, broken_turn)
@@ -195,7 +195,7 @@ def test_the_delegation_service_measures_its_own_round_trips(ms_key: str):
     """Each phase is timed around the call it names, not derived from a total."""
     provider = _Provider()
 
-    async def turn(transcript: str, idempotency_key: str) -> str:
+    async def turn(transcript: str, idempotency_key: str, **_kwargs) -> str:
         return "تم"
 
     service = ClientDelegationService(provider, turn)
