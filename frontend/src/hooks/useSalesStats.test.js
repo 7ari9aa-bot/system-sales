@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { refundRatePct } from "./useSalesStats";
+import { fillDailyTrend, refundRatePct } from "./useSalesStats";
+
+describe("fillDailyTrend", () => {
+  it("fills omitted zero-sale days so axis spacing is true time (live17)", () => {
+    const out = fillDailyTrend([
+      { label: "2026-12-08", revenue: 450, orders: 2 },
+      { label: "2026-12-11", revenue: 110, orders: 1 },
+    ]);
+    expect(out.map((r) => r.label)).toEqual(["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"]);
+    expect(out[1]).toEqual({ label: "2026-12-09", revenue: 0, orders: 0 });
+    expect(out[0].revenue).toBe(450);
+  });
+  it("leaves empty/single series alone", () => {
+    expect(fillDailyTrend([])).toEqual([]);
+    expect(fillDailyTrend([{ label: "2026-12-08", revenue: 1 }])).toHaveLength(1);
+  });
+});
 
 describe("refundRatePct", () => {
   it("is refunded over gross for the same window, to one decimal", () => {

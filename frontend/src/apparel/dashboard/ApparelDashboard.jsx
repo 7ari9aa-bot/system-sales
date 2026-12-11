@@ -5,6 +5,7 @@ import ApparelSalesPerformance from "./components/ApparelSalesPerformance";
 import ApparelInventorySnapshot from "./components/ApparelInventorySnapshot";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import useSalesStats from "@/hooks/useSalesStats";
+import { useI18n } from "@/lib/i18n";
 
 /**
  * لوحة تحكم تطبيق قطاع الملابس والأزياء المستقلة والشاملة.
@@ -12,6 +13,8 @@ import useSalesStats from "@/hooks/useSalesStats";
  */
 export default function ApparelDashboard() {
   const live = useSalesStats();
+  const { lang } = useI18n();
+  const isRtl = lang !== "en";
 
   // A refused workspace scope renders ONE picker state instead of the same
   // 403 on every card below (each card reads the same hook and would show
@@ -21,7 +24,10 @@ export default function ApparelDashboard() {
   }
 
   return (
-    <div className="animate-fade-in grid h-full grid-rows-[auto_auto_auto_minmax(0,1fr)] gap-5" data-testid="apparel-dashboard">
+    // The shell stays LTR (middle direction); the dashboard content reads
+    // in the UI language, so KPI order/titles/rows start at the right in
+    // Arabic instead of two directions on one page (live 2026-12-11).
+    <div dir={isRtl ? "rtl" : "ltr"} className="animate-fade-in flex h-full flex-col gap-5 text-start" data-testid="apparel-dashboard">
       <h1 className="text-xl font-bold">لوحة تحكم متجر الملابس <span className="text-sm font-normal text-muted-foreground">— آخر 30 يوماً</span></h1>
       {/* Apparel KPIs (Pulse) */}
       <ApparelPulse />
@@ -30,7 +36,7 @@ export default function ApparelDashboard() {
       <ApparelNeedsAttention />
 
       {/* Apparel Analytics & Inventory Matrix Grid */}
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 xl:grid-cols-3">
         <div className="xl:col-span-2 min-h-0">
           <ApparelSalesPerformance />
         </div>
