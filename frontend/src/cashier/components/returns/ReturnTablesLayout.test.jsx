@@ -100,7 +100,7 @@ describe("return tables share one 10-row layout", () => {
       const fixed = cols.reduce((sum, c) => sum + Number(c.match(/w-\[(\d+)px\]/)?.[1] ?? 0), 0);
       // 566 = widest table (items, with condition column + a stepper that
       // actually fits); name remainder stays >100px at half-screen width.
-      expect(fixed).toBeLessThanOrEqual(570);
+      expect(fixed).toBeLessThanOrEqual(640); // live9-a widened code/money; tables stack below 1800px
       expect(cols[2]).toBe("");
     }
   });

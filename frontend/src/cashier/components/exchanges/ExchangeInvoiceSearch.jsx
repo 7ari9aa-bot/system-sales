@@ -36,7 +36,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
                 setOpen(false);
               }
             }}
-            placeholder={t("cashier.search.placeholder", "رقم الفاتورة POS-… أو كود الصنف")}
+            placeholder={t("cashier.search.placeholder", "رقم الفاتورة أو اسم الصنف أو لونه أو كوده")}
             className="num h-8 pe-8 text-[12px] font-semibold"
             aria-label={t("cashier.search.title", "بحث عن الفاتورة الأصلية")}
           />
@@ -64,7 +64,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
               ) : matches.length === 0 ? (
                 <li className="px-2 py-2 text-start">
                   <span className="block text-[12px] font-bold text-foreground">{t("cashier.search.noMatches", "لا توجد فاتورة مطابقة لبحثك")}</span>
-                  <span className="block text-[11px] text-muted-foreground">{t("cashier.search.noMatchesHint", "اتأكد من رقم الفاتورة أو كود الصنف، أو امسح البحث وشوف الفواتير الأخيرة.")}</span>
+                  <span className="block text-[11px] text-muted-foreground">{t("cashier.search.noMatchesHint", "اتأكد من رقم الفاتورة أو اسم الصنف ولونه، أو امسح البحث وشوف الفواتير الأخيرة.")}</span>
                   <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => { onClear(); setOpen(true); }} className="mt-1 text-[11px] font-bold text-primary underline">{t("cashier.search.clear", "مسح البحث")}</button>
                 </li>
               ) : matches.map((inv) => (
@@ -120,7 +120,7 @@ export default function ExchangeInvoiceSearch({ term, onTermChange, onSubmit, er
 
         {!invoice && !error && (
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-            <span>{t("cashier.search.hint", "ابحث برقم الفاتورة أو هاتف العميل أو امسح باركود قطعة من الفاتورة.")}</span>
+            <span>{t("cashier.search.hint", "ابحث برقم الفاتورة أو اسم الصنف ولونه أو هاتف العميل أو امسح باركود قطعة من الفاتورة.")}</span>
             {quickPicks.length > 0 && (
               <span className="flex flex-wrap items-center gap-1">
                 <span className="font-semibold">{t("cashier.search.recentReady", "فواتير أخيرة جاهزة للإرجاع:")}</span>

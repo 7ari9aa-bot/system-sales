@@ -45,13 +45,13 @@ export default function ExchangeNewItemsTable({
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
             <col className="w-[32px]" />
-            <col className="w-[68px]" />
+            <col className="w-[84px]" />
             <col />
             <col className="w-[52px]" />
             <col className="w-[84px]" />
             <col className="w-[108px]" />
-            <col className="w-[76px]" />
-            <col className="w-[76px]" />
+            <col className="w-[92px]" />
+            <col className="w-[92px]" />
             <col className="w-[36px]" />
           </colgroup>
 
@@ -123,8 +123,8 @@ export default function ExchangeNewItemsTable({
                       onStep={(delta) => onQtyStep(line.lineId, delta)}
                     />
                   </td>
-                  <td className={cn(CELL, "num text-center")}>{fmtMoney(line.price)}</td>
-                  <td className={cn(CELL, "num text-center font-bold")}>{fmtMoney(line.price * line.qty)}</td>
+                  <td className={cn(CELL, "num whitespace-nowrap text-center text-[12px]")}>{fmtMoney(line.price)}</td>
+                  <td className={cn(CELL, "num whitespace-nowrap text-center text-[12px] font-bold")}>{fmtMoney(line.price * line.qty)}</td>
                   <td className={cn(CELL, "text-center")}>
                     <Button
                       type="button"

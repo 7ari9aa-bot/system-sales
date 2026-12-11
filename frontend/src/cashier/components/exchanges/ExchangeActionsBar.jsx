@@ -11,9 +11,11 @@ export default function ExchangeActionsBar({ canComplete, hasDraft, busy = false
         <span className="num flex flex-wrap items-center gap-x-3 text-[12px] font-semibold" role="status">
           <span>المستبدل {fmtMoney(summary.back)}</span>
           <span>البديل {fmtMoney(summary.next)}</span>
-          <span className={summary.diff > 0 ? "text-emerald-700" : summary.diff < 0 ? "text-rose-600" : ""}>
-            {summary.diff > 0 ? `يُحصَّل ${fmtMoney(summary.diff)}` : summary.diff < 0 ? `يُرد ${fmtMoney(-summary.diff)}` : "لا فرق"}
-          </span>
+          {summary.diff !== 0 && (
+            <span className={summary.diff > 0 ? "text-emerald-700" : "text-rose-600"}>
+              {summary.diff > 0 ? `يُحصَّل ${fmtMoney(summary.diff)}` : `يُرد ${fmtMoney(-summary.diff)}`}
+            </span>
+          )}
         </span>
       )}
       <Button className="h-9 gap-3 bg-success px-5 text-[13px] font-bold text-success-foreground hover:bg-success/90" disabled={!canComplete || busy} onClick={onComplete}>
