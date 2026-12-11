@@ -30,11 +30,17 @@ export function formatAxisValue(v) {
   return `${n}`;
 }
 
+/** 31 daily points (30-day window incl. both ends) crowded/clipped with
+ *  minTickGap+preserveStartEnd in RTL: show ~7 evenly spaced day ticks. */
+export function chartTickInterval(length) {
+  return Math.max(0, Math.ceil((length || 0) / 7) - 1);
+}
+
 export default function SalesAreaChart({ data, gradientId, tooltip, primary = false, isRtl = false }) {
   const color = primary ? "hsl(var(--primary))" : "#2563eb";
   return (
     <ResponsiveContainer width="100%" height="100%">
-      <AreaChart data={data} margin={primary ? { top: 8, right: 8, left: 8, bottom: 0 } : { top: 10, right: 10, left: 0, bottom: 0 }}>
+      <AreaChart data={data} margin={{ top: 8, right: 16, left: 16, bottom: 0 }}>
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
             <stop offset={primary ? "0%" : "5%"} stopColor={color} stopOpacity={primary ? 0.28 : 0.25} />
@@ -50,11 +56,10 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           dataKey="label"
           axisLine={false}
           tickLine={false}
-          minTickGap={24}
+          interval={chartTickInterval(data?.length)}
           tickMargin={8}
           tickFormatter={formatDayLabel}
           reversed={isRtl}
-          interval="preserveStartEnd"
           tick={
             primary
               ? { fontSize: 11, fill: "hsl(var(--muted-foreground))" }
@@ -70,7 +75,7 @@ export default function SalesAreaChart({ data, gradientId, tooltip, primary = fa
           }
           axisLine={false}
           tickLine={false}
-          width={44}
+          width={48}
           orientation={isRtl ? "right" : "left"}
           tickFormatter={formatAxisValue}
         />

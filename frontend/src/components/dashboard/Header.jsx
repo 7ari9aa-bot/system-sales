@@ -310,7 +310,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                     onClick={() => setKindFilter("all")}
                     className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === "all" ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
                   >
-                    {t("notifications.tabs.all")} ({summary.unread ?? summary.total})
+                    {t("notifications.tabs.all")} <bdi dir="ltr">({summary.unread ?? summary.total})</bdi>
                   </button>
                   {(summary.by_kind || []).map((entry) => (
                     <button
@@ -322,7 +322,7 @@ export default function Header({ onMenu, menuOpen = false }) {
                       onClick={() => setKindFilter(entry.kind)}
                       className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindFilter === entry.kind ? "bg-primary text-primary-foreground" : "bg-surface text-muted-foreground hover:bg-surface/70")}
                     >
-                      {kindLabel(entry.kind)} ({entry.unread ?? entry.total})
+                      {kindLabel(entry.kind)} <bdi dir="ltr">({entry.unread ?? entry.total})</bdi>
                     </button>
                   ))}
                 </div>
@@ -362,7 +362,7 @@ className={cn("w-full text-start flex gap-3 px-2.5 py-2 rounded-lg hover:bg-surf
                         </div>
                         <div className="text-[11.5px] text-muted-foreground leading-snug"><BidiText text={(isAr && n.body_ar) || n.body} /></div>
                         {n.created_at && (
-                          <time dateTime={n.created_at} className="text-[10.5px] tabular-nums text-muted-foreground/80">
+                          <time dir="auto" dateTime={n.created_at} className="text-[10.5px] tabular-nums text-muted-foreground/80">
                             {new Date(n.created_at).toLocaleTimeString(isAr ? "ar-EG-u-nu-latn" : "en", { hour: "numeric", minute: "2-digit" })}
                           </time>
                         )}

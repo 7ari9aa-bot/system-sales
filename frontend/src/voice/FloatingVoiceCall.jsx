@@ -211,7 +211,7 @@ export function floatingWidgetPlacement({ pos, viewportWidth, viewportHeight, wi
 const IDLE_Z = "z-40";
 const LIVE_Z = "z-[70]";
 const DRAG_TAP_SLOP = 6;
-const MARGIN = 16;
+const MARGIN = 24;
 /** Page-title gutter (Luna live finding 5, speed round 2): the idle circle
  *  covered page titles at the top-right. The default spot is bottom-24, so
  *  it only gets up there from a dragged/saved position — and the clamp
@@ -220,7 +220,7 @@ const MARGIN = 16;
  *  the dismiss badge, 8px above the circle, below the band), so no saved
  *  or dragged position can sit over a title. A viewport too short for the
  *  gutter keeps the circle on-screen instead (see clampCirclePosition). */
-export const TITLE_GUTTER_TOP = 64 + MARGIN;
+export const TITLE_GUTTER_TOP = 64 + 16;
 /** Height of the bottom band the circle may occupy (see clamp). */
 export const BOTTOM_BAND = 280;
 
@@ -348,7 +348,8 @@ export default function FloatingVoiceCall() {
       bump();
     };
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    window.visualViewport?.addEventListener("resize", onResize);
+    return () => { window.removeEventListener("resize", onResize); window.visualViewport?.removeEventListener("resize", onResize); };
   }, []);
 
   // Live-review round 4: the panel used to auto-open on every call

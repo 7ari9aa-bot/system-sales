@@ -13,9 +13,9 @@ describe("groupNotifications (bell = page grouping)", () => {
       row(2, new Date(2026, 11, 10, 8).toISOString()),
       row(3, new Date(2026, 11, 9, 8).toISOString()),
     ], now);
-    expect(groups.map((g) => g.id)).toEqual(["today", "yesterday"]);
+    expect(groups.map((g) => g.id)).toEqual(["today"]);
     expect(groups[0].rows).toHaveLength(1);
-    expect(groups[0].rows[0]).toMatchObject({ count: 2, ids: [1, 2], unread: true });
+    expect(groups[0].rows[0]).toMatchObject({ count: 3, ids: [1, 2, 3], unread: true });
   });
 });
 

@@ -83,21 +83,21 @@ export function KpiCard({ label, value, sub = null, delta = null, to = "#", acce
     <Link
       to={to}
       aria-label={[label, value, sub].filter((part) => typeof part === "string" || typeof part === "number").join(" — ")}
-      className={cn("group relative rounded-2xl border border-border bg-card shadow-card p-4 hover:bg-surface transition-colors", className)}>
+      className={cn("group relative flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-card p-4 hover:bg-surface transition-colors", className)}>
       
       <div className="flex items-center justify-between">
-        <span className="text-[12.5px] font-medium text-muted-foreground leading-snug" title={label}>{label}</span>
+        <span className="min-w-0 truncate text-[12.5px] font-medium text-muted-foreground leading-snug" title={label}>{label}</span>
         {accent &&
         <span className={cn("h-7 w-7 rounded-lg grid place-items-center", accent.bg)}>
             {React.cloneElement(accent.icon, { className: cn("h-4 w-4", accent.color) })}
           </span>
         }
       </div>
-      <div className="mt-2.5 min-w-0">
+      <div className="mt-2.5 flex min-w-0 flex-1 flex-col">
         <div className="font-display text-[22px] sm:text-[24px] font-semibold leading-none tabular-nums tracking-tight">
-          <span className="block whitespace-nowrap" title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}>{value}</span>
+          <span className="block truncate whitespace-nowrap" title={typeof value === "string" || typeof value === "number" ? String(value) : undefined}>{value}</span>
         </div>
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2">
           <span className="text-[12px] text-muted-foreground leading-snug" title={typeof sub === "string" ? sub : undefined}>{sub}</span>
           {delta != null && <Delta value={delta} className="shrink-0" />}
         </div>

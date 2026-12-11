@@ -56,12 +56,13 @@ export function groupDuplicateNotifications(rows) {
 
 /** Date groups of duplicate-collapsed rows, page order. */
 export function groupNotifications(rows, now = new Date()) {
+  // Collapse FIRST, globally: band-first left the same low-stock event
+  // repeated in today/yesterday/week (live19). The surviving row keeps
+  // the newest copy's date band and carries every id/count.
   const byGroup = new Map(NOTIFICATION_GROUP_ORDER.map((g) => [g, []]));
-  // Band first, then collapse duplicates inside the band: collapsing
-  // first swallowed yesterday's copy into today's row and its band
-  // vanished, so the same event read as only-today.
-  for (const row of rows || []) byGroup.get(notificationGroup(row.created_at, now)).push(row);
-  for (const g of NOTIFICATION_GROUP_ORDER) byGroup.set(g, groupDuplicateNotifications(byGroup.get(g)));
+  for (const row of groupDuplicateNotifications(rows)) {
+    byGroup.get(notificationGroup(row.created_at, now)).push(row);
+  }
   return NOTIFICATION_GROUP_ORDER.filter((g) => byGroup.get(g).length > 0)
     .map((g) => ({ id: g, rows: byGroup.get(g) }));
 }

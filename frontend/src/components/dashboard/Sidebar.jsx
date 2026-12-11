@@ -194,7 +194,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
           data-testid="sidebar-nav"
           dir={lang === "ar" ? "rtl" : "ltr"}
           onScroll={(event) => { savedNavScrollTop = event.currentTarget.scrollTop; }}
-          className={cn("flex-1 overflow-y-auto [overflow-anchor:none] scrollbar-thin py-3 space-y-3", collapsed ? "px-3 lg:px-2" : "px-3")}
+          className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden [overflow-anchor:none] [scrollbar-gutter:stable] scrollbar-thin py-3 pb-4 space-y-3", collapsed ? "px-3 lg:px-2" : "px-3")}
         >
           {NAV.map((group) => (
             <div key={group.section} className={collapsed ? "space-y-1" : undefined}>
@@ -232,7 +232,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                             <span className={cn("shrink-0 whitespace-nowrap text-[11px] font-semibold px-1.5 py-0.5 rounded-md bg-pill text-pill-foreground tabular-nums", collapsed && "lg:hidden")}>
                               {item.badge}
                             </span>
-                            {collapsed ? <span aria-hidden="true" className="absolute -top-1 -right-1 hidden min-w-4 h-4 px-0.5 place-items-center rounded-full bg-primary text-[9px] font-bold leading-4 text-primary-foreground tabular-nums lg:grid">{item.badge > 99 ? "99+" : item.badge}</span> : null}
+                            {collapsed ? <span aria-hidden="true" className="absolute right-0.5 top-0.5 hidden min-w-4 h-4 px-0.5 place-items-center rounded-full bg-primary text-[9px] font-bold leading-4 text-primary-foreground tabular-nums lg:grid">{item.badge > 99 ? "99+" : item.badge}</span> : null}
                           </>
                         ) : null}
                       </Link>
@@ -273,7 +273,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         {/* Account menu — the profile card (prototype fidelity,
             no-scroll): identity, app switching, daily shortcuts,
             theme/language, sign out. See ProfileCard.jsx. */}
-        <div className="border-t border-sidebar-border p-2.5">
+        <div className="shrink-0 border-t border-sidebar-border p-2.5">
           <ProfileCard collapsed={collapsed} onClose={onClose} />
         </div>
       </aside>

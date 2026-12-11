@@ -266,12 +266,12 @@ export default function Notifications() {
         <button type="button" role="tab" aria-selected={state === "all"} data-testid="notif-state-all"
           onClick={() => setFilter({ state: "all" })} className={chip(state === "all")}>
           {t("notifications.tabs.all")}
-          {summary ? <span className="tabular-nums"> ({summary.total})</span> : null}
+          {summary ? <bdi dir="ltr" className="tabular-nums">({summary.total})</bdi> : null}
         </button>
         <button type="button" role="tab" aria-selected={state === "unread"} data-testid="notif-state-unread"
           onClick={() => setFilter({ state: "unread" })} className={chip(state === "unread")}>
           {t("notifications.tabs.unread")}
-          {summary ? <span className="tabular-nums"> ({summary.unread})</span> : null}
+          {summary ? <bdi dir="ltr" className="tabular-nums">({summary.unread})</bdi> : null}
         </button>
         <span className="mx-1 h-4 w-px shrink-0 bg-border" aria-hidden="true" />
         <button type="button" role="tab" aria-selected={kind === "all"} data-testid="notif-kind-all"
@@ -283,7 +283,7 @@ export default function Notifications() {
             data-testid={`notif-kind-${entry.kind}`}
             onClick={() => setFilter({ kind: entry.kind })} className={chip(kind === entry.kind)}>
             {kindLabel(entry.kind)}
-            <span className="tabular-nums"> ({state === "unread" ? entry.unread : entry.total})</span>
+            <bdi dir="ltr" className="tabular-nums">({state === "unread" ? entry.unread : entry.total})</bdi>
           </button>
         ))}
       </div>
