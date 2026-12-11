@@ -2326,7 +2326,16 @@ async def _si_stock_status(
             if needle in str(r.product_title or "").casefold()
             or needle in str(r.variant_title or "").casefold()
             or needle in str(r.sku or "").casefold()
-            or _name_matches(wanted_query, r.product_title, r.variant_title)
+            # Colour/size live in option_values, not always in the variant
+            # title: «قمصان كتان بيج» must match the beige variants of a
+            # product titled «قميص كتان أبيض» (live 2026-12-11: not found).
+            or _name_matches(
+                wanted_query,
+                r.product_title,
+                r.variant_title,
+                r.sku,
+                *(str(v) for v in (r.option_values or {}).values()),
+            )
         ]
     tracked_ids = {item["variant_id"] for item in items}
     matched_tracked = [row for row in matched_rows if row["variant_id"] in tracked_ids]
@@ -3569,12 +3578,13 @@ def _name_matches(query: str, *fields: str | None) -> bool:
     ``arabic_regex`` applies in SQL, so the in-memory stock read and the
     SQL product read resolve a plural name identically.
     """
-    from app.core.sql import arabic_skeleton
+    from app.core.sql import SYNONYM_GROUPS, arabic_skeleton
 
     tokens = _name_tokens(query)
     if not tokens:
         return False
     haystack = " ".join(str(f or "") for f in fields).casefold()
+    hay_words = set(re.split(r"[^\w]+", haystack, flags=re.UNICODE))
     hay_skeletons = {
         skel
         for word in re.split(r"[^\w]+", haystack, flags=re.UNICODE)
@@ -3584,11 +3594,16 @@ def _name_matches(query: str, *fields: str | None) -> bool:
     def _hit(token: str) -> bool:
         if token.casefold() in haystack:
             return True
+        # Gendered colour / language synonyms: «بيضاء» is «أبيض» on the
+        # shelf, «beige» is «بيج» — the same groups arabic_regex widens.
+        for group in SYNONYM_GROUPS:
+            if token.casefold() in group and hay_words.intersection(group):
+                return True
         skeleton = arabic_skeleton(token)
         return (
             bool(skeleton)
             and skeleton in hay_skeletons
-            and (token.endswith(("ات", "ان", "ين", "ون", "يز")) or len(skeleton) >= 4)
+            and (token.endswith(("ات", "ان", "ين", "ون", "يز", "ية", "يه")) or len(skeleton) >= 4)
         )
 
     return all(_hit(token) for token in tokens)
@@ -4699,9 +4714,14 @@ async def _si_product_detail(
         token_sql = (
             " OR ("
             + " AND ".join(
-                f"(p.title ~* :{name} OR EXISTS (SELECT 1 FROM product_variants v "
+                f"(p.title ~* :{name} OR p.material ~* :{name} "
+                f"OR c.name ~* :{name} OR b.name ~* :{name} "
+                f"OR EXISTS (SELECT 1 FROM product_variants v "
                 f"WHERE v.tenant_id = p.tenant_id AND v.product_id = p.id "
-                f"AND v.title ~* :{name}))"
+                # Colour/size live in option_values: «بيج» must reach the
+                # beige variants of «قميص كتان أبيض», whose title and
+                # variant titles may never spell the colour.
+                f"AND (v.title ~* :{name} OR v.option_values::text ~* :{name}))) "
                 for name in token_params
             )
             + ")"
