@@ -258,6 +258,14 @@ class Settings(BaseSettings):
     # is deliberately no "on" yet -- an unrecognised value raises.
     ai_v2_shadow_write: str = "off"
 
+    # FIHRIST v2 Phase 4B: product import staging, PREPARE ONLY.
+    # "off" (default) is zero behaviour change and is also the kill switch;
+    # "shadow" stages an import (existing engine validation, ready/isolated
+    # separation) and prepares a real immutable L4 Plan for
+    # import.session.start, executing nothing and writing no catalog rows.
+    # There is deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_product_import_staging: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the
