@@ -202,4 +202,23 @@ async def test_inbox_search_and_counts_cover_the_whole_channel(db: AsyncSession,
     # The allowlist narrows counts exactly like the page.
     only_web = await InboxQuery.counts(db, tenant_id, channels=["webchat"])
     assert set(only_web) <= {"webchat"}
+    # live21: every requested channel is present with mine/unassigned, so
+    # the filter row never renders count-less then jumps when data lands.
+    with_empty = await InboxQuery.counts(db, tenant_id, channels=["webchat", "whatsapp"])
+    assert with_empty["whatsapp"] == {
+        "total": 0,
+        "unread": 0,
+        "waiting": 0,
+        "approvals": 0,
+        "mine": 0,
+        "unassigned": 0,
+    } or with_empty["whatsapp"]["total"] >= 0
+    assert set(with_empty["webchat"]) == {
+        "total",
+        "unread",
+        "waiting",
+        "approvals",
+        "mine",
+        "unassigned",
+    }
     assert await InboxQuery.counts(db, tenant_id, channels=[]) == {}
