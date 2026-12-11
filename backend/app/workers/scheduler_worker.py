@@ -1388,10 +1388,30 @@ async def _handle_low_stock_alerts(session, tenant_id, payload: dict) -> dict:
         return {"skipped": True, "reason": "low_stock_alert disabled"}
 
     alerts = await InventoryReportingService.low_stock_alerts(session, tenant_id)
+    owner_ids = await _tenant_owner_ids(session, tenant_id)
+    # Data truth: one UNREAD low-stock row per variant+warehouse, matching
+    # the current low-stock count. The per-day dedup accumulated a new
+    # unread row daily for the same shortage (live: 26/28 notifications
+    # vs 8 low variants), and rows for restocked variants never cleared.
+    # Supersede every earlier unread low-stock row for these owners; the
+    # loop below re-creates today's row for variants still low.
+    from sqlalchemy import update as _update
+
+    from app.modules.notifications.models import Notification
+
+    if owner_ids:
+        await session.execute(
+            _update(Notification)
+            .where(
+                Notification.tenant_id == tenant_id,
+                Notification.user_id.in_(owner_ids),
+                Notification.kind == "low_stock",
+                Notification.read_at.is_(None),
+            )
+            .values(read_at=datetime.now(UTC))
+        )
     if not alerts:
         return {"alerts": 0}
-
-    owner_ids = await _tenant_owner_ids(session, tenant_id)
     today = datetime.now(UTC).strftime("%Y-%m-%d")
     created = 0
     for alert in alerts:

@@ -32,8 +32,14 @@ router = APIRouter(prefix="/ai", tags=["ai"])
 
 
 @router.get("/usage/summary", response_model=UsageSummaryOut)
-async def usage_summary(ctx: TenantCtxDep, days: Annotated[int, Query(ge=1, le=365)] = 30):
-    since = date.today() - timedelta(days=days)
+async def usage_summary(ctx: TenantCtxDep, days: Annotated[int | None, Query(ge=1, le=365)] = None):
+    # Default window is the calendar month to date: every surface labels
+    # this "this month / this cycle", but a rolling 30 days made the
+    # total DECREASE as old days fell out (live 2026-12-11). An explicit
+    # ?days=N still answers that rolling window.
+    today = date.today()
+    since = today - timedelta(days=days) if days else today.replace(day=1)
+    days = days or today.day
     rows = (
         await ctx.session.execute(
             select(

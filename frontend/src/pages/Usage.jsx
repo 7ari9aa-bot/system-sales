@@ -69,7 +69,7 @@ export default function Usage() {
             </div>
           </div>
           <div className="mt-4 border-t border-border pt-3 text-[11.5px] text-muted-foreground">
-            {usage?.days ? (isAr ? `آخر ${usage.days} يومًا` : `Last ${usage.days} days`) : t("ai.usage.thisCycle")}
+            {isAr ? "من أول الشهر حتى اليوم" : "Month to date"}
           </div>
         </SectionCard>
 
