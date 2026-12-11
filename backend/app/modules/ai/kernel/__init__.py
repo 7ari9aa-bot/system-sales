@@ -27,6 +27,7 @@ from .execution import (
     ExecutionError,
     ExecutionRecord,
     ExecutionStatus,
+    ExecutionStore,
     InMemoryExecutionStore,
 )
 from .plan import (
@@ -69,6 +70,20 @@ from .read_gateway import (
 from .registry import CapabilityRegistry, RegistryError
 from .seed import build_default_registry
 from .shadow import ShadowConfig, ShadowDisabled, ShadowPreparer, ShadowResult
+from .shadow_wiring import (
+    MERCHANT_REQUEST,
+    NO_HISTORY,
+    SAFE_SETTING_KEYS,
+    SettingSnapshot,
+    SettingsSnapshotReader,
+    ShadowAuditHook,
+    ShadowDecisionRecord,
+    ShadowRefusal,
+    ShadowWriteMode,
+    ShadowWriteWiring,
+    build_shadow_registry,
+    shadow_write_mode,
+)
 from .task_link import (
     assert_plan_belongs_to_task,
     link_plan_to_task,
@@ -78,7 +93,10 @@ from .task_link import (
 from .unknown import ProbeOutcome, Resolution, ResolutionState, resolve
 
 __all__ = [
+    "MERCHANT_REQUEST",
     "NON_READ_SI_TOOLS",
+    "NO_HISTORY",
+    "SAFE_SETTING_KEYS",
     "Approval",
     "AuditHook",
     "ApprovalError",
@@ -95,6 +113,7 @@ __all__ = [
     "ExecutionKernel",
     "ExecutionRecord",
     "ExecutionStatus",
+    "ExecutionStore",
     "FieldSpec",
     "Idempotency",
     "Impact",
@@ -121,19 +140,28 @@ __all__ = [
     "RiskLevel",
     "RolloutFlag",
     "RolloutStage",
+    "SettingSnapshot",
+    "SettingsSnapshotReader",
+    "ShadowAuditHook",
     "ShadowConfig",
+    "ShadowDecisionRecord",
     "ShadowDisabled",
     "ShadowPreparer",
+    "ShadowRefusal",
     "ShadowResult",
+    "ShadowWriteMode",
+    "ShadowWriteWiring",
     "Verification",
     "approval_kind_for",
     "build_caller_context",
     "build_default_registry",
     "build_plan",
     "build_read_registry",
+    "build_shadow_registry",
     "capability_name",
     "contract_for_tool",
     "read_kernel_mode",
+    "shadow_write_mode",
     "assert_plan_belongs_to_task",
     "canonical_fingerprint",
     "compute_changes_hash",

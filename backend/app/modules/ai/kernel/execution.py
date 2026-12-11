@@ -20,6 +20,7 @@ import uuid
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum
+from typing import Protocol
 
 from .contract import ProbeSpec
 from .plan import Plan
@@ -80,6 +81,18 @@ class ExecutionRecord:
         if status not in _ALLOWED[self.status]:
             raise ExecutionError(f"execution {self.status.value} -> {status.value} not allowed")
         return replace(self, status=status, updated_at=now, **changes)  # type: ignore[arg-type]
+
+
+class ExecutionStore(Protocol):
+    """Persistence boundary for execution records. The DB implementation
+    (ai_execution_records, RLS) and the in-memory implementation must both
+    honour: one record per (tenant, idempotency_key), tenant-scoped reads,
+    shadow records can never be submitted. Only the surface shadow prepare
+    needs is declared here; transition methods live on the implementations.
+    """
+
+    def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord: ...
+    def get(self, tenant_id: str, record_id: str) -> ExecutionRecord | None: ...
 
 
 @dataclass

@@ -51,7 +51,9 @@ def build_default_registry() -> CapabilityRegistry:
             owner="system_admin",
             risk=RiskLevel.L3_INTERNAL_WRITE,
             permission="settings:write",
-            allowed_skills=frozenset({"system_admin"}),
+            # One brain: the orchestrator is who talks to the merchant;
+            # system_admin is the logical specialty inside it.
+            allowed_skills=frozenset({"orchestrator", "system_admin"}),
             input_schema=(
                 FieldSpec("key", "string"),
                 FieldSpec("value", "object"),
