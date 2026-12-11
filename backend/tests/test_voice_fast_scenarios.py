@@ -83,8 +83,11 @@ class _Provider:
         self.frames.append(("commentary", content))
 
 
-async def test_ack_racing_fast_turn_sends_no_filler_frame():
-    """No immediate append: first frame is the answer, ack never needed."""
+async def test_immediate_ack_frame_precedes_the_answer():
+    """Empty thinking ack first (protocol), then the spoken answer.
+
+    Ack racing via acknowledgement_delay_ms killed every session.start
+    at the gateway (2026-12-11), so the proven immediate ack is back."""
     provider = _Provider()
 
     async def runner(transcript, key, *, on_partial=None):
@@ -98,8 +101,8 @@ async def test_ack_racing_fast_turn_sends_no_filler_frame():
         transcript="كام أبيض؟",
     )
     assert outcome == "answered"
-    assert provider.frames == [("commentary", "الأبيض 17")]
-    assert service.last_timing["ack_ms"] == 0
+    assert provider.frames == [("thinking", ""), ("commentary", "الأبيض 17")]
+    assert service.last_timing["ack_ms"] >= 0
 
 
 async def test_live_loop_speculates_while_caller_still_speaking():

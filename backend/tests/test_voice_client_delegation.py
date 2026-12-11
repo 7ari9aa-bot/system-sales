@@ -67,9 +67,10 @@ async def test_a_delegation_is_acknowledged_then_answered_from_the_same_brain():
     assert outcome == "answered"
     # First an empty thinking frame (the protocol's "work has started"), then the
     # answer as commentary — both on the SAME delegation id the gateway issued.
-    # Ack racing: no immediate append cancels the spoken ack; the final
-    # commentary is the first (and only) frame for a fast turn.
-    assert provider.frames == [("commentary", "item_1", "المبيعات النهاردة 12 ألف")]
+    assert provider.frames == [
+        ("thinking", "item_1", ""),
+        ("commentary", "item_1", "المبيعات النهاردة 12 ألف"),
+    ]
     # The turn ran once, with the caller's words and an idempotency key derived
     # from the delegation, so a retry lands on the same turn instead of a new one.
     assert runner.calls == [("كام مبيعات النهاردة؟", "delegation:item_1")]
@@ -85,7 +86,7 @@ async def test_a_redelivered_delegation_is_not_run_twice():
 
     assert (first, second) == ("answered", "duplicate")
     assert len(runner.calls) == 1
-    assert [f[0] for f in provider.frames] == ["commentary"]
+    assert [f[0] for f in provider.frames] == ["thinking", "commentary"]
 
 
 async def test_a_failed_turn_is_told_to_the_model_instead_of_vanishing():
@@ -99,7 +100,7 @@ async def test_a_failed_turn_is_told_to_the_model_instead_of_vanishing():
     # hears it. A thinking frame is a fact the model may use without saying it, so sending the
     # apology that way left the caller in silence after a question he asked. The apology claims
     # no figure, so it cannot pass off an answer we never computed.
-    assert provider.frames == [("commentary", "item_1", FAILURE_NOTE)]
+    assert provider.frames == [("thinking", "item_1", ""), ("commentary", "item_1", FAILURE_NOTE)]
 
 
 async def test_an_empty_answer_is_not_spoken():
