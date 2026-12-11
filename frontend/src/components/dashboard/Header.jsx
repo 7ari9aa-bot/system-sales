@@ -86,7 +86,6 @@ export default function Header({ onMenu, menuOpen = false }) {
   const [notificationError, setNotificationError] = useState("");
   const [updatingNotifications, setUpdatingNotifications] = useState(false);
   const [summary, setSummary] = useState(null);
-  const [digest, setDigest] = useState(null);
   const [kindFilter, setKindFilter] = useState("all");
   // Rows the bell has already announced. The first load announces nothing —
   // old rows must not toast — and a row is announced once, even if the SSE
@@ -133,11 +132,10 @@ export default function Header({ onMenu, menuOpen = false }) {
   const loadNotifications = useCallback(async ({ quiet = false } = {}) => {
     const seq = ++loadSeqRef.current;
     if (!quiet) setNotificationError("");
-    const [listResult, countResult, summaryResult, digestResult] = await Promise.allSettled([
+    const [listResult, countResult, summaryResult] = await Promise.allSettled([
       api("/notifications?limit=50"),
       api("/notifications/unread-count"),
       api("/notifications/summary"),
-      api("/notifications/digest"),
     ]);
     if (seq !== loadSeqRef.current) return; // older load must not overwrite newer counters
     const errors = [];
@@ -157,10 +155,10 @@ export default function Header({ onMenu, menuOpen = false }) {
     } else {
       errors.push(t("notifications.loadError"));
     }
-    // The summary and the digest label the tabs and the collapsed view; a
-    // failure there must not break the bell, so they fail silent.
+    // The summary labels the filter tabs; a failure there must not break
+    // the bell, so it fails silent. (No digest chips row: it repeated the
+    // tabs' kinds and counts verbatim — live 2026-12-11.)
     if (summaryResult.status === "fulfilled") setSummary(summaryResult.value);
-    if (digestResult.status === "fulfilled") setDigest(digestResult.value);
     setNotificationError([...new Set(errors)].join(" · "));
   }, [t]);
 
@@ -300,21 +298,6 @@ export default function Header({ onMenu, menuOpen = false }) {
                   </button>
                 </div>
               )}
-              {/* The collapsed digest view (GET /notifications/digest): "5 new
-                  orders, 2 low-stock alerts" — the shape the endpoint was built for. */}
-              {digest && digest.total_unread > 0 && (digest.groups || []).length > 0 && (
-                <div className="mx-2.5 mb-1 flex flex-wrap gap-3">
-                  {(digest.groups || []).map((group) => (
-                    <span
-                      key={group.kind}
-                      data-testid={`notif-digest-${group.kind}`}
-                      className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary"
-                    >
-                      {group.count} × {kindLabel(group.kind)}
-                    </span>
-                  ))}
-                </div>
-              )}
               {/* Filter tabs (GET /notifications/summary): one tab per kind, labelled
                   with its unread count. */}
               {summary && (summary.by_kind || []).length > 0 && (
@@ -378,6 +361,11 @@ className={cn("w-full text-start flex gap-3 px-2.5 py-2 rounded-lg hover:bg-surf
                           )}
                         </div>
                         <div className="text-[11.5px] text-muted-foreground leading-snug"><BidiText text={(isAr && n.body_ar) || n.body} /></div>
+                        {n.created_at && (
+                          <time dateTime={n.created_at} className="text-[10.5px] tabular-nums text-muted-foreground/80">
+                            {new Date(n.created_at).toLocaleTimeString(isAr ? "ar-EG-u-nu-latn" : "en", { hour: "numeric", minute: "2-digit" })}
+                          </time>
+                        )}
                       </div>
                     </button>
                       ))}

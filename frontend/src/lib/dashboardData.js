@@ -17,6 +17,13 @@ const SOURCE_LABELS = {
   other: ["مصادر أخرى", "Other sources"],
 };
 
+/** Short axis/tooltip day label: 2026-12-09 -> 9/12. One formatter for
+ *  axis and tooltip (live 2026-12-11: axis 8/12, tooltip 2026-12-08). */
+export function formatDayLabel(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ""));
+  return m ? `${Number(m[3])}/${Number(m[2])}` : String(v ?? "");
+}
+
 /** Plain-language label for an attribution source code (deep-audit A37):
  *  owners saw raw codes like "direct"/"whatsapp". Unknown codes (UTM
  *  values the owner chose) pass through unchanged. */

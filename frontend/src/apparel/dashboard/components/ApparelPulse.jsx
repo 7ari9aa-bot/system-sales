@@ -1,5 +1,5 @@
 import React from "react";
-import { DollarSign, Shirt, Sparkles, TrendingUp, Users } from "lucide-react";
+import { Banknote, Coins, ReceiptText, Sparkles, Users } from "lucide-react";
 import { KpiCard, KpiSkeleton, Skeleton } from "@/components/dashboard/ui";
 import { formatCount, formatCurrency } from "@/lib/dashboardData";
 import { useI18n } from "@/lib/i18n";
@@ -63,14 +63,20 @@ export default function ApparelPulse() {
         value={netSales == null ? <Skeleton className="h-6 w-28" /> : formatCurrency(netSales)}
         sub={
           refunded > 0 && grossSales != null
-            ? (isRtl
-                ? `قبل المرتجعات ${formatCurrency(grossSales)} · مرتجعات ${formatCurrency(refunded)}`
-                : `Gross ${formatCurrency(grossSales)} · refunded ${formatCurrency(refunded)}`)
+            ? (
+                // Each amount+currency stays on one line: the plain string
+                // wrapped leaving «ج.م» alone on a second line (live).
+                <>
+                  <span className="whitespace-nowrap">{isRtl ? `قبل المرتجعات ${formatCurrency(grossSales)}` : `Gross ${formatCurrency(grossSales)}`}</span>
+                  {" · "}
+                  <span className="whitespace-nowrap">{isRtl ? `مرتجعات ${formatCurrency(refunded)}` : `refunded ${formatCurrency(refunded)}`}</span>
+                </>
+              )
             : orders == null ? undefined : (isRtl ? `${orders} طلب في آخر 30 يوم` : `${orders} orders in the last 30 days`)
         }
         delta={live.netSalesDelta}
         to="/cashier/pos"
-        accent={{ icon: <DollarSign />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
+        accent={{ icon: <Banknote />, bg: "bg-blue-500/10", color: "text-blue-600 dark:text-blue-400" }}
       />
 
       {/* Garments & Variant Orders */}
@@ -80,7 +86,7 @@ export default function ApparelPulse() {
         sub={isRtl ? "كل قنوات البيع" : "All sales channels"}
         delta={live.ordersDelta}
         to="/cashier/sales"
-        accent={{ icon: <Shirt />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}
+        accent={{ icon: <ReceiptText />, bg: "bg-violet-500/10", color: "text-violet-600 dark:text-violet-400" }}
       />
 
       {/* Fashion Store Customers */}
@@ -103,11 +109,11 @@ export default function ApparelPulse() {
 
       {/* AI Compute Spend */}
       <KpiCard className="col-span-2 xl:col-span-1"
-        label={isRtl ? "تكلفة الذكاء الاصطناعي" : "AI cost"}
+        label={isRtl ? "تكلفة الذكاء (هذا الشهر)" : "AI cost (this month)"}
         value={aiCost == null ? <Skeleton className="h-6 w-24" /> : formatCurrency(Number(aiCost), false, "USD")}
-        sub={isRtl ? "خلال هذا الشهر" : "This Month"}
+        sub={isRtl ? "بالدولار الأمريكي" : "In US dollars"}
         to="/usage"
-        accent={{ icon: <TrendingUp />, bg: "bg-indigo-500/10", color: "text-indigo-600 dark:text-indigo-400" }}
+        accent={{ icon: <Coins />, bg: "bg-indigo-500/10", color: "text-indigo-600 dark:text-indigo-400" }}
       />
     </div>
   );

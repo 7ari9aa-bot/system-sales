@@ -1577,6 +1577,7 @@ export default {
   "ai.usage.spend": "المصروف",
   "ai.usage.used": "المستخدم",
   "ai.usage.thisCycle": "هذه الدورة",
+  "ai.usage.details": "تفاصيل الاستخدام والفوترة",
 
   // Analytics
   "analytics.title": "التحليلات",

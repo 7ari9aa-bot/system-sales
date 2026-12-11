@@ -1577,6 +1577,7 @@ export default {
   "ai.usage.spend": "Spend",
   "ai.usage.used": "Used",
   "ai.usage.thisCycle": "this cycle",
+  "ai.usage.details": "Usage & billing details",
 
   // Analytics
   "analytics.title": "Analytics",

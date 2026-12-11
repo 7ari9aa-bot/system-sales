@@ -229,6 +229,47 @@ export function SettingsSkeleton({ boot = false }) {
   );
 }
 
+/** Inbox skeleton: conversation list + chat pane + channel rail, never KPI cards. */
+export function InboxSkeleton({ boot = false }) {
+  const t = tone(boot);
+  return (
+    <div aria-busy="true" data-testid="inbox-skeleton" className="grid h-full min-h-[420px] grid-cols-1 overflow-hidden lg:grid-cols-[350px_minmax(0,1fr)_52px]">
+      <div aria-hidden="true" className={`min-w-0 border-e p-4 ${boot ? t.cell : "bg-card"}`}>
+        <Bar t={t} className="h-5 w-32" />
+        <Bar t={t} className="mt-4 h-9 w-full rounded-full" />
+        <div className="mt-4 space-y-1">
+          {Array.from({ length: 7 }, (_, i) => (
+            <div key={i} className="flex items-center gap-3 px-2 py-2.5">
+              <span className={`h-11 w-11 shrink-0 animate-pulse rounded-full ${t.bar}`} />
+              <span className="min-w-0 flex-1 space-y-2">
+                <Bar t={t} className="h-3.5 w-2/3" />
+                <Bar t={t} className="h-3 w-1/2" />
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div aria-hidden="true" className={`hidden min-w-0 flex-col p-4 lg:flex ${boot ? t.cell : "bg-card"}`}>
+        <div className="flex items-center gap-3 border-b pb-3">
+          <span className={`h-10 w-10 animate-pulse rounded-full ${t.bar}`} />
+          <Bar t={t} className="h-4 w-40" />
+        </div>
+        <div className="flex-1 space-y-3 py-6">
+          <Bar t={t} className="h-10 w-1/2 rounded-2xl" />
+          <Bar t={t} className="ms-auto h-10 w-2/5 rounded-2xl" />
+          <Bar t={t} className="h-10 w-1/3 rounded-2xl" />
+        </div>
+        <Bar t={t} className="h-11 w-full rounded-full" />
+      </div>
+      <div aria-hidden="true" className={`hidden flex-col items-center gap-3 border-s py-3 lg:flex ${boot ? t.cell : "bg-card"}`}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <span key={i} className={`h-11 w-11 animate-pulse rounded-xl ${t.bar}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The skeleton for a pathname: page-matched where one exists. */
 export function RoutePageSkeleton({ pathname, boot = false }) {
   if (pathname === "/analytics" || pathname?.startsWith("/analytics/")) {
@@ -239,5 +280,8 @@ export function RoutePageSkeleton({ pathname, boot = false }) {
     return <SettingsSkeleton boot={boot} />;
   }
   if (pathname === "/notifications") return <NotificationsSkeleton boot={boot} />;
+  if (pathname === "/inbox" || pathname?.startsWith("/instagram") || pathname?.startsWith("/facebook")) {
+    return <InboxSkeleton boot={boot} />;
+  }
   return <GenericSkeleton boot={boot} />;
 }

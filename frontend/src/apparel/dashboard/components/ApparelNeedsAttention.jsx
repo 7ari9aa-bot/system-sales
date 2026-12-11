@@ -1,6 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, MessageSquare, PackageX, AlertTriangle, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, MessageSquare, ShieldCheck } from "lucide-react";
 import { SectionCard, Skeleton } from "@/components/dashboard/ui";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -10,8 +10,6 @@ import useApprovals from "@/hooks/useApprovals";
 const ICONS = {
   approval: ShieldCheck,
   inbox: MessageSquare,
-  outOfStock: PackageX,
-  lowStock: AlertTriangle,
 };
 
 export default function ApparelNeedsAttention() {
@@ -47,39 +45,17 @@ export default function ApparelNeedsAttention() {
     });
   }
 
-  const out = live?.outOfStock ?? 0;
-  if (out > 0) {
-    items.push({
-      id: "ap3",
-      type: "outOfStock",
-      tone: "destructive",
-      title: isRtl ? `${out} مقاسات نفدت` : `${out} variants out of stock`,
-      detail: isRtl ? "المقاسات دي مش هتتباع لحد ما تتخزن تاني" : "These variants cannot be sold until restocked",
-      action: isRtl ? "إدارة نواقص المقاسات" : "Manage size shortages",
-      to: "/cashier/inventory?status=out",
-    });
-  }
-
-  const low = live?.lowStock ?? 0;
-  if (low > 0) {
-    items.push({
-      id: "ap4",
-      type: "lowStock",
-      tone: "warning",
-      title: isRtl ? `${low} مقاسات قربت تخلص` : `${low} variants running low`,
-      detail: isRtl ? "المخزون المتبقي أقل من حد إعادة الطلب" : "Stock is below the reorder level",
-      action: isRtl ? "فحص مصفوفة المقاسات" : "Check size matrix",
-      to: "/cashier/inventory?status=low",
-    });
-  }
-
   const toneRing = {
-    warning: "bg-warning/15 text-warning",
     primary: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
-    destructive: "bg-destructive/10 text-destructive",
   };
 
+  // Stock shortages are NOT repeated here: the inventory card directly
+  // below and the sidebar badge already carry them — the same alert sat
+  // in four places on one screen (live 2026-12-11). This card is only
+  // for decisions/messages, and with none it does not render at all
+  // instead of a near-empty all-clear card.
   const loadError = live?.dashboardError || approvals?.error;
+  if (items.length === 0 && !loadError && live && approvals != null) return null;
   const retryUnavailable = () => {
     if (live?.dashboardError) live.retryDashboard();
     if (approvals?.error) approvals.retry();
@@ -109,21 +85,12 @@ export default function ApparelNeedsAttention() {
             {isRtl ? "إعادة المحاولة" : "Retry"}
           </button>
         </div>
-      ) : items.length === 0 ? (
-        <div className="flex items-center gap-3 py-3 text-xs text-muted-foreground">
-          <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-          <span>
-            {isRtl
-              ? "مخزون المقاسات وطلبات الملابس ومحادثات الزبائن جميعها في حالة ممتازة."
-              : "Apparel sizes, client inquiries, and store orders are all up to date."}
-          </span>
-        </div>
       ) : (
         <div className="divide-y divide-border/40 -my-1">
           {items.map((item) => {
             const Icon = ICONS[item.type] || ShieldCheck;
             return (
-              <div key={item.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
+              <Link key={item.id} to={item.to} className="group py-2.5 flex items-center gap-3 text-xs">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center shrink-0", toneRing[item.tone])}>
                     <Icon className="w-4 h-4" />
@@ -133,14 +100,11 @@ export default function ApparelNeedsAttention() {
                     <p className="text-[11px] text-muted-foreground leading-snug">{item.detail}</p>
                   </div>
                 </div>
-                <Link
-                  to={item.to}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline shrink-0"
-                >
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 group-hover:underline shrink-0">
                   <span>{item.action}</span>
                   {isRtl ? <ArrowLeft className="w-3 h-3" /> : <ArrowRight className="w-3 h-3" />}
-                </Link>
-              </div>
+                </span>
+              </Link>
             );
           })}
           {loadError && (
