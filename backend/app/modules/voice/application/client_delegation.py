@@ -173,13 +173,13 @@ class ClientDelegationService:
         self._claim(request.delegation_id)
 
         began = time.perf_counter()
-        # Acknowledge immediately with an empty thinking frame, exactly as the
-        # protocol asks: it tells the model the work has started, so it keeps
-        # listening instead of repeating the request.
-        await self._provider.append_thinking(
-            session_id, delegation_id=request.delegation_id, content=""
-        )
-        ack_ms = int((time.perf_counter() - began) * 1000)
+        # Ack racing: NO immediate append. The session's
+        # acknowledgement_delay_ms (800) lets GPT-Live speak one filler
+        # only if nothing lands first; an immediate empty thinking frame
+        # cancelled that ack and left slow turns in dead air, while fast
+        # turns paid a gateway round trip before the model even started.
+        # The first partial (or the final) is the append that wins the race.
+        ack_ms = 0
         turn_began = time.perf_counter()
 
         # Progressive delivery: every tool outcome goes to the voice model

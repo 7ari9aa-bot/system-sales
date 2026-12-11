@@ -64,6 +64,9 @@ class TranscriptBuffer:
         self._history.append(text)
         self._trim()
 
+    def pending_text(self) -> str:
+        return "".join(self._pending).strip()
+
     def take(self) -> str:
         """The current question, and forget it.
 
@@ -102,6 +105,7 @@ class LiveCallLoop:
         transcript_provider: Callable[[], str] | None = None,
         on_partial_transcript: Callable[[str, str], Awaitable[None]] | None = None,
         on_visual_context: Callable[[object], None] | None = None,
+        on_speculative_partial: Callable[[str], None] | None = None,
     ) -> None:
         self._provider = provider
         self._delegations = delegations
@@ -116,6 +120,9 @@ class LiveCallLoop:
         # resolved into facts at turn time. The callback hands it to the turn
         # runner, which is built before this loop exists.
         self._on_visual_context = on_visual_context
+        # Read-only speculation on partial transcripts: fired (never awaited)
+        # as the caller's words accumulate, so preparation overlaps speech.
+        self._on_speculative_partial = on_speculative_partial
         self._visual_context = None
         self._voice_session_id: str | None = None
         self._provider_session: str | None = None
@@ -265,6 +272,11 @@ class LiveCallLoop:
             delta = event.get("delta")
             if isinstance(delta, str) and delta:
                 self._transcripts.append(delta)
+                if self._on_speculative_partial is not None and not self._handed_off:
+                    try:
+                        self._on_speculative_partial(self._transcripts.pending_text())
+                    except Exception:  # noqa: BLE001 — speculation never stalls audio
+                        logger.debug("voice.speculation_failed", exc_info=True)
                 # Live caption: the browser shows the words while they are spoken,
                 # not only when the turn completes. A partial is never a turn.
                 await self._emit_partial("user", delta)

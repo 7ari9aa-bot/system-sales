@@ -22,8 +22,10 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable
 
+from app.modules.identity.deps import build_tenant_context_for_user
 from app.modules.voice.application.client_delegation import ClientDelegationService
 from app.modules.voice.application.live_loop import LiveCallLoop
+from app.modules.voice.application.prefetch import VoicePrefetch
 from app.modules.voice.runtime.gpt_live import GptLiveConfig, GptLiveProvider, GptLiveUnavailable
 from app.modules.voice.runtime.gpt_live_transport import transport_factory
 
@@ -53,12 +55,16 @@ async def build_browser_call(
         raise GptLiveUnavailable("no gateway key is configured for voice")
 
     provider = GptLiveProvider(live_config, transport_factory=transport_factory)
+    # Prefetch at session start + speculation on partial transcripts:
+    # read-only tenant-context preparation overlaps session setup and the
+    # caller's speech, so a delegation starts at the model.
+    prefetch = VoicePrefetch(_prepare_context(tenant_id, user_id))
     # The card on the owner's screen, shared between the loop (which receives
     # focus frames) and the turn runner (which resolves them into facts).
     visual: dict = {"ref": None}
     delegations = ClientDelegationService(
         provider,
-        _turn_runner(session_id, tenant_id, user_id, send_transcript, visual),
+        _turn_runner(session_id, tenant_id, user_id, send_transcript, visual, prefetch),
     )
     loop = LiveCallLoop(
         provider,
@@ -66,9 +72,28 @@ async def build_browser_call(
         audio_sink=_sync_sink(send_audio),
         on_partial_transcript=_partial_sender(send_transcript),
         on_visual_context=lambda ref: visual.update(ref=ref),
+        on_speculative_partial=prefetch.speculate,
     )
+    prefetch.warm()
     await loop.start(voice_session_id=session_id, config=config or {})
     return loop
+
+
+def _prepare_context(tenant_id, user_id):
+    """Read-only preparation: resolve identity/permissions ahead of need."""
+
+    async def prepare():
+        from app.core.db import get_sessionmaker
+
+        async with get_sessionmaker()() as session:
+            return await build_tenant_context_for_user(
+                session,
+                user_id=uuid.UUID(str(user_id)),
+                tenant_id=uuid.UUID(str(tenant_id)),
+                path=STREAM_PATH,
+            )
+
+    return prepare
 
 
 async def _partial(send_transcript: TranscriptSender | None, role: str, text: str) -> None:
@@ -130,6 +155,7 @@ def _turn_runner(
     user_id,
     send_transcript: TranscriptSender | None = None,
     visual: dict | None = None,
+    prefetch: VoicePrefetch | None = None,
 ):
     """Answer a delegation with the same assistant turn the text route runs.
 
@@ -147,7 +173,6 @@ def _turn_runner(
         await _tell(send_transcript, "user", transcript)
         from app.core.db import get_sessionmaker
         from app.modules.ai.budget import SHORT_TRANSACTION_FLAG
-        from app.modules.identity.deps import build_tenant_context_for_user
         from app.modules.voice.application.assistant_turn import run_voice_turn
 
         tenant_uuid = uuid.UUID(str(tenant_id))
@@ -158,12 +183,18 @@ def _turn_runner(
             # BUDGET_LOCK_WAIT_SECONDS and fails on a rate limit it did not earn. The
             # mark makes the reservation take its own short transaction instead.
             session.sync_session.info[SHORT_TRANSACTION_FLAG] = True
-            ctx = await build_tenant_context_for_user(
-                session,
-                user_id=uuid.UUID(str(user_id)),
-                tenant_id=tenant_uuid,
-                path=STREAM_PATH,
-            )
+            ctx = await prefetch.get() if prefetch is not None else None
+            if ctx is not None:
+                # Prepared seconds ago under the same gates; rebind it to
+                # this turn's session (the prepared session is closed).
+                ctx.session = session
+            else:
+                ctx = await build_tenant_context_for_user(
+                    session,
+                    user_id=uuid.UUID(str(user_id)),
+                    tenant_id=tenant_uuid,
+                    path=STREAM_PATH,
+                )
             result = await run_voice_turn(
                 session,
                 ctx,
