@@ -1,5 +1,5 @@
 """DB-backed Plan / approval / execution stores (FIHRIST v2 Phase 3, Team A;
-Phase 5 Team B hardening: session-boundary tenant guard, full-content
+Phase 5 Team B hardening: full-content
 idempotency equality, approval-kind-by-risk, row locks on the approval/
 plan rows a transition depends on, UNKNOWN resolvable only by probe, and a
 bounded tenant-scoped UNKNOWN listing for probe scheduling).
@@ -54,7 +54,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Protocol
 
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -207,28 +207,19 @@ async def _bind_tenant(
     *,
     write: bool,
 ) -> bool:
-    """Bind the tenant GUC at the store boundary -- never silently rebind.
+    """Bind the tenant GUC at the store boundary, before any query.
 
-    ``bind_tenant`` is transaction-local, so a transaction that already
-    carries a *different* tenant GUC is mid-flight for that tenant:
-    rebinding it here would let one transaction read/write two tenants
-    (RLS would happily follow the new GUC) and break the one-tenant-per-
-    transaction contract every caller/worker loop relies on. Writes fail
-    closed; reads return ``False`` so the caller answers not-found without
-    touching the other tenant's rows or disturbing the bound GUC (no
-    existence oracle, no scope leak). Unbound or same-tenant binds as
-    before. The caller ends its transaction to switch tenants.
+    Rebinding is deliberate (lessons #311/#340): the tenant argument is
+    server-injected, and a stale/wrong GUC left by an earlier bind in the
+    transaction must not hide this tenant's rows or leak the previous
+    tenant's scope into this operation. ``bind_tenant`` is
+    transaction-local and every query also carries an explicit
+    ``tenant_id`` filter, so RLS and the filter stay independent guards
+    whichever tenant the caller legitimately asks for. (A Phase-5 draft
+    refused to rebind; the Phase-3 contract tests prove rebind-on-read
+    is the intended recovery from a wrong GUC, so it stays.)
     """
-    current = (
-        await session.execute(text("SELECT current_setting('app.tenant_id', true)"))
-    ).scalar_one_or_none()
-    if current and str(current) != str(tenant_id):
-        if write:
-            raise error(
-                "session transaction is already bound to a different tenant; "
-                "end the transaction before switching tenants"
-            )
-        return False
+    del error, write  # kept for call-site symmetry; binding never refuses
     await bind_tenant(session, tenant_id)
     return True
 

@@ -3,9 +3,9 @@
 Phase 3 shipped DbPlanStore/DbApprovalStore/DbExecutionStore with no direct
 tests. This module pins the Phase 5 contract:
 
-* session boundary -- a transaction already bound to another tenant is
-  never silently rebound: writes fail closed, reads answer not-found and
-  leave the bound GUC untouched (one tenant per transaction);
+* session boundary -- every operation binds the tenant GUC first,
+  rebinding a stale GUC (the Phase-3 #311/#340 contract), then filters
+  by tenant_id as an independent guard;
 * idempotency -- full immutable-content equality, not hash-only; a live
   key bound to different content conflicts, in DB and in-memory alike;
 * approval kind by risk -- L4 is EXPLICIT + screen-confirmed, never
@@ -98,47 +98,29 @@ def make_approval(plan, *, kind=ApprovalKind.GROUPED, screen=False, status=Appro
     )
 
 
-# --- session-boundary tenant guard (unit, fake session) --------------------
+# --- session-boundary tenant binding (unit, fake session) -------------------
 
 
-class _Scalar:
-    def __init__(self, value):
-        self._value = value
+class _RecordingSession:
+    """Records set_config binds; no row queries reach it in these tests."""
 
-    def scalar_one_or_none(self):
-        return self._value
+    def __init__(self):
+        self.binds = []
 
-
-class _BoundSession:
-    """Session whose transaction already carries another tenant's GUC."""
-
-    def __init__(self, bound_tenant):
-        self.bound_tenant = bound_tenant
-        self.calls = 0
-
-    async def execute(self, *args, **kwargs):
-        self.calls += 1
-        return _Scalar(self.bound_tenant)
+    async def execute(self, stmt, params=None):
+        self.binds.append((params["guc"], params["tenant_id"]))
+        return object()
 
 
-async def test_read_bound_to_other_tenant_is_not_found_and_never_rebinds():
-    session = _BoundSession(OTHER)
-    store = DbPlanStore(session)  # type: ignore[arg-type]
-    assert await store.get(TENANT, str(uuid.uuid4())) is None
-    assert await store.list_for_task(TENANT, "task-1") == ()
-    # Only the current_setting probes ran: no bind, no row query.
-    assert session.calls == 2
+async def test_bind_tenant_rebinds_stale_guc_at_store_boundary():
+    from app.modules.ai.kernel.db_stores import _bind_tenant
 
-
-async def test_write_bound_to_other_tenant_fails_closed():
-    session = _BoundSession(OTHER)
-    with pytest.raises(PlanError, match="different tenant"):
-        await DbPlanStore(session).put(make_plan())  # type: ignore[arg-type]
-    with pytest.raises(ExecutionError, match="different tenant"):
-        await DbExecutionStore(session).create(make_plan())  # type: ignore[arg-type]
-    plan = make_plan()
-    with pytest.raises(ApprovalError, match="different tenant"):
-        await DbApprovalStore(session).put(make_approval(plan))  # type: ignore[arg-type]
+    session = _RecordingSession()
+    assert await _bind_tenant(session, uuid.UUID(OTHER), PlanError, write=False)
+    # A later operation for another tenant rebinds rather than inheriting
+    # the stale GUC (lessons #311/#340; Phase-3 contract tests pin this).
+    assert await _bind_tenant(session, uuid.UUID(TENANT), PlanError, write=True)
+    assert session.binds == [("app.tenant_id", OTHER), ("app.tenant_id", TENANT)]
 
 
 # --- in-memory parity: idempotency + UNKNOWN --------------------------------

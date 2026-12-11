@@ -211,11 +211,11 @@ and the decision fingerprint for approval binding.
   site. Nothing is wired into the assistant yet and no flag flips.
 ## Phase 5 (Team B): DB store hardening
 
-- The Phase-3 DB stores already existed; Phase 5 audits and hardens them
-  instead of duplicating. Session boundary: a transaction already bound
-  to a different tenant GUC is never silently rebound -- writes fail
-  closed, reads answer not-found and leave the GUC untouched (one tenant
-  per transaction; workers end the transaction to switch tenants).
+- The Phase-3 DB stores already existed (with direct tests in
+  `tests/test_kernel_db_stores.py`); Phase 5 audits and hardens them
+  instead of duplicating. Session boundary stays the Phase-3 contract:
+  every operation binds the tenant GUC first (rebinding a stale GUC is
+  the #311/#340 recovery), then queries with an explicit tenant filter.
 - Idempotency is full immutable-content equality (workspace/task/step/
   summary/data_version/risk/reversibility/exceptions included), not
   hash-only, for plan replay, live-key re-prepare, approval replay
