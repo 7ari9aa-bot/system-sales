@@ -584,6 +584,13 @@ class Settings(BaseSettings):
     pp_ocr_min_free_memory_mb: int = 192
     pp_ocr_idle_exit_seconds: float = 60.0
     pp_ocr_det_long_side: int = 736
+    # Product Intelligence: BM25 + RRF re-ranking of product search over
+    # the existing FTS/trigram/exact candidate arms (app/core/
+    # product_search_ranking.py). "off" (default) = current search
+    # behaviour byte-for-byte; "on" = ranked arm for products. No
+    # extension, no migration. An unrecognised value is logged and
+    # treated as "off" — a typo must never 500 search.
+    product_search_bm25: str = "off"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.
