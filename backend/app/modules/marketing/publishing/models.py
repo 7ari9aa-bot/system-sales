@@ -28,6 +28,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -46,6 +47,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.core.model_kit import TenantMixin, TimestampMixin
 from app.modules.marketing.publishing.states import PublishStatus
+
+# JSONB on Postgres, plain JSON on sqlite tests (same pattern as the
+# workspace/studio models; the migration type is unchanged).
+_JSON = JSONB().with_variant(JSON(), "sqlite")
 
 _ACTIVE_STATUSES = (
     "scheduled",
@@ -72,10 +77,10 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
     request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     caption: Mapped[str] = mapped_column(Text, nullable=False)
-    media_urls: Mapped[list] = mapped_column(JSONB, server_default="[]", nullable=False)
+    media_urls: Mapped[list] = mapped_column(_JSON, server_default="[]", nullable=False)
     link: Mapped[str | None] = mapped_column(Text)
     approved_facts: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, server_default="{}", nullable=False
+        _JSON, server_default="{}", nullable=False
     )
     approval_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     approved_by: Mapped[uuid.UUID | None] = mapped_column(
@@ -99,7 +104,7 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
     attempts: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     probe_attempts: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     escalated: Mapped[bool] = mapped_column(Boolean, server_default="false", nullable=False)
-    blocked_reasons: Mapped[list] = mapped_column(JSONB, server_default="[]", nullable=False)
+    blocked_reasons: Mapped[list] = mapped_column(_JSON, server_default="[]", nullable=False)
     failure_reason: Mapped[str | None] = mapped_column(Text)
     failure_proven_not_applied: Mapped[bool] = mapped_column(
         Boolean, server_default="false", nullable=False
@@ -160,7 +165,7 @@ class MarketingPublishEvent(TenantMixin, Base):
     event_type: Mapped[str] = mapped_column(String(63), nullable=False)
     from_status: Mapped[str | None] = mapped_column(String(24))
     to_status: Mapped[str | None] = mapped_column(String(24))
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(_JSON, server_default="{}", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

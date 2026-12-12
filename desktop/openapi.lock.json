@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 815,
-    "sha256": "a41f54789076ede8638413eb5e192a35a5e31d19ec9d7244c67d44619bd425de",
+    "operations": 819,
+    "sha256": "06063c9fe5935bc8a19fbd86f0606bfb0b2265c2898778b7b5fbe109f5b88d10",
     "typed_operations": 453
   },
   "spec": {
@@ -5304,8 +5304,58 @@
           "title": "ChartPoint",
           "type": "object"
         },
+        "ChatContextIn": {
+          "properties": {
+            "screen": {
+              "default": "overview",
+              "title": "Screen",
+              "type": "string"
+            },
+            "selected": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SelectedIn"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "ChatContextIn",
+          "type": "object"
+        },
         "ChatIn": {
           "properties": {
+            "context": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ChatContextIn"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "external_content": {
+              "items": {
+                "$ref": "#/components/schemas/ExternalIn"
+              },
+              "maxItems": 5,
+              "title": "External Content",
+              "type": "array"
+            },
+            "intent": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Intent"
+            },
             "message": {
               "maxLength": 4000,
               "minLength": 1,
@@ -5480,6 +5530,21 @@
             "vertical"
           ],
           "title": "CompleteSetupBody",
+          "type": "object"
+        },
+        "ConfirmIn": {
+          "properties": {
+            "confirmation_token": {
+              "maxLength": 8000,
+              "minLength": 10,
+              "title": "Confirmation Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "confirmation_token"
+          ],
+          "title": "ConfirmIn",
           "type": "object"
         },
         "ConfirmRefundRequest": {
@@ -12034,6 +12099,26 @@
             "by_category"
           ],
           "title": "ExpenseTotalsOut",
+          "type": "object"
+        },
+        "ExternalIn": {
+          "properties": {
+            "source": {
+              "maxLength": 63,
+              "title": "Source",
+              "type": "string"
+            },
+            "text": {
+              "maxLength": 8000,
+              "title": "Text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "text"
+          ],
+          "title": "ExternalIn",
           "type": "object"
         },
         "FactCreate": {
@@ -19301,6 +19386,42 @@
           "title": "PasteRequest",
           "type": "object"
         },
+        "PatchProposeIn": {
+          "properties": {
+            "base_revision": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Revision"
+            },
+            "base_spec_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Spec Hash"
+            },
+            "patch": {
+              "additionalProperties": true,
+              "title": "Patch",
+              "type": "object"
+            }
+          },
+          "required": [
+            "patch"
+          ],
+          "title": "PatchProposeIn",
+          "type": "object"
+        },
         "PaymentCreateRequest": {
           "properties": {
             "amount": {
@@ -26116,6 +26237,46 @@
             }
           },
           "title": "SegmentUpdate",
+          "type": "object"
+        },
+        "SelectedIn": {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "revision": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            },
+            "spec_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Hash"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "title": "SelectedIn",
           "type": "object"
         },
         "SendMessageRequest": {
@@ -77362,6 +77523,7 @@
       },
       "/api/v1/marketing/control/action": {
         "post": {
+          "description": "Assistant Control API: read/request/open-screen execute;\npause/cancel/postpone return a confirmation card for the merchant;\nR4 (approve/publish/schedule/autonomy/link) is screen-only.",
           "operationId": "control_action_api_v1_marketing_control_action_post",
           "parameters": [
             {
@@ -77460,6 +77622,207 @@
             }
           },
           "summary": "Control Action",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/control/confirm": {
+        "post": {
+          "description": "Merchant confirms a proposal by its hash-bound token. WriteCtx\nre-checks marketing:write on THIS request, so a permission revoked\nafter the proposal refuses here before anything executes.",
+          "operationId": "control_confirm_api_v1_marketing_control_confirm_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Control Confirm",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/control/performance": {
+        "get": {
+          "operationId": "control_performance_api_v1_marketing_control_performance_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Control Performance",
           "tags": [
             "marketing"
           ]
@@ -79063,6 +79426,225 @@
             }
           },
           "summary": "Edit Post",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/posts/{spec_id}/patch/propose": {
+        "post": {
+          "description": "Propose a spec patch: preview + hash-bound confirmation card.\nApplying it (confirm) makes a new revision, drops the approval, and\nreturns the post to the review inbox.",
+          "operationId": "propose_patch_api_v1_marketing_workspace_posts__spec_id__patch_propose_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "spec_id",
+              "required": true,
+              "schema": {
+                "title": "Spec Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatchProposeIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Propose Patch",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/posts/{spec_id}/provenance": {
+        "get": {
+          "operationId": "post_provenance_api_v1_marketing_workspace_posts__spec_id__provenance_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "spec_id",
+              "required": true,
+              "schema": {
+                "title": "Spec Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Post Provenance",
           "tags": [
             "marketing"
           ]

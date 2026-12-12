@@ -7,6 +7,142 @@ import { api } from "@/lib/api";
  * approval; edit returns to review; reject stops. When the backend flag
  * is off the API answers 404 and this page says so honestly.
  */
+
+const btn =
+  "min-h-12 rounded-lg px-4 py-2 text-sm focus-visible:outline-2 disabled:opacity-50";
+const btnPrimary = `${btn} bg-black text-white`;
+const btnGhost = `${btn} border`;
+
+/** Decision / confirmation / clarification / provenance / status cards.
+ * Decisions and confirmations execute only from these cards — free-text
+ * approval in chat approves nothing. */
+function Card({ card, busy, onDecide, onConfirm, onSelect, onNavigate }) {
+  if (!card) return null;
+  if (card.kind === "decision") {
+    return (
+      <article className="space-y-2 rounded-xl border-2 border-black/60 p-4" aria-label="كارت قرار">
+        <h3 className="font-semibold">{card.title}</h3>
+        {card.headline ? <p className="text-sm">{card.headline}</p> : null}
+        <p className="text-xs opacity-70">نسخة رقم {card.revision} — {card.note}</p>
+        <div className="flex flex-wrap gap-2">
+          {card.actions.map((a) => (
+            <button key={a.id} className={a.id === "approved" ? btnPrimary : btnGhost}
+              disabled={busy} onClick={() => onDecide(card.spec_id, a.id)}>
+              {a.label}
+            </button>
+          ))}
+        </div>
+      </article>
+    );
+  }
+  if (card.kind === "confirmation") {
+    return (
+      <article className="space-y-2 rounded-xl border-2 border-amber-600/60 p-4" aria-label="كارت تأكيد">
+        <h3 className="font-semibold">{card.title}</h3>
+        {card.preview?.diff ? (
+          <ul className="space-y-1 text-sm">
+            {card.preview.diff.map((d, i) => (
+              <li key={i}><bdi dir="ltr">{d.path}</bdi>: {String(d.before ?? "—")} ← {String(d.after ?? "—")}</li>
+            ))}
+          </ul>
+        ) : null}
+        {card.preview?.effect ? <p className="text-sm">{card.preview.effect}</p> : null}
+        <p className="text-xs opacity-70">
+          {card.note} التأكيد بينتهي {new Date(card.expires_at).toLocaleTimeString("ar-EG")}.
+        </p>
+        <button className={btnPrimary} disabled={busy}
+          onClick={() => onConfirm(card.confirmation_token)}>أكّد التنفيذ</button>
+      </article>
+    );
+  }
+  if (card.kind === "clarification") {
+    return (
+      <article className="space-y-2 rounded-xl border p-4" aria-label="اختيار العنصر">
+        <h3 className="font-semibold">{card.title}</h3>
+        <p className="text-sm opacity-80">{card.reason}</p>
+        <div className="flex flex-wrap gap-2">
+          {(card.candidates || []).map((c) => (
+            <button key={`${c.kind}-${c.id}`} className={btnGhost} disabled={busy}
+              onClick={() => onSelect(c)}>{c.headline || c.title || c.id}</button>
+          ))}
+        </div>
+      </article>
+    );
+  }
+  if (card.kind === "provenance") {
+    return (
+      <article className="space-y-2 rounded-xl border p-4 text-sm" aria-label="مصدر العنصر">
+        <h3 className="font-semibold">{card.title}</h3>
+        {card.source ? (
+          <p>المصدر: {card.source} — كتبه {card.authored_by}
+            {card.backdrop_generated ? " — الخلفية مولّدة بالذكاء الاصطناعي" : ""}
+            {card.product_image_locked ? " — صورة المنتج حقيقية ومقفولة" : ""}</p>
+        ) : null}
+        {card.facts_note ? <p className="opacity-80">{card.facts_note}</p> : null}
+        {(card.revisions || []).map((r) => (
+          <p key={r.revision} className="text-xs opacity-70">
+            نسخة {r.revision} بواسطة {r.author}
+            {r.changed_paths?.length ? ` — اتغيّر: ${r.changed_paths.join("، ")}` : ""}
+          </p>
+        ))}
+        {card.approval ? (
+          <p>الموافقة: {card.approval.live
+            ? `سارية من ${card.approval.decided_by}` : "مش سارية على النسخة الحالية"}</p>
+        ) : null}
+      </article>
+    );
+  }
+  if (card.kind === "status" || card.kind === "performance") {
+    return (
+      <article className="space-y-2 rounded-xl border p-4 text-sm" aria-label={card.title}>
+        <h3 className="font-semibold">{card.title}</h3>
+        {card.profile_status ? <p>حالة التسويق: {card.profile_status}</p> : null}
+        {card.queue_count !== undefined ? <p>بوستات مستنية موافقتك: {card.queue_count}</p> : null}
+        {card.publish_counts ? (
+          <p>النشر: {Object.entries(card.publish_counts)
+            .map(([k, v]) => `${k}: ${v}`).join(" — ") || "لسه مفيش نشر"}</p>
+        ) : null}
+        {card.unknown_note ? (
+          <p className="rounded-lg border border-amber-600/60 p-2">{card.unknown_note}</p>
+        ) : null}
+        {card.scope ? <p className="text-xs opacity-70">{card.scope}</p> : null}
+      </article>
+    );
+  }
+  if (card.kind === "navigation") {
+    return (
+      <article className="space-y-2 rounded-xl border p-4 text-sm" aria-label="فتح شاشة">
+        <h3 className="font-semibold">{card.title}</h3>
+        {card.reason ? <p className="opacity-80">{card.reason}</p> : null}
+        <button className={btnGhost} disabled={busy} onClick={() => onNavigate(card)}>
+          افتح الشاشة
+        </button>
+      </article>
+    );
+  }
+  if (["request", "result", "refusal"].includes(card.kind)) {
+    return (
+      <article className="space-y-1 rounded-xl border p-4 text-sm" aria-label={card.title}>
+        <h3 className="font-semibold">{card.title}</h3>
+        {card.note ? <p className="opacity-80">{card.note}</p> : null}
+        {card.reason ? <p className="opacity-80">{card.reason}</p> : null}
+        {card.navigation ? (
+          <button className={btnGhost} disabled={busy}
+            onClick={() => onNavigate(card.navigation)}>افتح الشاشة</button>
+        ) : null}
+      </article>
+    );
+  }
+  if (card.kind === "element") {
+    return (
+      <p className="rounded-lg bg-black/5 p-2 text-xs">
+        العنصر المحدد: {card.element?.headline || card.element?.id} — {card.element?.status}
+      </p>
+    );
+  }
+  return null;
+}
+
 export default function BrandMarketing() {
   const [data, setData] = useState(null);
   const [queue, setQueue] = useState([]);
@@ -15,6 +151,7 @@ export default function BrandMarketing() {
   const [busy, setBusy] = useState(false);
   const [chat, setChat] = useState([]);
   const [message, setMessage] = useState("");
+  const [selected, setSelected] = useState(null);
 
   const load = useCallback(async () => {
     try {
@@ -33,6 +170,14 @@ export default function BrandMarketing() {
   }, []);
 
   useEffect(() => {
+    // Deep link from the assistant / navigation card:
+    // /brand-marketing?tab=week&selected_kind=spec&selected_id=...
+    const params = new URLSearchParams(window.location.search);
+    const wantedTab = params.get("tab");
+    if (["approval", "week", "studio", "chat"].includes(wantedTab)) setTab(wantedTab);
+    const kind = params.get("selected_kind");
+    const id = params.get("selected_id");
+    if (kind && id) setSelected({ kind, id });
     load();
   }, [load]);
 
@@ -56,17 +201,51 @@ export default function BrandMarketing() {
       }),
     );
 
-  const sendChat = async () => {
-    const text = message.trim();
-    if (!text) return;
+  const confirm = (token) =>
+    act(async () => {
+      const result = await api("/marketing/control/confirm", {
+        method: "POST",
+        body: { confirmation_token: token },
+      });
+      setChat((c) => [...c, { role: "assistant", body: result.title, cards: [result] }]);
+    });
+
+  const navigate = (card) => {
+    if (card.tab && card.tab !== "overview") setTab(card.tab);
+    if (card.selected) setSelected(card.selected);
+  };
+
+  const selectCandidate = (candidate) => {
+    setSelected({
+      kind: candidate.kind,
+      id: candidate.id,
+      revision: candidate.revision,
+      spec_hash: candidate.spec_hash,
+    });
+    setTab("chat");
+  };
+
+  const sendChat = async (intent = null, textOverride = null) => {
+    const text = (textOverride ?? message).trim();
+    if (!text && !intent) return;
     setMessage("");
-    setChat((c) => [...c, { role: "merchant", body: text }]);
+    if (text) setChat((c) => [...c, { role: "merchant", body: text }]);
     try {
       const reply = await api("/marketing/workspace/chat", {
         method: "POST",
-        body: { message: text },
+        body: {
+          message: text || intent,
+          intent,
+          // The chat knows the screen + selected element; the server
+          // resolves them tenant-scoped and clarifies when ambiguous.
+          context: { screen: tab, selected },
+        },
       });
-      setChat((c) => [...c, { role: "assistant", body: reply.body }]);
+      setChat((c) => [
+        ...c,
+        { role: "assistant", body: reply.body, cards: reply.cards || [] },
+      ]);
+      await load();
     } catch (e) {
       setChat((c) => [
         ...c,
@@ -165,7 +344,8 @@ export default function BrandMarketing() {
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`rounded-full px-4 py-2 text-sm ${
+            aria-pressed={tab === id}
+            className={`min-h-12 rounded-full px-4 py-2 text-sm ${
               tab === id ? "bg-black text-white" : "border"
             }`}
           >
@@ -212,6 +392,20 @@ export default function BrandMarketing() {
                     onClick={() => decide(post.spec_id, "rejected")}
                   >
                     ارفض ووقّف
+                  </button>
+                  <button
+                    className="rounded-lg border px-4 py-2 disabled:opacity-50"
+                    disabled={busy}
+                    onClick={() =>
+                      selectCandidate({
+                        kind: "spec",
+                        id: post.spec_id,
+                        revision: post.revision,
+                        spec_hash: post.spec_hash,
+                      })
+                    }
+                  >
+                    اتكلم عن البوست ده
                   </button>
                 </div>
               </article>
@@ -301,43 +495,84 @@ export default function BrandMarketing() {
 
       {tab === "chat" && (
         <section className="space-y-3">
-          <div className="min-h-40 space-y-2 rounded-xl border p-4">
+          {selected ? (
+            <p className="rounded-lg bg-black/5 p-2 text-sm">
+              بتتكلم عن: {selected.kind} — <bdi>{selected.id}</bdi>
+              <button className="ms-2 underline" onClick={() => setSelected(null)}>
+                إلغاء التحديد
+              </button>
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2" aria-label="إجراءات سريعة">
+            {[
+              ["view_status", "ايه الحالة؟"],
+              ["view_performance", "الأداء"],
+              ["explain_provenance", "ده جه منين؟"],
+              ["request_post", "جهّز بوست"],
+              ["request_campaign", "جهّز حملة"],
+              ["request_week", "خطة الأسبوع"],
+            ].map(([intent, label]) => (
+              <button
+                key={intent}
+                className={`${btnGhost} rounded-full`}
+                disabled={busy}
+                onClick={() => sendChat(intent, label)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div
+            className="min-h-40 space-y-3 rounded-xl border p-4"
+            aria-live="polite"
+            aria-label="محادثة التسويق"
+          >
             {chat.length === 0 ? (
               <p className="text-sm opacity-70">
                 اطلب فكرة أو بوست، وهيتجهز للمراجعة. الشات ما بينشرش ولا
-                بيوافق بدالك.
+                بيوافق بدالك، والموافقة من كارت القرار بس.
               </p>
             ) : (
               chat.map((m, i) => (
-                <p
-                  key={i}
-                  className={`whitespace-pre-line rounded-lg p-2 text-sm ${
-                    m.role === "merchant" ? "bg-black/5" : "border"
-                  }`}
-                >
-                  {m.body}
-                </p>
+                <div key={i} className="space-y-2">
+                  <p
+                    className={`whitespace-pre-line rounded-lg p-2 text-sm ${
+                      m.role === "merchant" ? "bg-black/5" : "border"
+                    }`}
+                  >
+                    {m.body}
+                  </p>
+                  {(m.cards || []).map((card, j) => (
+                    <Card
+                      key={j}
+                      card={card}
+                      busy={busy}
+                      onDecide={decide}
+                      onConfirm={confirm}
+                      onSelect={selectCandidate}
+                      onNavigate={navigate}
+                    />
+                  ))}
+                </div>
               ))
             )}
           </div>
           <div className="flex gap-2">
             <input
-              className="min-w-0 flex-1 rounded-lg border px-3 py-2"
+              className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 py-2"
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && sendChat()}
               placeholder="اكتب طلبك للتسويق…"
               aria-label="رسالة لشات التسويق"
+              dir="auto"
             />
-            <button
-              className="rounded-lg bg-black px-4 py-2 text-white"
-              onClick={sendChat}
-            >
+            <button className={btnPrimary} onClick={() => sendChat()}>
               ابعت
             </button>
           </div>
         </section>
       )}
     </main>
-  );
-}
+    );
+  }

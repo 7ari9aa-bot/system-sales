@@ -171,7 +171,7 @@ async def test_activation_empty_catalog_and_no_page_is_honest(session):
 @pytest.mark.asyncio
 async def test_assistant_control_boundaries(session):
     await svc.activate(session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW)
-    for forbidden in ("approve", "publish", "schedule", "upgrade_autonomy"):
+    for forbidden in ("approve", "publish", "schedule", "upgrade_autonomy", "link_account"):
         with pytest.raises(svc.WorkspaceError):
             await svc.control_action(
                 session,
@@ -180,10 +180,20 @@ async def test_assistant_control_boundaries(session):
                 action=forbidden,
                 now=NOW,
             )
+    # Pause is a proposal now: nothing executes until the merchant
+    # confirms by hash on the card.
     result = await svc.control_action(
-        session, tenant_id=TENANT, actor_id="assistant", action="pause", now=NOW
+        session,
+        tenant_id=TENANT,
+        actor_id="assistant",
+        action="pause",
+        now=NOW,
+        secret="test-secret",
     )
-    assert result["status"] == "paused"
+    assert result["card"]["kind"] == "confirmation"
+    assert result["card"]["executed"] is False
+    profile = await svc.get_profile(session, TENANT)
+    assert profile.status == "active"
     events = (
         (
             await session.execute(
@@ -196,7 +206,13 @@ async def test_assistant_control_boundaries(session):
         .scalars()
         .all()
     )
-    assert {e.action for e in events} == {"approve", "publish", "schedule", "upgrade_autonomy"}
+    assert {e.action for e in events} == {
+        "approve",
+        "publish",
+        "schedule",
+        "upgrade_autonomy",
+        "link_account",
+    }
 
 
 @pytest.mark.asyncio

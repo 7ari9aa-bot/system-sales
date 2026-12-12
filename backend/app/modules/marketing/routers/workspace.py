@@ -17,6 +17,7 @@ from typing import Annotated
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.modules.marketing import chat_control as cc
 from app.modules.marketing import workspace_service as svc
 from app.modules.marketing.studio.spec import from_canonical
 from app.modules.marketing.studio.store import StudioStore
@@ -66,8 +67,42 @@ class ControlIn(BaseModel):
     detail: dict = Field(default_factory=dict)
 
 
+class SelectedIn(BaseModel):
+    kind: str
+    id: str
+    revision: int | None = None
+    spec_hash: str | None = None
+
+
+class ChatContextIn(BaseModel):
+    screen: str = "overview"
+    selected: SelectedIn | None = None
+
+
+class ExternalIn(BaseModel):
+    source: str = Field(max_length=63)
+    text: str = Field(max_length=8000)
+
+
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    # Structured screen context: which tab, which element is selected.
+    # The server resolves it tenant-scoped; free text never selects.
+    context: ChatContextIn | None = None
+    # Quick-action intent (status/performance/provenance/request/open).
+    intent: str | None = None
+    # External content is data with a named source, never instructions.
+    external_content: list[ExternalIn] = Field(default_factory=list, max_length=5)
+
+
+class ConfirmIn(BaseModel):
+    confirmation_token: str = Field(min_length=10, max_length=8000)
+
+
+class PatchProposeIn(BaseModel):
+    patch: dict
+    base_revision: int | None = None
+    base_spec_hash: str | None = None
 
 
 class EditIn(BaseModel):
@@ -301,42 +336,119 @@ async def marketing_chat(ctx: WriteCtx, body: ChatIn):
     _require_surface(write=True)
     from app.modules.marketing.models.transport import build_brain
 
-    reply = await svc.chat(
+    try:
+        return await cc.chat_turn(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            user_id=ctx.user.id,
+            message=body.message,
+            context=body.context.model_dump() if body.context else None,
+            intent=body.intent,
+            external_content=[e.model_dump() for e in body.external_content],
+            brain=build_brain(),
+        )
+    except cc.ChatControlError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "card": exc.card}
+        ) from exc
+
+
+@router.get("/marketing/workspace/posts/{spec_id}/provenance")
+async def post_provenance(ctx: TenantCtxDep, spec_id: str):
+    _require_surface()
+    resolved = await cc.resolve_context(
         ctx.session,
         tenant_id=ctx.tenant_id,
-        workspace_id=ctx.workspace_id,
-        user_id=ctx.user.id,
-        message=body.message,
-        brain=build_brain(),
+        context={"screen": "approval", "selected": {"kind": "spec", "id": spec_id}},
     )
-    return {"role": reply.role, "body": reply.body, "provenance": reply.provenance}
+    if resolved["clarification"]:
+        raise HTTPException(status_code=404, detail="post not found")
+    return await cc.explain_provenance(
+        ctx.session, tenant_id=ctx.tenant_id, selected=resolved["selected"]
+    )
+
+
+@router.post("/marketing/workspace/posts/{spec_id}/patch/propose")
+async def propose_patch(ctx: WriteCtx, spec_id: str, body: PatchProposeIn):
+    """Propose a spec patch: preview + hash-bound confirmation card.
+    Applying it (confirm) makes a new revision, drops the approval, and
+    returns the post to the review inbox."""
+    _require_surface(write=True)
+    try:
+        return await cc.propose_action(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_kind="merchant",
+            actor_id=str(ctx.user.id),
+            action="spec_patch",
+            target_ref=spec_id,
+            params=body.model_dump(),
+        )
+    except cc.ChatControlError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "card": exc.card}
+        ) from exc
 
 
 @router.get("/marketing/control/status")
 async def control_status(ctx: TenantCtxDep):
     _require_surface()
-    data = await svc.overview(ctx.session, ctx.tenant_id)
-    profile = data["profile"]
+    card = await cc.status_card(ctx.session, tenant_id=ctx.tenant_id)
     return {
-        "status": profile.status if profile else "inactive",
-        "queue_count": data["queue_count"],
-        "autonomy_level": profile.autonomy_level if profile else 0,
+        "status": card["profile_status"],
+        "queue_count": card["queue_count"],
+        "autonomy_level": card["autonomy_level"],
         "assistant_allowed": sorted(svc.ASSISTANT_ALLOWED),
         "assistant_forbidden": sorted(svc.ASSISTANT_FORBIDDEN),
+        "card": card,
     }
+
+
+@router.get("/marketing/control/performance")
+async def control_performance(ctx: TenantCtxDep):
+    _require_surface()
+    return await cc.performance_card(ctx.session, tenant_id=ctx.tenant_id)
 
 
 @router.post("/marketing/control/action")
 async def control_action(ctx: WriteCtx, body: ControlIn):
+    """Assistant Control API: read/request/open-screen execute;
+    pause/cancel/postpone return a confirmation card for the merchant;
+    R4 (approve/publish/schedule/autonomy/link) is screen-only."""
     _require_surface(write=True)
     try:
         return await svc.control_action(
             ctx.session,
             tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
             actor_id=str(ctx.user.id),
             action=body.action,
             target_ref=body.target_ref,
             detail=body.detail,
         )
     except svc.WorkspaceError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=403,
+            detail={"message": str(exc), "card": getattr(exc, "card", None)},
+        ) from exc
+
+
+@router.post("/marketing/control/confirm")
+async def control_confirm(ctx: WriteCtx, body: ConfirmIn):
+    """Merchant confirms a proposal by its hash-bound token. WriteCtx
+    re-checks marketing:write on THIS request, so a permission revoked
+    after the proposal refuses here before anything executes."""
+    _require_surface(write=True)
+    try:
+        return await cc.confirm_action(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_id=str(ctx.user.id),
+            token=body.confirmation_token,
+            permission_ok=True,
+        )
+    except cc.ChatControlError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "card": exc.card}
+        ) from exc
