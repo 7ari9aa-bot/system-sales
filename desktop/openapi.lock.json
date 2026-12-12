@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 798,
-    "sha256": "95920d5f14803e7971a81ad73da840ce7f43fbd7442172fbaf775ad87bae1f33",
+    "sha256": "53280a2055198eebbe6d4be07093fb4aaf9386ee070cdae648fd466657363d84",
     "typed_operations": 449
   },
   "spec": {
@@ -9925,9 +9925,31 @@
               "title": "Draft Only",
               "type": "boolean"
             },
+            "drift_check_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Drift Check Reason"
+            },
             "drift_checked": {
               "title": "Drift Checked",
               "type": "boolean"
+            },
+            "drift_checked_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Drift Checked At"
             },
             "drift_detected": {
               "anyOf": [
@@ -9939,6 +9961,14 @@
                 }
               ],
               "title": "Drift Detected"
+            },
+            "drifted_scope_ids": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Drifted Scope Ids",
+              "type": "array"
             },
             "executed": {
               "title": "Executed",
@@ -10173,9 +10203,31 @@
               "title": "Draft Only",
               "type": "boolean"
             },
+            "drift_check_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Drift Check Reason"
+            },
             "drift_checked": {
               "title": "Drift Checked",
               "type": "boolean"
+            },
+            "drift_checked_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Drift Checked At"
             },
             "drift_detected": {
               "anyOf": [
@@ -10187,6 +10239,14 @@
                 }
               ],
               "title": "Drift Detected"
+            },
+            "drifted_scope_ids": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Drifted Scope Ids",
+              "type": "array"
             },
             "executed": {
               "title": "Executed",
