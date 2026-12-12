@@ -17,11 +17,11 @@ import pytest
 from app.core.product_search_contract import (
     AbstainReason,
     Audience,
+    MatchedVariant,
     ProductSearchFilters,
     ProductSearchHit,
     ProductSearchRequest,
     ProductSearchResult,
-    MatchedVariant,
     SearchContext,
     SearchMode,
     Surface,
@@ -141,8 +141,9 @@ def test_legacy_path_is_used_when_flags_off():
         )
 
     svc = UnifiedProductSearch(mode=SearchMode.LEGACY, legacy_search=legacy)
-    result = run(svc.search(owner_ctx("products:read", "inventory:read"),
-                             ProductSearchRequest(query="قميص")))
+    result = run(
+        svc.search(owner_ctx("products:read", "inventory:read"), ProductSearchRequest(query="قميص"))
+    )
     assert not result.abstained and result.hits[0].available == 3
 
 
@@ -156,8 +157,12 @@ def test_request_has_no_tenant_field():
 
 def test_customer_context_cannot_carry_permissions_or_owner_surface():
     with pytest.raises(ValueError):
-        SearchContext(TENANT, Surface.CUSTOMER_AGENT, Audience.CUSTOMER,
-                      permission_codes=frozenset({"finance:read"}))
+        SearchContext(
+            TENANT,
+            Surface.CUSTOMER_AGENT,
+            Audience.CUSTOMER,
+            permission_codes=frozenset({"finance:read"}),
+        )
     with pytest.raises(ValueError):
         SearchContext(TENANT, Surface.CATALOG, Audience.CUSTOMER)
     with pytest.raises(ValueError):
@@ -177,25 +182,28 @@ async def _exact(hits):
 # --- Filter translation refuses silent drops --------------------------------------
 
 
-def test_exact_rejects_category_ranked_rejects_season_and_multi():
-    with pytest.raises(ValueError):
-        exact_query_kwargs(ProductSearchRequest(filters=ProductSearchFilters(category_id=P1)))
-    with pytest.raises(ValueError):
-        ranked_filter_kwargs(ProductSearchRequest(filters=ProductSearchFilters(season="صيفي")))
-    with pytest.raises(ValueError):
-        ranked_filter_kwargs(
-            ProductSearchRequest(filters=ProductSearchFilters(colors=("بيج", "أسود")))
-        )
-    # Exact+ranked: category is the ranker's job, exact kwargs allow it.
-    exact_query_kwargs(
-        ProductSearchRequest(filters=ProductSearchFilters(category_id=P1)),
-        allow_ranked_only=True,
+def test_both_engines_honour_the_full_filter_superset():
+    # Integration: exact gained category/brand/text, the ranker gained
+    # season/min-available/multi/status/SKU-barcode — single-engine
+    # modes drop nothing and abstain on nothing expressible.
+    exact = exact_query_kwargs(
+        ProductSearchRequest(query="قميص", filters=ProductSearchFilters(category_id=P1))
     )
+    assert exact["category_id"] == P1 and exact["text"] == "قميص"
+    ranked = ranked_filter_kwargs(
+        ProductSearchRequest(
+            filters=ProductSearchFilters(season="صيفي", colors=("بيج", "أسود"), min_available=2)
+        )
+    )
+    assert ranked["season"] == "صيفي"
+    assert ranked["colors"] == ("بيج", "أسود")
+    assert ranked["min_available"] == 2
 
 
-def test_unsupported_filter_abstains_not_unfiltered():
-    async def ranked(ctx, req):  # must never be called
-        raise AssertionError("engine called despite unsupported filter")
+def test_season_filter_reaches_ranked_engine_not_abstention():
+    async def ranked(ctx, req):
+        assert req.filters.season == "صيفي"
+        return FakeRankedResult([FakeRankedHit(P1, "قميص", V1)])
 
     svc = UnifiedProductSearch(mode=SearchMode.RANKED, ranked_engine=ranked)
     result = run(
@@ -204,7 +212,7 @@ def test_unsupported_filter_abstains_not_unfiltered():
             ProductSearchRequest(query="قميص", filters=ProductSearchFilters(season="صيفي")),
         )
     )
-    assert result.abstained and result.reason is AbstainReason.UNSUPPORTED_FILTER
+    assert not result.abstained
 
 
 # --- Conversion, freshness, abstention reasons -------------------------------------
@@ -319,9 +327,7 @@ def test_customer_price_stock_hidden_when_shop_settings_off():
 def test_customer_out_of_stock_dropped_unless_shop_shows_it():
     result = ProductSearchResult(
         hits=(
-            ProductSearchHit(
-                P1, "قميص", MatchedVariant(V1, "SKU-1"), Decimal("499"), available=0
-            ),
+            ProductSearchHit(P1, "قميص", MatchedVariant(V1, "SKU-1"), Decimal("499"), available=0),
         ),
         mode=SearchMode.EXACT,
     )

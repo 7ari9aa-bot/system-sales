@@ -65,8 +65,8 @@ a variant the filters excluded (wrong size, out of stock, another
 tenant's product — another tenant's id is simply never in the set).
 No live connection to those models exists in this module.
 
-Behind ``PRODUCT_SEARCH_EXACT_ATTRIBUTES_ENABLED`` (default off): no
-route or agent tool calls this yet; the flag gates the future surface,
+Behind ``PRODUCT_SEARCH_EXACT_ATTRIBUTES_ENABLED`` (default off): the
+unified product-search contract reaches it only when the flag is on;
 the engine itself is a pure read. A misspelled flag value resolves to
 off in settings, never to a boot failure.
 """
@@ -80,14 +80,18 @@ from decimal import Decimal
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.sql import like_pattern, normalize_digits
+from app.core.sql import arabic_regex, like_pattern, normalize_digits
 
 _COLOR_KEYS = ("color", "colour", "اللون", "لون")
 _SIZE_KEYS = ("size", "المقاس", "مقاس")
-_MAX_LIMIT = 200
+_MAX_LIMIT = 1000
+#: Identifier types a till can scan. A barcode probe must never pin a
+#: variant through its tax-authority (egs/gs1), external or QR token that
+#: happens to carry the same value — type is part of the code's identity.
+SCAN_IDENTIFIER_TYPES = ("ean", "gtin", "upc", "barcode")
 
 # One normalisation, mirrored in SQL and Python and in the functional
-# indexes of migration fe2026121208. Keep the three spellings identical:
+# indexes of migration fe2026121210. Keep the three spellings identical:
 # the index only serves a predicate whose expression matches it exactly.
 _FOLD_FROM = "أإآٱةىئؤ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"
 _FOLD_TO = "ااااهييو01234567890123456789"
@@ -128,6 +132,20 @@ def code_tokens(text_value: str) -> tuple[str, ...]:
     return tuple(tokens)
 
 
+def _text_tokens(text_value: str) -> tuple[str, ...]:
+    """Searchable words of a free-text query; punctuation-only is empty.
+
+    «!!!» is not a query: it must abstain/raise at the surface, never
+    reach a tsquery or widen into the whole catalogue.
+    """
+    tokens = []
+    for raw in text_value.split():
+        token = raw.strip(_TOKEN_EDGE + "؟!.,")
+        if any(ch.isalnum() for ch in token):
+            tokens.append(token)
+    return tuple(dict.fromkeys(tokens))[:8]
+
+
 @dataclass(frozen=True)
 class ExactAttributeQuery:
     """Hard filters. Every field set is a condition a hit must satisfy."""
@@ -153,17 +171,41 @@ class ExactAttributeQuery:
     sku: str | None = None
     barcode: str | None = None
     phrase: str | None = None
+    # Free text, token-AND with matched-variant scoping (a colour/size
+    # word only vouches for variants that carry it). This is what makes
+    # exact-only mode answer «قميص أحمر» instead of ignoring the words.
+    text: str | None = None
     status: str = "active"
     limit: int = 50
 
     def validate(self) -> None:
+        if isinstance(self.limit, bool) or not 1 <= self.limit <= _MAX_LIMIT:
+            raise ValueError(f"limit must be 1..{_MAX_LIMIT}")
+        if isinstance(self.min_available, bool) or self.min_available < 0:
+            raise ValueError("min_available must not be negative")
+        for bound in (self.price_min, self.price_max):
+            if bound is not None and bound < 0:
+                raise ValueError("price bounds must not be negative")
         if self.price_min is not None and self.price_max is not None:
             if self.price_min > self.price_max:
                 raise ValueError("price_min must not exceed price_max")
-        if self.min_available < 0:
-            raise ValueError("min_available must not be negative")
         if not self.status.strip():
             raise ValueError("status must not be blank")
+        # A set-but-blank filter must never silently widen to "no filter":
+        # sku="!!!" tokenises to nothing and used to return the catalogue.
+        for name in ("material", "season", "brand", "category", "sku", "barcode", "phrase", "text"):
+            raw = getattr(self, name)
+            if raw is not None and not raw.strip():
+                raise ValueError(f"{name} must not be blank")
+        for name in ("sku", "barcode", "phrase"):
+            raw = getattr(self, name)
+            if raw is not None and not code_tokens(raw):
+                raise ValueError(f"{name} contains no code token")
+        if self.text is not None and not _text_tokens(self.text):
+            raise ValueError("text contains no searchable token")
+        for values in (self.colors, self.sizes):
+            if any(not value.strip() for value in values):
+                raise ValueError("colour/size values must not be blank")
         for axis, value in self.options:
             if not axis.strip() or not value.strip():
                 raise ValueError("option axis and value must not be blank")
@@ -184,6 +226,8 @@ class ExactVariantHit:
     category_name: str | None
     price: Decimal  # fresh from product_variants, never indexed
     available: int  # fresh from inventory_balances, never indexed
+    material: str | None = None
+    season: str | None = None
     # Fresh per-branch availability for the branches counted above.
     available_by_warehouse: dict = field(default_factory=dict)
     exact_pin: bool = False  # SKU/barcode exact match — always ordered first
@@ -206,7 +250,7 @@ def _option_clause(keys: tuple[str, ...], values: tuple[str, ...], prefix: str, 
 
     Written as direct ``option_values->>'key'`` expressions, not
     ``jsonb_each_text`` EXISTS, so the functional indexes in migration
-    fe2026121208 can serve each arm. Keys are our constants, or a caller
+    fe2026121210 can serve each arm. Keys are our constants, or a caller
     axis name whose quote characters were refused before this helper;
     values ride as bound parameters.
     """
@@ -252,7 +296,7 @@ async def exact_attribute_search(
     binds: dict = {
         "t": tenant_id,
         "status": query.status,
-        "limit": max(1, min(query.limit, _MAX_LIMIT)),
+        "limit": query.limit,
     }
     clauses = [
         "p.tenant_id = :t",
@@ -315,6 +359,47 @@ async def exact_attribute_search(
         clauses.append("v.price <= :price_max")
         matched.append("price_max")
 
+    # --- free text: token-AND, matched-variant scoped ---------------------
+    # Same semantics as the catalogue/global legacy arms: a word some
+    # variant carries (colour/size/SKU/barcode/variant title) only
+    # vouches for variants carrying it («بيج M» never answers with the
+    # grey M); a word no variant carries may match product fields —
+    # title, slug, material, season, brand and category names, so
+    # «كتان» / «شتوي» / a brand / a category recall by attribute even
+    # when the title never spells them.
+    if query.text and query.text.strip():
+        for i, token in enumerate(_text_tokens(query.text)):
+            name = f"txt{i}"
+            binds[name] = arabic_regex(token)
+
+            def own(alias: str, name: str = name) -> str:
+                return (
+                    f"(coalesce({alias}.sku, '') ~* :{name} "
+                    f"OR coalesce({alias}.title, '') ~* :{name} "
+                    f"OR EXISTS (SELECT 1 FROM jsonb_each_text("
+                    f"coalesce({alias}.option_values, '{{}}'::jsonb)) ov "
+                    f"WHERE ov.value ~* :{name}) "
+                    f"OR EXISTS (SELECT 1 FROM product_identifiers pi "
+                    f"WHERE pi.tenant_id = :t AND pi.variant_id = {alias}.id "
+                    f"AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
+                    f"AND pi.value ~* :{name}))"
+                )
+
+            scoped = (
+                "EXISTS (SELECT 1 FROM product_variants sv "
+                "WHERE sv.tenant_id = :t AND sv.product_id = p.id "
+                f"AND sv.is_active AND {own('sv')})"
+            )
+            product_text = (
+                f"(p.title ~* :{name} OR p.slug ~* :{name} "
+                f"OR coalesce(p.material, '') ~* :{name} "
+                f"OR coalesce(p.season, '') ~* :{name} "
+                f"OR coalesce(b.name, '') ~* :{name} "
+                f"OR coalesce(c.name, '') ~* :{name})"
+            )
+            clauses.append(f"({own('v')} OR ({product_text} AND NOT {scoped}))")
+        matched.append("text")
+
     # --- codes: exact pin, phrase tokens, partial recall -------------------
     pin_terms: list[str] = []
     tier_terms: list[str] = []
@@ -336,6 +421,7 @@ async def exact_attribute_search(
         return (
             "EXISTS (SELECT 1 FROM product_identifiers pi "
             "WHERE pi.tenant_id = :t AND pi.variant_id = v.id "
+            "AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
             f"AND translate(pi.value, '{digit_from}', '{digit_to}') "
             f"IN ({', '.join(names)}))"
         )
@@ -380,6 +466,7 @@ async def exact_attribute_search(
             clauses.append(
                 "EXISTS (SELECT 1 FROM product_identifiers pi "
                 "WHERE pi.tenant_id = :t AND pi.variant_id = v.id "
+                "AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
                 f"AND translate(pi.value, '{digit_from}', '{digit_to}') "
                 "LIKE :barcode_like ESCAPE '\\')"
             )
@@ -407,17 +494,19 @@ async def exact_attribute_search(
     if min_available > 0:
         matched.append("in_stock")
     binds["min_available"] = min_available
+    # Only a positive minimum gates: available can be negative
+    # (oversold/reserved past on-hand) and that variant still exists for
+    # an unfiltered search — the fresh negative figure is the truth the
+    # owner needs, not a reason to hide the product.
+    min_clause = "AND coalesce(stock.available, 0) >= :min_available " if min_available > 0 else ""
 
-    sql = (
-        "SELECT p.id AS product_id, v.id AS variant_id, p.title, "
-        "v.title AS variant_title, v.sku, v.option_values, v.price, "
-        "b.name AS brand_name, c.name AS category_name, "
-        "coalesce(stock.available, 0) AS available, "
-        "coalesce(stock.by_warehouse, '{}'::jsonb) AS by_warehouse, "
-        f"{pin_expr} AS exact_pin, {tier_expr} AS code_tier "
-        "FROM products p JOIN product_variants v ON v.product_id = p.id "
-        "LEFT JOIN brands b ON b.id = p.brand_id AND b.tenant_id = :t "
-        "LEFT JOIN categories c ON c.id = p.category_id AND c.tenant_id = :t "
+    # Stock aggregation is the expensive join: grouping every balance of
+    # the tenant before LIMIT. It only has to happen pre-limit when a
+    # stock condition gates the result (named branch / positive
+    # minimum); otherwise match first, then aggregate fresh stock for
+    # just the returned variants.
+    stock_gates = bool(query.warehouse_ids) or min_available > 0
+    stock_join = (
         "LEFT JOIN ("
         "SELECT ib.variant_id, "
         "sum(ib.on_hand - ib.quarantined - ib.reserved) AS available, "
@@ -427,15 +516,54 @@ async def exact_attribute_search(
         f"WHERE ib.tenant_id = :t{warehouse_clause} "
         "GROUP BY ib.variant_id"
         ") stock ON stock.variant_id = v.id "
-        f"WHERE {' AND '.join(clauses)} "
-        "AND coalesce(stock.available, 0) >= :min_available "
-        "ORDER BY exact_pin DESC, code_tier ASC, p.title ASC, v.id ASC "
-        "LIMIT :limit"
+        if stock_gates
+        else ""
+    )
+    stock_cols = (
+        "coalesce(stock.available, 0) AS available, "
+        "coalesce(stock.by_warehouse, '{}'::jsonb) AS by_warehouse, "
+        if stock_gates
+        else "0 AS available, '{}'::jsonb AS by_warehouse, "
+    )
+    sql = (
+        "SELECT p.id AS product_id, v.id AS variant_id, p.title, "
+        "v.title AS variant_title, v.sku, v.option_values, v.price, "
+        "b.name AS brand_name, c.name AS category_name, p.material, p.season, "
+        + stock_cols
+        + f"{pin_expr} AS exact_pin, {tier_expr} AS code_tier "
+        "FROM products p JOIN product_variants v ON v.product_id = p.id "
+        "LEFT JOIN brands b ON b.id = p.brand_id AND b.tenant_id = :t "
+        "LEFT JOIN categories c ON c.id = p.category_id AND c.tenant_id = :t "
+        + stock_join
+        + f"WHERE {' AND '.join(clauses)} "
+        + min_clause
+        + "ORDER BY exact_pin DESC, code_tier ASC, p.title ASC, v.id ASC "
+        + "LIMIT :limit"
     )
     rows = (await session.execute(text(sql), binds)).all()
+    stock_by_variant: dict = {}
+    if not stock_gates and rows:
+        stock_rows = (
+            await session.execute(
+                text(
+                    "SELECT ib.variant_id, "
+                    "sum(ib.on_hand - ib.quarantined - ib.reserved) AS available, "
+                    "jsonb_object_agg(ib.warehouse_id::text, "
+                    "ib.on_hand - ib.quarantined - ib.reserved) AS by_warehouse "
+                    "FROM inventory_balances ib "
+                    "WHERE ib.tenant_id = :t AND ib.variant_id = ANY(:variant_ids) "
+                    "GROUP BY ib.variant_id"
+                ),
+                {"t": tenant_id, "variant_ids": [r.variant_id for r in rows]},
+            )
+        ).all()
+        stock_by_variant = {r.variant_id: r for r in stock_rows}
     hits = []
     for r in rows:
         option_values = dict(r.option_values or {})
+        stock_row = stock_by_variant.get(r.variant_id)
+        available = stock_row.available if stock_row is not None else r.available
+        by_warehouse = stock_row.by_warehouse if stock_row is not None else r.by_warehouse
         hits.append(
             ExactVariantHit(
                 product_id=r.product_id,
@@ -447,10 +575,12 @@ async def exact_attribute_search(
                 matched_options=_matched_options(option_values, option_filters),
                 brand_name=r.brand_name,
                 category_name=r.category_name,
+                material=r.material,
+                season=r.season,
                 price=Decimal(str(r.price)),
-                available=int(r.available),
+                available=int(available),
                 available_by_warehouse={
-                    str(k): int(v) for k, v in dict(r.by_warehouse or {}).items()
+                    str(k): int(v) for k, v in dict(by_warehouse or {}).items()
                 },
                 exact_pin=bool(r.exact_pin),
                 matched=tuple(matched),
@@ -497,12 +627,26 @@ def merge_external_channels(
     neighbourhood returns empty instead of dressed-up guesses.
     Deterministic: score desc, then variant id.
     """
+    if rrf_k < 0:
+        raise ValueError("rrf_k must not be negative")
+    if min_score < 0:
+        raise ValueError("min_score must not be negative")
     weights = channel_weights or {}
-    scores: dict[uuid.UUID, float] = {}
-    channels: dict[uuid.UUID, set[str]] = {}
+    if any(weight < 0 for weight in weights.values()):
+        raise ValueError("channel weights must not be negative")
+    # One vote per (variant, channel): a producer repeating its own hit
+    # must not inflate RRF past a variant two channels really ranked.
+    best_rank: dict[tuple[uuid.UUID, str], int] = {}
     for candidate in candidates:
         if candidate.rank < 1:
             raise ValueError("candidate rank is 1-based")
+        key = (candidate.variant_id, candidate.channel)
+        if key not in best_rank or candidate.rank < best_rank[key]:
+            best_rank[key] = candidate.rank
+    scores: dict[uuid.UUID, float] = {}
+    channels: dict[uuid.UUID, set[str]] = {}
+    for (variant_id, channel), rank in best_rank.items():
+        candidate = ExternalCandidate(variant_id=variant_id, channel=channel, rank=rank)
         if allowed_variant_ids is not None and candidate.variant_id not in allowed_variant_ids:
             continue
         weight = weights.get(candidate.channel, 1.0)

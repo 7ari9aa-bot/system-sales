@@ -155,7 +155,10 @@ def pytest_collection_modifyitems(items):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
-    if report.skipped and _guard.require_db():
+    # An xfail is a declared known defect, not a silent skip: its report
+    # is "skipped" with wasxfail set, and REQUIRE_DB must not rewrite it
+    # into a failure (that would punish declaring the defect).
+    if report.skipped and _guard.require_db() and not getattr(report, "wasxfail", None):
         reason = ""
         if isinstance(report.longrepr, tuple) and len(report.longrepr) == 3:
             reason = str(report.longrepr[2])

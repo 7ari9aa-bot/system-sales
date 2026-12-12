@@ -579,7 +579,7 @@ def test_candidate_sql_filters_inside_every_arm_before_limit():
     # Bare Arabic keys are read in SQL, not only in the pure ranker.
     assert "option_values->>'مقاس'" in sql and "option_values->>'لون'" in sql
     # Whole-value filters: L never admits XL by substring.
-    assert binds["f_size"].startswith("^") and binds["f_size"].endswith("$")
+    assert binds["f_size0"].startswith("^") and binds["f_size0"].endswith("$")
     # Exact code extracted from the phrase, separator-normalised.
     assert binds["codes"] == ["HEROM"]
     # Channel membership gates the channel scores.
@@ -621,7 +621,7 @@ def test_ranked_snippet_reads_bare_keys_and_partial_tier(monkeypatch):
         partial_code_match=True,
     )
 
-    async def fake_ranked(session, tenant_id, term, limit=20):
+    async def fake_ranked(session, tenant_id, term, limit=20, **kwargs):
         return RankedResult([hit], False, None, 1)
 
     monkeypatch.setattr(ranking_mod, "search_products_ranked", fake_ranked)

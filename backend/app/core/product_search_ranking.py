@@ -96,17 +96,40 @@ _MARKS_TABLE = {ord(c): None for c in _MARKS}
 _FOLD = str.maketrans(
     {"أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا", "ة": "ه", "ى": "ي", "ئ": "ي", "ؤ": "و", "چ": "ج"}
 )
-_TOKEN_RE = re.compile(r"[0-9a-zA-Z\u0600-\u06FF]+")
+# Arabic letters/digits only: the block also holds punctuation (؟ ، ؛),
+# and a punctuation-only query («؟؟؟») must tokenise to nothing.
+_TOKEN_RE = re.compile(
+    r"[0-9a-zA-Z\u0621-\u064A\u0660-\u0669\u066E-\u06D3"
+    r"\u06F0-\u06F9\u06FA-\u06FC\u06FF]+"
+)
 _PLURAL_SUFFIXES = ("ات", "ان", "ين", "ون", "يز")
 _SYNONYM_CANON: dict[str, str] = {}
 for _group in SYNONYM_GROUPS:
-    _canon = _group[0].translate(_MARKS_TABLE).translate(_FOLD).lower()
+    # The canonical form itself skeletonises, so a broken plural of a
+    # synonym-group word (بناطيل) still meets the singular (بنطلون):
+    # both land on the skeleton, not on the group's first spelling.
+    _canon = arabic_skeleton(_group[0]) or (
+        _group[0].translate(_MARKS_TABLE).translate(_FOLD).lower()
+    )
     for _word in _group:
         _SYNONYM_CANON[_word.translate(_MARKS_TABLE).translate(_FOLD).lower()] = _canon
 
 
 def fold_text(value: str) -> str:
     return normalize_digits(value).translate(_MARKS_TABLE).translate(_FOLD).lower()
+
+
+# Egyptian size words said at the till for the Latin size on the label.
+# Canonical-term only (never a regex alternative: an unanchored "l"
+# would match every Latin title).
+_SIZE_WORDS = {
+    "سمول": "s",
+    "ميديم": "m",
+    "ميديوم": "m",
+    "لارج": "l",
+    "اكسلارج": "xl",
+    "دبلاكس": "xxl",
+}
 
 
 @lru_cache(maxsize=8192)
@@ -120,6 +143,15 @@ def canonical_term(token: str) -> str:
     plural/nisba forms or long skeletons widen.
     """
     folded = fold_text(token)
+    # «البيضاء» / «الأبيض» are the أبيض synonym group: strip the article
+    # BEFORE the synonym lookup, or the definite form canonicalises to a
+    # different term than every bare form and coverage collapses.
+    if folded.startswith("وال") and len(folded) > 5:
+        folded = folded[3:]
+    elif folded.startswith("ال") and len(folded) > 4:
+        folded = folded[2:]
+    if folded in _SIZE_WORDS:
+        return _SIZE_WORDS[folded]
     if folded in _SYNONYM_CANON:
         return _SYNONYM_CANON[folded]
     # Term EQUALITY on the skeleton (not substring): قمصان = قميص = قمص and
@@ -157,7 +189,7 @@ def normalize_code(value: str | None) -> str:
 # between code parts. A trailing sentence dot is not part of the code.
 _CODE_TOKEN_RE = re.compile(r"[A-Za-z0-9]+(?:[-/_.][A-Za-z0-9]+)*")
 _CODE_WHOLE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9\-/_ .]*")
-_ARABIC_RE = re.compile(r"[\u0600-\u06FF]")
+_ARABIC_RE = re.compile(r"[\u0621-\u064A\u066E-\u06D3]")
 
 
 def _query_codes(query: str) -> tuple[str, ...]:
@@ -231,9 +263,28 @@ class RankingConfig:
     min_coverage: float = 0.5
     tail_fraction: float = 0.25
 
+    def validate(self) -> None:
+        if self.k1 < 0 or not 0 <= self.b <= 1:
+            raise ValueError("BM25 k1 must be >= 0 and b within 0..1")
+        if self.rrf_k < 0:
+            raise ValueError("rrf_k must not be negative")
+        if min(self.weight_bm25, self.weight_fts, self.weight_trgm) < 0:
+            raise ValueError("RRF channel weights must not be negative")
+        bounds = (self.arm_limit, self.max_variant_rows, self.max_candidates)
+        if min(*bounds, self.max_query_terms) < 1:
+            raise ValueError("candidate bounds must be positive")
+        if not 0 <= self.trgm_threshold <= 1:
+            raise ValueError("trgm_threshold must be within 0..1")
+        if not 0 <= self.min_coverage <= 1 or not 0 <= self.tail_fraction <= 1:
+            raise ValueError("coverage/tail fractions must be within 0..1")
+
 
 @dataclass(frozen=True)
 class ProductSearchFilters:
+    """Hard filters, the contract superset: ranked-only mode must honour
+    season / min-available / multi colour-size-warehouse / non-active
+    status / SKU-barcode-as-filter itself, never abstain or drop them."""
+
     size: str | None = None
     color: str | None = None
     material: str | None = None
@@ -243,6 +294,52 @@ class ProductSearchFilters:
     max_price: Decimal | None = None
     category_id: uuid.UUID | None = None
     brand_id: uuid.UUID | None = None
+    sizes: tuple[str, ...] = ()
+    colors: tuple[str, ...] = ()
+    warehouse_ids: tuple[uuid.UUID, ...] = ()
+    season: str | None = None
+    min_available: int = 0
+    status: str = "active"
+    sku: str | None = None
+    barcode: str | None = None
+
+    @property
+    def effective_sizes(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((*((self.size,) if self.size else ()), *self.sizes)))
+
+    @property
+    def effective_colors(self) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((*((self.color,) if self.color else ()), *self.colors)))
+
+    @property
+    def effective_warehouse_ids(self) -> tuple[uuid.UUID, ...]:
+        return tuple(
+            dict.fromkeys(
+                (*((self.warehouse_id,) if self.warehouse_id else ()), *self.warehouse_ids)
+            )
+        )
+
+    def validate(self) -> None:
+        if isinstance(self.min_available, bool) or self.min_available < 0:
+            raise ValueError("min_available must not be negative")
+        for bound in (self.min_price, self.max_price):
+            if bound is not None and bound < 0:
+                raise ValueError("price bounds must not be negative")
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("min_price must not exceed max_price")
+        if not self.status.strip():
+            raise ValueError("status must not be blank")
+        for name in ("size", "color", "material", "season", "sku", "barcode"):
+            raw = getattr(self, name)
+            if raw is not None and not raw.strip():
+                raise ValueError(f"{name} must not be blank")
+        for values in (self.sizes, self.colors):
+            if any(not value.strip() for value in values):
+                raise ValueError("size/colour values must not be blank")
 
 
 @dataclass
@@ -254,6 +351,8 @@ class Candidate:
     category_name: str | None = None
     brand_name: str | None = None
     material: str | None = None
+    season: str | None = None
+    status: str = "active"
     category_id: uuid.UUID | None = None
     brand_id: uuid.UUID | None = None
     variant_id: uuid.UUID | None = None
@@ -334,22 +433,39 @@ def _option(candidate: Candidate, keys: tuple[str, ...]) -> str | None:
 
 
 def _passes_filters(candidate: Candidate, filters: ProductSearchFilters) -> bool:
-    if filters.size is not None:
+    if candidate.status != filters.status:
+        return False
+    if filters.effective_sizes:
         value = _option(candidate, _SIZE_KEYS)
-        if value is None or fold_text(value.strip()) != fold_text(filters.size.strip()):
+        if value is None or canonical_term(value.strip()) not in {
+            canonical_term(size.strip()) for size in filters.effective_sizes
+        }:
             return False
-    if filters.color is not None:
+    if filters.effective_colors:
         value = _option(candidate, _COLOR_KEYS)
-        if value is None or canonical_term(value.strip()) != canonical_term(filters.color.strip()):
+        if value is None or canonical_term(value.strip()) not in {
+            canonical_term(color.strip()) for color in filters.effective_colors
+        }:
             return False
     if filters.material is not None:
         if candidate.material is None or canonical_term(
             candidate.material.strip()
         ) != canonical_term(filters.material.strip()):
             return False
+    if filters.season is not None:
+        if candidate.season is None or canonical_term(candidate.season.strip()) != canonical_term(
+            filters.season.strip()
+        ):
+            return False
     if filters.category_id is not None and candidate.category_id != filters.category_id:
         return False
     if filters.brand_id is not None and candidate.brand_id != filters.brand_id:
+        return False
+    if filters.sku is not None and normalize_code(candidate.sku) != normalize_code(filters.sku):
+        return False
+    if filters.barcode is not None and normalize_code(filters.barcode) not in {
+        normalize_code(value) for value in candidate.identifiers
+    }:
         return False
     if filters.min_price is not None and (
         candidate.price is None or candidate.price < filters.min_price
@@ -359,20 +475,25 @@ def _passes_filters(candidate: Candidate, filters: ProductSearchFilters) -> bool
         candidate.price is None or candidate.price > filters.max_price
     ):
         return False
-    if filters.warehouse_id is not None:
-        # Branch filter: this variant is stocked at that branch (a balance
-        # row exists); in_stock_only additionally demands sellable units.
-        if str(filters.warehouse_id) not in candidate.stock_by_warehouse:
+    warehouses = filters.effective_warehouse_ids
+    if warehouses:
+        # Branch filter: this variant is stocked at a named branch (a
+        # balance row exists there — even a negative one: oversold at
+        # that branch is still stocked there, and hiding it would lie).
+        if not any(str(w) in candidate.stock_by_warehouse for w in warehouses):
             return False
-    if filters.in_stock_only:
-        if filters.warehouse_id is not None:
-            available = candidate.stock_by_warehouse.get(str(filters.warehouse_id), 0)
-        else:
-            available = candidate.available_stock
-            if available is None:
-                available = sum(candidate.stock_by_warehouse.values())
-        if not available or available <= 0:
-            return False
+        available = sum(candidate.stock_by_warehouse.get(str(w), 0) for w in warehouses)
+    else:
+        available = candidate.available_stock
+        if available is None:
+            available = sum(candidate.stock_by_warehouse.values())
+    # Negative available (reserved/quarantined past on-hand) fails every
+    # positive minimum and in_stock_only, but passes an unfiltered
+    # search: the product exists, its fresh figure is just negative.
+    if available < filters.min_available:
+        return False
+    if filters.in_stock_only and available <= 0:
+        return False
     return True
 
 
@@ -386,6 +507,7 @@ def _document_terms(candidate: Candidate) -> tuple[dict[str, float], float]:
         (candidate.category_name, 2.0),
         (candidate.brand_name, 2.0),
         (candidate.material, 2.0),
+        (candidate.season, 2.0),
         *((str(value), 2.0) for value in candidate.option_values.values()),
         (candidate.description, 1.0),
     )
@@ -431,6 +553,22 @@ def _is_partial_code(candidate: Candidate, query_codes: tuple[str, ...]) -> bool
     return False
 
 
+def _partial_code_distance(candidate: Candidate, query_codes: tuple[str, ...]) -> int:
+    """How much longer the closest partial code is than what was typed.
+
+    «ERO» is closer to HERO-M than to HERO-XL; without this the partial
+    tier tie-breaks on variant UUID, which is stable but arbitrary.
+    """
+    distances = [
+        len(code) - len(query_code)
+        for query_code in query_codes
+        if len(query_code) >= 3
+        for code in _candidate_codes(candidate)
+        if query_code != code and query_code in code
+    ]
+    return min(distances) if distances else 1_000_000
+
+
 def _tie_key(candidate: Candidate) -> tuple[str, bytes, bytes]:
     # UUID bytes order identically to their string form, without paying
     # to format two UUIDs per candidate on the hot path.
@@ -453,13 +591,32 @@ def rank_candidates(
 ) -> RankedResult:
     """Rank bounded candidates; hard filters and tenant scope first."""
     config = config or RankingConfig()
+    config.validate()
     filters = filters or ProductSearchFilters()
+    filters.validate()
+    if isinstance(limit, bool) or not 1 <= limit <= 1000:
+        raise ValueError("limit must be 1..1000")
     terms = list(dict.fromkeys(tokenize(query)))[: config.max_query_terms]
     query_codes = _query_codes(query)
     if not terms and not query_codes:
         return RankedResult([], True, "empty_query", 0)
 
-    scoped = [c for c in candidates if c.tenant_id == tenant_id]
+    # One row per variant: a duplicated candidate row must not vote
+    # twice in RRF or crowd the candidate cap. Keep the strongest
+    # channel evidence per variant.
+    by_variant: dict[tuple[uuid.UUID, uuid.UUID | None], Candidate] = {}
+    for c in candidates:
+        if c.tenant_id != tenant_id:
+            continue
+        key = (c.product_id, c.variant_id)
+        prior = by_variant.get(key)
+        if prior is None or (c.exact_match, c.fts_rank or 0, c.trgm_similarity or 0) > (
+            prior.exact_match,
+            prior.fts_rank or 0,
+            prior.trgm_similarity or 0,
+        ):
+            by_variant[key] = c
+    scoped = list(by_variant.values())
     considered = len(scoped)
     # Hard filters before the candidate cap: filtered-out rows must not
     # spend the bound and crowd out admissible ones. Exact/partial rows
@@ -531,6 +688,7 @@ def rank_candidates(
                 "coverage": coverage,
                 "exact": exact,
                 "partial": not exact and _is_partial_code(candidate, query_codes),
+                "partial_distance": _partial_code_distance(candidate, query_codes),
                 "rrf": 0.0,
                 "tie": _tie_key(candidate),
             }
@@ -563,6 +721,7 @@ def rank_candidates(
     scored.sort(
         key=lambda r: (
             0 if r["exact"] else 1 if r["partial"] else 2,
+            r["partial_distance"] if r["partial"] else 0,
             -r["rrf"],
             -r["bm25"],
             *r["tie"],
@@ -623,7 +782,7 @@ def rank_candidates(
                 partial_code_match=row["partial"],
             )
         )
-        if len(hits) >= max(1, limit):
+        if len(hits) >= limit:
             break
     return RankedResult(hits, False, None, considered, truncated)
 
@@ -652,6 +811,10 @@ _COLOR_SQL_KEYS = (
     "اللون",
     "لون",
 )
+# Option keys migration fe2026121210 indexes (the exact engine's axes).
+# The attribute arm probes only these: an OR over every capitalisation
+# spelling defeats the functional indexes and seq-scans the variants.
+_ATTR_OPTION_KEYS = ("color", "colour", "اللون", "لون", "size", "المقاس", "مقاس")
 # Arabic-Indic + Persian digits, for stored codes typed on those keyboards.
 _DIGIT_TRANSLATE = "'٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'"
 
@@ -670,9 +833,60 @@ def _code_sql(expr: str) -> str:
 
 
 def _anchored_regex(value: str, *, nisba_suffix: bool = False) -> str:
-    """Whole-value filter pattern: size L must not admit XL by substring."""
+    """Whole-value filter pattern: size L must not admit XL by substring.
+
+    The stored value may carry the article the filter omitted («أحمر»
+    asked, «الأحمر» stored), so ال is optional on the stored side; a
+    size word (لارج) also admits its Latin label (L).
+    """
     suffix = r"(?:ي[ةه])?" if nisba_suffix else ""
-    return f"^(?:{arabic_regex(value.strip())}){suffix}$"
+    pattern = arabic_regex(value.strip())
+    size_letter = _SIZE_WORDS.get(fold_text(value.strip()))
+    if size_letter:
+        pattern = f"(?:{pattern}|{size_letter})"
+    return f"^(?:ال)?(?:{pattern}){suffix}$"
+
+
+# Normalised-equality expression, character-identical to the exact
+# engine's _norm_sql and migration fe2026121210's functional indexes, so
+# the attribute arm below is index-served, not a catalogue scan.
+_NORM_FOLD_FROM = "أإآٱةىئؤ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹ًٌٍَُِّْٰـ"
+_NORM_FOLD_TO = "ااااهييو01234567890123456789"
+
+
+def _norm_sql(expr: str) -> str:
+    folded = f"translate(lower(trim(coalesce({expr}, ''))), '{_NORM_FOLD_FROM}', '{_NORM_FOLD_TO}')"
+    return (
+        f"(CASE WHEN starts_with({folded}, 'ال') AND length({folded}) > 4 "
+        f"THEN substr({folded}, 3) ELSE {folded} END)"
+    )
+
+
+def _norm_value(value: str) -> str:
+    folded = fold_text(value.strip())
+    if folded.startswith("ال") and len(folded) > 4:
+        folded = folded[2:]
+    return folded
+
+
+def _token_variants(token: str) -> list[str]:
+    """Normalised forms one query token can be stored as (attribute arm).
+
+    The token itself, its synonym-group forms (تيشرت→تيشيرت,
+    بيضاء→أبيض), and nisba variants (كتانية↔كتان) — all ال-stripped and
+    folded, matching _norm_sql on the stored side.
+    """
+    variants = {_norm_value(token)}
+    folded = _norm_value(token)
+    for group in SYNONYM_GROUPS:
+        if folded in {_norm_value(word) for word in group}:
+            variants.update(_norm_value(word) for word in group)
+    if folded.endswith("يه") and len(folded) > 4:
+        variants.add(folded[:-2])
+    variants.add(folded + "يه")
+    if folded in _SIZE_WORDS:
+        variants.add(_SIZE_WORDS[folded])
+    return sorted(v for v in variants if v)
 
 
 def _filter_fragments(filters: ProductSearchFilters, binds: dict) -> tuple[str, str]:
@@ -682,13 +896,20 @@ def _filter_fragments(filters: ProductSearchFilters, binds: dict) -> tuple[str, 
     an EXISTS over that product's active variants); ``row_sql`` gates a
     concrete product+variant row ``p``/``v``. Both are ``" AND ..."`` or
     empty. The exact arm uses ``row_sql`` so the exact variant itself —
-    not a sibling — must satisfy the filters.
+    not a sibling — must satisfy the filters. Every contract filter is
+    honoured here (multi colour/size/warehouse, season, min-available,
+    status, SKU/barcode-as-filter): ranked-only mode drops nothing.
     """
-    product_clauses: list[str] = []
+    filters.validate()
+    binds["f_status"] = filters.status
+    product_clauses: list[str] = ["p.status = :f_status"]
     if filters.material is not None:
         # كتان filter, كتانية stored (and vice versa) is the same fabric.
         binds["f_material"] = _anchored_regex(filters.material, nisba_suffix=True)
         product_clauses.append("(btrim(coalesce(p.material, '')) ~* :f_material)")
+    if filters.season is not None:
+        binds["f_season"] = _anchored_regex(filters.season, nisba_suffix=True)
+        product_clauses.append("(btrim(coalesce(p.season, '')) ~* :f_season)")
     if filters.category_id is not None:
         binds["f_category"] = filters.category_id
         product_clauses.append("p.category_id = :f_category")
@@ -696,42 +917,73 @@ def _filter_fragments(filters: ProductSearchFilters, binds: dict) -> tuple[str, 
         binds["f_brand"] = filters.brand_id
         product_clauses.append("p.brand_id = :f_brand")
 
-    def variant_clauses(alias: str) -> list[str]:
-        clauses: list[str] = []
-        if filters.size is not None:
-            clauses.append(f"(btrim({_option_sql(alias, _SIZE_SQL_KEYS)}) ~* :f_size)")
-        if filters.color is not None:
-            clauses.append(f"(btrim({_option_sql(alias, _COLOR_SQL_KEYS)}) ~* :f_color)")
-        if filters.min_price is not None:
-            clauses.append(f"{alias}.price >= :f_min_price")
-        if filters.max_price is not None:
-            clauses.append(f"{alias}.price <= :f_max_price")
-        if filters.warehouse_id is not None:
-            stock = "ib.on_hand - ib.quarantined - ib.reserved"
-            condition = f"AND {stock} > 0" if filters.in_stock_only else ""
-            clauses.append(
-                "EXISTS (SELECT 1 FROM inventory_balances ib WHERE ib.tenant_id = :t "
-                f"AND ib.variant_id = {alias}.id AND ib.warehouse_id = :f_warehouse "
-                f"{condition})"
-            )
-        elif filters.in_stock_only:
-            clauses.append(
-                "EXISTS (SELECT 1 FROM inventory_balances ib WHERE ib.tenant_id = :t "
-                f"AND ib.variant_id = {alias}.id "
-                "AND ib.on_hand - ib.quarantined - ib.reserved > 0)"
-            )
-        return clauses
-
-    if filters.size is not None:
-        binds["f_size"] = _anchored_regex(filters.size)
-    if filters.color is not None:
-        binds["f_color"] = _anchored_regex(filters.color)
+    sizes = filters.effective_sizes
+    colors = filters.effective_colors
+    warehouses = filters.effective_warehouse_ids
+    for i, size in enumerate(sizes):
+        binds[f"f_size{i}"] = _anchored_regex(size)
+    for i, color in enumerate(colors):
+        binds[f"f_color{i}"] = _anchored_regex(color)
     if filters.min_price is not None:
         binds["f_min_price"] = filters.min_price
     if filters.max_price is not None:
         binds["f_max_price"] = filters.max_price
-    if filters.warehouse_id is not None:
-        binds["f_warehouse"] = filters.warehouse_id
+    if warehouses:
+        binds["f_warehouses"] = list(warehouses)
+    if filters.sku is not None:
+        binds["f_sku_code"] = normalize_code(filters.sku)
+    if filters.barcode is not None:
+        binds["f_barcode_code"] = normalize_code(filters.barcode)
+    min_available = max(filters.min_available, 1 if filters.in_stock_only else 0)
+    if min_available > 0:
+        binds["f_min_available"] = min_available
+
+    def variant_clauses(alias: str) -> list[str]:
+        clauses: list[str] = []
+        if sizes:
+            arms = " OR ".join(
+                f"(btrim({_option_sql(alias, _SIZE_SQL_KEYS)}) ~* :f_size{i})"
+                for i in range(len(sizes))
+            )
+            clauses.append(f"({arms})")
+        if colors:
+            arms = " OR ".join(
+                f"(btrim({_option_sql(alias, _COLOR_SQL_KEYS)}) ~* :f_color{i})"
+                for i in range(len(colors))
+            )
+            clauses.append(f"({arms})")
+        if filters.min_price is not None:
+            clauses.append(f"{alias}.price >= :f_min_price")
+        if filters.max_price is not None:
+            clauses.append(f"{alias}.price <= :f_max_price")
+        if filters.sku is not None:
+            clauses.append(f"{_code_sql(alias + '.sku')} = :f_sku_code")
+        if filters.barcode is not None:
+            clauses.append(
+                "EXISTS (SELECT 1 FROM product_identifiers pi WHERE pi.tenant_id = :t "
+                f"AND pi.variant_id = {alias}.id "
+                "AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
+                f"AND {_code_sql('pi.value')} = :f_barcode_code)"
+            )
+        if warehouses:
+            # Stocked at a named branch = a balance row there (negative
+            # included); the minimum below sums across the named set,
+            # the same definition the exact engine uses.
+            clauses.append(
+                "EXISTS (SELECT 1 FROM inventory_balances ib WHERE ib.tenant_id = :t "
+                f"AND ib.variant_id = {alias}.id "
+                "AND ib.warehouse_id = ANY(:f_warehouses))"
+            )
+        if min_available > 0:
+            # SUM across warehouses, never "one positive row": +5 at one
+            # branch and -10 at another is -5 available, not in stock.
+            scope = " AND ib.warehouse_id = ANY(:f_warehouses)" if warehouses else ""
+            clauses.append(
+                "(SELECT coalesce(sum(ib.on_hand - ib.quarantined - ib.reserved), 0) "
+                "FROM inventory_balances ib WHERE ib.tenant_id = :t "
+                f"AND ib.variant_id = {alias}.id{scope}) >= :f_min_available"
+            )
+        return clauses
 
     arm_clauses = list(product_clauses)
     if variant_clauses("fv"):
@@ -758,7 +1010,7 @@ def _options_lateral(alias: str, variant_alias: str) -> str:
     )
 
 
-def _lexical_arm(token_names: list[str], arm_filter_sql: str) -> str:
+def _lexical_arm(token_names: list[str], arm_filter_sql: str, seed_sql: str) -> str:
     def own(name: str) -> str:
         # Variant-own text: SKU, EVERY option value (any key, so a
         # خامة/قماش option recalls too) and identifiers.
@@ -766,18 +1018,26 @@ def _lexical_arm(token_names: list[str], arm_filter_sql: str) -> str:
             f"(coalesce(v.sku, '') ~* :{name} "
             f"OR coalesce(opts.options_text, '') ~* :{name} OR EXISTS ("
             "SELECT 1 FROM product_identifiers pi WHERE pi.tenant_id = :t "
+            "AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
             f"AND pi.variant_id = v.id AND pi.value ~* :{name}))"
         )
 
     # Variant-own matches are computed ONCE per variant/token and rolled
-    # up per product (scoped = some variant owns this word). The naive
-    # correlated form re-scans every variant for every token of every
-    # product — measured ~0.8s on 2k products; this form is one pass.
+    # up per product (scoped = some variant owns this word) — but only
+    # over the SEED candidates the indexed arms already recalled
+    # (exact/FTS/trigram/attribute). The old form regex-scanned every
+    # variant of the tenant on every query; at 50k products that is the
+    # whole catalogue per search. Recall the lexical arm used to add
+    # (material/season/brand/category/colour/size words) now comes from
+    # the index-served attribute arm; lexical keeps its precision job:
+    # token-AND with matched-variant scoping inside the seed set.
     own_cols = ", ".join(f"{own(n)} AS m{i}" for i, n in enumerate(token_names))
     scoped_cols = ", ".join(f"bool_or(m{i}) AS s{i}" for i in range(len(token_names)))
     # Product text: a material/brand/category/description word recalls
     # the product even when the title never mentions it.
-    product_text = "concat_ws(' ', p.title, p.slug, p.description, p.material, cat.name, br.name)"
+    product_text = (
+        "concat_ws(' ', p.title, p.slug, p.description, p.material, p.season, cat.name, br.name)"
+    )
     satisfied = " AND ".join(
         f"(vm.m{i} OR (({product_text} ~* :{n} "
         f"OR coalesce(vm.vtitle, '') ~* :{n}) AND NOT sc.s{i}))"
@@ -789,14 +1049,15 @@ def _lexical_arm(token_names: list[str], arm_filter_sql: str) -> str:
         "WITH vm AS MATERIALIZED ("
         "SELECT v.product_id, v.title AS vtitle, " + own_cols + " "
         "FROM product_variants v " + _options_lateral("opts", "v") + " "
-        "WHERE v.tenant_id = :t AND v.is_active), "
+        "WHERE v.tenant_id = :t AND v.is_active "
+        "AND v.product_id IN (" + seed_sql + ")), "
         "sc AS MATERIALIZED (SELECT product_id, " + scoped_cols + " FROM vm GROUP BY product_id) "
         "SELECT DISTINCT p.id, p.title FROM products p "
         "LEFT JOIN categories cat ON cat.id = p.category_id AND cat.tenant_id = :t "
         "LEFT JOIN brands br ON br.id = p.brand_id AND br.tenant_id = :t "
         "LEFT JOIN sc ON sc.product_id = p.id "
         "LEFT JOIN vm ON vm.product_id = p.id "
-        "WHERE p.tenant_id = :t AND p.status = 'active'" + arm_filter_sql + " AND ("
+        "WHERE p.tenant_id = :t AND p.id IN (" + seed_sql + ")" + arm_filter_sql + " AND ("
         f"({satisfied}) "
         "OR (sc.product_id IS NULL AND (" + product_all + "))) "
         "ORDER BY p.title, p.id "
@@ -804,12 +1065,89 @@ def _lexical_arm(token_names: list[str], arm_filter_sql: str) -> str:
     )
 
 
+def _attribute_arm(
+    tokens: list[str], token_names: list[str], binds: dict, arm_filter_sql: str
+) -> str:
+    """Index-served recall for attribute words the title never spells.
+
+    One UNION branch per (token, field), each LIMIT-bounded, so the
+    planner probes the normalised-expression indexes migration
+    fe2026121210 builds instead of seq-scanning products/variants
+    behind one giant OR + EXISTS (measured: that shape cost ~1.1 s of
+    the candidate query at 10k products; the branches cost index
+    probes). Brand/category by name regex over the tenant's (small)
+    brand/category tables joined back to products; SKU/barcode prefix
+    and partial-code contains on the lower(sku)/identifier trigram
+    indexes. This replaces the lexical arm's old full-catalogue regex
+    scan for these words: «كتان» / «شتوي» / a brand / a category /
+    «أحمر» recall in index time.
+    """
+    if not tokens:
+        return "SELECT p.id FROM products p WHERE false"
+    binds["attr_limit"] = 800
+    arms: list[str] = []
+    for i, (token, name) in enumerate(zip(tokens, token_names, strict=True)):
+        binds[f"attr{i}"] = _token_variants(token)
+        code = normalize_code(token).lower()
+        binds[f"attr_code{i}"] = code
+        # Partial-code recall («ERO» for HERO-M): contains, served by the
+        # lower(sku)/identifier trigram indexes in fe2026121210.
+        binds[f"attr_code_like{i}"] = f"%{code}%" if len(code) >= 3 else ""
+        for attr_field in ("material", "season"):
+            arms.append(
+                f"(SELECT p.id FROM products p WHERE p.tenant_id = :t{arm_filter_sql} "
+                f"AND {_norm_sql(f'p.{attr_field}')} = ANY(:attr{i}) LIMIT :arm_limit)"
+            )
+        for table, fk in (("brands", "brand_id"), ("categories", "category_id")):
+            arms.append(
+                f"(SELECT p.id FROM {table} ab "
+                f"JOIN products p ON p.{fk} = ab.id AND p.tenant_id = :t "
+                f"WHERE ab.tenant_id = :t AND ab.name ~* :{name}{arm_filter_sql} "
+                "LIMIT :arm_limit)"
+            )
+        for key in _ATTR_OPTION_KEYS:
+            arms.append(
+                "(SELECT p.id FROM product_variants av "
+                "JOIN products p ON p.id = av.product_id AND p.tenant_id = :t "
+                "WHERE av.tenant_id = :t AND av.is_active "
+                f"AND {_norm_sql(f"av.option_values->>'{key}'")} = ANY(:attr{i})"
+                f"{arm_filter_sql} LIMIT :arm_limit)"
+            )
+        if code:
+            arms.append(
+                "(SELECT p.id FROM product_variants av "
+                "JOIN products p ON p.id = av.product_id AND p.tenant_id = :t "
+                "WHERE av.tenant_id = :t AND av.is_active "
+                f"AND (lower(coalesce(av.sku, '')) LIKE :attr_code{i} || '%' "
+                f"OR (:attr_code_like{i} <> '' "
+                f"AND lower(coalesce(av.sku, '')) LIKE :attr_code_like{i}))"
+                f"{arm_filter_sql} LIMIT :arm_limit)"
+            )
+            arms.append(
+                "(SELECT p.id FROM product_identifiers pi "
+                "JOIN product_variants av ON av.id = pi.variant_id "
+                "AND av.tenant_id = :t AND av.is_active "
+                "JOIN products p ON p.id = av.product_id AND p.tenant_id = :t "
+                "WHERE pi.tenant_id = :t "
+                "AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
+                f"AND (pi.value LIKE :attr_code{i} || '%' "
+                f"OR (:attr_code_like{i} <> '' AND pi.value LIKE :attr_code_like{i}))"
+                f"{arm_filter_sql} LIMIT :arm_limit)"
+            )
+    return "SELECT id FROM (" + " UNION ".join(arms) + ") attr_union LIMIT :attr_limit"
+
+
 def candidate_sql(
     query: str, filters: ProductSearchFilters, config: RankingConfig
 ) -> tuple[str, dict]:
     """The bounded candidate query and its binds (unit-testable shape)."""
+    # Punctuation-only tokens («!!!») are not terms: they must never
+    # reach to_tsquery (a bare operator string is a 500 there) or widen
+    # into a catalogue scan. Only tokens carrying a letter/digit count.
     raw_tokens = [tok.strip(".,;:!?؟،؛()[]{}\"'") for tok in query.split()]
-    tokens = list(dict.fromkeys(tok for tok in raw_tokens if tok))[: config.max_query_terms]
+    tokens = list(
+        dict.fromkeys(tok for tok in raw_tokens if tok and any(ch.isalnum() for ch in tok))
+    )[: config.max_query_terms]
 
     def token_regex(token: str) -> str:
         # A code typed with _ or . separators («HERO_M») must match the
@@ -819,9 +1157,16 @@ def candidate_sql(
         return arabic_regex(token)
 
     token_binds = {f"pt{i}": token_regex(tok) for i, tok in enumerate(tokens)}
-    # FTS matches stored lexemes, so it gets the raw (folded-only) tokens;
-    # canonical/skeleton terms are BM25's vocabulary, not search_ts's.
-    fts_terms = [t for t in dict.fromkeys(fold_text(tok) for tok in _TOKEN_RE.findall(query)) if t]
+    # FTS matches stored lexemes: bare (ال-stripped, folded) tokens plus
+    # their synonym-group forms, so «تيشرت»/«بيضاء» recall «تيشيرت»/
+    # «أبيض» through the GIN index instead of a description regex scan.
+    # Every term is alphanumeric by construction — to_tsquery can never
+    # receive an operator («!!!» yields no terms, guarded in SQL).
+    fts_terms: list[str] = []
+    for tok in _TOKEN_RE.findall(query):
+        for variant in _token_variants(tok):
+            if variant.isalnum() and variant not in fts_terms:
+                fts_terms.append(variant)
     binds: dict = {
         "raw_q": query.strip(),
         # [''] sentinel: ANY() needs a typed list; the <> '' guards in
@@ -834,15 +1179,22 @@ def candidate_sql(
         **token_binds,
     }
     arm_filter_sql, row_filter_sql = _filter_fragments(filters, binds)
+    attribute = _attribute_arm(tokens, list(token_binds), binds, arm_filter_sql)
+    seed_sql = (
+        "SELECT id FROM exact_ids UNION SELECT id FROM fts_ids "
+        "UNION SELECT id FROM trgm_ids UNION SELECT id FROM attr_ids"
+    )
     lexical = (
-        _lexical_arm(list(token_binds), arm_filter_sql)
+        _lexical_arm(list(token_binds), arm_filter_sql, seed_sql)
         if token_binds
         else "SELECT p.id FROM products p WHERE false"
     )
     # Stock columns only when a stock/branch filter needs them pre-rank;
     # otherwise price/stock are hydrated fresh for the final hits only
     # (per-candidate inventory subqueries were a measured hot spot).
-    needs_stock = filters.in_stock_only or filters.warehouse_id is not None
+    needs_stock = (
+        filters.in_stock_only or bool(filters.effective_warehouse_ids) or filters.min_available > 0
+    )
     stock_cols = (
         """
            (SELECT coalesce(sum(ib.on_hand - ib.quarantined - ib.reserved), 0)
@@ -873,50 +1225,74 @@ def candidate_sql(
         f"({_code_sql('v.sku')} <> '' AND {_code_sql('v.sku')} = ANY(:codes) "
         "OR EXISTS (SELECT 1 FROM product_identifiers pi "
         "WHERE pi.tenant_id = :t AND pi.variant_id = v.id "
+        "AND pi.type IN ('ean', 'gtin', 'upc', 'barcode') "
         f"AND {_code_sql('pi.value')} <> '' AND {_code_sql('pi.value')} = ANY(:codes)))"
     )
     sql = f"""
     WITH exact_ids AS MATERIALIZED (
-        SELECT DISTINCT v.product_id AS id FROM product_variants v
-        JOIN products p ON p.id = v.product_id AND p.tenant_id = :t
-             AND p.status = 'active'
-        WHERE v.tenant_id = :t AND v.is_active AND {exact_variant}{row_filter_sql}
-        ORDER BY 1
+        SELECT DISTINCT id FROM (
+            SELECT v.product_id AS id FROM product_variants v
+            JOIN products p ON p.id = v.product_id AND p.tenant_id = :t
+            WHERE v.tenant_id = :t AND v.is_active
+              AND {_code_sql("v.sku")} <> '' AND {_code_sql("v.sku")} = ANY(:codes)
+              {row_filter_sql}
+            UNION ALL
+            SELECT v.product_id AS id FROM product_identifiers pi
+            JOIN product_variants v ON v.id = pi.variant_id
+                 AND v.tenant_id = :t AND v.is_active
+            JOIN products p ON p.id = v.product_id AND p.tenant_id = :t
+            WHERE pi.tenant_id = :t
+              AND pi.type IN ('ean', 'gtin', 'upc', 'barcode')
+              AND {_code_sql("pi.value")} <> '' AND {_code_sql("pi.value")} = ANY(:codes)
+              {row_filter_sql}
+        ) exact_union
         LIMIT :arm_limit
     ), fts_ids AS MATERIALIZED (
         SELECT p.id FROM products p
-        WHERE p.tenant_id = :t AND p.status = 'active'
+        WHERE p.tenant_id = :t
           AND :fts_q <> '' AND p.search_ts @@ to_tsquery('simple', :fts_q){arm_filter_sql}
         ORDER BY ts_rank(p.search_ts, to_tsquery('simple', :fts_q)) DESC, p.id
         LIMIT :arm_limit
     ), trgm_ids AS MATERIALIZED (
-        SELECT p.id FROM products p
-        WHERE p.tenant_id = :t AND p.status = 'active'
-          AND word_similarity(:raw_q, p.title) >= :trgm_threshold{arm_filter_sql}
-        ORDER BY word_similarity(:raw_q, p.title) DESC, p.id
+        SELECT id FROM (
+            SELECT p.id, word_similarity(:raw_q, p.title) AS sim
+            FROM products p
+            WHERE p.tenant_id = :t
+              AND :raw_q <% p.title{arm_filter_sql}
+            UNION ALL
+            SELECT p.id, word_similarity(:raw_q, v.title) AS sim
+            FROM product_variants v
+            JOIN products p ON p.id = v.product_id AND p.tenant_id = :t
+            WHERE v.tenant_id = :t AND v.is_active AND v.title IS NOT NULL
+              AND :raw_q <% v.title{arm_filter_sql}
+        ) trgm ORDER BY sim DESC, id
         LIMIT :arm_limit
+    ), attr_ids AS MATERIALIZED ({attribute}
     ), lexical_ids AS MATERIALIZED ({lexical}
     ), candidate_ids AS MATERIALIZED (
         SELECT id,
                bool_or(src = 'exact') AS exact_src,
                bool_or(src = 'fts') AS fts_src,
                bool_or(src = 'trgm') AS trgm_src,
-               bool_or(src = 'lexical') AS lexical_src
+               bool_or(src = 'lexical') AS lexical_src,
+               bool_or(src = 'attr') AS attr_src
         FROM (
             SELECT id, 'exact' AS src FROM exact_ids
             UNION ALL SELECT id, 'fts' FROM fts_ids
             UNION ALL SELECT id, 'trgm' FROM trgm_ids
             UNION ALL SELECT id, 'lexical' FROM lexical_ids
+            UNION ALL SELECT id, 'attr' FROM attr_ids
         ) arms GROUP BY id
     )
-    SELECT p.id AS product_id, p.title, p.description, p.material,
+    SELECT p.id AS product_id, p.title, p.description, p.material, p.season, p.status,
            p.category_id, p.brand_id,
            cat.name AS category_name, br.name AS brand_name,
            v.id AS variant_id, v.sku, v.title AS variant_title,
            coalesce(v.option_values, '{{}}'::jsonb) AS option_values,
            (SELECT coalesce(array_agg(pi.value ORDER BY pi.value), '{{}}'::text[])
             FROM product_identifiers pi
-            WHERE pi.tenant_id = :t AND pi.variant_id = v.id) AS identifiers,
+            WHERE pi.tenant_id = :t AND pi.variant_id = v.id
+              AND pi.type IN ('ean', 'gtin', 'upc', 'barcode')) AS identifiers,
            v.price,{stock_cols}
            {exact_variant} AS exact_match,
            CASE WHEN ci.fts_src
@@ -925,7 +1301,7 @@ def candidate_sql(
                 THEN word_similarity(:raw_q, p.title) END AS trgm_similarity,
            ({variant_match}) AS variant_match_count
     FROM candidate_ids ci
-    JOIN products p ON p.id = ci.id AND p.tenant_id = :t AND p.status = 'active'
+    JOIN products p ON p.id = ci.id AND p.tenant_id = :t
     LEFT JOIN categories cat ON cat.id = p.category_id AND cat.tenant_id = :t
     LEFT JOIN brands br ON br.id = p.brand_id AND br.tenant_id = :t
     LEFT JOIN product_variants v
@@ -943,12 +1319,16 @@ def candidate_sql(
 def _word_count_sql(expr: str) -> str:
     return (
         f"(CASE WHEN btrim(coalesce({expr}, '')) = '' THEN 0 "
-        f"ELSE cardinality(regexp_split_to_array(btrim({expr}), '\\s+')) END)"
+        f"ELSE cardinality(string_to_array(btrim({expr}), ' ')) END)"
     )
 
 
 async def _corpus_stats(
-    session: AsyncSession, tenant_id: uuid.UUID, query: str, config: RankingConfig
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    query: str,
+    config: RankingConfig,
+    status: str = "active",
 ) -> CorpusStats:
     """Tenant-corpus N/df/avgdl in ONE aggregate query.
 
@@ -962,7 +1342,7 @@ async def _corpus_stats(
     for token in _TOKEN_RE.findall(query):
         pairs.setdefault(canonical_term(token), token)
     pairs = dict(list(pairs.items())[: config.max_query_terms])
-    binds: dict = {"t": tenant_id}
+    binds: dict = {"t": tenant_id, "f_status": status}
     df_filters = []
     for i, token in enumerate(pairs.values()):
         pattern = arabic_regex(token)
@@ -979,7 +1359,8 @@ async def _corpus_stats(
             f"2 * {_word_count_sql('cat.name')}",
             f"2 * {_word_count_sql('br.name')}",
             f"2 * {_word_count_sql('p.material')}",
-            f"2 * {_word_count_sql('opts.options_text')}",
+            f"2 * {_word_count_sql('p.season')}",
+            f"2 * {_word_count_sql('v.option_values::text')}",
             f"1 * {_word_count_sql('p.description')}",
         ]
     )
@@ -988,20 +1369,16 @@ async def _corpus_stats(
         await session.execute(
             text(
                 "WITH docs AS MATERIALIZED ("
-                "SELECT concat_ws(' ', p.title, p.description, p.material, "
-                "cat.name, br.name, v.title, v.sku, opts.options_text, "
-                "ids.identifiers_text) AS doc_text, "
+                "SELECT concat_ws(' ', p.title, p.description, p.material, p.season, "
+                "cat.name, br.name, v.title, v.sku, "
+                "coalesce(v.option_values::text, '')) AS doc_text, "
                 f"({doc_len}) AS doc_len "
                 "FROM products p "
                 "LEFT JOIN categories cat ON cat.id = p.category_id AND cat.tenant_id = :t "
                 "LEFT JOIN brands br ON br.id = p.brand_id AND br.tenant_id = :t "
                 "LEFT JOIN product_variants v ON v.product_id = p.id "
                 "AND v.tenant_id = :t AND v.is_active "
-                + _options_lateral("opts", "v")
-                + " LEFT JOIN LATERAL (SELECT string_agg(pi.value, ' ') "
-                "AS identifiers_text FROM product_identifiers pi "
-                "WHERE pi.tenant_id = :t AND pi.variant_id = v.id) ids ON true "
-                "WHERE p.tenant_id = :t AND p.status = 'active') "
+                "WHERE p.tenant_id = :t AND p.status = :f_status) "
                 f"SELECT {select} FROM docs"
             ),
             binds,
@@ -1034,11 +1411,25 @@ async def search_products_ranked(
     its identity with ``None`` facts instead of a substituted sibling.
     """
     config = config or RankingConfig()
+    config.validate()
     filters = filters or ProductSearchFilters()
-    if not query.strip():
+    filters.validate()
+    if isinstance(limit, bool) or not 1 <= limit <= 1000:
+        raise ValueError("limit must be 1..1000")
+    if not query.strip() or (not _TOKEN_RE.findall(query) and not _query_codes(query)):
+        # Punctuation-only («!!!»): an honest empty_query, never a
+        # tsquery operator error or a catalogue-wide scan.
         return RankedResult([], True, "empty_query", 0)
     sql, binds = candidate_sql(query, filters, config)
     binds["t"] = tenant_id
+    # The trigram arm's <% operator reads its threshold from this GUC;
+    # pinning it (transaction-local) to the configured threshold is what
+    # makes the arm use the title trigram GIN instead of computing
+    # word_similarity over every title in the tenant.
+    await session.execute(
+        text("SELECT set_config('pg_trgm.word_similarity_threshold', :thr, true)"),
+        {"thr": str(config.trgm_threshold)},
+    )
     rows = (await session.execute(text(sql), binds)).all()
     candidates = [
         Candidate(
@@ -1049,6 +1440,8 @@ async def search_products_ranked(
             category_name=r.category_name,
             brand_name=r.brand_name,
             material=r.material,
+            season=r.season,
+            status=r.status,
             category_id=r.category_id,
             brand_id=r.brand_id,
             variant_id=r.variant_id,
@@ -1067,7 +1460,7 @@ async def search_products_ranked(
         )
         for r in rows
     ]
-    stats = await _corpus_stats(session, tenant_id, query, config)
+    stats = await _corpus_stats(session, tenant_id, query, config, status=filters.status)
     result = rank_candidates(
         candidates, tenant_id, query, filters=filters, stats=stats, limit=limit, config=config
     )
@@ -1086,9 +1479,9 @@ async def search_products_ranked(
     if variant_ids:
         binds = {"t": tenant_id, "ids": variant_ids}
         branch = ""
-        if filters.warehouse_id is not None:
-            binds["f_warehouse"] = filters.warehouse_id
-            branch = " AND ib.warehouse_id = :f_warehouse"
+        if filters.effective_warehouse_ids:
+            binds["f_warehouses"] = list(filters.effective_warehouse_ids)
+            branch = " AND ib.warehouse_id = ANY(:f_warehouses)"
         fresh = (
             await session.execute(
                 text(

@@ -4807,6 +4807,70 @@ async def _si_product_detail(
     terms = _lookup_terms(query)
     if terms is None:
         return _fa_no_match("product_detail", "product")
+    # Unified product search (flags off by default): the contract finds
+    # the products, the hydration below stays exactly as it was. Draft/
+    # archived products stay findable by name, as the legacy finder
+    # allowed, by asking each status in turn when active abstains.
+    from app.modules.catalog.services.product_search import (
+        search_products_unified,
+        unified_search_enabled,
+    )
+
+    if unified_search_enabled():
+        from app.core.product_search_contract import (
+            Audience,
+            ProductSearchFilters,
+            ProductSearchRequest,
+            SearchContext,
+            Surface,
+        )
+
+        found_ids: list[str] = []
+        total_found = 0
+        for status in ("active", "draft", "archived"):
+            result = await search_products_unified(
+                session,
+                SearchContext(
+                    tenant_id=tenant_id,
+                    surface=Surface.OWNER_ASSISTANT,
+                    audience=Audience.OWNER,
+                    permission_codes=frozenset(held()),
+                ),
+                ProductSearchRequest(
+                    query=query,
+                    filters=ProductSearchFilters(status=status),
+                    limit=max(1, min(limit, 200)),
+                ),
+            )
+            if not result.abstained:
+                found_ids = [str(hit.product_id) for hit in result.hits]
+                total_found = max(len(found_ids), result.candidates_considered)
+                break
+        if not found_ids:
+            return _fa_no_match("product_detail", "product")
+        rows = (
+            await session.execute(
+                _sql(
+                    "SELECT p.id::text AS product_id, p.title, p.slug, p.description, p.status, "
+                    "p.season, p.material, p.attributes, c.name AS category, b.name AS brand, "
+                    "CAST(:total AS int) AS total_matches "
+                    "FROM products p "
+                    "LEFT JOIN categories c ON c.id = p.category_id AND c.tenant_id = p.tenant_id "
+                    "LEFT JOIN brands b ON b.id = p.brand_id AND b.tenant_id = p.tenant_id "
+                    "WHERE p.tenant_id = :tenant_id "
+                    "AND p.id = ANY(CAST(:product_ids AS uuid[])) "
+                    "ORDER BY array_position(CAST(:product_ids AS uuid[]), p.id)"
+                ),
+                {
+                    "tenant_id": str(tenant_id),
+                    "product_ids": found_ids,
+                    "total": total_found,
+                },
+            )
+        ).all()
+        if not rows:
+            return _fa_no_match("product_detail", "product")
+        return await _si_product_detail_rows(session, tenant_id, query=query, rows=rows)
     # Token-AND name match beside the phrase match: «القميص الكتان» finds
     # «قميص كتان أبيض» (article, order, partial name — live 2026-12-08).
     from app.core.sql import arabic_regex
@@ -4817,7 +4881,7 @@ async def _si_product_detail(
         token_sql = (
             " OR ("
             + " AND ".join(
-                f"(p.title ~* :{name} OR p.material ~* :{name} "
+                f"(p.title ~* :{name} OR p.material ~* :{name} OR p.season ~* :{name} "
                 f"OR c.name ~* :{name} OR b.name ~* :{name} "
                 f"OR EXISTS (SELECT 1 FROM product_variants v "
                 f"WHERE v.tenant_id = p.tenant_id AND v.product_id = p.id "
@@ -4850,6 +4914,17 @@ async def _si_product_detail(
     ).all()
     if not rows:
         return _fa_no_match("product_detail", "product")
+    return await _si_product_detail_rows(session, tenant_id, query=query, rows=rows)
+
+
+async def _si_product_detail_rows(session, tenant_id, *, query: str, rows) -> dict:
+    """Hydrate found products in full: variants, stock, sales, facts.
+
+    Shared by the legacy finder and the unified-contract finder so the
+    answer shape never depends on which search path found the product.
+    """
+    from app.modules.ai.agents.sales_intelligence.permissions import held
+
     product_ids = [r.product_id for r in rows]
     may_cost = "purchasing:read" in held()
     variants = (

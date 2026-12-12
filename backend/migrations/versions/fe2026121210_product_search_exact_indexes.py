@@ -1,6 +1,6 @@
 """Indexes for the product-search Exact Attribute Engine.
 
-Revision ID: fe2026121208
+Revision ID: fe2026121210
 Revises: fe2026121207
 Create Date: 2026-12-12 00:00:00.000000
 
@@ -29,6 +29,22 @@ each one needs an index that matches its predicate shape:
   (tenant_id, warehouse_id, variant_id); summing one variant across
   warehouses needs variant before warehouse.
 - price range within a tenant — (tenant_id, price) on variants.
+- partial-code contains recall («ERO» for HERO-M) — pg_trgm GIN on
+  lower(sku) and on identifier value, so the attribute arm's
+  LIKE '%code%' is index-served instead of a variant scan. pg_trgm is
+  already installed by fe2026101714.
+- separator-insensitive code equality («HERO_M» = «HERO-M», Arabic-Indic
+  barcode digits) — functional indexes on the exact normalised-code
+  expression _code_sql builds, so the exact arm probes instead of
+  regexp-scanning every variant/identifier of the tenant.
+
+Renumbered from fe2026121208 on the integration branch: that revision
+(and fe2026121209) are already claimed by feat/marketing-next-integration
+(fe2026121208_marketing_ig_formats / fe2026121209_marketing_screens),
+and fe2026121208 is also claimed by feat/product-search-fts-trgm.
+``down_revision`` stays fe2026121207 (main's head when this branch was
+built); whoever merges second reparents onto the then-head — the
+indexes are IF NOT EXISTS and order-independent.
 
 No extension, no new table, no data change: indexes only, so downgrade
 is dropping them and the old code paths are untouched either way.
@@ -42,7 +58,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "fe2026121208"
+revision: str = "fe2026121210"
 down_revision: str | None = "fe2026121207"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -58,6 +74,16 @@ def _norm(expr: str) -> str:
     return (
         f"(CASE WHEN starts_with({folded}, 'ال') AND length({folded}) > 4 "
         f"THEN substr({folded}, 3) ELSE {folded} END)"
+    )
+
+
+def _code(expr: str) -> str:
+    # Must stay character-identical to _code_sql in
+    # product_search_ranking.py (digits folded, separators dropped).
+    return (
+        f"regexp_replace(translate(upper(coalesce({expr}, '')), "
+        "'٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), "
+        "'[^A-Z0-9]', '', 'g')"
     )
 
 
@@ -111,6 +137,26 @@ _INDEXES = (
         "ix_inventory_balances_tenant_variant_wh",
         "CREATE INDEX IF NOT EXISTS ix_inventory_balances_tenant_variant_wh "
         "ON inventory_balances (tenant_id, variant_id, warehouse_id)",
+    ),
+    (
+        "ix_product_variants_sku_lower_trgm",
+        "CREATE INDEX IF NOT EXISTS ix_product_variants_sku_lower_trgm "
+        "ON product_variants USING gin (lower(coalesce(sku, '')) gin_trgm_ops)",
+    ),
+    (
+        "ix_product_identifiers_value_trgm",
+        "CREATE INDEX IF NOT EXISTS ix_product_identifiers_value_trgm "
+        "ON product_identifiers USING gin (value gin_trgm_ops)",
+    ),
+    (
+        "ix_product_variants_tenant_sku_code_norm",
+        "CREATE INDEX IF NOT EXISTS ix_product_variants_tenant_sku_code_norm "
+        f"ON product_variants (tenant_id, {_code('sku')})",
+    ),
+    (
+        "ix_product_identifiers_tenant_value_code_norm",
+        "CREATE INDEX IF NOT EXISTS ix_product_identifiers_tenant_value_code_norm "
+        f"ON product_identifiers (tenant_id, {_code('value')})",
     ),
     (
         "ix_product_variants_tenant_price",

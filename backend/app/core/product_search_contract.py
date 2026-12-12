@@ -129,6 +129,10 @@ STOCK_PERMISSIONS = frozenset({"inventory:read"})
 SEARCH_PERMISSIONS = frozenset({"products:read", "inventory:read"})
 
 MAX_LIMIT = 200
+MAX_OFFSET = 800
+#: Product statuses a search may name; anything else is a caller bug,
+#: not an empty shelf.
+STATUSES = frozenset({"active", "draft", "archived"})
 
 
 # --- Context (server-built) and request (caller-shaped, tenant-free) --------------
@@ -170,9 +174,7 @@ class SearchContext:
 
     @property
     def may_see_raw_stock(self) -> bool:
-        return self.audience is Audience.OWNER and bool(
-            STOCK_PERMISSIONS & self.permission_codes
-        )
+        return self.audience is Audience.OWNER and bool(STOCK_PERMISSIONS & self.permission_codes)
 
     @property
     def may_search(self) -> bool:
@@ -207,13 +209,24 @@ class ProductSearchFilters:
     status: str = "active"
 
     def validate(self) -> None:
+        for bound in (self.price_min, self.price_max):
+            if bound is not None and bound < 0:
+                raise ValueError("price bounds must not be negative")
         if self.price_min is not None and self.price_max is not None:
             if self.price_min > self.price_max:
                 raise ValueError("price_min must not exceed price_max")
-        if self.min_available < 0:
+        if isinstance(self.min_available, bool) or self.min_available < 0:
             raise ValueError("min_available must not be negative")
-        if not self.status.strip():
-            raise ValueError("status must not be blank")
+        if self.status not in STATUSES:
+            raise ValueError(f"status must be one of {sorted(STATUSES)}")
+        # Set-but-blank filters never silently widen to "no filter".
+        for name in ("material", "season", "sku", "barcode"):
+            raw = getattr(self, name)
+            if raw is not None and not raw.strip():
+                raise ValueError(f"{name} must not be blank")
+        for values in (self.colors, self.sizes):
+            if any(not value.strip() for value in values):
+                raise ValueError("colour/size values must not be blank")
 
     @property
     def has_hard_filters(self) -> bool:
@@ -246,10 +259,12 @@ class ProductSearchRequest:
 
     def validate(self) -> None:
         self.filters.validate()
-        if not 1 <= self.limit <= MAX_LIMIT:
+        if isinstance(self.limit, bool) or not 1 <= self.limit <= MAX_LIMIT:
             raise ValueError(f"limit must be 1..{MAX_LIMIT}")
-        if self.offset < 0:
-            raise ValueError("offset must not be negative")
+        if isinstance(self.offset, bool) or not 0 <= self.offset <= MAX_OFFSET:
+            raise ValueError(f"offset must be 0..{MAX_OFFSET}")
+        if len(self.query) > 500:
+            raise ValueError("query must be at most 500 characters")
 
 
 # --- Result -----------------------------------------------------------------------
@@ -274,6 +289,7 @@ class ProductSearchHit:
     price: Decimal | None
     available: int | None
     exact_match: bool = False
+    partial_code_match: bool = False
     matched_fields: tuple[str, ...] = ()
     # Owner-only diagnostics / money. Projection strips them for everyone
     # who may not see them; engines that do not supply cost leave it None
@@ -348,22 +364,34 @@ class UnsupportedFilter(ValueError):
     """A hard filter the selected engine cannot honour; never drop it."""
 
 
+def _fetch_limit(request: ProductSearchRequest) -> int:
+    """Rows to ask an engine for so paging/dedup cannot starve the page.
+
+    Exact rows are per-variant and dedup to products, so the fetch
+    window is wider than the page; capped at the engines' own bound.
+    """
+    return min(1000, max(200, (request.limit + request.offset) * 2))
+
+
 def exact_query_kwargs(
     request: ProductSearchRequest, *, allow_ranked_only: bool = False
 ) -> dict[str, Any]:
     """Kwargs for the exact engine's ``ExactAttributeQuery``.
 
-    Category/brand have no exact-engine predicate today, so exact-only
-    mode abstains on them instead of ignoring them.
+    The exact engine honours the full superset (category/brand by id,
+    free text token-AND), so exact-only mode drops nothing. A
+    punctuation-only query carries no text term and is not passed as
+    one (it would tokenise to nothing inside the engine).
     """
+    del allow_ranked_only  # kept for call-site compatibility; nothing is ranked-only now
     f = request.filters
-    if not allow_ranked_only and (f.category_id is not None or f.brand_id is not None):
-        raise UnsupportedFilter("category/brand filters need the ranked engine")
     return {
         "colors": f.colors,
         "sizes": f.sizes,
         "material": f.material,
         "season": f.season,
+        "brand_id": f.brand_id,
+        "category_id": f.category_id,
         "price_min": f.price_min,
         "price_max": f.price_max,
         "in_stock_only": f.in_stock_only,
@@ -371,51 +399,40 @@ def exact_query_kwargs(
         "warehouse_ids": f.warehouse_ids,
         "sku": f.sku,
         "barcode": f.barcode,
+        "text": request.query if any(ch.isalnum() for ch in request.query) else None,
         "status": f.status,
-        "limit": min(MAX_LIMIT, request.limit + request.offset),
+        "limit": _fetch_limit(request),
     }
 
 
 def ranked_filter_kwargs(request: ProductSearchRequest) -> dict[str, Any]:
-    """Kwargs for the ranker's ``ProductSearchFilters``.
-
-    The ranker takes single colour/size/warehouse and has no season,
-    min-available, SKU/barcode-as-filter (codes ride the query text and
-    pin exact-first there) or non-active status. Anything beyond that
-    abstains in ranked-only mode; in exact+ranked mode the exact engine
-    enforces the full set and the ranker only orders its allowed set, so
-    callers pass ``for_ordering_only=True`` there.
-    """
+    """Kwargs for the ranker's ``ProductSearchFilters`` — the full
+    superset. The ranker honours multi colour/size/warehouse, season,
+    min-available, non-active status and SKU/barcode-as-filter itself,
+    so ranked-only mode abstains on nothing the contract can express."""
     f = request.filters
-    return _ranked_kwargs(f, strict=True)
-
-
-def ranked_ordering_kwargs(request: ProductSearchRequest) -> dict[str, Any]:
-    """Non-strict ranker kwargs for EXACT_RANKED mode: the exact engine
-    already enforces season/multi-value/status, the ranker only orders
-    the allowed set (merge drops anything outside it)."""
-    return _ranked_kwargs(request.filters, strict=False)
-
-
-def _ranked_kwargs(f: ProductSearchFilters, *, strict: bool) -> dict[str, Any]:
-    if strict:
-        if len(f.colors) > 1 or len(f.sizes) > 1 or len(f.warehouse_ids) > 1:
-            raise UnsupportedFilter("ranked engine takes one colour/size/warehouse")
-        if f.season or f.min_available > 0 or f.status != "active":
-            raise UnsupportedFilter("season/min_available/status need the exact engine")
-        if f.sku or f.barcode:
-            raise UnsupportedFilter("sku/barcode as filters need the exact engine")
     return {
-        "size": f.sizes[0] if f.sizes else None,
-        "color": f.colors[0] if f.colors else None,
+        "sizes": f.sizes,
+        "colors": f.colors,
         "material": f.material,
-        "warehouse_id": f.warehouse_ids[0] if f.warehouse_ids else None,
+        "season": f.season,
+        "warehouse_ids": f.warehouse_ids,
         "in_stock_only": f.in_stock_only,
+        "min_available": f.min_available,
         "min_price": f.price_min,
         "max_price": f.price_max,
         "category_id": f.category_id,
         "brand_id": f.brand_id,
+        "status": f.status,
+        "sku": f.sku,
+        "barcode": f.barcode,
     }
+
+
+def ranked_ordering_kwargs(request: ProductSearchRequest) -> dict[str, Any]:
+    """Same superset in EXACT_RANKED mode: both engines enforce every
+    hard filter, the ranker additionally orders the allowed set."""
+    return ranked_filter_kwargs(request)
 
 
 # --- Engine result conversion (duck-typed; engines land separately) ----------------
@@ -449,6 +466,7 @@ def from_ranked_result(ranked: Any, *, mode: SearchMode = SearchMode.RANKED) -> 
             price=h.price,
             available=getattr(h, "available_stock", None),
             exact_match=bool(getattr(h, "exact_match", False)),
+            partial_code_match=bool(getattr(h, "partial_code_match", False)),
             score=getattr(h, "rrf", None),
             coverage=getattr(h, "coverage", None),
         )
@@ -507,14 +525,10 @@ def from_exact_hits(
             AbstainReason.NO_CANDIDATES_AFTER_FILTERS,
             candidates_considered=len(exact_hits),
         )
-    return ProductSearchResult(
-        hits=fresh, mode=mode, candidates_considered=len(exact_hits)
-    )
+    return ProductSearchResult(hits=fresh, mode=mode, candidates_considered=len(exact_hits))
 
 
-def merge_exact_ranked(
-    exact_hits: Sequence[Any], ranked: Any
-) -> ProductSearchResult:
+def merge_exact_ranked(exact_hits: Sequence[Any], ranked: Any) -> ProductSearchResult:
     """Exact allowed-set ∩ ranked order (both flags on).
 
     A ranked hit whose matched variant is outside the exact set is
@@ -530,9 +544,13 @@ def merge_exact_ranked(
     exact_by_variant = {h.variant_id: h for h in exact_hits}
     ranked_result = from_ranked_result(ranked, mode=SearchMode.EXACT_RANKED)
     if ranked_result.abstained:
-        if exact_hits and ranked_result.reason is AbstainReason.EMPTY_QUERY:
+        # An exact SKU/barcode pin is Exact@1 whatever the ranker thought
+        # of the words around it; a filter-only/empty query likewise
+        # stands on the exact result alone.
+        pins = [h for h in exact_hits if getattr(h, "exact_pin", False)]
+        if pins or (exact_hits and ranked_result.reason is AbstainReason.EMPTY_QUERY):
             return replace(
-                from_exact_hits(exact_hits, mode=SearchMode.EXACT_RANKED),
+                from_exact_hits(pins or exact_hits, mode=SearchMode.EXACT_RANKED),
                 candidates_considered=ranked_result.candidates_considered,
             )
         return ranked_result
@@ -551,6 +569,15 @@ def merge_exact_ranked(
                 matched_fields=tuple(getattr(exact_row, "matched", ()) or ()),
             )
         )
+    # Exact pins the ranker never returned (crowded out of its bound)
+    # still lead: a typed code is Exact@1, not a ranking suggestion.
+    kept_variants = {h.matched_variant.variant_id for h in kept}
+    pins = [
+        h
+        for h in from_exact_hits(exact_hits, mode=SearchMode.EXACT_RANKED).hits
+        if h.exact_match and h.matched_variant.variant_id not in kept_variants
+    ]
+    kept = pins + kept
     if not kept:
         return ProductSearchResult.abstain(
             SearchMode.EXACT_RANKED,
@@ -576,9 +603,7 @@ def _availability_band(available: int | None) -> str | None:
     return "in_stock"
 
 
-def project_for_context(
-    result: ProductSearchResult, context: SearchContext
-) -> ProductSearchResult:
+def project_for_context(result: ProductSearchResult, context: SearchContext) -> ProductSearchResult:
     """Strip a result to what this audience may see. Applied last, always,
     so no engine or surface can leak past it by forgetting a check."""
     if result.abstained:
@@ -658,6 +683,13 @@ class UnifiedProductSearch:
         self, context: SearchContext, request: ProductSearchRequest
     ) -> ProductSearchResult:
         request.validate()
+        if (
+            request.query.strip()
+            and not any(ch.isalnum() for ch in request.query)
+            and not request.filters.has_hard_filters
+        ):
+            # «!!!» is not a query on any surface or mode.
+            return ProductSearchResult.abstain(self._mode, AbstainReason.EMPTY_QUERY)
         if not context.may_search:
             return ProductSearchResult.abstain(self._mode, AbstainReason.PERMISSION_DENIED)
         if context.audience is Audience.CUSTOMER and request.filters.status != "active":
@@ -705,9 +737,7 @@ class UnifiedProductSearch:
             return ProductSearchResult.abstain(mode, AbstainReason.FEATURE_DISABLED)
         exact_hits = await self._exact(context, request)
         if request.filters.has_hard_filters and not exact_hits:
-            return ProductSearchResult.abstain(
-                mode, AbstainReason.NO_CANDIDATES_AFTER_FILTERS
-            )
+            return ProductSearchResult.abstain(mode, AbstainReason.NO_CANDIDATES_AFTER_FILTERS)
         ranked = await self._ranked(context, request)
         if not request.filters.has_hard_filters:
             # No allowed set to intersect: ranked result stands, exact rows

@@ -59,6 +59,13 @@ class SearchPort(Protocol):
         ...
 
 
+def _unified_enabled() -> bool:
+    """Either product-search flag on → the unified contract arm."""
+    from app.modules.catalog.services.product_search import unified_search_enabled
+
+    return unified_search_enabled()
+
+
 def _bm25_enabled() -> bool:
     """PRODUCT_SEARCH_BM25 gate; a bad value never 500s search.
 
@@ -171,31 +178,48 @@ class PostgresSearch:
                     )
                 )
 
-        if "product" in wanted and is_postgres and _bm25_enabled():
-            # PRODUCT_SEARCH_BM25=on: BM25+RRF re-ranking over the exact/
-            # FTS/trigram/lexical candidate arms. Off (default) never
+        if "product" in wanted and is_postgres and _unified_enabled():
+            # Either search flag on: the unified contract (exact and/or
+            # BM25+RRF) answers products. Both off (default) never
             # reaches here — the arm below is the current behaviour.
-            from app.core.product_search_ranking import search_products_ranked
+            # The route already authorised a tenant member; the snippet
+            # carries only SKU/colour/size, never price/stock/cost.
+            from app.core.product_search_contract import (
+                Audience,
+                ProductSearchRequest,
+                SearchContext,
+                Surface,
+            )
+            from app.modules.catalog.services.product_search import (
+                search_products_unified,
+            )
 
-            ranked = await search_products_ranked(session, tenant_id, term, limit=limit)
-            if ranked.abstained:
-                # The reason is the honest answer to "why nothing?":
-                # keep it observable instead of a silent empty list.
+            result = await search_products_unified(
+                session,
+                SearchContext(
+                    tenant_id=tenant_id,
+                    surface=Surface.GLOBAL_SEARCH,
+                    audience=Audience.OWNER,
+                    permission_codes=frozenset({"products:read"}),
+                ),
+                ProductSearchRequest(query=term, limit=max(1, min(limit, 200))),
+            )
+            if result.abstained:
                 logger.info(
-                    "product search abstained: reason=%s candidates=%s",
-                    ranked.reason,
-                    ranked.candidates_considered,
+                    "product search abstained: reason=%s candidates=%s mode=%s",
+                    result.reason,
+                    result.candidates_considered,
+                    result.mode,
                 )
-            for i, hit in enumerate(ranked.hits):
-                # Matched variant's own facts; option keys under every
-                # stored spelling, bare Arabic (لون/مقاس) included.
+            for i, hit in enumerate(result.hits):
                 options = {
-                    str(key).strip().lower(): value for key, value in hit.option_values.items()
+                    str(key).strip().lower(): value
+                    for key, value in hit.matched_variant.option_values.items()
                 }
                 snippet = " · ".join(
                     str(part)
                     for part in (
-                        hit.matched_sku,
+                        hit.matched_variant.sku,
                         options.get("color")
                         or options.get("colour")
                         or options.get("اللون")
@@ -204,9 +228,6 @@ class PostgresSearch:
                     )
                     if part
                 )
-                # Exact tier, then partial code, then text; the index
-                # fraction preserves ranked order inside each tier when
-                # the caller re-sorts hits by rank.
                 tier = 0.0 if hit.exact_match else 0.5 if hit.partial_code_match else 1.0
                 hits.append(
                     SearchHit(
