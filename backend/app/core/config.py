@@ -500,6 +500,18 @@ class Settings(BaseSettings):
     # Off by default; turn on only after the product/permission/App Review
     # are in place, then reconnect Instagram once to grant it.
     meta_instagram_insights_enabled: bool = False
+    # Brand Marketing catalog events (2026-12-12): catalog/pricing/inventory/
+    # offers mutations stage outbox events (catalog.product.*, pricing.*,
+    # inventory.*, offers.*) and the marketing consumer batches them into one
+    # initiative per quiet window. OFF by default = zero behaviour change: no
+    # event is staged and the consumer acks-and-skips, so hot paths (every
+    # stock movement) pay nothing until HAMED turns this on.
+    marketing_catalog_events_enabled: bool = False
+    # Debounce for the marketing catalog consumer: a batch flushes after this
+    # many quiet seconds with no new catalog event, and never collects longer
+    # than the max window (a 200-product import is ONE initiative, not 200).
+    marketing_catalog_batch_quiet_seconds: int = 120
+    marketing_catalog_batch_max_seconds: int = 900
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.

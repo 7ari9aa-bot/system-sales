@@ -66,6 +66,54 @@ def _money(value: object) -> Decimal | None:
         return None
 
 
+def _offer_is_live(rule: DiscountRule, on_date: date) -> bool:
+    """An offer is live when active AND inside its date window (open ends count)."""
+    if rule.status != "active":
+        return False
+    if rule.starts_on is not None and on_date < rule.starts_on:
+        return False
+    if rule.ends_on is not None and on_date > rule.ends_on:
+        return False
+    return True
+
+
+async def _stage_offer_event(
+    session: AsyncSession, tenant_id: uuid.UUID, rule: DiscountRule, event_type: str, trigger: str
+) -> None:
+    """Stage offers.started/ended in the caller's transaction (flag-gated).
+
+    Only mutation-driven transitions stage here: create-while-live, activate,
+    archive-while-live. A window that opens/closes by the calendar alone has
+    no mutation to ride — that needs a scheduler sweep, recorded as a gap,
+    not faked here.
+    """
+    from app.core.config import get_settings
+
+    if not get_settings().marketing_catalog_events_enabled:
+        return
+    from app.core.events.writer import add_outbox_event
+
+    await add_outbox_event(
+        session,
+        aggregate_type="discount_rule",
+        aggregate_id=rule.id,
+        event_type=event_type,
+        tenant_id=tenant_id,
+        producer="pricing",
+        payload={
+            "discount_rule_id": str(rule.id),
+            "name": rule.name,
+            "kind": rule.kind,
+            "value": rule.value,
+            "scope": rule.scope,
+            "target_id": str(rule.target_id) if rule.target_id else None,
+            "starts_on": rule.starts_on.isoformat() if rule.starts_on else None,
+            "ends_on": rule.ends_on.isoformat() if rule.ends_on else None,
+            "trigger": trigger,
+        },
+    )
+
+
 def _round_to(value: Decimal, step: str) -> Decimal:
     """Round a price to the step the owner chose. "none" leaves it exactly as resolved."""
     if step not in {"0.25", "0.5", "1"}:
@@ -186,6 +234,7 @@ class PricingService:
             )
         )
         row = rows.scalars().first()
+        old_price = row.unit_price if row is not None else None
         if row is None:
             row = PriceListItem(
                 tenant_id=self.tenant_id,
@@ -198,6 +247,44 @@ class PricingService:
         else:
             row.unit_price = price
         await self.session.flush()
+        if old_price != price:
+            from app.core.config import get_settings
+
+            if get_settings().marketing_catalog_events_enabled:
+                from sqlalchemy import text as sa_text
+
+                from app.core.events.writer import add_outbox_event
+
+                # product_id via parameter-bound SQL: pricing does not import
+                # catalog models (module boundary), same precedent as the
+                # customers 360 read model.
+                product_id = (
+                    await self.session.execute(
+                        sa_text(
+                            "SELECT product_id FROM product_variants "
+                            "WHERE id = :vid AND tenant_id = :tid"
+                        ),
+                        {"vid": str(variant_id), "tid": str(self.tenant_id)},
+                    )
+                ).scalar_one_or_none()
+                await add_outbox_event(
+                    self.session,
+                    aggregate_type="variant",
+                    aggregate_id=variant_id,
+                    event_type="pricing.price_changed",
+                    tenant_id=self.tenant_id,
+                    producer="pricing",
+                    payload={
+                        "variant_id": str(variant_id),
+                        "product_id": str(product_id) if product_id else None,
+                        "source": "price_list",
+                        "field": "price",
+                        "old_price": old_price,
+                        "new_price": price,
+                        "price_list_id": str(list_id),
+                        "min_quantity": int(min_quantity),
+                    },
+                )
         return row
 
     # ----------------------------------------------------------------- discount rules
@@ -258,11 +345,18 @@ class PricingService:
             max_discount=_money(max_discount),
             requires_code=requires_code,
             priority=int(priority),
+            # Explicit, not the server_default: _offer_is_live reads status
+            # in this same transaction, before any refresh could fetch it.
+            status="active",
             starts_on=starts_on,
             ends_on=ends_on,
         )
         self.session.add(row)
         await self.session.flush()
+        if _offer_is_live(row, date.today()):
+            await _stage_offer_event(
+                self.session, self.tenant_id, row, "offers.started", "created"
+            )
         return row
 
     async def set_rule_status(self, rule_id: uuid.UUID, status: str) -> DiscountRule:
@@ -271,8 +365,18 @@ class PricingService:
         row = await self.session.get(DiscountRule, rule_id)
         if row is None or row.tenant_id != self.tenant_id:
             raise ValidationError("Offer not found")
+        was_live = _offer_is_live(row, date.today())
         row.status = status
         await self.session.flush()
+        is_live = _offer_is_live(row, date.today())
+        if is_live and not was_live:
+            await _stage_offer_event(
+                self.session, self.tenant_id, row, "offers.started", "activated"
+            )
+        elif was_live and not is_live:
+            await _stage_offer_event(
+                self.session, self.tenant_id, row, "offers.ended", "archived"
+            )
         return row
 
     # ----------------------------------------------------------------- resolution

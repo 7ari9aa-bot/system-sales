@@ -170,6 +170,46 @@ class MovementServiceMixin:
         )
         session.add(movement)
         await session.flush()
+        # Brand Marketing: _append is the SINGLE ledger writer (move / hold /
+        # release / reservations all land here), so stock_changed staged here
+        # covers every stock mutation in the same transaction. Flag off =
+        # nothing staged and no extra query on this hot path.
+        from app.core.config import get_settings
+
+        if get_settings().marketing_catalog_events_enabled:
+            from sqlalchemy import text as sa_text
+
+            from app.core.events.writer import add_outbox_event
+
+            product_id = (
+                await session.execute(
+                    sa_text(
+                        "SELECT product_id FROM product_variants "
+                        "WHERE id = :vid AND tenant_id = :tid"
+                    ),
+                    {"vid": str(variant_id), "tid": str(tenant_id)},
+                )
+            ).scalar_one_or_none()
+            await add_outbox_event(
+                session,
+                aggregate_type="variant",
+                aggregate_id=variant_id,
+                event_type="inventory.stock_changed",
+                tenant_id=tenant_id,
+                producer="inventory",
+                payload={
+                    "variant_id": str(variant_id),
+                    "product_id": str(product_id) if product_id else None,
+                    "warehouse_id": str(warehouse_id),
+                    "movement_id": str(movement.id),
+                    "direction": direction,
+                    "reason": reason,
+                    "quantity": quantity,
+                    "balance_after": balance_after,
+                    "reference_type": reference_type,
+                    "reference_id": str(reference_id) if reference_id else None,
+                },
+            )
         return movement
 
     # --------------------------------------------------- reserve/release ----

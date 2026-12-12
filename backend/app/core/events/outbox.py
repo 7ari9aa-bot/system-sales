@@ -82,6 +82,16 @@ logger = logging.getLogger(__name__)
 AUTOMATION_STREAM = "automation.events"
 _AUTOMATION_SKIP_PREFIXES = ("notification.", "webhook.", "workflow.")
 
+#: Brand Marketing fan-out, same reasoning as automation: catalog events land
+#: on per-aggregate streams (product.events, variant.events, ...), so the
+#: marketing batching consumer had no single stream to subscribe to. The
+#: relay publishes a second copy of every catalog/pricing/inventory/offers
+#: event to this stream. The consumer's own marketing.catalog_batch.* events
+#: are staged directly on it (aggregate_type="marketing") and are NOT
+#: re-fanned (the stream check below), so a flush can never double-fire.
+MARKETING_STREAM = "marketing.events"
+_MARKETING_PREFIXES = ("catalog.", "pricing.", "inventory.", "offers.")
+
 # P-02: the failed-row cool-down is a bounded exponential in ``attempts``,
 # stamped into ``not_before`` when a row fails and read back by the claim. The
 # base is the operator-configurable re-queue interval
@@ -478,6 +488,10 @@ class OutboxRelay:
                             _AUTOMATION_SKIP_PREFIXES
                         ):
                             await self._bus.publish(AUTOMATION_STREAM, payload, meta)
+                        if row["stream"] != MARKETING_STREAM and event_type.startswith(
+                            _MARKETING_PREFIXES
+                        ):
+                            await self._bus.publish(MARKETING_STREAM, payload, meta)
                     except Exception as exc:  # noqa: BLE001 — one bad event must not stop the relay
                         logger.exception("outbox.relay.publish_failed id=%s", row["id"])
                         last_error = str(exc)[:500]
