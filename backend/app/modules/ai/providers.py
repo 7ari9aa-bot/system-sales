@@ -1006,7 +1006,6 @@ class MultimodalEmbeddingProvider:
             raise ExternalProviderError(f"malformed vision embedding response: {exc}") from exc
 
 
-
 def _provider_retry_after_seconds(response, body) -> float | None:
     """Retry-After / retryAfter from a provider 429, seconds, if present.
 
