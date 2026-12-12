@@ -109,9 +109,7 @@ async def test_cancel_and_retry_edges(tenant_ctx):
 @pytest.mark.asyncio
 async def test_ambiguous_exits_only_through_reconcile(tenant_ctx):
     effect = await _record(tenant_ctx)
-    await EffectService.mark_executing(
-        tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id
-    )
+    await EffectService.mark_executing(tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id)
     effect = await EffectService.mark_ambiguous(
         tenant_ctx.session,
         tenant_ctx.tenant_id,
@@ -126,9 +124,7 @@ async def test_ambiguous_exits_only_through_reconcile(tenant_ctx):
             await getattr(EffectService, verb)(
                 tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id
             )
-    unchanged = await EffectService.get(
-        tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id
-    )
+    unchanged = await EffectService.get(tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id)
     assert unchanged.status == "AMBIGUOUS"
     assert unchanged.attempts == 1
 
@@ -147,12 +143,8 @@ async def test_ambiguous_exits_only_through_reconcile(tenant_ctx):
 @pytest.mark.asyncio
 async def test_completed_effect_is_never_reexecuted(tenant_ctx):
     effect = await _record(tenant_ctx)
-    await EffectService.mark_executing(
-        tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id
-    )
-    await EffectService.mark_completed(
-        tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id
-    )
+    await EffectService.mark_executing(tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id)
+    await EffectService.mark_completed(tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id)
     with pytest.raises(ConflictError):
         await EffectService.mark_executing(
             tenant_ctx.session, tenant_ctx.tenant_id, effect.effect_id

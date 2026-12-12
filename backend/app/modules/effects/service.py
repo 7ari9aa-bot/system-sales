@@ -14,7 +14,6 @@ from app.core.errors import ConflictError, NotFoundError, ValidationError
 from app.modules.effects.models import EffectLedger
 from app.modules.effects.schemas import compute_effect_idempotency_key
 
-
 #: Legal lifecycle edges, mirrored in the database by
 #: ``public.effect_ledger_transition`` (fe2026121210). The database is
 #: the enforcement point — ``sales_app`` holds no UPDATE on
@@ -163,9 +162,7 @@ class EffectService:
         elif effect.status not in _ALLOWED_FROM[to_status]:
             if to_status == "EXECUTING" and effect.status == "COMPLETED":
                 raise ConflictError(f"Effect {effect_id} is already COMPLETED")
-            raise ConflictError(
-                f"Effect {effect_id} cannot move {effect.status} -> {to_status}"
-            )
+            raise ConflictError(f"Effect {effect_id} cannot move {effect.status} -> {to_status}")
 
         outcome = (
             await session.execute(
@@ -190,12 +187,9 @@ class EffectService:
             raise NotFoundError(f"Effect {effect_id} not found")
         if outcome == "tenant_mismatch":
             raise ConflictError(
-                f"Effect {effect_id} transition refused: session is not "
-                f"bound to tenant {tenant_id}"
+                f"Effect {effect_id} transition refused: session is not bound to tenant {tenant_id}"
             )
-        raise ConflictError(
-            f"Effect {effect_id} cannot move {effect.status} -> {to_status}"
-        )
+        raise ConflictError(f"Effect {effect_id} cannot move {effect.status} -> {to_status}")
 
     @staticmethod
     async def mark_executing(
