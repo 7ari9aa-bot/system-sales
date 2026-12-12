@@ -9,6 +9,7 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `campaign.py`
 - `journey.py`
 - `models.py`
+- `publishing/` — governed Publish Gate (see `publishing/README.md`)
 - `router.py`
 - `routers/`
 - `schemas.py`
@@ -29,11 +30,13 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `journey_runs`
 - `journeys`
 - `leads`
+- `marketing_publish_events`
+- `marketing_publish_records`
 - `touchpoints`
 
 ## Depends on
 
-Other modules imported from here: `analytics`, `billing`, `catalog`, `conversations`, `customers`, `identity`, `orders`, `platform`, `segments`.
+Other modules imported from here: `ai`, `analytics`, `billing`, `catalog`, `conversations`, `customers`, `effects`, `identity`, `orders`, `platform`, `segments`.
 Import boundaries between modules are ratcheted by `tests/test_module_boundaries.py`; do not add
 new cross-module imports without a reason, and never raise that baseline yourself.
 

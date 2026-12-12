@@ -412,6 +412,8 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.touchpoints", "delete"),
     ("public.calls", "delete"),
     ("public.webhooks", "delete"),
+    ("public.marketing_publish_events", "delete"),
+    ("public.marketing_publish_records", "delete"),
     ("public.assistant_task_events", "delete"),
     ("public.assistant_task_steps", "delete"),
     ("public.assistant_tasks", "delete"),

@@ -35,6 +35,7 @@ from app.core.db import SessionLocal, bind_tenant
 from app.core.events.bus import Event
 from app.modules.platform.models import ScheduledJob
 from app.workers.base import StreamWorker
+from app.workers.marketing_publish import register_marketing_publish_worker
 from app.workers.plan_approval_expiry import register_plan_approval_expiry_worker
 from app.workers.plan_draft_expiry import register_plan_draft_expiry_worker
 
@@ -462,6 +463,11 @@ register_plan_approval_expiry_worker()
 # job, zero behaviour change). Expires overdue drafts + review tasks;
 # approves/executes/queues nothing.
 register_plan_draft_expiry_worker()
+
+# Brand Marketing Publish Gate sweep. Registered only when
+# MARKETING_PUBLISH_GATE is shadow/on (default off = no handler, no
+# recurring job, zero behaviour change).
+register_marketing_publish_worker()
 
 
 async def _handle_expire_budget_reservations(session, tenant_id, payload: dict) -> dict:
