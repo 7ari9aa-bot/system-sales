@@ -78,6 +78,7 @@ from .plan import (
     PlanStatus,
     PlanStore,
     build_plan,
+    store_list_for_task,
     store_put,
     store_transition,
 )
@@ -735,17 +736,28 @@ class ProductPreparer:
 
         # Same task/step/capability, changed snapshot or proposal: new
         # plan supersedes the still-prepared old one; approval can never
-        # cover stale operands.
+        # cover stale operands. Cross-process truth is the store, not
+        # this process's index (Phase 11: the caller builds a fresh
+        # preparer per tool call, so a process-local latest-by-step
+        # would leave the stale draft live beside its successor).
         step_key = (ctx.tenant_id, task_id, step_id, capability)
-        prior_key = self._latest_by_step.get(step_key)
-        if prior_key is not None and prior_key != plan.idempotency_key:
-            prior = self._by_key.get(prior_key)
-            if prior is not None and prior.plan.status is PlanStatus.PREPARED:
-                superseded = await store_transition(
-                    self.plans, ctx.tenant_id, prior.plan.plan_id, PlanStatus.SUPERSEDED
-                )
-                self._by_key[prior_key] = replace(prior, plan=superseded)
-                plan = replace(plan, supersedes_plan_id=prior.plan.plan_id)
+        priors = [
+            prior
+            for prior in await store_list_for_task(self.plans, ctx.tenant_id, task_id)
+            if prior.capability == capability
+            and prior.step_id == step_id
+            and prior.workspace_id == ctx.workspace_id
+            and prior.status is PlanStatus.PREPARED
+            and prior.idempotency_key != plan.idempotency_key
+        ]
+        for prior in priors:
+            superseded = await store_transition(
+                self.plans, ctx.tenant_id, prior.plan_id, PlanStatus.SUPERSEDED
+            )
+            cached = self._by_key.get(prior.idempotency_key)
+            if cached is not None:
+                self._by_key[prior.idempotency_key] = replace(cached, plan=superseded)
+            plan = replace(plan, supersedes_plan_id=prior.plan_id)
 
         stored = await store_put(self.plans, plan)
         summary = ProductPrepareSummary(

@@ -83,6 +83,60 @@ class AsyncPlanStore:
         return self.inner.list_for_task(tenant_id, task_id)
 
 
+class FakeTaskSession:
+    """In-memory session double for the real AssistantTaskService.
+
+    Phase 11: prepare materializes a durable task row through the real
+    service; this double evaluates its tenant/id/key selects against
+    added rows. DB/RLS proof is REQUIRE_DB CI, not claimed here.
+    """
+
+    def __init__(self):
+        self.rows = []
+
+    def add(self, row):
+        self.rows.append(row)
+
+    async def flush(self):
+        return None
+
+    def begin_nested(self):
+        from contextlib import asynccontextmanager
+
+        @asynccontextmanager
+        async def _cm():
+            yield
+
+        return _cm()
+
+    async def execute(self, stmt, params=None):
+        entity = stmt.column_descriptions[0]["entity"]
+        rows = [r for r in self.rows if isinstance(r, entity)]
+        for criterion in stmt._where_criteria:
+            key = criterion.left.key
+            value = criterion.right.value
+            rows = [r for r in rows if getattr(r, key) == value]
+        rows.sort(key=lambda r: getattr(r, "seq", 0))
+
+        class _Scalars:
+            def all(self):
+                return list(rows)
+
+        class _Result:
+            def scalar_one_or_none(self):
+                return rows[0] if rows else None
+
+            def scalars(self):
+                return _Scalars()
+
+        return _Result()
+
+    def tasks(self):
+        from app.modules.ai.tasks.models import AssistantTask
+
+        return [r for r in self.rows if isinstance(r, AssistantTask)]
+
+
 class FakeProductReader:
     def __init__(self, snap=None):
         self.snap = snap or ProductSnapshot(
@@ -209,6 +263,7 @@ def make_deps(store=None):
         parked.append((ctx.channel, plan.plan_id, plan.changes_hash))
         return SimpleNamespace(request_id="req-1")
 
+    session = FakeTaskSession()
     deps = pt.PrepareDeps(
         product_reader=lambda session: product_reader,
         plan_store=lambda session: store,
@@ -223,7 +278,9 @@ def make_deps(store=None):
         purchase=purchase_reader,
         settings=settings_reader,
         parked=parked,
+        session=session,
     )
+    deps._test_session = session  # noqa: SLF001 - test double wiring
     return deps, fakes
 
 
@@ -239,11 +296,14 @@ def turn(channel="chat", perms=ALL_PERMS, run_id="run-1"):
     return stack
 
 
-async def call(tool, args, *, deps, modes=None, channel="chat", perms=ALL_PERMS, **kw):
+async def call(
+    tool, args, *, deps, modes=None, channel="chat", perms=ALL_PERMS, session=None, **kw
+):
+    call_session = session if session is not None else getattr(deps, "_test_session", None)
     with turn(channel=channel, perms=perms):
         return await pt.run_prepare_tool(
             tool,
-            session=None,
+            session=call_session,
             tenant_id=TENANT,
             arguments=args,
             deps=deps,
@@ -302,6 +362,7 @@ async def test_flag_off_and_kill_touch_nothing():
     assert fakes.settings.calls == []
     assert fakes.store.puts == 0
     assert fakes.parked == []
+    assert fakes.session.tasks() == []  # flag off creates no task row
 
 
 def test_specs_strict_schema_medium_and_not_l1_reads():
@@ -360,6 +421,11 @@ async def test_shadow_product_update_prepares_plan_only():
     assert plan.status is PlanStatus.PREPARED
     assert fakes.product.domain_writes == 0
     assert fakes.parked == []  # L2: no approval request claimed or created
+    # Phase 11: L2 review task row, waiting_input, never queued.
+    assert result["task_status"] == "waiting_input"
+    tasks = fakes.session.tasks()
+    assert len(tasks) == 1 and str(tasks[0].id) == result["task_id"]
+    assert str(tasks[0].plan_id) == result["plan_id"] and tasks[0].job_id is None
 
 
 async def test_shadow_variant_purchase_stock_setting_prepare():
@@ -392,6 +458,7 @@ async def test_shadow_variant_purchase_stock_setting_prepare():
     )
     assert setting["status"] == "prepared_not_executed"
     assert setting["approval_status"] == "pending_screen_approval"
+    assert setting["task_status"] == "waiting_approval"
     assert setting["approval_request_id"] == "req-1"
     assert fakes.parked and fakes.parked[0][1] == setting["plan_id"]
     # Zero domain writes across every preparer; only plans were stored.
@@ -428,6 +495,8 @@ async def test_dedupe_same_run_same_intent_one_plan():
     assert second["plan_id"] == first["plan_id"]
     assert second["deduplicated"] is True
     assert len(fakes.store.inner._plans) == 1
+    assert second["task_id"] == first["task_id"]
+    assert len(fakes.session.tasks()) == 1  # dedupe = one task
 
 
 # -- refusals pre-read ----------------------------------------------------------

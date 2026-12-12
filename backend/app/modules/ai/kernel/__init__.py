@@ -102,6 +102,7 @@ from .plan import (
     material_diff_reasons,
     snapshot_hash,
 )
+from .plan_task import ensure_plan_task, plan_slot_task_id
 from .policy import (
     Approval,
     ApprovalKind,
@@ -323,7 +324,9 @@ __all__ = [
     "canonical_fingerprint",
     "compute_changes_hash",
     "derive_idempotency_key",
+    "ensure_plan_task",
     "link_plan_to_task",
+    "plan_slot_task_id",
     "plan_task_id",
     "material_diff_reasons",
     "resolve",

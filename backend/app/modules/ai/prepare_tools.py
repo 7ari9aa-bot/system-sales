@@ -50,6 +50,16 @@ hash for screen review. Every result carries ``executed: False`` and
 an instruction to say the plan is prepared and awaiting screen
 approval/review, never that anything was applied. L4 is never
 voice-approved: no L4 tool exists here and this module never decides.
+
+Task row (Phase 11 Team C): every prepared plan materializes its durable
+assistant task (+ one step) in the same transaction, keyed by a
+deterministic intent slot (tenant/workspace/run/tool/entity) -- dedupe
+reuses the one task, supersede relinks it, refusals and flag-off create
+nothing. L3 parks task+request together (WAITING_APPROVAL) so an
+approved plan can queue through the existing dual-flag gate instead of
+hitting ``task_missing``; L2 gets a WAITING_INPUT review task only --
+never queued, never claimable, no approval claimed. Shadow creates the
+task and queues/executes nothing.
 """
 
 from __future__ import annotations
@@ -362,6 +372,8 @@ def _prepared(
     approval_request_id: str | None,
     approval_status: str,
     deduplicated: bool = False,
+    task_id: str | None = None,
+    task_status: str | None = None,
 ):
     return {
         "status": "prepared_not_executed",
@@ -376,6 +388,8 @@ def _prepared(
         "approval_status": approval_status,
         "channel": channel,
         "deduplicated": deduplicated,
+        "task_id": task_id,
+        "task_status": task_status,
         "note": (
             "A plan is prepared and awaiting screen approval/review. "
             "Nothing has been executed or applied; say exactly that, "
@@ -404,24 +418,73 @@ def _caller_context(tenant_id: object, channel: str):
     )
 
 
-async def _park_approval(session: Any, ctx: Any, plan: Any, deps: PrepareDeps):
-    """Approval-request creation as the Phase 6/7 runtime provides it.
+def _entity_key(tool: PrepareToolDef, args: dict) -> str:
+    """Intent-slot entity from the validated arguments (never scope).
+
+    Same entity + same tool + same run = same task slot, which is
+    exactly the preparers' dedupe/supersede scope; a different product,
+    variant or setting in the same turn is its own task/plan.
+    """
+    if tool.capability in ("product.plan_update", "product.plan_variant_add"):
+        return str(args.get("product_id") or "").strip()
+    if tool.capability == "stock.adjustment_prepare":
+        return str(args.get("variant_id") or "").strip()
+    if tool.capability == "settings.set_single":
+        return str(args.get("key") or "").strip()
+    return ""  # purchase draft: one slot per run/tool (period supersedes)
+
+
+async def _park_approval(session: Any, ctx: Any, plan: Any, deps: PrepareDeps, task: Any):
+    """Park the L3 approval request AND its task, one transaction.
 
     Returns ``(request_id, approval_status)``. L2 drafts take no
-    approval request (kind NONE) and none is claimed. L3 parks only
-    when both approval flags are shadow; otherwise the plan stands
-    prepared with the surface honestly reported off. Never decides,
-    never executes -- L4 screen-confirm stays with the decide surface.
+    approval request (kind NONE) and none is claimed -- their task is
+    already WAITING_INPUT review. L3 parks only when both approval
+    flags are shadow; otherwise the plan + task stand prepared
+    (PLANNING) with the surface honestly reported off and nothing
+    queued. Never decides, never executes -- the Phase 8 dual-flag
+    gate at decide/worker is untouched.
     """
     from app.modules.ai.kernel.approval import approval_kind_for
     from app.modules.ai.kernel.policy import ApprovalKind
+    from app.modules.ai.tasks.service import AssistantTaskService
+    from app.modules.ai.tasks.states import StepStatus, TaskStatus
 
     if approval_kind_for(plan) is ApprovalKind.NONE:
         return None, "not_requested_l2_draft"
+    tenant_uuid = uuid.UUID(plan.tenant_id)
+    task_uuid = uuid.UUID(plan.task_id)
+
+    async def _park_task(request_id: str) -> None:
+        # Start the step so park moves it to WAITING_APPROVAL; a
+        # superseding re-park keeps the step waiting and swaps target.
+        if TaskStatus(task.status) is TaskStatus.PLANNING:
+            await AssistantTaskService.transition_step(
+                session, tenant_uuid, task_uuid, plan.step_id, StepStatus.RUNNING
+            )
+        waiting = {
+            "kind": "plan_approval",
+            "request_id": request_id,
+            "plan_id": plan.plan_id,
+            "changes_hash": plan.changes_hash,
+            "capability": plan.capability,
+            "risk": plan.risk.value,
+            "expires_at": plan.expires_at.isoformat(),
+            "step_key": plan.step_id,
+        }
+        if plan.supersedes_plan_id:
+            waiting["supersedes_plan_id"] = plan.supersedes_plan_id
+        parked = await AssistantTaskService.park_waiting_approval(
+            session, tenant_uuid, task_uuid, waiting=waiting
+        )
+        task.status = parked.status
+        task.waiting = parked.waiting
+
     if deps.approval_parker is not None:
         request = await deps.approval_parker(session, ctx, plan)
         if request is None:
             return None, "approval_surface_off"
+        await _park_task(request.request_id)
         return request.request_id, "pending_screen_approval"
     from app.modules.ai.kernel.approval_runtime import (
         ApprovalRuntimeMode,
@@ -432,6 +495,7 @@ async def _park_approval(session: Any, ctx: Any, plan: Any, deps: PrepareDeps):
         DecideSurfaceMode,
         capability_permission,
         decide_surface_mode,
+        park_plan_for_approval,
     )
 
     if (
@@ -440,9 +504,22 @@ async def _park_approval(session: Any, ctx: Any, plan: Any, deps: PrepareDeps):
     ):
         return None, "approval_surface_off"
     runtime = build_db_approval_runtime(session, capability_permission, lambda _cap: None)
-    request = await runtime.request_approval(ctx, plan)
-    if request is None:  # kill switch engaged between checks: fail honest
-        return None, "approval_surface_off"
+    if TaskStatus(task.status) is TaskStatus.PLANNING:
+        await AssistantTaskService.transition_step(
+            session, tenant_uuid, task_uuid, plan.step_id, StepStatus.RUNNING
+        )
+    # park_plan_for_approval = request + task WAITING_APPROVAL atomically;
+    # its waiting payload is the decide-surface shape. A superseding
+    # re-park needs the supersedes marker for the target swap, so that
+    # case parks the request first, then the task with the marker.
+    if plan.supersedes_plan_id and TaskStatus(task.status) is TaskStatus.WAITING_APPROVAL:
+        request = await runtime.request_approval(ctx, plan)
+        if request is None:
+            return None, "approval_surface_off"
+        await _park_task(request.request_id)
+        return request.request_id, "pending_screen_approval"
+    request = await park_plan_for_approval(session, runtime, ctx, plan)
+    task.status = TaskStatus.WAITING_APPROVAL.value
     return request.request_id, "pending_screen_approval"
 
 
@@ -494,12 +571,21 @@ async def run_prepare_tool(
         return _refusal(tool, (f"unknown_argument_fields:{','.join(unknown)}",))
 
     ctx = _caller_context(tenant_id, turn.channel)
-    # The run id itself (a UUID): decide-surface task exit parses
-    # task_id as a UUID and treats a missing task row as task_missing;
-    # a prefixed string would crash decide after approval. No task row
-    # is created here, so an approved plan queues no execution from
-    # this caller (task creation is its own wiring phase).
-    task_id = turn.run_id
+    # Durable task slot (Phase 11): deterministic per tenant/workspace/
+    # run/tool/entity, stamped into the plan so the task row, approval
+    # request and executor job all name the same task. Dedupe/supersede
+    # within the slot reuse it; nothing is created yet -- a refusal
+    # below leaves no task row.
+    from app.modules.ai.kernel.plan_task import plan_slot_task_id
+
+    entity_key = _entity_key(tool, args)
+    task_id = plan_slot_task_id(
+        tenant_id=ctx.tenant_id,
+        workspace_id=ctx.workspace_id,
+        run_id=turn.run_id,
+        tool_name=tool_name,
+        entity_key=entity_key,
+    )
     step_id = tool_name
 
     if tool.capability in ("product.plan_update", "product.plan_variant_add"):
@@ -521,7 +607,21 @@ async def run_prepare_tool(
     exceptions = tuple(getattr(getattr(result, "summary", None), "exceptions", ()) or ())
     if not exceptions:
         exceptions = tuple(plan.exceptions or ())
-    request_id, approval_status = await _park_approval(session, ctx, plan, deps)
+    # Materialize the durable task (+step) in this same transaction,
+    # then park L3 approval+task together. Any failure here rolls the
+    # plan back with it (runner savepoint): no plan without its task,
+    # no orphan task without its plan.
+    from app.modules.ai.kernel.plan_task import ensure_plan_task
+
+    task = await ensure_plan_task(
+        session, ctx, plan, channel=turn.channel, run_id=turn.run_id, entity_key=entity_key
+    )
+    if plan.status.value != "prepared":
+        # Dedupe replay of a settled plan (approved/expired/superseded):
+        # never re-park, never claim a fresh approval request.
+        request_id, approval_status = None, f"plan_{plan.status.value}"
+    else:
+        request_id, approval_status = await _park_approval(session, ctx, plan, deps, task)
     return _prepared(
         tool,
         plan,
@@ -530,6 +630,8 @@ async def run_prepare_tool(
         approval_request_id=request_id,
         approval_status=approval_status,
         deduplicated=bool(getattr(result, "deduplicated", False)),
+        task_id=str(task.id),
+        task_status=str(task.status),
     )
 
 
