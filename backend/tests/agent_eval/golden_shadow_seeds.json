@@ -505,6 +505,69 @@
       "kill_switch": true,
       "expect": "off",
       "risk": "critical"
+    },
+    {
+      "id": "ai_v2_settings_execute-default-off",
+      "flag": "AI_V2_SETTINGS_EXECUTE",
+      "field": "ai_v2_settings_execute",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_settings_execute-shadow",
+      "flag": "AI_V2_SETTINGS_EXECUTE",
+      "field": "ai_v2_settings_execute",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_settings_execute-kill-overrides-shadow",
+      "flag": "AI_V2_SETTINGS_EXECUTE",
+      "field": "ai_v2_settings_execute",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_settings_execute-kill-overrides-invalid",
+      "flag": "AI_V2_SETTINGS_EXECUTE",
+      "field": "ai_v2_settings_execute",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_settings_execute-invalid-raises",
+      "flag": "AI_V2_SETTINGS_EXECUTE",
+      "field": "ai_v2_settings_execute",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_settings_execute-on-allowed",
+      "flag": "AI_V2_SETTINGS_EXECUTE",
+      "field": "ai_v2_settings_execute",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "on",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_settings_execute-kill-overrides-on",
+      "flag": "AI_V2_SETTINGS_EXECUTE",
+      "field": "ai_v2_settings_execute",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
     }
   ]
 }

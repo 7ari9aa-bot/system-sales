@@ -432,3 +432,38 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   `ai.v2.plan_approval_expiry`, 5m): registered at scheduler import
   ONLY when both flags are shadow; handler also no-ops when off, so a
   row outliving a flag flip expires nothing. Bounded per tenant.
+
+## Phase 8B (Team B): `settings.set_single` Execute capability
+
+- `settings_capability.py` — self-contained L3 handler for the executor
+  registry (Team A plugs in via `register_settings_set_single(registry,
+  domain=..., definition_lookup=REGISTRY.get, mode=...)`, which registers
+  the contract — owner `system`, reversible, read-back verification,
+  UNKNOWN probe — and returns the handler). Contract single-sourced:
+  `seed.py` and shadow wiring reuse it plus the closed
+  `SAFE_SETTING_KEYS` allowlist (cosmetic/alerting/presentation keys
+  only; billing/roles/secrets/permissions/security/tax/pricing/POS
+  domains explicitly denied, no raw-key path, no L4).
+- Flag `AI_V2_SETTINGS_EXECUTE` (`Settings.ai_v2_settings_execute`,
+  registry `app/core/v2_flags.py`, allowed `off|shadow|on`, default
+  `off`, **unwired**): off refuses prepare/execute/verify/probe before
+  touching the domain; shadow prepares/verifies/probes read-only and
+  execute refuses; on allows execute of an APPROVED, unexpired plan in
+  the exact tenant/workspace/branch scope it was prepared in, with
+  `settings:write`. Kill switch forces off over every mode. Nothing is
+  wired into the live assistant; flipping the flag alone changes
+  nothing until the executor lands.
+- Prepare builds the immutable Plan (before/after, OCC `data_version`
+  = expected settings-history id or `no-history`, exceptions) and
+  writes nothing. Execute re-reads first (history moved + value not
+  intended = `occ_conflict`, plan excluded, no write; value already
+  intended = verified idempotent replay), then writes through the
+  existing settings domain service ONLY (`SettingsDomainAdapter` over
+  an injected `SettingsService`; no SQL/DB/settings imports in the
+  kernel module; caller owns the transaction), then verifies by
+  re-read. Ambiguous domain failure probes actual vs intended before
+  reporting (applied / conclusively not applied / UNKNOWN — never a
+  guessed outcome, never a blind retry). Compensation is
+  `prepare_compensation`: a NEW correctable PREPARED plan restoring
+  the previous value (own approval required; refuses if a third party
+  moved the value).
