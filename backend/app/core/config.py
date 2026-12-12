@@ -534,6 +534,15 @@ class Settings(BaseSettings):
     # = readiness reads + measurement reports, persists nothing; "on" =
     # measurements persist. An unrecognised value raises at resolution.
     marketing_media_readiness: str = "off"
+    # Brand Marketing gradual activation (modules/marketing/activation):
+    # "off" (default) = zero behaviour change for every store; "shadow"
+    # lets per-store stages (MARKETING_ACTIVATION_STORES) take effect in
+    # order read -> content request -> pause/cancel/postpone -> takedown
+    # request. There is deliberately no "on" (no live publish stage);
+    # publishing stays behind marketing_publish_gate + merchant approval.
+    # MARKETING_ACTIVATION_KILL_SWITCH and the v2 kill switch force off.
+    marketing_activation: str = "off"
+    marketing_activation_kill_switch: bool = False
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.

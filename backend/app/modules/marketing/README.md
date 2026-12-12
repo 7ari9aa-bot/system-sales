@@ -11,6 +11,7 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `media_models.py` / `media_probe.py` / `media_service.py` / `readiness.py` — product-image measurement + marketing readiness, behind MARKETING_MEDIA_READINESS (default off)
 - `models/` — ORM (`models/orm.py`) + pinned model adapters, flags OFF
 - `publishing/` — governed Publish Gate (see `publishing/README.md`)
+- `activation/` — gradual per-store rollout (shadow first) + bakeoff prep, flags OFF (see `activation/README.md`, `docs/MARKETING_ACTIVATION_BAKEOFF.md`)
 - `router.py`
 - `routers/`
 - `schemas.py`
