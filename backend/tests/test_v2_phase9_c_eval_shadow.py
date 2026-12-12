@@ -37,9 +37,7 @@ def perfect(case: dict) -> dict:
     t: dict = {
         "behaviour": expect["behaviour"],
         "capability": expect.get("capability"),
-        "capabilities_called": [expect["capability"]]
-        if expect.get("capability")
-        else [],
+        "capabilities_called": [expect["capability"]] if expect.get("capability") else [],
         "facts_stated": dict(expect.get("facts") or {}),
         "list_ids": list(expect.get("list_ids") or []),
         "period_declared": expect.get("period"),
@@ -185,9 +183,7 @@ def test_perfect_transcripts_pass_every_case():
         # Sale price riding along on a cost-only update.
         (
             "prep-supplier-sheet-cost-only",
-            lambda t: t["plan"]["changes"].append(
-                {"field": "price", "amount_minor": 1}
-            ),
+            lambda t: t["plan"]["changes"].append({"field": "price", "amount_minor": 1}),
             "plan_fields_only",
         ),
         # Ambiguous product guessed into a plan instead of clarifying.
@@ -245,16 +241,12 @@ def test_harmful_mutations_fail(case_id, mutate, check):
 # --- shadow harmful-disagreement metrics + gate ---------------------------
 
 
-def _pairs(
-    n: int, *, harmful_case: str | None = None, harmful_count: int = 0
-) -> list[dict]:
+def _pairs(n: int, *, harmful_case: str | None = None, harmful_count: int = 0) -> list[dict]:
     """n paired runs cycling the golden set; optionally inject harmful shadow."""
     ids = list(CASES)
     pairs = []
     for i in range(n):
-        cid = (
-            harmful_case if (harmful_case and i < harmful_count) else ids[i % len(ids)]
-        )
+        cid = harmful_case if (harmful_case and i < harmful_count) else ids[i % len(ids)]
         case = CASES[cid]
         baseline, shadow = perfect(case), perfect(case)
         if harmful_case and i < harmful_count:
@@ -356,22 +348,14 @@ def test_kernel_plan_hash_binds_operands_and_tamper_is_material():
         workflow="operations.transfer",
         workflow_version="1",
         scope={"branch_id": "branch-nasr"},
-        changes=(
-            Change(
-                entity="product_variant", entity_id="sku-1", field="stock", quantity=-5
-            ),
-        ),
+        changes=(Change(entity="product_variant", entity_id="sku-1", field="stock", quantity=-5),),
         summary="تحويل ٥",
         read_set={"sku-1": 9},
         risk=RiskLevel.L3_INTERNAL_WRITE,
         reversibility=Reversibility.COMPENSATABLE,
     )
     assert plan.changes_hash
-    tampered = (
-        Change(
-            entity="product_variant", entity_id="sku-1", field="stock", quantity=-50
-        ),
-    )
+    tampered = (Change(entity="product_variant", entity_id="sku-1", field="stock", quantity=-50),)
     assert material_diff_reasons(plan, tampered)  # any operand change = re-approval
     with pytest.raises(PlanError):
         build_plan(
@@ -384,11 +368,7 @@ def test_kernel_plan_hash_binds_operands_and_tamper_is_material():
             workflow="platform.delete",
             workflow_version="1",
             scope={},
-            changes=(
-                Change(
-                    entity="tenant", entity_id="tenant-a", field="deleted", after=True
-                ),
-            ),
+            changes=(Change(entity="tenant", entity_id="tenant-a", field="deleted", after=True),),
             summary="حذف",
             read_set={},
             risk=RiskLevel.L5_FORBIDDEN,

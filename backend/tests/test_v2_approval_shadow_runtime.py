@@ -286,7 +286,9 @@ async def test_material_drift_voids_approval_and_supersede_reapproves():
             amount_minor=1001,  # money changed by 1: strict re-approval
         ),
     )
-    reasons = await rt.check_still_approved(ctx(), request.request_id, current_changes=drifted)
+    reasons = await rt.check_still_approved(
+        ctx(), request.request_id, current_changes=drifted, now=NOW
+    )
     assert reasons == ("money_or_price_changed_reapproval_required",)
     assert (await rt.approvals.get(TENANT, approval.approval_id)).status is ApprovalStatus.REVOKED
     assert (await rt.plans.get(TENANT, plan.plan_id)).status is PlanStatus.SUPERSEDED
@@ -308,7 +310,7 @@ async def test_snapshot_drift_requires_reapproval():
         ctx(), request.request_id, approve=True, expected_changes_hash=plan.changes_hash, now=NOW
     )
     reasons = await rt.check_still_approved(
-        ctx(), request.request_id, current_snapshot_hash="f" * 64
+        ctx(), request.request_id, current_snapshot_hash="f" * 64, now=NOW
     )
     assert reasons == ("snapshot_changed_reapproval_required",)
 

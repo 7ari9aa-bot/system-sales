@@ -591,3 +591,25 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   (`execute_operations_prepare` + preparer `execute()` raise; `on`
   raises at flag resolution). Flags default off; no assistant tool
   calls the entrypoints yet, so both stay `wired=False` honestly.
+
+## Phase 9 integration (A + B + C)
+
+- Union surface: `product.plan_update`, `product.plan_variant_add`
+  (flag `AI_V2_PRODUCT_PREPARE`), `purchase.plan_draft` (flag
+  `AI_V2_OPERATIONS_PURCHASE_DRAFT`) and `stock.adjustment_prepare`
+  (flag `AI_V2_OPERATIONS_STOCK_ADJUSTMENT`) -- all L2 prepare-only,
+  registered dark (rollout OFF), both new flags `off` (default) |
+  `shadow` only, `on` raises, kill switch forces off, `wired=False`
+  (no live assistant caller yet). Golden shadow seeds: 84 = 12 flags x 7.
+- No execute path exists for any of the four: preparer `execute()` and
+  `execute_operations_prepare()` raise flag-off and shadow alike, and
+  the Phase-8 executor registry (settings-only) refuses to register a
+  handler for them. A plan prepared in shadow stays `PREPARED` and
+  never becomes executable retroactively when flags flip; applying a
+  plan is a later L3 capability behind its own approval.
+- Team C golden prepare set (`tests/agent_eval/golden_prepare_v2.json`,
+  29 cases) capability names for A/B cases are the real registered
+  names (`stock.adjustment_prepare`, `product.plan_variant_add`,
+  `purchase.plan_draft`); future-capability cases keep their Phase-0
+  names until those capabilities exist. Integration pins:
+  `tests/test_v2_phase9_integration.py`.
