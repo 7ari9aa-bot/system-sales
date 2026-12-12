@@ -399,7 +399,7 @@ def test_migration_single_head_and_dismissed_census():
         if down:
             downs.update(re.findall(r'"([^"]+)"', down.group(1)))
     heads = [r for r in revisions if r not in downs]
-    assert heads == ["fe2026121207"]
+    assert heads == ["fe2026121208"]
     migration = revisions["fe2026121202"].read_text(encoding="utf-8")
     assert '"dismissed"' in migration
     assert "ck_ai_plans_l2_never_approved" in migration

@@ -139,7 +139,12 @@ class FacebookPublishAdapter:
         media_urls: tuple[str, ...],
         link: str | None,
         schedule_at: datetime | None,
+        media_format: str = "feed",
     ) -> ProviderReceipt:
+        if media_format != "feed":
+            # No Facebook carousel/story implementation exists here;
+            # refuse rather than silently posting a feed post instead.
+            raise ProviderRejected(f"facebook {media_format} is not implemented")
         self._require_credentials(credentials)
         try:
             post_id = await self._pages().publish_post(
@@ -247,13 +252,37 @@ class InstagramPublishAdapter:
         media_urls: tuple[str, ...],
         link: str | None,
         schedule_at: datetime | None,
+        media_format: str = "feed",
     ) -> ProviderReceipt:
         if schedule_at is not None:
             raise ProviderRejected("instagram has no native scheduling; gate submits at due time")
         if link:
             raise ProviderRejected("instagram posts carry no link field")
         try:
-            post_id = await self._instagram().publish_post(credentials, list(media_urls), caption)
+            if media_format == "story":
+                if caption.strip():
+                    raise ProviderRejected("instagram stories carry no caption")
+                if len(media_urls) != 1:
+                    raise ProviderRejected("an instagram story is exactly one picture")
+                post_id = await self._instagram().publish_story(credentials, media_urls[0])
+            elif media_format == "carousel":
+                if not 2 <= len(media_urls) <= 10:
+                    raise ProviderRejected("an instagram carousel is 2..10 pictures in order")
+                # Gateway builds child containers in list order; the
+                # approved slide order is preserved end to end.
+                post_id = await self._instagram().publish_post(
+                    credentials, list(media_urls), caption
+                )
+            elif media_format == "feed":
+                if len(media_urls) != 1:
+                    raise ProviderRejected(
+                        "an instagram feed post is one picture; use carousel for 2..10"
+                    )
+                post_id = await self._instagram().publish_post(
+                    credentials, list(media_urls), caption
+                )
+            else:
+                raise ProviderRejected(f"unknown instagram media_format {media_format!r}")
         except Exception as exc:  # noqa: BLE001 - classified at this boundary
             raise classify_provider_error(exc) from exc
         return ProviderReceipt(post_id=str(post_id))

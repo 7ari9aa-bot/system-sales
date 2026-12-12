@@ -131,9 +131,16 @@ class FakeAdapter:
         self.outcomes: list[Any] = []  # receipt | exception, per publish call
         self.readable = True
 
-    async def publish(self, credentials, *, caption, media_urls, link, schedule_at):
+    async def publish(
+        self, credentials, *, caption, media_urls, link, schedule_at, media_format="feed"
+    ):
         self.publish_calls.append(
-            {"caption": caption, "media_urls": media_urls, "schedule_at": schedule_at}
+            {
+                "caption": caption,
+                "media_urls": media_urls,
+                "schedule_at": schedule_at,
+                "media_format": media_format,
+            }
         )
         outcome = self.outcomes.pop(0) if self.outcomes else None
         if isinstance(outcome, Exception):
@@ -446,9 +453,16 @@ def test_verify_caption_mismatch_becomes_ambiguous():
     record = h.schedule()
     original = h.adapter.publish
 
-    async def lying_publish(credentials, *, caption, media_urls, link, schedule_at):
+    async def lying_publish(
+        credentials, *, caption, media_urls, link, schedule_at, media_format="feed"
+    ):
         receipt = await original(
-            credentials, caption=caption, media_urls=media_urls, link=link, schedule_at=schedule_at
+            credentials,
+            caption=caption,
+            media_urls=media_urls,
+            link=link,
+            schedule_at=schedule_at,
+            media_format=media_format,
         )
         post = h.adapter.posts[receipt.post_id]
         h.adapter.posts[receipt.post_id] = ProviderPost(

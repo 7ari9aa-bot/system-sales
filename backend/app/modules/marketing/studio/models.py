@@ -119,6 +119,9 @@ class MarketingStudioArtifact(TenantMixin, AppendOnlyCreatedAtMixin, IdMixin, Ba
     revision_number: Mapped[int] = mapped_column(Integer, nullable=False)
     channel: Mapped[str] = mapped_column(String(31), nullable=False)
     target_format: Mapped[str] = mapped_column(String(31), nullable=False)
+    # Carousel slide order (migration fe2026121208); 0 for feed/story.
+    # Without it, slide order was unrecoverable after rendering.
+    position: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     width: Mapped[int] = mapped_column(Integer, nullable=False)
     height: Mapped[int] = mapped_column(Integer, nullable=False)
     artifact_hash: Mapped[str] = mapped_column(String(64), nullable=False, index=True)

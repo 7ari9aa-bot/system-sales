@@ -184,6 +184,9 @@ class PublishIntent:
     approved_by: uuid.UUID | None = None
     approved_at: datetime | None = None
     task_id: uuid.UUID | None = None
+    # feed | carousel | story — part of the approval: approving a
+    # feed post never authorises publishing it as a story.
+    media_format: str = "feed"
 
 
 @dataclass(frozen=True)
@@ -221,6 +224,7 @@ class PlatformAdapter(Protocol):
         media_urls: tuple[str, ...],
         link: str | None,
         schedule_at: datetime | None,
+        media_format: str = "feed",
     ) -> ProviderReceipt: ...
 
     async def read_post(self, credentials: dict[str, Any], post_id: str) -> ProviderPost | None: ...
@@ -253,15 +257,25 @@ def _canonical(payload: dict[str, Any]) -> str:
 
 
 def content_hash(
-    *, platform: str, account_id: str, caption: str, media_urls: tuple[str, ...], link: str | None
+    *,
+    platform: str,
+    account_id: str,
+    caption: str,
+    media_urls: tuple[str, ...],
+    link: str | None,
+    media_format: str = "feed",
 ) -> str:
-    """Fingerprint of what the audience will see (dedupe + probe match)."""
+    """Fingerprint of what the audience will see (dedupe + probe match).
+
+    Media order is preserved: carousel slide order is content.
+    """
     payload = {
         "platform": platform,
         "account_id": account_id,
         "caption": caption.strip(),
         "media_urls": list(media_urls),
         "link": link,
+        "media_format": media_format,
     }
     return hashlib.sha256(_canonical(payload).encode()).hexdigest()
 
@@ -275,6 +289,7 @@ def approval_hash(
     link: str | None,
     scheduled_at: datetime,
     facts: FactSnapshot,
+    media_format: str = "feed",
 ) -> str:
     """Hash binding the merchant's approval to content+facts+account+time.
 
@@ -292,6 +307,7 @@ def approval_hash(
         "caption": caption.strip(),
         "media_urls": list(media_urls),
         "link": link,
+        "media_format": media_format,
         "scheduled_at": scheduled_at.astimezone(UTC).isoformat(),
         "facts": hashed_facts,
     }
@@ -306,6 +322,7 @@ def request_fingerprint(intent: PublishIntent) -> str:
         "caption": intent.caption.strip(),
         "media_urls": list(intent.media_urls),
         "link": intent.link,
+        "media_format": intent.media_format,
         "scheduled_at": intent.scheduled_at.astimezone(UTC).isoformat(),
         "expires_at": intent.expires_at.astimezone(UTC).isoformat() if intent.expires_at else None,
         "approval_hash": intent.approval_hash,
@@ -338,6 +355,7 @@ def recheck_facts(
     scheduled_at: datetime,
     expires_at: datetime,
     now: datetime,
+    media_format: str = "feed",
 ) -> GateCheck:
     """Compare current facts/account/window against the approval.
 
@@ -385,6 +403,7 @@ def recheck_facts(
         link=link,
         scheduled_at=scheduled_at,
         facts=facts,
+        media_format=media_format,
     )
     if recomputed != expected_approval_hash and not reasons:
         # A drift no field check named (e.g. quantity-only change the
@@ -433,6 +452,7 @@ class PublishRecord:
     last_checked_at: datetime | None = None
     next_action_at: datetime | None = None
     version: int = 1
+    media_format: str = "feed"
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

@@ -116,9 +116,14 @@ async def session():
         # Raw read-model tables the service queries with public. prefix:
         # sqlite has no schemas, so attach an in-memory "public" schema.
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
-        await conn.execute(sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT)"))
         await conn.execute(
-            sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby')"),
+            sa.text(
+                "CREATE TABLE public.tenants "
+                "(id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"
+            )
+        )
+        await conn.execute(
+            sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"),
             {"id": str(TENANT)},
         )
         for ddl in (
@@ -271,3 +276,54 @@ async def test_chat_without_brain_is_honest(session):
     )
     assert reply.provenance["reason"] == "brain_not_configured"
     assert "موافقتك" in reply.body
+
+
+@pytest.mark.asyncio
+async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session):
+    """Eval defects: 10:00 was UTC not store time, rebuild stacked
+    duplicate plans, week approval blind-approved every item."""
+    await svc.activate(session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW)
+    # One ready product so the plan has an item.
+    product_id = str(uuid.uuid4())
+    variant_id = str(uuid.uuid4())
+    await session.execute(
+        sa.text(
+            "INSERT INTO public.products VALUES (:id, :t, 'فستان', 'active')"
+        ),
+        {"id": product_id, "t": str(TENANT)},
+    )
+    await session.execute(
+        sa.text(
+            "INSERT INTO public.product_variants VALUES "
+            "(:id, :t, :p, 450, NULL, 1)"
+        ),
+        {"id": variant_id, "t": str(TENANT), "p": product_id},
+    )
+    await session.execute(
+        sa.text(
+            "INSERT INTO public.inventory_balances VALUES (:t, :v, 10, 0, 0)"
+        ),
+        {"t": str(TENANT), "v": variant_id},
+    )
+    plan = await svc.build_week_plan(
+        session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW
+    )
+    # NOW is 2026-12-12 12:00 UTC = 14:00 Cairo; tomorrow 10:00 Cairo
+    # (UTC+2 in December) is 08:00 UTC, not 10:00 UTC.
+    assert plan.week_start.replace(tzinfo=UTC) == datetime(2026, 12, 13, 8, 0, tzinfo=UTC)
+    again = await svc.build_week_plan(
+        session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW
+    )
+    assert again.id == plan.id  # idempotent: no second plan stacked
+
+    data = await svc.overview(session, TENANT)
+    assert len(data["items"]) == 1
+    item = data["items"][0]
+    # Week approval alone must not blind-approve the item.
+    decided = await svc.decide_week_plan(
+        session, tenant_id=TENANT, plan_id=plan.id,
+        decision="approved", actor_id="u1", now=NOW,
+    )
+    assert decided.status == "approved"
+    await session.refresh(item)
+    assert item.status == "planned"

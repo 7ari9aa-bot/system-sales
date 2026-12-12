@@ -28,6 +28,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -46,6 +47,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 from app.core.model_kit import TenantMixin, TimestampMixin
 from app.modules.marketing.publishing.states import PublishStatus
+
+_JSON = JSONB().with_variant(JSON(), "sqlite")
 
 _ACTIVE_STATUSES = (
     "scheduled",
@@ -71,11 +74,14 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # feed | carousel | story (migration fe2026121208). Part of the
+    # approval hash: shape is content the merchant approved.
+    media_format: Mapped[str] = mapped_column(String(15), server_default="feed", nullable=False)
     caption: Mapped[str] = mapped_column(Text, nullable=False)
-    media_urls: Mapped[list] = mapped_column(JSONB, server_default="[]", nullable=False)
+    media_urls: Mapped[list] = mapped_column(_JSON, server_default="[]", nullable=False)
     link: Mapped[str | None] = mapped_column(Text)
     approved_facts: Mapped[dict[str, Any]] = mapped_column(
-        JSONB, server_default="{}", nullable=False
+        _JSON, server_default="{}", nullable=False
     )
     approval_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     approved_by: Mapped[uuid.UUID | None] = mapped_column(
@@ -99,7 +105,7 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
     attempts: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     probe_attempts: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
     escalated: Mapped[bool] = mapped_column(Boolean, server_default="false", nullable=False)
-    blocked_reasons: Mapped[list] = mapped_column(JSONB, server_default="[]", nullable=False)
+    blocked_reasons: Mapped[list] = mapped_column(_JSON, server_default="[]", nullable=False)
     failure_reason: Mapped[str | None] = mapped_column(Text)
     failure_proven_not_applied: Mapped[bool] = mapped_column(
         Boolean, server_default="false", nullable=False
@@ -117,6 +123,10 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
         _status_check(),
         CheckConstraint(
             "platform IN ('facebook', 'instagram')", name="ck_marketing_publish_records_platform"
+        ),
+        CheckConstraint(
+            "media_format IN ('feed', 'carousel', 'story')",
+            name="ck_marketing_publish_records_media_format",
         ),
         Index(
             "uq_marketing_publish_active_content",
@@ -160,7 +170,7 @@ class MarketingPublishEvent(TenantMixin, Base):
     event_type: Mapped[str] = mapped_column(String(63), nullable=False)
     from_status: Mapped[str | None] = mapped_column(String(24))
     to_status: Mapped[str | None] = mapped_column(String(24))
-    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, server_default="{}", nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(_JSON, server_default="{}", nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

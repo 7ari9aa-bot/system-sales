@@ -528,6 +528,11 @@ class Settings(BaseSettings):
     # than the max window (a 200-product import is ONE initiative, not 200).
     marketing_catalog_batch_quiet_seconds: int = 120
     marketing_catalog_batch_max_seconds: int = 900
+    # Automatic opportunities from a flushed batch: at most this many
+    # ready initiatives are selected per rolling week; the rest stay
+    # as deferred inventory. Low-stock opportunity threshold (units).
+    marketing_opportunity_weekly_cap: int = 7
+    marketing_opportunity_low_stock_threshold: int = 5
     # Brand Marketing media/readiness (2026-12-12): measured product-image
     # facts (dimensions/quality/SHA-256) + per-product marketing readiness.
     # "off" (default) = routes 404, nothing measured or written; "shadow"

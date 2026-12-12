@@ -335,6 +335,27 @@ class MarketingMediaService:
             verdicts = [v for v in verdicts if not v.ready]
         return verdicts, int(total)
 
+    @staticmethod
+    async def readiness_for_products(
+        session: AsyncSession, tenant_id: UUID, product_ids: list[UUID]
+    ) -> dict[str, tuple[bool, tuple[str, ...]]]:
+        """Batch readiness verdicts keyed by product id (event consumer).
+
+        Missing products are simply absent from the dict; the caller
+        treats unknown as blocked, never as ready.
+        """
+        if not product_ids:
+            return {}
+        facts = await MarketingMediaService._product_facts(session, tenant_id, product_ids)
+        out: dict[str, tuple[bool, tuple[str, ...]]] = {}
+        for fact in facts:
+            verdict = evaluate_readiness(fact)
+            out[verdict.product_id] = (
+                verdict.ready,
+                tuple(issue.code for issue in verdict.blockers),
+            )
+        return out
+
     # ------------------------------------------------------------ inner ----
 
     @staticmethod

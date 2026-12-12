@@ -65,6 +65,7 @@ from app.modules.marketing.publishing.contracts import (
     request_fingerprint,
 )
 from app.modules.marketing.publishing.effects import EffectRecorder
+from app.modules.marketing.publishing.platform_specs import validate_format
 from app.modules.marketing.publishing.flags import PublishGateMode, publish_gate_mode
 from app.modules.marketing.publishing.states import (
     EXPIRABLE_STATUSES,
@@ -75,10 +76,8 @@ from app.modules.marketing.publishing.store import ConcurrentUpdateError, Publis
 
 logger = logging.getLogger(__name__)
 
-# Meta's own content limits (mirrored from the gateway clients, which
-# re-validate at submit; the gate refuses earlier, at approval time).
-_CAPTION_LIMITS = {"facebook": 63206, "instagram": 2200}
-_MAX_MEDIA = 10
+# Platform shape limits live in platform_specs (one table for spec
+# compile + gate); the gateway clients re-validate at submit.
 
 # The reconciliation probe. Meta publish has no provider idempotency
 # key, so a not-found probe can NEVER prove the post did not land
@@ -161,7 +160,9 @@ class PublishGate:
                 caption=intent.caption,
                 media_urls=intent.media_urls,
                 link=intent.link,
+                media_format=intent.media_format,
             ),
+            media_format=intent.media_format,
             caption=intent.caption.strip(),
             media_urls=tuple(intent.media_urls),
             link=intent.link,
@@ -190,24 +191,22 @@ class PublishGate:
     def _validate_intent(self, intent: PublishIntent, now: datetime) -> None:
         if intent.platform not in PLATFORMS:
             raise ValidationError(f"platform must be one of {sorted(PLATFORMS)}")
-        caption = intent.caption.strip()
-        if not caption:
-            raise ValidationError("a marketing post needs a caption (it is the probe match key)")
-        if len(caption) > _CAPTION_LIMITS[intent.platform]:
+        # One shape check for every format: feed/carousel need a
+        # caption (it is also the reconciliation probe match key);
+        # a story must NOT carry one — Instagram has no caption
+        # field there, and inventing one would promise unseen text.
+        reasons = validate_format(
+            platform=intent.platform,
+            media_format=intent.media_format,
+            caption=intent.caption,
+            media_urls=intent.media_urls,
+            link=intent.link,
+        )
+        if reasons:
             raise ValidationError(
-                f"caption is at most {_CAPTION_LIMITS[intent.platform]} characters "
-                f"on {intent.platform}"
+                f"{intent.platform}/{intent.media_format} violates platform "
+                f"spec: {', '.join(reasons)}"
             )
-        if len(intent.media_urls) > _MAX_MEDIA:
-            raise ValidationError(f"a post carries at most {_MAX_MEDIA} pictures")
-        if intent.platform == "instagram":
-            if not intent.media_urls:
-                raise ValidationError("an Instagram post needs at least one picture")
-            if intent.link:
-                raise ValidationError("Instagram posts carry no link field")
-        for url in intent.media_urls:
-            if not url.startswith("https://"):
-                raise ValidationError("every picture must be a public https link")
         if not intent.idempotency_key.strip():
             raise ValidationError("idempotency_key is required")
         if intent.scheduled_at.tzinfo is None:
@@ -225,6 +224,7 @@ class PublishGate:
             link=intent.link,
             scheduled_at=intent.scheduled_at,
             facts=intent.facts,
+            media_format=intent.media_format,
         )
         if expected != intent.approval_hash:
             raise ApprovalMismatchError(
@@ -446,6 +446,7 @@ class PublishGate:
             scheduled_at=record.scheduled_at,
             expires_at=record.expires_at,
             now=now,
+            media_format=record.media_format,
         )
         if not check.passed:
             return await self._block(record, check.reasons, now)
@@ -525,6 +526,7 @@ class PublishGate:
                 media_urls=record.media_urls,
                 link=record.link,
                 schedule_at=schedule_at,
+                media_format=record.media_format,
             )
         except ProviderRejected as exc:
             record = await self._transition(
@@ -596,6 +598,45 @@ class PublishGate:
         except FactsUnavailableError:
             return await self._save(replace(record, next_action_at=now + VERIFY_RETRY_INTERVAL))
         adapter = self._adapter(record)
+        if record.media_format == "story":
+            # A story has no caption, so caption-matching candidates
+            # would be attribution by guesswork. Probe stays
+            # inconclusive and escalates to a human — never a retry.
+            candidates = []
+            outcome = kernel_unknown.ProbeOutcome.INCONCLUSIVE
+            attempts = record.probe_attempts + 1
+            elapsed = int((now - (record.submitted_at or now)).total_seconds())
+            resolution = kernel_unknown.resolve(
+                PUBLISH_PROBE, outcome, attempt=attempts, elapsed_seconds=elapsed
+            )
+            escalated = (
+                record.escalated
+                or resolution.state is kernel_unknown.ResolutionState.ESCALATED
+            )
+            delay = resolution.next_probe_delay_seconds
+            record = await self._save(
+                replace(
+                    record,
+                    probe_attempts=attempts,
+                    escalated=escalated,
+                    last_checked_at=now,
+                    next_action_at=now + timedelta(seconds=delay) if delay else None,
+                )
+            )
+            await self._store.append_event(
+                record,
+                "probe_escalated" if escalated and delay is None else "probe_inconclusive",
+                from_status=PublishStatus.AMBIGUOUS,
+                to_status=PublishStatus.AMBIGUOUS,
+                payload={
+                    "outcome": outcome.value,
+                    "attempt": attempts,
+                    "escalated": escalated,
+                    "reason": "story_has_no_caption_probe_key",
+                },
+            )
+            await self._checkpoint_or_noop()
+            return record
         since = (record.submitted_at or record.scheduled_at) - timedelta(minutes=5)
         try:
             candidates = await adapter.find_candidates(
@@ -703,7 +744,9 @@ class PublishGate:
                 payload={"provider_post_id": record.provider_post_id},
             )
             return record
-        if (post.caption or "").strip() != record.caption.strip():
+        if record.media_format != "story" and (post.caption or "").strip() != (
+            record.caption.strip()
+        ):
             return await self._mark_ambiguous(
                 record, "read-back caption does not match the approved caption", now
             )
@@ -784,6 +827,7 @@ class PublishGate:
             scheduled_at=record.scheduled_at,
             expires_at=record.expires_at,
             now=now,
+            media_format=record.media_format,
         )
         if check.passed:
             return await self._save(

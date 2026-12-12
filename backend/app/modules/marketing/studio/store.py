@@ -153,6 +153,7 @@ class StudioStore:
                     revision_number=row.current_revision,
                     channel=artifact.channel,
                     target_format=artifact.target_format,
+                    position=getattr(artifact, "position", 0),
                     width=artifact.width,
                     height=artifact.height,
                     artifact_hash=artifact.artifact_hash,
@@ -201,14 +202,19 @@ class StudioStore:
     async def latest_approval(
         self, *, tenant_id: uuid.UUID, row: MarketingStudioSpec
     ) -> MarketingStudioApproval | None:
+        # Latest DECISION wins: an approval followed by an
+        # invalidation (facts drifted) is not an approval anymore.
+        # Filtering to decision='approved' resurrected dead approvals.
         result = await self._s.execute(
             select(MarketingStudioApproval)
             .where(
                 MarketingStudioApproval.tenant_id == tenant_id,
                 MarketingStudioApproval.spec_row_id == row.id,
-                MarketingStudioApproval.decision == "approved",
             )
             .order_by(MarketingStudioApproval.decided_at.desc())
             .limit(1)
         )
-        return result.scalar_one_or_none()
+        latest = result.scalar_one_or_none()
+        if latest is None or latest.decision != "approved":
+            return None
+        return latest

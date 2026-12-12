@@ -17,17 +17,23 @@ from dataclasses import dataclass
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
+from app.modules.marketing.publishing.platform_specs import validate_format
+
 from .canonical import hash_canonical
 from .facts import FactsBlocked, FactsProvider, FactsSnapshot, resolve_facts
 from .spec import (
     BadgeLayer,
     ContentSpec,
+    SpecError,
     decimal_str,
     placeholders_in,
     to_canonical,
 )
 
-COMPILER_VERSION = "1"
+# "2": carousel slides + story + explicit caption order joined the
+# compiled plan and its hash. Old approvals (flags OFF, none live)
+# stop matching by design — re-approval is the honest path.
+COMPILER_VERSION = "2"
 
 # Compiler-owned wording for catalog-owned enum facts. This is rendering a
 # fact, not a canned answer: the catalog decides availability, we only spell
@@ -54,6 +60,18 @@ class CompiledLayer:
 
 
 @dataclass(frozen=True)
+class CompiledSlide:
+    """One carousel slide after late binding, in author order."""
+
+    slide_id: str
+    position: int  # 0 = cover; order is approval-covered
+    product_id: str
+    image_id: str
+    image_sha256: str
+    text: str | None  # resolved on-slide copy, if the slide carries any
+
+
+@dataclass(frozen=True)
 class CompiledTarget:
     channel: str
     format: str
@@ -62,6 +80,12 @@ class CompiledTarget:
     locale: str
     copy: dict[str, str]  # copy_key -> fully resolved text
     layers: tuple[CompiledLayer, ...]
+    media_format: str = "feed"  # feed | carousel | story
+    # The exact caption the gate will publish, assembled in the
+    # author's caption_copy_keys order — preview == scheduled, byte
+    # for byte. Empty for story (no caption field exists there).
+    caption: str = ""
+    slides: tuple[CompiledSlide, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -87,6 +111,19 @@ class CompiledContent:
                         "width": t.width,
                         "height": t.height,
                         "locale": t.locale,
+                        "media_format": t.media_format,
+                        "caption": t.caption,
+                        "slides": [
+                            {
+                                "slide_id": s.slide_id,
+                                "position": s.position,
+                                "product_id": s.product_id,
+                                "image_id": s.image_id,
+                                "image_sha256": s.image_sha256,
+                                "text": s.text,
+                            }
+                            for s in t.slides
+                        ],
                         "copy": t.copy,
                         "layers": [
                             {
@@ -281,6 +318,52 @@ def _compile_target(spec, target, values, snapshot) -> CompiledTarget:
                     product_image_sha256=None,
                 )
             )
+    # Caption in author order. Sorted keys here once made the
+    # scheduled caption differ from the merchant's preview.
+    caption_keys = spec.caption_copy_keys or tuple(spec.copy)
+    caption = "\n".join(copy[key] for key in caption_keys).strip()
+    slides: tuple[CompiledSlide, ...] = ()
+    if target.media_format == "carousel":
+        slides = tuple(
+            CompiledSlide(
+                slide_id=slide.slide_id,
+                position=position,
+                product_id=slide.product_id,
+                image_id=slide.image_id,
+                image_sha256=slide.image_sha256,
+                text=copy[slide.copy_key] if slide.copy_key else None,
+            )
+            for position, slide in enumerate(spec.slides)
+        )
+    if target.media_format == "story":
+        # No caption field exists on an Instagram story; the words
+        # live on the rendered image (text layers). Carrying a
+        # caption here would promise text the audience never sees.
+        caption = ""
+    if target.channel in ("instagram", "facebook"):
+        # Shape-check against the platform table now that facts are
+        # bound (a resolved price can push a caption over the limit).
+        # Media URLs do not exist yet at compile time; the gate
+        # re-checks the full shape with real URLs before submit.
+        media_count = len(slides) if target.media_format == "carousel" else 1
+        reasons = validate_format(
+            platform=target.channel,
+            media_format=target.media_format,
+            caption=caption,
+            media_urls=tuple(
+                f"https://media.invalid/{index}" for index in range(media_count)
+            ),
+            width=target.width,
+            height=target.height,
+        )
+        # Facebook feed may legitimately be text-only at spec stage;
+        # the gate enforces its own media rule at schedule time.
+        reasons = tuple(r for r in reasons if r != "too_few_media")
+        if reasons:
+            raise SpecError(
+                f"{target.channel}/{target.media_format} violates platform "
+                f"spec: {', '.join(reasons)}"
+            )
     return CompiledTarget(
         channel=target.channel,
         format=target.format,
@@ -289,4 +372,7 @@ def _compile_target(spec, target, values, snapshot) -> CompiledTarget:
         locale=target.locale,
         copy=copy,
         layers=tuple(layers),
+        media_format=target.media_format,
+        caption=caption,
+        slides=slides,
     )

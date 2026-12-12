@@ -10,7 +10,10 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `journey.py`
 - `media_models.py` / `media_probe.py` / `media_service.py` / `readiness.py` — product-image measurement + marketing readiness, behind MARKETING_MEDIA_READINESS (default off)
 - `models/` — ORM (`models/orm.py`) + pinned model adapters, flags OFF
-- `publishing/` — governed Publish Gate (see `publishing/README.md`)
+- `publishing/` — governed Publish Gate (see `publishing/README.md`); `publishing/platform_specs.py` is the one Instagram/Facebook format table (feed/carousel/story limits) shared by spec compile + gate
+- `studio/` — Content Spec + deterministic compiler (carousel slides in author order, story 9:16 no caption, caption assembled in author order)
+- `catalog_event_consumer.py` + `opportunities.py` — debounced catalog-event batching, coalesced opportunities (price/stock/offer/season), readiness gate, weekly cap + deferred inventory, approval invalidation
+- `workspace_service.py` — brand workspace, week plan (store timezone, idempotent build, per-item decisions)
 - `router.py`
 - `routers/`
 - `schemas.py`
