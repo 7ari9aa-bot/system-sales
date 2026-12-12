@@ -39,6 +39,9 @@ dependencies = [
     # clock silently degrades to UTC. Pinning it here makes the behaviour
     # identical on every platform.
     "tzdata>=2024.1",
+    # Brand Marketing studio renderer (deterministic Arabic text rendering;
+    # requires libraqm at runtime, checked and refused honestly without it).
+    "Pillow>=10.2",
 ]
 
 [project.optional-dependencies]
@@ -50,6 +53,7 @@ dev = [
     "pytest-xdist>=3.5",   # parallel test execution (--dist loadgroup)
     "ruff>=0.5",
     "fakeredis[lua]>=2.21",  # Lua script tests (sliding-window ratelimit) need lupa
+    "aiosqlite>=0.20",  # marketing catalog-event DB tests (sqlite async)
     "pglast>=6.0",  # real PostgreSQL parser: validates generated migration SQL offline
 ]
 
@@ -99,5 +103,6 @@ asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 markers = [
     "gate: pre-production architecture gate scenarios",
+    "db: needs a real database (auto-applied in conftest; REQUIRE_DB=1 skip = fail)",
     "live_eval: runs the customer-agent golden set against a REAL model (needs AI_API_KEY_PRIMARY, AI_MODEL_PRIMARY, AI_BASE_URL_PRIMARY; costs money)",
 ]

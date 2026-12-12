@@ -22,7 +22,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
 from uuid import UUID
 
-from sqlalchemy import String, and_, case, cast, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy import text as sa_text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -899,7 +899,7 @@ class PosService(PosReceiptReads):
         catalog's own tier rules. The grid never writes — every mutation still
         goes through ``sell``.
         """
-        from app.modules.catalog.models import Product, ProductIdentifier, ProductVariant
+        from app.modules.catalog.models import Product, ProductVariant
         from app.modules.inventory.models import InventoryBalance
 
         pos_session = await PosService._get_session(session, tenant_id, session_id)

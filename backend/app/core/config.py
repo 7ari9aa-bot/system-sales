@@ -244,6 +244,143 @@ class Settings(BaseSettings):
     ai_voice_audio_input: bool = False
     ai_voice_model_alias: str = "omni"
 
+    # FIHRIST v2 Phase 2A: route the assistant's si_* READ tools through the
+    # capability registry / execution kernel. "off" (default) is the old
+    # path untouched; "shadow" authorizes + audits but never blocks;
+    # "on" blocks a denied read before its handler runs. L1 reads only --
+    # no Plan/approval friction on the voice fast path.
+    ai_v2_read_kernel: str = "off"
+
+    # FIHRIST v2 Phase 3B: shadow wiring for the first L3 write capability
+    # (settings.set_single, PREPARE ONLY). "off" (default) is zero behaviour
+    # change and is also the kill switch; "shadow" prepares + records a real
+    # immutable Plan for one allowlisted setting and executes nothing. There
+    # is deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_shadow_write: str = "off"
+
+    # FIHRIST v2 Phase 4A: async approval/shadow runtime (park/decide/
+    # expire/re-approve + shadow recording/comparison + UNKNOWN probe
+    # hooks). "off" (default) is zero behaviour change and is also the
+    # kill switch; "shadow" runs the lifecycle against kernel stores and
+    # executes nothing. There is deliberately no "on" yet -- an
+    # unrecognised value raises.
+    ai_v2_approval_runtime: str = "off"
+
+    # FIHRIST v2 Phase 4B: product import staging, PREPARE ONLY.
+    # "off" (default) is zero behaviour change and is also the kill switch;
+    # "shadow" stages an import (existing engine validation, ready/isolated
+    # separation) and prepares a real immutable L4 Plan for
+    # import.session.start, executing nothing and writing no catalog rows.
+    # There is deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_product_import_staging: str = "off"
+
+    # FIHRIST v2 Phase 4C: operations purchase-draft, PREPARE ONLY.
+    # "off" (default) is zero behaviour change and is also the kill switch;
+    # "shadow" prepares a supplier-grouped draft Plan from low-stock
+    # balances and executes nothing (no purchase order, no stock move).
+    # There is deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_operations_purchase_draft: str = "off"
+
+    # FIHRIST v2 Phase 9B: operations stock-adjustment, PREPARE ONLY.
+    # "off" (default) is zero behaviour change and is also the kill
+    # switch; "shadow" prepares an exact before/after/delta Plan from a
+    # counted quantity against the branch balance and executes nothing
+    # (no movement, no stock change). There is deliberately no "on"
+    # yet -- an unrecognised value raises.
+    ai_v2_operations_stock_adjustment: str = "off"
+
+    # FIHRIST v2 Phase 4D: attach the complete analytics evidence envelope
+    # (definition/period/timezone/freshness/filters/evidence/limitations,
+    # finding vs recommendation vs action-proposal separated) to governed
+    # metric dispatch results. "off" (default) is zero behaviour change;
+    # "shadow" builds + validates and logs, returning the original result;
+    # "on" attaches it and fails closed without tenant + shop timezone.
+    # Read-only L1 either way; an unrecognised value raises.
+    ai_v2_analytics_evidence: str = "off"
+
+    # FIHRIST v2 Phase 5A: wire the assistant runtime (AgentRunner, chat +
+    # voice one system) to the kernel shadow path per prepared tool call.
+    # "off" (default) is zero behaviour change; the global
+    # AI_V2_KILL_SWITCH below also forces it off (registry:
+    # app/core/v2_flags.py);
+    # "shadow" authorizes owner-assistant reads through the kernel and
+    # records the decision (would-be denials included), never blocking,
+    # altering, or executing anything; the si_memory write intent is
+    # recorded as not-yet-shadow-wired. There is deliberately no "on" yet
+    # -- an unrecognised value raises before the model call.
+    ai_v2_runtime_wiring: str = "off"
+
+    # FIHRIST v2 Phase 7A: the plan-approval decide surface (list/get/
+    # decide API + task WAITING_APPROVAL enter/exit + approval expiry
+    # worker). "off" (default) is zero behaviour change: the routes
+    # answer 404, the expiry worker is not registered, and no task is
+    # parked or released. "shadow" exposes the surface over the Phase-6
+    # DB stores and executes nothing -- an approval covers a shadow
+    # record only, and the approved task queues without a job until an
+    # executor exists. It composes with AI_V2_APPROVAL_RUNTIME: BOTH
+    # must be "shadow" for a decision to be recorded. There is
+    # deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_decide_surface: str = "off"
+
+    # FIHRIST v2 Phase 8A: the L3 settings executor core
+    # (settings.set_single only). "off" (default) is zero behaviour
+    # change: approve queues no job and no worker handler is
+    # registered. "shadow" records a would-execute audit event on
+    # approve and queues/executes nothing. "on" queues ONE task job
+    # only when the full designed gate passes (decide + approval
+    # runtime shadow, L3 settings plan, live hash-bound approval, a
+    # registered settings executor, and AI_V2_SETTINGS_EXECUTE=on);
+    # the worker re-checks both flags and the kill switch at claim
+    # and before submit. "on" alone queues nothing. An unrecognised value
+    # raises.
+    ai_v2_settings_executor: str = "off"
+    # FIHRIST v2 Phase 8B: settings.set_single Execute capability (L3,
+    # allowlisted keys only, via the settings domain service). "off"
+    # (default) is zero behaviour change: prepare/execute/verify/probe
+    # all refuse and nothing is wired into the live assistant. "shadow"
+    # prepares/verifies/probes read-only and execute refuses. "on"
+    # allows execute of an approved plan through the executor registry,
+    # but ONLY together with AI_V2_SETTINGS_EXECUTOR=on (dual-flag
+    # gate: either flag off/shadow = no domain write). An
+    # unrecognised value raises.
+    ai_v2_settings_execute: str = "off"
+
+    # FIHRIST v2 Phase 9A: product prepare-only capabilities
+    # (product.plan_update / product.plan_variant_add, L2). "off"
+    # (default) is zero behaviour change and is also the kill switch;
+    # "shadow" prepares + records an immutable Plan diff against the
+    # current catalog snapshot and executes nothing (no catalog write,
+    # no executor handler). There is deliberately no "on" yet -- an
+    # unrecognised value raises.
+    ai_v2_product_prepare: str = "off"
+
+    # FIHRIST v2 Phase 11A: L2 draft-review surface (list/get/review-
+    # mark/dismiss prepared L2 drafts on screen; NO approval record,
+    # no execute/queue -- L2 stays non-approval-bearing). "off"
+    # (default) is zero behaviour change: routes answer 404. "shadow"
+    # exposes the surface over ai_plans + kernel audit events and
+    # writes only the review/dismiss audit row (dismiss also moves
+    # the plan to the terminal dismissed status). There is
+    # deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_draft_review: str = "off"
+
+    # FIHRIST v2 Phase 5C: the single kill switch for every ai_v2_* flag
+    # above (registry: app/core/v2_flags.py). False (default) = not
+    # engaged; True forces every v2 mode to "off" -- shadow and on
+    # alike, even over an unrecognised flag value -- at mode resolution
+    # and at each prepare/runtime guard. One env var to stop all of v2
+    # instead of hunting every flag during an incident.
+    ai_v2_kill_switch: bool = False
+
+    # Brand Marketing Publish Gate (modules/marketing/publishing).
+    # "off" (default) is zero behaviour change: nothing schedules,
+    # no worker registers, no platform adapter is called. "shadow"
+    # schedules and runs the pre-publish fact re-check but never
+    # calls a platform. "on" publishes through the gate only. The
+    # v2 kill switch above also forces this gate off. An
+    # unrecognised value raises at mode resolution.
+    marketing_publish_gate: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the
@@ -372,6 +509,24 @@ class Settings(BaseSettings):
     # Off by default; turn on only after the product/permission/App Review
     # are in place, then reconnect Instagram once to grant it.
     meta_instagram_insights_enabled: bool = False
+    # Brand Marketing catalog events (2026-12-12): catalog/pricing/inventory/
+    # offers mutations stage outbox events (catalog.product.*, pricing.*,
+    # inventory.*, offers.*) and the marketing consumer batches them into one
+    # initiative per quiet window. OFF by default = zero behaviour change: no
+    # event is staged and the consumer acks-and-skips, so hot paths (every
+    # stock movement) pay nothing until HAMED turns this on.
+    marketing_catalog_events_enabled: bool = False
+    # Debounce for the marketing catalog consumer: a batch flushes after this
+    # many quiet seconds with no new catalog event, and never collects longer
+    # than the max window (a 200-product import is ONE initiative, not 200).
+    marketing_catalog_batch_quiet_seconds: int = 120
+    marketing_catalog_batch_max_seconds: int = 900
+    # Brand Marketing media/readiness (2026-12-12): measured product-image
+    # facts (dimensions/quality/SHA-256) + per-product marketing readiness.
+    # "off" (default) = routes 404, nothing measured or written; "shadow"
+    # = readiness reads + measurement reports, persists nothing; "on" =
+    # measurements persist. An unrecognised value raises at resolution.
+    marketing_media_readiness: str = "off"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.

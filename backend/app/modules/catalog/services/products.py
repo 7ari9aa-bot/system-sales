@@ -148,6 +148,9 @@ class ProductServiceMixin:
             tenant_id=tenant_id,
             title=title,
             slug=slug,
+            # Explicit, not the server_default: the created event payload
+            # reads status in this same transaction.
+            status="draft",
             description=description,
             brand_id=brand_id,
             category_id=category_id,
@@ -162,6 +165,31 @@ class ProductServiceMixin:
         except IntegrityError:
             # Lost a slug race with a concurrent request.
             raise ConflictError(f"product slug '{slug}' already exists") from None
+        # Brand Marketing: staged in THIS transaction (outbox), so the event
+        # exists iff the product does. Flag off = no row, no cost.
+        from app.core.config import get_settings
+
+        if get_settings().marketing_catalog_events_enabled:
+            from app.core.events.writer import add_outbox_event
+
+            await add_outbox_event(
+                session,
+                aggregate_type="product",
+                aggregate_id=product.id,
+                event_type="catalog.product.created",
+                tenant_id=tenant_id,
+                producer="catalog",
+                payload={
+                    "product_id": str(product.id),
+                    "title": product.title,
+                    "slug": product.slug,
+                    "status": product.status,
+                    "category_id": str(product.category_id) if product.category_id else None,
+                    "brand_id": str(product.brand_id) if product.brand_id else None,
+                    "season": product.season,
+                    "material": product.material,
+                },
+            )
         return product
 
     @staticmethod
@@ -219,9 +247,38 @@ class ProductServiceMixin:
             fields["season"] = _clean_season(fields["season"])
         if "material" in fields:
             fields["material"] = _clean_material(fields["material"])
+        # Brand Marketing: only a REAL change is an event — a no-op PATCH
+        # (same values re-sent) must not wake the marketing consumer.
+        changed = {
+            key: (getattr(product, key), value)
+            for key, value in fields.items()
+            if getattr(product, key) != value
+        }
         for key, value in fields.items():
             setattr(product, key, value)
         await session.flush()
+        if changed:
+            from app.core.config import get_settings
+
+            if get_settings().marketing_catalog_events_enabled:
+                from app.core.events.writer import add_outbox_event
+
+                await add_outbox_event(
+                    session,
+                    aggregate_type="product",
+                    aggregate_id=product.id,
+                    event_type="catalog.product.updated",
+                    tenant_id=tenant_id,
+                    producer="catalog",
+                    payload={
+                        "product_id": str(product.id),
+                        "title": product.title,
+                        "slug": product.slug,
+                        "status": product.status,
+                        "changed_fields": sorted(changed),
+                        "previous_status": changed["status"][0] if "status" in changed else None,
+                    },
+                )
         return product
 
     @staticmethod
@@ -318,7 +375,12 @@ class ProductServiceMixin:
         # saying "active" is the merchant's decision, not ours to delay.
         status = data.get("status")
         if status in _PRODUCT_STATUSES and product.status != status:
-            product.status = status
+            # Through update_product, not a bare setattr: the status flip is a
+            # catalog change and must stage catalog.product.updated like any
+            # other (a direct write here was invisible to every consumer).
+            product = await CatalogService.update_product(
+                session, tenant_id, product.id, status=status
+            )
 
         attributes = dict(product.attributes or {})
         attributes.update({"_source": source, "_external_id": str(external_ref)})
@@ -384,10 +446,33 @@ class ProductServiceMixin:
                 session, tenant_id, product.id, sku=sku, title=title, price=amount
             )
         else:
+            old_price = variant.price
             variant.price = amount
             if sku is not None and variant.sku is None:
                 variant.sku = sku
             await session.flush()
+            if old_price != amount:
+                from app.core.config import get_settings
+
+                if get_settings().marketing_catalog_events_enabled:
+                    from app.core.events.writer import add_outbox_event
+
+                    await add_outbox_event(
+                        session,
+                        aggregate_type="variant",
+                        aggregate_id=variant.id,
+                        event_type="pricing.price_changed",
+                        tenant_id=tenant_id,
+                        producer="catalog",
+                        payload={
+                            "variant_id": str(variant.id),
+                            "product_id": str(product.id),
+                            "source": "external_sync",
+                            "field": "price",
+                            "old_price": old_price,
+                            "new_price": amount,
+                        },
+                    )
         return variant
 
     @staticmethod

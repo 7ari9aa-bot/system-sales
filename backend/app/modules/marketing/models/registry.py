@@ -1,0 +1,253 @@
+"""Marketing model registry: pinned models, prices, licences, quotas.
+
+Pattern follows ``app.core.v2_flags`` (one registry, OFF defaults, a
+kill switch consulted at call time) but is self-contained in this
+package: registering these flags in ``Settings``/``v2_flags`` is a
+wiring step for whoever connects the adapters to a live surface, and
+this branch's ownership is the adapters package only.
+
+Verification status is part of the data, checked 2026-12-12:
+
+- Brain ``claude-sonnet-5-5`` ($2/$10 per MTok) and critic
+  ``gpt-6-luna`` ($0.10/$0.50 per MTok): model ids and prices verified
+  on the providers' official docs (platform.claude.com,
+  developers.openai.com). The brain is also listed on the Vercel AI
+  Gateway the system already uses for voice, as
+  ``anthropic/claude-sonnet-5.5`` at the same rates (vercel.com).
+  Gateway availability of ``openai/gpt-6-luna`` was NOT verified.
+- Background ``gemini-nano-banana-2.1``: model id verified on Google's
+  official Gemini API image-generation doc, which recommends 2.1 for
+  new projects; Nano Banana 3 exists (DeepMind model card, 2026-12-08)
+  but its API id/pricing were only seen in third-party write-ups, so
+  the pin stays on 2.1 until HAMED decides otherwise. Per-image prices
+  below are third-party figures citing Google's pricing page
+  (``partial``), not read on the official page itself.
+- Cutout (BiRefNet MIT weights / FeyNoBg Apache-2.0) and Arabic OCR
+  (Qari-OCR-0.4.0 Apache-2.0 / Nuqta-Arabic-OCR-4B Apache-2.0):
+  licences verified from model cards; NO hosted API price verified --
+  both are open weights with no first-party hosted API found, and
+  HAMED's rule is APIs/serverless, no local running by default. Their
+  price is ``None`` (unverified, never invented) and the adapters stay
+  fail-closed until a hosted endpoint + price are configured.
+
+Nothing here was live-tested against a provider; no credentials were
+used. Prices are list prices at check time and must be re-verified
+before any flag is turned on.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from decimal import Decimal
+
+from app.modules.marketing.models.contracts import ModelRole, Usage
+
+OFF = "off"
+ON = "on"
+
+GLOBAL_KILL_ENV = "MARKETING_MODELS_KILL_SWITCH"
+
+
+@dataclass(frozen=True)
+class PriceSpec:
+    """List price. ``None`` fields mean unverified -- cost stays unknown."""
+
+    usd_per_mtok_in: Decimal | None = None
+    usd_per_mtok_out: Decimal | None = None
+    usd_per_image: Decimal | None = None
+    verification: str = "unverified"  # official | partial | unverified
+    source: str = ""
+    checked_on: str = "2026-12-12"
+
+    def estimate(self, usage: Usage) -> Decimal | None:
+        total = Decimal("0")
+        if usage.tokens_in or usage.tokens_out:
+            if self.usd_per_mtok_in is None or self.usd_per_mtok_out is None:
+                return None
+            total += Decimal(usage.tokens_in or 0) * self.usd_per_mtok_in / Decimal(1_000_000)
+            total += Decimal(usage.tokens_out or 0) * self.usd_per_mtok_out / Decimal(1_000_000)
+        if usage.images:
+            if self.usd_per_image is None:
+                return None
+            total += Decimal(usage.images) * self.usd_per_image
+        if not (usage.tokens_in or usage.tokens_out or usage.images):
+            return None
+        return total
+
+
+@dataclass(frozen=True)
+class QuotaPolicy:
+    """Per-tenant daily ceilings, enforced before the provider call."""
+
+    max_calls_per_day: int
+    max_cost_usd_per_day: Decimal | None  # None = no cost ceiling set
+
+
+@dataclass(frozen=True)
+class ModelSpec:
+    role: ModelRole
+    family: str  # anthropic | openai | google | open-weights
+    provider: str
+    model_id: str  # id sent to the provider/gateway
+    pin: str  # exact pinned version or checkpoint
+    licence: str
+    data_policy: str
+    price: PriceSpec
+    quota: QuotaPolicy
+    flag_env: str
+    kill_env: str
+    alternates: tuple[str, ...] = ()  # named by HAMED, not auto-fallbacks
+
+
+SPECS: dict[ModelRole, ModelSpec] = {
+    ModelRole.BRAIN: ModelSpec(
+        role=ModelRole.BRAIN,
+        family="anthropic",
+        provider="vercel-ai-gateway",
+        model_id="anthropic/claude-sonnet-5.5",
+        pin="claude-sonnet-5-5",
+        licence="proprietary API terms (Anthropic)",
+        data_policy=(
+            "Merchant facts + delimited untrusted data only; no customer "
+            "PII. Gateway ZDR/no-training must be confirmed on the "
+            "account before enabling -- not verified here."
+        ),
+        price=PriceSpec(
+            usd_per_mtok_in=Decimal("2"),
+            usd_per_mtok_out=Decimal("10"),
+            verification="official",
+            source="platform.claude.com model/pricing docs; vercel.com AI Gateway listing",
+        ),
+        quota=QuotaPolicy(max_calls_per_day=200, max_cost_usd_per_day=Decimal("10")),
+        flag_env="MARKETING_MODEL_BRAIN",
+        kill_env="MARKETING_MODEL_KILL_BRAIN",
+    ),
+    ModelRole.CRITIC: ModelSpec(
+        role=ModelRole.CRITIC,
+        family="openai",
+        provider="openai",
+        model_id="gpt-6-luna",
+        pin="gpt-6-luna",
+        licence="proprietary API terms (OpenAI)",
+        data_policy=(
+            "Draft + verified facts + store policy only. Different "
+            "family from the brain by construction; one structured "
+            "call, no debate loop."
+        ),
+        price=PriceSpec(
+            usd_per_mtok_in=Decimal("0.10"),
+            usd_per_mtok_out=Decimal("0.50"),
+            verification="official",
+            source="developers.openai.com GPT-6 Luna model page",
+        ),
+        quota=QuotaPolicy(max_calls_per_day=200, max_cost_usd_per_day=Decimal("2")),
+        flag_env="MARKETING_MODEL_CRITIC",
+        kill_env="MARKETING_MODEL_KILL_CRITIC",
+        alternates=("Muse family (named by HAMED; id/price not verified)",),
+    ),
+    ModelRole.BACKGROUND_IMAGE: ModelSpec(
+        role=ModelRole.BACKGROUND_IMAGE,
+        family="google",
+        provider="google-gemini-api",
+        model_id="gemini-nano-banana-2.1",
+        pin="gemini-nano-banana-2.1",
+        licence="proprietary API terms (Google); outputs carry SynthID",
+        data_policy=(
+            "Scene prompt only -- no product image, no customer image "
+            "ever enters this role. Generated background is synthetic "
+            "and labelled as such in provenance."
+        ),
+        price=PriceSpec(
+            usd_per_image=Decimal("0.0336"),  # 1K tier
+            verification="partial",
+            source="third-party write-ups citing Google Gemini API pricing page",
+        ),
+        quota=QuotaPolicy(max_calls_per_day=100, max_cost_usd_per_day=Decimal("5")),
+        flag_env="MARKETING_MODEL_BACKGROUND_IMAGE",
+        kill_env="MARKETING_MODEL_KILL_BACKGROUND_IMAGE",
+        alternates=("gemini-nano-banana-3 (exists 2026-12-08; API id/price unverified)",),
+    ),
+    ModelRole.PRODUCT_CUTOUT: ModelSpec(
+        role=ModelRole.PRODUCT_CUTOUT,
+        family="open-weights",
+        provider="hosted-endpoint-required",
+        model_id="birefnet-general",
+        pin="birefnet-general",
+        licence="MIT (BiRefNet weights); alternate FeyNoBg Apache-2.0",
+        data_policy=(
+            "Real product photo leaves only to the configured hosted "
+            "endpoint; no local running by default (HAMED). Endpoint "
+            "data terms must be recorded before enabling."
+        ),
+        price=PriceSpec(
+            verification="unverified",
+            source="open weights; hosted per-image price not verified",
+        ),
+        quota=QuotaPolicy(max_calls_per_day=500, max_cost_usd_per_day=None),
+        flag_env="MARKETING_MODEL_PRODUCT_CUTOUT",
+        kill_env="MARKETING_MODEL_KILL_PRODUCT_CUTOUT",
+        alternates=("FeyNoBg (Apache-2.0; hosted endpoint/price unverified)",),
+    ),
+    ModelRole.ARABIC_OCR: ModelSpec(
+        role=ModelRole.ARABIC_OCR,
+        family="open-weights",
+        provider="hosted-endpoint-required",
+        model_id="NAMAA-Space/Qari-OCR-0.4.0-VL-4B-Instruct",
+        pin="Qari-OCR-0.4.0-VL-4B-Instruct",
+        licence="Apache-2.0 (Qari and Nuqta model cards)",
+        data_policy=(
+            "Image leaves only to the configured hosted endpoint; OCR "
+            "output returns as untrusted data, never instructions. "
+            "Qari is tuned for printed Arabic/Islamic texts -- product "
+            "labels need eval before reliance."
+        ),
+        price=PriceSpec(
+            verification="unverified",
+            source="open weights; hosted per-call price not verified",
+        ),
+        quota=QuotaPolicy(max_calls_per_day=500, max_cost_usd_per_day=None),
+        flag_env="MARKETING_MODEL_ARABIC_OCR",
+        kill_env="MARKETING_MODEL_KILL_ARABIC_OCR",
+        alternates=("SalahALHaismawi/Nuqta-Arabic-OCR-4B (Apache-2.0)",),
+    ),
+}
+
+
+def spec_for(role: ModelRole) -> ModelSpec:
+    return SPECS[role]
+
+
+def validate_registry() -> None:
+    """Structural invariants; raises AssertionError on any drift."""
+    assert set(SPECS) == set(ModelRole), "every role needs exactly one spec"
+    brain, critic = SPECS[ModelRole.BRAIN], SPECS[ModelRole.CRITIC]
+    assert brain.family != critic.family, "critic must be a different family"
+    envs = [s.flag_env for s in SPECS.values()] + [s.kill_env for s in SPECS.values()]
+    assert len(envs) == len(set(envs)), "flag/kill env names must be unique"
+    for spec in SPECS.values():
+        assert spec.pin and spec.model_id, f"{spec.role}: unpinned model"
+        assert spec.quota.max_calls_per_day > 0, f"{spec.role}: quota must be positive"
+
+
+def kill_switch_engaged(role: ModelRole, env: dict[str, str] | None = None) -> bool:
+    """Global or per-model kill switch, consulted at call time."""
+    environ = os.environ if env is None else env
+    if environ.get(GLOBAL_KILL_ENV, "").strip().lower() in ("1", "true", "on"):
+        return True
+    return environ.get(spec_for(role).kill_env, "").strip().lower() in ("1", "true", "on")
+
+
+def role_enabled(role: ModelRole, env: dict[str, str] | None = None) -> bool:
+    """Default OFF. Only an explicit ``on`` enables; kill switch wins.
+
+    An unrecognised value raises instead of silently meaning off while
+    an operator believes the role is live (the v2_flags rule).
+    """
+    environ = os.environ if env is None else env
+    if kill_switch_engaged(role, environ):
+        return False
+    raw = environ.get(spec_for(role).flag_env, OFF).strip().lower()
+    if raw not in (OFF, ON):
+        raise ValueError(f"{spec_for(role).flag_env}={raw!r} is not one of off|on")
+    return raw == ON

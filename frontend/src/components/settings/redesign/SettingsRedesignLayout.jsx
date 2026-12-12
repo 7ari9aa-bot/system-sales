@@ -35,7 +35,7 @@
  * 3–6s white page). Page chunks preload on sidebar hover/focus and at
  * idle, so most navigations never suspend at all.
  */
-import React, { Suspense, useState } from "react";
+import React, { Suspense } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useI18n, useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/AuthContext";

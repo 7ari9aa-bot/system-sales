@@ -42,6 +42,8 @@ jobs:
               # 96027d5 reported "success" with backend, live-api and coverage all skipped,
               # which is a green run that tested nothing.
               - 'desktop/**'
+              - 'infra/**'
+              - 'Makefile'
               - '.github/workflows/ci.yml'
             frontend:
               - 'frontend/**'
@@ -86,6 +88,9 @@ jobs:
       # unset ENVIRONMENT fails closed instead of skipping the config checks
       # (review G-05), which means CI must opt out explicitly.
       ENVIRONMENT: local
+      # Skipped DB tests FAIL (conftest guard): a green shard must mean the
+      # DB tests ran. See infra/test-env/README.md.
+      REQUIRE_DB: "1"
       # Migrations and provisioning run as the admin role.
       DATABASE_URL_ADMIN: postgresql+asyncpg://postgres:postgres@localhost:5432/sales
       # Tests connect as `sales_app` — the SAME role production uses — because
@@ -233,6 +238,140 @@ jobs:
       # Contract drift gate: ensures openapi.lock.json, mobile Dart models, and desktop TS types match
       - if: matrix.shard == 1
         run: python scripts/check_contract_drift.py
+
+  # Test-environment contract: the guard refuses prod hosts, REQUIRE_DB turns
+  # DB skips into failures, the compose file is valid, the fake gateway
+  # answers. Cheap, no services — the shards above prove the real DB path.
+  test-env:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ENVIRONMENT: local
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            backend/pyproject.toml
+            backend/constraints.txt
+      - run: pip install -e ".[dev]" -c constraints.txt
+      - name: Guard + fake gateway + seed-pack unit tests
+        run: pytest -q tests/test_test_env_guard.py
+      - name: Guard refuses a production-shaped host (deliberate)
+        working-directory: .
+        run: |
+          if DATABASE_URL_APP_ADMIN=postgresql+asyncpg://sales_app:x@db.example.supabase.co:5432/postgres \
+             python3 infra/test-env/guard.py; then
+            echo "guard accepted a production host" >&2; exit 1
+          fi
+          echo "guard refused production host as required"
+      - name: Compose test stack is valid
+        working-directory: .
+        run: docker compose -f infra/docker-compose.test.yml --profile full config -q
+      - name: Fake gateway smoke
+        working-directory: .
+        run: |
+          python3 infra/test-env/fake_gateway.py &
+          trap 'kill %1' EXIT
+          for attempt in {1..30}; do
+            curl --fail --silent http://127.0.0.1:8090/healthz && break || sleep 1
+          done
+          curl --fail --silent -X POST http://127.0.0.1:8090/v1/chat/completions \
+            -H 'Content-Type: application/json' -d '{"model":"fake-model","messages":[]}' \
+            | grep -q 'fake-gateway reply'
+
+  # FIHRIST v2 Phase 3 DB gate (Team C). The 6 backend shards already run
+  # every test file with REQUIRE_DB=1, but Phase 2's remaining gate was
+  # explicit: the DB suites it reported as "66 skipped" (si_permissions,
+  # task checkpoint, offboarding) must run for real, the 6 new Phase 2
+  # tenant tables need an RLS/offboarding census, and migration
+  # fe2026121102 -> fe2026121103 needs an upgrade/downgrade round-trip on
+  # an ephemeral database. This job names that gate so a red result points
+  # at the gate, not at whichever shard happened to own the file. Same
+  # services/env/order as the shards (pgvector pg17 + redis 7, sales_app
+  # without BYPASSRLS, role -> migrations -> provision -> seed) and the
+  # same suite list as `make test-db-gate`; keep the two in sync.
+  # REQUIRE_DB=1 turns any skipped DB test into a failure: skipped != green.
+  v2-db-gate:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      ENVIRONMENT: local
+      REQUIRE_DB: "1"
+      DATABASE_URL_ADMIN: postgresql+asyncpg://postgres:postgres@localhost:5432/sales
+      SALES_APP_DB_PASSWORD: ci-app-password
+      DATABASE_URL_APP: postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales
+      DATABASE_URL_APP_ADMIN: postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales
+      DATABASE_URL: postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales
+      REDIS_URL: redis://localhost:6379/0
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: sales
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            backend/pyproject.toml
+            backend/constraints.txt
+      - run: pip install -e ".[dev]" -c constraints.txt
+      # Fail closed before anything connects: a production-shaped host in
+      # any DATABASE_URL* is refused, and REQUIRE_DB=1 requires the URLs.
+      - name: Test-environment guard (refuses production hosts)
+        working-directory: .
+        run: python3 infra/test-env/guard.py
+      # Same ordering as the backend shards: sales_app must exist before
+      # migrations run, or fe2026120311's GRANT aborts the upgrade.
+      - run: python scripts/ensure_app_role.py
+      - run: alembic upgrade head
+      - run: python scripts/provision.py
+      # Deterministic synthetic seed (tenant A white17/beige18/total35,
+      # 8 low-stock, net 450; tenant B isolation mirror). Zero prod data.
+      - run: python scripts/seed_test_pack.py
+      - name: v2 DB gate suites (REQUIRE_DB=1, skipped DB test = failure)
+        run: >-
+          pytest -q -rs
+          tests/test_v2_phase3_db_gate.py
+          tests/test_assistant_task_checkpoint.py
+          tests/test_si_permissions_per_read.py
+          tests/test_offboarding_manifest.py
+          tests/test_test_env_guard.py
+          tests/test_v2_phase2_integration.py
+
   # The real-data browser flow used to ride on backend shard 1. Shard 1 therefore ran its
   # share of an 11k-test suite AND installed Chromium, built the bundle, booted uvicorn and
   # drove a browser — the one job that decided the pipeline's duration. It is its own job now,
@@ -244,6 +383,7 @@ jobs:
     timeout-minutes: 25
     env:
       ENVIRONMENT: local
+      REQUIRE_DB: "1"
       DATABASE_URL_ADMIN: postgresql+asyncpg://postgres:postgres@localhost:5432/sales
       SALES_APP_DB_PASSWORD: ci-app-password
       DATABASE_URL_APP: postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales

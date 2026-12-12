@@ -264,9 +264,37 @@ class VariantServiceMixin:
             if duplicate is not None:
                 raise ConflictError(f"variant SKU '{new_sku}' already exists")
 
+        old_prices = {
+            key: getattr(variant, key)
+            for key in ("price", "compare_at_price")
+            if key in fields and getattr(variant, key) != fields[key]
+        }
         for key, value in fields.items():
             setattr(variant, key, value)
         await session.flush()
+        if old_prices:
+            from app.core.config import get_settings
+
+            if get_settings().marketing_catalog_events_enabled:
+                from app.core.events.writer import add_outbox_event
+
+                for key, old_price in old_prices.items():
+                    await add_outbox_event(
+                        session,
+                        aggregate_type="variant",
+                        aggregate_id=variant.id,
+                        event_type="pricing.price_changed",
+                        tenant_id=tenant_id,
+                        producer="catalog",
+                        payload={
+                            "variant_id": str(variant.id),
+                            "product_id": str(variant.product_id),
+                            "source": "variant",
+                            "field": key,
+                            "old_price": old_price,
+                            "new_price": getattr(variant, key),
+                        },
+                    )
         if "option_values" in fields:
             await CatalogService._sync_variant_option_links(
                 session, tenant_id, variant.id, variant.product_id, variant.option_values or {}
@@ -314,6 +342,7 @@ class VariantServiceMixin:
                 )
             )
         ).scalar_one_or_none()
+        old_price = row.unit_price if row is not None else None
         if row is None:
             row = ProductPrice(
                 tenant_id=tenant_id,
@@ -326,6 +355,30 @@ class VariantServiceMixin:
         else:
             row.unit_price = amount
         await session.flush()
+        if old_price != amount:
+            from app.core.config import get_settings
+
+            if get_settings().marketing_catalog_events_enabled:
+                from app.core.events.writer import add_outbox_event
+
+                await add_outbox_event(
+                    session,
+                    aggregate_type="variant",
+                    aggregate_id=variant.id,
+                    event_type="pricing.price_changed",
+                    tenant_id=tenant_id,
+                    producer="catalog",
+                    payload={
+                        "variant_id": str(variant.id),
+                        "product_id": str(variant.product_id),
+                        "source": "price_tier",
+                        "field": "price",
+                        "old_price": old_price,
+                        "new_price": amount,
+                        "currency": currency,
+                        "min_quantity": min_quantity,
+                    },
+                )
         return row
 
     @staticmethod

@@ -131,6 +131,8 @@ POOL_STREAMS: tuple[str, ...] = (
     "pos_session.events",
     "settings.events",
     "automation.events",
+    # Brand Marketing catalog-event batching pool (flag-gated, default off).
+    "marketing.events",
 )
 POOL_DLQ_STREAMS: tuple[str, ...] = tuple(s + DLQ_SUFFIX for s in POOL_STREAMS)
 
@@ -151,6 +153,7 @@ WORKER_POOL_NAMES: tuple[str, ...] = (
     "pos-worker",
     "settings-consumer",
     "automation-worker",
+    "marketing-catalog-consumer",
 )
 WORKER_HEARTBEAT_PREFIX = "worker:heartbeat:"
 

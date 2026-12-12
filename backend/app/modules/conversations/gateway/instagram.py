@@ -55,8 +55,10 @@ class InstagramProviderError(ExternalProviderError):
     the ones that care (the send worker, the inbox) read `.failure` instead of parsing text.
     """
 
-    def __init__(self, message: str, failure: InstagramFailure) -> None:
-        super().__init__(message)
+    def __init__(
+        self, message: str, failure: InstagramFailure, *, details: dict | None = None
+    ) -> None:
+        super().__init__(message, details=details)
         self.failure = failure
         self.retryable = failure.retryable
 
@@ -67,7 +69,15 @@ def _refusal(context: str, status: int | None, data: Any) -> InstagramProviderEr
     if failure.kind == "unknown" and status is not None:
         failure = classify_instagram_error(f"HTTP {status} {data}")
     head = f"{context} failed: HTTP {status}" if status is not None else f"{context} failed"
-    return InstagramProviderError(f"{head} [{failure.kind}] - {str(data)[:200]}", failure)
+    return InstagramProviderError(
+        f"{head} [{failure.kind}] - {str(data)[:200]}",
+        failure,
+        details={
+            "provider_http_status": status,
+            "provider_error_code": failure.code,
+            "provider_error_subcode": failure.subcode,
+        },
+    )
 
 
 class InstagramAdapter(ChannelAdapter):
@@ -762,7 +772,10 @@ class InstagramAdapter(ChannelAdapter):
         token = credentials.get("api_key")
         account_id = credentials.get("account_id")
         if not token or not account_id:
-            raise ExternalProviderError("instagram integration missing api_key or account_id")
+            raise ExternalProviderError(
+                "instagram integration missing api_key or account_id",
+                details={"outcome": "not_submitted"},
+            )
         url = f"{self._host(credentials)}/{account_id}/messages"
         headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
         body = self.build_sender_action(customer_ref, action)
@@ -792,7 +805,10 @@ class InstagramAdapter(ChannelAdapter):
         token = credentials.get("api_key")
         account_id = credentials.get("account_id")
         if not token or not account_id:
-            raise ExternalProviderError("instagram integration missing api_key or account_id")
+            raise ExternalProviderError(
+                "instagram integration missing api_key or account_id",
+                details={"outcome": "not_submitted"},
+            )
         url = f"{self._host(credentials)}/{account_id}/messages"
         headers = {
             "Authorization": f"Bearer {token}",
@@ -848,7 +864,10 @@ class InstagramAdapter(ChannelAdapter):
         token = credentials.get("api_key")
         account_id = credentials.get("account_id")
         if not token or not account_id:
-            raise ExternalProviderError("instagram integration missing api_key or account_id")
+            raise ExternalProviderError(
+                "instagram integration missing api_key or account_id",
+                details={"outcome": "not_submitted"},
+            )
         return str(token), str(account_id)
 
     async def _graph(
@@ -1050,9 +1069,15 @@ class InstagramAdapter(ChannelAdapter):
             if status == "FINISHED":
                 return
             if status in ("ERROR", "EXPIRED"):
-                raise ExternalProviderError(f"instagram refused the picture ({status})")
+                raise ExternalProviderError(
+                    f"instagram refused the picture ({status})",
+                    details={"outcome": "rejected"},
+                )
             await asyncio.sleep(self.PUBLISH_POLL_SECONDS)
-        raise ExternalProviderError("instagram took too long to fetch the pictures")
+        raise ExternalProviderError(
+            "instagram took too long to fetch the pictures",
+            details={"outcome": "not_submitted"},
+        )
 
     async def publish_post(
         self,
@@ -1064,6 +1089,36 @@ class InstagramAdapter(ChannelAdapter):
         """Publish one picture, or 2-10 as a carousel. Returns the new post's media id."""
         self.check_publishable(image_urls, caption)
         _, account_id = self._creds(credentials)
+        try:
+            container = await self._create_post_container(
+                credentials, account_id, image_urls, caption, _client
+            )
+            await self._wait_until_ready(credentials, container, _client)
+        except httpx.TransportError as exc:
+            # Container phase only: media_publish was never called, so
+            # the post provably was not submitted (an unpublished
+            # container expires on its own).
+            raise ExternalProviderError(
+                "instagram container phase failed before media_publish",
+                details={"outcome": "not_submitted"},
+            ) from exc
+        done = await self._graph(
+            "POST",
+            f"{account_id}/media_publish",
+            credentials,
+            params={"creation_id": container},
+            _client=_client,
+        )
+        return str(done["id"])
+
+    async def _create_post_container(
+        self,
+        credentials: ProviderCredentials,
+        account_id: str,
+        image_urls: list[str],
+        caption: str | None,
+        _client: httpx.AsyncClient | None,
+    ) -> str:
         if len(image_urls) == 1:
             params: dict[str, Any] = {"image_url": image_urls[0]}
             if caption:
@@ -1094,15 +1149,7 @@ class InstagramAdapter(ChannelAdapter):
                 "POST", f"{account_id}/media", credentials, params=params, _client=_client
             )
             container = str(made["id"])
-        await self._wait_until_ready(credentials, container, _client)
-        done = await self._graph(
-            "POST",
-            f"{account_id}/media_publish",
-            credentials,
-            params={"creation_id": container},
-            _client=_client,
-        )
-        return str(done["id"])
+        return container
 
     async def publish_reel(
         self,

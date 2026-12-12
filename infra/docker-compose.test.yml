@@ -1,0 +1,139 @@
+# FIHRIST test environment (v2 Phase 0a) — local twin of CI, ephemeral.
+#
+#   make test-env-up        # db + redis + backend (seeded, guarded)
+#   make test-env-full      # + workers + frontend + fake gateway
+#   make test-db            # one command: up, migrate, provision, seed, pytest REQUIRE_DB=1
+#   make test-env-down      # down -v (tmpfs: nothing survives anyway)
+#
+# Differences from infra/docker-compose.yml (the dev stack), on purpose:
+#   * tmpfs storage — every run starts from an empty database, like a CI shard
+#   * non-standard host ports — never collides with a dev Postgres/Redis
+#   * ENVIRONMENT=test + fake provider keys + the prod-host guard runs first
+#   * backend command migrates, provisions (sales_app, no BYPASSRLS) and
+#     seeds the deterministic pack before serving, so "up" means "ready"
+# Images match CI exactly: pgvector/pgvector:pg17 + redis:7-alpine.
+name: fihrist-test
+
+x-app-env: &app-env
+  ENVIRONMENT: test
+  REQUIRE_DB: "1"
+  # sales_app is the production role (no BYPASSRLS); postgres is admin-only
+  # for migrations/provisioning. Same split as CI — RLS is really enforced.
+  DATABASE_URL: postgresql+asyncpg://sales_app:test-sales-app@postgres:5432/sales
+  DATABASE_URL_APP: postgresql+asyncpg://sales_app:test-sales-app@postgres:5432/sales
+  DATABASE_URL_APP_ADMIN: postgresql+asyncpg://sales_app:test-sales-app@postgres:5432/sales
+  DATABASE_URL_ADMIN: postgresql+asyncpg://postgres:test-postgres@postgres:5432/sales
+  SALES_APP_DB_PASSWORD: test-sales-app
+  REDIS_URL: redis://redis:6379/0
+  JWT_SECRET: test-only-jwt-secret-longer-than-thirty-two-bytes
+  AUTH_COOKIE_SECURE: "false"
+  # Providers point at the fake gateway (profile: full). Fake keys are
+  # published test values, not secrets. Real-model eval is eval-live only.
+  AI_BASE_URL_PRIMARY: http://fake-gateway:8090/v1
+  AI_API_KEY_PRIMARY: test-fake-key
+  AI_MODEL_PRIMARY: fake-model
+  AI_EMBEDDING_VISION_BASE_URL: http://fake-gateway:8090/v1
+  AI_EMBEDDING_VISION_API_KEY: test-fake-key
+  EMAIL_DELIVERY_ENABLED: "false"
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: test-postgres
+      POSTGRES_DB: sales
+      # Arabic seed data: never inherit a SQL_ASCII cluster encoding.
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C.UTF-8
+    ports:
+      - "${TEST_DB_PORT:-55432}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    # No persistence: cache/locks/streams rebuild from scratch every run.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "${TEST_REDIS_PORT:-56379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.backend
+    # Guard first: a production-shaped DATABASE_URL refuses the boot.
+    # Order mirrors CI: role -> migrations -> provision -> seed -> serve.
+    command: >
+      sh -c "python /test-env/guard.py &&
+      python scripts/ensure_app_role.py &&
+      alembic upgrade head &&
+      python scripts/provision.py &&
+      python scripts/seed_test_pack.py &&
+      exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1"
+    environment: *app-env
+    volumes:
+      - ./test-env:/test-env:ro
+    ports:
+      - "${TEST_API_PORT:-58000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  workers:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.backend
+    command: sh -c "python /test-env/guard.py && exec python -m app.workers.run"
+    environment: *app-env
+    volumes:
+      - ./test-env:/test-env:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  fake-gateway:
+    profiles: ["full"]
+    image: python:3.12-slim
+    command: python /test-env/fake_gateway.py
+    volumes:
+      - ./test-env:/test-env:ro
+    ports:
+      - "${TEST_FAKE_PORT:-58090}:8090"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz')"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ..
+      dockerfile: infra/Dockerfile.frontend.test
+      args:
+        # Browser-side API origin: the published backend port on the host.
+        VITE_API_URL: http://localhost:${TEST_API_PORT:-58000}
+    ports:
+      - "${TEST_WEB_PORT:-55173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy

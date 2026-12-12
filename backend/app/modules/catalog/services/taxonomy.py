@@ -176,6 +176,26 @@ class TaxonomyServiceMixin:
         )
         session.add(image)
         await session.flush()
+        from app.core.config import get_settings
+
+        if get_settings().marketing_catalog_events_enabled:
+            from app.core.events.writer import add_outbox_event
+
+            await add_outbox_event(
+                session,
+                aggregate_type="product",
+                aggregate_id=product_id,
+                event_type="catalog.product.media_added",
+                tenant_id=tenant_id,
+                producer="catalog",
+                payload={
+                    "product_id": str(product_id),
+                    "image_id": str(image.id),
+                    "variant_id": str(image.variant_id) if image.variant_id else None,
+                    "url": image.url,
+                    "position": image.position,
+                },
+            )
         return image
 
     @staticmethod

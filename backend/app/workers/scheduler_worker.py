@@ -35,6 +35,9 @@ from app.core.db import SessionLocal, bind_tenant
 from app.core.events.bus import Event
 from app.modules.platform.models import ScheduledJob
 from app.workers.base import StreamWorker
+from app.workers.marketing_publish import register_marketing_publish_worker
+from app.workers.plan_approval_expiry import register_plan_approval_expiry_worker
+from app.workers.plan_draft_expiry import register_plan_draft_expiry_worker
 
 logger = logging.getLogger(__name__)
 
@@ -450,6 +453,22 @@ async def _handle_expire_approvals(session, tenant_id, payload: dict) -> dict:
 
 register_job_handler("expire_approvals", _handle_expire_approvals)
 
+# FIHRIST v2 Phase 7A: kernel plan-approval expiry. Registered only
+# when AI_V2_DECIDE_SURFACE + AI_V2_APPROVAL_RUNTIME are both shadow
+# (default off = no handler, no recurring job, zero behaviour change).
+register_plan_approval_expiry_worker()
+
+# FIHRIST v2 Phase 12B: L2 draft expiry sweep. Registered only when
+# AI_V2_DRAFT_REVIEW=shadow (default off = no handler, no recurring
+# job, zero behaviour change). Expires overdue drafts + review tasks;
+# approves/executes/queues nothing.
+register_plan_draft_expiry_worker()
+
+# Brand Marketing Publish Gate sweep. Registered only when
+# MARKETING_PUBLISH_GATE is shadow/on (default off = no handler, no
+# recurring job, zero behaviour change).
+register_marketing_publish_worker()
+
 
 async def _handle_expire_budget_reservations(session, tenant_id, payload: dict) -> dict:
     """§42: expire budget reservations whose run never settled.
@@ -776,9 +795,7 @@ async def _handle_analytics_rollup(session, tenant_id, payload: dict) -> dict:
     """
     from app.modules.analytics.rollups import run_daily
 
-    return await run_daily(
-        session, tenant_id, lookback_days=int(payload.get("lookback_days", 3))
-    )
+    return await run_daily(session, tenant_id, lookback_days=int(payload.get("lookback_days", 3)))
 
 
 register_job_handler("analytics.daily_rollup", _handle_analytics_rollup)

@@ -986,7 +986,8 @@ class SupplierPaymentService:
             statement = await SupplierService.statement(session, tenant_id, supplier_id)
             if value > statement["balance"]:
                 raise ConflictError(
-                    f"the payment ({value}) is more than the supplier balance ({statement['balance']})"
+                    f"the payment ({value}) is more than the supplier "
+                    f"balance ({statement['balance']})"
                 )
 
         # Paying a supplier in cash out of the till must leave the drawer ledger in the SAME

@@ -6880,6 +6880,12 @@ async def _analytics(
         },
         since=period.start,
         until=period.end,
+        # Phase 4D evidence envelope: server-injected shop timezone the
+        # window was resolved in. Flag off, dispatch ignores it and
+        # returns the labelled result untouched; shadow/on fail closed
+        # without it rather than labelling a shop window as UTC.
+        timezone_name=period.timezone,
+        data_as_of=period.data_as_of,
     )
     labels = metric_tools.period_labels(period.start, period.end)
     if view == "list_metrics":
@@ -7219,6 +7225,48 @@ SI_TOOL_CATALOG: tuple[tuple[str, tuple[str, ...], str | None, str], ...] = (
 )
 
 SI_TOOLS: tuple[str, ...] = tuple(name for name, _parents, _requires, _text in SI_TOOL_CATALOG)
+
+# FIHRIST v2 ownership of the 19 si_* tools, per the specialist skills.
+# Ownership is accountability for the tool's contract, not exclusivity: reads
+# are shared, so every specialist (and the orchestrator, the one brain that
+# talks to the owner) may read through every tool — SI_TOOL_READERS. This is
+# registration metadata only; names, handlers, descriptions, strict schemas,
+# permission gates and risk levels are exactly what they were before v2.
+SI_TOOL_READERS: tuple[str, ...] = (
+    "orchestrator",
+    "product",
+    "operations",
+    "analytics",
+    "system_admin",
+)
+
+SI_TOOL_OWNERS: dict[str, str] = {
+    # Analytics: governed metrics, decomposition, audience and profit reads.
+    "si_sales_metrics": "analytics",
+    "si_analytics": "analytics",
+    "si_sales_analysis": "analytics",
+    "si_audience": "analytics",
+    "si_best_sellers": "analytics",
+    "si_expenses_profit": "analytics",
+    # Product: the catalog definition of one product and its variants.
+    "si_product_lookup": "product",
+    # Operations: stock, orders, customers, till, inbox, purchasing/suppliers
+    # (the supplier's commercial side; the product-supplier link is product's).
+    "si_inventory": "operations",
+    "si_order_lookup": "operations",
+    "si_customer_lookup": "operations",
+    "si_cashier": "operations",
+    "si_shop_money": "operations",
+    "si_conversations": "operations",
+    "si_conversation": "operations",
+    "si_purchasing": "operations",
+    # System admin: what is recorded, agent oversight, shop setup.
+    "si_data_status": "system_admin",
+    "si_reply_agent": "system_admin",
+    "si_shop_admin": "system_admin",
+    # Orchestrator: the asking owner's own memory notes belong to the one brain.
+    "si_memory": "orchestrator",
+}
 
 
 def _explain_unsupported(handler):
@@ -7800,6 +7848,9 @@ def register_si_tools() -> None:
             args_schema=MemoryArgs,
             handler=_memory_tool,
             tags=["sales-intelligence"],
+            # The one write: MEDIUM (core risk table agrees), inline as
+            # today; kernel L3 internal write, never an L1 read.
+            risk_level="MEDIUM",
         ),
     ]
     from app.modules.ai.tools import get_tool
@@ -7807,6 +7858,29 @@ def register_si_tools() -> None:
     # The data-recorded summary rides the three tools split from the metric tool (except the
     # status tool itself, which IS that summary), exactly where it rode before the split.
     _DATA_RECORDED_TOOLS = {"si_sales_metrics", "si_sales_analysis", "si_audience"}
+    # Every si_* tool carries a v2 owner, and the mapping names no tool that
+    # does not register: a drift here fails loudly at startup, not silently
+    # as an unowned tool in production.
+    if set(SI_TOOL_OWNERS) != {spec.name for spec in specs}:
+        raise ValueError("SI_TOOL_OWNERS must cover exactly the registered si_* tools")
+    # FIHRIST v2 Phase 2A: the read tools are re-registered as L1
+    # capabilities and, flag permitting, authorized through the execution
+    # kernel before their handler runs. Flag off (the default) constructs
+    # no gateway and wraps nothing -- the old path exactly. si_memory is
+    # not a read (it writes the asking owner's notes) and is never wrapped
+    # here; see kernel/read_gateway.py.
+    from app.modules.ai.kernel.read_gateway import (
+        NON_READ_SI_TOOLS,
+        ReadGateway,
+        ReadKernelMode,
+        read_kernel_mode,
+    )
+
+    for spec in specs:
+        spec.owner = SI_TOOL_OWNERS[spec.name]
+        spec.readable_by = SI_TOOL_READERS
+    mode = read_kernel_mode()
+    gateway = ReadGateway(specs, mode=mode) if mode is not ReadKernelMode.OFF else None
     for spec in specs:
         if get_tool(spec.name) is None:
             handler = _only_measured_figures(
@@ -7814,6 +7888,8 @@ def register_si_tools() -> None:
             )
             if spec.name in _DATA_RECORDED_TOOLS:
                 handler = _with_data_recorded(handler)
+            if gateway is not None and spec.name not in NON_READ_SI_TOOLS:
+                handler = gateway.wrap(spec, handler)
             spec.handler = with_progress(spec.name, handler)
             register_tool(spec)
 

@@ -102,6 +102,7 @@ async def _chat_turn_input(session, ctx, thread, body) -> AssistantTurnInput:
         visual_image_urls=visual_image_urls,
     )
 
+
 router = APIRouter(prefix="/ai", tags=["ai"])
 
 # The gate rides on each route, not on the router: the aggregator flattens sub-routers with

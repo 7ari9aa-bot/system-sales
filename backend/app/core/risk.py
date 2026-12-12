@@ -115,6 +115,16 @@ _REGISTRY: dict[str, RiskLevel] = {
     "si_shop_admin": RiskLevel.LOW,
     "si_expenses_profit": RiskLevel.LOW,
     "si_purchasing": RiskLevel.LOW,
+    # The one si_* WRITE: the asking owner's own memory notes
+    # (remember/forget_all/pause/resume, asker-bound server-side, no money,
+    # no external effect; forget_all is irreversible for those notes).
+    # MEDIUM, not LOW: labelling a write a read would be a lie, and HIGH
+    # would park an owner-initiated note in durable approval -- a behaviour
+    # change. MEDIUM keeps today's inline path exactly. In v2 kernel terms
+    # this is L3_INTERNAL_WRITE: when the write kernel lands (flag-gated),
+    # it goes through Plan prepare + L3 grouped approval like any L3, and
+    # until then it stays on the old path, never in the L1 read registry.
+    "si_memory": RiskLevel.MEDIUM,
     # Retired owner-assistant tool names, kept so historical tool-call rows
     # still classify: the reads they named live in the tools above.
     "si_why": RiskLevel.LOW,

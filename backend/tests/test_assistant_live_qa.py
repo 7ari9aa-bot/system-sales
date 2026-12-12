@@ -321,24 +321,34 @@ async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
 
     tenant_id = tenant_ctx.tenant_id
     product = Product(
-        tenant_id=tenant_id, title="قميص كتان أبيض",
-        slug=f"linen-{uuid.uuid4().hex[:8]}", status="active",
+        tenant_id=tenant_id,
+        title="قميص كتان أبيض",
+        slug=f"linen-{uuid.uuid4().hex[:8]}",
+        status="active",
     )
     warehouse = Warehouse(tenant_id=tenant_id, name="Main", code=f"W{uuid.uuid4().hex[:4]}")
     db.add_all([product, warehouse])
     await db.flush()
     for color, size, qty in (("أبيض", "M", 5), ("أبيض", "L", 12), ("بيج", "M", 18)):
         variant = ProductVariant(
-            tenant_id=tenant_id, product_id=product.id,
-            sku=f"LN{uuid.uuid4().hex[:6]}", title=f"{color} / {size}",
-            price=Decimal("450"), option_values={"color": color, "size": size},
+            tenant_id=tenant_id,
+            product_id=product.id,
+            sku=f"LN{uuid.uuid4().hex[:6]}",
+            title=f"{color} / {size}",
+            price=Decimal("450"),
+            option_values={"color": color, "size": size},
         )
         db.add(variant)
         await db.flush()
-        db.add(InventoryBalance(
-            tenant_id=tenant_id, variant_id=variant.id,
-            warehouse_id=warehouse.id, on_hand=qty, reserved=0,
-        ))
+        db.add(
+            InventoryBalance(
+                tenant_id=tenant_id,
+                variant_id=variant.id,
+                warehouse_id=warehouse.id,
+                on_hand=qty,
+                reserved=0,
+            )
+        )
     await db.flush()
 
     with asking_with({"products:read"}):
@@ -360,7 +370,6 @@ async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
         for f in stock["facts"]
     )
 
-
     # Colour totals are their own measured facts: white = 17 (5+12),
     # beige = 18 — neither a variant figure nor the product total 35.
     colour = {
@@ -377,9 +386,12 @@ async def test_product_total_fact_is_not_a_variant_figure(db, tenant_ctx):
     assert stock_colour == {"أبيض": Decimal(17), "بيج": Decimal(18)}
     # No stored reorder level: the shop default (2) applies, so a variant
     # at 2 is low here exactly as on the dashboard; stored 0 stays quiet.
-    assert "COALESCE(MAX(s.reorder_level), :default_level)" in __import__(
-        "app.modules.ai.agents.sales_intelligence.tools", fromlist=["_STOCK_SQL"]
-    )._STOCK_SQL
+    assert (
+        "COALESCE(MAX(s.reorder_level), :default_level)"
+        in __import__(
+            "app.modules.ai.agents.sales_intelligence.tools", fromlist=["_STOCK_SQL"]
+        )._STOCK_SQL
+    )
 
 
 def test_plural_product_name_resolves_and_period_label_is_one_wording():
@@ -420,7 +432,5 @@ def test_spoken_turn_caps_reach_the_loop():
 
     # run() accepted max_tool_rounds_override and dropped it before _loop:
     # spoken turns ran the chat two-round loop and paid an extra model call.
-    assert "max_tool_rounds_override=max_tool_rounds_override" in inspect.getsource(
-        AgentRunner.run
-    )
+    assert "max_tool_rounds_override=max_tool_rounds_override" in inspect.getsource(AgentRunner.run)
     assert "max_output_tokens_override" in inspect.signature(AgentRunner.run).parameters

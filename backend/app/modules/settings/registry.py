@@ -1858,7 +1858,8 @@ _reg(
         type=SettingType.ENUM,
         default="code128",
         scopes=(Scope.TENANT,),
-        allowed_values=("code128", "ean13", "upc_a", "qr"),  # qr honoured by label renderer (qrCode.js)
+        # qr honoured by label renderer (qrCode.js)
+        allowed_values=("code128", "ean13", "upc_a", "qr"),
         label_ar="صيغة الباركود",
         label_en="Barcode Format",
         description_ar="صيغة الباركود المطبوع على الإيصال والملصقات.",

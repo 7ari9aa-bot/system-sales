@@ -11,7 +11,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test } from "vitest";
 import { I18nProvider } from "@/lib/i18n";
 import SettingsRedesignSidebar, {
   REDESIGN_NAV_ITEMS,
