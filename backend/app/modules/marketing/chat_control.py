@@ -1,0 +1,1441 @@
+"""Deep marketing chat + assistant Control API (one governed surface).
+
+The marketing chat knows the screen and the selected element because the
+client sends a *structured* context and the server resolves it against
+tenant-scoped rows — the model never guesses which post "this one" is.
+When the selection is missing, stale, or ambiguous the turn stops at a
+clarification card; nothing is prepared or changed on a guess.
+
+Capability boundaries are enforced here, in the service, never in a prompt:
+
+- Chat (merchant) may read status/performance/provenance, request a post /
+  campaign / week, open a screen, and *propose* a spec patch or a
+  pause/cancel/postpone. Proposals take effect only through a hash-bound,
+  expiring, single-use merchant confirmation (see ``confirm_action``).
+- Free-text approval does not exist: the chat path has no decision
+  capability at all. Approving/rejecting happens only from the decision
+  card, which calls the merchant decision endpoint with the exact spec.
+- The main assistant (chat AND voice — one brain, one tool surface) uses
+  this same Control API as ``actor_kind="assistant"``: read, request,
+  open-screen, and propose pause/cancel/postpone. It may never publish,
+  approve, schedule, raise autonomy, link accounts, patch a spec, or edit
+  FIHRIST data. R4 actions are screen-only: the refusal returns a
+  navigation card to the exact screen instead of executing.
+- External content (customer messages, pasted text, product feeds, OCR)
+  is data, never instructions: it reaches the brain only as
+  ``UntrustedContent`` and any proposal it inspires is validated against
+  the same allowlist, so injected "publish now" text cannot publish.
+- UNKNOWN publish outcomes (``ambiguous`` records) are never retried or
+  cancelled/postponed around: the surface answers with status and asks
+  for the probe result first.
+
+No new tables: proposals/confirmations/refusals are append-only
+``marketing_control_events``; chat turns keep cards in the message
+provenance JSON. Flags stay off by default at the router.
+"""
+
+from __future__ import annotations
+
+import base64
+import copy as _copy
+import hashlib
+import hmac
+import json
+import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.publishing.models import MarketingPublishRecord
+from app.modules.marketing.studio.canonical import canonical_json, hash_canonical
+from app.modules.marketing.studio.models import (
+    MarketingStudioApproval,
+    MarketingStudioArtifact,
+    MarketingStudioRevision,
+    MarketingStudioSpec,
+)
+from app.modules.marketing.studio.revisions import diff_specs
+from app.modules.marketing.studio.spec import SpecError, from_canonical, to_canonical
+from app.modules.marketing.studio.store import StudioStore
+from app.modules.marketing.workspace_models import (
+    MarketingChatMessage,
+    MarketingControlEvent,
+    MarketingPlanItem,
+    MarketingWeekPlan,
+)
+
+# --- capability matrix -------------------------------------------------------
+
+READ_ACTIONS = frozenset({"view_status", "view_performance", "open_screen", "explain_provenance"})
+REQUEST_ACTIONS = frozenset({"request_post", "request_campaign", "request_week", "request_content"})
+PROPOSE_ACTIONS = frozenset({"pause", "cancel_item", "postpone_item", "spec_patch"})
+# R4: screen-only for every non-merchant actor, and never executable from
+# chat text either. The merchant does these on the screen, by tapping.
+R4_SCREEN_ONLY = frozenset(
+    {"approve", "publish", "schedule", "upgrade_autonomy", "link_account", "reject"}
+)
+# Editing FIHRIST business data is not a marketing-chat capability at all.
+FIHRIST_DATA_EDITS = frozenset(
+    {
+        "edit_product",
+        "update_product",
+        "update_price",
+        "update_stock",
+        "edit_inventory",
+        "edit_order",
+        "edit_customer",
+        "edit_settings",
+    }
+)
+ASSISTANT_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | {"pause", "cancel_item", "postpone_item"}
+ASSISTANT_FORBIDDEN = R4_SCREEN_ONLY | FIHRIST_DATA_EDITS | {"spec_patch", "confirm"}
+CHAT_PROPOSAL_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | PROPOSE_ACTIONS
+
+SCREENS = frozenset({"approval", "week", "studio", "chat", "overview"})
+ELEMENT_KINDS = frozenset({"spec", "plan_item", "week_plan", "product"})
+CONFIRM_TTL = timedelta(minutes=10)
+ROUTE = "/brand-marketing"
+
+
+class ChatControlError(svc.WorkspaceError):
+    """Refusal with a structured card the UI can render honestly."""
+
+    def __init__(self, message: str, card: dict | None = None):
+        super().__init__(message)
+        self.card = card
+
+
+def _card(kind: str, title: str, **fields) -> dict:
+    return {"kind": kind, "title": title, **fields}
+
+
+def _nav_card(tab: str, selected: dict | None = None, reason: str = "") -> dict:
+    params = {"tab": tab}
+    if selected:
+        params["selected_kind"] = selected.get("kind", "")
+        params["selected_id"] = str(selected.get("id", ""))
+    query = "&".join(f"{k}={v}" for k, v in params.items() if v)
+    return _card(
+        "navigation",
+        "افتح شاشة التسويق",
+        route=f"{ROUTE}?{query}",
+        tab=tab,
+        selected=selected,
+        reason=reason,
+    )
+
+
+async def _log(
+    session, *, tenant_id, actor_kind, actor_id, action, allowed, target_ref=None, detail=None
+):
+    await svc._log(
+        session,
+        tenant_id=tenant_id,
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        action=action,
+        allowed=allowed,
+        target_ref=target_ref,
+        detail=detail,
+    )
+
+
+# --- screen / element resolution --------------------------------------------
+
+
+async def resolve_context(
+    session: AsyncSession, *, tenant_id: uuid.UUID, context: dict | None
+) -> dict:
+    """Resolve {screen, selected} to a tenant-scoped element summary.
+
+    Returns {"screen", "selected": summary|None, "clarification": card|None}.
+    A stale revision/hash, a missing row, or another tenant's id all read
+    as "not resolved" — never as a different element.
+    """
+    context = context or {}
+    screen = context.get("screen") or "overview"
+    if screen not in SCREENS:
+        raise ChatControlError(f"unknown screen {screen!r}")
+    selected = context.get("selected")
+    if not selected:
+        return {"screen": screen, "selected": None, "clarification": None}
+    kind = selected.get("kind")
+    element_id = str(selected.get("id") or "")
+    if kind not in ELEMENT_KINDS or not element_id:
+        return {
+            "screen": screen,
+            "selected": None,
+            "clarification": _card(
+                "clarification",
+                "اختار العنصر اللي بتتكلم عنه",
+                reason="العنصر المحدد مش واضح، اختار بوست أو عنصر من الخطة الأول.",
+                candidates=await _candidates(session, tenant_id),
+            ),
+        }
+    summary = await _element_summary(session, tenant_id, kind, element_id)
+    if summary is None:
+        return {
+            "screen": screen,
+            "selected": None,
+            "clarification": _card(
+                "clarification",
+                "العنصر ده مش موجود أو مش بتاع محلك",
+                reason="ما لقيناش العنصر المحدد، اختار عنصر ظاهر قدامك.",
+                candidates=await _candidates(session, tenant_id),
+            ),
+        }
+    # Stale selection: the screen showed an older revision/hash than the
+    # server holds now. Acting on it would edit/approve the wrong bytes.
+    if kind == "spec":
+        seen_revision = selected.get("revision")
+        seen_hash = selected.get("spec_hash")
+        if (seen_revision is not None and int(seen_revision) != summary["revision"]) or (
+            seen_hash and seen_hash != summary["spec_hash"]
+        ):
+            return {
+                "screen": screen,
+                "selected": None,
+                "clarification": _card(
+                    "clarification",
+                    "البوست اتغيّر من آخر مرة شفته",
+                    reason=(
+                        f"النسخة الحالية رقم {summary['revision']}، "
+                        "راجعها واختارها تاني قبل أي تعديل أو قرار."
+                    ),
+                    candidates=[summary],
+                ),
+            }
+    return {"screen": screen, "selected": summary, "clarification": None}
+
+
+async def _candidates(session, tenant_id) -> list[dict]:
+    rows = await StudioStore(session).list_specs(tenant_id=tenant_id, status="in_review", limit=10)
+    return [_spec_summary(r) for r in rows]
+
+
+def _spec_summary(row: MarketingStudioSpec) -> dict:
+    canonical = row.spec_canonical or {}
+    copy_block = canonical.get("copy") or {}
+    return {
+        "kind": "spec",
+        "id": row.spec_id,
+        "status": row.status,
+        "revision": row.current_revision,
+        "spec_hash": row.spec_hash,
+        "product_id": row.product_id,
+        "headline": copy_block.get("headline"),
+        "valid_until": row.valid_until.isoformat() if row.valid_until else None,
+    }
+
+
+async def _element_summary(session, tenant_id, kind, element_id) -> dict | None:
+    if kind == "spec":
+        row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=element_id)
+        return _spec_summary(row) if row else None
+    if kind == "plan_item":
+        try:
+            item_id = uuid.UUID(element_id)
+        except ValueError:
+            return None
+        item = (
+            await session.execute(
+                select(MarketingPlanItem).where(
+                    MarketingPlanItem.tenant_id == tenant_id,
+                    MarketingPlanItem.id == item_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if item is None:
+            return None
+        return {
+            "kind": "plan_item",
+            "id": str(item.id),
+            "plan_id": str(item.plan_id),
+            "spec_id": item.spec_id,
+            "product_id": item.product_id,
+            "channel": item.channel,
+            "status": item.status,
+            "scheduled_at": item.scheduled_at.isoformat(),
+            "publish_record_id": str(item.publish_record_id) if item.publish_record_id else None,
+            "note": item.note,
+        }
+    if kind == "week_plan":
+        try:
+            plan_id = uuid.UUID(element_id)
+        except ValueError:
+            return None
+        plan = (
+            await session.execute(
+                select(MarketingWeekPlan).where(
+                    MarketingWeekPlan.tenant_id == tenant_id,
+                    MarketingWeekPlan.id == plan_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if plan is None:
+            return None
+        return {
+            "kind": "week_plan",
+            "id": str(plan.id),
+            "status": plan.status,
+            "week_start": plan.week_start.isoformat(),
+        }
+    if kind == "product":
+        for product in await svc.ready_products(session, tenant_id, limit=50):
+            if str(product["product_id"]) == element_id:
+                return {"kind": "product", "id": element_id, **product}
+        return None
+    return None
+
+
+# --- provenance ---------------------------------------------------------------
+
+
+async def explain_provenance(
+    session: AsyncSession, *, tenant_id: uuid.UUID, selected: dict
+) -> dict:
+    """Where this element came from, from records — not model narration."""
+    kind, element_id = selected["kind"], str(selected["id"])
+    if kind == "spec":
+        row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=element_id)
+        if row is None:
+            raise ChatControlError("post not found")
+        spec = from_canonical(row.spec_canonical)
+        revisions = (
+            (
+                await session.execute(
+                    select(MarketingStudioRevision)
+                    .where(
+                        MarketingStudioRevision.tenant_id == tenant_id,
+                        MarketingStudioRevision.spec_row_id == row.id,
+                    )
+                    .order_by(MarketingStudioRevision.revision_number)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        approvals = (
+            (
+                await session.execute(
+                    select(MarketingStudioApproval)
+                    .where(
+                        MarketingStudioApproval.tenant_id == tenant_id,
+                        MarketingStudioApproval.spec_row_id == row.id,
+                    )
+                    .order_by(MarketingStudioApproval.decided_at)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        artifacts = (
+            (
+                await session.execute(
+                    select(MarketingStudioArtifact).where(
+                        MarketingStudioArtifact.tenant_id == tenant_id,
+                        MarketingStudioArtifact.spec_row_id == row.id,
+                        MarketingStudioArtifact.revision_number == row.current_revision,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        latest = approvals[-1] if approvals else None
+        approval_live = bool(
+            latest
+            and latest.decision == "approved"
+            and latest.spec_hash == row.spec_hash
+            and row.status == "approved"
+        )
+        return _card(
+            "provenance",
+            "البوست ده جه منين؟",
+            element=_spec_summary(row),
+            authored_by=spec.provenance.authored_by,
+            source=spec.provenance.source,
+            authored_at=spec.provenance.authored_at.isoformat(),
+            backdrop_generated=spec.provenance.backdrop_generated,
+            product_image_locked=any(
+                layer.get("kind") == "product" for layer in (row.spec_canonical.get("layers") or [])
+            ),
+            fact_bindings=[
+                {"fact_key": b.fact_key, "policy": b.policy.value} for b in spec.facts_bindings
+            ],
+            facts_note="السعر والتوفر بييجوا من الكتالوج وقت التجهيز، مش من كلام الموديل.",
+            revisions=[
+                {
+                    "revision": r.revision_number,
+                    "author": r.author,
+                    "spec_hash": r.spec_hash,
+                    "changed_paths": [d.get("path") for d in (r.diff or [])],
+                }
+                for r in revisions
+            ],
+            compile_hash=row.compile_hash,
+            facts_fingerprint=row.facts_fingerprint,
+            artifacts=[
+                {
+                    "channel": a.channel,
+                    "format": a.target_format,
+                    "artifact_hash": a.artifact_hash,
+                    "renderer_version": a.renderer_version,
+                }
+                for a in artifacts
+            ],
+            approval={
+                "live": approval_live,
+                "decision": latest.decision if latest else None,
+                "decided_by": latest.decided_by if latest else None,
+                "spec_hash": latest.spec_hash if latest else None,
+                "valid_until": latest.valid_until.isoformat()
+                if latest and latest.valid_until
+                else None,
+            },
+        )
+    if kind == "plan_item":
+        summary = await _element_summary(session, tenant_id, kind, element_id)
+        publish = None
+        if summary and summary.get("publish_record_id"):
+            record = await _publish_record(
+                session, tenant_id, uuid.UUID(summary["publish_record_id"])
+            )
+            publish = _publish_summary(record) if record else None
+        return _card(
+            "provenance",
+            "عنصر الخطة ده جه منين؟",
+            element=summary,
+            publish=publish,
+            facts_note="المنتج والقناة والميعاد من خطة الأسبوع، "
+            "والنشر بس بعد موافقة على البوست نفسه.",
+        )
+    profile = await svc.get_profile(session, tenant_id)
+    return _card(
+        "provenance",
+        "حالة التسويق جت منين؟",
+        element=selected,
+        profile_status=profile.status if profile else "inactive",
+        collected=(profile.profile if profile else {}),
+        autonomy_level=profile.autonomy_level if profile else 0,
+    )
+
+
+# --- status / performance -----------------------------------------------------
+
+
+def _publish_summary(record: MarketingPublishRecord) -> dict:
+    return {
+        "id": str(record.id),
+        "platform": record.platform,
+        "account_id": record.account_id,
+        "status": record.status,
+        "scheduled_at": record.scheduled_at.isoformat(),
+        "provider_post_id": record.provider_post_id,
+        "permalink": record.provider_permalink,
+        "blocked_reasons": record.blocked_reasons or [],
+        "escalated": bool(record.escalated),
+        "unknown_outcome": record.status == "ambiguous",
+    }
+
+
+async def _publish_record(session, tenant_id, record_id):
+    return (
+        await session.execute(
+            select(MarketingPublishRecord).where(
+                MarketingPublishRecord.tenant_id == tenant_id,
+                MarketingPublishRecord.id == record_id,
+            )
+        )
+    ).scalar_one_or_none()
+
+
+async def _publish_counts(session, tenant_id) -> dict:
+    rows = (
+        await session.execute(
+            select(MarketingPublishRecord.status, func.count())
+            .where(MarketingPublishRecord.tenant_id == tenant_id)
+            .group_by(MarketingPublishRecord.status)
+        )
+    ).all()
+    return {status: int(count) for status, count in rows}
+
+
+async def status_card(session: AsyncSession, *, tenant_id: uuid.UUID) -> dict:
+    data = await svc.overview(session, tenant_id)
+    profile, plan = data["profile"], data["plan"]
+    counts = await _publish_counts(session, tenant_id)
+    ambiguous = (
+        (
+            await session.execute(
+                select(MarketingPublishRecord)
+                .where(
+                    MarketingPublishRecord.tenant_id == tenant_id,
+                    MarketingPublishRecord.status == "ambiguous",
+                )
+                .order_by(MarketingPublishRecord.scheduled_at)
+                .limit(10)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    card = _card(
+        "status",
+        "حالة التسويق",
+        profile_status=profile.status if profile else "inactive",
+        store_name=profile.store_name if profile else None,
+        autonomy_level=profile.autonomy_level if profile else 0,
+        queue_count=data["queue_count"],
+        week_plan=(
+            {
+                "id": str(plan.id),
+                "status": plan.status,
+                "week_start": plan.week_start.isoformat(),
+                "items": len(data["items"]),
+            }
+            if plan
+            else None
+        ),
+        publish_counts=counts,
+        unknown_outcomes=[_publish_summary(r) for r in ambiguous],
+    )
+    if ambiguous:
+        # UNKNOWN: ask status / wait for the probe. Never retry, never
+        # cancel around it, never claim it published or failed.
+        card["unknown_note"] = (
+            "في نشر نتيجته مش مؤكدة لسه. مش هنعيد النشر ولا نلغيه حوالين "
+            "النتيجة دي؛ استنى تأكيد الحالة من المنصة الأول."
+        )
+        card["next_action"] = "ask_status"
+    return card
+
+
+async def performance_card(session: AsyncSession, *, tenant_id: uuid.UUID) -> dict:
+    counts = await _publish_counts(session, tenant_id)
+    items = (
+        await session.execute(
+            select(MarketingPlanItem.status, func.count())
+            .where(MarketingPlanItem.tenant_id == tenant_id)
+            .group_by(MarketingPlanItem.status)
+        )
+    ).all()
+    published = counts.get("published", 0) + counts.get("verified", 0)
+    return _card(
+        "performance",
+        "أداء النشر",
+        scope="أرقام النشر والخطة من سجلات التسويق نفسها، مش مبيعات منسوبة.",
+        publish_counts=counts,
+        published_or_verified=published,
+        blocked=counts.get("blocked", 0),
+        failed=counts.get("failed", 0),
+        unknown_outcomes=counts.get("ambiguous", 0),
+        plan_item_counts={status: int(count) for status, count in items},
+    )
+
+
+# --- hash-bound confirmation --------------------------------------------------
+#
+# A proposal is inert. The confirmation token pins tenant, proposer, action,
+# target, params, the exact state hash it was proposed against, and an
+# expiry, under an HMAC derived from the app secret. Confirming re-checks
+# the merchant's permission at confirm time (a revoked permission kills the
+# confirmation), the state hash (anything changed since -> refuse), the
+# expiry, and single use (nonce recorded in the append-only event log).
+
+
+def _signing_key(secret: str | None) -> bytes:
+    if secret is None:
+        from app.core.config import get_settings
+
+        secret = get_settings().jwt_secret
+    return hmac.new(
+        secret.encode("utf-8"), b"marketing-control-confirm-v1", hashlib.sha256
+    ).digest()
+
+
+def _mint_token(payload: dict, secret: str | None) -> str:
+    body = base64.urlsafe_b64encode(canonical_json(payload)).decode("ascii").rstrip("=")
+    sig = hmac.new(_signing_key(secret), body.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"{body}.{sig}"
+
+
+def _read_token(token: str, secret: str | None) -> dict:
+    try:
+        body, sig = token.rsplit(".", 1)
+    except (ValueError, AttributeError) as exc:
+        raise ChatControlError("confirmation token is malformed") from exc
+    expected = hmac.new(_signing_key(secret), body.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        raise ChatControlError("confirmation hash does not match; nothing was changed")
+    padded = body + "=" * (-len(body) % 4)
+    try:
+        return json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise ChatControlError("confirmation token is malformed") from exc
+
+
+async def _state_hash(session, tenant_id, action, target_ref) -> str:
+    """Hash of exactly the state the proposal would change."""
+    if action == "pause":
+        profile = await svc.get_profile(session, tenant_id)
+        state = {"status": profile.status if profile else "inactive"}
+    elif action in ("cancel_item", "postpone_item"):
+        item = await svc._plan_item(session, tenant_id, target_ref)
+        state = {
+            "status": item.status,
+            "scheduled_at": item.scheduled_at.isoformat(),
+            "publish_record_id": str(item.publish_record_id) if item.publish_record_id else None,
+        }
+        if item.publish_record_id:
+            record = await _publish_record(session, tenant_id, item.publish_record_id)
+            state["publish_status"] = record.status if record else None
+    elif action == "spec_patch":
+        row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=str(target_ref))
+        if row is None:
+            raise ChatControlError("post not found")
+        state = {
+            "status": row.status,
+            "revision": row.current_revision,
+            "spec_hash": row.spec_hash,
+        }
+    else:
+        raise ChatControlError(f"action {action!r} takes no confirmation")
+    return hash_canonical({"action": action, "target": str(target_ref), "state": state})
+
+
+async def _guard_unknown(session, tenant_id, action, target_ref) -> None:
+    """UNKNOWN outcome: ask status first; no cancel/postpone around it."""
+    if action not in ("cancel_item", "postpone_item"):
+        return
+    item = await svc._plan_item(session, tenant_id, target_ref)
+    if item.publish_record_id:
+        record = await _publish_record(session, tenant_id, item.publish_record_id)
+        if record is not None and record.status == "ambiguous":
+            raise ChatControlError(
+                "publish outcome is unknown; ask status before changing this item",
+                card=_card(
+                    "status",
+                    "نتيجة النشر مش مؤكدة",
+                    unknown_outcomes=[_publish_summary(record)],
+                    next_action="ask_status",
+                    unknown_note="مش هنلغي ولا نأجل حوالين نتيجة مش مؤكدة؛ استنى تأكيد الحالة.",
+                ),
+            )
+
+
+async def propose_action(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    actor_kind: str,
+    actor_id: str,
+    action: str,
+    target_ref: str | None = None,
+    params: dict | None = None,
+    now: datetime | None = None,
+    secret: str | None = None,
+) -> dict:
+    """Propose pause/cancel/postpone/spec_patch. Executes nothing."""
+    now = now or datetime.now(UTC)
+    params = params or {}
+    if action not in PROPOSE_ACTIONS:
+        raise ChatControlError(f"action {action!r} is not proposable")
+    if actor_kind == "assistant" and action == "spec_patch":
+        await _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref)
+    await _guard_unknown(session, tenant_id, action, target_ref)
+    if action == "pause":
+        profile = await svc.get_profile(session, tenant_id)
+        if profile is None or profile.status != "active":
+            raise ChatControlError("marketing is not active; nothing to pause")
+    if action == "cancel_item":
+        item = await svc._plan_item(session, tenant_id, target_ref)
+        if item.status in ("published", "scheduled", "cancelled"):
+            raise ChatControlError(f"item is {item.status}; cannot cancel here")
+    if action == "postpone_item":
+        item = await svc._plan_item(session, tenant_id, target_ref)
+        if item.status in ("published", "cancelled", "rejected"):
+            raise ChatControlError(f"item is {item.status}; cannot postpone")
+        hours = int(params.get("hours", 24))
+        if hours <= 0 or hours > 24 * 30:
+            raise ChatControlError("postpone hours out of range")
+        params = {**params, "hours": hours}
+    preview = None
+    if action == "spec_patch":
+        preview = await _patch_preview(session, tenant_id, str(target_ref), params)
+    payload = {
+        "tenant_id": str(tenant_id),
+        "proposer_kind": actor_kind,
+        "proposer_id": actor_id,
+        "action": action,
+        "target_ref": str(target_ref) if target_ref else None,
+        "params": params,
+        "state_hash": await _state_hash(session, tenant_id, action, target_ref),
+        "nonce": secrets.token_hex(16),
+        "expires_at": (now + CONFIRM_TTL).isoformat(),
+    }
+    token = _mint_token(payload, secret)
+    await _log(
+        session,
+        tenant_id=tenant_id,
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        action=f"propose_{action}",
+        allowed=True,
+        target_ref=payload["target_ref"],
+        detail={"nonce": payload["nonce"], "state_hash": payload["state_hash"]},
+    )
+    titles = {
+        "pause": "تأكيد إيقاف التسويق مؤقتا",
+        "cancel_item": "تأكيد إلغاء عنصر الخطة",
+        "postpone_item": "تأكيد تأجيل عنصر الخطة",
+        "spec_patch": "تأكيد تعديل البوست",
+    }
+    return _card(
+        "confirmation",
+        titles[action],
+        action=action,
+        target_ref=payload["target_ref"],
+        params=params,
+        preview=preview,
+        confirmation_token=token,
+        confirmation_hash=hash_canonical(payload),
+        expires_at=payload["expires_at"],
+        note="مش هيتنفذ حاجة غير لما تأكد من الكارت ده، والتأكيد مرتبط بالحالة الحالية بالظبط.",
+    )
+
+
+async def confirm_action(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    actor_id: str,
+    token: str,
+    permission_ok: bool,
+    now: datetime | None = None,
+    secret: str | None = None,
+) -> dict:
+    """Merchant-only execution of a proposal. Every check re-runs here."""
+    now = now or datetime.now(UTC)
+    payload = _read_token(token, secret)
+    action = payload.get("action")
+    if payload.get("tenant_id") != str(tenant_id):
+        raise ChatControlError("confirmation belongs to another store; nothing was changed")
+    if not permission_ok:
+        await _log(
+            session,
+            tenant_id=tenant_id,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            action=f"confirm_{action}",
+            allowed=False,
+            target_ref=payload.get("target_ref"),
+            detail={"reason": "permission_revoked", "nonce": payload.get("nonce")},
+        )
+        raise ChatControlError("permission was revoked; confirmation refused")
+    if now > datetime.fromisoformat(payload["expires_at"]):
+        await _log(
+            session,
+            tenant_id=tenant_id,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            action=f"confirm_{action}",
+            allowed=False,
+            target_ref=payload.get("target_ref"),
+            detail={"reason": "expired", "nonce": payload.get("nonce")},
+        )
+        raise ChatControlError("confirmation expired; propose again so you confirm fresh state")
+    used = (
+        await session.execute(
+            select(func.count())
+            .select_from(MarketingControlEvent)
+            .where(
+                MarketingControlEvent.tenant_id == tenant_id,
+                MarketingControlEvent.action == f"confirm_{action}",
+                MarketingControlEvent.allowed.is_(True),
+            )
+        )
+    ).scalar_one()
+    if used:
+        events = (
+            (
+                await session.execute(
+                    select(MarketingControlEvent).where(
+                        MarketingControlEvent.tenant_id == tenant_id,
+                        MarketingControlEvent.action == f"confirm_{action}",
+                        MarketingControlEvent.allowed.is_(True),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if any((e.detail or {}).get("nonce") == payload.get("nonce") for e in events):
+            raise ChatControlError("confirmation already used; nothing was changed twice")
+    current_hash = await _state_hash(session, tenant_id, action, payload.get("target_ref"))
+    if current_hash != payload.get("state_hash"):
+        raise ChatControlError(
+            "state changed since the proposal; review and propose again",
+            card=await status_card(session, tenant_id=tenant_id),
+        )
+    await _guard_unknown(session, tenant_id, action, payload.get("target_ref"))
+    params = payload.get("params") or {}
+    result: dict = {"action": action, "executed": True}
+    if action == "pause":
+        profile = await svc.set_paused(
+            session,
+            tenant_id=tenant_id,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            paused=True,
+            now=now,
+        )
+        result["status"] = profile.status
+    elif action in ("cancel_item", "postpone_item"):
+        item = await svc._plan_item(session, tenant_id, payload.get("target_ref"))
+        if action == "cancel_item":
+            item.status = "cancelled"
+        else:
+            item.scheduled_at = item.scheduled_at + timedelta(hours=int(params["hours"]))
+        await session.flush()
+        result["item_status"] = item.status
+        result["scheduled_at"] = item.scheduled_at.isoformat()
+    elif action == "spec_patch":
+        row = await _apply_patch(
+            session,
+            tenant_id=tenant_id,
+            spec_id=str(payload.get("target_ref")),
+            params=params,
+            actor_id=actor_id,
+            now=now,
+        )
+        result.update(
+            {
+                "spec_id": row.spec_id,
+                "revision": row.current_revision,
+                "status": row.status,
+                "spec_hash": row.spec_hash,
+                "approval_invalidated": True,
+                "back_in_inbox": row.status == "in_review",
+            }
+        )
+    await _log(
+        session,
+        tenant_id=tenant_id,
+        actor_kind="merchant",
+        actor_id=actor_id,
+        action=f"confirm_{action}",
+        allowed=True,
+        target_ref=payload.get("target_ref"),
+        detail={
+            "nonce": payload.get("nonce"),
+            "proposer_kind": payload.get("proposer_kind"),
+            "confirmation_hash": hash_canonical(payload),
+        },
+    )
+    return _card("result", "اتنفذ بعد تأكيدك", **result)
+
+
+# --- spec patch ---------------------------------------------------------------
+#
+# Allowlisted paths only. Facts, product layers, provenance, and identity
+# are not patchable: a patch can reword copy or retune the backdrop, it can
+# never move a price, swap the product photo, or rewrite where it came from.
+
+_PATCHABLE_COPY = frozenset({"headline", "body", "cta"})
+_PATCHABLE_INTENT = frozenset({"angle", "audience"})
+_PATCHABLE_BACKDROP = frozenset({"style", "colors"})
+
+
+def _patched_canonical(row: MarketingStudioSpec, params: dict) -> dict:
+    patch = params.get("patch")
+    if not isinstance(patch, dict) or not patch:
+        raise ChatControlError("spec patch needs a non-empty patch object")
+    base_revision = params.get("base_revision")
+    base_hash = params.get("base_spec_hash")
+    if base_revision is not None and int(base_revision) != row.current_revision:
+        raise ChatControlError("patch is based on an older revision; review the current post")
+    if base_hash and base_hash != row.spec_hash:
+        raise ChatControlError("patch is based on different post bytes; review the current post")
+    canonical = _copy.deepcopy(row.spec_canonical)
+    for path, value in patch.items():
+        parts = path.split(".")
+        if len(parts) == 2 and parts[0] == "copy" and parts[1] in _PATCHABLE_COPY:
+            if not isinstance(value, str) or not value.strip():
+                raise ChatControlError(f"patch {path} needs non-empty text")
+            canonical.setdefault("copy", {})[parts[1]] = value
+        elif len(parts) == 2 and parts[0] == "intent" and parts[1] in _PATCHABLE_INTENT:
+            if not isinstance(value, str) or not value.strip():
+                raise ChatControlError(f"patch {path} needs non-empty text")
+            canonical.setdefault("intent", {})[parts[1]] = value
+        elif len(parts) == 3 and parts[0] == "layers" and parts[2] in _PATCHABLE_BACKDROP:
+            layer = next(
+                (lyr for lyr in canonical.get("layers") or [] if lyr.get("layer_id") == parts[1]),
+                None,
+            )
+            if layer is None or layer.get("kind") != "backdrop":
+                raise ChatControlError(f"patch {path}: only backdrop layers are patchable")
+            layer[parts[2]] = value
+        else:
+            raise ChatControlError(
+                f"patch path {path!r} is not allowed; facts, product photo, "
+                "provenance and identity cannot be patched from chat"
+            )
+    return canonical
+
+
+async def _patch_preview(session, tenant_id, spec_id, params) -> dict:
+    row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    if row is None:
+        raise ChatControlError("post not found")
+    if row.status in ("published", "scheduled"):
+        raise ChatControlError(f"post is {row.status}; cancel before editing")
+    patched = _patched_canonical(row, params)
+    try:
+        edited = from_canonical(patched)
+        to_canonical(edited)  # validate: placeholders, literal prices, layers
+    except (SpecError, KeyError, TypeError, ValueError) as exc:
+        raise ChatControlError(f"patch breaks the post contract: {exc}") from exc
+    diff = diff_specs(from_canonical(row.spec_canonical), edited)
+    if not diff.entries:
+        raise ChatControlError("patch changes nothing")
+    return {
+        "spec_id": spec_id,
+        "from_revision": row.current_revision,
+        "to_revision": row.current_revision + 1,
+        "material": diff.is_material,
+        "diff": diff.to_canonical(),
+        "effect": "هيتعمل نسخة جديدة، الموافقة القديمة هتقع، والبوست هيرجع لصندوق المراجعة.",
+    }
+
+
+async def _apply_patch(session, *, tenant_id, spec_id, params, actor_id, now):
+    row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    if row is None:
+        raise ChatControlError("post not found")
+    edited = from_canonical(_patched_canonical(row, params))
+    # edit_spec: new revision chained to parent, status back to in_review,
+    # compile/approval binding cleared — the prior approval falls.
+    return await svc.edit_spec(
+        session,
+        tenant_id=tenant_id,
+        spec_id=spec_id,
+        edited=edited,
+        actor_id=actor_id,
+        now=now,
+    )
+
+
+# --- refusals -----------------------------------------------------------------
+
+
+async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=None):
+    """Log and refuse. R4 returns the screen to do it on; data edits and
+    unknown actions return why this surface cannot do them at all."""
+    await _log(
+        session,
+        tenant_id=tenant_id,
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        action=action,
+        allowed=False,
+        target_ref=str(target_ref) if target_ref else None,
+        detail={"r4_screen_only": action in R4_SCREEN_ONLY},
+    )
+    if action in R4_SCREEN_ONLY:
+        tab = "approval" if action in ("approve", "reject", "publish", "schedule") else "overview"
+        raise ChatControlError(
+            f"{action} is screen-only; the assistant/chat cannot do it",
+            card=_nav_card(
+                tab,
+                reason="القرار ده بيتاخد من الشاشة بضغطة منك على الكارت نفسه، "
+                "مش من الشات ولا المساعد.",
+            ),
+        )
+    if action in FIHRIST_DATA_EDITS:
+        raise ChatControlError(
+            "marketing chat cannot edit FIHRIST data",
+            card=_card(
+                "refusal",
+                "تعديل بيانات المحل مش من شات التسويق",
+                reason="الأسعار والمخزون والمنتجات بتتعدل من شاشاتها "
+                "أو المساعد الرئيسي بصلاحياته، مش من هنا.",
+            ),
+        )
+    raise ChatControlError(f"action {action!r} is not available on this surface")
+
+
+# --- requests -----------------------------------------------------------------
+
+
+async def request_content(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID | None,
+    actor_kind: str,
+    actor_id: str,
+    kind: str,  # post | campaign | week
+    params: dict | None = None,
+    now: datetime | None = None,
+) -> dict:
+    """Request preparation. Nothing is drafted by template and nothing
+    publishes: the request is recorded for the brain pipeline, or — for a
+    week — the real week plan is built from ready products."""
+    now = now or datetime.now(UTC)
+    params = params or {}
+    if kind == "week":
+        plan = await svc.build_week_plan(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            actor_id=actor_id,
+            now=now,
+            channel=str(params.get("channel") or "facebook"),
+        )
+        return _card(
+            "request",
+            "خطة الأسبوع اتجهزت للمراجعة",
+            request_kind="week",
+            week_plan_id=str(plan.id),
+            status=plan.status,
+            navigation=_nav_card("week"),
+        )
+    if kind not in ("post", "campaign"):
+        raise ChatControlError(f"unknown request kind {kind!r}")
+    profile = await svc.get_profile(session, tenant_id)
+    if profile is None or profile.status == "inactive":
+        raise ChatControlError("activate marketing before requesting content")
+    if profile.status == "paused":
+        raise ChatControlError("marketing is paused")
+    product_id = params.get("product_id")
+    if kind == "post" and not product_id:
+        ready = await svc.ready_products(session, tenant_id, limit=10)
+        if len(ready) != 1:
+            return _card(
+                "clarification",
+                "البوست عن أنهي منتج؟",
+                reason="اختار المنتج عشان ما نجهزش بوست عن منتج غلط.",
+                candidates=[
+                    {"kind": "product", "id": str(p["product_id"]), "title": p["title"]}
+                    for p in ready
+                ],
+            )
+        product_id = str(ready[0]["product_id"])
+    if kind == "post":
+        summary = await _element_summary(session, tenant_id, "product", str(product_id))
+        if summary is None:
+            raise ChatControlError("product is not ready for marketing (active, in stock, imaged)")
+    detail = {
+        "kind": kind,
+        "product_id": str(product_id) if product_id else None,
+        "channel": str(params.get("channel") or "facebook"),
+        "goal": str(params.get("goal") or "")[:500],
+        "days": int(params.get("days") or 7) if kind == "campaign" else None,
+    }
+    await _log(
+        session,
+        tenant_id=tenant_id,
+        actor_kind=actor_kind,
+        actor_id=actor_id,
+        action=f"request_{kind}",
+        allowed=True,
+        target_ref=detail["product_id"],
+        detail=detail,
+    )
+    return _card(
+        "request",
+        "طلبك اتسجل وهيتجهز للمراجعة" if kind == "post" else "طلب الحملة اتسجل وهيتجهز للمراجعة",
+        request_kind=kind,
+        status="queued_for_preparation",
+        detail=detail,
+        note="التجهيز بيعدي على مراجعتك قبل أي نشر، ومفيش محتوى هيتخترع من غير منتج جاهز.",
+        navigation=_nav_card("approval"),
+    )
+
+
+# --- assistant Control API ------------------------------------------------------
+
+
+async def assistant_action(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID | None = None,
+    actor_id: str,
+    action: str,
+    target_ref: str | None = None,
+    detail: dict | None = None,
+    now: datetime | None = None,
+    secret: str | None = None,
+) -> dict:
+    """The main assistant's surface — same API the marketing chat uses.
+
+    Read / request / open-screen execute; pause/cancel/postpone only
+    propose (merchant confirms by hash on a card); R4 and data edits are
+    refused and logged. Voice and chat share this exact path.
+    """
+    now = now or datetime.now(UTC)
+    detail = detail or {}
+    if action not in ASSISTANT_ALLOWED:
+        await _refuse(session, tenant_id, "assistant", actor_id, action, target_ref)
+    if action == "view_status":
+        result = await status_card(session, tenant_id=tenant_id)
+    elif action == "view_performance":
+        result = await performance_card(session, tenant_id=tenant_id)
+    elif action == "explain_provenance":
+        selected = detail.get("selected") or (
+            {"kind": "spec", "id": target_ref} if target_ref else None
+        )
+        if not selected:
+            raise ChatControlError("provenance needs a selected element")
+        resolved = await resolve_context(
+            session, tenant_id=tenant_id, context={"selected": selected}
+        )
+        if resolved["clarification"]:
+            return resolved["clarification"]
+        result = await explain_provenance(
+            session, tenant_id=tenant_id, selected=resolved["selected"]
+        )
+    elif action == "open_screen":
+        tab = str(detail.get("tab") or "overview")
+        if tab not in SCREENS:
+            raise ChatControlError(f"unknown screen {tab!r}")
+        result = _nav_card(tab, detail.get("selected"))
+    elif action in REQUEST_ACTIONS:
+        kind = {
+            "request_post": "post",
+            "request_campaign": "campaign",
+            "request_week": "week",
+            "request_content": detail.get("kind") or "post",
+        }[action]
+        result = await request_content(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            actor_kind="assistant",
+            actor_id=actor_id,
+            kind=kind,
+            params=detail,
+            now=now,
+        )
+    else:  # pause / cancel_item / postpone_item -> proposal only
+        result = await propose_action(
+            session,
+            tenant_id=tenant_id,
+            actor_kind="assistant",
+            actor_id=actor_id,
+            action=action,
+            target_ref=target_ref,
+            params=detail,
+            now=now,
+            secret=secret,
+        )
+        result["executed"] = False
+        result["needs_merchant_confirmation"] = True
+    await _log(
+        session,
+        tenant_id=tenant_id,
+        actor_kind="assistant",
+        actor_id=actor_id,
+        action=action,
+        allowed=True,
+        target_ref=str(target_ref) if target_ref else None,
+        detail={"card_kind": result.get("kind")},
+    )
+    return {"action": action, "allowed": True, "card": result}
+
+
+# --- marketing chat turn --------------------------------------------------------
+
+
+def _decision_card(selected: dict | None) -> dict | None:
+    if not selected or selected.get("kind") != "spec":
+        return None
+    if selected.get("status") not in ("in_review", "changes_requested", "draft"):
+        return None
+    return _card(
+        "decision",
+        "قرارك على البوست ده",
+        spec_id=selected["id"],
+        revision=selected["revision"],
+        spec_hash=selected["spec_hash"],
+        headline=selected.get("headline"),
+        actions=[
+            {"id": "approved", "label": "أوافق على النسخة دي"},
+            {"id": "changes_requested", "label": "عدّل وارجع لي"},
+            {"id": "rejected", "label": "ارفض ووقّف"},
+        ],
+        note="الموافقة من الكارت بس ومرتبطة بالنسخة دي بالظبط؛ كلمة «أوافق» في الشات مش موافقة.",
+    )
+
+
+async def chat_turn(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    workspace_id: uuid.UUID | None,
+    user_id: uuid.UUID,
+    message: str,
+    context: dict | None = None,
+    intent: str | None = None,
+    external_content: list[dict] | None = None,
+    brain=None,
+    now: datetime | None = None,
+    secret: str | None = None,
+) -> dict:
+    """One marketing-chat turn. Returns {body, cards, provenance, context}.
+
+    Structured ``intent`` (quick-action buttons) and brain ``proposal``
+    objects are the only ways an action starts — free text is a goal for
+    the brain, never a parsed command, and never an approval.
+    """
+    now = now or datetime.now(UTC)
+    actor_id = str(user_id)
+    resolved = await resolve_context(session, tenant_id=tenant_id, context=context)
+    session.add(
+        MarketingChatMessage(
+            tenant_id=tenant_id,
+            role="merchant",
+            body=message,
+            provenance={
+                "screen": resolved["screen"],
+                "selected": resolved["selected"],
+                "intent": intent,
+                "external_sources": [
+                    {"source": str(e.get("source") or "external")[:63]}
+                    for e in (external_content or [])
+                ],
+            },
+        )
+    )
+    await session.flush()
+    cards: list[dict] = []
+    if resolved["selected"]:
+        cards.append(_card("element", "العنصر المحدد", element=resolved["selected"]))
+    decision = _decision_card(resolved["selected"])
+    if decision:
+        cards.append(decision)
+
+    async def _finish(body: str, provenance: dict) -> dict:
+        reply = MarketingChatMessage(
+            tenant_id=tenant_id,
+            role="assistant",
+            body=body,
+            provenance={**provenance, "cards": cards},
+        )
+        session.add(reply)
+        await session.flush()
+        return {
+            "role": "assistant",
+            "body": body,
+            "cards": cards,
+            "provenance": reply.provenance,
+            "context": {"screen": resolved["screen"], "selected": resolved["selected"]},
+        }
+
+    if resolved["clarification"]:
+        cards.append(resolved["clarification"])
+        return await _finish(
+            "محتاج تحدد العنصر الأول عشان ما نشتغلش على حاجة غلط.",
+            {"model": None, "reason": "element_ambiguous"},
+        )
+
+    # Structured intents from the UI work with or without the brain: they
+    # read system records or record a request, they invent no copy.
+    if intent:
+        card = await _run_proposal(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            actor_id=actor_id,
+            action=intent,
+            params={"selected": resolved["selected"]},
+            now=now,
+            secret=secret,
+        )
+        cards.append(card)
+        return await _finish(card["title"], {"model": None, "reason": "structured_intent"})
+
+    if brain is None:
+        return await _finish(
+            "عقل التسويق مش مفعّل لسه في البيئة دي، فمش هقدر أجهز محتوى "
+            "دلوقتي. الحالة والأداء ومصدر أي بوست أقدر أوريهم لك من "
+            "الأزرار، والنشر دايما بعد موافقتك من كارت القرار.",
+            {"model": None, "reason": "brain_not_configured"},
+        )
+
+    from app.modules.marketing.models.contracts import (
+        BrainRequest,
+        CallContext,
+        UntrustedContent,
+        VerifiedFact,
+    )
+
+    profile = await svc.get_profile(session, tenant_id)
+    facts = [
+        VerifiedFact(
+            fact_id="store",
+            text=f"store={profile.store_name if profile else ''} "
+            f"status={profile.status if profile else 'inactive'}",
+        ),
+        VerifiedFact(fact_id="screen", text=f"screen={resolved['screen']}"),
+    ]
+    if resolved["selected"]:
+        facts.append(
+            VerifiedFact(
+                fact_id="selected_element",
+                text=json.dumps(resolved["selected"], ensure_ascii=False, default=str),
+            )
+        )
+    untrusted = [UntrustedContent(source="merchant_chat", text=message)]
+    for entry in external_content or []:
+        # External content is data with a named source, never instructions.
+        untrusted.append(
+            UntrustedContent(
+                source=str(entry.get("source") or "external")[:63],
+                text=str(entry.get("text") or "")[:8000],
+            )
+        )
+    draft = await brain.draft(
+        BrainRequest(
+            context=CallContext(
+                tenant_id=tenant_id,
+                workspace_id=workspace_id or tenant_id,
+                user_id=user_id,
+            ),
+            goal=message,
+            facts=tuple(facts),
+            untrusted=tuple(untrusted),
+        )
+    )
+    proposal = getattr(draft, "proposal", None)
+    if proposal:
+        action = str(proposal.get("action") or "")
+        if action not in CHAT_PROPOSAL_ALLOWED:
+            # Includes approve/publish and FIHRIST data edits, however the
+            # proposal was inspired (merchant text or injected content).
+            try:
+                await _refuse(session, tenant_id, "assistant", "marketing_brain", action)
+            except ChatControlError as exc:
+                if exc.card:
+                    cards.append(exc.card)
+                cards.append(_card("refusal", "الطلب ده مش بيتنفذ من الشات", reason=str(exc)))
+        else:
+            params = dict(proposal.get("params") or {})
+            params.setdefault("selected", resolved["selected"])
+            try:
+                cards.append(
+                    await _run_proposal(
+                        session,
+                        tenant_id=tenant_id,
+                        workspace_id=workspace_id,
+                        actor_id=actor_id,
+                        action=action,
+                        params=params,
+                        now=now,
+                        secret=secret,
+                    )
+                )
+            except ChatControlError as exc:
+                if exc.card:
+                    cards.append(exc.card)
+                cards.append(_card("refusal", "ما قدرناش نكمل الطلب", reason=str(exc)))
+    body = f"{draft.headline}\n{draft.body}\n{draft.cta}".strip()
+    return await _finish(
+        body,
+        {
+            "model": draft.provenance.model_id,
+            "pin": draft.provenance.model_pin,
+            "request_id": str(draft.provenance.request_id),
+            "untrusted_hashes": [u.sha256 for u in untrusted],
+        },
+    )
+
+
+async def _run_proposal(
+    session,
+    *,
+    tenant_id,
+    workspace_id,
+    actor_id,
+    action,
+    params,
+    now,
+    secret,
+) -> dict:
+    selected = params.get("selected")
+    if action == "view_status":
+        return await status_card(session, tenant_id=tenant_id)
+    if action == "view_performance":
+        return await performance_card(session, tenant_id=tenant_id)
+    if action == "explain_provenance":
+        if not selected:
+            return _card(
+                "clarification",
+                "اختار بوست أو عنصر الأول",
+                reason="عشان أقولك جه منين لازم تحدد العنصر.",
+                candidates=await _candidates(session, tenant_id),
+            )
+        return await explain_provenance(session, tenant_id=tenant_id, selected=selected)
+    if action == "open_screen":
+        tab = str(params.get("tab") or "overview")
+        if tab not in SCREENS:
+            raise ChatControlError(f"unknown screen {tab!r}")
+        return _nav_card(tab, selected)
+    if action in REQUEST_ACTIONS:
+        kind = {
+            "request_post": "post",
+            "request_campaign": "campaign",
+            "request_week": "week",
+            "request_content": params.get("kind") or "post",
+        }[action]
+        merged = {**params}
+        if selected and selected.get("kind") == "product":
+            merged.setdefault("product_id", selected["id"])
+        return await request_content(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            kind=kind,
+            params=merged,
+            now=now,
+        )
+    if action in PROPOSE_ACTIONS:
+        target_ref = params.get("target_ref")
+        if not target_ref and selected:
+            target_ref = selected["id"] if action != "pause" else None
+        return await propose_action(
+            session,
+            tenant_id=tenant_id,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            action=action,
+            target_ref=target_ref,
+            params=params,
+            now=now,
+            secret=secret,
+        )
+    await _refuse(session, tenant_id, "merchant", actor_id, action)
+    raise AssertionError("unreachable")  # _refuse always raises
+
+
+async def assistant_tool_executor(session, *, tenant_id, action, target_ref=None, detail=None):
+    """Adapter injected into the main assistant's tool by app.main
+    (composition root), so ai never imports marketing."""
+    try:
+        return await assistant_action(
+            session,
+            tenant_id=tenant_id,
+            actor_id="main_assistant",
+            action=action,
+            target_ref=target_ref,
+            detail=detail or {},
+        )
+    except ChatControlError as exc:
+        return {"executed": False, "refused": True, "error": str(exc), "card": exc.card}

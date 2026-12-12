@@ -57,6 +57,7 @@ from app.core.season_markdown import router as season_markdown_router
 from app.core.sell_through_report import router as sell_through_router
 from app.core.shop_type import router as shop_type_router
 from app.modules.activity.router import router as activity_router
+from app.modules.ai.marketing_control_tool import set_marketing_control_executor
 from app.modules.ai.router import router as ai_router
 from app.modules.analytics.router import router as analytics_module_router
 from app.modules.applications.router import router as applications_router
@@ -103,6 +104,7 @@ from app.modules.identity.routers.apps import router as apps_router
 from app.modules.identity.routers.google import router as google_auth_router
 from app.modules.imports.router import router as imports_router
 from app.modules.inventory.router import router as inventory_router
+from app.modules.marketing.chat_control import assistant_tool_executor
 from app.modules.marketing.router import (
     analytics_router,
 )
@@ -638,6 +640,9 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(SecurityHeadersMiddleware)
 
+    # Composition root: inject marketing's Control API into the main
+    # assistant tool (ai never imports marketing; flag gates offering).
+    set_marketing_control_executor(assistant_tool_executor)
     # CommitBeforeResponseRoute: a write is durable before the client is told it succeeded.
     api_v1 = APIRouter(prefix="/api/v1", route_class=CommitBeforeResponseRoute)
     for router in (

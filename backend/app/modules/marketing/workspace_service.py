@@ -36,9 +36,41 @@ from app.modules.marketing.workspace_models import (
 )
 
 ASSISTANT_ALLOWED = frozenset(
-    {"view_status", "request_content", "pause", "cancel_item", "postpone_item"}
+    {
+        "view_status",
+        "view_performance",
+        "open_screen",
+        "explain_provenance",
+        "request_content",
+        "request_post",
+        "request_campaign",
+        "request_week",
+        "pause",
+        "cancel_item",
+        "postpone_item",
+    }
 )
-ASSISTANT_FORBIDDEN = frozenset({"approve", "publish", "upgrade_autonomy", "schedule"})
+# R4 screen-only + FIHRIST data edits + spec patch/confirm: never the assistant.
+ASSISTANT_FORBIDDEN = frozenset(
+    {
+        "approve",
+        "reject",
+        "publish",
+        "upgrade_autonomy",
+        "schedule",
+        "link_account",
+        "spec_patch",
+        "confirm",
+        "edit_product",
+        "update_product",
+        "update_price",
+        "update_stock",
+        "edit_inventory",
+        "edit_order",
+        "edit_customer",
+        "edit_settings",
+    }
+)
 
 
 class WorkspaceError(RuntimeError):
@@ -498,64 +530,29 @@ async def control_action(
     target_ref: str | None = None,
     detail: dict | None = None,
     now: datetime | None = None,
+    workspace_id: uuid.UUID | None = None,
+    secret: str | None = None,
 ) -> dict:
-    """Assistant Control API. Allowed: see/request/pause/cancel/postpone.
-    Forbidden (approve/publish/schedule/upgrade_autonomy): refused + logged."""
-    now = now or datetime.now(UTC)
-    if action in ASSISTANT_FORBIDDEN or action not in ASSISTANT_ALLOWED:
-        await _log(
-            session,
-            tenant_id=tenant_id,
-            actor_kind="assistant",
-            actor_id=actor_id,
-            action=action,
-            allowed=False,
-            target_ref=target_ref,
-            detail=detail,
-        )
-        raise WorkspaceError(f"assistant may not {action}; merchant approval is required")
-    result: dict = {"action": action, "allowed": True}
-    if action == "pause":
-        profile = await set_paused(
-            session,
-            tenant_id=tenant_id,
-            actor_kind="assistant",
-            actor_id=actor_id,
-            paused=True,
-            now=now,
-        )
-        result["status"] = profile.status
-    elif action in ("cancel_item", "postpone_item"):
-        item = await _plan_item(session, tenant_id, target_ref)
-        if action == "cancel_item":
-            if item.status in ("published", "scheduled"):
-                raise WorkspaceError(f"item is {item.status}; cannot cancel here")
-            item.status = "cancelled"
-        else:
-            hours = int((detail or {}).get("hours", 24))
-            if hours <= 0 or hours > 24 * 30:
-                raise WorkspaceError("postpone hours out of range")
-            item.scheduled_at = item.scheduled_at + timedelta(hours=hours)
-        await session.flush()
-        result["item_status"] = item.status
-        result["scheduled_at"] = item.scheduled_at.isoformat()
-    elif action == "request_content":
-        result["queued"] = True
-        result["note"] = "طلب المحتوى اتسجل وهيتحضر للمراجعة، من غير نشر"
-    elif action == "view_status":
-        profile = await get_profile(session, tenant_id)
-        result["status"] = profile.status if profile else "inactive"
-    await _log(
+    """Assistant Control API — delegates to chat_control, the one surface
+    shared by the marketing chat and the main assistant (chat + voice).
+
+    Read/request/open-screen execute; pause/cancel/postpone only propose
+    and need a hash-bound merchant confirmation; approve/publish/schedule/
+    upgrade_autonomy/link_account/data edits are refused and logged.
+    """
+    from app.modules.marketing.chat_control import assistant_action
+
+    return await assistant_action(
         session,
         tenant_id=tenant_id,
-        actor_kind="assistant",
+        workspace_id=workspace_id,
         actor_id=actor_id,
         action=action,
-        allowed=True,
         target_ref=target_ref,
         detail=detail,
+        now=now,
+        secret=secret,
     )
-    return result
 
 
 async def _plan_item(session, tenant_id, target_ref) -> MarketingPlanItem:
