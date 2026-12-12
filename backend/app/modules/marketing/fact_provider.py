@@ -1,0 +1,233 @@
+"""Real catalog fact provider for the studio compiler + Publish Gate.
+
+One read model over products / product_variants / inventory_balances,
+tenant-filtered in SQL in addition to RLS. Prices are the cheapest active
+variant (the price a post may claim), availability is sellable stock
+(on_hand - quarantined - reserved) summed across warehouses, and an
+out-of-stock or archived product is unavailable — never guessed.
+
+``fetch_snapshot`` feeds the studio compiler (late binding);
+``PublishFactProvider.current_state`` feeds the gate's pre-publish
+re-check. Account/pause state comes from the brand profile + the account
+snapshot the approval pinned: a paused brand or a changed account blocks.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.marketing.publishing.contracts import (
+    AccountSnapshot,
+    CurrentState,
+    FactSnapshot,
+    FactsUnavailableError,
+)
+from app.modules.marketing.studio.facts import FactsSnapshot, FactValue
+
+_PRODUCT_SQL = text(
+    """
+    SELECT p.id, p.title, p.status,
+           cheapest.price AS price,
+           cheapest.compare_at_price AS compare_at_price,
+           COALESCE(SUM(CASE
+             WHEN b.on_hand - b.quarantined - b.reserved > 0
+             THEN b.on_hand - b.quarantined - b.reserved
+             ELSE 0 END), 0)
+               AS sellable
+    FROM public.products p
+    LEFT JOIN (
+        SELECT product_id, tenant_id, price, compare_at_price,
+               ROW_NUMBER() OVER (
+                   PARTITION BY product_id ORDER BY price ASC
+               ) AS rn
+        FROM public.product_variants
+        WHERE is_active
+    ) cheapest
+      ON cheapest.product_id = p.id AND cheapest.tenant_id = p.tenant_id
+     AND cheapest.rn = 1
+    LEFT JOIN public.product_variants v
+      ON v.product_id = p.id AND v.tenant_id = p.tenant_id AND v.is_active
+    LEFT JOIN public.inventory_balances b
+      ON b.variant_id = v.id AND b.tenant_id = p.tenant_id
+    WHERE p.tenant_id = :tenant_id AND p.id = :product_id
+    GROUP BY p.id, p.title, p.status, cheapest.price, cheapest.compare_at_price
+    """
+)
+
+_STORE_SQL = text("SELECT name FROM public.tenants WHERE id = :tenant_id")
+
+
+async def _product_row(session: AsyncSession, tenant_id: uuid.UUID, product_id: str):
+    try:
+        pid = uuid.UUID(str(product_id))
+    except (ValueError, TypeError):
+        return None
+    result = await session.execute(
+        _PRODUCT_SQL, {"tenant_id": str(tenant_id), "product_id": str(pid)}
+    )
+    return result.mappings().first()
+
+
+def _availability(status: str, sellable: int) -> str:
+    if status != "active" or sellable <= 0:
+        return "out_of_stock"
+    if sellable <= 5:
+        return "low_stock"
+    return "in_stock"
+
+
+async def fetch_snapshot(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    product_id: str | None,
+    fact_keys: tuple[str, ...],
+    currency: str = "EGP",
+    now: datetime | None = None,
+) -> FactsSnapshot:
+    """Compiler facts for one product. Missing product = every product
+    fact is None (the compiler's policy then blocks/holds honestly)."""
+    fetched_at = now or datetime.now(UTC)
+    row = await _product_row(session, tenant_id, product_id) if product_id else None
+    store = (await session.execute(_STORE_SQL, {"tenant_id": str(tenant_id)})).scalar_one_or_none()
+    values: dict[str, FactValue] = {}
+
+    def put(key: str, value, source: str) -> None:
+        if key in fact_keys:
+            values[key] = FactValue(
+                fact_key=key, value=value, fetched_at=fetched_at, source_ref=source
+            )
+
+    if row is None:
+        for key in fact_keys:
+            if key == "store_name":
+                put(key, store, "tenants")
+            elif key == "currency":
+                put(key, currency, "tenant_currency")
+            else:
+                put(key, None, "products:missing")
+        return FactsSnapshot(tenant_id=str(tenant_id), product_id=product_id, values=values)
+    sellable = int(row["sellable"] or 0)
+    price = Decimal(str(row["price"])) if row["price"] is not None else None
+    compare = Decimal(str(row["compare_at_price"])) if row["compare_at_price"] is not None else None
+    put("product_title", row["title"], f"products:{row['id']}")
+    put("price", price, f"product_variants:{row['id']}")
+    put("compare_at_price", compare, f"product_variants:{row['id']}")
+    put("currency", currency, "tenant_currency")
+    put("availability", _availability(row["status"], sellable), "inventory_balances")
+    put("stock_count", sellable, "inventory_balances")
+    put("store_name", store, "tenants")
+    # offer_label is catalog-owned offer text; no offer read model is wired
+    # yet, so it stays honestly absent (compiler policy decides).
+    put("offer_label", None, "offers:unwired")
+    return FactsSnapshot(tenant_id=str(tenant_id), product_id=product_id, values=values)
+
+
+class SnapshotFactsProvider:
+    """Sync compiler provider over a pre-fetched snapshot."""
+
+    def __init__(self, snapshot: FactsSnapshot):
+        self._snapshot = snapshot
+
+    def fetch(self, *, tenant_id: str, product_id: str | None, fact_keys: tuple[str, ...]):
+        return self._snapshot
+
+
+class PublishFactProvider:
+    """Gate re-check provider: current facts for the approved product refs.
+
+    Raises FactsUnavailableError when the product cannot be read at all —
+    the gate blocks instead of publishing on approval-time facts.
+    """
+
+    def __init__(self, session: AsyncSession, *, currency: str = "EGP"):
+        self._session = session
+        self._currency = currency
+
+    async def current_state(self, record) -> CurrentState:
+        refs = tuple(record.approved_facts.product_refs)
+        if not refs:
+            raise FactsUnavailableError("publish record carries no product refs")
+        row = await _product_row(self._session, record.tenant_id, refs[0])
+        if row is None:
+            raise FactsUnavailableError(
+                f"product {refs[0]} not readable for tenant; refusing to publish"
+            )
+        sellable = int(row["sellable"] or 0)
+        price = (
+            format(Decimal(str(row["price"])).quantize(Decimal("0.01")), "f")
+            if row["price"] is not None
+            else None
+        )
+        paused = await self._brand_paused(record.tenant_id)
+        channel = await load_channel_account(
+            self._session, tenant_id=record.tenant_id, platform=record.platform
+        )
+        connected = bool(
+            channel
+            and channel["status"] in ("active", "connected")
+            and channel["account_id"] == record.account_id
+        )
+        credentials: dict = {}
+        if connected:
+            from app.core.secrets import decrypt_credentials_dict
+
+            credentials = decrypt_credentials_dict(channel["_credentials_encrypted"])
+        facts = FactSnapshot(
+            product_refs=refs,
+            price=price,
+            currency=self._currency,
+            available=_availability(row["status"], sellable) != "out_of_stock",
+            quantity=sellable,
+            offer_id=record.approved_facts.offer_id,
+            offer_ends_at=record.approved_facts.offer_ends_at,
+        )
+        account = AccountSnapshot(
+            account_id=record.account_id,
+            connected=connected,
+            can_publish=connected and not paused,
+            paused=paused,
+            credentials=credentials,
+        )
+        return CurrentState(facts=facts, account=account)
+
+    async def _brand_paused(self, tenant_id: uuid.UUID) -> bool:
+        result = await self._session.execute(
+            text(
+                "SELECT status FROM public.marketing_brand_profiles "
+                "WHERE tenant_id = :tenant_id ORDER BY updated_at DESC LIMIT 1"
+            ),
+            {"tenant_id": str(tenant_id)},
+        )
+        status = result.scalar_one_or_none()
+        return status == "paused"
+
+
+async def load_channel_account(
+    session: AsyncSession, *, tenant_id: uuid.UUID, platform: str
+) -> dict | None:
+    """Connected channel account for a platform (no credentials returned
+    unless ``with_credentials`` — see PublishFactProvider)."""
+    result = await session.execute(
+        text(
+            "SELECT status, config, credentials FROM public.integrations "
+            "WHERE tenant_id = :tenant_id AND provider = :platform "
+            "AND kind = 'channel' LIMIT 1"
+        ),
+        {"tenant_id": str(tenant_id), "platform": platform},
+    )
+    row = result.mappings().first()
+    if row is None:
+        return None
+    config = row["config"] or {}
+    return {
+        "status": row["status"],
+        "account_id": str(config.get("account_id") or ""),
+        "display_name": (config.get("_connection") or {}).get("display_name"),
+        "_credentials_encrypted": row["credentials"] or {},
+    }

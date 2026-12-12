@@ -351,3 +351,98 @@ def decimal_str(value: Decimal) -> str:
     """Stable string form for money in hashes (no exponent, trimmed zeros kept
     to 2dp — catalog money is 2dp)."""
     return format(value.quantize(Decimal("0.01")), "f")
+
+
+def from_canonical(data: dict) -> ContentSpec:
+    """Rebuild a spec from its stored canonical form (inverse of
+    ``to_canonical``). Raises SpecError on any shape drift — stored data
+    is untrusted input at this boundary."""
+    try:
+        layers: list[Layer] = []
+        for raw in data["layers"]:
+            kind = raw["kind"]
+            if kind == "product":
+                layers.append(
+                    ProductLayer(
+                        layer_id=raw["layer_id"],
+                        z=int(raw["z"]),
+                        product_id=raw["product_id"],
+                        image_id=raw["image_id"],
+                        image_sha256=raw["image_sha256"],
+                        fit=raw.get("fit", "cover"),
+                    )
+                )
+            elif kind == "backdrop":
+                layers.append(
+                    BackdropLayer(
+                        layer_id=raw["layer_id"],
+                        z=int(raw["z"]),
+                        style=raw["style"],
+                        colors=tuple(raw.get("colors") or ()),
+                        asset_ref=raw.get("asset_ref"),
+                        asset_sha256=raw.get("asset_sha256"),
+                    )
+                )
+            elif kind == "text":
+                layers.append(
+                    TextLayer(
+                        layer_id=raw["layer_id"],
+                        z=int(raw["z"]),
+                        copy_key=raw["copy_key"],
+                        role=raw["role"],
+                        align=raw.get("align", "right"),
+                    )
+                )
+            elif kind == "badge":
+                layers.append(
+                    BadgeLayer(
+                        layer_id=raw["layer_id"], z=int(raw["z"]), badge_kind=raw["badge_kind"]
+                    )
+                )
+            else:
+                raise SpecError(f"unknown layer kind {kind!r}")
+        spec = ContentSpec(
+            spec_id=data["spec_id"],
+            intent=Intent(
+                goal=data["intent"]["goal"],
+                product_id=data["intent"].get("product_id"),
+                audience=data["intent"].get("audience", ""),
+                angle=data["intent"].get("angle", ""),
+            ),
+            template=TemplateRef(
+                template_id=data["template"]["template_id"],
+                template_version=int(data["template"]["template_version"]),
+            ),
+            layers=tuple(layers),
+            copy=dict(data["copy"]),
+            facts_bindings=tuple(
+                FactBinding(
+                    fact_key=b["fact_key"],
+                    policy=FactPolicy(b.get("policy", "block")),
+                    max_age_seconds=int(b.get("max_age_seconds", 900)),
+                )
+                for b in data["facts_bindings"]
+            ),
+            targets=tuple(
+                Target(
+                    channel=t["channel"],
+                    format=t["format"],
+                    width=int(t["width"]),
+                    height=int(t["height"]),
+                    locale=t.get("locale", "ar-EG"),
+                )
+                for t in data["targets"]
+            ),
+            valid_until=datetime.fromisoformat(data["valid_until"]),
+            provenance=Provenance(
+                authored_by=data["provenance"]["authored_by"],
+                authored_at=datetime.fromisoformat(data["provenance"]["authored_at"]),
+                source=data["provenance"]["source"],
+                backdrop_generated=bool(data["provenance"].get("backdrop_generated", False)),
+            ),
+            spec_version=data.get("spec_version", SPEC_VERSION),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        raise SpecError(f"stored spec is malformed: {exc}") from exc
+    spec.validate()
+    return spec
