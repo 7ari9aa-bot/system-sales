@@ -255,3 +255,225 @@ async def test_other_tenant_never_leaks(tenant_ctx, make_tenant):
         ExactAttributeQuery(colors=("أحمر",), sku="SH-RED-M", barcode="6221234567890"),
     )
     assert hits == []
+
+
+# ------------------------------------------------------- ال / keys / digits
+
+
+def test_normalize_value_folds_al_hamza_and_digits():
+    from app.modules.catalog.services.exact_attributes import code_tokens, normalize_value
+
+    assert normalize_value("الأحمر") == normalize_value("احمر") == normalize_value("أحمر")
+    assert normalize_value("القطن") == normalize_value("قطن")
+    assert normalize_value("٣٢") == "32"
+    assert normalize_value(" M ") == "m"
+    # _ and . are code characters and survive tokenising a phrase.
+    assert code_tokens("عايز الكود AB_12.3، مقاس L") == ("عايز", "الكود", "AB_12.3", "مقاس", "L")
+
+
+def test_misspelled_flag_fails_safe_off_not_500(monkeypatch):
+    from app.core.config import Settings
+
+    monkeypatch.setenv("ENVIRONMENT", "local")
+    monkeypatch.setenv("PRODUCT_SEARCH_EXACT_ATTRIBUTES_ENABLED", "banana")
+    assert Settings().product_search_exact_attributes_enabled is False
+    monkeypatch.setenv("PRODUCT_SEARCH_EXACT_ATTRIBUTES_ENABLED", "true")
+    assert Settings().product_search_exact_attributes_enabled is True
+
+
+async def _seed_exact_shop(db, tenant_id):
+    """ال-stored values, bare keys, brand/category, _/. codes, decoys."""
+    from app.modules.catalog.models import Brand, Category, Product, ProductVariant
+    from app.modules.inventory.models import InventoryBalance, Warehouse
+
+    brand = Brand(tenant_id=tenant_id, name="النور")
+    category = Category(tenant_id=tenant_id, name="قمصان")
+    db.add_all([brand, category])
+    await db.flush()
+    shirt = Product(
+        tenant_id=tenant_id,
+        title="قميص",
+        slug=f"exact-shirt-{uuid.uuid4().hex[:8]}",
+        status="active",
+        material="القطن",
+        brand_id=brand.id,
+        category_id=category.id,
+    )
+    db.add(shirt)
+    await db.flush()
+
+    def variant(sku, options, price="100"):
+        return ProductVariant(
+            tenant_id=tenant_id,
+            product_id=shirt.id,
+            sku=sku,
+            title=shirt.title,
+            option_values=options,
+            price=Decimal(price),
+            is_active=True,
+        )
+
+    # Stored with ال under bare keys; decoys share code fragments.
+    target = variant("AB_12.3", {"لون": "الأحمر", "مقاس": "٣٢", "الخامة": "قطن"})
+    decoy_dot = variant("ABX12Y3", {"لون": "أزرق", "مقاس": "32"})
+    decoy_partial = variant("AB_12.30", {"لون": "أحمر", "مقاس": "34"})
+    short = variant("A1", {"لون": "أخضر", "مقاس": "M"})
+    db.add_all([target, decoy_dot, decoy_partial, short])
+    await db.flush()
+    branch = Warehouse(tenant_id=tenant_id, name="فرع", code=f"EX{uuid.uuid4().hex[:6]}")
+    db.add(branch)
+    await db.flush()
+    db.add(
+        InventoryBalance(
+            tenant_id=tenant_id,
+            warehouse_id=branch.id,
+            variant_id=target.id,
+            on_hand=7,
+            reserved=2,
+            quarantined=0,
+        )
+    )
+    await db.flush()
+    return {
+        "brand": brand,
+        "category": category,
+        "target": target,
+        "decoy_dot": decoy_dot,
+        "decoy_partial": decoy_partial,
+        "short": short,
+        "branch": branch,
+    }
+
+
+async def test_al_less_query_matches_al_stored_and_bare_keys(tenant_ctx):
+    from app.modules.catalog.services.exact_attributes import exact_attribute_search
+
+    shop = await _seed_exact_shop(tenant_ctx.session, tenant_ctx.tenant_id)
+    hits = await exact_attribute_search(
+        tenant_ctx.session,
+        tenant_ctx.tenant_id,
+        ExactAttributeQuery(colors=("احمر",), sizes=("32",)),
+    )
+    # الأحمر/٣٢ stored under لون/مقاس; the أزرق 32 and أحمر 34 decoys are out.
+    assert [h.variant_id for h in hits] == [shop["target"].id]
+    assert hits[0].matched_options == {"لون": "الأحمر", "مقاس": "٣٢"}
+    assert hits[0].available == 5
+
+
+async def test_brand_category_material_and_generic_option(tenant_ctx):
+    from app.modules.catalog.services.exact_attributes import exact_attribute_search
+
+    shop = await _seed_exact_shop(tenant_ctx.session, tenant_ctx.tenant_id)
+    hits = await exact_attribute_search(
+        tenant_ctx.session,
+        tenant_ctx.tenant_id,
+        ExactAttributeQuery(
+            material="قطن",  # stored القطن
+            brand="نور",  # stored النور
+            category="القمصان",  # stored قمصان
+            options=(("خامة", "القطن"),),  # stored under الخامة
+        ),
+    )
+    assert [h.variant_id for h in hits] == [shop["target"].id]
+    assert hits[0].brand_name == "النور"
+    assert hits[0].category_name == "قمصان"
+
+
+async def test_code_in_phrase_is_exact_at_1(tenant_ctx):
+    from app.modules.catalog.services.exact_attributes import exact_attribute_search
+
+    shop = await _seed_exact_shop(tenant_ctx.session, tenant_ctx.tenant_id)
+    hits = await exact_attribute_search(
+        tenant_ctx.session,
+        tenant_ctx.tenant_id,
+        ExactAttributeQuery(phrase="عايز الكود AB_12.3 لو سمحت"),
+    )
+    # Exact@1: AB_12.30 (partial) and ABX12Y3 (_/. as wildcards) never appear.
+    assert [h.variant_id for h in hits] == [shop["target"].id]
+    assert hits[0].exact_pin is True
+
+
+async def test_partial_and_short_code_recall_exact_first(tenant_ctx):
+    from app.modules.catalog.services.exact_attributes import exact_attribute_search
+
+    shop = await _seed_exact_shop(tenant_ctx.session, tenant_ctx.tenant_id)
+    hits = await exact_attribute_search(
+        tenant_ctx.session, tenant_ctx.tenant_id, ExactAttributeQuery(sku="AB_12.3")
+    )
+    # Exact pin first, then the longer partial; _ and . stayed literal.
+    assert [h.variant_id for h in hits] == [shop["target"].id, shop["decoy_partial"].id]
+    assert hits[0].exact_pin is True and hits[1].exact_pin is False
+
+    hits = await exact_attribute_search(
+        tenant_ctx.session, tenant_ctx.tenant_id, ExactAttributeQuery(sku="A1")
+    )
+    assert hits[0].variant_id == shop["short"].id and hits[0].exact_pin is True
+
+
+async def test_filters_apply_before_limit(tenant_ctx):
+    from app.modules.catalog.models import Product, ProductVariant
+    from app.modules.catalog.services.exact_attributes import exact_attribute_search
+
+    shop = await _seed_exact_shop(tenant_ctx.session, tenant_ctx.tenant_id)
+    # 60 cheaper decoys sort before the target by title; a post-LIMIT
+    # filter would crowd the only أحمر/32 variant out of a limit=5 page.
+    for i in range(60):
+        p = Product(
+            tenant_id=tenant_ctx.tenant_id,
+            title=f"أ{i:03d}",
+            slug=f"decoy-{uuid.uuid4().hex[:8]}",
+            status="active",
+        )
+        tenant_ctx.session.add(p)
+        await tenant_ctx.session.flush()
+        tenant_ctx.session.add(
+            ProductVariant(
+                tenant_id=tenant_ctx.tenant_id,
+                product_id=p.id,
+                sku=f"DC-{i}",
+                option_values={"color": "أزرق", "size": "32"},
+                price=Decimal("10"),
+                is_active=True,
+            )
+        )
+    await tenant_ctx.session.flush()
+    hits = await exact_attribute_search(
+        tenant_ctx.session,
+        tenant_ctx.tenant_id,
+        ExactAttributeQuery(colors=("احمر",), sizes=("32",), limit=5),
+    )
+    assert [h.variant_id for h in hits] == [shop["target"].id]
+
+
+async def test_branch_filter_requires_stocked_there(tenant_ctx):
+    from app.modules.catalog.services.exact_attributes import exact_attribute_search
+
+    shop = await _seed_exact_shop(tenant_ctx.session, tenant_ctx.tenant_id)
+    hits = await exact_attribute_search(
+        tenant_ctx.session,
+        tenant_ctx.tenant_id,
+        ExactAttributeQuery(warehouse_ids=(shop["branch"].id,)),
+    )
+    # Only the target is stocked at the branch; branchless variants that
+    # merely exist in the shop do not match a branch filter.
+    assert [h.variant_id for h in hits] == [shop["target"].id]
+    assert hits[0].available_by_warehouse == {str(shop["branch"].id): 5}
+
+
+async def test_brand_category_branch_code_never_leak_across_tenants(tenant_ctx, make_tenant):
+    from app.core.db import bind_tenant
+    from app.modules.catalog.services.exact_attributes import exact_attribute_search
+
+    shop = await _seed_exact_shop(tenant_ctx.session, tenant_ctx.tenant_id)
+    other = await make_tenant(slug=f"other-{uuid.uuid4().hex[:8]}")
+    await bind_tenant(tenant_ctx.session, other.id)
+    for query in (
+        ExactAttributeQuery(brand="نور"),
+        ExactAttributeQuery(category="قمصان"),
+        ExactAttributeQuery(brand_id=shop["brand"].id),
+        ExactAttributeQuery(warehouse_ids=(shop["branch"].id,)),
+        ExactAttributeQuery(phrase="الكود AB_12.3"),
+        ExactAttributeQuery(sku="AB_12.3"),
+    ):
+        hits = await exact_attribute_search(tenant_ctx.session, other.id, query)
+        assert hits == [], query

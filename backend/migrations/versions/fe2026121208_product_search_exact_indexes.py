@@ -8,17 +8,20 @@ The exact-attribute filters (app/modules/catalog/services/
 exact_attributes.py) are hard conditions read fresh on every search, so
 each one needs an index that matches its predicate shape:
 
-- colour/size equality inside ``product_variants.option_values`` —
-  functional indexes on the exact expressions the query uses
-  (``lower(trim(option_values->>'color'))`` and the Arabic key
-  spellings). A GIN ``jsonb_path_ops`` index was measured first and
-  rejected: it serves ``@>`` containment, but the engine needs
-  trim+case-fold equality («m» asked, «M» stored), which containment
-  cannot express — EXPLAIN showed the GIN index unused.
-- material/season trim+case-fold equality on products — functional
-  indexes on the exact expression the query uses; the existing
-  ``ix_products_tenant_season``/``_material`` are case-sensitive and
-  cannot serve ``lower(trim(...))``.
+- colour/size equality inside ``product_variants.option_values`` under
+  every key spelling (color/colour/اللون/لون, size/المقاس/مقاس) —
+  functional indexes on the exact normalised expression the query uses
+  (trim + case-fold + Arabic letter/digit folds + leading «ال» dropped,
+  so «احمر» asked finds «الأحمر» stored). A GIN ``jsonb_path_ops``
+  index was measured first and rejected: it serves ``@>`` containment,
+  but the engine needs normalised equality, which containment cannot
+  express — EXPLAIN showed the GIN index unused.
+- material/season and brand/category name equality — the same
+  normalised expression; the existing ``ix_products_tenant_season`` /
+  ``_material`` are case-sensitive and cannot serve it.
+- SKU exact/prefix — (tenant_id, lower(sku)); the unique index is
+  case-sensitive. Partial contains recall is a LIKE scan within the
+  tenant, bounded by the other hard filters and LIMIT.
 - barcode value-only lookup — the unique index is
   (tenant_id, type, value), so a value-only probe cannot use its
   leading columns past tenant; (tenant_id, value) closes that.
@@ -44,36 +47,60 @@ down_revision: str | None = "fe2026121207"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
+# Must stay character-identical to _norm_sql in exact_attributes.py:
+# PostgreSQL only uses a functional index for a matching expression.
+_FOLD_FROM = "أإآٱةىئؤ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹ًٌٍَُِّْٰـ"
+_FOLD_TO = "ااااهييو01234567890123456789"
+
+
+def _norm(expr: str) -> str:
+    folded = f"translate(lower(trim(coalesce({expr}, ''))), '{_FOLD_FROM}', '{_FOLD_TO}')"
+    return (
+        f"(CASE WHEN starts_with({folded}, 'ال') AND length({folded}) > 4 "
+        f"THEN substr({folded}, 3) ELSE {folded} END)"
+    )
+
+
+def _option_index(name: str, key: str) -> tuple[str, str]:
+    return (
+        name,
+        f"CREATE INDEX IF NOT EXISTS {name} "
+        f"ON product_variants (tenant_id, {_norm(f"option_values->>'{key}'")})",
+    )
+
+
 _INDEXES = (
+    _option_index("ix_product_variants_tenant_color_norm", "color"),
+    _option_index("ix_product_variants_tenant_colour_norm", "colour"),
+    _option_index("ix_product_variants_tenant_color_ar_norm", "اللون"),
+    _option_index("ix_product_variants_tenant_color_ar2_norm", "لون"),
+    _option_index("ix_product_variants_tenant_size_norm", "size"),
+    _option_index("ix_product_variants_tenant_size_ar_norm", "المقاس"),
+    _option_index("ix_product_variants_tenant_size_ar2_norm", "مقاس"),
     (
-        "ix_product_variants_tenant_color_lower",
-        "CREATE INDEX IF NOT EXISTS ix_product_variants_tenant_color_lower "
-        "ON product_variants (tenant_id, lower(trim(coalesce(option_values->>'color', ''))))",
+        "ix_products_tenant_material_norm",
+        "CREATE INDEX IF NOT EXISTS ix_products_tenant_material_norm "
+        f"ON products (tenant_id, {_norm('material')})",
     ),
     (
-        "ix_product_variants_tenant_color_ar_lower",
-        "CREATE INDEX IF NOT EXISTS ix_product_variants_tenant_color_ar_lower "
-        "ON product_variants (tenant_id, lower(trim(coalesce(option_values->>'اللون', ''))))",
+        "ix_products_tenant_season_norm",
+        "CREATE INDEX IF NOT EXISTS ix_products_tenant_season_norm "
+        f"ON products (tenant_id, {_norm('season')})",
     ),
     (
-        "ix_product_variants_tenant_size_lower",
-        "CREATE INDEX IF NOT EXISTS ix_product_variants_tenant_size_lower "
-        "ON product_variants (tenant_id, lower(trim(coalesce(option_values->>'size', ''))))",
+        "ix_brands_tenant_name_norm",
+        "CREATE INDEX IF NOT EXISTS ix_brands_tenant_name_norm "
+        f"ON brands (tenant_id, {_norm('name')})",
     ),
     (
-        "ix_product_variants_tenant_size_ar_lower",
-        "CREATE INDEX IF NOT EXISTS ix_product_variants_tenant_size_ar_lower "
-        "ON product_variants (tenant_id, lower(trim(coalesce(option_values->>'المقاس', ''))))",
+        "ix_categories_tenant_name_norm",
+        "CREATE INDEX IF NOT EXISTS ix_categories_tenant_name_norm "
+        f"ON categories (tenant_id, {_norm('name')})",
     ),
     (
-        "ix_products_tenant_material_lower",
-        "CREATE INDEX IF NOT EXISTS ix_products_tenant_material_lower "
-        "ON products (tenant_id, lower(trim(coalesce(material, ''))))",
-    ),
-    (
-        "ix_products_tenant_season_lower",
-        "CREATE INDEX IF NOT EXISTS ix_products_tenant_season_lower "
-        "ON products (tenant_id, lower(trim(coalesce(season, ''))))",
+        "ix_product_variants_tenant_sku_lower",
+        "CREATE INDEX IF NOT EXISTS ix_product_variants_tenant_sku_lower "
+        "ON product_variants (tenant_id, lower(coalesce(sku, '')))",
     ),
     (
         "ix_product_identifiers_tenant_value",
