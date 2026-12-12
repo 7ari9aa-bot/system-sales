@@ -1565,7 +1565,7 @@ class AgentRunner:
                 _seen.add(key)
                 _tasks.append(asyncio.ensure_future(_run(request)))
 
-            async def _cancel_early() -> None:
+            async def _cancel_early(_tasks=early_tasks) -> None:
                 """Stop early reads whose round will not consume them.
 
                 A timed-out / failed / budget-fallback round used to leave
@@ -1574,7 +1574,7 @@ class AgentRunner:
                 a part for a turn that no longer exists. Reads are
                 idempotent, so cancelling costs nothing but the overlap.
                 """
-                pending = [t for t in early_tasks if not t.done()]
+                pending = [t for t in _tasks if not t.done()]
                 for task in pending:
                     task.cancel()
                 if pending:
@@ -1879,9 +1879,7 @@ class AgentRunner:
                     )
                 except TimeoutError:
                     await _cancel_early()
-                _tool_remaining = (
-                    max_wall_time - (datetime.now(UTC) - started_at)
-                ).total_seconds()
+                _tool_remaining = (max_wall_time - (datetime.now(UTC) - started_at)).total_seconds()
                 if _tool_remaining <= 0:
                     hit_limit = "max_wall_time"
                     break

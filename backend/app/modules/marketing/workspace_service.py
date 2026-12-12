@@ -742,9 +742,7 @@ async def _control_read(session, tenant_id, action, target_ref, detail, now) -> 
             .all()
         )
         for item in blocked:
-            alerts.append(
-                {"kind": "item_blocked", "item": _item_out(item), "detail": item.note}
-            )
+            alerts.append({"kind": "item_blocked", "item": _item_out(item), "detail": item.note})
         data = await overview(session, tenant_id)
         if data["queue_count"]:
             alerts.append(
@@ -877,9 +875,7 @@ async def _control_execute(session, tenant_id, actor_id, action, target_ref, det
         raise WorkspaceError("plan item id required", code="NOT_FOUND")
     results = []
     for ref in targets:
-        results.append(
-            await _control_execute_one(session, tenant_id, action, ref, detail, now)
-        )
+        results.append(await _control_execute_one(session, tenant_id, action, ref, detail, now))
     return {"results": results} if len(results) > 1 else results[0]
 
 
@@ -961,8 +957,11 @@ async def _control_execute_one(session, tenant_id, action, target_ref, detail, n
     else:  # pragma: no cover - caller gates the vocabulary
         raise WorkspaceError(f"unknown control action {action!r}", code="UNKNOWN_ACTION")
     await session.flush()
-    return {"item": _item_out(item), "item_status": item.status,
-            "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None}
+    return {
+        "item": _item_out(item),
+        "item_status": item.status,
+        "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
+    }
 
 
 async def control_action(
@@ -1035,9 +1034,7 @@ async def control_action(
                 "SCREEN_CONFIRMATION_REQUIRED",
             )
     if idempotency_key and action not in ASSISTANT_READS:
-        replay = await control_lookup(
-            session, tenant_id=tenant_id, idempotency_key=idempotency_key
-        )
+        replay = await control_lookup(session, tenant_id=tenant_id, idempotency_key=idempotency_key)
         if replay is not None:
             return {**replay, "trace_id": trace_id}
     if action in ASSISTANT_CONFIRMED:

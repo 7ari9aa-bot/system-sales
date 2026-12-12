@@ -186,7 +186,11 @@ async def test_assistant_control_boundaries(session):
     )
     assert first["status"] == "confirmation_required" and first["executed"] is False
     result = await svc.control_action(
-        session, tenant_id=TENANT, actor_id="assistant", action="pause", now=NOW,
+        session,
+        tenant_id=TENANT,
+        actor_id="assistant",
+        action="pause",
+        now=NOW,
         confirmation_hash=first["confirmation_hash"],
     )
     assert result["status"] == "paused"

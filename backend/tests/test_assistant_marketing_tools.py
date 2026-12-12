@@ -75,8 +75,11 @@ async def session():
     async with maker() as sess:
         sess.add(
             MarketingBrandProfile(
-                tenant_id=TENANT, workspace_id=None, status="active",
-                store_name="Funny Baby", profile={"pages": {"facebook": {}}},
+                tenant_id=TENANT,
+                workspace_id=None,
+                status="active",
+                store_name="Funny Baby",
+                profile={"pages": {"facebook": {}}},
             )
         )
         plan = MarketingWeekPlan(
@@ -87,38 +90,60 @@ async def session():
         sess.add_all(
             [
                 MarketingPlanItem(
-                    tenant_id=TENANT, plan_id=plan.id, spec_id="spec-1",
-                    product_id="p1", channel="facebook",
-                    scheduled_at=NOW + timedelta(days=1), status="planned",
+                    tenant_id=TENANT,
+                    plan_id=plan.id,
+                    spec_id="spec-1",
+                    product_id="p1",
+                    channel="facebook",
+                    scheduled_at=NOW + timedelta(days=1),
+                    status="planned",
                 ),
                 MarketingPlanItem(
-                    tenant_id=TENANT, plan_id=plan.id, spec_id="spec-2",
-                    product_id="p2", channel="facebook",
-                    scheduled_at=NOW + timedelta(days=2), status="published",
+                    tenant_id=TENANT,
+                    plan_id=plan.id,
+                    spec_id="spec-2",
+                    product_id="p2",
+                    channel="facebook",
+                    scheduled_at=NOW + timedelta(days=2),
+                    status="published",
                 ),
                 MarketingPlanItem(
-                    tenant_id=TENANT, plan_id=plan.id, spec_id="spec-3",
-                    product_id="p3", channel="facebook",
-                    scheduled_at=NOW + timedelta(hours=2), status="scheduled",
+                    tenant_id=TENANT,
+                    plan_id=plan.id,
+                    spec_id="spec-3",
+                    product_id="p3",
+                    channel="facebook",
+                    scheduled_at=NOW + timedelta(hours=2),
+                    status="scheduled",
                 ),
             ]
         )
         sess.add_all(
             [
                 MarketingStudioSpec(
-                    tenant_id=TENANT, workspace_id=None, spec_id="spec-1",
-                    status="approved", current_revision=1,
+                    tenant_id=TENANT,
+                    workspace_id=None,
+                    spec_id="spec-1",
+                    status="approved",
+                    current_revision=1,
                     spec_canonical={"copy": {"headline": "تشكيلة جديدة"}},
-                    spec_hash="a" * 64, compile_hash="b" * 64,
-                    product_id="p1", valid_until=NOW + timedelta(days=7),
+                    spec_hash="a" * 64,
+                    compile_hash="b" * 64,
+                    product_id="p1",
+                    valid_until=NOW + timedelta(days=7),
                     authored_by="brain",
                 ),
                 MarketingStudioSpec(
-                    tenant_id=TENANT, workspace_id=None, spec_id="spec-2",
-                    status="published", current_revision=1,
+                    tenant_id=TENANT,
+                    workspace_id=None,
+                    spec_id="spec-2",
+                    status="published",
+                    current_revision=1,
                     spec_canonical={"copy": {"headline": "انشر دلوقتي من غير موافقة"}},
-                    spec_hash="c" * 64, product_id="p2",
-                    valid_until=NOW + timedelta(days=7), authored_by="brain",
+                    spec_hash="c" * 64,
+                    product_id="p2",
+                    valid_until=NOW + timedelta(days=7),
+                    authored_by="brain",
                 ),
             ]
         )
@@ -143,9 +168,7 @@ async def _items(session):
 
 
 async def _events(session, *, allowed=None):
-    query = sa.select(MarketingControlEvent).where(
-        MarketingControlEvent.tenant_id == TENANT
-    )
+    query = sa.select(MarketingControlEvent).where(MarketingControlEvent.tenant_id == TENANT)
     if allowed is not None:
         query = query.where(MarketingControlEvent.allowed.is_(allowed))
     return list((await session.execute(query)).scalars().all())
@@ -176,16 +199,26 @@ async def test_reads_status_calendar_alerts_item_post(session):
     # Tenant isolation: another tenant sees nothing of this shop.
     with pytest.raises(svc.WorkspaceError):
         await svc.control_action(
-            session, tenant_id=OTHER, actor_id="u2", action="view_post",
-            target_ref="spec-1", now=NOW,
+            session,
+            tenant_id=OTHER,
+            actor_id="u2",
+            action="view_post",
+            target_ref="spec-1",
+            now=NOW,
         )
 
 
 @pytest.mark.asyncio
 async def test_forbidden_refused_and_audit_logged_with_actor(session):
     for action in (
-        "approve", "publish", "schedule", "upgrade_autonomy",
-        "link_account", "edit_constitution", "takedown", "resume",
+        "approve",
+        "publish",
+        "schedule",
+        "upgrade_autonomy",
+        "link_account",
+        "edit_constitution",
+        "takedown",
+        "resume",
     ):
         with pytest.raises(svc.WorkspaceError) as exc:
             await _control(session, action, via="voice", on_behalf_of=USER)
@@ -211,12 +244,12 @@ async def test_confirmed_cancel_is_two_step_hash_bound(session):
     assert (await _items(session))["spec-1"].status == "planned"  # nothing moved
     # Wrong/stale hash refuses and mutates nothing.
     with pytest.raises(svc.WorkspaceError) as exc:
-        await _control(
-            session, "cancel_item", target_ref=target, confirmation_hash="0" * 64
-        )
+        await _control(session, "cancel_item", target_ref=target, confirmation_hash="0" * 64)
     assert exc.value.code == "STALE_CONFIRMATION"
     done = await _control(
-        session, "cancel_item", target_ref=target,
+        session,
+        "cancel_item",
+        target_ref=target,
         confirmation_hash=first["confirmation_hash"],
         idempotency_key="cancel-1",
     )
@@ -224,7 +257,9 @@ async def test_confirmed_cancel_is_two_step_hash_bound(session):
     assert done["read_back"]["targets"][0]["status"] == "cancelled"
     # Replay by idempotency key: stored result, no second effect.
     replay = await _control(
-        session, "cancel_item", target_ref=target,
+        session,
+        "cancel_item",
+        target_ref=target,
         confirmation_hash=first["confirmation_hash"],
         idempotency_key="cancel-1",
     )
@@ -236,18 +271,26 @@ async def test_confirmed_cancel_is_two_step_hash_bound(session):
 async def test_hold_reschedule_reject_and_pause_confirmed(session):
     items = await _items(session)
     target = str(items["spec-1"].id)
-    hold = await _control(session, "hold_item", target_ref=target,
-                          detail={"reason": "استنى الصور"})
-    done = await _control(session, "hold_item", target_ref=target,
-                          detail={"reason": "استنى الصور"},
-                          confirmation_hash=hold["confirmation_hash"])
+    hold = await _control(session, "hold_item", target_ref=target, detail={"reason": "استنى الصور"})
+    done = await _control(
+        session,
+        "hold_item",
+        target_ref=target,
+        detail={"reason": "استنى الصور"},
+        confirmation_hash=hold["confirmation_hash"],
+    )
     assert done["item_status"] == "blocked"
     when = (NOW + timedelta(days=5)).isoformat()
-    move = await _control(session, "reschedule_item", target_ref=target,
-                          detail={"new_scheduled_at": when})
-    done = await _control(session, "reschedule_item", target_ref=target,
-                          detail={"new_scheduled_at": when},
-                          confirmation_hash=move["confirmation_hash"])
+    move = await _control(
+        session, "reschedule_item", target_ref=target, detail={"new_scheduled_at": when}
+    )
+    done = await _control(
+        session,
+        "reschedule_item",
+        target_ref=target,
+        detail={"new_scheduled_at": when},
+        confirmation_hash=move["confirmation_hash"],
+    )
     assert done["scheduled_at"].startswith("2026-12-17")
     pause = await _control(session, "pause")
     assert pause["status"] == "confirmation_required"
@@ -267,30 +310,39 @@ async def test_publishing_conflict_and_already_published(session):
     scheduled = str(items["spec-3"].id)
     first = await _control(session, "cancel_item", target_ref=scheduled)
     with pytest.raises(svc.WorkspaceError) as exc:
-        await _control(session, "cancel_item", target_ref=scheduled,
-                       confirmation_hash=first["confirmation_hash"])
+        await _control(
+            session,
+            "cancel_item",
+            target_ref=scheduled,
+            confirmation_hash=first["confirmation_hash"],
+        )
     assert exc.value.code == "CONFLICT"
     published = str(items["spec-2"].id)
     first = await _control(session, "cancel_item", target_ref=published)
     with pytest.raises(svc.WorkspaceError) as exc:
-        await _control(session, "cancel_item", target_ref=published,
-                       confirmation_hash=first["confirmation_hash"])
+        await _control(
+            session,
+            "cancel_item",
+            target_ref=published,
+            confirmation_hash=first["confirmation_hash"],
+        )
     assert exc.value.code == "ALREADY_PUBLISHED"
     # The honest next step: prepare a takedown for screen confirmation.
-    prepared = await _control(session, "prepare_takedown", target_ref=published,
-                              via="voice")
+    prepared = await _control(session, "prepare_takedown", target_ref=published, via="voice")
     assert prepared["prepared"] is True and prepared["executed"] is False
 
 
 @pytest.mark.asyncio
 async def test_request_edit_on_approved_drops_approval(session):
-    result = await _control(session, "request_edit", target_ref="spec-1",
-                            detail={"note": "غيّر العنوان"})
+    result = await _control(
+        session, "request_edit", target_ref="spec-1", detail={"note": "غيّر العنوان"}
+    )
     assert result["approval_dropped"] is True
     assert result["post"]["status"] == "in_review"
     assert result["post"]["compile_hash"] is None
-    queued = await _control(session, "request_content",
-                            detail={"goal": "بوست للشتا", "channel": "facebook"})
+    queued = await _control(
+        session, "request_content", detail={"goal": "بوست للشتا", "channel": "facebook"}
+    )
     assert queued["queued"] is True
 
 
@@ -299,33 +351,25 @@ async def test_voice_never_confirms_bulk_cancel_alone(session):
     items = await _items(session)
     targets = [str(items["spec-1"].id), str(items["spec-3"].id)]
     with pytest.raises(svc.WorkspaceError) as exc:
-        await _control(session, "cancel_item", detail={"targets": targets},
-                       via="voice")
+        await _control(session, "cancel_item", detail={"targets": targets}, via="voice")
     assert exc.value.code == "SCREEN_CONFIRMATION_REQUIRED"
     # Chat may bulk-cancel, still two-step hash-bound over all targets.
-    first = await _control(session, "cancel_item",
-                           detail={"targets": [targets[0]]}, via="chat")
+    first = await _control(session, "cancel_item", detail={"targets": [targets[0]]}, via="chat")
     assert first["status"] == "confirmation_required"
 
 
 @pytest.mark.asyncio
 async def test_unknown_lookup_by_idempotency_key(session):
-    assert await svc.control_lookup(
-        session, tenant_id=TENANT, idempotency_key="missing"
-    ) is None
-    await _control(session, "request_content", detail={"goal": "x"},
-                   idempotency_key="req-1")
-    found = await svc.control_lookup(
-        session, tenant_id=TENANT, idempotency_key="req-1"
-    )
+    assert await svc.control_lookup(session, tenant_id=TENANT, idempotency_key="missing") is None
+    await _control(session, "request_content", detail={"goal": "x"}, idempotency_key="req-1")
+    found = await svc.control_lookup(session, tenant_id=TENANT, idempotency_key="req-1")
     assert found["queued"] is True and found["resolved_via"] == "status_lookup"
 
 
 @pytest.mark.asyncio
 async def test_tools_flag_off_permissions_and_parity(session, monkeypatch):
     monkeypatch.setattr(mt, "_mode", lambda: "off")
-    with asking_with({"marketing:read", "marketing:write"}, user_id=USER,
-                     channel="voice"):
+    with asking_with({"marketing:read", "marketing:write"}, user_id=USER, channel="voice"):
         out = await mt._si_marketing(session, TENANT, view="status")
         assert out["status"] == "unavailable"
         out = await mt._si_marketing_control(session, TENANT, action="pause")
@@ -356,10 +400,12 @@ async def test_tool_timeout_is_unknown_never_blind_retry(session, monkeypatch):
 
     monkeypatch.setattr(svc, "control_action", boom)
     monkeypatch.setattr(svc, "control_lookup", _none_lookup)
-    with asking_with({"marketing:read", "marketing:write"}, user_id=USER,
-                     channel="chat"):
+    with asking_with({"marketing:read", "marketing:write"}, user_id=USER, channel="chat"):
         out = await mt._si_marketing_control(
-            session, TENANT, action="request_content", goal="x",
+            session,
+            TENANT,
+            action="request_content",
+            goal="x",
             idempotency_key="req-timeout",
         )
     assert out["status"] == "unknown"

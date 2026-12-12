@@ -137,8 +137,9 @@ def _mode() -> str:
     return _svc().control_mode()
 
 
-async def _call_control(session, tenant_id, *, action, target_ref, detail, confirmation_hash=None,
-                        idempotency_key=None):
+async def _call_control(
+    session, tenant_id, *, action, target_ref, detail, confirmation_hash=None, idempotency_key=None
+):
     """One Control API call with server-injected identity + UNKNOWN rule."""
     from app.core.errors import ValidationError
     from app.modules.ai.agents.sales_intelligence import permissions
@@ -176,11 +177,7 @@ async def _call_control(session, tenant_id, *, action, target_ref, detail, confi
             "code": exc.code,
             "reason": str(exc),
             "trace_id": trace_id,
-            **(
-                {"suggestion": "prepare_takedown"}
-                if exc.code == "ALREADY_PUBLISHED"
-                else {}
-            ),
+            **({"suggestion": "prepare_takedown"} if exc.code == "ALREADY_PUBLISHED" else {}),
         }
     except TimeoutError:
         # UNKNOWN: the write may or may not have landed. Resolve by

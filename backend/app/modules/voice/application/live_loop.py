@@ -326,9 +326,7 @@ class LiveCallLoop:
             self._muted = False
             self._delegation_at = time.perf_counter()
             self._answered_at = None
-            self._awaiting_audio.append(
-                {"arrived": self._delegation_at, "first_audio_at": None}
-            )
+            self._awaiting_audio.append({"arrived": self._delegation_at, "first_audio_at": None})
             self._delegation_task = self._start_delegation(event, transcript)
             return self._count("delegating")
 

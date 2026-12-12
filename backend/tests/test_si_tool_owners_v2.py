@@ -101,9 +101,7 @@ def test_no_behaviour_change_gate_risk_tags_or_model_surface(name):
     assert spec.requires == EXPECTED_REQUIRES[name]
     # Reads LOW; the two writes (si_memory owner notes, si_marketing_control
     # hash-confirmed Control actions) honestly MEDIUM.
-    assert spec.risk_level == (
-        "MEDIUM" if name in ("si_memory", "si_marketing_control") else "LOW"
-    )
+    assert spec.risk_level == ("MEDIUM" if name in ("si_memory", "si_marketing_control") else "LOW")
     assert spec.tags == ["sales-intelligence"]
     assert callable(spec.handler)
     assert spec.description.strip()
