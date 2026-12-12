@@ -24,6 +24,7 @@ import { memoryUpdatedOf } from "@/lib/agentSettings";
 import { useVoice } from "@/voice/VoiceProvider";
 import MessageList, { unsavedLiveLines } from "@/components/salesAssistant/MessageList";
 import PlanApprovalInbox from "@/components/salesAssistant/approval/PlanApprovalInbox";
+import DraftReviewQueue from "@/components/salesAssistant/draftReview/DraftReviewQueue";
 import ThreadListPanel from "@/components/salesAssistant/ThreadListPanel";
 import {
   SIDEBAR_MAX,
@@ -565,6 +566,7 @@ export default function SalesAssistant() {
           </>
         )}
         <PlanApprovalInbox />
+        <DraftReviewQueue />
         </div>
       </div>
 

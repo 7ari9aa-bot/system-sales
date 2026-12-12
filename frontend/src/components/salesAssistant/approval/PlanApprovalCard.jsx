@@ -53,7 +53,7 @@ import {
 
 /** Server label wins; known entity/field names translate; anything else
  *  is humanised, never printed as a raw machine key. */
-function changeTitle(t, entity, field) {
+export function changeTitle(t, entity, field) {
   const entityLabel = t(`planApproval.entity.${entity}`, humanizeKey(entity));
   const fieldLabel = t(`planApproval.field.${field}`, humanizeKey(field));
   return `${entityLabel} · ${fieldLabel}`;
@@ -68,7 +68,7 @@ const STATE_ICON = {
   reapproval_required: AlertTriangle,
 };
 
-function Operand({ value, currency }) {
+export function Operand({ value, currency }) {
   const t = useT();
   const parts = operandParts(value);
   if (!parts) return <BidiText text={operandDisplay(value)} />;
@@ -91,13 +91,13 @@ function Operand({ value, currency }) {
   );
 }
 
-function ExceptionLine({ exception }) {
+export function ExceptionLine({ exception, keyPrefix = "planApproval" }) {
   const t = useT();
   const { code, detail, reason } = parseException(exception);
   if (!code) return <BidiText text={detail} />;
   return (
     <>
-      {t(`planApproval.exception.${code}`, humanizeKey(code))}
+      {t(`${keyPrefix}.exception.${code}`, t(`planApproval.exception.${code}`, humanizeKey(code)))}
       {reason ? ` (${t(`planApproval.exceptionReason.${reason}`, humanizeKey(reason))})` : null}
       {detail ? (
         <>
@@ -111,7 +111,7 @@ function ExceptionLine({ exception }) {
 
 /** Import sheets are named (Products/Variants/…); other entity ids are
  *  opaque or composite (supplier:variant:warehouse) and shown short. */
-function entityIdLabel(t, change) {
+export function entityIdLabel(t, change) {
   if (!change.entityId) return null;
   if (change.entity === "import_sheet") {
     return t(`planApproval.sheet.${change.entityId}`, humanizeKey(change.entityId));
@@ -119,7 +119,7 @@ function entityIdLabel(t, change) {
   return change.entityId.split(":").map((part) => shortHash(part)).join(" · ");
 }
 
-function Money({ amountMinor, currency }) {
+export function Money({ amountMinor, currency }) {
   return (
     // formatCurrency already bidi-isolates (regional.jsx, live-verified);
     // wrapping it in dir="ltr" flips the Arabic abbreviation glyphs.
