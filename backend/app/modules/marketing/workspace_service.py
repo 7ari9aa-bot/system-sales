@@ -281,10 +281,11 @@ async def build_week_plan(
         raise WorkspaceError("marketing is paused")
     # 10:00 in the STORE's timezone (tenants.timezone), not 10:00 UTC:
     # a Cairo shop's plan used to land at 12:00/13:00 local. Unset zone
-    # falls back through the same chain analytics uses, named in log.
+    # falls back through the core reporting chain (caller -> tenant ->
+    # deployment -> UTC), NOT shop_timezone's country-profile chain.
     from zoneinfo import ZoneInfo
 
-    from app.modules.analytics.timekit import resolve_timezone
+    from app.core.shop_timezone import resolve_timezone
 
     tenant_tz = (
         await session.execute(

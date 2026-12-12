@@ -15,6 +15,7 @@ snapshot the approval pinned: a paused brand or a changed account blocks.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -138,20 +139,41 @@ class SnapshotFactsProvider:
         return self._snapshot
 
 
+#: Resolves a connected channel's canonical credentials config (config
+#: carrying account_id/page id, merged with the decrypted secrets), or
+#: None when not connected. Injected by the composition root
+#: (``app.workers.marketing_publish`` passes platform's
+#: ``channel_credentials_config``) so marketing never imports platform.
+CredentialsResolver = Callable[[AsyncSession, uuid.UUID, str], Awaitable[dict | None]]
+
+
 class PublishFactProvider:
     """Gate re-check provider: current facts for the approved product refs.
 
     Raises FactsUnavailableError when the product cannot be read at all —
     the gate blocks instead of publishing on approval-time facts.
+
+    Without a ``credentials_resolver`` the account reads as NOT
+    connected (fail closed): a provider nobody wired with credentials
+    must never let a post publish. The schedule-only and
+    cancel-scheduled/blocked paths construct it that way on purpose —
+    they never reach the credentials check.
     """
 
-    def __init__(self, session: AsyncSession, *, currency: str | None = None):
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        currency: str | None = None,
+        credentials_resolver: CredentialsResolver | None = None,
+    ):
         self._session = session
         # None = read the tenant's own currency at re-check time. The
         # worker constructs this provider without a request context, so
         # a hard-coded EGP default made every SAR tenant's approval
         # hash mismatch at publish time and blocked the post forever.
         self._currency = currency
+        self._credentials_resolver = credentials_resolver
 
     async def current_state(self, record) -> CurrentState:
         refs = tuple(record.approved_facts.product_refs)
@@ -202,12 +224,12 @@ class PublishFactProvider:
             # credentials column alone dropped account_id, so the
             # Facebook/Instagram adapters always refused as
             # "not submitted" and no approved post could ever publish.
-            from app.modules.platform.services.channel_access import (
-                channel_credentials_config,
-            )
-
-            merged = await channel_credentials_config(
-                self._session, record.tenant_id, record.platform
+            # The resolver is injected (see CredentialsResolver); with
+            # none wired this fails closed as not-connected.
+            merged = (
+                await self._credentials_resolver(self._session, record.tenant_id, record.platform)
+                if self._credentials_resolver is not None
+                else None
             )
             if not merged or str(merged.get("account_id") or "") != record.account_id:
                 connected = False
