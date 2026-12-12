@@ -11,6 +11,7 @@ derives from tenant + record, stable across retries of the record).
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -20,6 +21,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.marketing.publishing.contracts import PublishRecord
 
 OPERATION = "marketing.publish"
+
+logger = logging.getLogger(__name__)
 
 
 class EffectRecorder(Protocol):
@@ -99,25 +102,57 @@ class DbEffectRecorder:
                 error_details={"reason": reason},
             )
 
+    async def _effect_status(self, record: PublishRecord) -> str | None:
+        if record.effect_id is None:
+            return None
+        effect = await self._service().get(
+            self._session, record.tenant_id, record.effect_id
+        )
+        return effect.status
+
     async def mark_ambiguous(self, record: PublishRecord, *, reason: str) -> None:
-        if record.effect_id is not None:
-            await self._service().mark_ambiguous(
-                self._session,
-                record.tenant_id,
-                record.effect_id,
-                error_details={"reason": reason},
+        if record.effect_id is None:
+            return
+        # A probe/operator reconcile may already have completed the
+        # effect before read-back verification contradicts the post
+        # (caption mismatch / missing provider id). COMPLETED ->
+        # AMBIGUOUS is not a legal ledger edge, and the completed
+        # audit row must not be rewritten: the publish record carries
+        # the renewed ambiguity, the ledger keeps the proven submit.
+        # Raising here would strand the record mid-transition and
+        # wedge every later probe on the same illegal edge.
+        if await self._effect_status(record) == "COMPLETED":
+            logger.warning(
+                "marketing.publish effect already COMPLETED; keeping ledger "
+                "row while record returns to ambiguous record=%s reason=%s",
+                record.id,
+                reason,
             )
+            return
+        await self._service().mark_ambiguous(
+            self._session,
+            record.tenant_id,
+            record.effect_id,
+            error_details={"reason": reason},
+        )
 
     async def reconcile_completed(self, record: PublishRecord) -> None:
-        if record.effect_id is not None:
-            await self._service().reconcile_effect(
-                self._session,
-                record.tenant_id,
-                record.effect_id,
-                resolution_status="COMPLETED",
-                provider_reference=record.provider_post_id,
-                result={"status": record.status.value, "reconciled": True},
-            )
+        if record.effect_id is None:
+            return
+        # Idempotent: a record that bounced PUBLISHED -> AMBIGUOUS on
+        # verify read-back (effect already reconciled COMPLETED) is
+        # probed again and found again; reconciling a COMPLETED
+        # effect is a no-op, not a conflict.
+        if await self._effect_status(record) == "COMPLETED":
+            return
+        await self._service().reconcile_effect(
+            self._session,
+            record.tenant_id,
+            record.effect_id,
+            resolution_status="COMPLETED",
+            provider_reference=record.provider_post_id,
+            result={"status": record.status.value, "reconciled": True},
+        )
 
     async def reconcile_failed(self, record: PublishRecord, *, reason: str) -> None:
         if record.effect_id is not None:
@@ -159,9 +194,16 @@ class InMemoryEffectRecorder:
         self._move(record, "failed", "FAILED", reason)
 
     async def mark_ambiguous(self, record: PublishRecord, *, reason: str) -> None:
+        # Mirror DbEffectRecorder: COMPLETED never returns to AMBIGUOUS.
+        if record.effect_id is not None and self._status.get(record.effect_id) == "COMPLETED":
+            self.calls.append(("ambiguous_skipped_completed", record.id, reason))
+            return
         self._move(record, "ambiguous", "AMBIGUOUS", reason)
 
     async def reconcile_completed(self, record: PublishRecord) -> None:
+        if record.effect_id is not None and self._status.get(record.effect_id) == "COMPLETED":
+            self.calls.append(("reconcile_completed_idempotent", record.id, None))
+            return
         self._move(record, "reconcile_completed", "COMPLETED", None)
 
     async def reconcile_failed(self, record: PublishRecord, *, reason: str) -> None:
