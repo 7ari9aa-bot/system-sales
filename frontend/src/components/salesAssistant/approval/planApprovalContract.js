@@ -1,8 +1,13 @@
 /**
  * FIHRIST v2 Phase 7 (integrated) — typed client contract for the plan
  * approval card. FLAG OFF BY DEFAULT: nothing here renders or fetches
- * unless VITE_FIHRIST_V2_PLAN_APPROVAL_CARD=1, and the card is not wired
- * into any page yet, so production is unchanged. The backend surface is
+ * unless VITE_FIHRIST_V2_PLAN_APPROVAL_CARD=1. Phase 10 wired the
+ * flag-gated inbox into the assistant page only; with the flag OFF it
+ * renders nothing and fetches nothing, so production is unchanged, and
+ * renders the Phase-9 prepare capabilities (product.plan_update,
+ * product.plan_variant_add, purchase.plan_draft,
+ * stock.adjustment_prepare, import.session.start) in plain Arabic.
+ * The backend surface is
  * likewise OFF unless AI_V2_DECIDE_SURFACE=shadow AND
  * AI_V2_APPROVAL_RUNTIME=shadow (otherwise every route 404s).
  *
@@ -81,6 +86,7 @@ import { api } from "@/lib/api";
  * @property {boolean} decidable       server flag; buttons need it true
  * @property {boolean} isExpired       server flag
  * @property {boolean} executed        always false in shadow
+ * @property {boolean} executionQueued decide response only (Phase 8 gate)
  * @property {string|null} approvalKind
  * @property {Object} scope            stored plan scope (branch etc.)
  * @property {string|null} branchId    scope.branch_id/location_id
@@ -181,6 +187,7 @@ export function normalizePlanApproval(raw) {
     channel: raw.channel ?? null,
     currency: raw.currency ? String(raw.currency).toUpperCase() : null,
     decidable: raw.decidable === true,
+    executionQueued: raw.execution_queued === true,
     isExpired: raw.is_expired === true,
     executed: false,
     approvalKind: raw.approval_kind ?? null,
@@ -244,5 +251,6 @@ export async function decidePlanApproval(data, approve) {
     approval: raw.approval ?? null,
     taskStatus: raw.task_status ?? decided.taskStatus,
     idempotentReplay: raw.idempotent_replay === true,
+    executionQueued: raw.execution_queued === true,
   };
 }

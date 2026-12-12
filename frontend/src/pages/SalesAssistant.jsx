@@ -23,6 +23,7 @@ import { sendErrorMessageKey } from "@/lib/assistantSendError";
 import { memoryUpdatedOf } from "@/lib/agentSettings";
 import { useVoice } from "@/voice/VoiceProvider";
 import MessageList, { unsavedLiveLines } from "@/components/salesAssistant/MessageList";
+import PlanApprovalInbox from "@/components/salesAssistant/approval/PlanApprovalInbox";
 import ThreadListPanel from "@/components/salesAssistant/ThreadListPanel";
 import {
   SIDEBAR_MAX,
@@ -563,6 +564,7 @@ export default function SalesAssistant() {
           />
           </>
         )}
+        <PlanApprovalInbox />
         </div>
       </div>
 

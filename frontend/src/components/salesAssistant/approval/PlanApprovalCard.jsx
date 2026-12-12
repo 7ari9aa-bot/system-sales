@@ -1,7 +1,8 @@
 /**
- * Plan approval card (FIHRIST v2 Phase 7, Team B) — FLAG OFF by default
- * and not wired into any page yet; see planApprovalContract.js for the
- * real Team A decide API this renders (reconciled at integration).
+ * Plan approval card (FIHRIST v2 Phase 7, Team B; Phase 10 renders the
+ * Phase-9 prepare capabilities and wires the flag-gated inbox into the
+ * assistant page) — FLAG OFF by default; see planApprovalContract.js
+ * for the real decide API this renders (reconciled at integration).
  *
  * Screen-only decision: this card is the only place approve/reject can
  * be pressed. Voice may prepare a plan and surface this card, but there
@@ -42,7 +43,10 @@ import {
   groupChanges,
   highImpactReasons,
   isDecided,
+  isKnownCapability,
   operandDisplay,
+  operandParts,
+  parseException,
   planTotals,
   shortHash,
 } from "./planApprovalView";
@@ -63,6 +67,57 @@ const STATE_ICON = {
   superseded: Undo2,
   reapproval_required: AlertTriangle,
 };
+
+function Operand({ value, currency }) {
+  const t = useT();
+  const parts = operandParts(value);
+  if (!parts) return <BidiText text={operandDisplay(value)} />;
+  return (
+    <>
+      {parts.map((part, index) => (
+        <span key={part.key}>
+          {index > 0 ? " · " : null}
+          {t(`planApproval.field.${part.key}`, humanizeKey(part.key))}:{" "}
+          {part.amountMinor !== undefined ? (
+            <Money amountMinor={part.amountMinor} currency={currency} />
+          ) : part.mono ? (
+            <bdi dir="ltr" className="tabular-nums">{part.value}</bdi>
+          ) : (
+            <BidiText text={part.value} />
+          )}
+        </span>
+      ))}
+    </>
+  );
+}
+
+function ExceptionLine({ exception }) {
+  const t = useT();
+  const { code, detail, reason } = parseException(exception);
+  if (!code) return <BidiText text={detail} />;
+  return (
+    <>
+      {t(`planApproval.exception.${code}`, humanizeKey(code))}
+      {reason ? ` (${t(`planApproval.exceptionReason.${reason}`, humanizeKey(reason))})` : null}
+      {detail ? (
+        <>
+          {" — "}
+          <bdi dir="auto" className="tabular-nums">{detail}</bdi>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** Import sheets are named (Products/Variants/…); other entity ids are
+ *  opaque or composite (supplier:variant:warehouse) and shown short. */
+function entityIdLabel(t, change) {
+  if (!change.entityId) return null;
+  if (change.entity === "import_sheet") {
+    return t(`planApproval.sheet.${change.entityId}`, humanizeKey(change.entityId));
+  }
+  return change.entityId.split(":").map((part) => shortHash(part)).join(" · ");
+}
 
 function Money({ amountMinor, currency }) {
   return (
@@ -101,6 +156,7 @@ export default function PlanApprovalCard({
   const [submitting, setSubmitting] = useState(false);
   const [decideError, setDecideError] = useState(null); // error kind | null
   const [localDecision, setLocalDecision] = useState(null);
+  const [queued, setQueued] = useState(false);
 
   const now = nowProp ?? tick;
   const state = localDecision ?? deriveCardState(data, now);
@@ -173,6 +229,7 @@ export default function PlanApprovalCard({
       const decided = onDecide ? await onDecide(approve) : await decidePlanApproval(data, approve);
       // Server truth wins over the local guess when it is returned.
       const serverStatus = decided?.status;
+      if (decided?.executionQueued) setQueued(true);
       setLocalDecision(
         serverStatus === "approved" || serverStatus === "rejected"
           ? serverStatus
@@ -214,9 +271,32 @@ export default function PlanApprovalCard({
             </Badge>
           ) : null}
         </div>
-        {data.summary ? (
+        {isKnownCapability(data.capability) ? (
+          <p dir="auto" className="text-[14px] font-medium leading-7 break-words">
+            {t(`planApproval.capability.${data.capability}`)}
+          </p>
+        ) : data.summary ? (
           <p dir="auto" className="text-[14px] leading-7 break-words">
             <BidiText text={data.summary} />
+          </p>
+        ) : null}
+        {data.scope?.reason ? (
+          <p dir="auto" className="text-[13px] leading-6 text-muted-foreground">
+            {t("planApproval.stockReason")}:{" "}
+            {t(`planApproval.stockReason.${data.scope.reason}`, humanizeKey(data.scope.reason))}
+          </p>
+        ) : null}
+        {typeof data.scope?.ready_rows === "number" ? (
+          <p dir="auto" className="text-[13px] leading-6 text-muted-foreground">
+            {t("planApproval.importReady")}:{" "}
+            <bdi dir="ltr" className="tabular-nums">{data.scope.ready_rows}</bdi>
+            {typeof data.scope?.isolated_rows === "number" && data.scope.isolated_rows > 0 ? (
+              <>
+                {" · "}
+                {t("planApproval.importIsolated")}:{" "}
+                <bdi dir="ltr" className="tabular-nums">{data.scope.isolated_rows}</bdi>
+              </>
+            ) : null}
           </p>
         ) : null}
         {data.branchId ? (
@@ -291,7 +371,7 @@ export default function PlanApprovalCard({
           <ul className="space-y-1">
             {data.exceptions.map((exception, index) => (
               <li key={index} dir="auto" className="text-[13px] leading-6 break-words">
-                <BidiText text={exception} />
+                <ExceptionLine exception={exception} />
               </li>
             ))}
           </ul>
@@ -317,16 +397,16 @@ export default function PlanApprovalCard({
                   {change.entityId ? (
                     <>
                       {" · "}
-                      <bdi dir="ltr" title={change.entityId} className="tabular-nums font-normal text-muted-foreground">
-                        {shortHash(change.entityId)}
+                      <bdi dir="auto" title={change.entityId} className="tabular-nums font-normal text-muted-foreground">
+                        {entityIdLabel(t, change)}
                       </bdi>
                     </>
                   ) : null}
                 </p>
                 <p dir="auto" className="text-muted-foreground break-words">
-                  {t("planApproval.before")}: <BidiText text={operandDisplay(change.before)} />
+                  {t("planApproval.before")}: <Operand value={change.before} currency={data.currency} />
                   {" ← "}
-                  {t("planApproval.after")}: <BidiText text={operandDisplay(change.after)} />
+                  {t("planApproval.after")}: <Operand value={change.after} currency={data.currency} />
                   {change.amountMinor !== null ? (
                     <>
                       {" · "}
@@ -372,7 +452,12 @@ export default function PlanApprovalCard({
             }`}
           >
             {StateIcon ? <StateIcon className="h-5 w-5 shrink-0 mt-0.5" aria-hidden /> : null}
-            <span className="min-w-0">{t(`planApproval.state.${state}`)}</span>
+            <span className="min-w-0">
+              {t(`planApproval.state.${state}`)}
+              {state === "approved" && (queued || data.executionQueued)
+                ? ` ${t("planApproval.executionQueued")}`
+                : ""}
+            </span>
           </p>
         ) : confirming ? (
           <div className="rounded-xl border border-border px-4 py-4 space-y-4">
