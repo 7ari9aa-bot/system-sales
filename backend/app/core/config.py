@@ -548,6 +548,24 @@ class Settings(BaseSettings):
     # MARKETING_ACTIVATION_KILL_SWITCH and the v2 kill switch force off.
     marketing_activation: str = "off"
     marketing_activation_kill_switch: bool = False
+    # PP-OCRv5 Arabic Mobile inside system-workers (2026-12-12): a logical
+    # OCR unit in the workers process, ONNX-only inference in one niceness-
+    # lowered subprocess, concurrency 1, bounded queue/cache/deadline, and
+    # a cgroup memory-headroom gate so it can never OOM the message/webhook
+    # pools sharing the 0.2 vCPU / 512 MB container. OFF by default: no
+    # engine child, onnxruntime never imported, submit refuses. Output is
+    # untrusted evidence (text/confidence/boxes), never store facts. See
+    # app/workers/ocr/service.py and docs/PP_OCR_WORKERS.md.
+    pp_ocr_enabled: bool = False
+    pp_ocr_model_dir: str = "/app/models/pp-ocrv5-arabic-mobile"
+    pp_ocr_queue_max: int = 4
+    pp_ocr_timeout_seconds: float = 60.0
+    pp_ocr_cache_entries: int = 32
+    pp_ocr_max_image_bytes: int = 8 * 1024 * 1024
+    pp_ocr_child_memory_limit_mb: int = 512
+    pp_ocr_min_free_memory_mb: int = 192
+    pp_ocr_idle_exit_seconds: float = 60.0
+    pp_ocr_det_long_side: int = 736
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.

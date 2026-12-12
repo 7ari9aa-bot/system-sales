@@ -12,8 +12,21 @@ sales_app grants, and a DELETION_MANIFEST entry (child-first, before
 product_images) in identity offboarding.
 
 Revision ID: fe2026121204
-Revises: fe2026121202
+Revises: fe2026121203
 Create Date: 2026-12-12
+
+Hotfix 2026-12-12 (deploy crash loop): the catalog FKs were pinned to
+``public.product_images`` / ``public.products``, but production keeps
+commerce tables in schema ``apparel`` (two-schema reconciliation,
+fe2026120529; migrations/search_path.py), so the upgrade died with
+``relation public.product_images does not exist`` before this revision
+ever applied in production. The catalog FKs are now bare-named like the
+ORM (media_models.py) and resolve through the migration search_path
+(apparel, platform, public): ``apparel`` in production, ``public`` on a
+fresh database — identical DDL where this revision already applied, and
+Alembic never re-runs an applied revision. This table itself stays in
+``public`` with the other marketing tables; a cross-schema FK to
+``apparel`` is legal Postgres. No public copy of an apparel table.
 
 Note for the merge coordinator: down_revision is the head of the base
 this branch was cut from (feat/marketing-phase1). If a sibling
@@ -81,13 +94,13 @@ def upgrade() -> None:
         sa.Column(
             "product_image_id",
             postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("public.product_images.id", ondelete="CASCADE"),
+            sa.ForeignKey("product_images.id", ondelete="CASCADE"),
             nullable=False,
         ),
         sa.Column(
             "product_id",
             postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("public.products.id", ondelete="CASCADE"),
+            sa.ForeignKey("products.id", ondelete="CASCADE"),
             nullable=False,
         ),
         # allowed: ok | unreadable | fetch_failed (service-validated)
