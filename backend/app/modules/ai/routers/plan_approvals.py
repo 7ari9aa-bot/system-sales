@@ -37,7 +37,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.core.errors import (
     ConflictError,
@@ -69,10 +69,14 @@ class _ApprovalExpiredError(DomainError):
 
 
 class PlanApprovalDecideRequest(BaseModel):
+    # Closed schema (Phase 7 C): identity/channel/now/bulk_escalated
+    # are server-derived; a client sending them is refused (422),
+    # never silently honoured.
+    model_config = ConfigDict(extra="forbid")
+
     decision: str = Field(description="approve | reject")
     expected_changes_hash: str = Field(
-        min_length=64,
-        max_length=64,
+        pattern=r"^[0-9a-f]{64}$",
         description="changes_hash exactly as rendered on the card",
     )
     screen_confirmed: bool = Field(
@@ -133,6 +137,7 @@ class PlanApprovalCardOut(BaseModel):
     approval_id: str | None = None
     decided_by_user_id: str | None = None
     decided_at: str | None = None
+    currency: str | None = None
     executed: bool
     plan: PlanOut | None = None
 
@@ -169,6 +174,8 @@ def _decider(ctx: Any) -> Decider:
         permissions=frozenset(ctx.permission_codes),
         role_code=ctx.role_code,
         workspace_id=str(ctx.workspace_id) if ctx.workspace_id else None,
+        branch_id=str(ctx.location_id) if getattr(ctx, "location_id", None) else None,
+        currency=getattr(ctx, "currency", None),
     )
 
 

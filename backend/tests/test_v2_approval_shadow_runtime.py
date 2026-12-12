@@ -191,8 +191,20 @@ async def test_l4_never_voice_only_and_ttl_15m():
             screen_confirmed=False,
             now=NOW,
         )
+    # Phase 7 C: the bool alone is not enough -- a voice-channel
+    # caller asserting screen_confirmed=True still refuses. The
+    # decide surface (screen) is the only L4 approve path.
+    with pytest.raises(ApprovalRuntimeError, match="screen_confirm"):
+        await rt.decide(
+            ctx(channel="voice"),
+            request.request_id,
+            approve=True,
+            expected_changes_hash=plan.changes_hash,
+            screen_confirmed=True,
+            now=NOW,
+        )
     approval = await rt.decide(
-        ctx(channel="voice"),
+        ctx(channel="screen"),
         request.request_id,
         approve=True,
         expected_changes_hash=plan.changes_hash,

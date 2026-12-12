@@ -12,8 +12,13 @@
  */
 export function deriveCardState(data, now = Date.now()) {
   if (!data) return "invalid";
-  if (data.status === "pending" && Date.parse(data.expiresAt) <= now) return "expired";
-  return data.status; // pending|approved|rejected|expired|superseded|reapproval_required
+  if (data.status === "pending" && (data.isExpired || Date.parse(data.expiresAt) <= now)) {
+    return "expired";
+  }
+  // Server says not decidable (plan missing, already handled, ...):
+  // never offer buttons the backend would refuse.
+  if (data.status === "pending" && data.decidable !== true) return "not_decidable";
+  return data.status; // pending|approved|rejected|expired|superseded|reapproval_required|not_decidable
 }
 
 export function isDecided(state) {

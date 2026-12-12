@@ -1,7 +1,7 @@
 /**
  * Plan approval card (FIHRIST v2 Phase 7, Team B) — FLAG OFF by default
  * and not wired into any page yet; see planApprovalContract.js for the
- * assumed Team A decide API and the Phase 6 types this renders.
+ * real Team A decide API this renders (reconciled at integration).
  *
  * Screen-only decision: this card is the only place approve/reject can
  * be pressed. Voice may prepare a plan and surface this card, but there
@@ -30,7 +30,11 @@ import { humanizeKey } from "@/lib/approvalPayload";
 import { BidiText } from "@/lib/bidiText";
 import { useT } from "@/lib/i18n";
 import { formatCurrency } from "@/lib/regional";
-import { decidePlanApproval, isPlanApprovalCardEnabled } from "./planApprovalContract";
+import {
+  classifyPlanApprovalError,
+  decidePlanApproval,
+  isPlanApprovalCardEnabled,
+} from "./planApprovalContract";
 import {
   approveNeedsConfirm,
   deriveCardState,
@@ -65,7 +69,7 @@ function Money({ amountMinor, currency }) {
     // formatCurrency already bidi-isolates (regional.jsx, live-verified);
     // wrapping it in dir="ltr" flips the Arabic abbreviation glyphs.
     <span className="tabular-nums font-medium">
-      {formatCurrency(amountMinor / 100, false, currency)}
+      {formatCurrency(amountMinor / 100, false, currency ?? undefined)}
     </span>
   );
 }
@@ -95,7 +99,7 @@ export default function PlanApprovalCard({
   const [expanded, setExpanded] = useState(false);
   const [confirming, setConfirming] = useState(null); // "approve" | "reject" | null
   const [submitting, setSubmitting] = useState(false);
-  const [decideError, setDecideError] = useState(false);
+  const [decideError, setDecideError] = useState(null); // error kind | null
   const [localDecision, setLocalDecision] = useState(null);
 
   const now = nowProp ?? tick;
@@ -164,15 +168,30 @@ export default function PlanApprovalCard({
 
   async function submit(approve) {
     setSubmitting(true);
-    setDecideError(false);
+    setDecideError(null);
     try {
-      if (onDecide) await onDecide(approve);
-      else await decidePlanApproval(data, approve);
-      setLocalDecision(approve ? "approved" : "rejected");
+      const decided = onDecide ? await onDecide(approve) : await decidePlanApproval(data, approve);
+      // Server truth wins over the local guess when it is returned.
+      const serverStatus = decided?.status;
+      setLocalDecision(
+        serverStatus === "approved" || serverStatus === "rejected"
+          ? serverStatus
+          : approve
+            ? "approved"
+            : "rejected",
+      );
       setConfirming(null);
-    } catch {
-      // Fail honest: nothing ran, the card stays decidable.
-      setDecideError(true);
+    } catch (error) {
+      // Fail honest with the specific reason; nothing executed.
+      // Expired/conflict/hash-mismatch close the card; the rest keep
+      // it decidable for a retry.
+      const kind = classifyPlanApprovalError(error);
+      setDecideError(kind);
+      if (kind === "expired") setLocalDecision("expired");
+      if (kind === "conflict" || kind === "hash_mismatch" || kind === "not_found") {
+        setLocalDecision("not_decidable");
+      }
+      setConfirming(null);
     } finally {
       setSubmitting(false);
     }
@@ -188,7 +207,7 @@ export default function PlanApprovalCard({
           <h3 id="plan-approval-title" dir="auto" className="text-[16px] font-semibold leading-7">
             {t("planApproval.title")}
           </h3>
-          {data.taskStatus === "waiting_approval" && state === "pending" ? (
+          {state === "pending" ? (
             <Badge tone="warning">
               <Clock className="h-3.5 w-3.5" aria-hidden />
               {t("planApproval.taskWaiting")}
@@ -198,6 +217,14 @@ export default function PlanApprovalCard({
         {data.summary ? (
           <p dir="auto" className="text-[14px] leading-7 break-words">
             <BidiText text={data.summary} />
+          </p>
+        ) : null}
+        {data.branchId ? (
+          <p dir="auto" className="text-[13px] leading-6 text-muted-foreground">
+            {t("planApproval.branch")}:{" "}
+            <bdi dir="ltr" title={String(data.branchId)} className="tabular-nums">
+              {shortHash(String(data.branchId))}
+            </bdi>
           </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
@@ -287,6 +314,14 @@ export default function PlanApprovalCard({
               <li key={index} className="px-4 py-3 space-y-1 text-[13px] leading-6">
                 <p dir="auto" className="font-medium break-words">
                   {change.label || changeTitle(t, change.entity, change.field)}
+                  {change.entityId ? (
+                    <>
+                      {" · "}
+                      <bdi dir="ltr" title={change.entityId} className="tabular-nums font-normal text-muted-foreground">
+                        {shortHash(change.entityId)}
+                      </bdi>
+                    </>
+                  ) : null}
                 </p>
                 <p dir="auto" className="text-muted-foreground break-words">
                   {t("planApproval.before")}: <BidiText text={operandDisplay(change.before)} />
@@ -398,14 +433,14 @@ export default function PlanApprovalCard({
               </button>
             </div>
             <p dir="auto" className="text-[12.5px] leading-6 text-muted-foreground">
-              {t("planApproval.screenOnly")}
+              {t("planApproval.screenOnly")} {t("planApproval.notExecuted")}
             </p>
           </div>
         )}
 
         {decideError ? (
           <p role="alert" dir="auto" className="text-[13px] leading-6 text-destructive">
-            {t("planApproval.decideError")}
+            {t(`planApproval.decideError.${decideError}`, t("planApproval.decideError"))}
           </p>
         ) : null}
       </footer>

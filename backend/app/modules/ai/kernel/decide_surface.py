@@ -124,6 +124,13 @@ class Decider:
     # stored row) is then the binding. A pinned workspace that differs
     # from the plan's reads as not-found, never as an oracle.
     workspace_id: str | None = None
+    # Branch/location the session is pinned to (grant-validated by the
+    # auth layer). None = tenant-wide scope. A pinned decider only
+    # sees/decides plans scoped to that branch (Phase 7 C).
+    branch_id: str | None = None
+    # Tenant trading currency (server-injected) so money operands on
+    # the card are labelled with the real currency, never guessed.
+    currency: str | None = None
 
     def holds(self, capability: str) -> bool:
         permission = capability_permission(capability)
@@ -145,6 +152,7 @@ class Decider:
             workspace_id=request.workspace_id,
             skill="orchestrator",
             permissions=frozenset(permissions),
+            branch_id=self.branch_id,
             channel="screen",
         )
 
@@ -177,7 +185,11 @@ def _require_shadow(runtime: ApprovalShadowRuntime) -> None:
 
 
 def card_out(
-    request: ApprovalRequest, plan: Plan | None, *, now: datetime | None = None
+    request: ApprovalRequest,
+    plan: Plan | None,
+    *,
+    now: datetime | None = None,
+    currency: str | None = None,
 ) -> dict[str, Any]:
     """The approval card payload. ``changes`` are the plan's real
     operands (before/after), never a model summary; ``summary`` is the
@@ -206,6 +218,7 @@ def card_out(
         "approval_id": request.approval_id,
         "decided_by_user_id": request.decided_by_user_id,
         "decided_at": request.decided_at.isoformat() if request.decided_at else None,
+        "currency": currency,
         "executed": False,
         "plan": None
         if plan is None
@@ -234,7 +247,11 @@ def card_out(
 
 
 async def _card(
-    runtime: ApprovalShadowRuntime, request: ApprovalRequest, *, now: datetime
+    runtime: ApprovalShadowRuntime,
+    request: ApprovalRequest,
+    *,
+    now: datetime,
+    currency: str | None = None,
 ) -> dict[str, Any]:
     plan = await runtime.plans.get(request.tenant_id, request.plan_id)
     if plan is None:
@@ -244,7 +261,7 @@ async def _card(
             request.request_id,
             request.plan_id,
         )
-    return card_out(request, plan, now=now)
+    return card_out(request, plan, now=now, currency=currency)
 
 
 def _visible(decider: Decider, request: ApprovalRequest) -> bool:
@@ -253,6 +270,15 @@ def _visible(decider: Decider, request: ApprovalRequest) -> bool:
     if decider.workspace_id is not None and decider.workspace_id != request.workspace_id:
         return False
     return decider.holds(request.capability)
+
+
+def _branch_visible(decider: Decider, plan: Plan | None) -> bool:
+    """Pinned-branch decider vs the plan's stored scope (Phase 7 C).
+    Unpinned = tenant-wide; unscoped plan = not branch-scoped."""
+    if not decider.branch_id or plan is None:
+        return True
+    plan_branch = (plan.scope or {}).get("branch_id") or (plan.scope or {}).get("location_id")
+    return not plan_branch or str(plan_branch) == str(decider.branch_id)
 
 
 # ---------------------------------------------------------------------------
@@ -290,7 +316,14 @@ async def list_pending(
     ]
     pending.sort(key=lambda request: (request.expires_at, request.request_id))
     truncated = len(pending) > limit or len(open_requests) >= fetch
-    items = [await _card(runtime, request, now=now) for request in pending[:limit]]
+    items = []
+    for request in pending:
+        if len(items) >= limit:
+            break
+        plan = await runtime.plans.get(request.tenant_id, request.plan_id)
+        if not _branch_visible(decider, plan):
+            continue
+        items.append(card_out(request, plan, now=now, currency=decider.currency))
     return {"items": items, "truncated": truncated, "executed": False}
 
 
@@ -309,7 +342,10 @@ async def get_pending(
     request = await runtime.requests.get(decider.tenant_id, request_id)
     if request is None or not _visible(decider, request):
         return None
-    return await _card(runtime, request, now=now)
+    plan = await runtime.plans.get(request.tenant_id, request.plan_id)
+    if not _branch_visible(decider, plan):
+        return None
+    return card_out(request, plan, now=now, currency=decider.currency)
 
 
 # ---------------------------------------------------------------------------
@@ -468,6 +504,9 @@ async def decide(
         decider.workspace_id is not None and decider.workspace_id != request.workspace_id
     ):
         raise DecideSurfaceError("not_found", "approval request not found")
+    plan = await runtime.plans.get(decider.tenant_id, request.plan_id)
+    if not _branch_visible(decider, plan):
+        raise DecideSurfaceError("not_found", "approval request not found")
     replay = request.status is not ApprovalRequestStatus.PENDING
     try:
         approval = await runtime.decide(
@@ -479,6 +518,60 @@ async def decide(
             now=now,
         )
     except Exception as exc:
+        # Cross-process double-decide race (Phase 7 C): if the request
+        # became terminal with THIS decision by THIS approver while we
+        # raced, re-read once and return the stored replay instead of
+        # surfacing the loser's conflict. Hash/permission/expiry
+        # refusals are never retried into a different outcome.
+        message = str(exc)
+        if "hash_mismatch" not in message and "expired" not in message:
+            current = await runtime.requests.get(decider.tenant_id, request_id)
+            wanted = (
+                ApprovalRequestStatus.APPROVED
+                if decision == "approve"
+                else ApprovalRequestStatus.REJECTED
+            )
+            if (
+                current is not None
+                and current.status is wanted
+                and current.decided_by_user_id == decider.user_id
+            ):
+                approval = await runtime.decide(
+                    decider.caller_context(current),
+                    request_id,
+                    approve=decision == "approve",
+                    expected_changes_hash=expected_changes_hash,
+                    screen_confirmed=screen_confirmed,
+                    now=now,
+                )
+                replay = True
+                decided = current
+                task_status = await _exit_for_request(
+                    session,
+                    decided,
+                    "approved" if decision == "approve" else "rejected",
+                    approval,
+                    task_exit=task_exit,
+                )
+                card = await _card(runtime, decided, now=now, currency=decider.currency)
+                return {
+                    **card,
+                    "decision": decision,
+                    "approval": {
+                        "approval_id": approval.approval_id,
+                        "status": approval.status.value,
+                        "changes_hash": approval.changes_hash,
+                        "kind": approval.kind.value,
+                        "approver_user_id": approval.approver_user_id,
+                        "channel": approval.channel,
+                        "screen_confirmed": approval.screen_confirmed,
+                        "decided_at": approval.decided_at.isoformat(),
+                        "expires_at": approval.expires_at.isoformat(),
+                    },
+                    "task_status": task_status,
+                    "idempotent_replay": True,
+                    "executed": False,
+                }
         # The runtime expires an overdue request before refusing; mirror
         # that on the task so it never waits on a dead card. Only the
         # expiry refusal does this -- other refusals change nothing.
@@ -492,7 +585,7 @@ async def decide(
     outcome = "approved" if decision == "approve" else "rejected"
     decided = await runtime.requests.get(decider.tenant_id, request_id) or request
     task_status = await _exit_for_request(session, decided, outcome, approval, task_exit=task_exit)
-    card = await _card(runtime, decided, now=now)
+    card = await _card(runtime, decided, now=now, currency=decider.currency)
     return {
         **card,
         "decision": decision,
@@ -544,5 +637,15 @@ async def expire_due_for_tenant(
     limit = max(1, min(limit, 500))
     expired = await runtime.expire_due(tenant_id, now=now, limit=limit)
     for request in expired:
-        await _exit_for_request(session, request, "expired", None, task_exit=task_exit)
+        try:
+            await _exit_for_request(session, request, "expired", None, task_exit=task_exit)
+        except Exception:
+            # One task-exit conflict must not block other expiries in
+            # the batch (Phase 7 C); the request is already expired
+            # and the next sweep / decide re-read surfaces the task.
+            logger.exception(
+                "ai.v2.decide_surface expire_task_exit_skip tenant=%s request=%s",
+                tenant_id,
+                request.request_id,
+            )
     return expired

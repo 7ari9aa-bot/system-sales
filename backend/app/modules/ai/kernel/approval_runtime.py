@@ -315,9 +315,7 @@ class InMemoryApprovalRequestStore:
                 return request
         return None
 
-    async def list_open(
-        self, tenant_id: str, *, limit: int = 100
-    ) -> tuple[ApprovalRequest, ...]:
+    async def list_open(self, tenant_id: str, *, limit: int = 100) -> tuple[ApprovalRequest, ...]:
         # Mirrors DbApprovalRequestStore.list_open: bounded, soonest
         # expiry first, so callers see the same page shape either way.
         open_requests = sorted(
@@ -566,7 +564,15 @@ class ApprovalShadowRuntime:
             if plan.is_expired(now) or request.expires_at <= now:
                 await self._expire(ctx, request, plan, now)
                 raise ApprovalRuntimeError("plan expired before approval; re-prepare")
-            if approve and plan.risk is RiskLevel.L4_EXTERNAL_OR_MONEY and not screen_confirmed:
+            if (
+                approve
+                and plan.risk is RiskLevel.L4_EXTERNAL_OR_MONEY
+                and (not screen_confirmed or ctx.channel not in ("screen", "chat"))
+            ):
+                # Caller-supplied bool alone is not enough (Phase 7 C):
+                # a voice-channel caller asserting screen_confirmed=True
+                # must still refuse -- L4 is screen-only in the runtime,
+                # not by surface convention.
                 raise ApprovalRuntimeError("l4_requires_screen_confirm: never voice-only")
             kind = approval_kind_for(plan, bulk_escalated=bulk_escalated)
             if approve and kind is ApprovalKind.NONE:
@@ -656,7 +662,21 @@ class ApprovalShadowRuntime:
                         deadline = min(deadline, approval.expires_at)
                 if deadline > now and not plan.is_expired(now):
                     continue
-                expired.append(await self._expire(None, request, plan, now))
+                try:
+                    expired.append(await self._expire(None, request, plan, now))
+                except Exception:
+                    # One poison/conflicted request (e.g. a decide that
+                    # committed cross-process after list_due) must not
+                    # block the tenant's other expiries (Phase 7 C).
+                    # The next sweep re-reads it; DB callers still owe
+                    # per-request savepoints so a failed flush does not
+                    # poison the surrounding transaction.
+                    logger.exception(
+                        "ai.v2.approval_runtime expire_skip tenant=%s request=%s",
+                        tenant_id,
+                        request.request_id,
+                    )
+                    continue
         return tuple(expired)
 
     async def check_still_approved(
@@ -931,6 +951,15 @@ class ApprovalShadowRuntime:
             raise ApprovalRuntimeError("known user and workspace required")
         if ctx.workspace_id != plan.workspace_id:
             raise ApprovalRuntimeError("workspace mismatch for plan")
+        # Branch isolation (Phase 7 C): a caller pinned to a branch
+        # (server-injected ctx.branch_id, grant-validated upstream)
+        # may only act on plans scoped to that same branch. An
+        # unpinned caller is tenant-wide scope (the system's scope
+        # semantics); a plan with no branch in scope is not
+        # branch-scoped. Mismatch reads as not-found, never an oracle.
+        plan_branch = (plan.scope or {}).get("branch_id") or (plan.scope or {}).get("location_id")
+        if ctx.branch_id and plan_branch and str(ctx.branch_id) != str(plan_branch):
+            raise ApprovalRuntimeError("plan not found for tenant")
         permission = self.permission_lookup(plan.capability) if self.permission_lookup else None
         if permission is None:
             raise ApprovalRuntimeError("capability_permission_not_wired: fail closed")

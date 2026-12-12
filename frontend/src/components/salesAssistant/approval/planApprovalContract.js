@@ -1,37 +1,50 @@
 /**
- * FIHRIST v2 Phase 7 (Team B) — typed client contract for the plan
+ * FIHRIST v2 Phase 7 (integrated) — typed client contract for the plan
  * approval card. FLAG OFF BY DEFAULT: nothing here renders or fetches
  * unless VITE_FIHRIST_V2_PLAN_APPROVAL_CARD=1, and the card is not wired
- * into any page yet, so production is unchanged.
+ * into any page yet, so production is unchanged. The backend surface is
+ * likewise OFF unless AI_V2_DECIDE_SURFACE=shadow AND
+ * AI_V2_APPROVAL_RUNTIME=shadow (otherwise every route 404s).
  *
- * ASSUMED API CONTRACT (backend decide endpoint is being built in
- * parallel by Team A — reconcile before enabling the flag):
+ * REAL Team A API (reconciled at integration; all under /api/v1, auth
+ * tenant context, ai:approve + capability permission server-side):
  *
- *   GET  /ai/v2/approval-requests/{request_id}
- *     -> { request: {...}, plan: {...}, task: { task_id, status } }
- *   POST /ai/v2/approval-requests/{request_id}/decide
- *     body { approve, expected_changes_hash, screen_confirmed: true,
- *            channel: "screen" }
- *     -> { request_id, plan_id, status, approval_id, decided_at,
- *          task_status }
+ *   GET  /ai/v2/plan-approvals?limit=50
+ *     -> { items: [card], truncated, executed: false }
+ *   GET  /ai/v2/plan-approvals/{request_id} -> card
+ *   POST /ai/v2/plan-approvals/{request_id}/decide
+ *     body { decision: "approve"|"reject", expected_changes_hash,
+ *            screen_confirmed: true }
+ *     -> card + { decision, approval, task_status, idempotent_replay,
+ *                 executed: false }
  *
- * Field names below are the Phase 6 backend types, verbatim:
- *   Plan (kernel/plan.py): plan_id, task_id, capability, changes[]
- *     {entity, entity_id, field, before, after, amount_minor, quantity},
- *     summary, changes_hash, risk (RiskLevel), reversibility
- *     (Reversibility), exceptions[], created_at, expires_at, status.
- *   ApprovalRequest (kernel/approval_runtime.py): request_id, task_id,
- *     plan_id, changes_hash, capability, risk, channel, status
- *     (pending|approved|rejected|expired|superseded|
- *      reapproval_required), created_at, expires_at, decided_at.
- *   decide() semantics: expected_changes_hash must match the rendered
- *     card; L4 requires screen_confirmed on every channel — voice may
- *     prepare the card, never confirm it. This client therefore hard-
- *     codes channel:"screen" and exposes NO voice entry point.
+ * Card (flat): { request_id, status, tenant_id, workspace_id, task_id,
+ *   plan_id, changes_hash, capability, risk (int 2|3|4), approval_kind,
+ *   requested_by_user_id, channel, created_at, expires_at, is_expired,
+ *   decidable, approval_id, decided_by_user_id, decided_at, currency,
+ *   executed: false, plan: { plan_id, status, summary, changes[]
+ *   {entity, entity_id, field, before, after, amount_minor, quantity},
+ *   changes_hash, snapshot_hash, scope, exceptions, risk, reversibility,
+ *   capability, workflow, step_id, expires_at, ... } | null }
  *
- * Normalization is fail-closed: a payload without a request id, a
- * changes_hash, or a parseable expiry normalizes to null and the card
- * shows an error state with no approve action — never a guess.
+ * Errors (unified envelope, ApiError status/code): 404 not_found (also
+ * flag-off / cross-tenant / no permission — no oracle), 403
+ * permission_denied (capability permission / L4 without screen
+ * confirm), 409 approval_hash_mismatch (re-open card), 409
+ * approval_conflict (already decided differently), 410
+ * approval_expired (re-prepare), 400 validation_error, 422 framework
+ * validation (closed schema: extra fields refused).
+ *
+ * Screen-only: this client hard-codes screen_confirmed:true because it
+ * exists only behind a rendered card button; there is no channel field
+ * (server-derived) and no voice entry point. The runtime also refuses
+ * L4 approve from a voice channel even if the bool is asserted.
+ *
+ * Normalization is fail-closed: missing id/hash/expiry, unknown
+ * status/risk, request/plan hash disagreement, a missing plan, or
+ * executed !== false all normalize to null (error state, no approve
+ * button) — never a guess. decidable/is_expired are the server's
+ * honest flags; absent decidable reads as false.
  */
 import { api } from "@/lib/api";
 
@@ -45,27 +58,32 @@ import { api } from "@/lib/api";
  * @property {string} field
  * @property {*} before
  * @property {*} after
- * @property {number|null} amountMinor  money operand, minor units
- * @property {number|null} quantity     stock operand
- * @property {string|null} label        human row label if the server sends one
+ * @property {number|null} amountMinor
+ * @property {number|null} quantity
  */
 /**
  * @typedef {Object} PlanApprovalCardData
  * @property {string} requestId
  * @property {string|null} planId
  * @property {string|null} taskId
- * @property {string|null} taskStatus   e.g. "waiting_approval"
+ * @property {string|null} taskStatus  from decide response only
  * @property {ApprovalStatus} status
  * @property {string} capability
  * @property {ApprovalRisk} risk
  * @property {Reversibility} reversibility
- * @property {string} summary
+ * @property {string} summary          decoration; operands are changes[]
  * @property {string} changesHash
- * @property {string} expiresAt         ISO timestamp
+ * @property {string} expiresAt
  * @property {string|null} createdAt
  * @property {string|null} decidedAt
- * @property {string|null} channel      where the request came from
- * @property {string} currency
+ * @property {string|null} channel     where the request came from
+ * @property {string|null} currency    server-injected tenant currency
+ * @property {boolean} decidable       server flag; buttons need it true
+ * @property {boolean} isExpired       server flag
+ * @property {boolean} executed        always false in shadow
+ * @property {string|null} approvalKind
+ * @property {Object} scope            stored plan scope (branch etc.)
+ * @property {string|null} branchId    scope.branch_id/location_id
  * @property {string[]} exceptions
  * @property {PlanChange[]} changes
  */
@@ -92,7 +110,6 @@ const STATUSES = new Set([
 
 function normalizeStatus(raw) {
   const value = String(raw ?? "").trim().toLowerCase();
-  if (value === "prepared") return "pending"; // PlanStatus.PREPARED
   return STATUSES.has(value) ? value : null;
 }
 
@@ -117,56 +134,58 @@ function finiteOrNull(value) {
     : n;
 }
 
-/**
- * Raw GET payload ({request, plan, task} or a flat merged object) ->
- * PlanApprovalCardData | null (fail-closed).
- */
+/** Raw Team A card -> PlanApprovalCardData | null (fail-closed). */
 export function normalizePlanApproval(raw) {
   if (!raw || typeof raw !== "object") return null;
-  const request = raw.request && typeof raw.request === "object" ? raw.request : raw;
-  const plan = raw.plan && typeof raw.plan === "object" ? raw.plan : raw;
-  const task = raw.task && typeof raw.task === "object" ? raw.task : {};
+  const plan = raw.plan && typeof raw.plan === "object" ? raw.plan : null;
+  if (!plan) return null; // no stored operands = nothing safe to approve
+  if (raw.executed !== false) return null; // shadow contract; anything else is not this surface
 
-  const requestId = request.request_id ?? request.requestId ?? null;
-  const changesHash = request.changes_hash ?? plan.changes_hash ?? null;
-  const expiresAt = request.expires_at ?? plan.expires_at ?? null;
-  const status = normalizeStatus(request.status ?? plan.status);
-  const risk = normalizeRisk(request.risk ?? plan.risk);
+  const requestId = raw.request_id ?? null;
+  const changesHash = raw.changes_hash ?? null;
+  const expiresAt = raw.expires_at ?? plan.expires_at ?? null;
+  const status = normalizeStatus(raw.status);
+  const risk = normalizeRisk(raw.risk ?? plan.risk);
   if (!requestId || !changesHash || !status || !risk) return null;
   if (!expiresAt || Number.isNaN(Date.parse(expiresAt))) return null;
   // Hash binding is the whole point of the card: if request and plan
   // disagree about what would be approved, refuse to render a decision.
-  if (request.changes_hash && plan.changes_hash && request.changes_hash !== plan.changes_hash) {
-    return null;
-  }
+  if (plan.changes_hash && plan.changes_hash !== changesHash) return null;
 
+  const scope = plan.scope && typeof plan.scope === "object" ? plan.scope : {};
   const changes = (Array.isArray(plan.changes) ? plan.changes : []).map((change) => ({
     entity: String(change?.entity ?? ""),
-    entityId: String(change?.entity_id ?? change?.entityId ?? ""),
+    entityId: String(change?.entity_id ?? ""),
     field: String(change?.field ?? ""),
     before: change?.before ?? null,
     after: change?.after ?? null,
-    amountMinor: finiteOrNull(change?.amount_minor ?? change?.amountMinor),
+    amountMinor: finiteOrNull(change?.amount_minor),
     quantity: finiteOrNull(change?.quantity),
-    label: typeof change?.label === "string" && change.label.trim() ? change.label : null,
+    label: null, // Team A sends no label; entity/field + entity_id render verbatim
   }));
 
   return {
     requestId: String(requestId),
-    planId: plan.plan_id ?? request.plan_id ?? null,
-    taskId: request.task_id ?? plan.task_id ?? task.task_id ?? null,
-    taskStatus: task.status ?? raw.task_status ?? null,
+    planId: raw.plan_id ?? plan.plan_id ?? null,
+    taskId: raw.task_id ?? null,
+    taskStatus: raw.task_status ?? null,
     status,
-    capability: String(request.capability ?? plan.capability ?? ""),
+    capability: String(raw.capability ?? plan.capability ?? ""),
     risk,
     reversibility: normalizeReversibility(plan.reversibility),
-    summary: String(plan.summary ?? request.summary ?? ""),
+    summary: String(plan.summary ?? ""),
     changesHash: String(changesHash),
     expiresAt: String(expiresAt),
-    createdAt: request.created_at ?? plan.created_at ?? null,
-    decidedAt: request.decided_at ?? null,
-    channel: request.channel ?? null,
-    currency: String(plan.currency ?? request.currency ?? "EGP").toUpperCase(),
+    createdAt: raw.created_at ?? null,
+    decidedAt: raw.decided_at ?? null,
+    channel: raw.channel ?? null,
+    currency: raw.currency ? String(raw.currency).toUpperCase() : null,
+    decidable: raw.decidable === true,
+    isExpired: raw.is_expired === true,
+    executed: false,
+    approvalKind: raw.approval_kind ?? null,
+    scope,
+    branchId: scope.branch_id ?? scope.location_id ?? null,
     exceptions: (Array.isArray(plan.exceptions) ? plan.exceptions : [])
       .map((item) => String(item ?? "").trim())
       .filter(Boolean),
@@ -174,30 +193,56 @@ export function normalizePlanApproval(raw) {
   };
 }
 
-/** Assumed Team A endpoint — see contract note at the top of this file. */
+/** Decide/list error -> stable kind the card maps to plain Arabic. */
+export function classifyPlanApprovalError(error) {
+  const status = error?.status ?? 0;
+  const code = error?.code ?? "";
+  if (status === 404 || code === "not_found") return "not_found";
+  if (status === 403 || code === "permission_denied") return "permission";
+  if (status === 410 || code === "approval_expired") return "expired";
+  if (code === "approval_hash_mismatch") return "hash_mismatch";
+  if (status === 409 || code === "approval_conflict") return "conflict";
+  if (status === 400 || status === 422 || code === "validation_error") return "validation";
+  return "generic";
+}
+
+export async function fetchPlanApprovals(limit = 50, { signal } = {}) {
+  const raw = await api(`/ai/v2/plan-approvals?limit=${limit}`, { signal });
+  const items = (Array.isArray(raw?.items) ? raw.items : [])
+    .map(normalizePlanApproval)
+    .filter(Boolean);
+  return { items, truncated: raw?.truncated === true, executed: false };
+}
+
 export async function fetchPlanApproval(requestId, { signal } = {}) {
-  const raw = await api(`/ai/v2/approval-requests/${encodeURIComponent(requestId)}`, { signal });
+  const raw = await api(`/ai/v2/plan-approvals/${encodeURIComponent(requestId)}`, { signal });
   const data = normalizePlanApproval(raw);
   if (!data) throw new Error("plan_approval_payload_invalid");
   return data;
 }
 
 /**
- * Approve/reject from the SCREEN only. screen_confirmed is always true
- * because this code path exists only behind a rendered card button;
- * there is deliberately no parameter that could turn this into a voice
- * confirmation. expected_changes_hash binds the decision to exactly
- * what the card rendered (Phase 6 decide() rejects a mismatch).
+ * Approve/reject from the SCREEN only. Returns the normalized decided
+ * card (server truth: status/task_status/idempotent_replay), never an
+ * optimistic local guess.
  */
 export async function decidePlanApproval(data, approve) {
   if (!data?.requestId || !data?.changesHash) throw new Error("plan_approval_payload_invalid");
-  return api(`/ai/v2/approval-requests/${encodeURIComponent(data.requestId)}/decide`, {
+  const raw = await api(`/ai/v2/plan-approvals/${encodeURIComponent(data.requestId)}/decide`, {
     method: "POST",
     body: {
-      approve: Boolean(approve),
+      decision: approve ? "approve" : "reject",
       expected_changes_hash: data.changesHash,
       screen_confirmed: true,
-      channel: "screen",
     },
   });
+  const decided = normalizePlanApproval(raw);
+  if (!decided) throw new Error("plan_approval_payload_invalid");
+  return {
+    ...decided,
+    decision: raw.decision ?? null,
+    approval: raw.approval ?? null,
+    taskStatus: raw.task_status ?? decided.taskStatus,
+    idempotentReplay: raw.idempotent_replay === true,
+  };
 }

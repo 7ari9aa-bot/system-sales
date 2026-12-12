@@ -26,7 +26,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 JOB_TYPE = "ai.v2.plan_approval_expiry"
-INTERVAL = timedelta(minutes=5)  # L4 window is 15m; sweep well inside it
+INTERVAL = timedelta(minutes=2)  # L4 window is 15m; sweep well inside it (Phase 7 C: <=2m)
 DEFAULT_LIMIT = 100
 
 
