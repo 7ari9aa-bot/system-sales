@@ -113,9 +113,9 @@ async def activate(
                 text(
                     """
                 SELECT
-                  (SELECT COUNT(*) FROM public.products
+                  (SELECT COUNT(*) FROM products
                     WHERE tenant_id = :t AND status = 'active') AS active_products,
-                  (SELECT COUNT(*) FROM public.product_images
+                  (SELECT COUNT(*) FROM product_images
                     WHERE tenant_id = :t) AS images,
                   (SELECT COUNT(*) FROM public.marketing_media_metadata
                     WHERE tenant_id = :t AND status = 'ok') AS measured_ok
@@ -203,13 +203,13 @@ async def ready_products(
                      THEN b.on_hand - b.quarantined - b.reserved
                      ELSE 0 END), 0)
                        AS sellable,
-                   (SELECT CAST(i.id AS TEXT) FROM public.product_images i
+                   (SELECT CAST(i.id AS TEXT) FROM product_images i
                      WHERE i.product_id = p.id AND i.tenant_id = p.tenant_id
                      ORDER BY i.position LIMIT 1) AS image_id
-            FROM public.products p
-            JOIN public.product_variants v
+            FROM products p
+            JOIN product_variants v
               ON v.product_id = p.id AND v.tenant_id = p.tenant_id AND v.is_active
-            LEFT JOIN public.inventory_balances b
+            LEFT JOIN inventory_balances b
               ON b.variant_id = v.id AND b.tenant_id = p.tenant_id
             WHERE p.tenant_id = :t AND p.status = 'active'
             GROUP BY p.id, p.title
