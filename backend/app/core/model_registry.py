@@ -20,7 +20,7 @@ from app.modules.expenses import models as expenses  # noqa: F401
 from app.modules.identity import models as identity  # noqa: F401
 from app.modules.imports import models as imports  # noqa: F401
 from app.modules.inventory import models as inventory  # noqa: F401
-from app.modules.marketing import models as marketing  # noqa: F401
+from app.modules.marketing.models import orm as marketing  # noqa: F401
 from app.modules.operations import models as operations  # noqa: F401
 from app.modules.orders import models as orders  # noqa: F401
 from app.modules.platform import models as platform  # noqa: F401
