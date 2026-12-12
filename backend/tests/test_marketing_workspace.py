@@ -180,8 +180,14 @@ async def test_assistant_control_boundaries(session):
                 action=forbidden,
                 now=NOW,
             )
-    result = await svc.control_action(
+    # Confirmed controls are two-step: read-back + hash first, then execute.
+    first = await svc.control_action(
         session, tenant_id=TENANT, actor_id="assistant", action="pause", now=NOW
+    )
+    assert first["status"] == "confirmation_required" and first["executed"] is False
+    result = await svc.control_action(
+        session, tenant_id=TENANT, actor_id="assistant", action="pause", now=NOW,
+        confirmation_hash=first["confirmation_hash"],
     )
     assert result["status"] == "paused"
     events = (

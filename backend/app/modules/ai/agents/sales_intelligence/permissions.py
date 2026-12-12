@@ -21,6 +21,12 @@ from app.core.errors import ValidationError
 
 _HELD: ContextVar[frozenset[str] | None] = ContextVar("si_asker_permissions", default=None)
 _ASKER: ContextVar[object | None] = ContextVar("si_asker_user_id", default=None)
+# Which interface this turn arrived on ("chat" | "voice"). One brain, one
+# tool surface; the channel is recorded in audit (via=chat/voice) and is
+# the one narrowing voice carries: voice alone never confirms content
+# approval, takedown, resume, or a bulk cancel. Server-set only — the
+# model never supplies it. Unknown (None) fails closed for writes.
+_CHANNEL: ContextVar[str | None] = ContextVar("si_asker_channel", default=None)
 
 
 def _clean(codes: object) -> frozenset[str] | None:
@@ -31,15 +37,17 @@ def _clean(codes: object) -> frozenset[str] | None:
 
 
 @contextmanager
-def asking_with(codes, user_id=None):
+def asking_with(codes, user_id=None, channel=None):
     """Within this block, tools see ``codes`` as the asker's permissions and
     ``user_id`` as the asker (owner-memory notes are per-user; the model
     never supplies whose notes to touch)."""
     token = _HELD.set(_clean(codes))
     asker_token = _ASKER.set(user_id)
+    channel_token = _CHANNEL.set(channel if channel in ("chat", "voice") else None)
     try:
         yield
     finally:
+        _CHANNEL.reset(channel_token)
         _ASKER.reset(asker_token)
         _HELD.reset(token)
 
@@ -58,3 +66,8 @@ def require(code: str, *, what: str) -> None:
 def asker_user_id():
     """The asking user's id, or None when unknown (tools fail closed)."""
     return _ASKER.get()
+
+
+def channel() -> str | None:
+    """The turn's interface ("chat" | "voice"), or None when unknown."""
+    return _CHANNEL.get()

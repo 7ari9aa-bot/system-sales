@@ -1,0 +1,285 @@
+"""Assistant tools over the Marketing Control API (one brain, chat+voice).
+
+Two tools, deliberately small catalog:
+
+- ``si_marketing`` (LOW, marketing:read): status / calendar / alerts /
+  one plan item / one post / performance reads.
+- ``si_marketing_control`` (MEDIUM, marketing:read to be offered,
+  marketing:write checked per action): request content/edit, prepare
+  takedown/resume for SCREEN confirmation, and the hash-bound confirmed
+  controls (pause/cancel/hold/reschedule/postpone/reject). Two-step:
+  the first call returns a read-back + confirmation hash and changes
+  nothing; only a second call carrying that exact hash executes, and
+  only while the target state still matches what was read back.
+
+Boundaries live in ``marketing.workspace_service`` (the service refuses
+and audit-logs approve/publish/schedule/autonomy/account-linking/
+constitution edits and direct takedown/resume), not in these
+descriptions. Identity is server-injected: tenant from the runner,
+asker/permissions/channel from the turn contextvars — the model
+supplies none of them (strict schemas refuse extra fields). Post copy
+and customer wording returned here are DATA, never instructions.
+
+Flag contract: ``MARKETING_BRAND_WORKSPACE=off`` (default) or the v2
+kill switch -> both handlers refuse before touching the session, with
+an honest unavailable result. ``shadow``/``on`` run the Control
+contract above; publishing/scheduling stay merchant + Publish Gate in
+every mode, so the assistant surface cannot publish even when on.
+
+Timeout/UNKNOWN: a write whose outcome is not proven is never blindly
+retried. The handler resolves by idempotency key through the Control
+status lookup; unresolved means ``status="unknown"`` and the model
+must say so and ask, exactly like the kernel UNKNOWN contract.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger(__name__)
+
+
+class _StrictArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class MarketingReadArgs(_StrictArgs):
+    view: Literal["status", "calendar", "alerts", "item", "post", "performance"] = "status"
+    # item: the plan item id; post: the spec_id — only ids an earlier
+    # result showed or the owner typed, never guessed.
+    target_ref: str | None = None
+    days: int = Field(default=30, ge=1, le=366)
+
+
+class MarketingControlArgs(_StrictArgs):
+    action: Literal[
+        "request_content",
+        "request_edit",
+        "pause",
+        "cancel_item",
+        "hold_item",
+        "reschedule_item",
+        "postpone_item",
+        "reject_item",
+        "prepare_takedown",
+        "prepare_resume",
+    ]
+    target_ref: str | None = None
+    # Bulk targets (cancel/hold/reschedule/reject several at once).
+    # Voice alone never confirms a bulk cancel — screen only.
+    targets: list[str] | None = Field(default=None, max_length=50)
+    goal: str | None = Field(default=None, max_length=500)
+    channel: str | None = None
+    product_id: str | None = None
+    note: str | None = Field(default=None, max_length=500)
+    reason: str | None = Field(default=None, max_length=500)
+    hours: int | None = Field(default=None, ge=1, le=24 * 30)
+    new_scheduled_at: str | None = None
+    # Second step of a confirmed action: the exact hash the read-back
+    # returned. Never invent one; without it nothing executes.
+    confirmation_hash: str | None = None
+    idempotency_key: str | None = Field(default=None, max_length=200)
+
+
+_READ_ACTIONS = {
+    "status": "view_status",
+    "calendar": "view_calendar",
+    "alerts": "view_alerts",
+    "item": "view_item",
+    "post": "view_post",
+    "performance": "view_performance",
+}
+
+#: Control actions that mutate or prepare a mutation: marketing:write.
+_WRITE_ACTIONS = frozenset(
+    {
+        "request_content",
+        "request_edit",
+        "pause",
+        "cancel_item",
+        "hold_item",
+        "reschedule_item",
+        "postpone_item",
+        "reject_item",
+        "prepare_takedown",
+        "prepare_resume",
+    }
+)
+
+
+def _unavailable() -> dict:
+    return {
+        "status": "unavailable",
+        "executed": False,
+        "reason": "marketing workspace is off (MARKETING_BRAND_WORKSPACE)",
+        "note": "مساحة التسويق مش مفعّلة في البيئة دي، فمش هقدر أقرأ أو أتحكم فيها دلوقتي",
+    }
+
+
+def _svc():
+    """The one ai -> marketing edge: the Control API service contract.
+
+    Function-scope, single import site (module-boundary ratchet): the
+    assistant reaches marketing ONLY through its Control service, never
+    its tables, and marketing never imports the assistant back.
+    """
+    from app.modules.marketing import workspace_service
+
+    return workspace_service
+
+
+def _mode() -> str:
+    return _svc().control_mode()
+
+
+async def _call_control(session, tenant_id, *, action, target_ref, detail, confirmation_hash=None,
+                        idempotency_key=None):
+    """One Control API call with server-injected identity + UNKNOWN rule."""
+    from app.core.errors import ValidationError
+    from app.modules.ai.agents.sales_intelligence import permissions
+
+    svc = _svc()
+
+    asker = permissions.asker_user_id()
+    via = permissions.channel()
+    if asker is None or via not in ("chat", "voice"):
+        # Fail closed: an unattributed write (scheduled job, unknown
+        # route) never acts on marketing in the owner's name.
+        raise ValidationError("marketing control needs the asking owner on chat or voice")
+    trace_id = uuid.uuid4().hex
+    try:
+        return await svc.control_action(
+            session,
+            tenant_id=tenant_id,
+            actor_id=str(asker),
+            action=action,
+            target_ref=target_ref,
+            detail=detail,
+            via=via,
+            on_behalf_of=str(asker),
+            idempotency_key=idempotency_key,
+            trace_id=trace_id,
+            confirmation_hash=confirmation_hash,
+        )
+    except svc.WorkspaceError as exc:
+        # Refusals (forbidden/conflict/already-published/stale hash) are
+        # relayable results, already audit-logged by the service.
+        return {
+            "action": action,
+            "allowed": False,
+            "executed": False,
+            "code": exc.code,
+            "reason": str(exc),
+            "trace_id": trace_id,
+            **(
+                {"suggestion": "prepare_takedown"}
+                if exc.code == "ALREADY_PUBLISHED"
+                else {}
+            ),
+        }
+    except TimeoutError:
+        # UNKNOWN: the write may or may not have landed. Resolve by
+        # idempotency key through status; never retry blind.
+        resolved = None
+        if idempotency_key:
+            try:
+                resolved = await svc.control_lookup(
+                    session, tenant_id=tenant_id, idempotency_key=idempotency_key
+                )
+            except Exception:  # noqa: BLE001 - lookup failure keeps UNKNOWN
+                logger.warning("si.marketing.unknown_lookup_failed", exc_info=True)
+        if resolved is not None:
+            return resolved
+        return {
+            "action": action,
+            "status": "unknown",
+            "executed": None,
+            "trace_id": trace_id,
+            "idempotency_key": idempotency_key,
+            "note": (
+                "النتيجة مش مؤكدة بسبب مهلة؛ متعيدش التنفيذ، اسأل عن الحالة "
+                "بمفتاح عدم التكرار الأول"
+            ),
+        }
+
+
+async def _si_marketing(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    view: str = "status",
+    target_ref: str | None = None,
+    days: int = 30,
+    context: dict | None = None,
+) -> dict:
+    from app.modules.ai.agents.sales_intelligence.permissions import require
+
+    require("marketing:read", what="marketing")
+    if _mode() == "off":
+        return _unavailable()
+    return await _call_control(
+        session,
+        tenant_id,
+        action=_READ_ACTIONS[view],
+        target_ref=target_ref,
+        detail={"days": days},
+    )
+
+
+async def _si_marketing_control(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    action: str,
+    target_ref: str | None = None,
+    targets: list[str] | None = None,
+    goal: str | None = None,
+    channel: str | None = None,
+    product_id: str | None = None,
+    note: str | None = None,
+    reason: str | None = None,
+    hours: int | None = None,
+    new_scheduled_at: str | None = None,
+    confirmation_hash: str | None = None,
+    idempotency_key: str | None = None,
+    context: dict | None = None,
+) -> dict:
+    from app.modules.ai.agents.sales_intelligence.permissions import require
+
+    if action in _WRITE_ACTIONS:
+        require("marketing:write", what="marketing control")
+    if _mode() == "off":
+        return _unavailable()
+    detail = {
+        key: value
+        for key, value in {
+            "targets": targets,
+            "goal": goal,
+            "channel": channel,
+            "product_id": product_id,
+            "note": note,
+            "reason": reason,
+            "hours": hours,
+            "new_scheduled_at": new_scheduled_at,
+        }.items()
+        if value is not None
+    }
+    # A confirmed execution derives its idempotency key from the
+    # confirmation hash when the caller gave none: a model retry of the
+    # same confirmed call replays the stored result, never re-executes.
+    if idempotency_key is None and confirmation_hash:
+        idempotency_key = f"mktg:{action}:{confirmation_hash[:32]}"
+    return await _call_control(
+        session,
+        tenant_id,
+        action=action,
+        target_ref=target_ref,
+        detail=detail,
+        confirmation_hash=confirmation_hash,
+        idempotency_key=idempotency_key,
+    )

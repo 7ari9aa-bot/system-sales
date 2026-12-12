@@ -9,6 +9,14 @@ means — voice contributes the carrier, the assistant contributes the thinking.
 Same as the text route, the question is committed BEFORE the model is called, so
 a dropped call leaves a durable question and a retryable answer instead of a
 silent hole.
+
+Marketing parity: a spoken turn reaches the same si_marketing /
+si_marketing_control tools as chat (modality=LIVE_VOICE -> spoken ->
+channel="voice" bound server-side around the run). Voice reads, requests,
+prepares, and read-back-confirms single reversible controls exactly like
+chat; the one narrowing lives in the Marketing Control service, not here:
+voice alone never approves content and never confirms takedown, resume,
+or a bulk cancel — those wait for screen confirmation.
 """
 
 from __future__ import annotations

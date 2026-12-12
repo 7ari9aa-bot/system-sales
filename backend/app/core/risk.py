@@ -125,6 +125,13 @@ _REGISTRY: dict[str, RiskLevel] = {
     # it goes through Plan prepare + L3 grouped approval like any L3, and
     # until then it stays on the old path, never in the L1 read registry.
     "si_memory": RiskLevel.MEDIUM,
+    # Brand-marketing Control surface: si_marketing reads (LOW);
+    # si_marketing_control writes only through the Marketing Control API
+    # (hash-bound confirmation, audit-logged, never approve/publish,
+    # takedown/resume prepare-only) -- MEDIUM like si_memory, never an
+    # L1 read in v2 kernel terms.
+    "si_marketing": RiskLevel.LOW,
+    "si_marketing_control": RiskLevel.MEDIUM,
     # Retired owner-assistant tool names, kept so historical tool-call rows
     # still classify: the reads they named live in the tools above.
     "si_why": RiskLevel.LOW,
