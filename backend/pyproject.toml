@@ -45,6 +45,14 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# PP-OCR unit inside system-workers (app/workers/ocr): ONNX Runtime only,
+# never the full Paddle stack (512 MB container shared with message/webhook
+# pools). Optional so API/dev installs stay lean; the backend image installs
+# it (infra/Dockerfile.backend) and only the OCR subprocess imports it.
+ocr = [
+    "onnxruntime>=1.32,<2",
+    "numpy>=2.5,<3",
+]
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.23",
