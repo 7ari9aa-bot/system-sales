@@ -350,9 +350,7 @@ def _compile_target(spec, target, values, snapshot) -> CompiledTarget:
             platform=target.channel,
             media_format=target.media_format,
             caption=caption,
-            media_urls=tuple(
-                f"https://media.invalid/{index}" for index in range(media_count)
-            ),
+            media_urls=tuple(f"https://media.invalid/{index}" for index in range(media_count)),
             width=target.width,
             height=target.height,
         )

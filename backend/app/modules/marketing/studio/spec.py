@@ -232,9 +232,7 @@ class ContentSpec:
             if target.media_format in ("feed", "carousel") and target.channel == "instagram":
                 aspect = target.width / target.height
                 if aspect < 4 / 5 - 0.02 or aspect > 1.91 + 0.02:
-                    raise SpecError(
-                        "instagram feed/carousel aspect must be between 4:5 and 1.91:1"
-                    )
+                    raise SpecError("instagram feed/carousel aspect must be between 4:5 and 1.91:1")
         wants_carousel = any(t.media_format == "carousel" for t in self.targets)
         if wants_carousel:
             if not 2 <= len(self.slides) <= 10:

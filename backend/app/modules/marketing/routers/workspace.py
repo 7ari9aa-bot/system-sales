@@ -72,8 +72,7 @@ def _err(exc: Exception) -> HTTPException:
     )
     return HTTPException(
         status_code=422,
-        detail={"code": "marketing_workspace_error", "message": message,
-                "message_ar": message_ar},
+        detail={"code": "marketing_workspace_error", "message": message, "message_ar": message_ar},
     )
 
 
@@ -304,7 +303,9 @@ async def approval_queue(
     for row in rows:
         item = _spec_out(row)
         item["preview"] = await approval_preview(
-            ctx.session, tenant_id=ctx.tenant_id, spec_row=row,
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            spec_row=row,
             currency=ctx.currency,
         )
         items.append(item)

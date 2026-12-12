@@ -19,6 +19,14 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.core.db import Base
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.screens_models import (
+    MarketingAssistantGrant,
+    MarketingBrandConstitution,
+    MarketingCostEvent,
+    MarketingExperiment,
+    MarketingFeedbackEvent,
+    MarketingLibraryAsset,
+)
 from app.modules.marketing.studio.models import (
     MarketingStudioApproval,
     MarketingStudioArtifact,
@@ -39,14 +47,6 @@ from app.modules.marketing.studio.spec import (
     to_canonical,
 )
 from app.modules.marketing.studio.store import StudioStore
-from app.modules.marketing.screens_models import (
-    MarketingAssistantGrant,
-    MarketingBrandConstitution,
-    MarketingCostEvent,
-    MarketingExperiment,
-    MarketingFeedbackEvent,
-    MarketingLibraryAsset,
-)
 from app.modules.marketing.workspace_models import (
     MarketingBrandProfile,
     MarketingChatMessage,
@@ -131,10 +131,7 @@ async def session():
         # sqlite has no schemas, so attach an in-memory "public" schema.
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
         await conn.execute(
-            sa.text(
-                "CREATE TABLE public.tenants "
-                "(id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"
-            )
+            sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)")
         )
         await conn.execute(
             sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"),
@@ -179,12 +176,20 @@ async def test_activation_empty_catalog_and_no_page_is_honest(session):
     # Eval P1: an empty plan cannot be approved; rejection still works.
     with pytest.raises(svc.WorkspaceError, match="empty"):
         await svc.decide_week_plan(
-            session, tenant_id=TENANT, plan_id=plan.id,
-            decision="approved", actor_id="u1", now=NOW,
+            session,
+            tenant_id=TENANT,
+            plan_id=plan.id,
+            decision="approved",
+            actor_id="u1",
+            now=NOW,
         )
     decided = await svc.decide_week_plan(
-        session, tenant_id=TENANT, plan_id=plan.id,
-        decision="rejected", actor_id="u1", now=NOW,
+        session,
+        tenant_id=TENANT,
+        plan_id=plan.id,
+        decision="rejected",
+        actor_id="u1",
+        now=NOW,
     )
     assert decided.status == "rejected"
 
@@ -319,22 +324,15 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
     product_id = str(uuid.uuid4())
     variant_id = str(uuid.uuid4())
     await session.execute(
-        sa.text(
-            "INSERT INTO public.products VALUES (:id, :t, 'فستان', 'active')"
-        ),
+        sa.text("INSERT INTO public.products VALUES (:id, :t, 'فستان', 'active')"),
         {"id": product_id, "t": str(TENANT)},
     )
     await session.execute(
-        sa.text(
-            "INSERT INTO public.product_variants VALUES "
-            "(:id, :t, :p, 450, NULL, 1)"
-        ),
+        sa.text("INSERT INTO public.product_variants VALUES (:id, :t, :p, 450, NULL, 1)"),
         {"id": variant_id, "t": str(TENANT), "p": product_id},
     )
     await session.execute(
-        sa.text(
-            "INSERT INTO public.inventory_balances VALUES (:t, :v, 10, 0, 0)"
-        ),
+        sa.text("INSERT INTO public.inventory_balances VALUES (:t, :v, 10, 0, 0)"),
         {"t": str(TENANT), "v": variant_id},
     )
     plan = await svc.build_week_plan(
@@ -354,15 +352,23 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
     # Eval P1: approving a week with no connected account is refused.
     with pytest.raises(svc.WorkspaceError, match="no connected account"):
         await svc.decide_week_plan(
-            session, tenant_id=TENANT, plan_id=plan.id,
-            decision="approved", actor_id="u1", now=NOW,
+            session,
+            tenant_id=TENANT,
+            plan_id=plan.id,
+            decision="approved",
+            actor_id="u1",
+            now=NOW,
         )
     item.account_id = "page-1"
     await session.flush()
     # Week approval alone must not blind-approve the item.
     decided = await svc.decide_week_plan(
-        session, tenant_id=TENANT, plan_id=plan.id,
-        decision="approved", actor_id="u1", now=NOW,
+        session,
+        tenant_id=TENANT,
+        plan_id=plan.id,
+        decision="approved",
+        actor_id="u1",
+        now=NOW,
     )
     assert decided.status == "approved"
     await session.refresh(item)

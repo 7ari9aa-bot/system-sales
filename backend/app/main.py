@@ -425,6 +425,10 @@ def _field_error_message(detail: object) -> str:
         from app.core.user_messages import arabic_for
 
         return arabic_for(detail) or detail
+    if isinstance(detail, dict) and detail.get("message_ar"):
+        # A route that already wrote the merchant Arabic line (marketing
+        # screens) — that line is the envelope message, not a generic.
+        return str(detail["message_ar"])
     if isinstance(detail, list):
         parts: list[str] = []
         for item in detail:

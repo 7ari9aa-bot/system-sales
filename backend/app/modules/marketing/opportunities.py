@@ -247,9 +247,7 @@ def classify_batch(
         if state["media"]:
             kinds.append(("media_added", {"images_added": state["media"]}))
         if state["updated_fields"] - {"status", "season"} and not kinds:
-            kinds.append(
-                ("product_updated", {"changed_fields": sorted(state["updated_fields"])})
-            )
+            kinds.append(("product_updated", {"changed_fields": sorted(state["updated_fields"])}))
         if not kinds:
             continue
         # One opportunity per product per batch: the strongest signal
@@ -326,9 +324,7 @@ def apply_readiness(
             out.append(opp)
         else:
             out.append(
-                Opportunity(
-                    **{**opp.__dict__, "status": "blocked", "reasons": tuple(verdict[1])}
-                )
+                Opportunity(**{**opp.__dict__, "status": "blocked", "reasons": tuple(verdict[1])})
             )
     return out
 
@@ -362,9 +358,7 @@ def plan_weekly_selection(
             selected.append(opp)
         else:
             inventory.append(
-                Opportunity(
-                    **{**opp.__dict__, "status": "deferred", "reasons": ("weekly_cap",)}
-                )
+                Opportunity(**{**opp.__dict__, "status": "deferred", "reasons": ("weekly_cap",)})
             )
     return selected, inventory
 

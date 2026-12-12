@@ -10,13 +10,13 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
 from app.modules.marketing import screens_service as screens
 from app.modules.marketing.routers.workspace import _err, _require_surface
 
 from ._deps import TenantCtxDep, WriteCtx, router
+
 
 class AssetIn(BaseModel):
     kind: str
@@ -89,8 +89,11 @@ async def register_asset(ctx: WriteCtx, body: AssetIn):
     _require_surface(write=True)
     try:
         return await screens.register_asset(
-            ctx.session, tenant_id=ctx.tenant_id, workspace_id=ctx.workspace_id,
-            actor_id=str(ctx.user.id), **body.model_dump(),
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            actor_id=str(ctx.user.id),
+            **body.model_dump(),
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
@@ -101,8 +104,11 @@ async def update_asset_rights(ctx: WriteCtx, asset_id: uuid.UUID, body: AssetRig
     _require_surface(write=True)
     try:
         return await screens.update_asset_rights(
-            ctx.session, tenant_id=ctx.tenant_id, actor_id=str(ctx.user.id),
-            asset_id=asset_id, **body.model_dump(),
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_id=str(ctx.user.id),
+            asset_id=asset_id,
+            **body.model_dump(),
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
@@ -119,9 +125,13 @@ async def save_constitution(ctx: WriteCtx, body: ConstitutionIn):
     _require_surface(write=True)
     try:
         return await screens.save_constitution(
-            ctx.session, tenant_id=ctx.tenant_id, workspace_id=ctx.workspace_id,
-            actor_id=str(ctx.user.id), entries=body.entries,
-            golden_set=body.golden_set, activate=body.activate,
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            actor_id=str(ctx.user.id),
+            entries=body.entries,
+            golden_set=body.golden_set,
+            activate=body.activate,
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
@@ -132,8 +142,12 @@ async def confirm_inferred(ctx: WriteCtx, body: ConfirmInferredIn):
     _require_surface(write=True)
     try:
         return await screens.confirm_inferred(
-            ctx.session, tenant_id=ctx.tenant_id, workspace_id=ctx.workspace_id,
-            actor_id=str(ctx.user.id), entry_id=body.entry_id, accept=body.accept,
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            actor_id=str(ctx.user.id),
+            entry_id=body.entry_id,
+            accept=body.accept,
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
@@ -144,8 +158,11 @@ async def add_golden(ctx: WriteCtx, body: GoldenIn):
     _require_surface(write=True)
     try:
         return await screens.add_golden_case(
-            ctx.session, tenant_id=ctx.tenant_id, workspace_id=ctx.workspace_id,
-            actor_id=str(ctx.user.id), **body.model_dump(),
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            actor_id=str(ctx.user.id),
+            **body.model_dump(),
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
@@ -155,8 +172,12 @@ async def add_golden(ctx: WriteCtx, body: GoldenIn):
 async def add_feedback(ctx: WriteCtx, body: FeedbackIn):
     _require_surface(write=True)
     event = await screens.record_feedback(
-        ctx.session, tenant_id=ctx.tenant_id, actor_kind="merchant",
-        actor_id=str(ctx.user.id), kind=body.kind, spec_id=body.spec_id,
+        ctx.session,
+        tenant_id=ctx.tenant_id,
+        actor_kind="merchant",
+        actor_id=str(ctx.user.id),
+        kind=body.kind,
+        spec_id=body.spec_id,
         reason=body.reason,
     )
     return screens._feedback_out(event)
@@ -173,22 +194,27 @@ async def create_experiment(ctx: WriteCtx, body: ExperimentIn):
     _require_surface(write=True)
     try:
         return await screens.create_experiment(
-            ctx.session, tenant_id=ctx.tenant_id, workspace_id=ctx.workspace_id,
-            actor_id=str(ctx.user.id), **body.model_dump(),
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            actor_id=str(ctx.user.id),
+            **body.model_dump(),
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
 
 
 @router.post("/marketing/workspace/insights/experiments/{experiment_id}")
-async def update_experiment(
-    ctx: WriteCtx, experiment_id: uuid.UUID, body: ExperimentUpdateIn
-):
+async def update_experiment(ctx: WriteCtx, experiment_id: uuid.UUID, body: ExperimentUpdateIn):
     _require_surface(write=True)
     try:
         return await screens.update_experiment(
-            ctx.session, tenant_id=ctx.tenant_id, actor_id=str(ctx.user.id),
-            experiment_id=experiment_id, status=body.status, result=body.result,
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_id=str(ctx.user.id),
+            experiment_id=experiment_id,
+            status=body.status,
+            result=body.result,
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
@@ -205,8 +231,11 @@ async def set_grant(ctx: WriteCtx, body: GrantIn):
     _require_surface(write=True)
     try:
         return await screens.set_grant(
-            ctx.session, tenant_id=ctx.tenant_id, actor_id=str(ctx.user.id),
-            capability=body.capability, granted=body.granted,
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_id=str(ctx.user.id),
+            capability=body.capability,
+            granted=body.granted,
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
@@ -217,8 +246,11 @@ async def set_autonomy(ctx: WriteCtx, body: AutonomyIn):
     _require_surface(write=True)
     try:
         return await screens.set_autonomy(
-            ctx.session, tenant_id=ctx.tenant_id, actor_id=str(ctx.user.id),
-            level=body.level, step_up_confirmed=body.step_up_confirmed,
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_id=str(ctx.user.id),
+            level=body.level,
+            step_up_confirmed=body.step_up_confirmed,
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc

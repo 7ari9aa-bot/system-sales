@@ -209,7 +209,7 @@ def _to_domain(row: MarketingPublishRecord) -> PublishRecord:
         request_fingerprint=row.request_fingerprint,
         content_hash=row.content_hash,
         caption=row.caption,
-        media_format=getattr(row, 'media_format', None) or 'feed',
+        media_format=getattr(row, "media_format", None) or "feed",
         media_urls=tuple(row.media_urls or ()),
         link=row.link,
         approved_facts=FactSnapshot.from_dict(row.approved_facts or {}),

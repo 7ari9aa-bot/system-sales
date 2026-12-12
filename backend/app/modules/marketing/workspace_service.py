@@ -415,9 +415,7 @@ async def decide_week_plan(
             )
         for item in items:
             if decided.get(str(item.id)) == "approved" and not item.account_id:
-                raise WorkspaceError(
-                    "plan item has no connected account; cannot approve it"
-                )
+                raise WorkspaceError("plan item has no connected account; cannot approve it")
     known = {str(item.id) for item in items}
     unknown = set(decided) - known
     if unknown:
@@ -458,9 +456,7 @@ async def decide_week_plan(
     elif not items:
         plan.status = decision
     else:
-        plan.status = (
-            "approved" if any(item.status == "approved" for item in items) else "rejected"
-        )
+        plan.status = "approved" if any(item.status == "approved" for item in items) else "rejected"
     plan.approved_by = actor_id if plan.status == "approved" else None
     plan.approved_at = now if plan.status == "approved" else None
     await session.flush()

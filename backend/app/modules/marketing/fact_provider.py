@@ -275,6 +275,10 @@ async def load_channel_account(
     if row is None:
         return None
     config = row["config"] or {}
+    if isinstance(config, str):  # JSON column read as text (sqlite/other drivers)
+        import json
+
+        config = json.loads(config) if config else {}
     return {
         "status": row["status"],
         "account_id": str(config.get("account_id") or ""),

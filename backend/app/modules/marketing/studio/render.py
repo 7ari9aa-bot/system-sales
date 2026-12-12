@@ -180,9 +180,7 @@ class PillowRenderer:
                 size = _font_size("headline", width)
                 font = ImageFont.truetype(font_path, size)
                 y = text_cursor
-                for line in _wrap(
-                    draw, _typographic(slide.text), font, width - 2 * margin
-                ):
+                for line in _wrap(draw, _typographic(slide.text), font, width - 2 * margin):
                     draw.text(
                         (width - margin, y),
                         line,

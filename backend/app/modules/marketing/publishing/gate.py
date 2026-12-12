@@ -65,8 +65,8 @@ from app.modules.marketing.publishing.contracts import (
     request_fingerprint,
 )
 from app.modules.marketing.publishing.effects import EffectRecorder
-from app.modules.marketing.publishing.platform_specs import validate_format
 from app.modules.marketing.publishing.flags import PublishGateMode, publish_gate_mode
+from app.modules.marketing.publishing.platform_specs import validate_format
 from app.modules.marketing.publishing.states import (
     EXPIRABLE_STATUSES,
     PublishStatus,
@@ -629,8 +629,7 @@ class PublishGate:
                 PUBLISH_PROBE, outcome, attempt=attempts, elapsed_seconds=elapsed
             )
             escalated = (
-                record.escalated
-                or resolution.state is kernel_unknown.ResolutionState.ESCALATED
+                record.escalated or resolution.state is kernel_unknown.ResolutionState.ESCALATED
             )
             delay = resolution.next_probe_delay_seconds
             record = await self._save(

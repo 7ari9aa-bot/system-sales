@@ -50,13 +50,12 @@ class ActivationStage(IntEnum):
     TAKEDOWN_REQUEST = 4
 
     @classmethod
-    def parse(cls, raw: str) -> "ActivationStage":
+    def parse(cls, raw: str) -> ActivationStage:
         try:
             return cls[raw.strip().upper()]
         except KeyError:
             raise ValueError(
-                f"activation stage {raw!r} is not one of "
-                + "|".join(s.name.lower() for s in cls)
+                f"activation stage {raw!r} is not one of " + "|".join(s.name.lower() for s in cls)
             ) from None
 
 
@@ -156,8 +155,7 @@ class ActivationConfig:
         stage = self.stage_for(tenant_id)
         if capability not in capabilities_for(stage):
             raise ActivationRefused(
-                f"tenant {tenant_id} at stage {stage.name.lower()} "
-                f"may not {capability.value}"
+                f"tenant {tenant_id} at stage {stage.name.lower()} may not {capability.value}"
             )
         return stage
 

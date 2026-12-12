@@ -53,9 +53,7 @@ class CostLedger:
     def estimate(self, role: ModelRole, usage: Usage) -> Decimal | None:
         return spec_for(role).price.estimate(usage)
 
-    def reserve(
-        self, tenant_id: uuid.UUID, role: ModelRole, usage: Usage, *, day: date
-    ) -> Decimal:
+    def reserve(self, tenant_id: uuid.UUID, role: ModelRole, usage: Usage, *, day: date) -> Decimal:
         """Reserve the estimated cost before the call. Returns it."""
         cost = self.estimate(role, usage)
         if cost is None:

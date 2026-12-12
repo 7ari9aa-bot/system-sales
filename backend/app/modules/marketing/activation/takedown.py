@@ -65,9 +65,7 @@ def decide_takedown(
         post_ref=request.post_ref,
         reason=request.reason,
         requested_by_kind=request.requested_by_kind,
-        status=(
-            TakedownStatus.EXECUTED_BY_HUMAN if executed else TakedownStatus.REJECTED_BY_HUMAN
-        ),
+        status=(TakedownStatus.EXECUTED_BY_HUMAN if executed else TakedownStatus.REJECTED_BY_HUMAN),
         decided_by_kind=decided_by_kind,
         decision_note=note,
         at=request.at,

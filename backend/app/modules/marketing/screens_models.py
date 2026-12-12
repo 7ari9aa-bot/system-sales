@@ -63,9 +63,7 @@ class MarketingLibraryAsset(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Id
     sha256: Mapped[str | None] = mapped_column(String(64), index=True)
     product_id: Mapped[str | None] = mapped_column(String(127))
     # unknown/restricted must never silently ride into a published post.
-    rights_status: Mapped[str] = mapped_column(
-        String(15), server_default="unknown", nullable=False
-    )
+    rights_status: Mapped[str] = mapped_column(String(15), server_default="unknown", nullable=False)
     rights_note: Mapped[str | None] = mapped_column(Text)
     check_status: Mapped[str] = mapped_column(
         String(15), server_default="unchecked", nullable=False
@@ -86,9 +84,7 @@ class MarketingLibraryAsset(TenantMixin, TimestampMixin, WorkspaceScopeMixin, Id
     )
 
 
-class MarketingBrandConstitution(
-    TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base
-):
+class MarketingBrandConstitution(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     """One Brand Brain constitution version. ``layers`` entries:
     {id, layer, text, source: merchant|inferred|system, confirmed}.
     Inferred entries are not knowledge until merchant-confirmed;
@@ -98,9 +94,7 @@ class MarketingBrandConstitution(
 
     version: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(15), server_default="draft", nullable=False)
-    layers: Mapped[list[dict[str, Any]]] = mapped_column(
-        _JSON, server_default="[]", nullable=False
-    )
+    layers: Mapped[list[dict[str, Any]]] = mapped_column(_JSON, server_default="[]", nullable=False)
     golden_set: Mapped[list[dict[str, Any]]] = mapped_column(
         _JSON, server_default="[]", nullable=False
     )
@@ -145,9 +139,7 @@ class MarketingExperiment(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMi
     created_by: Mapped[str] = mapped_column(String(200), nullable=False)
 
     __table_args__ = (
-        CheckConstraint(
-            _in("status", EXPERIMENT_STATUSES), name="ck_marketing_experiments_status"
-        ),
+        CheckConstraint(_in("status", EXPERIMENT_STATUSES), name="ck_marketing_experiments_status"),
     )
 
 

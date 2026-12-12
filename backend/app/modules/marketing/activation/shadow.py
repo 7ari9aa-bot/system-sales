@@ -78,13 +78,14 @@ def _p95(values: list[int]) -> int:
 def summarise(
     tenant_id: uuid.UUID,
     observations: list[ShadowObservation],
-    thresholds: ShadowThresholds = ShadowThresholds(),
+    thresholds: ShadowThresholds | None = None,
 ) -> ShadowSummary:
     """Compare shadow proposals against recorded human decisions.
 
     Observations from another tenant raise: mixing stores would let a
     healthy store carry a broken one through the gate.
     """
+    thresholds = thresholds or ShadowThresholds()
     for obs in observations:
         if obs.tenant_id != tenant_id:
             raise ValueError("shadow observations must belong to one tenant")
@@ -99,9 +100,7 @@ def summarise(
         total_cost = None
     else:
         total_cost = sum((o.cost_usd or Decimal("0")) for o in observations)
-    cost_per_accepted = (
-        total_cost / accepted if total_cost is not None and accepted else None
-    )
+    cost_per_accepted = total_cost / accepted if total_cost is not None and accepted else None
     agreement_rate = agreed / n if n else 0.0
     fact_error_rate = fact_errors / n if n else 0.0
     p95 = _p95([o.latency_ms for o in observations])
@@ -110,9 +109,7 @@ def summarise(
     if n < thresholds.min_observations:
         failures.append(f"observations {n} < {thresholds.min_observations}")
     if agreement_rate < thresholds.min_agreement_rate:
-        failures.append(
-            f"agreement {agreement_rate:.2f} < {thresholds.min_agreement_rate:.2f}"
-        )
+        failures.append(f"agreement {agreement_rate:.2f} < {thresholds.min_agreement_rate:.2f}")
     if fact_error_rate > thresholds.max_fact_error_rate:
         failures.append(
             f"fact_error_rate {fact_error_rate:.3f} > {thresholds.max_fact_error_rate:.3f}"

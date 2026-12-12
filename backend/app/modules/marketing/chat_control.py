@@ -95,8 +95,7 @@ ASSISTANT_FORBIDDEN = R4_SCREEN_ONLY | FIHRIST_DATA_EDITS | {"spec_patch", "conf
 CHAT_PROPOSAL_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | PROPOSE_ACTIONS
 
 SCREENS = frozenset(
-    {"approval", "week", "studio", "chat", "overview",
-     "library", "brand", "insights", "accounts"}
+    {"approval", "week", "studio", "chat", "overview", "library", "brand", "insights", "accounts"}
 )
 ELEMENT_KINDS = frozenset({"spec", "plan_item", "week_plan", "product"})
 CONFIRM_TTL = timedelta(minutes=10)
@@ -983,8 +982,7 @@ async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=N
         # Allowed in principle but refused here = merchant revoked the
         # grant on the Accounts screen.
         raise ChatControlError(
-            "الصلاحية دي مسحوبة من المساعد من شاشة الحسابات، "
-            "والتاجر يقدر يرجّعها من هناك.",
+            "الصلاحية دي مسحوبة من المساعد من شاشة الحسابات، والتاجر يقدر يرجّعها من هناك.",
             card=_nav_card("accounts", reason="صلاحيات المساعد بتتظبط من شاشة الحسابات."),
         )
     raise ChatControlError(f"action {action!r} is not available on this surface")
@@ -1075,7 +1073,10 @@ async def request_content(
         status="recorded",
         queued=False,
         detail=detail,
-        note="لسه مفيش قائمة تحضير شغالة، فالطلب متسجل بس ومش هيتنشر ولا هيتجهز لوحده. أي تجهيز بيعدي على مراجعتك قبل أي نشر.",
+        note=(
+            "لسه مفيش قائمة تحضير شغالة، فالطلب متسجل بس ومش هيتنشر "
+            "ولا هيتجهز لوحده. أي تجهيز بيعدي على مراجعتك قبل أي نشر."
+        ),
         navigation=_nav_card("approval"),
     )
 
@@ -1347,7 +1348,13 @@ async def chat_turn(
     await record_cost_event(
         session,
         tenant_id=tenant_id,
-        role=str(getattr(getattr(draft.provenance, "role", "brain"), "value", getattr(draft.provenance, "role", "brain"))),
+        role=str(
+            getattr(
+                getattr(draft.provenance, "role", "brain"),
+                "value",
+                getattr(draft.provenance, "role", "brain"),
+            )
+        ),
         model_id=draft.provenance.model_id,
         cost_usd=getattr(draft.provenance, "cost_usd", None),
         price_verification=getattr(draft.provenance, "price_verification", "unverified"),

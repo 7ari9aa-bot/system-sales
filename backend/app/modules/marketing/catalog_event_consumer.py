@@ -230,8 +230,8 @@ async def finalize_batch(
     from app.modules.marketing.opportunities import (
         apply_readiness,
         classify_batch,
-        invalidation_signals,
         invalidate_affected_approvals,
+        invalidation_signals,
         plan_weekly_selection,
     )
 

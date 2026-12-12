@@ -108,9 +108,7 @@ async def library(session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 1
     specs = list(
         (
             await session.execute(
-                select(MarketingStudioSpec).where(
-                    MarketingStudioSpec.tenant_id == tenant_id
-                )
+                select(MarketingStudioSpec).where(MarketingStudioSpec.tenant_id == tenant_id)
             )
         )
         .scalars()
@@ -280,8 +278,13 @@ async def register_asset(
     session.add(asset)
     await session.flush()
     await svc._log(
-        session, tenant_id=tenant_id, actor_kind="merchant", actor_id=actor_id,
-        action="library_register_asset", allowed=True, target_ref=str(asset.id),
+        session,
+        tenant_id=tenant_id,
+        actor_kind="merchant",
+        actor_id=actor_id,
+        action="library_register_asset",
+        allowed=True,
+        target_ref=str(asset.id),
         detail={"kind": kind, "rights_status": rights_status},
     )
     return _asset_out(asset)
@@ -318,8 +321,13 @@ async def update_asset_rights(
         asset.check_status = check_status
     await session.flush()
     await svc._log(
-        session, tenant_id=tenant_id, actor_kind="merchant", actor_id=actor_id,
-        action="library_asset_rights", allowed=True, target_ref=str(asset.id),
+        session,
+        tenant_id=tenant_id,
+        actor_kind="merchant",
+        actor_id=actor_id,
+        action="library_asset_rights",
+        allowed=True,
+        target_ref=str(asset.id),
         detail={"rights_status": rights_status},
     )
     return _asset_out(asset)
@@ -476,9 +484,14 @@ async def save_constitution(
     session.add(row)
     await session.flush()
     await svc._log(
-        session, tenant_id=tenant_id, actor_kind="merchant", actor_id=actor_id,
-        action="brand_constitution_save", allowed=True,
-        target_ref=str(row.version), detail={"entries": len(row.layers)},
+        session,
+        tenant_id=tenant_id,
+        actor_kind="merchant",
+        actor_id=actor_id,
+        action="brand_constitution_save",
+        allowed=True,
+        target_ref=str(row.version),
+        detail={"entries": len(row.layers)},
     )
     return _constitution_out(row)
 
@@ -710,8 +723,7 @@ async def insights(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     accepted = int(
         (
             await session.execute(
-                select(func.count(func.distinct(MarketingStudioApproval.spec_row_id)))
-                .where(
+                select(func.count(func.distinct(MarketingStudioApproval.spec_row_id))).where(
                     MarketingStudioApproval.tenant_id == tenant_id,
                     MarketingStudioApproval.decision == "approved",
                 )
@@ -738,10 +750,7 @@ async def insights(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
         cost_note = None
     else:
         cost_per_accepted = None
-        cost_note = (
-            "لسه مفيش بوستات مقبولة أو تكلفة موديل مسجلة بسعر معروف، "
-            "فمش هنعرض رقم مخترع."
-        )
+        cost_note = "لسه مفيش بوستات مقبولة أو تكلفة موديل مسجلة بسعر معروف، فمش هنعرض رقم مخترع."
     return {
         "publish_counts": counts,
         "published_or_verified": counts.get("published", 0) + counts.get("verified", 0),
@@ -846,9 +855,14 @@ async def update_experiment(
         experiment.result = result
     await session.flush()
     await svc._log(
-        session, tenant_id=tenant_id, actor_kind="merchant", actor_id=actor_id,
-        action="experiment_update", allowed=True,
-        target_ref=str(experiment.id), detail={"status": status},
+        session,
+        tenant_id=tenant_id,
+        actor_kind="merchant",
+        actor_id=actor_id,
+        action="experiment_update",
+        allowed=True,
+        target_ref=str(experiment.id),
+        detail={"status": status},
     )
     return _experiment_out(experiment)
 
@@ -872,9 +886,7 @@ async def assistant_grants(session: AsyncSession, tenant_id: uuid.UUID) -> dict[
     return {cap: overrides.get(cap, True) for cap in GRANTABLE}
 
 
-async def grant_allows(
-    session: AsyncSession, tenant_id: uuid.UUID, capability: str
-) -> bool:
+async def grant_allows(session: AsyncSession, tenant_id: uuid.UUID, capability: str) -> bool:
     """Revocation check for the Control API. R4 is never grantable and
     stays refused by the allowed-set check before this is consulted."""
     if capability not in GRANTABLE:
@@ -913,8 +925,10 @@ async def set_grant(
     ).scalar_one_or_none()
     if row is None:
         row = MarketingAssistantGrant(
-            tenant_id=tenant_id, capability=capability,
-            granted=granted, granted_by=actor_id,
+            tenant_id=tenant_id,
+            capability=capability,
+            granted=granted,
+            granted_by=actor_id,
         )
         session.add(row)
     else:
@@ -922,8 +936,13 @@ async def set_grant(
         row.granted_by = actor_id
     await session.flush()
     await svc._log(
-        session, tenant_id=tenant_id, actor_kind="merchant", actor_id=actor_id,
-        action="assistant_grant_set", allowed=True, target_ref=capability,
+        session,
+        tenant_id=tenant_id,
+        actor_kind="merchant",
+        actor_id=actor_id,
+        action="assistant_grant_set",
+        allowed=True,
+        target_ref=capability,
         detail={"granted": granted},
     )
     return {"capability": capability, "granted": granted}
@@ -933,13 +952,9 @@ async def accounts(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     profile = await svc.get_profile(session, tenant_id)
     channels = []
     for platform in ("facebook", "instagram"):
-        channel = await load_channel_account(
-            session, tenant_id=tenant_id, platform=platform
-        )
+        channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
         connected = bool(
-            channel
-            and channel["status"] in ("active", "connected")
-            and channel["account_id"]
+            channel and channel["status"] in ("active", "connected") and channel["account_id"]
         )
         channels.append(
             {
@@ -967,9 +982,7 @@ async def accounts(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
         "autonomy": {
             "level": level,
             **AUTONOMY_LEVELS.get(level, AUTONOMY_LEVELS[0]),
-            "levels": [
-                {"level": n, **AUTONOMY_LEVELS[n]} for n in sorted(AUTONOMY_LEVELS)
-            ],
+            "levels": [{"level": n, **AUTONOMY_LEVELS[n]} for n in sorted(AUTONOMY_LEVELS)],
             "upgrade_rule": (
                 "الترقية من الشاشة دي بس، خطوة واحدة في المرة وبتأكيد صريح. "
                 "المساعد ما يقدرش يرقّي نفسه أبدا."
@@ -1005,8 +1018,12 @@ async def set_autonomy(
     profile.autonomy_level = level
     await session.flush()
     await svc._log(
-        session, tenant_id=tenant_id, actor_kind="merchant", actor_id=actor_id,
-        action="autonomy_set", allowed=True,
+        session,
+        tenant_id=tenant_id,
+        actor_kind="merchant",
+        actor_id=actor_id,
+        action="autonomy_set",
+        allowed=True,
         detail={"from": current, "to": level, "step_up": step_up_confirmed},
     )
     return {"level": level, **AUTONOMY_LEVELS[level]}
@@ -1032,8 +1049,15 @@ async def approval_preview(
         session,
         tenant_id=tenant_id,
         product_id=spec.intent.product_id,
-        fact_keys=("product_title", "price", "compare_at_price", "currency",
-                   "availability", "stock_count", "store_name"),
+        fact_keys=(
+            "product_title",
+            "price",
+            "compare_at_price",
+            "currency",
+            "availability",
+            "stock_count",
+            "store_name",
+        ),
         currency=currency,
         now=now,
     )
@@ -1072,9 +1096,7 @@ async def approval_preview(
     ).scalar_one_or_none()
     targets = []
     for target in spec.targets:
-        channel = await load_channel_account(
-            session, tenant_id=tenant_id, platform=target.channel
-        )
+        channel = await load_channel_account(session, tenant_id=tenant_id, platform=target.channel)
         targets.append(
             {
                 "channel": target.channel,
@@ -1082,9 +1104,7 @@ async def approval_preview(
                 "media_format": target.media_format,
                 "account_id": channel["account_id"] if channel else None,
                 "account_name": channel["display_name"] if channel else None,
-                "account_connected": bool(
-                    channel and channel["status"] in ("active", "connected")
-                ),
+                "account_connected": bool(channel and channel["status"] in ("active", "connected")),
                 "images": [
                     {
                         "storage_ref": a.storage_ref,
@@ -1099,9 +1119,7 @@ async def approval_preview(
             }
         )
     caption_keys = spec.caption_copy_keys or tuple(spec.copy.keys())
-    caption = "\n".join(
-        spec.copy[key] for key in caption_keys if spec.copy.get(key)
-    ).strip()
+    caption = "\n".join(spec.copy[key] for key in caption_keys if spec.copy.get(key)).strip()
     missing = []
     if not artifacts:
         missing.append("image")

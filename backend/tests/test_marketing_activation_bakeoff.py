@@ -49,9 +49,7 @@ DAY = date(2026, 12, 12)
 
 
 def _config(stage: ActivationStage, **kw) -> ActivationConfig:
-    return ActivationConfig(
-        global_mode="shadow", store_stages={TENANT: stage}, **kw
-    )
+    return ActivationConfig(global_mode="shadow", store_stages={TENANT: stage}, **kw)
 
 
 def test_default_is_off_for_every_store():
@@ -76,15 +74,11 @@ def test_unrecognised_global_flag_raises_not_silent():
 
 def test_stage_order_and_cumulative_capabilities():
     assert capabilities_for(ActivationStage.SHADOW_READ) == {Capability.READ}
-    assert Capability.REQUEST_CONTENT in capabilities_for(
-        ActivationStage.SHADOW_CONTENT_REQUEST
-    )
+    assert Capability.REQUEST_CONTENT in capabilities_for(ActivationStage.SHADOW_CONTENT_REQUEST)
     control = capabilities_for(ActivationStage.SHADOW_CONTROL)
     assert {Capability.PAUSE, Capability.CANCEL_ITEM, Capability.POSTPONE_ITEM} <= control
     assert Capability.REQUEST_TAKEDOWN not in control
-    assert Capability.REQUEST_TAKEDOWN in capabilities_for(
-        ActivationStage.TAKEDOWN_REQUEST
-    )
+    assert Capability.REQUEST_TAKEDOWN in capabilities_for(ActivationStage.TAKEDOWN_REQUEST)
     # No approve/publish capability exists at any stage.
     assert {c.value for c in Capability}.isdisjoint({"approve", "publish"})
 
@@ -134,20 +128,31 @@ def test_promotion_one_step_human_with_evidence_only():
     assert change.to_stage is ActivationStage.SHADOW_CONTENT_REQUEST
     with pytest.raises(ActivationRefused):  # skips a stage
         validate_stage_change(
-            tenant_id=TENANT, current=ActivationStage.OFF,
-            target=ActivationStage.SHADOW_CONTROL, actor_kind="human",
-            reason="fast", evidence_ref="x", shadow_gate_passed=True,
+            tenant_id=TENANT,
+            current=ActivationStage.OFF,
+            target=ActivationStage.SHADOW_CONTROL,
+            actor_kind="human",
+            reason="fast",
+            evidence_ref="x",
+            shadow_gate_passed=True,
         )
     with pytest.raises(ActivationRefused):  # assistant cannot promote
         validate_stage_change(
-            tenant_id=TENANT, current=ActivationStage.OFF,
-            target=ActivationStage.SHADOW_READ, actor_kind="assistant",
-            reason="trust me", evidence_ref="x", shadow_gate_passed=True,
+            tenant_id=TENANT,
+            current=ActivationStage.OFF,
+            target=ActivationStage.SHADOW_READ,
+            actor_kind="assistant",
+            reason="trust me",
+            evidence_ref="x",
+            shadow_gate_passed=True,
         )
     with pytest.raises(ActivationRefused):  # no evidence
         validate_stage_change(
-            tenant_id=TENANT, current=ActivationStage.OFF,
-            target=ActivationStage.SHADOW_READ, actor_kind="human", reason="go",
+            tenant_id=TENANT,
+            current=ActivationStage.OFF,
+            target=ActivationStage.SHADOW_READ,
+            actor_kind="human",
+            reason="go",
         )
 
 
@@ -164,8 +169,12 @@ def test_demotion_always_allowed():
 
 def _obs(outcome, *, cost=Decimal("0.05"), accepted=False, tenant=TENANT):
     return ShadowObservation(
-        tenant_id=tenant, capability=Capability.REQUEST_CONTENT,
-        outcome=outcome, latency_ms=1000, cost_usd=cost, accepted_post=accepted,
+        tenant_id=tenant,
+        capability=Capability.REQUEST_CONTENT,
+        outcome=outcome,
+        latency_ms=1000,
+        cost_usd=cost,
+        accepted_post=accepted,
     )
 
 
@@ -179,9 +188,7 @@ def test_shadow_gate_pass_and_cost_per_accepted():
 
 
 def test_one_would_publish_wrong_fails_the_gate():
-    observations = [_obs(ShadowOutcome.AGREED)] * 29 + [
-        _obs(ShadowOutcome.WOULD_PUBLISH_WRONG)
-    ]
+    observations = [_obs(ShadowOutcome.AGREED)] * 29 + [_obs(ShadowOutcome.WOULD_PUBLISH_WRONG)]
     summary = summarise(TENANT, observations)
     assert not summary.gate_passed
     assert any("would_publish_wrong" in f for f in summary.gate_failures)
@@ -195,9 +202,11 @@ def test_shadow_unknown_cost_and_tenant_mixing_fail_closed():
 
 
 def test_cost_quota_reserve_settle_and_run_budget():
-    ledger = CostLedger(quota=TenantQuota(max_calls_per_day=2,
-                                          max_cost_usd_per_day=Decimal("1"),
-                                          run_budget_usd=Decimal("0.02")))
+    ledger = CostLedger(
+        quota=TenantQuota(
+            max_calls_per_day=2, max_cost_usd_per_day=Decimal("1"), run_budget_usd=Decimal("0.02")
+        )
+    )
     usage = Usage(tokens_in=3000, tokens_out=800)  # brain: $0.014
     reserved = ledger.reserve(TENANT, ModelRole.BRAIN, usage, day=DAY)
     assert reserved == Decimal("0.014")
@@ -225,7 +234,9 @@ def test_fake_provider_is_labelled_and_deterministic():
 
 def test_takedown_is_request_only_human_decides():
     req = request_takedown(
-        tenant_id=TENANT, post_ref="post-123", reason="سعر غلط",
+        tenant_id=TENANT,
+        post_ref="post-123",
+        reason="سعر غلط",
         requested_by_kind="assistant",
     )
     assert req.status is TakedownStatus.REQUESTED
@@ -258,3 +269,29 @@ def test_bakeoff_budget_known_vs_unknown_and_approval_gate():
     with pytest.raises(LiveBakeoffNotApproved):
         require_live_approval(None, budget)
     require_live_approval("hamed-approval-ref", budget)  # recorded approval passes
+
+
+def test_bakeoff_candidates_are_plan_only_with_criteria():
+    from app.modules.marketing.activation.bakeoff import (
+        CANDIDATES,
+        COMPARISON_CRITERIA,
+    )
+    from app.modules.marketing.models.contracts import ModelRole
+
+    names = {c.name for c in CANDIDATES}
+    assert "withoutBG Open" in names
+    assert "Nuqta Arabic OCR 4B Q4_K_M" in names
+    cutout = [c for c in CANDIDATES if c.role is ModelRole.PRODUCT_CUTOUT]
+    ocr = [c for c in CANDIDATES if c.role is ModelRole.ARABIC_OCR]
+    assert {c.name for c in cutout} >= {"withoutBG Open", "FeyNobg"}
+    assert any("Qari" in c.name for c in ocr)
+    withoutbg = next(c for c in CANDIDATES if c.name == "withoutBG Open")
+    assert "DINOv3" in withoutbg.licence and "Built with DINOv3" in withoutbg.licence
+    nuqta = next(c for c in CANDIDATES if c.name.startswith("Nuqta"))
+    assert nuqta.download_gb == 3.57 and "Apache-2.0" in nuqta.licence
+    criteria = " ".join(COMPARISON_CRITERIA)
+    for needle in ("licence", "ΔE", "diacritics", "p50/p95", "cold start", "Lightning"):
+        assert needle in criteria
+    # Stress cases for the comparison exist and stay critical where named.
+    ids = {c.case_id for c in CASES}
+    assert {"C07", "C08", "C09", "C10", "O07", "O08", "O09", "O10"} <= ids

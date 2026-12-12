@@ -21,6 +21,14 @@ from app.core.db import Base
 from app.modules.marketing import chat_control as cc
 from app.modules.marketing import workspace_service as svc
 from app.modules.marketing.publishing.models import MarketingPublishRecord
+from app.modules.marketing.screens_models import (
+    MarketingAssistantGrant,
+    MarketingBrandConstitution,
+    MarketingCostEvent,
+    MarketingExperiment,
+    MarketingFeedbackEvent,
+    MarketingLibraryAsset,
+)
 from app.modules.marketing.studio.models import (
     MarketingStudioApproval,
     MarketingStudioArtifact,
@@ -39,14 +47,6 @@ from app.modules.marketing.studio.spec import (
     TextLayer,
 )
 from app.modules.marketing.studio.store import StudioStore
-from app.modules.marketing.screens_models import (
-    MarketingAssistantGrant,
-    MarketingBrandConstitution,
-    MarketingCostEvent,
-    MarketingExperiment,
-    MarketingFeedbackEvent,
-    MarketingLibraryAsset,
-)
 from app.modules.marketing.workspace_models import (
     MarketingBrandProfile,
     MarketingChatMessage,
@@ -111,7 +111,9 @@ async def session():
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
-        await conn.execute(sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"))
+        await conn.execute(
+            sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)")
+        )
         await conn.execute(
             sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"),
             {"id": str(TENANT)},
