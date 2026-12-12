@@ -444,7 +444,7 @@ jobs:
       # A cold browser download is ~40s of every e2e run. Keyed on the lockfile, so a
       # Playwright bump still refetches; on a hit the install below is a no-op.
       - name: Cache the Playwright browser
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: pw-chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
