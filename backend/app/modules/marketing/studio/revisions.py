@@ -34,10 +34,7 @@ class SpecDiff:
 
     @property
     def is_material(self) -> bool:
-        return any(
-            not entry.path.startswith(_NON_MATERIAL_PREFIXES)
-            for entry in self.entries
-        )
+        return any(not entry.path.startswith(_NON_MATERIAL_PREFIXES) for entry in self.entries)
 
     def to_canonical(self) -> list[dict]:
         return [

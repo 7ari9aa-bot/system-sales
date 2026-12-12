@@ -8,7 +8,11 @@ from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
 from app.modules.identity.deps import DbSession, require_platform_admin
-from app.modules.platform.services.telemetry import error_summary, is_valid_event, record_visitor_event
+from app.modules.platform.services.telemetry import (
+    error_summary,
+    is_valid_event,
+    record_visitor_event,
+)
 
 router = APIRouter(prefix="/public", tags=["public"])
 

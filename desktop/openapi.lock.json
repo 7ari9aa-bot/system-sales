@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 798,
-    "sha256": "53280a2055198eebbe6d4be07093fb4aaf9386ee070cdae648fd466657363d84",
-    "typed_operations": 449
+    "operations": 802,
+    "sha256": "177eb82093213dde3634f2190089ddcadcc60635a2dab6cb244611313f01de8c",
+    "typed_operations": 453
   },
   "spec": {
     "components": {
@@ -3114,6 +3114,70 @@
           "title": "AutonomyBudgetOut",
           "type": "object"
         },
+        "BackfillReportOut": {
+          "properties": {
+            "dry_run": {
+              "title": "Dry Run",
+              "type": "boolean"
+            },
+            "fetch_failed": {
+              "title": "Fetch Failed",
+              "type": "integer"
+            },
+            "ok": {
+              "title": "Ok",
+              "type": "integer"
+            },
+            "remaining_unassessed": {
+              "title": "Remaining Unassessed",
+              "type": "integer"
+            },
+            "results": {
+              "items": {
+                "$ref": "#/components/schemas/ImageAssessmentOut"
+              },
+              "title": "Results",
+              "type": "array"
+            },
+            "scanned": {
+              "title": "Scanned",
+              "type": "integer"
+            },
+            "unreadable": {
+              "title": "Unreadable",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "dry_run",
+            "scanned",
+            "ok",
+            "unreadable",
+            "fetch_failed",
+            "remaining_unassessed",
+            "results"
+          ],
+          "title": "BackfillReportOut",
+          "type": "object"
+        },
+        "BackfillRequest": {
+          "properties": {
+            "dry_run": {
+              "default": true,
+              "title": "Dry Run",
+              "type": "boolean"
+            },
+            "limit": {
+              "default": 50,
+              "maximum": 200.0,
+              "minimum": 1.0,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          "title": "BackfillRequest",
+          "type": "object"
+        },
         "BarcodesOut": {
           "properties": {
             "already_had_one": {
@@ -3141,6 +3205,82 @@
             "codes"
           ],
           "title": "BarcodesOut",
+          "type": "object"
+        },
+        "BetterImageRequestOut": {
+          "properties": {
+            "blocking": {
+              "title": "Blocking",
+              "type": "boolean"
+            },
+            "current_best_height": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Current Best Height"
+            },
+            "current_best_width": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Current Best Width"
+            },
+            "message_ar": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Message Ar"
+            },
+            "min_height": {
+              "title": "Min Height",
+              "type": "integer"
+            },
+            "min_width": {
+              "title": "Min Width",
+              "type": "integer"
+            },
+            "needed": {
+              "title": "Needed",
+              "type": "boolean"
+            },
+            "reason_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason Code"
+            }
+          },
+          "required": [
+            "needed",
+            "blocking",
+            "reason_code",
+            "message_ar",
+            "min_width",
+            "min_height",
+            "current_best_width",
+            "current_best_height"
+          ],
+          "title": "BetterImageRequestOut",
           "type": "object"
         },
         "BlockState": {
@@ -13540,6 +13680,138 @@
           "title": "IdentityOut",
           "type": "object"
         },
+        "ImageAssessmentOut": {
+          "properties": {
+            "byte_size": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Byte Size"
+            },
+            "error_detail": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error Detail"
+            },
+            "error_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Error Reason"
+            },
+            "format": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Format"
+            },
+            "height": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Height"
+            },
+            "image_id": {
+              "title": "Image Id",
+              "type": "string"
+            },
+            "issues": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Issues",
+              "type": "array"
+            },
+            "persisted": {
+              "title": "Persisted",
+              "type": "boolean"
+            },
+            "product_id": {
+              "title": "Product Id",
+              "type": "string"
+            },
+            "quality": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quality"
+            },
+            "sha256": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sha256"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "width": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Width"
+            }
+          },
+          "required": [
+            "image_id",
+            "product_id",
+            "status",
+            "persisted",
+            "format",
+            "width",
+            "height",
+            "byte_size",
+            "sha256",
+            "quality",
+            "issues",
+            "error_reason",
+            "error_detail"
+          ],
+          "title": "ImageAssessmentOut",
+          "type": "object"
+        },
         "ImpersonationConfirmBody": {
           "properties": {
             "ticket": {
@@ -21066,6 +21338,92 @@
           "title": "ProductIntakeRequest",
           "type": "object"
         },
+        "ProductReadinessListOut": {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/ProductReadinessOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "limit": {
+              "title": "Limit",
+              "type": "integer"
+            },
+            "offset": {
+              "title": "Offset",
+              "type": "integer"
+            },
+            "total": {
+              "title": "Total",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "items",
+            "total",
+            "limit",
+            "offset"
+          ],
+          "title": "ProductReadinessListOut",
+          "type": "object"
+        },
+        "ProductReadinessOut": {
+          "properties": {
+            "best_image_quality": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Best Image Quality"
+            },
+            "better_image_request": {
+              "$ref": "#/components/schemas/BetterImageRequestOut"
+            },
+            "blockers": {
+              "items": {
+                "$ref": "#/components/schemas/ReadinessIssueOut"
+              },
+              "title": "Blockers",
+              "type": "array"
+            },
+            "image_count": {
+              "title": "Image Count",
+              "type": "integer"
+            },
+            "product_id": {
+              "title": "Product Id",
+              "type": "string"
+            },
+            "ready": {
+              "title": "Ready",
+              "type": "boolean"
+            },
+            "warnings": {
+              "items": {
+                "$ref": "#/components/schemas/ReadinessIssueOut"
+              },
+              "title": "Warnings",
+              "type": "array"
+            }
+          },
+          "required": [
+            "product_id",
+            "ready",
+            "blockers",
+            "warnings",
+            "better_image_request",
+            "best_image_quality",
+            "image_count"
+          ],
+          "title": "ProductReadinessOut",
+          "type": "object"
+        },
         "ProfileOut": {
           "properties": {
             "activity_code": {
@@ -22225,6 +22583,29 @@
             }
           },
           "title": "ReadSignalRequest",
+          "type": "object"
+        },
+        "ReadinessIssueOut": {
+          "properties": {
+            "action_ar": {
+              "title": "Action Ar",
+              "type": "string"
+            },
+            "code": {
+              "title": "Code",
+              "type": "string"
+            },
+            "message_ar": {
+              "title": "Message Ar",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "message_ar",
+            "action_ar"
+          ],
+          "title": "ReadinessIssueOut",
           "type": "object"
         },
         "ReceiptEmailRequest": {
@@ -77200,6 +77581,457 @@
             }
           },
           "summary": "Update Lead Status",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/media/backfill": {
+        "post": {
+          "operationId": "backfill_media_metadata_api_v1_marketing_media_backfill_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackfillRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/BackfillReportOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Backfill Media Metadata",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/media/images/{image_id}/assess": {
+        "post": {
+          "operationId": "assess_product_image_api_v1_marketing_media_images__image_id__assess_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "image_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Image Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ImageAssessmentOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Assess Product Image",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/readiness/products": {
+        "get": {
+          "operationId": "list_product_readiness_api_v1_marketing_readiness_products_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 200,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "minimum": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "only_not_ready",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Only Not Ready",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProductReadinessListOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Product Readiness",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/readiness/products/{product_id}": {
+        "get": {
+          "operationId": "get_product_readiness_api_v1_marketing_readiness_products__product_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "product_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Product Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ProductReadinessOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Product Readiness",
           "tags": [
             "marketing"
           ]

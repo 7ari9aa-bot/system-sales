@@ -99,14 +99,21 @@ async def test_net_sales_envelope_carries_discounts_memo(db, tenant_ctx):
     db.add(customer)
     await db.flush()
     for discount, days, deleted in [(15.0, 1, False), (25.5, 2, False), (90.0, 1, True)]:
-        db.add(Order(
-            tenant_id=tenant_id, number=f"O-{uuid.uuid4().hex[:8]}",
-            customer_id=customer.id, status="fulfilled", grand_total=100.0,
-            discount_total=discount, channel="pos",
-            placed_at=NOW - timedelta(days=days),
-            deleted_at=NOW if deleted else None,
-        ))
+        db.add(
+            Order(
+                tenant_id=tenant_id,
+                number=f"O-{uuid.uuid4().hex[:8]}",
+                customer_id=customer.id,
+                status="fulfilled",
+                grand_total=100.0,
+                discount_total=discount,
+                channel="pos",
+                placed_at=NOW - timedelta(days=days),
+                deleted_at=NOW if deleted else None,
+            )
+        )
     await db.flush()
     summary = await sales_summary(
-        db, tenant_id, since=NOW - timedelta(days=30), until=NOW + timedelta(days=1))
+        db, tenant_id, since=NOW - timedelta(days=30), until=NOW + timedelta(days=1)
+    )
     assert summary["net_sales"]["discounts"] == "40.50"

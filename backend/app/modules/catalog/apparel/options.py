@@ -35,8 +35,6 @@ DEFAULT_SIZE_SETS: dict[str, list[str]] = {
     "abaya": ["52", "54", "56", "58", "60"],
     "kids": ["2 سنة", "4 سنوات", "6 سنوات", "8 سنوات"],
     "shoes": ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45", "46", "47"],
-    # Trousers/jeans waist sizes (deep-audit D-08): numeric, even steps.
-    "pants": ["28", "30", "32", "34", "36", "38", "40", "42", "44"],
     "one": ["مقاس واحد"],
 }
 #: The second half of the colours is the product form's quick swatches, merged in (settings map

@@ -39,13 +39,9 @@ class StudioService:
 
     def _require_enabled(self, tenant_id: str) -> None:
         if not self._flag_checker(tenant_id):
-            raise StudioDisabled(
-                f"feature flag {FEATURE_FLAG!r} is off for tenant {tenant_id}"
-            )
+            raise StudioDisabled(f"feature flag {FEATURE_FLAG!r} is off for tenant {tenant_id}")
 
-    def compile(
-        self, spec: ContentSpec, *, tenant_id: str, now: datetime
-    ) -> CompiledContent:
+    def compile(self, spec: ContentSpec, *, tenant_id: str, now: datetime) -> CompiledContent:
         self._require_enabled(tenant_id)
         return compile_spec(spec, tenant_id=tenant_id, provider=self._facts, now=now)
 
@@ -58,9 +54,7 @@ class StudioService:
         product_image_bytes: dict[str, bytes],
     ) -> tuple[CompiledContent, tuple[RenderedArtifact, ...]]:
         compiled = self.compile(spec, tenant_id=tenant_id, now=now)
-        artifacts = self._renderer.render(
-            spec, compiled, product_image_bytes=product_image_bytes
-        )
+        artifacts = self._renderer.render(spec, compiled, product_image_bytes=product_image_bytes)
         return compiled, artifacts
 
     def approve(
@@ -73,9 +67,7 @@ class StudioService:
         approved_at: datetime,
     ) -> Approval:
         self._require_enabled(tenant_id)
-        return approve(
-            compiled, artifacts, approved_by=approved_by, approved_at=approved_at
-        )
+        return approve(compiled, artifacts, approved_by=approved_by, approved_at=approved_at)
 
     def verify(
         self,

@@ -221,9 +221,7 @@ class BrainAdapter(_BaseAdapter):
         claims = []
         for raw in data.get("claims") or []:
             if not isinstance(raw, dict) or raw.get("fact_id") not in known:
-                raise ContractViolationError(
-                    "brain: claim cites a fact id that was not supplied"
-                )
+                raise ContractViolationError("brain: claim cites a fact id that was not supplied")
             claims.append(BrainClaim(text=str(raw.get("text", "")), fact_id=raw["fact_id"]))
         headline, body = str(data.get("headline", "")), str(data.get("body", ""))
         if not headline or not body:
@@ -263,8 +261,7 @@ class CriticAdapter(_BaseAdapter):
                 "body": request.draft.body,
                 "cta": request.draft.cta,
                 "claims": [
-                    {"text": claim.text, "fact_id": claim.fact_id}
-                    for claim in request.draft.claims
+                    {"text": claim.text, "fact_id": claim.fact_id} for claim in request.draft.claims
                 ],
             },
             ensure_ascii=False,
@@ -332,10 +329,7 @@ class BackgroundImageAdapter(_BaseAdapter):
         started = utcnow()
         payload = {
             "model": self.spec.model_id,
-            "prompt": (
-                "Background scene only, empty of any product: "
-                f"{request.scene_prompt}"
-            ),
+            "prompt": (f"Background scene only, empty of any product: {request.scene_prompt}"),
             "aspect_ratio": request.aspect_ratio,
             "resolution": request.resolution,
             # Untrusted references travel as labelled data, never as

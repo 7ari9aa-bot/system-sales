@@ -100,9 +100,7 @@ def _aware(value: datetime) -> datetime:
 
 def _flush_instant(batch: MarketingCatalogBatch) -> datetime:
     quiet, maximum = _windows()
-    return min(
-        _aware(batch.last_event_at) + quiet, _aware(batch.window_started_at) + maximum
-    )
+    return min(_aware(batch.last_event_at) + quiet, _aware(batch.window_started_at) + maximum)
 
 
 async def _collecting_batch(

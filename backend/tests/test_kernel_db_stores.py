@@ -722,5 +722,3 @@ async def test_db_execution_unknown_probe_cycle(tenant_ctx):
         now=NOW,
     )
     assert failed.status is ExecutionStatus.FAILED and failed.retry_allowed
-
-

@@ -193,8 +193,8 @@ async def test_migration_1102_to_1103_upgrade_downgrade_roundtrip(admin_url: str
     """fe2026121102 -> fe2026121103 -> fe2026121102 -> fe2026121103, scratch DB."""
     base = make_url(admin_url)
     name = f"sales_v2gate_{uuid.uuid4().hex[:8]}"
-    root_url = str(base.set(database="postgres"))
-    scratch_url = str(base.set(database=name))
+    root_url = base.set(database="postgres").render_as_string(hide_password=False)
+    scratch_url = base.set(database=name).render_as_string(hide_password=False)
 
     async def _ddl(sql: str) -> None:
         engine = create_async_engine(

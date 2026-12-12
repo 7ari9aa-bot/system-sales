@@ -60,9 +60,7 @@ class MarketingCatalogWorker(StreamWorker):
                 await bind_tenant(session, tenant_id)
                 await defer_unless_tenant_allows(session, tenant_id, "allows_automation")
                 if envelope.type == "marketing.catalog_batch.flush":
-                    outcome = await flush_catalog_batch(
-                        session, tenant_id, envelope.aggregate_id
-                    )
+                    outcome = await flush_catalog_batch(session, tenant_id, envelope.aggregate_id)
                 else:
                     outcome = await ingest_catalog_event(session, envelope)
                 logger.info(

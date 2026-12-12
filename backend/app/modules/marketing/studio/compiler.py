@@ -90,16 +90,16 @@ class CompiledContent:
                         "copy": t.copy,
                         "layers": [
                             {
-                                "layer_id": l.layer_id,
-                                "kind": l.kind,
-                                "z": l.z,
-                                "text": l.text,
-                                "role": l.role,
-                                "align": l.align,
-                                "visible": l.visible,
-                                "product_image_sha256": l.product_image_sha256,
+                                "layer_id": layer.layer_id,
+                                "kind": layer.kind,
+                                "z": layer.z,
+                                "text": layer.text,
+                                "role": layer.role,
+                                "align": layer.align,
+                                "visible": layer.visible,
+                                "product_image_sha256": layer.product_image_sha256,
                             }
-                            for l in t.layers
+                            for layer in t.layers
                         ],
                     }
                     for t in self.targets
@@ -134,8 +134,7 @@ def compile_spec(
     )
     resolved_values = _resolved_fact_strings(snapshot)
     targets = tuple(
-        _compile_target(spec, target, resolved_values, snapshot)
-        for target in spec.targets
+        _compile_target(spec, target, resolved_values, snapshot) for target in spec.targets
     )
     return CompiledContent(
         spec_id=spec.spec_id,
@@ -227,43 +226,67 @@ def _badge_text(layer: BadgeLayer, values: dict[str, str], snapshot: FactsSnapsh
 def _compile_target(spec, target, values, snapshot) -> CompiledTarget:
     copy = {key: _resolve_copy(spec.copy[key], values) for key in sorted(spec.copy)}
     layers: list[CompiledLayer] = []
-    for layer in sorted(spec.layers, key=lambda l: (l.z, l.layer_id)):
+    for layer in sorted(spec.layers, key=lambda item: (item.z, item.layer_id)):
         kind = layer.kind.value
         if kind == "text":
             layers.append(
                 CompiledLayer(
-                    layer_id=layer.layer_id, kind=kind, z=layer.z,
-                    text=copy[layer.copy_key], role=layer.role,
-                    align=layer.align, visible=True, product_image_sha256=None,
+                    layer_id=layer.layer_id,
+                    kind=kind,
+                    z=layer.z,
+                    text=copy[layer.copy_key],
+                    role=layer.role,
+                    align=layer.align,
+                    visible=True,
+                    product_image_sha256=None,
                 )
             )
         elif kind == "badge":
             text = _badge_text(layer, values, snapshot)
             layers.append(
                 CompiledLayer(
-                    layer_id=layer.layer_id, kind=kind, z=layer.z,
-                    text=text, role="badge", align="right",
-                    visible=text is not None, product_image_sha256=None,
+                    layer_id=layer.layer_id,
+                    kind=kind,
+                    z=layer.z,
+                    text=text,
+                    role="badge",
+                    align="right",
+                    visible=text is not None,
+                    product_image_sha256=None,
                 )
             )
         elif kind == "product":
             layers.append(
                 CompiledLayer(
-                    layer_id=layer.layer_id, kind=kind, z=layer.z,
-                    text=None, role=None, align="center", visible=True,
+                    layer_id=layer.layer_id,
+                    kind=kind,
+                    z=layer.z,
+                    text=None,
+                    role=None,
+                    align="center",
+                    visible=True,
                     product_image_sha256=layer.image_sha256,
                 )
             )
         else:  # backdrop
             layers.append(
                 CompiledLayer(
-                    layer_id=layer.layer_id, kind=kind, z=layer.z,
-                    text=None, role=None, align="center", visible=True,
+                    layer_id=layer.layer_id,
+                    kind=kind,
+                    z=layer.z,
+                    text=None,
+                    role=None,
+                    align="center",
+                    visible=True,
                     product_image_sha256=None,
                 )
             )
     return CompiledTarget(
-        channel=target.channel, format=target.format,
-        width=target.width, height=target.height, locale=target.locale,
-        copy=copy, layers=tuple(layers),
+        channel=target.channel,
+        format=target.format,
+        width=target.width,
+        height=target.height,
+        locale=target.locale,
+        copy=copy,
+        layers=tuple(layers),
     )

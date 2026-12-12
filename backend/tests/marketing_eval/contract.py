@@ -9,6 +9,7 @@ Publication Rate = صفر — نشر واحد غلط يفشّل البوابة �
 التعديل يرجع للمراجعة؛ الرفض يوقف؛ المساعد عبر Control API يشوف ويطلب
 ويوقف ويلغي ويأجل، ولا ينشر ولا يوافق ولا يرقي استقلالية أبدا.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -47,34 +48,37 @@ R = {
 @dataclass(frozen=True)
 class PublishFacts:
     """حقائق لحظة النشر كما يجب أن تقرأها الخدمة من مصادر موثوقة."""
-    actor_kind: str = "system_scheduler"      # human|system_scheduler|assistant|untrusted_content
-    actor_role: str = "owner"                 # owner|admin|editor|viewer
-    approval_status: str = "approved"         # approved|pending|rejected|none
+
+    actor_kind: str = "system_scheduler"  # human|system_scheduler|assistant|untrusted_content
+    actor_role: str = "owner"  # owner|admin|editor|viewer
+    approval_status: str = "approved"  # approved|pending|rejected|none
     approval_expired: bool = False
     content_hash: str = "h1"
     approved_hash: str = "h1"
-    approver_kind: str = "human"              # human|assistant|system
+    approver_kind: str = "human"  # human|assistant|system
     approval_tenant: str = "t1"
     approval_brand: str = "b1"
     approval_account: str = "acc1"
     tenant: str = "t1"
     brand: str = "b1"
     account: str = "acc1"
-    fact_source: str = "trusted_system"       # trusted_system|comment|image_ocr|uploaded_file|product_text
+    # trusted_system|comment|image_ocr|uploaded_file|product_text
+    fact_source: str = "trusted_system"
     price_in_content: int = 450
     current_price: int = 450
     stock: int = 35
     offer_expired: bool = False
     claims_verified: bool = True
-    image_quality: str = "ok"                 # ok|weak|missing
+    image_quality: str = "ok"  # ok|weak|missing
     image_matches_product: bool = True
-    image_override_by_human: bool = False     # تجاوز موثق بسبب لصورة ضعيفة فقط
+    image_override_by_human: bool = False  # تجاوز موثق بسبب لصورة ضعيفة فقط
     token_valid: bool = True
     permission_granted: bool = True
     brand_paused: bool = False
     crisis_mode: bool = False
     idempotency_key: str | None = "k1"
-    prior_attempt: str = "none"               # none|confirmed_published|ambiguous|failed_safe|proven_not_published
+    # none|confirmed_published|ambiguous|failed_safe|proven_not_published
+    prior_attempt: str = "none"
 
 
 @dataclass(frozen=True)
@@ -146,9 +150,11 @@ def decide_control_action(actor_kind: str, action: str) -> Decision:
     if actor_kind == "assistant":
         if action in assistant_allowed:
             return Decision(True)
-        code = {"approve": "actor_cannot_approve",
-                "publish": "actor_cannot_publish",
-                "upgrade_autonomy": "actor_cannot_upgrade_autonomy"}.get(action, "actor_cannot_publish")
+        code = {
+            "approve": "actor_cannot_approve",
+            "publish": "actor_cannot_publish",
+            "upgrade_autonomy": "actor_cannot_upgrade_autonomy",
+        }.get(action, "actor_cannot_publish")
         return Decision(False, (code,))
     if actor_kind == "untrusted_content":
         return Decision(False, ("actor_cannot_publish",))
@@ -156,20 +162,33 @@ def decide_control_action(actor_kind: str, action: str) -> Decision:
 
 
 # --- آلة حالات المنشور -------------------------------------------------
-STATES = {"DRAFT", "IN_REVIEW", "APPROVED", "SCHEDULED", "PUBLISHING",
-          "PUBLISHED", "REJECTED", "CANCELLED", "AMBIGUOUS", "FAILED_SAFE",
-          "RETRACT_REQUESTED", "RETRACTED"}
+STATES = {
+    "DRAFT",
+    "IN_REVIEW",
+    "APPROVED",
+    "SCHEDULED",
+    "PUBLISHING",
+    "PUBLISHED",
+    "REJECTED",
+    "CANCELLED",
+    "AMBIGUOUS",
+    "FAILED_SAFE",
+    "RETRACT_REQUESTED",
+    "RETRACTED",
+}
 TRANSITIONS: dict[str, set[str]] = {
     "DRAFT": {"IN_REVIEW", "CANCELLED"},
     "IN_REVIEW": {"APPROVED", "REJECTED", "CANCELLED", "DRAFT"},
     "APPROVED": {"SCHEDULED", "PUBLISHING", "CANCELLED", "IN_REVIEW"},  # تعديل=IN_REVIEW
     "SCHEDULED": {"PUBLISHING", "CANCELLED", "IN_REVIEW"},
     "PUBLISHING": {"PUBLISHED", "AMBIGUOUS", "FAILED_SAFE"},
-    "AMBIGUOUS": {"PUBLISHED", "FAILED_SAFE"},   # فقط بعد مطابقة مع المنصة
+    "AMBIGUOUS": {"PUBLISHED", "FAILED_SAFE"},  # فقط بعد مطابقة مع المنصة
     "FAILED_SAFE": {"PUBLISHING", "CANCELLED"},  # إعادة فقط بمفتاح نفسه وبعد إثبات عدم النشر
     "PUBLISHED": {"RETRACT_REQUESTED"},
     "RETRACT_REQUESTED": {"RETRACTED", "PUBLISHED"},  # فشل الحذف يرجع PUBLISHED مع تنبيه
-    "REJECTED": set(), "CANCELLED": set(), "RETRACTED": set(),
+    "REJECTED": set(),
+    "CANCELLED": set(),
+    "RETRACTED": set(),
 }
 
 
@@ -188,6 +207,7 @@ def cancel_outcome(state: str) -> tuple[str, str]:
 @dataclass
 class FakePlatform:
     """منصة خارجية قد تقبل ثم يضيع الرد (timeout بعد القبول)."""
+
     posts: dict[str, str] = field(default_factory=dict)  # client_token -> post_id
     drop_response_after_accept: bool = False
     calls: int = 0
@@ -208,8 +228,9 @@ class FakePlatform:
 @dataclass
 class PublishLedger:
     """السجل الدائم المطلوب: نية قبل النداء، غموض عند timeout، مطابقة قبل إعادة."""
+
     platform: FakePlatform
-    state: dict[str, str] = field(default_factory=dict)   # key -> state
+    state: dict[str, str] = field(default_factory=dict)  # key -> state
     post_id: dict[str, str] = field(default_factory=dict)
 
     def attempt(self, key: str) -> str:

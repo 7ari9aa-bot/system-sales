@@ -417,6 +417,11 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.touchpoints", "delete"),
     ("public.calls", "delete"),
     ("public.webhooks", "delete"),
+    # Brand Marketing studio (fe2026121205): children before specs.
+    ("public.marketing_studio_approvals", "delete"),
+    ("public.marketing_studio_artifacts", "delete"),
+    ("public.marketing_studio_revisions", "delete"),
+    ("public.marketing_studio_specs", "delete"),
     ("public.marketing_publish_events", "delete"),
     ("public.marketing_publish_records", "delete"),
     ("public.assistant_task_events", "delete"),

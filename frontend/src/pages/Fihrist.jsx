@@ -29,7 +29,6 @@ const PharmaciesAppPage = lazyPage(() => import('@/pages/fhrist/PharmaciesAppPag
 const InteractiveBackground = React.lazy(() => import('@/components/InteractiveBackground'))
 const Spotlight = React.lazy(() => import('@/components/Spotlight'))
 import HeroRelationCanvas from '@/components/HeroRelationCanvas'
-import { getTokens } from '@/lib/api'
 import { useTheme } from '@/lib/themeContext'
 const SolutionPage = lazyPage(() => import('@/pages/fhrist/Solutions'))
 const SolutionsIndex = lazyPage(() => import('@/pages/fhrist/Solutions').then((m) => ({ default: m.SolutionsIndex })))

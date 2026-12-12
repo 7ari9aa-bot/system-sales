@@ -9,11 +9,11 @@ material change. Behind the ``marketing_studio`` flag (default OFF).
 from .approval import Approval, ApprovalVerdict, approve, verify_approval
 from .compiler import COMPILER_VERSION, CompiledContent, compile_spec, spec_hash
 from .facts import (
-    FactValue,
     FactsBlocked,
     FactsHoldAndAsk,
     FactsProvider,
     FactsSnapshot,
+    FactValue,
 )
 from .render import PillowRenderer, RenderedArtifact, RenderUnavailable
 from .revisions import Revision, SpecDiff, diff_specs, make_revision

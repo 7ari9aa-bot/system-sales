@@ -105,9 +105,7 @@ def runtime_wiring_mode(
     single-sourced in ``app.core.v2_flags``.
     Only ``off`` | ``shadow`` exist in this phase; ``on`` raises.
     """
-    return RuntimeWiringMode(
-        resolve_mode("ai_v2_runtime_wiring", raw, kill_switch=kill_switch)
-    )
+    return RuntimeWiringMode(resolve_mode("ai_v2_runtime_wiring", raw, kill_switch=kill_switch))
 
 
 @dataclass(frozen=True)

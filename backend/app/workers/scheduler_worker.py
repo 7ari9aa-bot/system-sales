@@ -795,9 +795,7 @@ async def _handle_analytics_rollup(session, tenant_id, payload: dict) -> dict:
     """
     from app.modules.analytics.rollups import run_daily
 
-    return await run_daily(
-        session, tenant_id, lookback_days=int(payload.get("lookback_days", 3))
-    )
+    return await run_daily(session, tenant_id, lookback_days=int(payload.get("lookback_days", 3)))
 
 
 register_job_handler("analytics.daily_rollup", _handle_analytics_rollup)

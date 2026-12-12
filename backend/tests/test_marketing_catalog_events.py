@@ -181,7 +181,11 @@ async def test_update_product_noop_stages_nothing_real_change_stages(flag_on, st
     from app.modules.catalog.services.products import ProductServiceMixin
 
     product = Product(
-        id=uuid.uuid4(), tenant_id=TENANT, title="قميص", slug="s1", status="draft",
+        id=uuid.uuid4(),
+        tenant_id=TENANT,
+        title="قميص",
+        slug="s1",
+        status="draft",
         attributes={},
     )
     # No-op PATCH: same title re-sent.
@@ -222,8 +226,11 @@ async def test_update_variant_price_change_stages_price_changed(flag_on, staged,
 
     monkeypatch.setattr(CatalogService, "_sync_variant_option_links", staticmethod(no_sync))
     variant = ProductVariant(
-        id=uuid.uuid4(), tenant_id=TENANT, product_id=uuid.uuid4(),
-        price=Decimal("100"), option_values={},
+        id=uuid.uuid4(),
+        tenant_id=TENANT,
+        product_id=uuid.uuid4(),
+        price=Decimal("100"),
+        option_values={},
     )
     await VariantServiceMixin.update_variant(
         FakeSession(results=[variant]), TENANT, variant.id, price=Decimal("100")
@@ -246,8 +253,11 @@ async def test_set_variant_price_tier_stages(flag_on, staged, monkeypatch):
 
     monkeypatch.setattr("app.core.tenancy.resolve_tenant_currency", fake_currency)
     variant = ProductVariant(
-        id=uuid.uuid4(), tenant_id=TENANT, product_id=uuid.uuid4(),
-        price=Decimal("100"), option_values={},
+        id=uuid.uuid4(),
+        tenant_id=TENANT,
+        product_id=uuid.uuid4(),
+        price=Decimal("100"),
+        option_values={},
     )
     # get_variant, then no existing tier row.
     await VariantServiceMixin.set_variant_price(
@@ -274,7 +284,8 @@ async def test_price_list_item_stages_price_changed(flag_on, staged):
 
 
 async def test_offer_lifecycle_events(flag_on, staged):
-    from datetime import date, timedelta as td
+    from datetime import date
+    from datetime import timedelta as td
 
     from app.modules.pricing.service import PricingService
 
@@ -395,13 +406,14 @@ def _envelope(event_type="catalog.product.created", product_id=None, outbox_id=N
 
 async def _outbox_types(session) -> list[str]:
     rows = (
-        await session.execute(sa.text("SELECT payload FROM outbox_events ORDER BY rowid"))
-    ).scalars().all()
+        (await session.execute(sa.text("SELECT payload FROM outbox_events ORDER BY rowid")))
+        .scalars()
+        .all()
+    )
     import json
 
     return [
-        json.loads(row)["event_type"] if isinstance(row, str) else row["event_type"]
-        for row in rows
+        json.loads(row)["event_type"] if isinstance(row, str) else row["event_type"] for row in rows
     ]
 
 
@@ -500,12 +512,8 @@ async def test_mixed_burst_summary_and_tenant_workspace_isolation(db, flag_on):
                 ),
                 now=now,
             )
-            await consumer.ingest_catalog_event(
-                session, _envelope(workspace_id=workspace), now=now
-            )
-            await consumer.ingest_catalog_event(
-                session, _envelope(tenant_id=other_tenant), now=now
-            )
+            await consumer.ingest_catalog_event(session, _envelope(workspace_id=workspace), now=now)
+            await consumer.ingest_catalog_event(session, _envelope(tenant_id=other_tenant), now=now)
             # Non-catalog types are ignored, not batched.
             ignored = build_envelope(
                 "order.created",
@@ -521,12 +529,16 @@ async def test_mixed_burst_summary_and_tenant_workspace_isolation(db, flag_on):
         main = [b for b in batches if b.tenant_id == TENANT and b.workspace_id is None]
         assert len(main) == 1 and main[0].event_count == 2
         events = (
-            await session.execute(
-                sa.select(MarketingCatalogBatchEvent).where(
-                    MarketingCatalogBatchEvent.batch_id == main[0].id
+            (
+                await session.execute(
+                    sa.select(MarketingCatalogBatchEvent).where(
+                        MarketingCatalogBatchEvent.batch_id == main[0].id
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         price_event = [e for e in events if e.event_type == "pricing.price_changed"][0]
         # Decimal money survives as its exact string, never a float.
         assert price_event.payload["new_price"] == "80"
@@ -546,10 +558,14 @@ async def test_max_window_caps_a_never_quiet_shop(db, flag_on, monkeypatch):
                 )
     async with db() as session:
         batches = (
-            await session.execute(
-                sa.select(MarketingCatalogBatch).order_by(MarketingCatalogBatch.created_at)
+            (
+                await session.execute(
+                    sa.select(MarketingCatalogBatch).order_by(MarketingCatalogBatch.created_at)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         # The t=300 event lands exactly at the cap: the first window
         # finalizes (5 events, never quiet) and a new window opens.
         assert [b.status for b in batches] == ["ready", "collecting"]
@@ -571,10 +587,14 @@ async def test_overdue_window_finalizes_inline_on_next_event(db, flag_on):
             assert outcome == "batched"
     async with db() as session:
         batches = (
-            await session.execute(
-                sa.select(MarketingCatalogBatch).order_by(MarketingCatalogBatch.created_at)
+            (
+                await session.execute(
+                    sa.select(MarketingCatalogBatch).order_by(MarketingCatalogBatch.created_at)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert [b.status for b in batches] == ["ready", "collecting"]
         types = await _outbox_types(session)
         assert types.count("marketing.catalog_batch.ready") == 1

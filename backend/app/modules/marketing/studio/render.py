@@ -106,21 +106,32 @@ class PillowRenderer:
     def render(self, spec, compiled, *, product_image_bytes):
         Image, ImageDraw, ImageFont = _load_pillow()
         font_path = _font_path()
-        backdrop = next(
-            (l for l in spec.layers if isinstance(l, BackdropLayer)), None
-        )
+        backdrop = next((layer for layer in spec.layers if isinstance(layer, BackdropLayer)), None)
         artifacts = []
         for target in compiled.targets:
             artifacts.append(
                 self._render_target(
-                    Image, ImageDraw, ImageFont, font_path,
-                    backdrop, target, product_image_bytes,
+                    Image,
+                    ImageDraw,
+                    ImageFont,
+                    font_path,
+                    backdrop,
+                    target,
+                    product_image_bytes,
                 )
             )
         return tuple(artifacts)
 
-    def _render_target(self, Image, ImageDraw, ImageFont, font_path,
-                       backdrop, target: CompiledTarget, product_image_bytes):
+    def _render_target(
+        self,
+        Image,
+        ImageDraw,
+        ImageFont,
+        font_path,
+        backdrop,
+        target: CompiledTarget,
+        product_image_bytes,
+    ):
         width, height = target.width, target.height
         bg = (17, 17, 17)
         if backdrop is not None and backdrop.colors:
@@ -156,14 +167,17 @@ class PillowRenderer:
                 # Badge pins to the top corner; text layers flow sequentially
                 # below the photo so wrapped lines never overlap or clip.
                 y = margin if layer.role == "badge" else text_cursor
-                lines = _wrap(draw, _typographic(layer.text), font,
-                              width - 2 * margin)
+                lines = _wrap(draw, _typographic(layer.text), font, width - 2 * margin)
                 for line in lines:
                     # libraqm shapes + bidi-orders; direction rtl for Arabic.
                     draw.text(
-                        (width - margin, y), line, font=font,
-                        fill=(255, 255, 255), anchor="ra",
-                        direction="rtl", language="ar",
+                        (width - margin, y),
+                        line,
+                        font=font,
+                        fill=(255, 255, 255),
+                        anchor="ra",
+                        direction="rtl",
+                        language="ar",
                     )
                     y += int(size * 1.35)
                 if layer.role != "badge":
@@ -172,8 +186,11 @@ class PillowRenderer:
         canvas.save(buffer, format="PNG", optimize=False)
         png = buffer.getvalue()
         return RenderedArtifact(
-            target_format=target.format, channel=target.channel,
-            width=width, height=height, png_bytes=png,
+            target_format=target.format,
+            channel=target.channel,
+            width=width,
+            height=height,
+            png_bytes=png,
             artifact_hash=hashlib.sha256(png).hexdigest(),
             renderer_version=RENDERER_VERSION,
         )
@@ -190,8 +207,12 @@ def _fit_cover(Image, photo, box_w: int, box_h: int):
 
 def _font_size(role: str | None, width: int) -> int:
     base = max(20, width // 18)
-    return {"headline": int(base * 1.6), "price_line": int(base * 1.4),
-            "badge": base, "cta": base}.get(role or "", base)
+    return {
+        "headline": int(base * 1.6),
+        "price_line": int(base * 1.4),
+        "badge": base,
+        "cta": base,
+    }.get(role or "", base)
 
 
 # Noto Sans Arabic lacks em/en dashes and middle dot (verified: they render

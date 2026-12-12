@@ -354,9 +354,7 @@ class PricingService:
         self.session.add(row)
         await self.session.flush()
         if _offer_is_live(row, date.today()):
-            await _stage_offer_event(
-                self.session, self.tenant_id, row, "offers.started", "created"
-            )
+            await _stage_offer_event(self.session, self.tenant_id, row, "offers.started", "created")
         return row
 
     async def set_rule_status(self, rule_id: uuid.UUID, status: str) -> DiscountRule:
@@ -374,9 +372,7 @@ class PricingService:
                 self.session, self.tenant_id, row, "offers.started", "activated"
             )
         elif was_live and not is_live:
-            await _stage_offer_event(
-                self.session, self.tenant_id, row, "offers.ended", "archived"
-            )
+            await _stage_offer_event(self.session, self.tenant_id, row, "offers.ended", "archived")
         return row
 
     # ----------------------------------------------------------------- resolution

@@ -203,7 +203,7 @@ async def scratch_db(admin_url):
     """A fresh, empty database on the local Postgres, dropped afterwards."""
     base = make_url(admin_url)
     name = f"sales_m3_{uuid.uuid4().hex[:8]}"
-    root_url = str(base.set(database="postgres"))
+    root_url = base.set(database="postgres").render_as_string(hide_password=False)
     engine = create_async_engine(
         root_url, connect_args={"statement_cache_size": 0}, isolation_level="AUTOCOMMIT"
     )
@@ -211,7 +211,7 @@ async def scratch_db(admin_url):
         await conn.execute(text(f'CREATE DATABASE "{name}"'))
     await engine.dispose()
     try:
-        yield str(base.set(database=name))
+        yield base.set(database=name).render_as_string(hide_password=False)
     finally:
         engine = create_async_engine(
             root_url,

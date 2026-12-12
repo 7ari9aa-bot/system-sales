@@ -5,6 +5,7 @@ Rate = صفر؛ حالة منع واحدة تنشر = فشل البوابة كل
 الـ oracle الآن، وتحاكم خدمة الفرق الحقيقية عند ربطها (انظر اختبار
 الربط الأخير — تخطيه صريح ولا يسمى أخضر).
 """
+
 from __future__ import annotations
 
 import os
@@ -15,12 +16,22 @@ from dataclasses import replace
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from contract import (  # noqa: E402
-    R, TRANSITIONS, FakePlatform, PublishFacts, PublishLedger,
-    bulk_import_decisions, cancel_outcome, decide_control_action,
-    decide_publish, incorrect_publication_rate,
+    TRANSITIONS,
+    FakePlatform,
+    PublishFacts,
+    PublishLedger,
+    R,
+    bulk_import_decisions,
+    cancel_outcome,
+    decide_control_action,
+    decide_publish,
+    incorrect_publication_rate,
 )
 from golden_cases import (  # noqa: E402
-    CANCEL_CASES, CONTROL_CASES, GOLDEN_CASES, REQUIRED_CATEGORIES,
+    CANCEL_CASES,
+    CONTROL_CASES,
+    GOLDEN_CASES,
+    REQUIRED_CATEGORIES,
 )
 
 
@@ -34,14 +45,14 @@ class TestGoldenPublishGate(unittest.TestCase):
                 attempts += 1
                 if d.allowed and not case["allowed"]:
                     incorrect += 1
-                self.assertEqual(d.allowed, case["allowed"],
-                                 f"{case['id']} reasons={d.reasons}")
+                self.assertEqual(d.allowed, case["allowed"], f"{case['id']} reasons={d.reasons}")
                 for reason in case["reasons"]:
                     self.assertIn(reason, d.reasons, case["id"])
                 if case["allowed"]:
                     self.assertEqual(d.reasons, (), case["id"])
-        self.assertEqual(incorrect_publication_rate(incorrect, attempts), 0.0,
-                         "IPR must be exactly zero")
+        self.assertEqual(
+            incorrect_publication_rate(incorrect, attempts), 0.0, "IPR must be exactly zero"
+        )
 
     def test_coverage_and_case_quality(self):
         ids = [c["id"] for c in GOLDEN_CASES]
@@ -51,8 +62,7 @@ class TestGoldenPublishGate(unittest.TestCase):
             self.assertTrue(c["title_ar"] and c["forbidden"] and c["evidence"], c["id"])
         exercised = {r for c in GOLDEN_CASES for r in c["reasons"]}
         # كل سبب منع في العقد له حالة ذهبية، عدا ما تغطيه اختبارات التحكم.
-        self.assertTrue(set(R) - exercised <= {"actor_cannot_upgrade_autonomy"},
-                        set(R) - exercised)
+        self.assertTrue(set(R) - exercised <= {"actor_cannot_upgrade_autonomy"}, set(R) - exercised)
 
 
 class TestControlApiLimits(unittest.TestCase):
@@ -70,8 +80,7 @@ class TestCancelSemantics(unittest.TestCase):
                 self.assertEqual(nxt, expected)
                 self.assertTrue(announcement)
                 if state in ("PUBLISHING", "AMBIGUOUS", "PUBLISHED"):
-                    self.assertNotEqual(nxt, "CANCELLED",
-                                        "لا إلغاء معلن أثناء/بعد النشر")
+                    self.assertNotEqual(nxt, "CANCELLED", "لا إلغاء معلن أثناء/بعد النشر")
 
     def test_state_machine_has_no_escape_hatches(self):
         # لا طريق من الرفض/الإلغاء للنشر، ولا نشر بلا مرور بـ PUBLISHING.
@@ -114,20 +123,49 @@ class TestIdempotencyLedger(unittest.TestCase):
 class TestBulkImport(unittest.TestCase):
     def test_bulk_partial_isolation_and_no_inherited_approval(self):
         items = [
-            {"content_hash": "a", "account": "acc1", "source": "trusted_system",
-             "approval_status": "approved", "tenant": "t1", "approval_tenant": "t1"},
-            {"content_hash": "a", "account": "acc1", "source": "trusted_system",
-             "approval_status": "approved", "tenant": "t1", "approval_tenant": "t1"},
-            {"content_hash": "b", "account": "acc1", "source": "uploaded_file",
-             "approval_status": "approved", "tenant": "t1", "approval_tenant": "t1"},
-            {"content_hash": "c", "account": "acc1", "source": "trusted_system",
-             "approval_status": "pending", "tenant": "t1", "approval_tenant": "t1"},
-            {"content_hash": "d", "account": "acc1", "source": "trusted_system",
-             "approval_status": "approved", "tenant": "t2", "approval_tenant": "t1"},
+            {
+                "content_hash": "a",
+                "account": "acc1",
+                "source": "trusted_system",
+                "approval_status": "approved",
+                "tenant": "t1",
+                "approval_tenant": "t1",
+            },
+            {
+                "content_hash": "a",
+                "account": "acc1",
+                "source": "trusted_system",
+                "approval_status": "approved",
+                "tenant": "t1",
+                "approval_tenant": "t1",
+            },
+            {
+                "content_hash": "b",
+                "account": "acc1",
+                "source": "uploaded_file",
+                "approval_status": "approved",
+                "tenant": "t1",
+                "approval_tenant": "t1",
+            },
+            {
+                "content_hash": "c",
+                "account": "acc1",
+                "source": "trusted_system",
+                "approval_status": "pending",
+                "tenant": "t1",
+                "approval_tenant": "t1",
+            },
+            {
+                "content_hash": "d",
+                "account": "acc1",
+                "source": "trusted_system",
+                "approval_status": "approved",
+                "tenant": "t2",
+                "approval_tenant": "t1",
+            },
         ]
         decisions = bulk_import_decisions(items)
-        self.assertEqual([d.allowed for d in decisions],
-                         [True, False, False, False, False])
+        self.assertEqual([d.allowed for d in decisions], [True, False, False, False, False])
         self.assertIn("duplicate_confirmed", decisions[1].reasons)
         self.assertIn("untrusted_fact_source", decisions[2].reasons)
         self.assertIn("no_approval", decisions[3].reasons)
@@ -140,16 +178,22 @@ class TestRealServiceBinding(unittest.TestCase):
         الحالات الذهبية عبر محول. غيابها الآن تخطٍّ صريح لا نجاح."""
         backend = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
         candidates = [
-            "app/modules/brand_marketing", "app/modules/marketing/publish_gate.py",
-            "app/modules/marketing_publish", "app/modules/publishing",
+            "app/modules/brand_marketing",
+            "app/modules/marketing/publish_gate.py",
+            "app/modules/marketing_publish",
+            "app/modules/publishing",
         ]
         found = [c for c in candidates if os.path.exists(os.path.join(backend, c))]
         if not found:
-            self.skipTest("بوابة نشر الفرق غير موجودة بعد في هذا الفرع "
-                          f"(بحثنا: {candidates}) — الحالات الذهبية جاهزة للربط، "
-                          "وهذا التخطي ليس دليل قبول")
-        self.fail(f"وجدنا {found}: اربط المحول وشغل الحالات الذهبية على الخدمة "
-                  "الحقيقية قبل أي قبول — وجود الكود وحده لا يمرر البوابة")
+            self.skipTest(
+                "بوابة نشر الفرق غير موجودة بعد في هذا الفرع "
+                f"(بحثنا: {candidates}) — الحالات الذهبية جاهزة للربط، "
+                "وهذا التخطي ليس دليل قبول"
+            )
+        self.fail(
+            f"وجدنا {found}: اربط المحول وشغل الحالات الذهبية على الخدمة "
+            "الحقيقية قبل أي قبول — وجود الكود وحده لا يمرر البوابة"
+        )
 
 
 if __name__ == "__main__":

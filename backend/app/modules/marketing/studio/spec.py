@@ -25,7 +25,7 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from enum import Enum
 
@@ -227,9 +227,7 @@ class ContentSpec:
         for copy_key, text in self.copy.items():
             for placeholder in placeholders_in(text):
                 if placeholder not in FACT_KEYS:
-                    raise SpecError(
-                        f"copy {copy_key!r} uses unknown placeholder {{{placeholder}}}"
-                    )
+                    raise SpecError(f"copy {copy_key!r} uses unknown placeholder {{{placeholder}}}")
                 if placeholder not in bound:
                     raise SpecError(
                         f"copy {copy_key!r} uses {{{placeholder}}} without a fact binding"
@@ -293,7 +291,10 @@ def to_canonical(spec: ContentSpec) -> dict:
             "template_id": spec.template.template_id,
             "template_version": spec.template.template_version,
         },
-        "layers": [_layer_canonical(layer) for layer in sorted(spec.layers, key=lambda l: (l.z, l.layer_id))],
+        "layers": [
+            _layer_canonical(layer)
+            for layer in sorted(spec.layers, key=lambda item: (item.z, item.layer_id))
+        ],
         "copy": {key: _nfc(spec.copy[key]) for key in sorted(spec.copy)},
         "facts_bindings": [
             {
@@ -313,10 +314,10 @@ def to_canonical(spec: ContentSpec) -> dict:
             }
             for t in spec.targets
         ],
-        "valid_until": spec.valid_until.astimezone(timezone.utc).isoformat(),
+        "valid_until": spec.valid_until.astimezone(UTC).isoformat(),
         "provenance": {
             "authored_by": spec.provenance.authored_by,
-            "authored_at": spec.provenance.authored_at.astimezone(timezone.utc).isoformat(),
+            "authored_at": spec.provenance.authored_at.astimezone(UTC).isoformat(),
             "source": spec.provenance.source,
             "backdrop_generated": spec.provenance.backdrop_generated,
         },

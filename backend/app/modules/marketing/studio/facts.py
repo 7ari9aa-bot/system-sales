@@ -43,9 +43,7 @@ class FactsSnapshot:
             {
                 "tenant_id": self.tenant_id,
                 "product_id": self.product_id,
-                "values": {
-                    key: _value_str(fv.value) for key, fv in sorted(self.values.items())
-                },
+                "values": {key: _value_str(fv.value) for key, fv in sorted(self.values.items())},
             }
         )
 
@@ -113,20 +111,14 @@ def resolve_facts(
         problems = _problems(snapshot, bindings, now)
         # A refresh that still returns stale/missing data is a hard block:
         # the catalog could not produce the truth, so we do not publish.
-        still = tuple(
-            key for key, b in problems.items() if b.policy is FactPolicy.REFRESH
-        )
+        still = tuple(key for key, b in problems.items() if b.policy is FactPolicy.REFRESH)
         if still:
             raise FactsBlocked(
                 f"facts still missing/stale after refresh: {', '.join(still)}", still
             )
-    hold = tuple(
-        key for key, b in problems.items() if b.policy is FactPolicy.HOLD_AND_ASK
-    )
+    hold = tuple(key for key, b in problems.items() if b.policy is FactPolicy.HOLD_AND_ASK)
     if hold:
-        raise FactsHoldAndAsk(
-            hold, f"owner decision needed for facts: {', '.join(hold)}"
-        )
+        raise FactsHoldAndAsk(hold, f"owner decision needed for facts: {', '.join(hold)}")
     block = tuple(key for key, b in problems.items() if b.policy is FactPolicy.BLOCK)
     if block:
         raise FactsBlocked(f"facts missing/stale (block policy): {', '.join(block)}", block)
