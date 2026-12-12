@@ -59,6 +59,7 @@ const fmtDate = (v) => (v ? new Date(v).toLocaleString("ar-EG") : "مش متحد
 function errorAr(e, fallback = "العملية ما كملتش، جرّب تاني.") {
   if (e?.status === 404) return "تسويق البراند مش مفعّل لسه في البيئة دي.";
   if (e?.status === 403) return "صلاحيتك للعرض بس، التعديل محتاج صلاحية تسويق.";
+  if (e?.status === 409) return "الجدولة محتاجة تفعيل كامل، الوضع الحالي تجهيز ومراجعة بس.";
   const msg = e?.message || "";
   // Envelope message is Arabic when the backend wrote one; anything
   // Latin-heavy is a raw detail we refuse to show the merchant.
@@ -216,6 +217,8 @@ function Card({ card, busy, onDecide, onConfirm, onSelect, onNavigate }) {
 export default function BrandMarketing() {
   const [data, setData] = useState(null);
   const [queue, setQueue] = useState([]);
+  const [approved, setApproved] = useState([]);
+  const [scheduleForms, setScheduleForms] = useState({});
   const [tab, setTab] = useState("approval");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -236,6 +239,10 @@ export default function BrandMarketing() {
       setData(workspace);
       const q = await api("/marketing/workspace/queue?status=in_review");
       setQueue(q.items || []);
+      // Approved posts leave the review queue; without this list they
+      // had no path to scheduling at all (live-review blocker).
+      const a = await api("/marketing/workspace/queue?status=approved");
+      setApproved(a.items || []);
       setError("");
     } catch (e) {
       setError(errorAr(e, "حصلت مشكلة واحنا بنحمّل مساحة التسويق، جرّب تاني."));
@@ -308,6 +315,27 @@ export default function BrandMarketing() {
       api(`/marketing/workspace/posts/${specId}/decision`, {
         method: "POST",
         body: { decision, reason: reasons[specId] || null },
+      }),
+    );
+  };
+
+  const schedule = (post) => {
+    const form = scheduleForms[post.spec_id] || {};
+    const targets = (post.preview?.targets || []).filter((t) => t.account_connected);
+    const target = targets[Number(form.target || 0)] || targets[0];
+    const when = form.when || (post.preview?.scheduled_at || "").slice(0, 16);
+    if (!target || !when) {
+      setError("اختار حساب مربوط وموعد للجدولة الأول.");
+      return;
+    }
+    act(() =>
+      api(`/marketing/workspace/posts/${post.spec_id}/schedule`, {
+        method: "POST",
+        body: {
+          platform: target.channel,
+          account_id: target.account_id,
+          scheduled_at: new Date(when).toISOString(),
+        },
       }),
     );
   };
@@ -551,6 +579,59 @@ export default function BrandMarketing() {
               );
             })
           )}
+        </section>
+      )}
+
+      {tab === "approval" && approved.length > 0 && (
+        <section className="space-y-3" aria-label="بوستات معتمدة مستنية الجدولة">
+          <h2 className="font-semibold">معتمدة ومستنية الجدولة</h2>
+          {data.mode !== "on" ? (
+            <p className="rounded-xl border border-amber-600/60 p-3 text-sm">
+              الوضع الحالي تجهيز ومراجعة بس، فالجدولة هتتفتح مع التفعيل الكامل.
+              البوستات المعتمدة محفوظة هنا لحد ما تتجدول.
+            </p>
+          ) : null}
+          {approved.map((post) => {
+            const p = post.preview || {};
+            const targets = (p.targets || []).filter((t) => t.account_connected);
+            const form = scheduleForms[post.spec_id] || {};
+            return (
+              <article key={post.spec_id} className={cardCls}>
+                <h3 className="font-semibold" dir="auto">{p.headline || post.spec_id}</h3>
+                <p className="text-sm opacity-70">
+                  {ar(post.status)} — نسخة <bdi>{post.revision}</bdi>
+                  {p.scheduled_at ? <> — الموعد المقترح {fmtDate(p.scheduled_at)}</> : null}
+                </p>
+                {targets.length === 0 ? (
+                  <p className="text-sm">مفيش حساب مربوط للبوست ده، اربط صفحة الأول.</p>
+                ) : (
+                  <div className="flex flex-wrap items-end gap-2">
+                    <label className="block text-sm">القناة والحساب
+                      <select className={inputCls} value={form.target || "0"}
+                        onChange={(e) => setScheduleForms((f) => ({
+                          ...f, [post.spec_id]: { ...form, target: e.target.value } }))}>
+                        {targets.map((t, i) => (
+                          <option key={`${t.channel}-${t.account_id}`} value={i}>
+                            {channelAr(t.channel)} — {t.account_name || t.account_id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-sm">موعد النشر
+                      <input type="datetime-local" className={inputCls}
+                        value={form.when || (p.scheduled_at || "").slice(0, 16)}
+                        onChange={(e) => setScheduleForms((f) => ({
+                          ...f, [post.spec_id]: { ...form, when: e.target.value } }))} />
+                    </label>
+                    <button className={btnPrimary} disabled={busy || data.mode !== "on"}
+                      onClick={() => schedule(post)}>
+                      جدول البوست
+                    </button>
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </section>
       )}
 

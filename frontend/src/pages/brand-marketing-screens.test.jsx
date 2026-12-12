@@ -71,4 +71,13 @@ describe("brand marketing screens", () => {
     expect(src).toContain("min-w-12");
     expect(src).not.toContain("�");
   });
+
+  it("approved posts have a scheduling path (no dead end after approval)", () => {
+    expect(src).toContain("queue?status=approved");
+    expect(src).toContain("/schedule`");
+    expect(src).toContain("جدول البوست");
+    expect(src).toContain("معتمدة ومستنية الجدولة");
+    expect(src).toContain('data.mode !== "on"');
+    expect(src).toContain("datetime-local");
+  });
 });
