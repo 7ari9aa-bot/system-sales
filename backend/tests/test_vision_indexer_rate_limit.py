@@ -1,0 +1,233 @@
+"""Vision indexer pacing: Jina 429 incident regression tests.
+
+Production 2026-12-12: 218k-221k tokens/min against a 100k/min limit,
+processed zero. These pin the fix: token-bucket pacing under the limit,
+no per-image fan-out on 429, backoff+jitter with Retry-After, circuit
+deferral, partial success surviving a later 429, permanent dead images
+isolated once and remembered, and tenant round-robin order.
+"""
+
+from __future__ import annotations
+
+import uuid
+
+import pytest
+from sqlalchemy import func, select
+
+from app.core.errors import ExternalProviderError
+from app.modules.ai.agents.customer.vision.indexer import (
+    VisionIndexCircuit,
+    VisionIndexDeferred,
+    VisionTokenBucket,
+    backoff_seconds,
+    index_product_images,
+    is_permanent_item_error,
+    is_transient_provider_error,
+    round_robin_order,
+)
+from app.modules.ai.models import ProductEmbedding
+from app.modules.catalog.models import Product, ProductImage
+
+
+class _FakeClock:
+    def __init__(self):
+        self.now = 0.0
+        self.sleeps: list[float] = []
+
+    def __call__(self) -> float:
+        return self.now
+
+    async def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def _bucket(clock: _FakeClock) -> VisionTokenBucket:
+    # Production defaults: 80k/min budget, batch of 2 at 16,384 est/image.
+    return VisionTokenBucket(
+        tokens_per_minute=80_000,
+        capacity_tokens=32_768,
+        clock=clock,
+        sleep=clock.sleep,
+    )
+
+
+@pytest.mark.asyncio
+async def test_token_bucket_paces_batches_under_provider_limit() -> None:
+    clock = _FakeClock()
+    bucket = _bucket(clock)
+    # First batch is immediate (one-batch capacity, no minute burst).
+    assert await bucket.acquire(32_768) == 0.0
+    # Second batch waits for refill: 32768 / (80000/60) = 24.576s.
+    waited = await bucket.acquire(32_768)
+    assert waited == pytest.approx(24.576, abs=0.01)
+    # Sustained estimate never exceeds the 80k/min budget, which leaves
+    # 20k/min headroom under the provider's 100k/min key limit.
+    assert 32_768 / waited * 60 == pytest.approx(80_000, rel=0.01)
+
+
+@pytest.mark.asyncio
+async def test_token_bucket_defers_past_deadline_instead_of_waiting() -> None:
+    clock = _FakeClock()
+    bucket = _bucket(clock)
+    await bucket.acquire(32_768)
+    with pytest.raises(VisionIndexDeferred):
+        await bucket.acquire(32_768, deadline=clock.now + 5.0)
+    assert clock.sleeps == []  # deferred, never slept past the budget
+
+
+def test_backoff_is_capped_jittered_and_respects_retry_after() -> None:
+    assert backoff_seconds(1, jitter=0.0) == 5.0
+    assert backoff_seconds(2, jitter=0.0) == 10.0
+    assert backoff_seconds(10, jitter=0.0) == 60.0
+    assert backoff_seconds(1, jitter=1.0) == pytest.approx(6.25)
+    assert backoff_seconds(1, retry_after_seconds=45.0) == 45.0
+
+
+def test_error_classification_never_isolates_rate_limits() -> None:
+    rate_limited = ExternalProviderError(
+        "vision embedding failed with HTTP 429: token rate limit",
+        details={"status_code": 429, "retry_after_seconds": 30.0},
+    )
+    dead_url = ExternalProviderError(
+        "vision embedding failed with HTTP 400: Failed to download images: 404",
+        details={"status_code": 400},
+    )
+    bad_key = ExternalProviderError(
+        "vision embedding failed with HTTP 401: Invalid API key",
+        details={"status_code": 401},
+    )
+    assert is_transient_provider_error(rate_limited)
+    assert not is_permanent_item_error(rate_limited)
+    assert is_permanent_item_error(dead_url)
+    assert not is_transient_provider_error(dead_url)
+    # Auth failure: neither retryable-transient nor per-item isolatable.
+    assert not is_transient_provider_error(bad_key)
+    assert not is_permanent_item_error(bad_key)
+
+
+def test_circuit_opens_after_repeated_transient_failures() -> None:
+    clock = _FakeClock()
+    circuit = VisionIndexCircuit(failure_threshold=3, cooldown_seconds=60.0, clock=clock)
+    for _ in range(3):
+        circuit.record_failure()
+    assert circuit.is_open
+    with pytest.raises(VisionIndexDeferred):
+        circuit.before_call()
+    clock.now += 61.0
+    circuit.before_call()  # half-open probe admitted after cooldown
+    circuit.record_success()
+    assert not circuit.is_open
+
+
+def test_round_robin_rotates_starting_tenant() -> None:
+    tenants = ["a", "b", "c"]
+    assert round_robin_order(tenants, 0) == ["a", "b", "c"]
+    assert round_robin_order(tenants, 1) == ["b", "c", "a"]
+    assert round_robin_order([], 3) == []
+
+
+async def _seed_images(db, tenant_id, count: int) -> None:
+    product = Product(
+        tenant_id=tenant_id,
+        title="Paced",
+        slug=f"paced-{uuid.uuid4().hex[:8]}",
+        status="active",
+    )
+    db.add(product)
+    await db.flush()
+    for i in range(count):
+        db.add(
+            ProductImage(
+                tenant_id=tenant_id,
+                product_id=product.id,
+                url=f"https://cdn.test/paced-{i}.png",
+            )
+        )
+    await db.flush()
+
+
+async def _embedding_count(db, tenant_id) -> int:
+    return (
+        await db.execute(
+            select(func.count())
+            .select_from(ProductEmbedding)
+            .where(ProductEmbedding.tenant_id == tenant_id)
+        )
+    ).scalar_one()
+
+
+@pytest.mark.asyncio
+async def test_429_defers_without_per_image_fanout_and_keeps_partial_success(
+    db, tenant_ctx
+) -> None:
+    """First batch lands, second 429s: no singles, partial success kept."""
+    tenant_id = tenant_ctx.tenant_id
+    await _seed_images(db, tenant_id, 4)
+    clock = _FakeClock()
+    calls: list[int] = []
+
+    class _SecondBatchRateLimited:
+        async def embed(self, *, contents, **kwargs):
+            calls.append(len(contents))
+            if len(calls) == 1:
+                return [[0.0] * 768 for _ in contents]
+            raise ExternalProviderError(
+                "vision embedding failed with HTTP 429: token rate limit exceeded",
+                details={"status_code": 429, "retry_after_seconds": 30.0},
+            )
+
+    stats = await index_product_images(
+        db,
+        tenant_id,
+        batch_size=2,
+        _provider=_SecondBatchRateLimited(),
+        _limiter=_bucket(clock),
+        _circuit=VisionIndexCircuit(clock=clock),
+        _sleep=clock.sleep,
+        _clock=clock,
+        _jitter=lambda: 0.0,
+    )
+    assert stats["indexed"] == 2
+    assert stats["deferred"] == 2
+    assert stats["rate_limited"] is True
+    assert await _embedding_count(db, tenant_id) == 2
+    # Batch attempts only (1 success + bounded retries) — never singles.
+    assert calls and all(size == 2 for size in calls)
+    assert len(calls) <= 4
+    # Retry-After was honoured before retrying.
+    assert clock.sleeps and max(clock.sleeps) >= 30.0
+
+
+@pytest.mark.asyncio
+async def test_transient_failure_recovers_within_attempt_budget(db, tenant_ctx) -> None:
+    tenant_id = tenant_ctx.tenant_id
+    await _seed_images(db, tenant_id, 2)
+    clock = _FakeClock()
+    attempts = 0
+
+    class _FlakyOnce:
+        async def embed(self, *, contents, **kwargs):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise ExternalProviderError(
+                    "vision embedding failed with HTTP 503: unavailable",
+                    details={"status_code": 503},
+                )
+            return [[0.0] * 768 for _ in contents]
+
+    stats = await index_product_images(
+        db,
+        tenant_id,
+        batch_size=2,
+        _provider=_FlakyOnce(),
+        _limiter=_bucket(clock),
+        _circuit=VisionIndexCircuit(clock=clock),
+        _sleep=clock.sleep,
+        _clock=clock,
+        _jitter=lambda: 0.0,
+    )
+    assert stats["indexed"] == 2
+    assert stats["deferred"] == 0
+    assert attempts == 2
