@@ -76,6 +76,9 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    # feed | carousel | story (migration fe2026121208). Part of the
+    # approval hash: shape is content the merchant approved.
+    media_format: Mapped[str] = mapped_column(String(15), server_default="feed", nullable=False)
     caption: Mapped[str] = mapped_column(Text, nullable=False)
     media_urls: Mapped[list] = mapped_column(_JSON, server_default="[]", nullable=False)
     link: Mapped[str | None] = mapped_column(Text)
@@ -122,6 +125,10 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
         _status_check(),
         CheckConstraint(
             "platform IN ('facebook', 'instagram')", name="ck_marketing_publish_records_platform"
+        ),
+        CheckConstraint(
+            "media_format IN ('feed', 'carousel', 'story')",
+            name="ck_marketing_publish_records_media_format",
         ),
         Index(
             "uq_marketing_publish_active_content",

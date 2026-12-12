@@ -152,6 +152,29 @@ class Target:
     width: int
     height: int
     locale: str = "ar-EG"
+    # Platform media shape, distinct from the canvas ``format`` above:
+    # feed (one picture) | carousel (2..10 ordered slides) | story
+    # (one 9:16 picture, no caption field). Defaults to feed so specs
+    # stored before carousel/story existed keep their exact meaning.
+    media_format: str = "feed"
+
+
+@dataclass(frozen=True)
+class CarouselSlide:
+    """One ordered carousel slide, locked to a real catalog photo.
+
+    Order is the author's order and is part of the hash: slide 1 is
+    the cover the audience sees first, so reordering slides is a
+    different post and must not match an old approval. ``copy_key``
+    optionally names on-slide text (resolved late like all copy);
+    the caption itself lives on the parent post only.
+    """
+
+    slide_id: str
+    product_id: str
+    image_id: str
+    image_sha256: str  # pinned like ProductLayer; compiler refuses drift
+    copy_key: str | None = None
 
 
 @dataclass(frozen=True)
@@ -174,6 +197,14 @@ class ContentSpec:
     valid_until: datetime  # after this, compile/approval are refused
     provenance: Provenance
     spec_version: str = SPEC_VERSION
+    # Carousel slides in author order (empty unless a target is a
+    # carousel). Caption assembly order, explicitly: the caption the
+    # merchant previews is copy joined in THIS order, and the gate
+    # publishes exactly that string. (Joining sorted copy keys made
+    # the scheduled caption differ from the preview — an eval defect.)
+    # Empty = copy insertion order, for specs stored before this field.
+    slides: tuple[CarouselSlide, ...] = ()
+    caption_copy_keys: tuple[str, ...] = ()
 
     def validate(self) -> None:
         if self.spec_version != SPEC_VERSION:
@@ -188,6 +219,46 @@ class ContentSpec:
         for target in self.targets:
             if target.width <= 0 or target.height <= 0:
                 raise SpecError(f"target {target.format} has non-positive size")
+            if target.media_format not in ("feed", "carousel", "story"):
+                raise SpecError(f"unknown media_format {target.media_format!r}")
+            if target.media_format == "story" and target.channel != "instagram":
+                raise SpecError("story media_format is instagram-only in this system")
+            if target.media_format == "carousel" and target.channel != "instagram":
+                raise SpecError("carousel media_format is instagram-only in this system")
+            if target.media_format == "story":
+                aspect = target.width / target.height
+                if abs(aspect - 9 / 16) > 0.02:
+                    raise SpecError("story target must be 9:16 (e.g. 1080x1920)")
+            if target.media_format in ("feed", "carousel") and target.channel == "instagram":
+                aspect = target.width / target.height
+                if aspect < 4 / 5 - 0.02 or aspect > 1.91 + 0.02:
+                    raise SpecError(
+                        "instagram feed/carousel aspect must be between 4:5 and 1.91:1"
+                    )
+        wants_carousel = any(t.media_format == "carousel" for t in self.targets)
+        if wants_carousel:
+            if not 2 <= len(self.slides) <= 10:
+                raise SpecError(
+                    f"instagram carousel needs 2..10 slides, spec has {len(self.slides)}"
+                )
+            slide_ids = [slide.slide_id for slide in self.slides]
+            if len(slide_ids) != len(set(slide_ids)):
+                raise SpecError("duplicate carousel slide_id")
+            pins = [slide.image_sha256 for slide in self.slides]
+            if len(pins) != len(set(pins)):
+                raise SpecError("carousel repeats the same pinned image")
+            for slide in self.slides:
+                if len(slide.image_sha256) != 64:
+                    raise SpecError("carousel slide must pin image_sha256 (64 hex)")
+                if slide.copy_key is not None and slide.copy_key not in self.copy:
+                    raise SpecError(f"slide references missing copy {slide.copy_key!r}")
+        elif self.slides:
+            raise SpecError("slides present but no carousel target")
+        for key in self.caption_copy_keys:
+            if key not in self.copy:
+                raise SpecError(f"caption_copy_keys references missing copy {key!r}")
+        if len(self.caption_copy_keys) != len(set(self.caption_copy_keys)):
+            raise SpecError("caption_copy_keys repeats a key")
         if self.valid_until.tzinfo is None:
             raise SpecError("valid_until must be timezone-aware")
         bound = {binding.fact_key for binding in self.facts_bindings}
@@ -311,9 +382,23 @@ def to_canonical(spec: ContentSpec) -> dict:
                 "width": t.width,
                 "height": t.height,
                 "locale": t.locale,
+                "media_format": t.media_format,
             }
             for t in spec.targets
         ],
+        # Slide order is author order, never sorted: it is what the
+        # audience swipes through and what the approval covers.
+        "slides": [
+            {
+                "slide_id": s.slide_id,
+                "product_id": s.product_id,
+                "image_id": s.image_id,
+                "image_sha256": s.image_sha256,
+                "copy_key": s.copy_key,
+            }
+            for s in spec.slides
+        ],
+        "caption_copy_keys": list(spec.caption_copy_keys),
         "valid_until": spec.valid_until.astimezone(UTC).isoformat(),
         "provenance": {
             "authored_by": spec.provenance.authored_by,
@@ -430,9 +515,21 @@ def from_canonical(data: dict) -> ContentSpec:
                     width=int(t["width"]),
                     height=int(t["height"]),
                     locale=t.get("locale", "ar-EG"),
+                    media_format=t.get("media_format", "feed"),
                 )
                 for t in data["targets"]
             ),
+            slides=tuple(
+                CarouselSlide(
+                    slide_id=s["slide_id"],
+                    product_id=s["product_id"],
+                    image_id=s["image_id"],
+                    image_sha256=s["image_sha256"],
+                    copy_key=s.get("copy_key"),
+                )
+                for s in data.get("slides") or ()
+            ),
+            caption_copy_keys=tuple(data.get("caption_copy_keys") or ()),
             valid_until=datetime.fromisoformat(data["valid_until"]),
             provenance=Provenance(
                 authored_by=data["provenance"]["authored_by"],

@@ -223,6 +223,84 @@ async def finalize_batch(
         .all()
     )
     summary = _summarize(events)
+    # Deeper batching: coalesce the burst into opportunities, gate
+    # them on readiness, apply the weekly cap, and drop approvals
+    # whose claimed facts this burst just changed. All recorded in
+    # the summary so the ready event carries the full picture.
+    from app.modules.marketing.opportunities import (
+        apply_readiness,
+        classify_batch,
+        invalidation_signals,
+        invalidate_affected_approvals,
+        plan_weekly_selection,
+    )
+
+    settings = get_settings()
+    opportunities = classify_batch(
+        [
+            {
+                "event_type": event.event_type,
+                "payload": event.payload or {},
+                "occurred_at": event.occurred_at,
+            }
+            for event in events
+        ],
+        low_stock_threshold=settings.marketing_opportunity_low_stock_threshold,
+    )
+    product_ids = []
+    for opp in opportunities:
+        if opp.product_id and opp.status != "suppressed":
+            try:
+                product_ids.append(uuid.UUID(opp.product_id))
+            except ValueError:
+                continue
+    readiness: dict = {}
+    if product_ids:
+        from app.modules.marketing.media_service import MarketingMediaService
+
+        try:
+            readiness = await MarketingMediaService.readiness_for_products(
+                session, batch.tenant_id, product_ids
+            )
+        except Exception:  # noqa: BLE001 - readiness unknown = blocked, honestly
+            logger.exception("marketing_catalog_batch.readiness_failed batch=%s", batch.id)
+            readiness = {}
+    opportunities = apply_readiness(opportunities, readiness)
+    # Weekly cap against this tenant's batches flushed in the last
+    # 7 days (their summaries record what was selected).
+    week_ago = now - timedelta(days=7)
+    prior = list(
+        (
+            await session.execute(
+                select(MarketingCatalogBatch.summary).where(
+                    MarketingCatalogBatch.tenant_id == batch.tenant_id,
+                    MarketingCatalogBatch.status == "ready",
+                    MarketingCatalogBatch.ready_at >= week_ago,
+                    MarketingCatalogBatch.id != batch.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    seen_keys = frozenset(
+        (opp.get("kind"), opp.get("product_id") or opp.get("offer_id") or "")
+        for prior_summary in prior
+        for opp in (prior_summary or {}).get("opportunities_selected") or []
+    )
+    selected, inventory = plan_weekly_selection(
+        opportunities,
+        already_selected_this_week=len(seen_keys),
+        weekly_cap=settings.marketing_opportunity_weekly_cap,
+        seen_keys=seen_keys,
+    )
+    signals = invalidation_signals(opportunities)
+    invalidated = await invalidate_affected_approvals(
+        session, tenant_id=batch.tenant_id, signals=signals, now=now
+    )
+    summary["opportunities_selected"] = [opp.to_dict() for opp in selected]
+    summary["opportunities_inventory"] = [opp.to_dict() for opp in inventory]
+    summary["approvals_invalidated"] = invalidated
     batch.status = "ready"
     batch.ready_at = now
     batch.event_count = len(events)

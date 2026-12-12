@@ -53,6 +53,8 @@ class RenderedArtifact:
     png_bytes: bytes
     artifact_hash: str  # sha256 of png_bytes
     renderer_version: str
+    media_format: str = "feed"  # feed | carousel | story
+    position: int = 0  # carousel slide order; 0 for feed/story
 
 
 class Renderer(Protocol):
@@ -109,17 +111,34 @@ class PillowRenderer:
         backdrop = next((layer for layer in spec.layers if isinstance(layer, BackdropLayer)), None)
         artifacts = []
         for target in compiled.targets:
-            artifacts.append(
-                self._render_target(
-                    Image,
-                    ImageDraw,
-                    ImageFont,
-                    font_path,
-                    backdrop,
-                    target,
-                    product_image_bytes,
+            if target.media_format == "carousel":
+                # One artifact per slide, in author order; bytes are
+                # keyed by slide_id and verified against the slide pin.
+                for slide in target.slides:
+                    artifacts.append(
+                        self._render_target(
+                            Image,
+                            ImageDraw,
+                            ImageFont,
+                            font_path,
+                            backdrop,
+                            target,
+                            product_image_bytes,
+                            slide=slide,
+                        )
+                    )
+            else:
+                artifacts.append(
+                    self._render_target(
+                        Image,
+                        ImageDraw,
+                        ImageFont,
+                        font_path,
+                        backdrop,
+                        target,
+                        product_image_bytes,
+                    )
                 )
-            )
         return tuple(artifacts)
 
     def _render_target(
@@ -131,6 +150,7 @@ class PillowRenderer:
         backdrop,
         target: CompiledTarget,
         product_image_bytes,
+        slide=None,
     ):
         width, height = target.width, target.height
         bg = (17, 17, 17)
@@ -141,6 +161,52 @@ class PillowRenderer:
         margin = max(24, width // 20)
 
         text_cursor = int(height * 0.60)
+        if slide is not None:
+            raw = product_image_bytes.get(slide.slide_id)
+            if raw is None:
+                raise ProductImageMismatch(
+                    f"no catalog bytes supplied for carousel slide {slide.slide_id}"
+                )
+            digest = hashlib.sha256(raw).hexdigest()
+            if digest != slide.image_sha256:
+                raise ProductImageMismatch(
+                    f"carousel slide {slide.slide_id}: bytes hash != spec pin; "
+                    "refusing to render a swapped/generated product image"
+                )
+            photo = Image.open(io.BytesIO(raw)).convert("RGB")
+            box_w, box_h = width - 2 * margin, int(height * 0.55)
+            canvas.paste(_fit_cover(Image, photo, box_w, box_h), (margin, margin))
+            if slide.text:
+                size = _font_size("headline", width)
+                font = ImageFont.truetype(font_path, size)
+                y = text_cursor
+                for line in _wrap(
+                    draw, _typographic(slide.text), font, width - 2 * margin
+                ):
+                    draw.text(
+                        (width - margin, y),
+                        line,
+                        font=font,
+                        fill=(255, 255, 255),
+                        anchor="ra",
+                        direction="rtl",
+                        language="ar",
+                    )
+                    y += int(size * 1.35)
+            buffer = io.BytesIO()
+            canvas.save(buffer, format="PNG", optimize=False)
+            png = buffer.getvalue()
+            return RenderedArtifact(
+                target_format=target.format,
+                channel=target.channel,
+                width=width,
+                height=height,
+                png_bytes=png,
+                artifact_hash=hashlib.sha256(png).hexdigest(),
+                renderer_version=RENDERER_VERSION,
+                media_format=target.media_format,
+                position=slide.position,
+            )
         for layer in target.layers:
             if not layer.visible:
                 continue
@@ -193,6 +259,8 @@ class PillowRenderer:
             png_bytes=png,
             artifact_hash=hashlib.sha256(png).hexdigest(),
             renderer_version=RENDERER_VERSION,
+            media_format=target.media_format,
+            position=0,
         )
 
 
