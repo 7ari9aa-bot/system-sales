@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 815,
-    "sha256": "a41f54789076ede8638413eb5e192a35a5e31d19ec9d7244c67d44619bd425de",
+    "operations": 816,
+    "sha256": "83df6d26fe533f80f62583a6c11b4e8f8d55b628802197ac1a713b578bcb9bde",
     "typed_operations": 453
   },
   "spec": {
@@ -5999,10 +5999,32 @@
               "title": "Action",
               "type": "string"
             },
+            "confirmation_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirmation Hash"
+            },
             "detail": {
               "additionalProperties": true,
               "title": "Detail",
               "type": "object"
+            },
+            "idempotency_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency Key"
             },
             "target_ref": {
               "anyOf": [
@@ -6014,6 +6036,22 @@
                 }
               ],
               "title": "Target Ref"
+            },
+            "trace_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trace Id"
+            },
+            "via": {
+              "default": "chat",
+              "title": "Via",
+              "type": "string"
             }
           },
           "required": [
@@ -77460,6 +77498,111 @@
             }
           },
           "summary": "Control Action",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/control/lookup": {
+        "get": {
+          "description": "Resolve an UNKNOWN control outcome by its idempotency key.\n\nA timeout is not proof of failure: the caller asks here before any\nretry. ``found: false`` means no executed action carries the key.",
+          "operationId": "control_lookup_api_v1_marketing_control_lookup_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "idempotency_key",
+              "required": true,
+              "schema": {
+                "title": "Idempotency Key",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Control Lookup",
           "tags": [
             "marketing"
           ]
