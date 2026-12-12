@@ -448,8 +448,13 @@ class DbPlanStore:
         updated = _row_to_plan(row).with_status(status)  # domain edge check
         row.status = updated.status.value
         row.updated_at = datetime.now(UTC)
+        # Capture before flush: TimestampMixin.updated_at has
+        # onupdate=func.now(), so flush can expire it and reading the
+        # row back synchronously raises MissingGreenlet in async
+        # context (see DbExecutionStore._save).
+        result = _row_to_plan(row)
         await self._session.flush()
-        return _row_to_plan(row)
+        return result
 
     async def list_for_task(self, tenant_id: str, task_id: str) -> tuple[Plan, ...]:
         tenant = _try_uuid(tenant_id)
@@ -659,8 +664,9 @@ class DbApprovalStore:
             raise ApprovalError(f"approval is {row.status}, only approved can be revoked")
         row.status = ApprovalStatus.REVOKED.value
         row.updated_at = datetime.now(UTC)
+        result = _row_to_approval(row)  # capture before flush, see transition
         await self._session.flush()
-        return _row_to_approval(row)
+        return result
 
 
 # --------------------------------------------------------------------------
@@ -879,8 +885,18 @@ class DbExecutionStore:
 
     async def _save(self, row: AiExecutionRecord, record: ExecutionRecord) -> ExecutionRecord:
         _write_execution(row, record)
+        # Capture before flush: TimestampMixin.updated_at has
+        # onupdate=func.now(): when the caller's record.updated_at
+        # equals the stored value (the executor passes one `now`
+        # through mark_submitted -> mark_confirmed/mark_timeout_unknown,
+        # and apply_probe reuses it), the UPDATE leaves updated_at to
+        # the server onupdate and SQLAlchemy expires it; reading the
+        # row back after flush then raises MissingGreenlet in async
+        # context, crashing a confirmed execution. The captured record
+        # is exactly what _write_execution persisted.
+        result = _row_to_execution(row)
         await self._session.flush()
-        return _row_to_execution(row)
+        return result
 
     async def _require_live_approval(
         self, tenant_id: uuid.UUID, record: ExecutionRecord, approval_id: str, now: datetime

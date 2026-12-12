@@ -495,7 +495,11 @@ async def test_catalog_reader_maps_domain_rows_and_not_found(monkeypatch):
 
     monkeypatch.setattr(reader_module.CatalogService, "get_product", staticmethod(fake_get))
     monkeypatch.setattr(reader_module.CatalogService, "list_variants", staticmethod(fake_list))
-    monkeypatch.setattr(reader_module, "SettingsService", FakeSettings)
+    # SettingsService is imported function-scope in the reader
+    # (module-boundary ratchet), so patch it at its home module.
+    from app.modules.settings import service as settings_service
+
+    monkeypatch.setattr(settings_service, "SettingsService", FakeSettings)
 
     reader = reader_module.CatalogProductReader(lambda: SessionCtx())
     context = ctx(tenant_id=str(tenant_id))

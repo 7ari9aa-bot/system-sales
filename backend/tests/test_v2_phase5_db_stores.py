@@ -209,10 +209,10 @@ def test_execution_create_shadow_and_content_conflicts_inmemory():
 
 
 def _db_plan(ctx, **kw):
+    kw.setdefault("now", datetime.now(UTC))
     return make_plan(
         tenant=str(ctx.tenant.id),
         workspace_id=str(ctx.tenant.workspace_id),
-        now=datetime.now(UTC),
         **kw,
     )
 
@@ -241,9 +241,15 @@ async def test_db_plan_idempotency_and_cross_tenant(tenant_ctx):
     # Cross-tenant read while bound to this tenant: not found, GUC intact.
     assert await plans.get(OTHER, plan.plan_id) is None
     assert (await plans.get(str(tenant_ctx.tenant.id), plan.plan_id)).plan_id == plan.plan_id
-    # Cross-tenant write in this transaction fails closed.
-    with pytest.raises(PlanError, match="different tenant"):
-        await plans.put(make_plan(tenant=OTHER))
+    # Write for a nonexistent foreign tenant/workspace fails closed
+    # (FK + RLS): no row lands, and this tenant's plan is untouched.
+    # The store deliberately rebinds the GUC to the plan's
+    # server-injected tenant (see _bind_tenant), so the refusal is the
+    # insert conflict, not a tenant-mismatch error.
+    foreign = make_plan(tenant=OTHER)
+    with pytest.raises(PlanError, match="plan insert conflicted"):
+        await plans.put(foreign)
+    assert await plans.get(OTHER, foreign.plan_id) is None
     assert (await plans.get(str(tenant_ctx.tenant.id), plan.plan_id)) is not None
 
 

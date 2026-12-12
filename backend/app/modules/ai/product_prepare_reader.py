@@ -29,7 +29,6 @@ from app.modules.ai.kernel.product_prepare import ProductSnapshot, VariantRow
 from app.modules.catalog.models import ProductVariant
 from app.modules.catalog.services import CatalogService
 from app.modules.errors import NotFoundError
-from app.modules.settings.service import SettingsService
 
 SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
@@ -57,6 +56,10 @@ class CatalogProductReader:
             except NotFoundError:
                 return None
             variants = await CatalogService.list_variants(session, tenant_id, product_uuid)
+            # Function-scope: module-scope service imports are ratcheted
+            # (tests/test_module_boundaries.py); ai must not add one.
+            from app.modules.settings.service import SettingsService
+
             max_variants = await SettingsService(session, tenant_id).value(
                 "catalog.max_variants_per_product"
             )
