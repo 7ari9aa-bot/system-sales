@@ -39,6 +39,14 @@ from app.modules.marketing.studio.spec import (
     to_canonical,
 )
 from app.modules.marketing.studio.store import StudioStore
+from app.modules.marketing.screens_models import (
+    MarketingAssistantGrant,
+    MarketingBrandConstitution,
+    MarketingCostEvent,
+    MarketingExperiment,
+    MarketingFeedbackEvent,
+    MarketingLibraryAsset,
+)
 from app.modules.marketing.workspace_models import (
     MarketingBrandProfile,
     MarketingChatMessage,
@@ -110,6 +118,12 @@ async def session():
         MarketingPlanItem.__table__,
         MarketingControlEvent.__table__,
         MarketingChatMessage.__table__,
+        MarketingLibraryAsset.__table__,
+        MarketingBrandConstitution.__table__,
+        MarketingFeedbackEvent.__table__,
+        MarketingExperiment.__table__,
+        MarketingCostEvent.__table__,
+        MarketingAssistantGrant.__table__,
     ]
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
@@ -162,15 +176,17 @@ async def test_activation_empty_catalog_and_no_page_is_honest(session):
     data = await svc.overview(session, TENANT)
     assert data["plan"].id == plan.id
     assert data["items"] == []  # empty catalog -> empty plan, nothing invented
+    # Eval P1: an empty plan cannot be approved; rejection still works.
+    with pytest.raises(svc.WorkspaceError, match="empty"):
+        await svc.decide_week_plan(
+            session, tenant_id=TENANT, plan_id=plan.id,
+            decision="approved", actor_id="u1", now=NOW,
+        )
     decided = await svc.decide_week_plan(
-        session,
-        tenant_id=TENANT,
-        plan_id=plan.id,
-        decision="approved",
-        actor_id="u1",
-        now=NOW,
+        session, tenant_id=TENANT, plan_id=plan.id,
+        decision="rejected", actor_id="u1", now=NOW,
     )
-    assert decided.status == "approved"
+    assert decided.status == "rejected"
 
 
 @pytest.mark.asyncio
@@ -335,6 +351,14 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
     data = await svc.overview(session, TENANT)
     assert len(data["items"]) == 1
     item = data["items"][0]
+    # Eval P1: approving a week with no connected account is refused.
+    with pytest.raises(svc.WorkspaceError, match="no connected account"):
+        await svc.decide_week_plan(
+            session, tenant_id=TENANT, plan_id=plan.id,
+            decision="approved", actor_id="u1", now=NOW,
+        )
+    item.account_id = "page-1"
+    await session.flush()
     # Week approval alone must not blind-approve the item.
     decided = await svc.decide_week_plan(
         session, tenant_id=TENANT, plan_id=plan.id,

@@ -94,7 +94,10 @@ ASSISTANT_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | {"pause", "cancel_item", "p
 ASSISTANT_FORBIDDEN = R4_SCREEN_ONLY | FIHRIST_DATA_EDITS | {"spec_patch", "confirm"}
 CHAT_PROPOSAL_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | PROPOSE_ACTIONS
 
-SCREENS = frozenset({"approval", "week", "studio", "chat", "overview"})
+SCREENS = frozenset(
+    {"approval", "week", "studio", "chat", "overview",
+     "library", "brand", "insights", "accounts"}
+)
 ELEMENT_KINDS = frozenset({"spec", "plan_item", "week_plan", "product"})
 CONFIRM_TTL = timedelta(minutes=10)
 ROUTE = "/brand-marketing"
@@ -646,6 +649,11 @@ async def propose_action(
         raise ChatControlError(f"action {action!r} is not proposable")
     if actor_kind == "assistant" and action == "spec_patch":
         await _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref)
+    if actor_kind == "assistant":
+        from app.modules.marketing.screens_service import grant_allows
+
+        if not await grant_allows(session, tenant_id, action):
+            await _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref)
     await _guard_unknown(session, tenant_id, action, target_ref)
     if action == "pause":
         profile = await svc.get_profile(session, tenant_id)
@@ -971,6 +979,14 @@ async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=N
                 "أو المساعد الرئيسي بصلاحياته، مش من هنا.",
             ),
         )
+    if action in ASSISTANT_ALLOWED:
+        # Allowed in principle but refused here = merchant revoked the
+        # grant on the Accounts screen.
+        raise ChatControlError(
+            "الصلاحية دي مسحوبة من المساعد من شاشة الحسابات، "
+            "والتاجر يقدر يرجّعها من هناك.",
+            card=_nav_card("accounts", reason="صلاحيات المساعد بتتظبط من شاشة الحسابات."),
+        )
     raise ChatControlError(f"action {action!r} is not available on this surface")
 
 
@@ -1088,6 +1104,12 @@ async def assistant_action(
     now = now or datetime.now(UTC)
     detail = detail or {}
     if action not in ASSISTANT_ALLOWED:
+        await _refuse(session, tenant_id, "assistant", actor_id, action, target_ref)
+    from app.modules.marketing.screens_service import grant_allows
+
+    if not await grant_allows(session, tenant_id, action):
+        # Merchant revoked this capability on the Accounts screen;
+        # refusal is logged with assistant identity (eval P1).
         await _refuse(session, tenant_id, "assistant", actor_id, action, target_ref)
     if action == "view_status":
         result = await status_card(session, tenant_id=tenant_id)
@@ -1318,6 +1340,18 @@ async def chat_turn(
             facts=tuple(facts),
             untrusted=tuple(untrusted),
         )
+    )
+    # Cost ledger: settled model cost, or honest unknown (NULL).
+    from app.modules.marketing.screens_service import record_cost_event
+
+    await record_cost_event(
+        session,
+        tenant_id=tenant_id,
+        role=str(getattr(getattr(draft.provenance, "role", "brain"), "value", getattr(draft.provenance, "role", "brain"))),
+        model_id=draft.provenance.model_id,
+        cost_usd=getattr(draft.provenance, "cost_usd", None),
+        price_verification=getattr(draft.provenance, "price_verification", "unverified"),
+        request_ref=str(draft.provenance.request_id),
     )
     proposal = getattr(draft, "proposal", None)
     if proposal:

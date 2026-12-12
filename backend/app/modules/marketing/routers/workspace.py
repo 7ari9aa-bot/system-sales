@@ -46,13 +46,43 @@ def _require_surface(*, write: bool = False) -> str:
     return mode
 
 
+_AR_ERRORS = (
+    ("empty", "الخطة فاضية، ضيف منتجات جاهزة الأول."),
+    ("no connected account", "مفيش حساب مربوط، اربط صفحة الأول."),
+    ("needs a reason", "اكتب سبب التعديل عشان يتجهز صح."),
+    ("not found", "العنصر ده مش موجود أو اتشال."),
+    ("not activated", "فعّل التسويق الأول."),
+    ("paused", "التسويق واقف مؤقتا، كمّله الأول."),
+    ("re-approve", "الحقائق اتغيرت من وقت الموافقة، راجع ووافق تاني."),
+    ("expired", "الموافقة انتهت، راجع ووافق تاني."),
+    ("facts block", "حقائق المنتج مانعة الخطوة دي دلوقتي، راجع المنتج."),
+    ("no rendered artifact", "البوست لسه ما اتصيّرش، جهّز الصورة الأول."),
+    ("decision no longer open", "القرار على البوست ده اتقفل خلاص."),
+    ("unknown", "قيمة مش معروفة، راجع الاختيار."),
+)
+
+
 def _err(exc: Exception) -> HTTPException:
-    return HTTPException(status_code=422, detail=str(exc))
+    """Arabic merchant message + stable code; raw English stays in
+    ``message`` for logs, the UI shows ``message_ar`` only (eval P2)."""
+    message = str(exc)
+    message_ar = next(
+        (ar for needle, ar in _AR_ERRORS if needle in message),
+        "العملية ما كملتش، راجع البيانات وجرّب تاني.",
+    )
+    return HTTPException(
+        status_code=422,
+        detail={"code": "marketing_workspace_error", "message": message,
+                "message_ar": message_ar},
+    )
 
 
 class DecisionIn(BaseModel):
     decision: str
     reason: str | None = None
+    # Per-item week decisions: item_id -> approved|rejected. The router
+    # must forward these; dropping them forced blind all-or-nothing.
+    item_decisions: dict[str, str] | None = None
 
 
 class ScheduleIn(BaseModel):
@@ -156,6 +186,7 @@ async def get_workspace(ctx: TenantCtxDep):
     return {
         "mode": mode,
         "profile": _profile_out(data["profile"]),
+        "readiness": data.get("readiness"),
         "queue_count": data["queue_count"],
         "week_plan": (
             {
@@ -248,6 +279,7 @@ async def decide_week_plan(ctx: WriteCtx, plan_id: uuid.UUID, body: DecisionIn):
             plan_id=plan_id,
             decision=body.decision,
             actor_id=str(ctx.user.id),
+            item_decisions=body.item_decisions,
         )
     except svc.WorkspaceError as exc:
         raise _err(exc) from exc
@@ -264,7 +296,19 @@ async def approval_queue(
     rows = await StudioStore(ctx.session).list_specs(
         tenant_id=ctx.tenant_id, status=status, limit=limit
     )
-    return {"items": [_spec_out(r) for r in rows]}
+    # Full approval preview per post: image/price/stock/channel/
+    # account/time/CTA exactly as they will publish (eval P1).
+    from app.modules.marketing.screens_service import approval_preview
+
+    items = []
+    for row in rows:
+        item = _spec_out(row)
+        item["preview"] = await approval_preview(
+            ctx.session, tenant_id=ctx.tenant_id, spec_row=row,
+            currency=ctx.currency,
+        )
+        items.append(item)
+    return {"items": items}
 
 
 @router.post("/marketing/workspace/posts/{spec_id}/decision")

@@ -39,6 +39,14 @@ from app.modules.marketing.studio.spec import (
     TextLayer,
 )
 from app.modules.marketing.studio.store import StudioStore
+from app.modules.marketing.screens_models import (
+    MarketingAssistantGrant,
+    MarketingBrandConstitution,
+    MarketingCostEvent,
+    MarketingExperiment,
+    MarketingFeedbackEvent,
+    MarketingLibraryAsset,
+)
 from app.modules.marketing.workspace_models import (
     MarketingBrandProfile,
     MarketingChatMessage,
@@ -92,14 +100,20 @@ async def session():
         MarketingPlanItem.__table__,
         MarketingControlEvent.__table__,
         MarketingChatMessage.__table__,
+        MarketingLibraryAsset.__table__,
+        MarketingBrandConstitution.__table__,
+        MarketingFeedbackEvent.__table__,
+        MarketingExperiment.__table__,
+        MarketingCostEvent.__table__,
+        MarketingAssistantGrant.__table__,
         MarketingPublishRecord.__table__,
     ]
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
-        await conn.execute(sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT)"))
+        await conn.execute(sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"))
         await conn.execute(
-            sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby')"),
+            sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"),
             {"id": str(TENANT)},
         )
         for ddl in (

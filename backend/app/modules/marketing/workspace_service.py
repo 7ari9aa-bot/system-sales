@@ -403,6 +403,21 @@ async def decide_week_plan(
         .all()
     )
     decided = item_decisions or {}
+    if decision == "approved":
+        # An empty plan, or a plan with no connected account on any
+        # item, cannot be approved into a publishable week (eval P1).
+        # Rejection stays allowed: stopping needs no account.
+        if not items:
+            raise WorkspaceError("week plan is empty; add ready products before approving")
+        if not any(item.account_id for item in items):
+            raise WorkspaceError(
+                "week plan has no connected account; connect a page before approving"
+            )
+        for item in items:
+            if decided.get(str(item.id)) == "approved" and not item.account_id:
+                raise WorkspaceError(
+                    "plan item has no connected account; cannot approve it"
+                )
     known = {str(item.id) for item in items}
     unknown = set(decided) - known
     if unknown:
@@ -477,6 +492,10 @@ async def decide_spec(
     catalog facts first — approving stale facts is refused."""
     if decision not in ("approved", "rejected", "changes_requested"):
         raise WorkspaceError(f"unknown decision {decision!r}")
+    if decision == "changes_requested" and not (reason or "").strip():
+        # "Edit and come back" without a reason gives the brain nothing
+        # to change and the merchant no record of why (eval P1).
+        raise WorkspaceError("changes_requested needs a reason")
     now = now or datetime.now(UTC)
     store = StudioStore(session)
     row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
@@ -529,7 +548,23 @@ async def decide_spec(
         action=f"spec_{decision}",
         allowed=True,
         target_ref=spec_id,
+        detail={"reason": reason} if reason else {},
     )
+    # Feedback Ledger (Brand Brain): same transaction as the decision.
+    from app.modules.marketing.screens_models import MarketingFeedbackEvent
+
+    session.add(
+        MarketingFeedbackEvent(
+            tenant_id=tenant_id,
+            spec_id=spec_id,
+            kind=decision,
+            reason=reason,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            detail={"revision": row.current_revision},
+        )
+    )
+    await session.flush()
     return row
 
 
@@ -696,7 +731,50 @@ async def overview(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             .scalars()
             .all()
         )
-    return {"profile": profile, "queue_count": int(queue), "plan": plan, "items": items}
+    # Live readiness, recomputed now: the activation-time profile goes
+    # stale the moment the merchant adds a product or connects a page,
+    # and the empty states must clear without re-activation (eval P1).
+    counts = (
+        (
+            await session.execute(
+                text(
+                    """
+                SELECT
+                  (SELECT COUNT(*) FROM public.products
+                    WHERE tenant_id = :t AND status = 'active') AS active_products,
+                  (SELECT COUNT(*) FROM public.product_images
+                    WHERE tenant_id = :t) AS images
+                """
+                ),
+                {"t": str(tenant_id)},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    pages = {}
+    for platform in ("facebook", "instagram"):
+        channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
+        if channel and channel["status"] in ("active", "connected") and channel["account_id"]:
+            pages[platform] = {
+                "status": channel["status"],
+                "account_id": channel["account_id"],
+                "display_name": channel["display_name"],
+            }
+    readiness = {
+        "active_products": int(counts["active_products"] or 0),
+        "images": int(counts["images"] or 0),
+        "pages": pages,
+        "empty_catalog": int(counts["active_products"] or 0) == 0,
+        "no_page_connected": not pages,
+    }
+    return {
+        "profile": profile,
+        "queue_count": int(queue),
+        "plan": plan,
+        "items": items,
+        "readiness": readiness,
+    }
 
 
 async def chat(
