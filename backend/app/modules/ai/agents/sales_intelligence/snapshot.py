@@ -163,9 +163,10 @@ async def build_snapshot(
             # totals and the complete low list are the headline; the rest
             # is drill-down the tool still serves live.
             block["summary"] = {
-                key: block["summary"][key]
-                for key in ("counts", "total_units", "low_stock_by_product")
-                if block["summary"].get(key)
+                key: value
+                for key, value in block["summary"].items()
+                if key in ("counts", "total_units", "low_stock_by_product")
+                or isinstance(value, (int, float, str))
             }
         bounded[name] = block
     if not bounded:
