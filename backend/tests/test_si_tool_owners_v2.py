@@ -1,4 +1,4 @@
-"""FIHRIST v2 tool ownership: the 19 si_* tools re-registered with an owner.
+"""FIHRIST v2 tool ownership: the 21 si_* tools re-registered with an owner.
 
 No behaviour change is the contract: same names, handlers, descriptions,
 strict argument schemas, permission gates and risk levels as before. The
@@ -19,7 +19,7 @@ from app.modules.ai.tools import TOOLS, tool_to_openai_schema
 
 si.register_si_tools()
 
-READERS = ("orchestrator", "product", "operations", "analytics", "system_admin")
+READERS = ("orchestrator", "product", "operations", "analytics", "system_admin", "marketing")
 
 EXPECTED_OWNERS = {
     # Analytics: governed metrics, decomposition, audience and profit reads.
@@ -46,6 +46,9 @@ EXPECTED_OWNERS = {
     "si_shop_admin": "system_admin",
     # Orchestrator: the asking owner's own memory notes belong to the one brain.
     "si_memory": "orchestrator",
+    # Marketing: brand-marketing Control surface (read + hash-confirmed control).
+    "si_marketing": "marketing",
+    "si_marketing_control": "marketing",
 }
 
 # The permission gate each tool carried before v2 ownership existed.
@@ -69,11 +72,13 @@ EXPECTED_REQUIRES = {
     "si_expenses_profit": "finance:read",
     "si_purchasing": "purchasing:read",
     "si_memory": None,
+    "si_marketing": "marketing:read",
+    "si_marketing_control": "marketing:read",
 }
 
 
-def test_exactly_the_19_si_tools_are_registered_with_owners():
-    assert len(si.SI_TOOLS) == 19
+def test_exactly_the_21_si_tools_are_registered_with_owners():
+    assert len(si.SI_TOOLS) == 21
     assert set(si.SI_TOOLS) == set(EXPECTED_OWNERS)
     assert si.SI_TOOL_OWNERS == EXPECTED_OWNERS
     assert {n for n in TOOLS if n.startswith("si_")} == set(EXPECTED_OWNERS)
@@ -94,8 +99,11 @@ def test_each_tool_carries_its_owner_and_shared_readers(name, owner):
 def test_no_behaviour_change_gate_risk_tags_or_model_surface(name):
     spec = TOOLS[name]
     assert spec.requires == EXPECTED_REQUIRES[name]
-    # Reads LOW; si_memory (owner-notes write) honestly MEDIUM.
-    assert spec.risk_level == ("MEDIUM" if name == "si_memory" else "LOW")
+    # Reads LOW; the two writes (si_memory owner notes, si_marketing_control
+    # hash-confirmed Control actions) honestly MEDIUM.
+    assert spec.risk_level == (
+        "MEDIUM" if name in ("si_memory", "si_marketing_control") else "LOW"
+    )
     assert spec.tags == ["sales-intelligence"]
     assert callable(spec.handler)
     assert spec.description.strip()

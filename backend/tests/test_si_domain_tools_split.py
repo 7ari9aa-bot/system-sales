@@ -65,8 +65,8 @@ def _scripted(monkeypatch, results):
 
 def test_the_catalog_is_eighteen_domain_tools_over_the_three_parents():
     # Seventeen split from the mega-tools + si_analytics (fe2026120904).
-    assert len(T.SI_TOOLS) == 19
-    assert len(set(T.SI_TOOLS)) == 19
+    assert len(T.SI_TOOLS) == 21
+    assert len(set(T.SI_TOOLS)) == 21
     parents = {p for _n, ps, _r, _t in T.SI_TOOL_CATALOG for p in ps}
     assert parents == {"si_metric", "si_shop", "si_finance"}
     # si_audience is the only mixed-parent tool (activity + top_customers)
@@ -88,6 +88,11 @@ def test_the_migration_children_match_the_catalog():
     # si_memory arrived later still (axis-assistant round, derived from si_shop);
     # ensure_si_tools adds it at runtime, the 0902 children predate it.
     catalog.pop("si_memory")
+    # si_marketing / si_marketing_control arrived later still (assistant
+    # Marketing Control wiring, derived from si_shop); ensure_si_tools
+    # adds them at runtime, the 0902 children predate them.
+    catalog.pop("si_marketing")
+    catalog.pop("si_marketing_control")
     assert module._CHILDREN == catalog
 
 

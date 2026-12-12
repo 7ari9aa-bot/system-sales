@@ -859,7 +859,9 @@ async def run_sales_analysis(
         # A tool that covers several reads checks the permission of the read it was asked for, and
         # the shared runner does not hand it the asker's permissions, so they travel in a context
         # variable around the run. With none known the tool can only refuse (it fails closed).
-        with _permissions.asking_with(actor_permissions, user_id=user_id):
+        with _permissions.asking_with(
+            actor_permissions, user_id=user_id, channel="voice" if spoken else "chat"
+        ):
             result = await runner.run(
                 session,
                 tenant_id,

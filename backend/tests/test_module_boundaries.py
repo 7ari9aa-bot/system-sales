@@ -378,7 +378,12 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # rebased branch measures 414 with an IDENTICAL edge set (verified by
 # edge-set diff), so the branch still adds ZERO edges vs main. A
 # re-measurement on the new base, not new coupling from this branch.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 414
+# 414 -> 415 on 2026-12-12: assistant Marketing Control wiring adds ONE
+# function-scope edge, ai -> marketing.workspace_service (the Control API
+# contract; single import site in sales_intelligence/marketing_tools.py).
+# The assistant reaches marketing only through that service, never its
+# tables, and marketing does not import the assistant back: no new cycle.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 415
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,

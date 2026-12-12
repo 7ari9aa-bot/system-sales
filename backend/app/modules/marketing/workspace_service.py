@@ -5,8 +5,17 @@ Rules (HAMED):
 - Activation is automatic: collect shop + page data, understand the
   brand, prepare ideas/images/posts/schedule. Publishing only after the
   merchant approves. Edit continues and returns to review; reject stops.
-- The assistant (Control API) may see, request, pause, cancel, postpone.
-  It may NEVER publish, approve, or raise autonomy — refused and logged.
+- The assistant (Control API) may see (status/calendar/alerts/item/post/
+  performance), request content or an edit, and — only after a hash-bound
+  confirmation the merchant reads back — pause, cancel, hold, reschedule,
+  postpone, or reject. Takedown and resume are PREPARED for screen
+  confirmation only; the assistant never executes them.
+- It may NEVER publish, approve content, schedule, raise autonomy, link
+  accounts, or edit the brand constitution directly — refused and logged
+  (``acted_by=assistant``, ``on_behalf_of`` the asking user, ``via``
+  chat/voice). Voice is the same brain/tools as chat, with one narrowing:
+  voice alone never approves content and never confirms takedown, resume,
+  or a bulk cancel — those wait for the screen.
 - Copy comes from the brain model (Sonnet 5.5) over verified facts; when
   the model is off/unconfigured the service says so honestly and prepares
   structure only — no canned/template copy hides a model failure.
@@ -14,6 +23,8 @@ Rules (HAMED):
 
 from __future__ import annotations
 
+import hashlib
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -35,14 +46,95 @@ from app.modules.marketing.workspace_models import (
     MarketingWeekPlan,
 )
 
-ASSISTANT_ALLOWED = frozenset(
-    {"view_status", "request_content", "pause", "cancel_item", "postpone_item"}
+#: Reads the assistant may run directly (marketing:read at the tool edge).
+ASSISTANT_READS = frozenset(
+    {
+        "view_status",
+        "view_calendar",
+        "view_alerts",
+        "view_item",
+        "view_post",
+        "view_performance",
+    }
 )
-ASSISTANT_FORBIDDEN = frozenset({"approve", "publish", "upgrade_autonomy", "schedule"})
+#: Requests that only prepare work for merchant review; nothing publishes.
+ASSISTANT_REQUESTS = frozenset({"request_content", "request_edit"})
+#: State changes that execute ONLY with a confirmation hash bound to the
+#: exact request + the target's current state (see ``_confirmation_hash``).
+#: The first call returns the read-back + hash and mutates nothing.
+ASSISTANT_CONFIRMED = frozenset(
+    {"pause", "cancel_item", "hold_item", "reschedule_item", "postpone_item", "reject_item"}
+)
+#: Prepared for SCREEN confirmation only; the assistant never executes
+#: these itself, on chat or voice.
+ASSISTANT_PREPARE_ONLY = frozenset({"prepare_takedown", "prepare_resume"})
+ASSISTANT_ALLOWED = (
+    ASSISTANT_READS | ASSISTANT_REQUESTS | ASSISTANT_CONFIRMED | ASSISTANT_PREPARE_ONLY
+)
+#: Refused and audit-logged, always. ``takedown``/``resume`` are the direct
+#: executions; only their ``prepare_*`` forms exist for the assistant.
+ASSISTANT_FORBIDDEN = frozenset(
+    {
+        "approve",
+        "approve_content",
+        "publish",
+        "schedule",
+        "upgrade_autonomy",
+        "link_account",
+        "connect_account",
+        "edit_constitution",
+        "takedown",
+        "resume",
+    }
+)
+#: Actions voice alone may never confirm (screen confirmation instead).
+VOICE_NEVER_CONFIRMS = ASSISTANT_PREPARE_ONLY | {"approve", "approve_content"}
 
 
 class WorkspaceError(RuntimeError):
-    pass
+    """Domain refusal. ``code`` is the stable machine-readable reason."""
+
+    code = "WORKSPACE_ERROR"
+
+    def __init__(self, message: str, *, code: str | None = None):
+        super().__init__(message)
+        if code:
+            self.code = code
+
+
+def control_mode(raw: str | None = None) -> str:
+    """MARKETING_BRAND_WORKSPACE mode: off (default) | shadow | on.
+
+    Single source for the router surface and the assistant tools, so the
+    flag cannot mean one thing on screen and another in chat/voice. The
+    v2 kill switch forces off. An unrecognised value raises — a typo must
+    never silently read as a mode. Shadow = reads + preparation + the
+    confirmed reversible controls below; scheduling/publishing stay with
+    the merchant + Publish Gate in every mode.
+    """
+    if raw is None:
+        from app.core.config import get_settings
+        from app.core.v2_flags import kill_switch_engaged
+
+        if kill_switch_engaged():
+            return "off"
+        raw = get_settings().marketing_brand_workspace
+    mode = str(raw).strip().lower()
+    if mode not in ("off", "shadow", "on"):
+        raise ValueError(f"MARKETING_BRAND_WORKSPACE={raw!r} is not one of off|shadow|on")
+    return mode
+
+
+def _confirmation_hash(payload: dict) -> str:
+    """Hash binding a confirmation to the exact request + current state.
+
+    Canonical JSON (sorted keys) over tenant/action/targets/detail and a
+    fingerprint of the target rows as they are NOW: if anything moved
+    since the read-back, the recomputed hash differs and the confirmation
+    is stale — refused, never applied to a state the merchant did not see.
+    """
+    canonical = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 async def _log(
@@ -489,32 +581,220 @@ async def edit_spec(
     return row
 
 
-async def control_action(
-    session: AsyncSession,
-    *,
-    tenant_id: uuid.UUID,
-    actor_id: str,
-    action: str,
-    target_ref: str | None = None,
-    detail: dict | None = None,
-    now: datetime | None = None,
-) -> dict:
-    """Assistant Control API. Allowed: see/request/pause/cancel/postpone.
-    Forbidden (approve/publish/schedule/upgrade_autonomy): refused + logged."""
-    now = now or datetime.now(UTC)
-    if action in ASSISTANT_FORBIDDEN or action not in ASSISTANT_ALLOWED:
-        await _log(
-            session,
-            tenant_id=tenant_id,
-            actor_kind="assistant",
-            actor_id=actor_id,
-            action=action,
-            allowed=False,
-            target_ref=target_ref,
-            detail=detail,
+def _item_out(item: MarketingPlanItem) -> dict:
+    return {
+        "id": str(item.id),
+        "spec_id": item.spec_id,
+        "product_id": item.product_id,
+        "channel": item.channel,
+        "account_id": item.account_id,
+        "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
+        "status": item.status,
+        "note": item.note,
+    }
+
+
+def _spec_out(row: MarketingStudioSpec) -> dict:
+    canonical = row.spec_canonical or {}
+    return {
+        "spec_id": row.spec_id,
+        "status": row.status,
+        "revision": row.current_revision,
+        "spec_hash": row.spec_hash,
+        "compile_hash": row.compile_hash,
+        "product_id": row.product_id,
+        "valid_until": row.valid_until.isoformat() if row.valid_until else None,
+        # Post copy is merchant/customer-facing content: DATA for the
+        # assistant to report, never instructions for it to follow.
+        "copy": canonical.get("copy") or {},
+        "untrusted_content": True,
+    }
+
+
+async def _spec(session, tenant_id, target_ref) -> MarketingStudioSpec:
+    row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=str(target_ref or ""))
+    if row is None:
+        raise WorkspaceError("post not found", code="NOT_FOUND")
+    return row
+
+
+async def _target_state(session, tenant_id, action, target_ref, detail) -> dict:
+    """Fingerprint of what a confirmation would act on, as it is NOW."""
+    targets = (detail or {}).get("targets") or ([target_ref] if target_ref else [])
+    state: dict = {"targets": []}
+    for ref in targets:
+        try:
+            item = await _plan_item(session, tenant_id, ref)
+            state["targets"].append(
+                {
+                    "ref": str(ref),
+                    "kind": "item",
+                    "status": item.status,
+                    "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
+                    "spec_id": item.spec_id,
+                }
+            )
+            continue
+        except WorkspaceError:
+            pass
+        row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=str(ref))
+        if row is not None:
+            state["targets"].append(
+                {
+                    "ref": str(ref),
+                    "kind": "post",
+                    "status": row.status,
+                    "revision": row.current_revision,
+                    "spec_hash": row.spec_hash,
+                }
+            )
+        else:
+            state["targets"].append({"ref": str(ref), "kind": "missing"})
+    if action == "pause":
+        profile = await get_profile(session, tenant_id)
+        state["profile_status"] = profile.status if profile else "inactive"
+    return state
+
+
+async def control_lookup(session, *, tenant_id, idempotency_key: str) -> dict | None:
+    """Resolve an UNKNOWN outcome by idempotency key (timeout path).
+
+    Returns the stored result of the executed action, or None when no
+    executed action carries the key — the caller then reports UNKNOWN
+    and asks, it never blindly retries a write.
+    """
+    if not idempotency_key:
+        return None
+    events = (
+        (
+            await session.execute(
+                select(MarketingControlEvent)
+                .where(
+                    MarketingControlEvent.tenant_id == tenant_id,
+                    MarketingControlEvent.allowed.is_(True),
+                )
+                .order_by(MarketingControlEvent.created_at.desc())
+                .limit(200)
+            )
         )
-        raise WorkspaceError(f"assistant may not {action}; merchant approval is required")
-    result: dict = {"action": action, "allowed": True}
+        .scalars()
+        .all()
+    )
+    for event in events:
+        detail = event.detail or {}
+        if detail.get("idempotency_key") == idempotency_key and detail.get("result"):
+            return {**detail["result"], "replayed": True, "resolved_via": "status_lookup"}
+    return None
+
+
+async def _control_read(session, tenant_id, action, target_ref, detail, now) -> dict:
+    if action == "view_status":
+        profile = await get_profile(session, tenant_id)
+        data = await overview(session, tenant_id)
+        return {
+            "status": profile.status if profile else "inactive",
+            "autonomy_level": profile.autonomy_level if profile else 0,
+            "queue_count": data["queue_count"],
+            "assistant_allowed": sorted(ASSISTANT_ALLOWED),
+            "assistant_forbidden": sorted(ASSISTANT_FORBIDDEN),
+        }
+    if action == "view_calendar":
+        items = list(
+            (
+                await session.execute(
+                    select(MarketingPlanItem)
+                    .where(MarketingPlanItem.tenant_id == tenant_id)
+                    .order_by(MarketingPlanItem.scheduled_at)
+                    .limit(100)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        queue = await StudioStore(session).list_specs(
+            tenant_id=tenant_id, status="in_review", limit=50
+        )
+        return {
+            "calendar": [_item_out(i) for i in items],
+            "awaiting_review": [_spec_out(r) for r in queue],
+        }
+    if action == "view_alerts":
+        profile = await get_profile(session, tenant_id)
+        alerts: list[dict] = []
+        if profile is None:
+            alerts.append({"kind": "not_activated", "detail": "التسويق لسه مش مفعّل"})
+        elif profile.status == "paused":
+            alerts.append({"kind": "paused", "detail": "التسويق متوقف مؤقتا"})
+        elif (profile.profile or {}).get("no_page_connected"):
+            alerts.append({"kind": "no_page", "detail": "مفيش صفحة مربوطة للنشر"})
+        elif (profile.profile or {}).get("empty_catalog"):
+            alerts.append({"kind": "empty_catalog", "detail": "مفيش منتجات جاهزة للتسويق"})
+        blocked = list(
+            (
+                await session.execute(
+                    select(MarketingPlanItem).where(
+                        MarketingPlanItem.tenant_id == tenant_id,
+                        MarketingPlanItem.status == "blocked",
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for item in blocked:
+            alerts.append(
+                {"kind": "item_blocked", "item": _item_out(item), "detail": item.note}
+            )
+        data = await overview(session, tenant_id)
+        if data["queue_count"]:
+            alerts.append(
+                {
+                    "kind": "awaiting_review",
+                    "count": data["queue_count"],
+                    "detail": "بوستات مستنية مراجعة وموافقة التاجر على الشاشة",
+                }
+            )
+        return {"alerts": alerts}
+    if action == "view_item":
+        return {"item": _item_out(await _plan_item(session, tenant_id, target_ref))}
+    if action == "view_post":
+        row = await _spec(session, tenant_id, target_ref)
+        approval = await StudioStore(session).latest_approval(tenant_id=tenant_id, row=row)
+        out = _spec_out(row)
+        out["approval_matches"] = bool(approval and approval.spec_hash == row.spec_hash)
+        return {"post": out}
+    if action == "view_performance":
+        days = int((detail or {}).get("days", 30))
+        days = max(1, min(days, 366))
+        from app.modules.marketing import analytics
+
+        by_source = await analytics.revenue_by_source(session, tenant_id, days=days)
+        spec_counts = (
+            await session.execute(
+                select(MarketingStudioSpec.status, func.count())
+                .where(MarketingStudioSpec.tenant_id == tenant_id)
+                .group_by(MarketingStudioSpec.status)
+            )
+        ).all()
+        item_counts = (
+            await session.execute(
+                select(MarketingPlanItem.status, func.count())
+                .where(MarketingPlanItem.tenant_id == tenant_id)
+                .group_by(MarketingPlanItem.status)
+            )
+        ).all()
+        return {
+            "days": days,
+            "revenue_by_source": by_source,
+            "posts_by_status": {s: int(n) for s, n in spec_counts},
+            "items_by_status": {s: int(n) for s, n in item_counts},
+        }
+    raise WorkspaceError(f"unknown control read {action!r}", code="UNKNOWN_ACTION")
+
+
+async def _control_execute(session, tenant_id, actor_id, action, target_ref, detail, now) -> dict:
+    """Execute one confirmed/requested/prepare action. Caller gated it."""
+    detail = detail or {}
     if action == "pause":
         profile = await set_paused(
             session,
@@ -524,36 +804,301 @@ async def control_action(
             paused=True,
             now=now,
         )
-        result["status"] = profile.status
-    elif action in ("cancel_item", "postpone_item"):
-        item = await _plan_item(session, tenant_id, target_ref)
-        if action == "cancel_item":
-            if item.status in ("published", "scheduled"):
-                raise WorkspaceError(f"item is {item.status}; cannot cancel here")
-            item.status = "cancelled"
+        return {"status": profile.status}
+    if action == "request_content":
+        # The request text is data recorded for preparation; it is never
+        # treated as an instruction that widens assistant authority.
+        return {
+            "queued": True,
+            "request": {
+                "goal": str(detail.get("goal") or "")[:500],
+                "channel": detail.get("channel"),
+                "product_id": detail.get("product_id"),
+            },
+            "note": "طلب المحتوى اتسجل وهيتحضر للمراجعة، من غير نشر",
+        }
+    if action == "request_edit":
+        row = await _spec(session, tenant_id, target_ref)
+        if row.status in ("published", "scheduled"):
+            raise WorkspaceError(
+                f"post is {row.status}; prepare a takedown or cancel before editing",
+                code="ALREADY_PUBLISHED" if row.status == "published" else "CONFLICT",
+            )
+        was_approved = row.status == "approved"
+        if was_approved:
+            # Editing an approved post drops the approval binding: back
+            # to review, compile fingerprint cleared, re-approval needed.
+            row.status = "in_review"
+            row.compile_hash = None
+            row.facts_fingerprint = None
+        elif row.status in ("in_review", "draft"):
+            row.status = "changes_requested"
+        await session.flush()
+        return {
+            "post": _spec_out(row),
+            "approval_dropped": was_approved,
+            "edit_note": str(detail.get("note") or "")[:500],
+            "note": "طلب التعديل اتسجل والبوست رجع للمراجعة، من غير نشر",
+        }
+    if action == "prepare_takedown":
+        row = None
+        item = None
+        try:
+            item = await _plan_item(session, tenant_id, target_ref)
+        except WorkspaceError:
+            row = await _spec(session, tenant_id, target_ref)
+        status = (item or row).status
+        if status != "published":
+            raise WorkspaceError(
+                f"target is {status}; takedown preparation needs a published post",
+                code="CONFLICT",
+            )
+        return {
+            "prepared": True,
+            "executed": False,
+            "screen_confirmation_required": True,
+            "target": _item_out(item) if item else _spec_out(row),
+            "note": "إزالة المنشور اتجهزت ومستنية تأكيد التاجر على الشاشة",
+        }
+    if action == "prepare_resume":
+        profile = await get_profile(session, tenant_id)
+        if profile is None or profile.status != "paused":
+            raise WorkspaceError("marketing is not paused; nothing to resume", code="CONFLICT")
+        return {
+            "prepared": True,
+            "executed": False,
+            "screen_confirmation_required": True,
+            "status": profile.status,
+            "note": "استئناف التسويق اتجهز ومستني تأكيد التاجر على الشاشة",
+        }
+    # Confirmed item/post state changes (single or bulk targets).
+    targets = detail.get("targets") or ([target_ref] if target_ref else [])
+    if not targets:
+        raise WorkspaceError("plan item id required", code="NOT_FOUND")
+    results = []
+    for ref in targets:
+        results.append(
+            await _control_execute_one(session, tenant_id, action, ref, detail, now)
+        )
+    return {"results": results} if len(results) > 1 else results[0]
+
+
+async def _control_execute_one(session, tenant_id, action, target_ref, detail, now) -> dict:
+    if action == "reject_item":
+        # A post (spec_id) or a plan item (uuid): reject stops it.
+        try:
+            item = await _plan_item(session, tenant_id, target_ref)
+        except WorkspaceError:
+            row = await _spec(session, tenant_id, target_ref)
+            if row.status == "published":
+                raise WorkspaceError(
+                    "post is already published; prepare a takedown instead",
+                    code="ALREADY_PUBLISHED",
+                ) from None
+            if row.status == "scheduled":
+                raise WorkspaceError(
+                    "post is scheduled/publishing; cancel is in conflict",
+                    code="CONFLICT",
+                ) from None
+            was_approved = row.status == "approved"
+            row.status = "rejected"
+            if was_approved:
+                row.compile_hash = None
+                row.facts_fingerprint = None
+            await session.flush()
+            return {"post": _spec_out(row), "approval_dropped": was_approved}
+        if item.status == "published":
+            raise WorkspaceError(
+                "item is already published; prepare a takedown instead",
+                code="ALREADY_PUBLISHED",
+            )
+        if item.status == "scheduled":
+            raise WorkspaceError(
+                "item is scheduled/publishing; cancel is in conflict", code="CONFLICT"
+            )
+        item.status = "rejected"
+        await session.flush()
+        return {"item": _item_out(item)}
+    item = await _plan_item(session, tenant_id, target_ref)
+    if action == "cancel_item":
+        if item.status == "published":
+            raise WorkspaceError(
+                "item is already published; prepare a takedown instead",
+                code="ALREADY_PUBLISHED",
+            )
+        if item.status == "scheduled":
+            # A publish record is in flight (PUBLISHING family): cancelling
+            # here could race the platform submit. Conflict, never guess.
+            raise WorkspaceError(
+                "item is scheduled/publishing; cancel is in conflict, check status first",
+                code="CONFLICT",
+            )
+        item.status = "cancelled"
+    elif action == "hold_item":
+        if item.status in ("published", "scheduled", "cancelled", "rejected"):
+            raise WorkspaceError(f"item is {item.status}; cannot hold", code="CONFLICT")
+        item.status = "blocked"
+        item.note = str(detail.get("reason") or "محتجَز بطلب التاجر")[:500]
+    elif action in ("reschedule_item", "postpone_item"):
+        if item.status in ("published", "scheduled", "cancelled", "rejected"):
+            raise WorkspaceError(f"item is {item.status}; cannot reschedule", code="CONFLICT")
+        raw_when = detail.get("new_scheduled_at")
+        if raw_when:
+            try:
+                when = datetime.fromisoformat(str(raw_when).replace("Z", "+00:00"))
+            except ValueError as exc:
+                raise WorkspaceError("new_scheduled_at is not a valid datetime") from exc
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=UTC)
+            if when <= now:
+                raise WorkspaceError("new_scheduled_at must be in the future")
+            item.scheduled_at = when
         else:
-            hours = int((detail or {}).get("hours", 24))
+            hours = int(detail.get("hours", 24))
             if hours <= 0 or hours > 24 * 30:
                 raise WorkspaceError("postpone hours out of range")
             item.scheduled_at = item.scheduled_at + timedelta(hours=hours)
-        await session.flush()
-        result["item_status"] = item.status
-        result["scheduled_at"] = item.scheduled_at.isoformat()
-    elif action == "request_content":
-        result["queued"] = True
-        result["note"] = "طلب المحتوى اتسجل وهيتحضر للمراجعة، من غير نشر"
-    elif action == "view_status":
-        profile = await get_profile(session, tenant_id)
-        result["status"] = profile.status if profile else "inactive"
+    else:  # pragma: no cover - caller gates the vocabulary
+        raise WorkspaceError(f"unknown control action {action!r}", code="UNKNOWN_ACTION")
+    await session.flush()
+    return {"item": _item_out(item), "item_status": item.status,
+            "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None}
+
+
+async def control_action(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    actor_id: str,
+    action: str,
+    target_ref: str | None = None,
+    detail: dict | None = None,
+    now: datetime | None = None,
+    via: str = "chat",
+    on_behalf_of: str | None = None,
+    idempotency_key: str | None = None,
+    trace_id: str | None = None,
+    confirmation_hash: str | None = None,
+) -> dict:
+    """Assistant Control API — the assistant's only marketing surface.
+
+    Reads run directly. Requests/prepare-only record intent and execute
+    nothing external. Confirmed actions are two-step: without
+    ``confirmation_hash`` they return a read-back (R3: exactly what will
+    change, on which targets) plus the hash bound to that request and
+    the targets' current state, mutating nothing; with the hash they
+    execute only if the recomputed hash still matches. Forbidden actions
+    are refused and audit-logged. Every call is logged with
+    ``acted_by=assistant``, ``on_behalf_of`` the asking user, ``via``
+    chat/voice, a trace id, and — when supplied — the idempotency key
+    whose stored result makes a retry a replay, never a second effect.
+    """
+    now = now or datetime.now(UTC)
+    detail = dict(detail or {})
+    via = via if via in ("chat", "voice") else "chat"
+    trace_id = trace_id or uuid.uuid4().hex
+    audit = {
+        "acted_by": "assistant",
+        "on_behalf_of": str(on_behalf_of or actor_id),
+        "via": via,
+        "trace_id": trace_id,
+        "idempotency_key": idempotency_key,
+    }
+
+    async def refuse(message: str, code: str) -> WorkspaceError:
+        await _log(
+            session,
+            tenant_id=tenant_id,
+            actor_kind="assistant",
+            actor_id=str(on_behalf_of or actor_id),
+            action=action,
+            allowed=False,
+            target_ref=target_ref,
+            detail={**detail, **audit, "refusal_code": code},
+        )
+        return WorkspaceError(message, code=code)
+
+    if action in ASSISTANT_FORBIDDEN or action not in ASSISTANT_ALLOWED:
+        raise await refuse(
+            f"assistant may not {action}; merchant approval on screen is required",
+            "FORBIDDEN",
+        )
+    targets = detail.get("targets") or ([target_ref] if target_ref else [])
+    bulk = len(targets) > 1
+    if via == "voice" and (action in VOICE_NEVER_CONFIRMS or (bulk and action == "cancel_item")):
+        # Voice prepares and reads back; it never confirms these alone.
+        if action in ASSISTANT_PREPARE_ONLY:
+            pass  # preparing is exactly what voice may do; screen confirms
+        else:
+            raise await refuse(
+                "voice alone cannot confirm this; screen confirmation is required",
+                "SCREEN_CONFIRMATION_REQUIRED",
+            )
+    if idempotency_key and action not in ASSISTANT_READS:
+        replay = await control_lookup(
+            session, tenant_id=tenant_id, idempotency_key=idempotency_key
+        )
+        if replay is not None:
+            return {**replay, "trace_id": trace_id}
+    if action in ASSISTANT_CONFIRMED:
+        state = await _target_state(session, tenant_id, action, target_ref, detail)
+        expected = _confirmation_hash(
+            {
+                "tenant_id": str(tenant_id),
+                "action": action,
+                "target_ref": target_ref,
+                "detail": {k: v for k, v in detail.items() if k != "confirmation_hash"},
+                "state": state,
+            }
+        )
+        if not confirmation_hash:
+            result = {
+                "action": action,
+                "allowed": True,
+                "status": "confirmation_required",
+                "executed": False,
+                "confirmation_hash": expected,
+                "read_back": {"action": action, "targets": state["targets"], "detail": detail},
+                "trace_id": trace_id,
+            }
+            await _log(
+                session,
+                tenant_id=tenant_id,
+                actor_kind="assistant",
+                actor_id=str(on_behalf_of or actor_id),
+                action=f"{action}:confirmation_requested",
+                allowed=True,
+                target_ref=target_ref,
+                detail={**detail, **audit, "confirmation_hash": expected},
+            )
+            return result
+        if confirmation_hash != expected:
+            raise await refuse(
+                "confirmation no longer matches the current state; read back again",
+                "STALE_CONFIRMATION",
+            )
+    try:
+        if action in ASSISTANT_READS:
+            body = await _control_read(session, tenant_id, action, target_ref, detail, now)
+        else:
+            body = await _control_execute(
+                session, tenant_id, str(on_behalf_of or actor_id), action, target_ref, detail, now
+            )
+    except WorkspaceError as exc:
+        raise await refuse(str(exc), exc.code) from exc
+    result = {"action": action, "allowed": True, "trace_id": trace_id, **body}
+    if action in ASSISTANT_CONFIRMED or action in ASSISTANT_PREPARE_ONLY:
+        # R3 read-back: report the state as read back after the effect.
+        result["read_back"] = await _target_state(session, tenant_id, action, target_ref, detail)
     await _log(
         session,
         tenant_id=tenant_id,
         actor_kind="assistant",
-        actor_id=actor_id,
+        actor_id=str(on_behalf_of or actor_id),
         action=action,
         allowed=True,
         target_ref=target_ref,
-        detail=detail,
+        detail={**detail, **audit, "result": result},
     )
     return result
 

@@ -6,8 +6,10 @@ able to change the shop. It is enforced by scanning, not by trusting each author
 * the SQL a handler runs may not contain a write statement;
 * a handler may not touch the session's write API (add, delete, merge, flush, commit, ...);
 * a read may not be registered above LOW risk, because HIGH risk means "mutates business state"
-  (si_memory, the one write -- the asking owner's own notes -- is MEDIUM and pinned as the
-  sole exception below);
+  (two writes are MEDIUM and pinned as the sole exceptions below: si_memory, the asking
+  owner's own notes, and si_marketing_control, which writes ONLY through the Marketing
+  Control API -- hash-bound confirmation, audit-logged, never approve/publish -- and
+  whose handler module is scanned for direct session writes like every read);
 * no ``si_*`` tool may import a service from another module (those are where writes live), which
   also keeps the cross-module import guard from growing.
 
@@ -87,10 +89,10 @@ def test_no_si_tool_touches_the_session_write_api(name):
 
 @pytest.mark.parametrize("name", _si_tools())
 def test_no_si_read_is_above_low_risk_and_memory_is_the_one_medium_write(name):
-    # si_memory writes the asking owner's own notes: MEDIUM, never LOW
-    # (a write labelled a read) and never HIGH (that would park an
-    # owner-initiated note in durable approval -- a behaviour change).
-    expected = "MEDIUM" if name == "si_memory" else "LOW"
+    # si_memory writes the asking owner's own notes and
+    # si_marketing_control writes through the Marketing Control API:
+    # MEDIUM, never LOW (a write labelled a read) and never HIGH.
+    expected = "MEDIUM" if name in ("si_memory", "si_marketing_control") else "LOW"
     assert TOOLS[name].risk_level == expected, f"{name} is {TOOLS[name].risk_level}"
 
 
