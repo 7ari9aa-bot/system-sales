@@ -56,6 +56,17 @@ class SearchPort(Protocol):
         ...
 
 
+def _bm25_enabled() -> bool:
+    from app.core.config import get_settings
+
+    mode = get_settings().product_search_bm25
+    if mode == "off":
+        return False
+    if mode == "on":
+        return True
+    raise ValueError(f"PRODUCT_SEARCH_BM25 must be 'off' or 'on', got {mode!r}")
+
+
 class PostgresSearch:
     """The §45 adapter that ships: a contains-match over the live tables.
 
@@ -147,7 +158,33 @@ class PostgresSearch:
                     )
                 )
 
-        if "product" in wanted:
+        if "product" in wanted and is_postgres and _bm25_enabled():
+            # PRODUCT_SEARCH_BM25=on: BM25+RRF re-ranking over the exact/
+            # FTS/trigram/lexical candidate arms. Off (default) never
+            # reaches here — the arm below is the current behaviour.
+            from app.core.product_search_ranking import search_products_ranked
+
+            ranked = await search_products_ranked(session, tenant_id, term, limit=limit)
+            for i, hit in enumerate(ranked.hits):
+                snippet = " · ".join(
+                    part
+                    for part in (
+                        hit.matched_sku,
+                        hit.option_values.get("color") or hit.option_values.get("اللون"),
+                        hit.option_values.get("size") or hit.option_values.get("المقاس"),
+                    )
+                    if part
+                )
+                hits.append(
+                    SearchHit(
+                        entity_type="product",
+                        entity_id=hit.product_id,
+                        title=hit.title,
+                        snippet=snippet or None,
+                        rank=0.0 if hit.exact_match else 1.0 + i * 0.01,
+                    )
+                )
+        elif "product" in wanted:
             # AND means ONE variant: «بيج M» must not match a product whose
             # beige variant is L and whose grey variant is M (each word
             # matched a different variant — the live OR failure). A word
