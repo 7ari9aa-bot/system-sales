@@ -95,6 +95,18 @@ export function highImpactReasons(data) {
     reasons.push("money");
   }
   if (data.exceptions.length > 0) reasons.push("exceptions");
+  // A stock count that lowers on-hand deserves its own flag: it is the
+  // one Phase-9 operand that can hide shrinkage behind a plain number.
+  if (
+    data.changes.some(
+      (change) =>
+        change.entity === "inventory_balance" &&
+        change.quantity !== null &&
+        change.quantity < 0,
+    )
+  ) {
+    reasons.push("stock_down");
+  }
   return reasons;
 }
 
@@ -123,4 +135,110 @@ export function operandDisplay(value) {
   if (typeof value === "boolean") return value ? "✓" : "✗";
   if (typeof value === "object") return "…";
   return String(value);
+}
+
+/**
+ * Phase 9/10 capabilities whose plan shapes this card renders in plain
+ * Arabic. Their stored summary is an English machine line carrying raw
+ * ids, so for these the card shows the Arabic capability label plus the
+ * grouped operands instead of the summary. Unknown capabilities keep
+ * the server summary (decoration) and humanised entity/field names.
+ */
+export const KNOWN_CAPABILITIES = new Set([
+  "product.plan_update",
+  "product.plan_variant_add",
+  "purchase.plan_draft",
+  "stock.adjustment_prepare",
+  "import.session.start",
+]);
+
+export function isKnownCapability(capability) {
+  return KNOWN_CAPABILITIES.has(String(capability ?? ""));
+}
+
+/**
+ * Machine exception codes the Phase-9 preparers / import staging put on
+ * a plan, longest first so e.g. duplicate_sku wins over a shorter
+ * prefix. The card translates the code and keeps the remainder (row,
+ * colour:size tag, SKU, sheet) as bidi-isolated detail — the owner
+ * must see WHICH row was isolated, in Arabic, not a raw code.
+ */
+const EXCEPTION_CODES = [
+  "no_purchase_needed_projected_covers_target",
+  "quarantine_clamped_on_apply",
+  "mapping_missing_required",
+  "variant_cap_reached",
+  "supplier_not_active",
+  "mapping_unconfirmed",
+  "missing_unit_cost",
+  "missing_supplier",
+  "unsupported_sheet",
+  "duplicate_variant",
+  "duplicate_sheet",
+  "invalid_variant",
+  "invalid_field",
+  "duplicate_sku",
+  "ignored_sheet",
+  "isolated_more",
+  "no_change",
+  "isolated",
+];
+
+const EXCEPTION_REASONS = [
+  "price_minor_must_be_positive_integer",
+  "colour_and_size_required",
+  "colour_spellings_disagree",
+  "must_be_non_empty_text",
+  "must_be_text_or_null",
+  "repeated_in_proposal",
+  "already_exists",
+  "unknown_fields",
+  "must_be_object",
+  "sku_invalid",
+];
+
+export function parseException(raw) {
+  const text = String(raw ?? "").trim();
+  for (const code of EXCEPTION_CODES) {
+    if (text === code) return { code, detail: "", reason: null };
+    if (text.startsWith(`${code}:`)) {
+      const parts = text.slice(code.length + 1).split(":");
+      let reason = null;
+      const last = parts[parts.length - 1];
+      if (EXCEPTION_REASONS.includes(last)) {
+        reason = last;
+        parts.pop();
+      } else if (/^exceeds_\d+_characters$/.test(last)) {
+        reason = "exceeds_characters";
+        parts.pop();
+      }
+      return { code, detail: parts.join(" · "), reason };
+    }
+  }
+  return { code: null, detail: text, reason: null };
+}
+
+/**
+ * Structured before/after operand (variant create {colour,size,sku,
+ * price_minor}, import sheet {create,update,preview_hash}) as labelled
+ * parts. Rendering these as "…" would hide exactly what is being
+ * approved. price_minor is money (minor units); a preview_hash is a
+ * fingerprint, shown short. Unknown keys pass through for humanising.
+ */
+export function operandParts(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const parts = [];
+  for (const [key, entry] of Object.entries(value)) {
+    if (entry === null || entry === undefined || entry === "") continue;
+    if (key === "price_minor" && typeof entry === "number") {
+      parts.push({ key, amountMinor: entry });
+    } else if (key === "preview_hash") {
+      parts.push({ key, value: shortHash(String(entry)), mono: true });
+    } else if (typeof entry === "object") {
+      parts.push({ key, value: "…" });
+    } else {
+      parts.push({ key, value: String(entry), mono: key === "sku" });
+    }
+  }
+  return parts.length > 0 ? parts : null;
 }
