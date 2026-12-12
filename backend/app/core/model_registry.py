@@ -22,6 +22,7 @@ from app.modules.imports import models as imports  # noqa: F401
 from app.modules.inventory import models as inventory  # noqa: F401
 from app.modules.marketing import catalog_event_models as marketing_catalog_events  # noqa: F401
 from app.modules.marketing import media_models as marketing_media  # noqa: F401
+from app.modules.marketing import workspace_models as marketing_workspace  # noqa: F401
 from app.modules.marketing.models import orm as marketing  # noqa: F401
 from app.modules.marketing.publishing import models as marketing_publishing  # noqa: F401
 from app.modules.marketing.studio import models as marketing_studio  # noqa: F401

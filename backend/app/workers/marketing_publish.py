@@ -17,11 +17,11 @@ scheduler's per-job savepoint only owns the job row) and the
 checkpoint callback commits + re-binds the tenant GUC (transaction-
 local, so it must be re-bound after every commit).
 
-Fact provider: fail-closed until the marketing spec wiring lands.
-The gate re-checks price/availability/offer/account/pause from
-current system facts; until a real provider is composed here, every
-record blocks with ``facts_unavailable`` and nothing can publish on
-stale approval facts — flipping the flag alone is never enough.
+Fact provider: the real catalog read model
+(``app.modules.marketing.fact_provider.PublishFactProvider``) re-checks
+price/availability/account/pause from current system facts before any
+submit; unreadable facts block instead of publishing on stale approval
+facts.
 """
 
 from __future__ import annotations
@@ -37,18 +37,6 @@ INTERVAL = timedelta(minutes=1)  # Instagram due-time precision
 DEFAULT_LIMIT = 50
 
 
-class _UnavailableFactProvider:
-    """Fail-closed placeholder: no current facts, no publish."""
-
-    async def current_state(self, record: Any) -> Any:
-        from app.modules.marketing.publishing.contracts import FactsUnavailableError
-
-        raise FactsUnavailableError(
-            "marketing fact provider is not wired yet (catalog/pricing/inventory "
-            "read model pending); refusing to publish on approval-time facts"
-        )
-
-
 async def handle_marketing_publish_sweep(session: Any, tenant_id: Any, payload: dict) -> dict:
     """Scheduler handler: one tenant, bounded, safe no-op when off.
 
@@ -56,6 +44,7 @@ async def handle_marketing_publish_sweep(session: Any, tenant_id: Any, payload: 
     not used for gate work (see module docstring).
     """
     from app.core.db import SessionLocal, bind_tenant
+    from app.modules.marketing.fact_provider import PublishFactProvider
     from app.modules.marketing.publishing.adapters import default_adapters
     from app.modules.marketing.publishing.effects import DbEffectRecorder
     from app.modules.marketing.publishing.flags import PublishGateMode, publish_gate_mode
@@ -75,7 +64,7 @@ async def handle_marketing_publish_sweep(session: Any, tenant_id: Any, payload: 
         gate = PublishGate(
             DbPublishStore(gate_session),
             default_adapters(),
-            _UnavailableFactProvider(),
+            PublishFactProvider(gate_session),
             DbEffectRecorder(gate_session),
             checkpoint=checkpoint,
         )

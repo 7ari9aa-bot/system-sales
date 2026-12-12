@@ -381,6 +381,13 @@ class Settings(BaseSettings):
     # unrecognised value raises at mode resolution.
     marketing_publish_gate: str = "off"
 
+    # Brand Marketing workspace (full-screen marketing + embedded chat +
+    # Control API). "off" (default) = routes 404, zero behaviour change.
+    # "shadow" = reads + activation/plan preparation, no scheduling.
+    # "on" = merchant-approved scheduling through the Publish Gate (which
+    # has its own flag). The v2 kill switch also forces this off.
+    marketing_brand_workspace: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the

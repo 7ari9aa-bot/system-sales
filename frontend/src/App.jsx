@@ -35,6 +35,7 @@ const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsight
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
+const BrandMarketing = lazy(() => import('@/pages/BrandMarketing'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
 // إدخال منتج من الموبايل: صفحة واحدة بعرض الموبايل بدل نموذج الديسكتوب الطويل.
 const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
@@ -181,8 +182,11 @@ const DashboardRoutes = () => (
             instead of landing on the 404 screen. */}
         <Route path="/orders" element={<Navigate to="/cashier/sales" replace />} />
         <Route path="/orders/:rest" element={<LegacyOrderRedirect />} />
-        {/* Marketing is not part of the first release: the old links land on the dashboard, not on a 404. */}
-        <Route path="/marketing/*" element={<Navigate to="/dashboard" replace />} />
+        {/* Brand Marketing workspace: independent full screen; the backend
+            flag (MARKETING_BRAND_WORKSPACE, off by default) gates the API,
+            and the page says so honestly while off. */}
+        <Route path="/brand-marketing" element={<BrandMarketing />} />
+        <Route path="/marketing/*" element={<Navigate to="/brand-marketing" replace />} />
         {/* F20: /ai is the public assistant page now (MarketingRoutes
             redirects it to /assistant); the settings console stays at
             /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
