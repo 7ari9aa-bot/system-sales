@@ -338,14 +338,18 @@ async def test_the_voice_worker_books_transcription_into_the_platform_bucket(
 
 class _VoiceNoteSession:
     """The session surface ``transcribe_inbound_voice`` actually touches: the
-    pending-attachment lookup, plus the commits its budget guard makes around
-    reserve/settle/record (phase 2 of the worker opens no transaction itself).
+    pending-attachment lookup, the tenant-GUC binds (entry + after every
+    commit — the GUC is transaction-local), plus the commits its budget
+    guard makes around reserve/settle/record (phase 2 of the worker opens
+    no transaction itself).
     """
 
     def __init__(self, attachment) -> None:  # noqa: ANN001
         self._attachment = attachment
 
     async def execute(self, statement, params=None) -> SimpleNamespace:  # noqa: ANN001
+        if "set_config" in str(statement):
+            return SimpleNamespace(scalar_one_or_none=lambda: None)
         assert "FROM attachments" in str(statement), str(statement)
         return SimpleNamespace(scalar_one_or_none=lambda: self._attachment)
 

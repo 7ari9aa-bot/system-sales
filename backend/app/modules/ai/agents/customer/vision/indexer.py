@@ -33,6 +33,92 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from app.modules.ai.providers import MultimodalEmbeddingProvider
 
+# The search_path the ADMIN connection must resolve bare names through —
+# the application's path verbatim (migrations/search_path.py
+# MIGRATION_SEARCH_PATH, fe2026120529/fe2026120802): commerce tables
+# (products, product_images, product_embeddings) live in ``apparel``,
+# owner-console objects in ``platform``, identity tables in ``public``,
+# pgvector in ``extensions``. The app role carries this path as a role
+# setting, but the admin (``postgres``) role does NOT — its own setting is
+# ``"$user", public, extensions`` — so a bare ``FROM product_images`` on
+# the admin connection dies with UndefinedTable (or, worse, silently reads
+# a stale ``public`` copy if one ever exists). The sweep therefore sets
+# the path on its admin connection before enumerating, exactly like the
+# migration connection does; the SQL itself stays bare-named and no
+# ``public`` copies are created.
+ADMIN_SEARCH_PATH = "apparel, platform, public, extensions"
+
+# Cross-tenant enumeration for the sweep: every tenant holding a sellable
+# product image that lacks an embedding for the current model+version.
+# Bare table names on purpose — resolution is the connection's
+# search_path (see ADMIN_SEARCH_PATH), never a schema qualifier.
+_TENANTS_MISSING_SQL = sa.text(
+    """
+    SELECT DISTINCT pi.tenant_id
+    FROM product_images pi
+    JOIN products p ON p.id = pi.product_id
+    WHERE p.status = ANY(:sellable)
+      AND pi.url IS NOT NULL
+      AND pi.url <> ''
+      AND NOT EXISTS (
+          SELECT 1 FROM product_embeddings pe
+          WHERE pe.product_image_id = pi.id
+            AND pe.model = :model
+            AND pe.model_version = :model_version
+      )
+    """
+)
+
+
+async def _apply_admin_search_path(conn) -> None:
+    """Pin the admin connection to the application's search_path.
+
+    ``set_config`` with the value as a bind parameter, not ``SET`` — SET
+    is a utility statement and rejects ``$1`` placeholders (the same
+    reason migrations/search_path.py and app.core.db.bind_tenant use
+    set_config). Session-scoped (``is_local=false``): the enumeration
+    runs outside a tenant transaction, and the connection is disposed
+    with the throwaway admin engine right after, so nothing leaks into
+    the app pool. Postgres silently skips schemas that do not exist yet,
+    so this is safe on a fresh database too.
+    """
+    await conn.execute(
+        sa.text("SELECT set_config('search_path', :path, false)"),
+        {"path": ADMIN_SEARCH_PATH},
+    )
+
+
+async def _enumerate_tenants_missing_embeddings(
+    admin_engine,
+    *,
+    sellable: list[str],
+    model: str,
+    model_version: str = MODEL_VERSION,
+) -> list[uuid.UUID]:
+    """Enumerate tenants with unindexed sellable images, cross-tenant.
+
+    Runs on the ADMIN connection (RLS would hide every row from an
+    unbound app-role session) with the search_path pinned FIRST — before
+    any bare-named table is touched.
+    """
+    async with admin_engine.connect() as conn:
+        await _apply_admin_search_path(conn)
+        return (
+            (
+                await conn.execute(
+                    _TENANTS_MISSING_SQL,
+                    {
+                        "sellable": sellable,
+                        "model": model,
+                        "model_version": model_version,
+                    },
+                )
+            )
+            .scalars()
+            .all()
+        )
+
+
 _IMAGES_SQL = sa.text(
     """
     SELECT pi.id    AS image_id,
@@ -214,39 +300,17 @@ async def sweep_unindexed_product_images(*, batch_size: int = 16) -> int:
     # tenant-scoped RLS table: an unbound app-role session sees zero rows.
     # Catalog enumeration therefore rides the ADMIN connection (the same role
     # the migration itself runs under); per-tenant indexing stays on the app
-    # role with the GUC bound.
+    # role with the GUC bound. The admin role does not carry the app's
+    # search_path, so _enumerate_tenants_missing_embeddings pins it
+    # (ADMIN_SEARCH_PATH) before the bare-named catalog tables are read.
     admin_engine = create_async_engine(settings.database_url_admin)
     try:
-        async with admin_engine.connect() as conn:
-            tenant_ids = (
-                (
-                    await conn.execute(
-                        sa.text(
-                            """
-                        SELECT DISTINCT pi.tenant_id
-                        FROM product_images pi
-                        JOIN products p ON p.id = pi.product_id
-                        WHERE p.status = ANY(:sellable)
-                          AND pi.url IS NOT NULL
-                          AND pi.url <> ''
-                          AND NOT EXISTS (
-                              SELECT 1 FROM product_embeddings pe
-                              WHERE pe.product_image_id = pi.id
-                                AND pe.model = :model
-                                AND pe.model_version = :model_version
-                          )
-                        """
-                        ),
-                        {
-                            "sellable": statuses,
-                            "model": settings.ai_embedding_vision_model,
-                            "model_version": MODEL_VERSION,
-                        },
-                    )
-                )
-                .scalars()
-                .all()
-            )
+        tenant_ids = await _enumerate_tenants_missing_embeddings(
+            admin_engine,
+            sellable=statuses,
+            model=settings.ai_embedding_vision_model,
+            model_version=MODEL_VERSION,
+        )
     finally:
         await admin_engine.dispose()
 

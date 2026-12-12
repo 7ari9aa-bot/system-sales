@@ -136,10 +136,20 @@ async def transcribe_inbound_voice(
       costs money, and a preflight lets concurrent voice notes overshoot the cap.
     - A block is not an error. The customer's note is already stored and stays
       delivered; raising here would retry and dead-letter a healthy ingest.
+    - Every commit below is a checkpoint that RE-BINDS the tenant: the
+      ``app.tenant_id`` GUC is transaction-local (``set_config(..., true)``),
+      so a commit drops it and the next statement would run tenant-less
+      under FORCE RLS — the attachment lookup seeing zero rows, settle and
+      usage writes refused. Same checkpoint shape as marketing_publish.
     """
     if message_id is None:
         return None
 
+    async def checkpoint() -> None:
+        await session.commit()
+        await bind_tenant(session, tenant_id)
+
+    await bind_tenant(session, tenant_id)
     attachment = (
         await session.execute(
             select(Attachment).where(
@@ -155,10 +165,10 @@ async def transcribe_inbound_voice(
     cost = stt_cost_estimate(attachment)
     try:
         reservation_id = await reserve_budget(session, tenant_id, estimated_cost=cost)
-        await session.commit()
+        await checkpoint()
     except (RateLimitExceededError, AIBudgetFallbackRequested) as exc:
         attachment.transcription_status = "failed"
-        await session.commit()
+        await checkpoint()
         logger.warning(
             "voice.stt_budget_blocked tenant=%s attachment=%s reason=%s",
             tenant_id,
@@ -177,11 +187,11 @@ async def transcribe_inbound_voice(
         )
     finally:
         await settle_reservation(session, reservation_id)
-        await session.commit()
+        await checkpoint()
 
     if result.text:
         await record_usage(session, tenant_id, agent_id=PLATFORM_BUCKET, cost=cost)
-        await session.commit()
+        await checkpoint()
         return result.text
     return None
 
