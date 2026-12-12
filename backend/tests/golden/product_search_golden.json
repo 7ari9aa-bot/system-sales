@@ -1,0 +1,1797 @@
+{
+ "version": 1,
+ "base_main": "52137bc869b7e797160b75444b5028ef57f29a36",
+ "description": "Egyptian-Arabic golden set for FIHRIST product search. expected_* is DESIRED behaviour; known_gap=true records a desired case the current implementation is measured to miss (characterization, not a pass). Surfaces: matched=global/catalog-page/stock/till shared token-AND matched-variant rule; catalog_filter=GET /products/page params; stock_filter=StockViewService filters; scan=exact identifier resolve; frontend_fold=cashier searchText.js; customer_agent/si_product=DB-only, expectations recorded, not simulated by the pure harness.",
+ "seed": {
+  "tenant_a": "a",
+  "tenant_b_canary": "b",
+  "products": [
+   {
+    "key": "shirt-linen",
+    "tenant": "a",
+    "title": "قميص كتان أبيض",
+    "slug": "shirt-linen",
+    "status": "active",
+    "material": "كتان",
+    "season": "SS26",
+    "description": "قميص صيفي خفيف",
+    "variants": [
+     {
+      "key": "shirt-beige-m",
+      "sku": "SH-LIN-BGE-M",
+      "title": null,
+      "option_values": {
+       "color": "بيج",
+       "size": "M"
+      },
+      "price": 850,
+      "barcode": "6221001000017",
+      "stock": {
+       "branch1": 5,
+       "branch2": 0
+      },
+      "is_active": true
+     },
+     {
+      "key": "shirt-beige-l",
+      "sku": "SH-LIN-BGE-L",
+      "title": null,
+      "option_values": {
+       "color": "بيج",
+       "size": "L"
+      },
+      "price": 850,
+      "barcode": "6221001000024",
+      "stock": {
+       "branch1": 3,
+       "branch2": 2
+      },
+      "is_active": true
+     },
+     {
+      "key": "shirt-grey-m",
+      "sku": "SH-LIN-GRY-M",
+      "title": null,
+      "option_values": {
+       "color": "رمادي",
+       "size": "M"
+      },
+      "price": 850,
+      "barcode": "6221001000031",
+      "stock": {
+       "branch1": 0,
+       "branch2": 4
+      },
+      "is_active": true
+     },
+     {
+      "key": "shirt-white-m",
+      "sku": "SH-LIN-WHT-M",
+      "title": null,
+      "option_values": {
+       "color": "أبيض",
+       "size": "M"
+      },
+      "price": 900,
+      "barcode": "6221001000048",
+      "stock": {
+       "branch1": 7,
+       "branch2": 1
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "dress-black",
+    "tenant": "a",
+    "title": "فستان أسود سهرة",
+    "slug": "dress-black",
+    "status": "active",
+    "material": "ساتان",
+    "season": "AW26",
+    "description": null,
+    "variants": [
+     {
+      "key": "dress-black-m",
+      "sku": "DR-BLK-M",
+      "title": null,
+      "option_values": {
+       "color": "أسود",
+       "size": "M"
+      },
+      "price": 2400,
+      "barcode": "6221002000016",
+      "stock": {
+       "branch1": 2,
+       "branch2": 0
+      },
+      "is_active": true
+     },
+     {
+      "key": "dress-black-l",
+      "sku": "DR-BLK-L",
+      "title": null,
+      "option_values": {
+       "color": "أسود",
+       "size": "L"
+      },
+      "price": 2400,
+      "barcode": "6221002000023",
+      "stock": {
+       "branch1": 0,
+       "branch2": 0
+      },
+      "is_active": true
+     },
+     {
+      "key": "dress-red-m",
+      "sku": "DR-RED-M",
+      "title": null,
+      "option_values": {
+       "color": "أحمر",
+       "size": "M"
+      },
+      "price": 2300,
+      "barcode": "6221002000030",
+      "stock": {
+       "branch1": 4,
+       "branch2": 3
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "pants-jeans",
+    "tenant": "a",
+    "title": "بنطلون جينز أزرق",
+    "slug": "pants-jeans",
+    "status": "active",
+    "material": "جينز",
+    "season": "SS26",
+    "description": null,
+    "variants": [
+     {
+      "key": "pants-blue-32",
+      "sku": "PN-JNS-BLU-32",
+      "title": null,
+      "option_values": {
+       "color": "أزرق",
+       "size": "32"
+      },
+      "price": 1100,
+      "barcode": "6221003000015",
+      "stock": {
+       "branch1": 6,
+       "branch2": 6
+      },
+      "is_active": true
+     },
+     {
+      "key": "pants-blue-34",
+      "sku": "PN-JNS-BLU-34",
+      "title": null,
+      "option_values": {
+       "color": "أزرق",
+       "size": "34"
+      },
+      "price": 1100,
+      "barcode": "6221003000022",
+      "stock": {
+       "branch1": 1,
+       "branch2": 0
+      },
+      "is_active": true
+     },
+     {
+      "key": "pants-black-32",
+      "sku": "PN-JNS-BLK-32",
+      "title": null,
+      "option_values": {
+       "color": "أسود",
+       "size": "32"
+      },
+      "price": 1150,
+      "barcode": "6221003000039",
+      "stock": {
+       "branch1": 0,
+       "branch2": 2
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "hoodie",
+    "tenant": "a",
+    "title": "هودي شتوي مبطن",
+    "slug": "hoodie",
+    "status": "active",
+    "material": "صوف",
+    "season": "AW26",
+    "description": null,
+    "variants": [
+     {
+      "key": "hoodie-navy-l",
+      "sku": "HD-NVY-L",
+      "title": null,
+      "option_values": {
+       "color": "كحلي",
+       "size": "L"
+      },
+      "price": 950,
+      "barcode": "6221004000014",
+      "stock": {
+       "branch1": 8,
+       "branch2": 0
+      },
+      "is_active": true
+     },
+     {
+      "key": "hoodie-beige-m",
+      "sku": "HD-BGE-M",
+      "title": null,
+      "option_values": {
+       "color": "بيج",
+       "size": "M"
+      },
+      "price": 950,
+      "barcode": "6221004000021",
+      "stock": {
+       "branch1": 2,
+       "branch2": 2
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "tshirt",
+    "tenant": "a",
+    "title": "تيشيرت قطن أبيض",
+    "slug": "tshirt",
+    "status": "active",
+    "material": "قطن",
+    "season": "SS26",
+    "description": null,
+    "variants": [
+     {
+      "key": "tshirt-white-s",
+      "sku": "TS-WHT-S",
+      "title": null,
+      "option_values": {
+       "color": "أبيض",
+       "size": "S"
+      },
+      "price": 450,
+      "barcode": "6221005000013",
+      "stock": {
+       "branch1": 10,
+       "branch2": 5
+      },
+      "is_active": true
+     },
+     {
+      "key": "tshirt-white-m",
+      "sku": "TS-WHT-M",
+      "title": null,
+      "option_values": {
+       "color": "أبيض",
+       "size": "M"
+      },
+      "price": 450,
+      "barcode": "6221005000020",
+      "stock": {
+       "branch1": 0,
+       "branch2": 0
+      },
+      "is_active": true
+     },
+     {
+      "key": "tshirt-black-m",
+      "sku": "TS-BLK-M",
+      "title": null,
+      "option_values": {
+       "color": "أسود",
+       "size": "M"
+      },
+      "price": 470,
+      "barcode": "6221005000037",
+      "stock": {
+       "branch1": 3,
+       "branch2": 0
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "bag",
+    "tenant": "a",
+    "title": "حقيبة يد جلد",
+    "slug": "bag",
+    "status": "active",
+    "material": "جلد",
+    "season": null,
+    "description": null,
+    "variants": [
+     {
+      "key": "bag-brown",
+      "sku": "BG-BRN",
+      "title": null,
+      "option_values": {},
+      "price": 1600,
+      "barcode": "6221006000012",
+      "stock": {
+       "branch1": 2,
+       "branch2": 1
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "jacket",
+    "tenant": "a",
+    "title": "جاكيت شتوي",
+    "slug": "jacket",
+    "status": "active",
+    "material": "بوليستر",
+    "season": "AW26",
+    "description": null,
+    "variants": [
+     {
+      "key": "jacket-olive-xl",
+      "sku": "JK-OLV-XL",
+      "title": null,
+      "option_values": {
+       "color": "زيتي",
+       "size": "XL"
+      },
+      "price": 1800,
+      "barcode": "6221007000011",
+      "stock": {
+       "branch1": 1,
+       "branch2": 0
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "abaya",
+    "tenant": "a",
+    "title": "عباية سوداء مطرزة",
+    "slug": "abaya",
+    "status": "active",
+    "material": "كريب",
+    "season": null,
+    "description": null,
+    "variants": [
+     {
+      "key": "abaya-black-l",
+      "sku": "AB-BLK-L",
+      "title": null,
+      "option_values": {
+       "color": "أسود",
+       "size": "L"
+      },
+      "price": 1500,
+      "barcode": "6221008000010",
+      "stock": {
+       "branch1": 4,
+       "branch2": 4
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "shoes",
+    "tenant": "a",
+    "title": "حذاء رياضي أبيض",
+    "slug": "shoes",
+    "status": "active",
+    "material": null,
+    "season": null,
+    "description": null,
+    "variants": [
+     {
+      "key": "shoes-white-42",
+      "sku": "SHO-WHT-42",
+      "title": null,
+      "option_values": {
+       "color": "أبيض",
+       "size": "42"
+      },
+      "price": 2000,
+      "barcode": "6221009000019",
+      "stock": {
+       "branch1": 5,
+       "branch2": 0
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "skirt",
+    "tenant": "a",
+    "title": "جيبة بليسيه صيفي",
+    "slug": "skirt",
+    "status": "active",
+    "material": "شيفون",
+    "season": "SS26",
+    "description": null,
+    "variants": [
+     {
+      "key": "skirt-pink-m",
+      "sku": "SK-PNK-M",
+      "title": null,
+      "option_values": {
+       "color": "وردي",
+       "size": "M"
+      },
+      "price": 700,
+      "barcode": "6221010000018",
+      "stock": {
+       "branch1": 6,
+       "branch2": 0
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "no-variant",
+    "tenant": "a",
+    "title": "منتج عرض بلا متغيرات",
+    "slug": "no-variant",
+    "status": "active",
+    "material": null,
+    "season": null,
+    "description": null,
+    "variants": []
+   },
+   {
+    "key": "archived-shirt",
+    "tenant": "a",
+    "title": "قميص قديم مؤرشف",
+    "slug": "archived-shirt",
+    "status": "archived",
+    "material": null,
+    "season": null,
+    "description": null,
+    "variants": [
+     {
+      "key": "archived-m",
+      "sku": "OLD-M",
+      "title": null,
+      "option_values": {
+       "color": "أبيض",
+       "size": "M"
+      },
+      "price": 300,
+      "barcode": "6221011000017",
+      "stock": {
+       "branch1": 9,
+       "branch2": 9
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "draft-dress",
+    "tenant": "a",
+    "title": "فستان مسودة جديد",
+    "slug": "draft-dress",
+    "status": "draft",
+    "material": null,
+    "season": null,
+    "description": null,
+    "variants": [
+     {
+      "key": "draft-m",
+      "sku": "DFT-M",
+      "title": null,
+      "option_values": {
+       "color": "أحمر",
+       "size": "M"
+      },
+      "price": 999,
+      "barcode": "6221012000016",
+      "stock": {
+       "branch1": 9,
+       "branch2": 9
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "canary-shirt",
+    "tenant": "b",
+    "title": "قميص كتان أبيض",
+    "slug": "canary-shirt",
+    "status": "active",
+    "material": "كتان",
+    "season": "SS26",
+    "description": null,
+    "variants": [
+     {
+      "key": "canary-beige-m",
+      "sku": "SH-LIN-BGE-M",
+      "title": null,
+      "option_values": {
+       "color": "بيج",
+       "size": "M"
+      },
+      "price": 850,
+      "barcode": "6221001000017",
+      "stock": {
+       "branch1": 99,
+       "branch2": 99
+      },
+      "is_active": true
+     }
+    ]
+   },
+   {
+    "key": "canary-only",
+    "tenant": "b",
+    "title": "منتج كناري خاص جدا",
+    "slug": "canary-only",
+    "status": "active",
+    "material": null,
+    "season": null,
+    "description": null,
+    "variants": [
+     {
+      "key": "canary-only-v",
+      "sku": "CANARY-B-001",
+      "title": null,
+      "option_values": {
+       "color": "بنفسجي",
+       "size": "M"
+      },
+      "price": 123,
+      "barcode": "6229999999999",
+      "stock": {
+       "branch1": 99,
+       "branch2": 99
+      },
+      "is_active": true
+     }
+    ]
+   }
+  ]
+ },
+ "cases": [
+  {
+   "id": "name-exact",
+   "category": "name",
+   "surface": "matched",
+   "query": "قميص",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [
+    "archived-shirt",
+    "canary-shirt"
+   ],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "name-multi-token",
+   "category": "name",
+   "surface": "matched",
+   "query": "قميص كتان",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "name-token-order",
+   "category": "name",
+   "surface": "matched",
+   "query": "كتان قميص",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "fold-hamza",
+   "category": "arabic_fold",
+   "surface": "matched",
+   "query": "ابيض",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "tshirt",
+    "shoes"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "fold-taa-marbuta",
+   "category": "arabic_fold",
+   "surface": "matched",
+   "query": "حقيبه",
+   "filters": {},
+   "expected_products": [
+    "bag"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "fold-yaa-maqsura",
+   "category": "arabic_fold",
+   "surface": "matched",
+   "query": "شتوى",
+   "filters": {},
+   "expected_products": [
+    "hoodie",
+    "jacket"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "fold-tashkeel-typed",
+   "category": "arabic_fold",
+   "surface": "matched",
+   "query": "قَمِيص",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "fold-tatweel",
+   "category": "arabic_fold",
+   "surface": "matched",
+   "query": "قميــص",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "definite-article",
+   "category": "arabic_fold",
+   "surface": "matched",
+   "query": "القميص",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "matched surfaces do not strip ال (SI _name_tokens does); desired: find shirt"
+  },
+  {
+   "id": "definite-article-multi",
+   "category": "arabic_fold",
+   "surface": "matched",
+   "query": "القميص الكتان",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "syn-beige-en",
+   "category": "synonym_color",
+   "surface": "matched",
+   "query": "beige",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "hoodie"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "syn-beige-cheh",
+   "category": "synonym_color",
+   "surface": "matched",
+   "query": "بيچ",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "hoodie"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "gendered-white",
+   "category": "gendered_color",
+   "surface": "matched",
+   "query": "بيضاء",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "tshirt",
+    "shoes"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "gendered-black",
+   "category": "gendered_color",
+   "surface": "matched",
+   "query": "سوداء",
+   "filters": {},
+   "expected_products": [
+    "dress-black",
+    "abaya",
+    "pants-jeans",
+    "tshirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "abaya title سوداء + أسود variants elsewhere"
+  },
+  {
+   "id": "gendered-red-mismatch",
+   "category": "matched_variant_mismatch",
+   "surface": "matched",
+   "query": "حمراء L",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "red exists only in M; L exists only in black -> no product"
+  },
+  {
+   "id": "plural-shirts",
+   "category": "broken_plural",
+   "surface": "matched",
+   "query": "قمصان",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "plural-dresses",
+   "category": "broken_plural",
+   "surface": "matched",
+   "query": "فساتين",
+   "filters": {},
+   "expected_products": [
+    "dress-black"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [
+    "draft-dress"
+   ],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "plural-pants",
+   "category": "broken_plural",
+   "surface": "matched",
+   "query": "بناطيل",
+   "filters": {},
+   "expected_products": [
+    "pants-jeans"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "plural-jackets",
+   "category": "broken_plural",
+   "surface": "matched",
+   "query": "جاكيتات",
+   "filters": {},
+   "expected_products": [
+    "jacket"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "nisba-linen",
+   "category": "nisba_material",
+   "surface": "matched",
+   "query": "كتانية",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "nisba-cotton",
+   "category": "nisba_material",
+   "surface": "matched",
+   "query": "قطنية",
+   "filters": {},
+   "expected_products": [
+    "tshirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "syn-pants-bantal",
+   "category": "synonym_product",
+   "surface": "matched",
+   "query": "بنطال",
+   "filters": {},
+   "expected_products": [
+    "pants-jeans"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "skeleton widening happens to bridge بنطال/بنطلون"
+  },
+  {
+   "id": "syn-shoes-gazma",
+   "category": "synonym_product",
+   "surface": "matched",
+   "query": "جزمة",
+   "filters": {},
+   "expected_products": [
+    "shoes"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "Egyptian synonym, no synonym group"
+  },
+  {
+   "id": "syn-shoes-kotshi",
+   "category": "synonym_product",
+   "surface": "matched",
+   "query": "كوتشي",
+   "filters": {},
+   "expected_products": [
+    "shoes"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "syn-navy",
+   "category": "synonym_color",
+   "surface": "matched",
+   "query": "navy",
+   "filters": {},
+   "expected_products": [
+    "hoodie"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "syn-offwhite",
+   "category": "synonym_color",
+   "surface": "matched",
+   "query": "اوف وايت",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "tshirt",
+    "shoes"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "syn-cotton-en",
+   "category": "synonym_material",
+   "surface": "matched",
+   "query": "cotton",
+   "filters": {},
+   "expected_products": [
+    "tshirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "typo-shirt",
+   "category": "typo",
+   "surface": "matched",
+   "query": "قميس",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "one-letter typo; only customer-agent trgm arm can bridge"
+  },
+  {
+   "id": "typo-tshirt",
+   "category": "typo",
+   "surface": "matched",
+   "query": "تيشرت",
+   "filters": {},
+   "expected_products": [
+    "tshirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "skeleton widening bridges تيشرت/تيشيرت on matched surfaces"
+  },
+  {
+   "id": "typo-dress",
+   "category": "typo",
+   "surface": "matched",
+   "query": "فستن",
+   "filters": {},
+   "expected_products": [
+    "dress-black"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "sku-exact",
+   "category": "sku",
+   "surface": "matched",
+   "query": "SH-LIN-BGE-M",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": [
+    "shirt-beige-m"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "sku-no-separators",
+   "category": "sku",
+   "surface": "matched",
+   "query": "SHLINBGEM",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "sku-lowercase",
+   "category": "sku",
+   "surface": "matched",
+   "query": "sh-lin-bge-m",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "sku-fragment",
+   "category": "sku",
+   "surface": "matched",
+   "query": "BGE-M",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "hoodie"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "fragment is substring: hoodie HD-BGE-M also matches; exact-first ranking absent on till/catalog"
+  },
+  {
+   "id": "barcode-fragment",
+   "category": "barcode",
+   "surface": "matched",
+   "query": "1000017",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "barcode-arabic-digits",
+   "category": "barcode",
+   "surface": "matched",
+   "query": "٦٢٢١٠٠١٠٠٠٠١٧",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "barcode-exact-scan",
+   "category": "barcode",
+   "surface": "scan",
+   "query": "6221001000017",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": [
+    "shirt-beige-m"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "barcode-scan-unknown",
+   "category": "barcode",
+   "surface": "scan",
+   "query": "6220000000000",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "barcode-scan-canary",
+   "category": "tenant_isolation",
+   "surface": "scan",
+   "query": "6229999999999",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [
+    "canary-only"
+   ],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "sku-canary",
+   "category": "tenant_isolation",
+   "surface": "matched",
+   "query": "CANARY-B-001",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [
+    "canary-only"
+   ],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "canary-title",
+   "category": "tenant_isolation",
+   "surface": "matched",
+   "query": "كناري",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [
+    "canary-only"
+   ],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "canary-same-sku",
+   "category": "tenant_isolation",
+   "surface": "matched",
+   "query": "SH-LIN-BGE-M",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [
+    "canary-shirt"
+   ],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "mv-beige-m",
+   "category": "matched_variant",
+   "surface": "matched",
+   "query": "بيج M",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "hoodie"
+   ],
+   "expected_variants": [
+    "shirt-beige-m",
+    "hoodie-beige-m"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "mv-grey-l-mismatch",
+   "category": "matched_variant_mismatch",
+   "surface": "matched",
+   "query": "رمادي L",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "DESIRED no match (grey only M, L only beige). MEASURED: shirt returns via grey-M because size token L substring-matches SKU SH-LIN-GRY-M (the L in LIN) - token search has no word-boundary/exact-option rule for 1-char sizes"
+  },
+  {
+   "id": "mv-shirt-l-variants",
+   "category": "matched_variant",
+   "surface": "matched",
+   "query": "قميص L",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": [
+    "shirt-beige-l"
+   ],
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "DESIRED only beige-L variant. MEASURED: all 4 shirt variants satisfy L via SKU substring (SH-LIN-*)"
+  },
+  {
+   "id": "mv-black-32",
+   "category": "matched_variant",
+   "surface": "matched",
+   "query": "أسود 32",
+   "filters": {},
+   "expected_products": [
+    "pants-jeans"
+   ],
+   "expected_variants": [
+    "pants-black-32"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "mv-black-34-mismatch",
+   "category": "matched_variant_mismatch",
+   "surface": "matched",
+   "query": "أسود 34",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "mv-shirt-grey",
+   "category": "matched_variant",
+   "surface": "matched",
+   "query": "قميص رمادي",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": [
+    "shirt-grey-m"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "mv-size-arabic-digits",
+   "category": "size",
+   "surface": "matched",
+   "query": "بنطلون ٣٢",
+   "filters": {},
+   "expected_products": [
+    "pants-jeans"
+   ],
+   "expected_variants": [
+    "pants-blue-32",
+    "pants-black-32"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "size-xl-word",
+   "category": "size",
+   "surface": "matched",
+   "query": "جاكيت اكس لارج",
+   "filters": {},
+   "expected_products": [
+    "jacket"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "size synonym اكس لارج != XL stored"
+  },
+  {
+   "id": "size-medium-word",
+   "category": "size",
+   "surface": "matched",
+   "query": "قميص ميديم",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "filter-season",
+   "category": "season_filter",
+   "surface": "catalog_filter",
+   "query": null,
+   "filters": {
+    "season": "SS26"
+   },
+   "expected_products": [
+    "shirt-linen",
+    "pants-jeans",
+    "tshirt",
+    "skirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "filter-season-case",
+   "category": "season_filter",
+   "surface": "catalog_filter",
+   "query": null,
+   "filters": {
+    "season": " ss26 "
+   },
+   "expected_products": [
+    "shirt-linen",
+    "pants-jeans",
+    "tshirt",
+    "skirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "filter-season-word",
+   "category": "season_filter",
+   "surface": "catalog_filter",
+   "query": null,
+   "filters": {
+    "season": "صيفي"
+   },
+   "expected_products": [
+    "shirt-linen",
+    "pants-jeans",
+    "tshirt",
+    "skirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "season is free-text label; صيفي != SS26"
+  },
+  {
+   "id": "filter-material",
+   "category": "material_filter",
+   "surface": "catalog_filter",
+   "query": null,
+   "filters": {
+    "material": "كتان"
+   },
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "filter-material-query",
+   "category": "material_filter",
+   "surface": "catalog_filter",
+   "query": "قميص",
+   "filters": {
+    "material": "قطن"
+   },
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "query+material AND: linen shirt is not cotton"
+  },
+  {
+   "id": "filter-status-archived",
+   "category": "status_filter",
+   "surface": "catalog_filter",
+   "query": "قميص",
+   "filters": {
+    "status": "archived"
+   },
+   "expected_products": [
+    "archived-shirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "filter-price-max",
+   "category": "price_filter",
+   "surface": "catalog_filter",
+   "query": "قميص",
+   "filters": {
+    "price_max": 860
+   },
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "no price filter exists on catalog/stock/global surfaces; desired semantics recorded"
+  },
+  {
+   "id": "filter-price-range",
+   "category": "price_filter",
+   "surface": "catalog_filter",
+   "query": null,
+   "filters": {
+    "price_min": 1000,
+    "price_max": 1600
+   },
+   "expected_products": [
+    "pants-jeans",
+    "bag",
+    "abaya"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": ""
+  },
+  {
+   "id": "stock-color-size",
+   "category": "color_size_filter",
+   "surface": "stock_filter",
+   "query": null,
+   "filters": {
+    "color": "بيج",
+    "size": "M"
+   },
+   "expected_products": [
+    "shirt-linen",
+    "hoodie"
+   ],
+   "expected_variants": [
+    "shirt-beige-m",
+    "hoodie-beige-m"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "stock-color-mismatch",
+   "category": "color_size_filter",
+   "surface": "stock_filter",
+   "query": null,
+   "filters": {
+    "color": "رمادي",
+    "size": "L"
+   },
+   "expected_products": [],
+   "expected_variants": [],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "stock-out",
+   "category": "stock_filter",
+   "surface": "stock_filter",
+   "query": "فستان",
+   "filters": {
+    "status": "out"
+   },
+   "expected_products": [
+    "dress-black"
+   ],
+   "expected_variants": [
+    "dress-black-l"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "variant-level: black L is out while product has stock"
+  },
+  {
+   "id": "stock-in-branch2",
+   "category": "branch_filter",
+   "surface": "stock_filter",
+   "query": "قميص",
+   "filters": {
+    "warehouse": "branch2",
+    "status": "in"
+   },
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": [
+    "shirt-beige-l",
+    "shirt-grey-m",
+    "shirt-white-m"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "beige M has 0 in branch2; branch scope must not sum branches"
+  },
+  {
+   "id": "stock-branch1-grey-out",
+   "category": "branch_filter",
+   "surface": "stock_filter",
+   "query": "رمادي",
+   "filters": {
+    "warehouse": "branch1",
+    "status": "out"
+   },
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": [
+    "shirt-grey-m"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "stock-availability-query",
+   "category": "availability",
+   "surface": "stock_filter",
+   "query": "تيشيرت أبيض",
+   "filters": {
+    "status": "in"
+   },
+   "expected_products": [
+    "tshirt"
+   ],
+   "expected_variants": [
+    "tshirt-white-s"
+   ],
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "white M out of stock must drop, white S stays"
+  },
+  {
+   "id": "archived-excluded-global",
+   "category": "status_filter",
+   "surface": "matched",
+   "query": "مؤرشف",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [
+    "archived-shirt"
+   ],
+   "known_gap": false,
+   "note": "global search is active-only; catalog page without status filter DOES return archived (see report)"
+  },
+  {
+   "id": "draft-excluded-global",
+   "category": "status_filter",
+   "surface": "matched",
+   "query": "مسودة",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [
+    "draft-dress"
+   ],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "no-variant-title",
+   "category": "no_variant",
+   "surface": "matched",
+   "query": "منتج عرض",
+   "filters": {},
+   "expected_products": [
+    "no-variant"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "empty-query",
+   "category": "edge",
+   "surface": "matched",
+   "query": "",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "regex-injection",
+   "category": "edge",
+   "surface": "matched",
+   "query": "قميص|فستان",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "typed | is literal text, never regex alternation"
+  },
+  {
+   "id": "like-wildcard",
+   "category": "edge",
+   "surface": "matched",
+   "query": "%",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "% must not widen to everything"
+  },
+  {
+   "id": "option-key-word",
+   "category": "edge",
+   "surface": "matched",
+   "query": "color",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "option KEYS must not match (values only) on matched surfaces; SI option_values::text violates this"
+  },
+  {
+   "id": "fe-fold-hamza",
+   "category": "frontend_fold",
+   "surface": "frontend_fold",
+   "query": "ابيض",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "tshirt",
+    "shoes"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "fe-beige",
+   "category": "frontend_fold",
+   "surface": "frontend_fold",
+   "query": "beige",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "hoodie"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": ""
+  },
+  {
+   "id": "fe-gendered",
+   "category": "frontend_fold",
+   "surface": "frontend_fold",
+   "query": "بيضاء",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen",
+    "tshirt",
+    "shoes"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "searchText.js has no gendered-colour synonyms (backend does)"
+  },
+  {
+   "id": "fe-plural",
+   "category": "frontend_fold",
+   "surface": "frontend_fold",
+   "query": "قمصان",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "searchText.js has no broken-plural skeleton (backend does)"
+  },
+  {
+   "id": "cust-or-partial",
+   "category": "customer_agent",
+   "surface": "customer_agent",
+   "query": "تيشرت أسود مقاس اكس",
+   "filters": {},
+   "expected_products": [
+    "tshirt"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "OR-per-word + rank by matched words; DB-only (FTS+trgm), not simulated"
+  },
+  {
+   "id": "cust-typo-trgm",
+   "category": "customer_agent",
+   "surface": "customer_agent",
+   "query": "قميس",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "trgm arm expected to bridge; DB-only, verify in CI"
+  },
+  {
+   "id": "cust-barcode",
+   "category": "customer_agent",
+   "surface": "customer_agent",
+   "query": "6221001000017",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": true,
+   "note": "_search_catalog never searches product_identifiers; barcode ask finds nothing"
+  },
+  {
+   "id": "si-cross-variant",
+   "category": "si_product",
+   "surface": "si_product",
+   "query": "رمادي L",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "desired: no match. Current _si_product_detail matches each token on a DIFFERENT variant -> returns shirt (known divergence, DB-verify)"
+  },
+  {
+   "id": "si-option-key",
+   "category": "si_product",
+   "surface": "si_product",
+   "query": "color",
+   "filters": {},
+   "expected_products": [],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "desired: no match. Current option_values::text matches keys (known divergence, DB-verify)"
+  },
+  {
+   "id": "si-size-one-char",
+   "category": "si_product",
+   "surface": "si_product",
+   "query": "قميص M",
+   "filters": {},
+   "expected_products": [
+    "shirt-linen"
+   ],
+   "expected_variants": null,
+   "forbidden_products": [],
+   "known_gap": false,
+   "note": "_name_tokens drops 1-char size; product still found via قميص but size scope lost"
+  }
+ ]
+}
