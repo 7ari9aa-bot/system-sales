@@ -560,12 +560,26 @@ class Settings(BaseSettings):
     # than the max window (a 200-product import is ONE initiative, not 200).
     marketing_catalog_batch_quiet_seconds: int = 120
     marketing_catalog_batch_max_seconds: int = 900
+    # Automatic opportunities from a flushed batch: at most this many
+    # ready initiatives are selected per rolling week; the rest stay
+    # as deferred inventory. Low-stock opportunity threshold (units).
+    marketing_opportunity_weekly_cap: int = 7
+    marketing_opportunity_low_stock_threshold: int = 5
     # Brand Marketing media/readiness (2026-12-12): measured product-image
     # facts (dimensions/quality/SHA-256) + per-product marketing readiness.
     # "off" (default) = routes 404, nothing measured or written; "shadow"
     # = readiness reads + measurement reports, persists nothing; "on" =
     # measurements persist. An unrecognised value raises at resolution.
     marketing_media_readiness: str = "off"
+    # Brand Marketing gradual activation (modules/marketing/activation):
+    # "off" (default) = zero behaviour change for every store; "shadow"
+    # lets per-store stages (MARKETING_ACTIVATION_STORES) take effect in
+    # order read -> content request -> pause/cancel/postpone -> takedown
+    # request. There is deliberately no "on" (no live publish stage);
+    # publishing stays behind marketing_publish_gate + merchant approval.
+    # MARKETING_ACTIVATION_KILL_SWITCH and the v2 kill switch force off.
+    marketing_activation: str = "off"
+    marketing_activation_kill_switch: bool = False
     # PP-OCRv5 Arabic Mobile inside system-workers (2026-12-12): a logical
     # OCR unit in the workers process, ONNX-only inference in one niceness-
     # lowered subprocess, concurrency 1, bounded queue/cache/deadline, and

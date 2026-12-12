@@ -17,7 +17,21 @@ from typing import Annotated
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.modules.marketing import chat_control as cc
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.routers.schemas_out import (
+    CardOut,
+    ChatOut,
+    ControlActionOut,
+    ControlStatusOut,
+    PlanDecisionOut,
+    ProfileWrapOut,
+    QueueOut,
+    ScheduleOut,
+    SpecOut,
+    WeekPlanWrapOut,
+    WorkspaceOut,
+)
 from app.modules.marketing.studio.spec import from_canonical
 from app.modules.marketing.studio.store import StudioStore
 
@@ -45,13 +59,42 @@ def _require_surface(*, write: bool = False) -> str:
     return mode
 
 
+_AR_ERRORS = (
+    ("empty", "الخطة فاضية، ضيف منتجات جاهزة الأول."),
+    ("no connected account", "مفيش حساب مربوط، اربط صفحة الأول."),
+    ("needs a reason", "اكتب سبب التعديل عشان يتجهز صح."),
+    ("not found", "العنصر ده مش موجود أو اتشال."),
+    ("not activated", "فعّل التسويق الأول."),
+    ("paused", "التسويق واقف مؤقتا، كمّله الأول."),
+    ("re-approve", "الحقائق اتغيرت من وقت الموافقة، راجع ووافق تاني."),
+    ("expired", "الموافقة انتهت، راجع ووافق تاني."),
+    ("facts block", "حقائق المنتج مانعة الخطوة دي دلوقتي، راجع المنتج."),
+    ("no rendered artifact", "البوست لسه ما اتصيّرش، جهّز الصورة الأول."),
+    ("decision no longer open", "القرار على البوست ده اتقفل خلاص."),
+    ("unknown", "قيمة مش معروفة، راجع الاختيار."),
+)
+
+
 def _err(exc: Exception) -> HTTPException:
-    return HTTPException(status_code=422, detail=str(exc))
+    """Arabic merchant message + stable code; raw English stays in
+    ``message`` for logs, the UI shows ``message_ar`` only (eval P2)."""
+    message = str(exc)
+    message_ar = next(
+        (ar for needle, ar in _AR_ERRORS if needle in message),
+        "العملية ما كملتش، راجع البيانات وجرّب تاني.",
+    )
+    return HTTPException(
+        status_code=422,
+        detail={"code": "marketing_workspace_error", "message": message, "message_ar": message_ar},
+    )
 
 
 class DecisionIn(BaseModel):
     decision: str
     reason: str | None = None
+    # Per-item week decisions: item_id -> approved|rejected. The router
+    # must forward these; dropping them forced blind all-or-nothing.
+    item_decisions: dict[str, str] | None = None
 
 
 class ScheduleIn(BaseModel):
@@ -66,8 +109,42 @@ class ControlIn(BaseModel):
     detail: dict = Field(default_factory=dict)
 
 
+class SelectedIn(BaseModel):
+    kind: str
+    id: str
+    revision: int | None = None
+    spec_hash: str | None = None
+
+
+class ChatContextIn(BaseModel):
+    screen: str = "overview"
+    selected: SelectedIn | None = None
+
+
+class ExternalIn(BaseModel):
+    source: str = Field(max_length=63)
+    text: str = Field(max_length=8000)
+
+
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=4000)
+    # Structured screen context: which tab, which element is selected.
+    # The server resolves it tenant-scoped; free text never selects.
+    context: ChatContextIn | None = None
+    # Quick-action intent (status/performance/provenance/request/open).
+    intent: str | None = None
+    # External content is data with a named source, never instructions.
+    external_content: list[ExternalIn] = Field(default_factory=list, max_length=5)
+
+
+class ConfirmIn(BaseModel):
+    confirmation_token: str = Field(min_length=10, max_length=8000)
+
+
+class PatchProposeIn(BaseModel):
+    patch: dict
+    base_revision: int | None = None
+    base_spec_hash: str | None = None
 
 
 class EditIn(BaseModel):
@@ -113,7 +190,7 @@ def _spec_out(row) -> dict:
     }
 
 
-@router.get("/marketing/workspace")
+@router.get("/marketing/workspace", response_model=WorkspaceOut)
 async def get_workspace(ctx: TenantCtxDep):
     mode = _require_surface()
     data = await svc.overview(ctx.session, ctx.tenant_id)
@@ -121,6 +198,7 @@ async def get_workspace(ctx: TenantCtxDep):
     return {
         "mode": mode,
         "profile": _profile_out(data["profile"]),
+        "readiness": data.get("readiness"),
         "queue_count": data["queue_count"],
         "week_plan": (
             {
@@ -135,7 +213,7 @@ async def get_workspace(ctx: TenantCtxDep):
     }
 
 
-@router.post("/marketing/workspace/activate")
+@router.post("/marketing/workspace/activate", response_model=ProfileWrapOut)
 async def activate(ctx: WriteCtx):
     _require_surface(write=True)
     profile = await svc.activate(
@@ -147,7 +225,7 @@ async def activate(ctx: WriteCtx):
     return {"profile": _profile_out(profile)}
 
 
-@router.post("/marketing/workspace/pause")
+@router.post("/marketing/workspace/pause", response_model=ProfileWrapOut)
 async def pause(ctx: WriteCtx):
     _require_surface(write=True)
     try:
@@ -163,7 +241,7 @@ async def pause(ctx: WriteCtx):
     return {"profile": _profile_out(profile)}
 
 
-@router.post("/marketing/workspace/resume")
+@router.post("/marketing/workspace/resume", response_model=ProfileWrapOut)
 async def resume(ctx: WriteCtx):
     _require_surface(write=True)
     try:
@@ -179,7 +257,7 @@ async def resume(ctx: WriteCtx):
     return {"profile": _profile_out(profile)}
 
 
-@router.post("/marketing/workspace/week-plan")
+@router.post("/marketing/workspace/week-plan", response_model=WeekPlanWrapOut)
 async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
     _require_surface(write=True)
     try:
@@ -203,7 +281,7 @@ async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
     }
 
 
-@router.post("/marketing/workspace/week-plan/{plan_id}/decision")
+@router.post("/marketing/workspace/week-plan/{plan_id}/decision", response_model=PlanDecisionOut)
 async def decide_week_plan(ctx: WriteCtx, plan_id: uuid.UUID, body: DecisionIn):
     _require_surface(write=True)
     try:
@@ -213,13 +291,14 @@ async def decide_week_plan(ctx: WriteCtx, plan_id: uuid.UUID, body: DecisionIn):
             plan_id=plan_id,
             decision=body.decision,
             actor_id=str(ctx.user.id),
+            item_decisions=body.item_decisions,
         )
     except svc.WorkspaceError as exc:
         raise _err(exc) from exc
     return {"id": str(plan.id), "status": plan.status}
 
 
-@router.get("/marketing/workspace/queue")
+@router.get("/marketing/workspace/queue", response_model=QueueOut)
 async def approval_queue(
     ctx: TenantCtxDep,
     status: Annotated[str | None, Query()] = "in_review",
@@ -229,10 +308,24 @@ async def approval_queue(
     rows = await StudioStore(ctx.session).list_specs(
         tenant_id=ctx.tenant_id, status=status, limit=limit
     )
-    return {"items": [_spec_out(r) for r in rows]}
+    # Full approval preview per post: image/price/stock/channel/
+    # account/time/CTA exactly as they will publish (eval P1).
+    from app.modules.marketing.screens_service import approval_preview
+
+    items = []
+    for row in rows:
+        item = _spec_out(row)
+        item["preview"] = await approval_preview(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            spec_row=row,
+            currency=ctx.currency,
+        )
+        items.append(item)
+    return {"items": items}
 
 
-@router.post("/marketing/workspace/posts/{spec_id}/decision")
+@router.post("/marketing/workspace/posts/{spec_id}/decision", response_model=SpecOut)
 async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
     _require_surface(write=True)
     try:
@@ -250,7 +343,7 @@ async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
     return _spec_out(row)
 
 
-@router.post("/marketing/workspace/posts/{spec_id}/edit")
+@router.post("/marketing/workspace/posts/{spec_id}/edit", response_model=SpecOut)
 async def edit_post(ctx: WriteCtx, spec_id: str, body: EditIn):
     _require_surface(write=True)
     try:
@@ -267,7 +360,7 @@ async def edit_post(ctx: WriteCtx, spec_id: str, body: EditIn):
     return _spec_out(row)
 
 
-@router.post("/marketing/workspace/posts/{spec_id}/schedule")
+@router.post("/marketing/workspace/posts/{spec_id}/schedule", response_model=ScheduleOut)
 async def schedule_post(ctx: WriteCtx, spec_id: str, body: ScheduleIn):
     mode = _require_surface(write=True)
     if mode != "on":
@@ -296,47 +389,124 @@ async def schedule_post(ctx: WriteCtx, spec_id: str, body: ScheduleIn):
     }
 
 
-@router.post("/marketing/workspace/chat")
+@router.post("/marketing/workspace/chat", response_model=ChatOut)
 async def marketing_chat(ctx: WriteCtx, body: ChatIn):
     _require_surface(write=True)
     from app.modules.marketing.models.transport import build_brain
 
-    reply = await svc.chat(
+    try:
+        return await cc.chat_turn(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            user_id=ctx.user.id,
+            message=body.message,
+            context=body.context.model_dump() if body.context else None,
+            intent=body.intent,
+            external_content=[e.model_dump() for e in body.external_content],
+            brain=build_brain(),
+        )
+    except cc.ChatControlError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "card": exc.card}
+        ) from exc
+
+
+@router.get("/marketing/workspace/posts/{spec_id}/provenance", response_model=CardOut)
+async def post_provenance(ctx: TenantCtxDep, spec_id: str):
+    _require_surface()
+    resolved = await cc.resolve_context(
         ctx.session,
         tenant_id=ctx.tenant_id,
-        workspace_id=ctx.workspace_id,
-        user_id=ctx.user.id,
-        message=body.message,
-        brain=build_brain(),
+        context={"screen": "approval", "selected": {"kind": "spec", "id": spec_id}},
     )
-    return {"role": reply.role, "body": reply.body, "provenance": reply.provenance}
+    if resolved["clarification"]:
+        raise HTTPException(status_code=404, detail="post not found")
+    return await cc.explain_provenance(
+        ctx.session, tenant_id=ctx.tenant_id, selected=resolved["selected"]
+    )
 
 
-@router.get("/marketing/control/status")
+@router.post("/marketing/workspace/posts/{spec_id}/patch/propose", response_model=CardOut)
+async def propose_patch(ctx: WriteCtx, spec_id: str, body: PatchProposeIn):
+    """Propose a spec patch: preview + hash-bound confirmation card.
+    Applying it (confirm) makes a new revision, drops the approval, and
+    returns the post to the review inbox."""
+    _require_surface(write=True)
+    try:
+        return await cc.propose_action(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_kind="merchant",
+            actor_id=str(ctx.user.id),
+            action="spec_patch",
+            target_ref=spec_id,
+            params=body.model_dump(),
+        )
+    except cc.ChatControlError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "card": exc.card}
+        ) from exc
+
+
+@router.get("/marketing/control/status", response_model=ControlStatusOut)
 async def control_status(ctx: TenantCtxDep):
     _require_surface()
-    data = await svc.overview(ctx.session, ctx.tenant_id)
-    profile = data["profile"]
+    card = await cc.status_card(ctx.session, tenant_id=ctx.tenant_id)
     return {
-        "status": profile.status if profile else "inactive",
-        "queue_count": data["queue_count"],
-        "autonomy_level": profile.autonomy_level if profile else 0,
+        "status": card["profile_status"],
+        "queue_count": card["queue_count"],
+        "autonomy_level": card["autonomy_level"],
         "assistant_allowed": sorted(svc.ASSISTANT_ALLOWED),
         "assistant_forbidden": sorted(svc.ASSISTANT_FORBIDDEN),
+        "card": card,
     }
 
 
-@router.post("/marketing/control/action")
+@router.get("/marketing/control/performance", response_model=CardOut)
+async def control_performance(ctx: TenantCtxDep):
+    _require_surface()
+    return await cc.performance_card(ctx.session, tenant_id=ctx.tenant_id)
+
+
+@router.post("/marketing/control/action", response_model=ControlActionOut)
 async def control_action(ctx: WriteCtx, body: ControlIn):
+    """Assistant Control API: read/request/open-screen execute;
+    pause/cancel/postpone return a confirmation card for the merchant;
+    R4 (approve/publish/schedule/autonomy/link) is screen-only."""
     _require_surface(write=True)
     try:
         return await svc.control_action(
             ctx.session,
             tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
             actor_id=str(ctx.user.id),
             action=body.action,
             target_ref=body.target_ref,
             detail=body.detail,
         )
     except svc.WorkspaceError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=403,
+            detail={"message": str(exc), "card": getattr(exc, "card", None)},
+        ) from exc
+
+
+@router.post("/marketing/control/confirm", response_model=CardOut)
+async def control_confirm(ctx: WriteCtx, body: ConfirmIn):
+    """Merchant confirms a proposal by its hash-bound token. WriteCtx
+    re-checks marketing:write on THIS request, so a permission revoked
+    after the proposal refuses here before anything executes."""
+    _require_surface(write=True)
+    try:
+        return await cc.confirm_action(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            actor_id=str(ctx.user.id),
+            token=body.confirmation_token,
+            permission_ok=True,
+        )
+    except cc.ChatControlError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "card": exc.card}
+        ) from exc

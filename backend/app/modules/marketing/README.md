@@ -10,7 +10,13 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `journey.py`
 - `media_models.py` / `media_probe.py` / `media_service.py` / `readiness.py` — product-image measurement + marketing readiness, behind MARKETING_MEDIA_READINESS (default off)
 - `models/` — ORM (`models/orm.py`) + pinned model adapters, flags OFF
-- `publishing/` — governed Publish Gate (see `publishing/README.md`)
+- `publishing/` — governed Publish Gate (see `publishing/README.md`); `publishing/platform_specs.py` is the one Instagram/Facebook format table (feed/carousel/story limits) shared by spec compile + gate
+- `studio/` — Content Spec + deterministic compiler (carousel slides in author order, story 9:16 no caption, caption assembled in author order)
+- `catalog_event_consumer.py` + `opportunities.py` — debounced catalog-event batching, coalesced opportunities (price/stock/offer/season), readiness gate, weekly cap + deferred inventory, approval invalidation
+- `chat_control.py` — deep marketing chat (screen/element context, provenance, spec patch, requests, decision/confirmation cards) + assistant Control API (read/request/propose; R4 screen-only; UNKNOWN asks status). One surface for marketing chat and the main assistant (chat + voice via `ai/marketing_control_tool.py`)
+- `workspace_service.py` / `workspace_models.py` / `routers/workspace.py` — brand workspace, week plan (store timezone, idempotent build, per-item decisions), decisions, scheduling
+- `screens_service.py` / `screens_models.py` / `routers/screens.py` — Library, Brand Brain (constitution versions, golden set, feedback ledger), Insights (experiments, trust ledger, cost per accepted post), Accounts (channels, revocable assistant grants, A0-A3 step-up autonomy), full approval preview; migration fe2026121213, flags OFF
+- `activation/` — gradual per-store rollout (shadow first) + bakeoff prep, flags OFF (see `activation/README.md`, `docs/MARKETING_ACTIVATION_BAKEOFF.md`)
 - `router.py`
 - `routers/`
 - `schemas.py`
@@ -31,6 +37,12 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `journey_runs`
 - `journeys`
 - `leads`
+- `marketing_library_assets`
+- `marketing_brand_constitutions`
+- `marketing_feedback_events`
+- `marketing_experiments`
+- `marketing_cost_events`
+- `marketing_assistant_grants`
 - `marketing_media_metadata`
 - `marketing_publish_events`
 - `marketing_publish_records`

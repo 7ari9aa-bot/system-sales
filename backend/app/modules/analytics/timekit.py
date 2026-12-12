@@ -23,99 +23,40 @@ Every answer also says WHICH layer produced it (`ResolvedTimezone.source`),
 because "the merchant's day" and "the deployment's guess about the merchant's
 day" are different claims and a reader must not be able to confuse them.
 
+The resolution chain itself now lives in ``app.core.shop_timezone`` —
+moved there verbatim so other modules (marketing's week plan) can use it
+without importing analytics — and is re-exported here unchanged: the
+names below ARE the core objects, not copies. Only the merchant-day
+bucketing stays analytics-owned.
+
 `merchant_day` is the single definition of the rule. The SQL in service.py
 expresses the same rule with ``AT TIME ZONE``; keep the two in lockstep.
 """
 
 from __future__ import annotations
 
-import os
 from datetime import UTC, date, datetime, timedelta
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
-REPORTING_TZ_ENV = "ANALYTICS_TIMEZONE"
-FALLBACK_TIMEZONE = "UTC"
+from app.core.shop_timezone import (
+    FALLBACK_TIMEZONE,
+    REPORTING_TZ_ENV,
+    TIMEZONE_SOURCES,
+    ResolvedTimezone,
+    UnknownTimezoneError,
+    resolve_timezone,
+)
 
-#: The layers `resolve_timezone` walks, in order. Exported as a tuple so the
-#: readers (and the API contract tests) name the same set this module walks.
-TIMEZONE_SOURCES: tuple[str, ...] = ("param", "tenant", "deployment", "fallback")
-
-
-class UnknownTimezoneError(ValueError):
-    """An IANA zone name the runtime cannot resolve — refuse rather than
-    silently fall back to UTC, which is the bug this module exists to fix."""
-
-
-class ResolvedTimezone(str):
-    """A zone that remembers which layer of the chain answered.
-
-    It IS a string — ``ZoneInfo(zone)``, an ``AT TIME ZONE`` bind and JSON all
-    take it unchanged — but the ``source`` is what lets a reader that resolved
-    the chain EARLY hand it down without silencing a lower layer.
-    ``analytics/router.py`` does exactly that today: it validates the query
-    parameter before it has looked at the tenant's row. Without provenance, the
-    deployment zone it produces would look like a caller's choice and would mask
-    ``tenants.timezone`` — re-creating in one line the gap this closes.
-    """
-
-    source: str
-
-    def __new__(cls, value: str, *, source: str) -> ResolvedTimezone:
-        if source not in TIMEZONE_SOURCES:
-            raise ValueError(f"not a resolution layer: {source!r}")
-        instance = super().__new__(cls, value)
-        instance.source = source
-        return instance
-
-
-def _validated(candidate: str, source: str) -> ResolvedTimezone:
-    name = (candidate or "").strip()
-    if not name:
-        raise UnknownTimezoneError(f"unknown timezone: {candidate!r}")
-    try:
-        ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError) as exc:
-        raise UnknownTimezoneError(f"unknown timezone: {name!r}") from exc
-    return ResolvedTimezone(name, source=source)
-
-
-def _from_caller(name: str | None) -> str | None:
-    """The caller's own zone, or None when the caller deferred.
-
-    A `ResolvedTimezone` whose source is NOT ``param`` was produced by a lower
-    layer of this same chain — the caller forwarded it, it did not choose it —
-    so the tenant layer still gets to speak.
-    """
-    if name is None:
-        return None
-    if isinstance(name, ResolvedTimezone) and name.source != "param":
-        return None
-    return (str(name)).strip() or None
-
-
-def resolve_timezone(
-    name: str | None = None, *, tenant_timezone: str | None = None
-) -> ResolvedTimezone:
-    """The zone a merchant's day is counted in, and who said so.
-
-    Order: ``name`` (the caller's own) -> ``tenant_timezone`` (the tenant's
-    column) -> ``ANALYTICS_TIMEZONE`` -> UTC. Every layer is validated here, in
-    one place: a stored zone that no longer resolves fails closed rather than
-    quietly bucketing a Cairo shop in UTC.
-    """
-    caller = _from_caller(name)
-    if caller is not None:
-        return _validated(caller, "param")
-
-    tenant = (tenant_timezone or "").strip()
-    if tenant:
-        return _validated(tenant, "tenant")
-
-    deployment = (os.getenv(REPORTING_TZ_ENV) or "").strip()
-    if deployment:
-        return _validated(deployment, "deployment")
-
-    return _validated(FALLBACK_TIMEZONE, "fallback")
+__all__ = [
+    "FALLBACK_TIMEZONE",
+    "REPORTING_TZ_ENV",
+    "TIMEZONE_SOURCES",
+    "ResolvedTimezone",
+    "UnknownTimezoneError",
+    "merchant_day",
+    "merchant_day_window",
+    "resolve_timezone",
+]
 
 
 def merchant_day(instant: datetime, tz: str | None = None) -> date:

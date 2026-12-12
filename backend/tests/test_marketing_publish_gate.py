@@ -131,9 +131,16 @@ class FakeAdapter:
         self.outcomes: list[Any] = []  # receipt | exception, per publish call
         self.readable = True
 
-    async def publish(self, credentials, *, caption, media_urls, link, schedule_at):
+    async def publish(
+        self, credentials, *, caption, media_urls, link, schedule_at, media_format="feed"
+    ):
         self.publish_calls.append(
-            {"caption": caption, "media_urls": media_urls, "schedule_at": schedule_at}
+            {
+                "caption": caption,
+                "media_urls": media_urls,
+                "schedule_at": schedule_at,
+                "media_format": media_format,
+            }
         )
         outcome = self.outcomes.pop(0) if self.outcomes else None
         if isinstance(outcome, Exception):
@@ -446,9 +453,16 @@ def test_verify_caption_mismatch_becomes_ambiguous():
     record = h.schedule()
     original = h.adapter.publish
 
-    async def lying_publish(credentials, *, caption, media_urls, link, schedule_at):
+    async def lying_publish(
+        credentials, *, caption, media_urls, link, schedule_at, media_format="feed"
+    ):
         receipt = await original(
-            credentials, caption=caption, media_urls=media_urls, link=link, schedule_at=schedule_at
+            credentials,
+            caption=caption,
+            media_urls=media_urls,
+            link=link,
+            schedule_at=schedule_at,
+            media_format=media_format,
         )
         post = h.adapter.posts[receipt.post_id]
         h.adapter.posts[receipt.post_id] = ProviderPost(
@@ -874,6 +888,9 @@ async def test_db_store_gate_round_trip(tenant_ctx) -> None:
     )
     publish_intent = intent()
     object.__setattr__(publish_intent, "tenant_id", tenant_id)
+    # approved_by is an FK to users: the intent factory's random UUID
+    # violates it on real Postgres (and was masked as a conflict).
+    object.__setattr__(publish_intent, "approved_by", tenant_ctx.user.id)
     record = await gate.schedule(publish_intent, now=T0)
     again = await gate.schedule(publish_intent, now=T0)
     assert again.id == record.id
@@ -891,6 +908,87 @@ async def test_db_store_gate_round_trip(tenant_ctx) -> None:
     ]
     # Tenant isolation: another tenant reads nothing.
     assert await DbPublishStore(session).get(OTHER_TENANT, record.id) is None
+
+
+async def test_db_probe_found_verify_mismatch_keeps_completed_effect(tenant_ctx) -> None:
+    """COMPLETED -> AMBIGUOUS edge: probe-found reconciles the effect
+    to COMPLETED, then verify read-back contradicts the post and the
+    record returns to AMBIGUOUS. The ledger row must stay COMPLETED
+    (that edge is illegal and the audit row is frozen), the gate must
+    not raise mid-transition, and the next probe finding the post
+    again must reconcile idempotently and verify."""
+    from app.modules.effects.service import EffectService
+    from app.modules.marketing.publishing.effects import DbEffectRecorder
+    from app.modules.marketing.publishing.store import DbPublishStore
+
+    session = tenant_ctx.session
+    tenant_id = tenant_ctx.tenant_id
+
+    class MismatchOnceAdapter(FakeAdapter):
+        def __init__(self) -> None:
+            super().__init__()
+            self.mismatch_next_read = True
+
+        async def read_post(self, credentials, post_id):
+            post = await super().read_post(credentials, post_id)
+            if post is not None and self.mismatch_next_read:
+                self.mismatch_next_read = False
+                return ProviderPost(
+                    post_id=post.post_id,
+                    caption="نص مختلف عن المعتمد",
+                    permalink=post.permalink,
+                    published_at=post.published_at,
+                )
+            return post
+
+    adapter = MismatchOnceAdapter()
+    adapter.outcomes = [ProviderOutcomeUnknown("read timeout after submit")]
+
+    async def checkpoint() -> None:
+        await session.flush()
+
+    gate = PublishGate(
+        DbPublishStore(session),
+        {"facebook": adapter, "instagram": adapter},
+        FakeFacts(),
+        DbEffectRecorder(session),
+        mode=PublishGateMode.ON,
+        checkpoint=checkpoint,
+    )
+    publish_intent = intent()
+    object.__setattr__(publish_intent, "tenant_id", tenant_id)
+    object.__setattr__(publish_intent, "approved_by", tenant_ctx.user.id)
+    record = await gate.schedule(publish_intent, now=T0)
+
+    ambiguous = await gate.process(tenant_id, record.id, now=record.scheduled_at)
+    assert ambiguous.status is PublishStatus.AMBIGUOUS
+    assert ambiguous.effect_id is not None
+    effect = await EffectService.get(session, tenant_id, ambiguous.effect_id)
+    assert effect.status == "AMBIGUOUS"
+
+    # Meta had in fact accepted it; probe finds it, reconcile
+    # completes the effect, verify read-back then contradicts it.
+    adapter.posts["post-x"] = ProviderPost(
+        post_id="post-x",
+        caption=CAPTION,
+        permalink="https://example.com/post-x",
+        published_at=record.scheduled_at,
+    )
+    assert ambiguous.next_action_at is not None
+    bounced = await gate.process(tenant_id, record.id, now=ambiguous.next_action_at)
+    assert bounced.status is PublishStatus.AMBIGUOUS
+    effect = await EffectService.get(session, tenant_id, ambiguous.effect_id)
+    assert effect.status == "COMPLETED"
+
+    # Next probe finds the same post again: reconcile is idempotent
+    # on the COMPLETED effect and verify now agrees.
+    assert bounced.next_action_at is not None
+    done = await gate.process(tenant_id, record.id, now=bounced.next_action_at)
+    assert done.status is PublishStatus.VERIFIED
+    assert done.provider_post_id == "post-x"
+    effect = await EffectService.get(session, tenant_id, ambiguous.effect_id)
+    assert effect.status == "COMPLETED"
+    assert len(adapter.publish_calls) == 1
 
 
 def test_duplicate_active_content_with_new_key_is_refused():

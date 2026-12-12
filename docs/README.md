@@ -17,6 +17,7 @@ still binds (`decision`), or a snapshot of a moment that has passed (`history`).
 | [ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Module-by-module map (Arabic/English). | live |
 | [AGENT_BRIEF.md](AGENT_BRIEF.md) | Rules for anyone (human or AI) changing the code. | live |
 | [RUNBOOK.md](RUNBOOK.md) | Operating the system in production. | live |
+| [MARKETING_ACTIVATION_BAKEOFF.md](MARKETING_ACTIVATION_BAKEOFF.md) | Brand Marketing gradual activation + model bakeoff plan (flags OFF, HAMED decisions). | decision |
 
 ## 2. Decisions (ADRs): two numbering systems
 
@@ -45,7 +46,7 @@ still binds (`decision`), or a snapshot of a moment that has passed (`history`).
 | File | What it is | Status |
 |---|---|---|
 | [SUPABASE_RUNTIME.md](SUPABASE_RUNTIME.md) | What Supabase is responsible for at runtime. | live |
-| [PRODUCT_SEARCH_CONTRACT.md](PRODUCT_SEARCH_CONTRACT.md) | One product-search contract for every surface: Exact Attribute Engine + BM25/RRF behind two closed flags, surface migration state, migration fe2026121210. | integrated, flags off |
+| [PRODUCT_SEARCH_CONTRACT.md](PRODUCT_SEARCH_CONTRACT.md) | One product-search contract for every surface: Exact Attribute Engine + BM25/RRF behind two closed flags, surface migration state, migration fe2026121211. | integrated, flags off |
 | [PP_OCR_WORKERS.md](PP_OCR_WORKERS.md) | PP-OCRv5 Arabic Mobile logical unit inside system-workers: resource contract, model fetch, enabling/rollback. Flag off. | live |
 | [ACCOUNT_RECOVERY.md](ACCOUNT_RECOVERY.md) | Account-recovery email setup. | live |
 | [RAILWAY_TOKEN_GUIDE.md](RAILWAY_TOKEN_GUIDE.md), [RAILWAY_ACCOUNT_TOKEN_GUIDE.md](RAILWAY_ACCOUNT_TOKEN_GUIDE.md) | How to call the Railway API. Describe the calls only; the token itself is never written down. | live |

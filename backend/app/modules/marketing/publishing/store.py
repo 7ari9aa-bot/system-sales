@@ -209,6 +209,7 @@ def _to_domain(row: MarketingPublishRecord) -> PublishRecord:
         request_fingerprint=row.request_fingerprint,
         content_hash=row.content_hash,
         caption=row.caption,
+        media_format=getattr(row, "media_format", None) or "feed",
         media_urls=tuple(row.media_urls or ()),
         link=row.link,
         approved_facts=FactSnapshot.from_dict(row.approved_facts or {}),
@@ -249,6 +250,7 @@ def _row_values(record: PublishRecord) -> dict[str, Any]:
         "request_fingerprint": record.request_fingerprint,
         "content_hash": record.content_hash,
         "caption": record.caption,
+        "media_format": record.media_format,
         "media_urls": list(record.media_urls),
         "link": record.link,
         "approved_facts": record.approved_facts.to_dict(),
@@ -299,12 +301,22 @@ class DbPublishStore:
             version=record.version,
             **_row_values(record),
         )
-        self._session.add(row)
         try:
-            await self._session.flush()
+            # Savepoint: a racing insert must not poison the caller's
+            # transaction, and a racing SAME idempotency key is the
+            # idempotent replay it claims to be — return the winner
+            # (fingerprint-checked), never a spurious conflict.
+            async with self._session.begin_nested():
+                self._session.add(row)
+                await self._session.flush()
         except IntegrityError as exc:
+            if getattr(exc.orig, "pgcode", None) != "23505":
+                raise  # an FK or other integrity fault is not this race
+            existing = await self.get_by_idempotency_key(record.tenant_id, record.idempotency_key)
+            if existing is not None:
+                return _dedupe(existing, record)
             # Partial unique index: a second ACTIVE record for the
-            # same content/account/time (or a racing idempotency key).
+            # same content/account/time under a different key.
             raise IdempotencyConflictError(
                 "an active publish already exists for this content, account and time"
             ) from exc
