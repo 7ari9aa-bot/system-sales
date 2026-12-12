@@ -7,6 +7,7 @@ protocol and indexes are fed by the EventLog consumers.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Protocol
@@ -16,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.contact_norm import phone_search_candidates, phone_search_digits
 from app.core.sql import arabic_regex, like_pattern
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -57,14 +60,24 @@ class SearchPort(Protocol):
 
 
 def _bm25_enabled() -> bool:
+    """PRODUCT_SEARCH_BM25 gate; a bad value never 500s search.
+
+    Only an explicit ``on`` enables the ranked arm. Anything else —
+    ``off``, or a typo'd value an operator set — keeps the current
+    search behaviour, with the misconfiguration logged loudly instead
+    of raised into the request path.
+    """
     from app.core.config import get_settings
 
-    mode = get_settings().product_search_bm25
-    if mode == "off":
-        return False
+    mode = str(get_settings().product_search_bm25).strip().lower()
     if mode == "on":
         return True
-    raise ValueError(f"PRODUCT_SEARCH_BM25 must be 'off' or 'on', got {mode!r}")
+    if mode != "off":
+        logger.error(
+            "PRODUCT_SEARCH_BM25 must be 'off' or 'on', got %r; ranked arm stays off",
+            mode,
+        )
+    return False
 
 
 class PostgresSearch:
@@ -165,23 +178,43 @@ class PostgresSearch:
             from app.core.product_search_ranking import search_products_ranked
 
             ranked = await search_products_ranked(session, tenant_id, term, limit=limit)
+            if ranked.abstained:
+                # The reason is the honest answer to "why nothing?":
+                # keep it observable instead of a silent empty list.
+                logger.info(
+                    "product search abstained: reason=%s candidates=%s",
+                    ranked.reason,
+                    ranked.candidates_considered,
+                )
             for i, hit in enumerate(ranked.hits):
+                # Matched variant's own facts; option keys under every
+                # stored spelling, bare Arabic (لون/مقاس) included.
+                options = {
+                    str(key).strip().lower(): value for key, value in hit.option_values.items()
+                }
                 snippet = " · ".join(
-                    part
+                    str(part)
                     for part in (
                         hit.matched_sku,
-                        hit.option_values.get("color") or hit.option_values.get("اللون"),
-                        hit.option_values.get("size") or hit.option_values.get("المقاس"),
+                        options.get("color")
+                        or options.get("colour")
+                        or options.get("اللون")
+                        or options.get("لون"),
+                        options.get("size") or options.get("المقاس") or options.get("مقاس"),
                     )
                     if part
                 )
+                # Exact tier, then partial code, then text; the index
+                # fraction preserves ranked order inside each tier when
+                # the caller re-sorts hits by rank.
+                tier = 0.0 if hit.exact_match else 0.5 if hit.partial_code_match else 1.0
                 hits.append(
                     SearchHit(
                         entity_type="product",
                         entity_id=hit.product_id,
                         title=hit.title,
                         snippet=snippet or None,
-                        rank=0.0 if hit.exact_match else 1.0 + i * 0.01,
+                        rank=tier + i * 0.001,
                     )
                 )
         elif "product" in wanted:

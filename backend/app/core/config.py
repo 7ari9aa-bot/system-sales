@@ -538,7 +538,8 @@ class Settings(BaseSettings):
     # the existing FTS/trigram/exact candidate arms (app/core/
     # product_search_ranking.py). "off" (default) = current search
     # behaviour byte-for-byte; "on" = ranked arm for products. No
-    # extension, no migration. An unrecognised value raises at use.
+    # extension, no migration. An unrecognised value is logged and
+    # treated as "off" — a typo must never 500 search.
     product_search_bm25: str = "off"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
