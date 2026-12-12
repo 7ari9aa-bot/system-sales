@@ -613,3 +613,32 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   `purchase.plan_draft`); future-capability cases keep their Phase-0
   names until those capabilities exist. Integration pins:
   `tests/test_v2_phase9_integration.py`.
+
+## Phase 10A (Team A): live assistant prepare caller (shadow only)
+
+- `app/modules/ai/prepare_tools.py` wires the owner assistant
+  (chat AND voice, one surface, channel recorded only) to the existing
+  preparers: `si_prepare_product_update` /
+  `si_prepare_product_variant_add` (`AI_V2_PRODUCT_PREPARE`),
+  `si_prepare_purchase_draft` (`AI_V2_OPERATIONS_PURCHASE_DRAFT`),
+  `si_prepare_stock_adjustment` (`AI_V2_OPERATIONS_STOCK_ADJUSTMENT`)
+  and `si_prepare_setting_change` (`AI_V2_SHADOW_WRITE`). Each flag
+  defaults off: off/kill = tool not registered, not offered, not
+  authorized, handler refuses before touching session/reader/store --
+  surface and behaviour exactly as before. Shadow = immutable Plan via
+  the existing preparer over `DbPlanStore`, zero domain writes, no
+  execute tool/path from the caller, `on` raises. The four flags flip
+  to `wired=True` (pinned); golden shadow seeds stay 84 = 12 flags x 7
+  (no new flag). Import staging stays `wired=False`: server file
+  intake, never model arguments, L4 never voice-approved.
+- Server-injected tenant/workspace/user/branch/permissions/channel/run;
+  model-supplied scope refused by strict schemas
+  (`additionalProperties: false`) and again pre-read; origin fixed to
+  the owner turn (`merchant_request`), customer agent excluded.
+  Prepared L3 settings plans park an approval request through the
+  Phase 6/7 DB runtime when both approval flags are shadow; L2 drafts
+  claim no approval request (kind NONE). Results always carry
+  `executed: False` + awaiting-screen-approval/review wording.
+- Product/settings preparers now store through the async `plan.store_*`
+  helpers, so the DB PlanStore the caller injects actually works
+  (sync in-memory shape unchanged for tests).

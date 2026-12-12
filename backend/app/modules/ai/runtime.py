@@ -364,6 +364,36 @@ class AgentRunner:
         agent_tools = await self._load_agent_tools(
             session, tenant_id, agent_id, agent_kind=agent.kind
         )
+        # FIHRIST v2 Phase 10: prepare tools are offered only while their
+        # flag is shadow (chat and voice, this one surface). They are
+        # transient rows, never persisted AgentTool rows: flag off (the
+        # default) nothing is registered or appended and the surface is
+        # exactly as before; shadow appends before the asker/version
+        # filters below, so permission and policy narrowing apply to
+        # them exactly as to every other tool. A flag typo raises here,
+        # before the first paid model call.
+        prepare_enabled = ()
+        if agent.kind == "sales_intelligence":
+            from app.modules.ai.prepare_tools import (
+                enabled_prepare_tools,
+                register_prepare_tools,
+            )
+
+            prepare_enabled = enabled_prepare_tools()
+            if prepare_enabled:
+                register_prepare_tools()
+                present = {tool.name for tool in agent_tools}
+                agent_tools = agent_tools + [
+                    AgentTool(
+                        tenant_id=tenant_id,
+                        agent_id=agent.id,
+                        name=tool.name,
+                        policy={},
+                        is_active=True,
+                    )
+                    for tool in prepare_enabled
+                    if tool.name not in present
+                ]
         # Filtering the ROWS once covers both layers: the model is only shown what is left, and a
         # call to a removed tool lands in "tool not enabled for this agent" at execution.
         agent_tools = _tools_the_asker_may_use(agent_tools, actor_permissions)
@@ -484,28 +514,40 @@ class AgentRunner:
                     guardrail_reason=pre.failure_reason,
                 )
             context_lines = pre.context_lines
-            result = await self._loop(
-                session,
-                tenant_id,
-                agent=agent,
-                agent_tools=agent_tools,
-                run=run,
-                conversation_id=conversation_id,
-                inbound_message_id=inbound_message_id,
-                user_message=user_message,
-                customer_id=customer_id,
-                system_prompt=system_prompt,
-                knowledge_context=knowledge_context,  # §132
-                context_lines=context_lines,
-                history=history,
-                vision_state=vision_state,
-                style_directive=style_directive,
-                on_delta=on_delta,
-                on_tool_result=on_tool_result,
-                max_tool_rounds_override=max_tool_rounds_override,
-                max_output_tokens_override=max_output_tokens_override,
-                channel=channel,
-            )
+            # Phase 10: bind channel/run server-side for prepare handlers
+            # (recorded, never branched on) -- only when a prepare flag
+            # is shadow; flag off binds nothing.
+            from contextlib import nullcontext
+
+            if prepare_enabled:
+                from app.modules.ai.prepare_tools import bind_prepare_turn
+
+                prepare_turn_cm = bind_prepare_turn(channel=channel, run_id=run.id)
+            else:
+                prepare_turn_cm = nullcontext()
+            with prepare_turn_cm:
+                result = await self._loop(
+                    session,
+                    tenant_id,
+                    agent=agent,
+                    agent_tools=agent_tools,
+                    run=run,
+                    conversation_id=conversation_id,
+                    inbound_message_id=inbound_message_id,
+                    user_message=user_message,
+                    customer_id=customer_id,
+                    system_prompt=system_prompt,
+                    knowledge_context=knowledge_context,  # §132
+                    context_lines=context_lines,
+                    history=history,
+                    vision_state=vision_state,
+                    style_directive=style_directive,
+                    on_delta=on_delta,
+                    on_tool_result=on_tool_result,
+                    max_tool_rounds_override=max_tool_rounds_override,
+                    max_output_tokens_override=max_output_tokens_override,
+                    channel=channel,
+                )
         except Exception as exc:
             run.status = "failed"
             if isinstance(exc, ExternalProviderError):
@@ -1109,14 +1151,17 @@ class AgentRunner:
                 guardrail_reason=inbound.reason,
             )
 
-        messages: list[dict] = [
-            {
-                "role": "system",
-                "content": self._compose_system_content(
-                    agent, system_prompt, style_directive=style_directive
-                ),
-            }
-        ]
+        system_content = self._compose_system_content(
+            agent, system_prompt, style_directive=style_directive
+        )
+        # Phase 10: the read-only line in the static prompt stays exact
+        # flag-off; only a turn actually offering prepare tools (shadow)
+        # gets the prepare instruction appended.
+        if any(tool.name.startswith("si_prepare_") for tool in agent_tools):
+            from app.modules.ai.prepare_tools import PREPARE_SYSTEM_NOTE
+
+            system_content = f"{system_content}\n{PREPARE_SYSTEM_NOTE}"
+        messages: list[dict] = [{"role": "system", "content": system_content}]
         # §132: knowledge context is injected as a SEPARATE user message,
         # not appended to the system prompt. This separates trusted
         # instructions from untrusted retrieved content, reducing the
@@ -2387,7 +2432,22 @@ class AgentRunner:
         from app.modules.ai.core.registry import AgentRegistry
 
         agent_kind = agent.kind if agent else None
-        if agent_kind and not AgentRegistry.is_tool_authorized(agent_kind, request.name):
+        # Phase 10 prepare tools are authorized dynamically (owner
+        # assistant + flag shadow), not by the static allowed_tools
+        # list; flag off they are denied here like any other tool.
+        from app.modules.ai.prepare_tools import (
+            PREPARE_TOOL_NAMES,
+            is_prepare_tool_authorized,
+        )
+
+        if (
+            agent_kind
+            and not AgentRegistry.is_tool_authorized(agent_kind, request.name)
+            and not (
+                request.name in PREPARE_TOOL_NAMES
+                and is_prepare_tool_authorized(agent_kind, request.name)
+            )
+        ):
             prepared["status"] = "denied"
             prepared["error"] = (
                 f"tool '{request.name}' is not authorized for agent kind '{agent_kind}'"
@@ -2406,7 +2466,15 @@ class AgentRunner:
             else:
                 prepared["spec"] = spec
                 try:
-                    kwargs = spec.args_schema(**(request.arguments or {})).model_dump()
+                    validated = spec.args_schema(**(request.arguments or {}))
+                    # Prepare tools: unset fields stay absent so an
+                    # explicit null (clear this field) is distinguishable
+                    # from untouched; every other tool dumps as before.
+                    kwargs = (
+                        validated.model_dump(exclude_unset=True)
+                        if request.name in PREPARE_TOOL_NAMES
+                        else validated.model_dump()
+                    )
                 except PydanticValidationError as exc:
                     # Name the field: "Extra inputs are not permitted" alone does
                     # not tell the model WHICH argument to drop, so it retries

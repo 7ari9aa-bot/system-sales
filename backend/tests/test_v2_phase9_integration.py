@@ -225,13 +225,15 @@ async def prepare_all_shadow():
 # --- union flags / config / golden seeds ------------------------------------
 
 
-def test_union_flags_both_off_shadow_unwired_default_off():
+def test_union_flags_both_off_shadow_default_off():
+    # Phase 10 wired both flags to the assistant caller (shadow only);
+    # defaults stay off and "on" still does not exist.
     by_name = {f.env_name: f for f in V2_FLAGS}
     for name in NEW_FLAGS:
         flag = by_name[name]
         assert flag.allowed == (OFF, SHADOW)
         assert flag.default == OFF
-        assert flag.wired is False
+        assert flag.wired is True  # Phase 10 caller wiring
         assert getattr(Settings(), flag.settings_field) == "off"
     env_example = (TESTS_DIR.parent / ".env.example").read_text(encoding="utf-8")
     for name in NEW_FLAGS:

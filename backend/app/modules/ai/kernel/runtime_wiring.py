@@ -224,6 +224,11 @@ class RuntimeKernelWiring:
         capability = capability_name(tool_name)
         args = arguments or {}
 
+        if tool_name.startswith("si_prepare_"):
+            # Phase 10 prepare tools authorize + audit through their own
+            # preparers; this read shadow must not double-record them as
+            # L1 reads or as refused writes.
+            return None
         if tool_name in NON_READ_SI_TOOLS:
             # The one owner write: recorded as refused-by-shadow, never
             # registered L1, never prepared/executed here. The old inline

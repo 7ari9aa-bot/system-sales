@@ -50,11 +50,14 @@ def test_wiring_gap_is_pinned_not_assumed():
     """Wired surfaces have production callers; the rest change nothing.
 
     Phase 7A wired the approval runtime through the decide surface
-    (both flags must be shadow). The other three surfaces are built
-    and tested but nothing in the live assistant calls them; flipping
-    their flags changes nothing. This pin fails when wiring lands so
-    the registry (and the review doc) get updated in the same change,
-    not after.
+    (both flags must be shadow). Phase 10 wired the prepare surfaces
+    to the live assistant caller (chat + voice, shadow only): product
+    prepare, purchase draft, stock adjustment and settings shadow
+    write. Only product import staging remains unwired -- its intake
+    is a server file record, never a model tool -- so flipping its
+    flag still changes nothing live. This pin fails when wiring lands
+    so the registry (and the review doc) get updated in the same
+    change, not after.
     """
     wired = {f.env_name for f in V2_FLAGS if f.wired}
     assert wired == {
@@ -65,7 +68,12 @@ def test_wiring_gap_is_pinned_not_assumed():
         "AI_V2_DECIDE_SURFACE",
         "AI_V2_SETTINGS_EXECUTOR",
         "AI_V2_SETTINGS_EXECUTE",
+        "AI_V2_SHADOW_WRITE",
+        "AI_V2_OPERATIONS_PURCHASE_DRAFT",
+        "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+        "AI_V2_PRODUCT_PREPARE",
     }
+    assert {f.env_name for f in V2_FLAGS if not f.wired} == {"AI_V2_PRODUCT_IMPORT_STAGING"}
 
 
 def test_env_example_documents_every_flag_off():

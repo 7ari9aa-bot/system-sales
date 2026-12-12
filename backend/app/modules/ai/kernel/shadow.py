@@ -13,6 +13,7 @@ even shadow preparation. First shadow capability: ``settings.set_single``
 
 from __future__ import annotations
 
+import inspect
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
@@ -20,7 +21,7 @@ from app.core.v2_flags import kill_switch_engaged
 
 from .contract import CapabilityContract, RolloutFlag, RolloutStage
 from .execution import ExecutionRecord, ExecutionStore, InMemoryExecutionStore
-from .plan import Change, InMemoryPlanStore, Plan, PlanStore, build_plan
+from .plan import Change, InMemoryPlanStore, Plan, PlanStore, build_plan, store_put
 from .policy import CallerContext, Decision, ExecutionKernel, Impact, Outcome
 from .registry import CapabilityRegistry
 
@@ -54,6 +55,7 @@ class ShadowResult:
     record: ExecutionRecord
     decision: Decision
     executed: bool = False  # always False in shadow, by construction
+    deduplicated: bool = False  # store returned the existing live plan
 
 
 @dataclass
@@ -85,6 +87,107 @@ class ShadowPreparer:
         data_version: str | None = None,
         now: datetime | None = None,
     ) -> ShadowResult:
+        plan, decision = self._authorize_and_build(
+            capability,
+            ctx,
+            args,
+            task_id=task_id,
+            step_id=step_id,
+            changes=changes,
+            summary=summary,
+            read_set=read_set,
+            scope=scope,
+            exceptions=exceptions,
+            capability_version=capability_version,
+            workflow=workflow,
+            workflow_version=workflow_version,
+            impact=impact,
+            data_version=data_version,
+            now=now,
+        )
+        stored = self.plans.put(plan)
+        record = self.executions.create(stored, shadow=True)
+        return ShadowResult(
+            plan=stored,
+            record=record,
+            decision=decision,
+            deduplicated=stored.plan_id != plan.plan_id,
+        )
+
+    async def prepare_async(
+        self,
+        capability: str,
+        ctx: CallerContext,
+        args: dict,
+        *,
+        task_id: str,
+        step_id: str,
+        changes: tuple[Change, ...],
+        summary: str,
+        read_set: dict,
+        scope: dict | None = None,
+        exceptions: tuple[str, ...] = (),
+        capability_version: str = "1",
+        workflow: str = "assistant_write",
+        workflow_version: str = "1",
+        impact: Impact | None = None,
+        data_version: str | None = None,
+        now: datetime | None = None,
+    ) -> ShadowResult:
+        """DB-store shape of :meth:`prepare` (Phase 10 caller wiring):
+        same authorize/build, but plan + shadow execution record go
+        through the async DbPlanStore/DbExecutionStore when injected.
+        The stored plan (idempotent live-key replay returns the stored
+        one) is what the record binds. Executes nothing."""
+        plan, decision = self._authorize_and_build(
+            capability,
+            ctx,
+            args,
+            task_id=task_id,
+            step_id=step_id,
+            changes=changes,
+            summary=summary,
+            read_set=read_set,
+            scope=scope,
+            exceptions=exceptions,
+            capability_version=capability_version,
+            workflow=workflow,
+            workflow_version=workflow_version,
+            impact=impact,
+            data_version=data_version,
+            now=now,
+        )
+        stored = await store_put(self.plans, plan)
+        record = self.executions.create(stored, shadow=True)
+        if inspect.isawaitable(record):
+            record = await record
+        return ShadowResult(
+            plan=stored,
+            record=record,
+            decision=decision,
+            deduplicated=stored.plan_id != plan.plan_id,
+        )
+
+    def _authorize_and_build(
+        self,
+        capability: str,
+        ctx: CallerContext,
+        args: dict,
+        *,
+        task_id: str,
+        step_id: str,
+        changes: tuple[Change, ...],
+        summary: str,
+        read_set: dict,
+        scope: dict | None = None,
+        exceptions: tuple[str, ...] = (),
+        capability_version: str = "1",
+        workflow: str = "assistant_write",
+        workflow_version: str = "1",
+        impact: Impact | None = None,
+        data_version: str | None = None,
+        now: datetime | None = None,
+    ) -> tuple[Plan, Decision]:
         if not self.config.allows(capability, ctx.tenant_id):
             raise ShadowDisabled(f"shadow not enabled for {capability} / tenant")
         contract = self.registry.get(capability)
@@ -113,9 +216,7 @@ class ShadowPreparer:
             data_version=data_version,
             now=now,
         )
-        self.plans.put(plan)
-        record = self.executions.create(plan, shadow=True)
-        return ShadowResult(plan=plan, record=record, decision=decision)
+        return plan, decision
 
     def prepare_settings_set_single(
         self,

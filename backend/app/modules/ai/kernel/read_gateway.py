@@ -74,7 +74,19 @@ logger = logging.getLogger(__name__)
 #: L3_INTERNAL_WRITE. It stays on the old inline path until the write
 #: kernel (Plan prepare + L3 grouped approval, flag-gated) takes it over;
 #: the read flag never wraps it in any mode.
-NON_READ_SI_TOOLS = frozenset({"si_memory"})
+NON_READ_SI_TOOLS = frozenset(
+    {
+        "si_memory",
+        # Phase 10 prepare tools (app.modules.ai.prepare_tools, pinned by
+        # test): plan prepares, never L1 reads; their own preparers
+        # authorize + audit, the read gateway must never wrap them.
+        "si_prepare_product_update",
+        "si_prepare_product_variant_add",
+        "si_prepare_purchase_draft",
+        "si_prepare_stock_adjustment",
+        "si_prepare_setting_change",
+    }
+)
 
 #: The one brain that talks to the owner; every si_* read is shared with it
 #: (``ToolSpec.readable_by``), so it is the skill the live path presents.

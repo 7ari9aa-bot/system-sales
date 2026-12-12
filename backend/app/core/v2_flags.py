@@ -74,7 +74,7 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         settings_field="ai_v2_shadow_write",
         allowed=(OFF, SHADOW),
         surface="settings.set_single shadow prepare (L3, prepare-only)",
-        wired=False,  # no live assistant caller yet
+        wired=True,  # si_prepare_setting_change, chat + voice (Phase 10)
     ),
     V2Flag(
         env_name="AI_V2_APPROVAL_RUNTIME",
@@ -88,21 +88,21 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         settings_field="ai_v2_product_import_staging",
         allowed=(OFF, SHADOW),
         surface="product import staging + import plan prepare (L4)",
-        wired=False,  # no intake caller yet
+        wired=False,  # no intake caller yet; server file intake, never a model tool
     ),
     V2Flag(
         env_name="AI_V2_OPERATIONS_PURCHASE_DRAFT",
         settings_field="ai_v2_operations_purchase_draft",
         allowed=(OFF, SHADOW),
         surface="low-stock purchase-draft plan prepare (L2)",
-        wired=False,  # no assistant tool caller yet
+        wired=True,  # si_prepare_purchase_draft, chat + voice (Phase 10)
     ),
     V2Flag(
         env_name="AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
         settings_field="ai_v2_operations_stock_adjustment",
         allowed=(OFF, SHADOW),
         surface="stock-adjustment plan prepare from a count (L2, prepare-only)",
-        wired=False,  # composition in workers.operations_prepare; no assistant caller yet
+        wired=True,  # si_prepare_stock_adjustment via workers.operations_prepare (Phase 10)
     ),
     V2Flag(
         env_name="AI_V2_ANALYTICS_EVIDENCE",
@@ -137,7 +137,7 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         settings_field="ai_v2_product_prepare",
         allowed=(OFF, SHADOW),
         surface="product update/variant-add plan prepare (L2, prepare-only)",
-        wired=False,  # no live assistant caller yet
+        wired=True,  # si_prepare_product_*, chat + voice (Phase 10)
     ),
     V2Flag(
         env_name="AI_V2_SETTINGS_EXECUTOR",

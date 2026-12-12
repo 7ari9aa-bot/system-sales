@@ -84,7 +84,17 @@ def test_registry_covers_exactly_the_18_reads_and_never_si_memory():
     assert names == {capability_name(name) for name in READ_TOOLS}
     assert len(names) == 18
     assert capability_name("si_memory") not in names
-    assert NON_READ_SI_TOOLS == frozenset({"si_memory"})
+    # si_memory + the Phase 10 si_prepare_* tools: never L1 reads.
+    assert NON_READ_SI_TOOLS == frozenset(
+        {
+            "si_memory",
+            "si_prepare_product_update",
+            "si_prepare_product_variant_add",
+            "si_prepare_purchase_draft",
+            "si_prepare_stock_adjustment",
+            "si_prepare_setting_change",
+        }
+    )
     assert registry.frozen
 
 

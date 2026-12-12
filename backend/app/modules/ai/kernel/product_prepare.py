@@ -71,7 +71,16 @@ from .contract import (
     RolloutStage,
     Verification,
 )
-from .plan import Change, InMemoryPlanStore, Plan, PlanStatus, PlanStore, build_plan
+from .plan import (
+    Change,
+    InMemoryPlanStore,
+    Plan,
+    PlanStatus,
+    PlanStore,
+    build_plan,
+    store_put,
+    store_transition,
+)
 from .policy import CallerContext, Decision, ExecutionKernel, Impact, Outcome
 from .registry import CapabilityRegistry
 
@@ -732,13 +741,13 @@ class ProductPreparer:
         if prior_key is not None and prior_key != plan.idempotency_key:
             prior = self._by_key.get(prior_key)
             if prior is not None and prior.plan.status is PlanStatus.PREPARED:
-                superseded = self.plans.transition(
-                    ctx.tenant_id, prior.plan.plan_id, PlanStatus.SUPERSEDED
+                superseded = await store_transition(
+                    self.plans, ctx.tenant_id, prior.plan.plan_id, PlanStatus.SUPERSEDED
                 )
                 self._by_key[prior_key] = replace(prior, plan=superseded)
                 plan = replace(plan, supersedes_plan_id=prior.plan.plan_id)
 
-        stored = self.plans.put(plan)
+        stored = await store_put(self.plans, plan)
         summary = ProductPrepareSummary(
             capability=capability,
             plan_id=stored.plan_id,
@@ -751,7 +760,15 @@ class ProductPreparer:
             exceptions=exceptions,
             total_price_minor=total_price_minor,
         )
-        result = ProductPrepareResult(plan=stored, summary=summary, decision=decision)
+        # Store-backed dedupe: a fresh preparer instance (per assistant
+        # call) has no process-local index, so the live-key store
+        # returning an earlier plan_id IS the dedupe signal.
+        result = ProductPrepareResult(
+            plan=stored,
+            summary=summary,
+            decision=decision,
+            deduplicated=stored.plan_id != plan.plan_id,
+        )
         self._by_key[stored.idempotency_key] = result
         self._latest_by_step[step_key] = stored.idempotency_key
         self._audit(capability, ctx, origin, "prepared", (), stored, len(exceptions))

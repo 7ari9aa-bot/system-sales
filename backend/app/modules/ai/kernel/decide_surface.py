@@ -462,7 +462,10 @@ async def _exit_for_request(
             outcome,
             _decision_payload(request, outcome, approval),
         )
-    except LookupError:
+    except (LookupError, ValueError):
+        # ValueError: a plan whose task_id is not a task UUID (e.g. an
+        # assistant-run prepare) has no task row to release; the
+        # decision stands, exactly like a missing task.
         logger.warning(
             "ai.v2.decide_surface task_missing tenant=%s request=%s task=%s outcome=%s",
             request.tenant_id,

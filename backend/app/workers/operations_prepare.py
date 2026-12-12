@@ -36,9 +36,9 @@ only -- no supplier history is read, so no period can be assumed. The
 requested period (``all_recorded`` unless the merchant named both
 bounds) is recorded on the Plan as provenance exactly as requested.
 
-Registration alone enables nothing and no assistant tool calls these
-entrypoints yet, so both flags stay ``wired=False`` in the v2 registry
-until the chat+voice tool surface lands behind the same flags.
+Registration alone enables nothing; Phase 10 wired these entrypoints
+to the chat+voice assistant tools (``si_prepare_purchase_draft`` /
+``si_prepare_stock_adjustment``) behind the same flags, shadow only.
 """
 
 from __future__ import annotations

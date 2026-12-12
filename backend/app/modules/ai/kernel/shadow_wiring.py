@@ -5,9 +5,10 @@
 
 - ``off``    -- zero behaviour change: :meth:`ShadowWriteWiring.maybe_prepare`
   returns ``None`` before touching the snapshot reader, the stores, the
-  audit hook, or the settings registry. Nothing is registered on the
-  assistant tool surface in this phase either; this module is the seam the
-  runtime calls, and with the flag off the call is a no-op.
+  audit hook, or the settings registry. Phase 10 registered this seam on
+  the assistant tool surface (``si_prepare_setting_change``, shadow
+  only); with the flag off the tool is not offered and the call is a
+  no-op.
 - ``shadow`` -- an assistant write-intent for ONE allowlisted setting key
   produces the exact immutable Plan a merchant would later approve (scope,
   before/after operands, OCC ``expected_history_id`` as ``data_version``,
@@ -278,7 +279,7 @@ class ShadowWriteWiring:
                 kill_switch=self.kill_switch,
             ),
         )
-        result = preparer.prepare(
+        result = await preparer.prepare_async(
             CAPABILITY,
             ctx,
             args,
