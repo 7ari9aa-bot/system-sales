@@ -98,6 +98,13 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         wired=False,  # no assistant tool caller yet
     ),
     V2Flag(
+        env_name="AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+        settings_field="ai_v2_operations_stock_adjustment",
+        allowed=(OFF, SHADOW),
+        surface="stock-adjustment plan prepare from a count (L2, prepare-only)",
+        wired=False,  # composition in workers.operations_prepare; no assistant caller yet
+    ),
+    V2Flag(
         env_name="AI_V2_ANALYTICS_EVIDENCE",
         settings_field="ai_v2_analytics_evidence",
         allowed=(OFF, SHADOW, ON),

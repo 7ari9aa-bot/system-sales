@@ -64,7 +64,17 @@ from .contract import (
     RolloutStage,
     Verification,
 )
-from .plan import Change, InMemoryPlanStore, Plan, PlanStatus, PlanStore, build_plan
+from .plan import (
+    Change,
+    InMemoryPlanStore,
+    Plan,
+    PlanStatus,
+    PlanStore,
+    build_plan,
+    store_list_for_task,
+    store_put,
+    store_transition,
+)
 from .policy import CallerContext, Decision, ExecutionKernel, Impact, Outcome
 from .registry import CapabilityRegistry
 
@@ -648,25 +658,63 @@ class PurchaseDraftPreparer:
             )
             return replace(existing, deduplicated=True)
 
-        # Same task/step, changed snapshot: new draft supersedes the
-        # still-prepared old one; approval can never cover stale lines.
-        step_key = (ctx.tenant_id, task_id, step_id)
-        prior_key = self._latest_by_step.get(step_key)
-        if prior_key is not None and prior_key != plan.idempotency_key:
-            prior = self._by_key.get(prior_key)
-            if prior is not None and prior.plan.status is PlanStatus.PREPARED:
-                superseded = self.plans.transition(
-                    ctx.tenant_id, prior.plan.plan_id, PlanStatus.SUPERSEDED
+        # Cross-process truth is the store, not this process's index
+        # (Phase 9 wiring: DbPlanStore). A live plan for this task/step/
+        # capability with the same key is the same draft (dedupe); with a
+        # different key the snapshot moved, so the still-prepared prior
+        # draft is superseded -- approval can never cover stale lines.
+        # Snapshot-hash concurrency: the hash is in the key, so any
+        # balance/supplier/cost change is a different key by construction.
+        priors = [
+            p
+            for p in await store_list_for_task(self.plans, ctx.tenant_id, task_id)
+            if p.capability == CAPABILITY
+            and p.step_id == step_id
+            and p.workspace_id == ctx.workspace_id
+            and p.status is PlanStatus.PREPARED
+        ]
+        same = next((p for p in priors if p.idempotency_key == plan.idempotency_key), None)
+        if same is not None:
+            summary = _summarize(same, lines, same.exceptions, ctx.branch_id, period)
+            result = PurchaseDraftResult(
+                plan=same, summary=summary, decision=decision, deduplicated=True
+            )
+            self._by_key[plan.idempotency_key] = result
+            self._latest_by_step[(ctx.tenant_id, task_id, step_id)] = plan.idempotency_key
+            self._audit(ctx, origin, "deduplicated", (), same, len(same.exceptions))
+            return result
+        for prior in priors:
+            await store_transition(self.plans, ctx.tenant_id, prior.plan_id, PlanStatus.SUPERSEDED)
+            cached = self._by_key.get(prior.idempotency_key)
+            if cached is not None:
+                self._by_key[prior.idempotency_key] = replace(
+                    cached, plan=replace(prior, status=PlanStatus.SUPERSEDED)
                 )
-                self._by_key[prior_key] = replace(prior, plan=superseded)
-                plan = replace(plan, supersedes_plan_id=prior.plan.plan_id)
+            plan = replace(plan, supersedes_plan_id=prior.plan_id)
 
-        self.plans.put(plan)
-        summary = _summarize(plan, lines, tuple(sorted(exceptions)), ctx.branch_id, period)
-        result = PurchaseDraftResult(plan=plan, summary=summary, decision=decision)
+        stored = await store_put(self.plans, plan)
+        deduplicated = stored.plan_id != plan.plan_id
+        plan = stored
+        summary = _summarize(
+            plan,
+            lines,
+            plan.exceptions if deduplicated else tuple(sorted(exceptions)),
+            ctx.branch_id,
+            period,
+        )
+        result = PurchaseDraftResult(
+            plan=plan, summary=summary, decision=decision, deduplicated=deduplicated
+        )
         self._by_key[plan.idempotency_key] = result
-        self._latest_by_step[step_key] = plan.idempotency_key
-        self._audit(ctx, origin, "prepared", (), plan, len(exceptions))
+        self._latest_by_step[(ctx.tenant_id, task_id, step_id)] = plan.idempotency_key
+        self._audit(
+            ctx,
+            origin,
+            "deduplicated" if deduplicated else "prepared",
+            (),
+            plan,
+            len(plan.exceptions),
+        )
         return result
 
     def execute(self, *args: object, **kwargs: object) -> None:
@@ -739,14 +787,12 @@ def _summarize(
     )
 
 
-# Remaining integration hooks (Settings field + seed registration done
-# at Phase-4 integration):
-# 1. Runtime reader: InventoryReportingService.low_stock_alerts scoped to
-#    the caller's branch (prove warehouse in branch scope -- Phase-0
-#    caveat: warehouse_id is caller-supplied today), joined with
-#    InventoryPolicy (target/moq/multiple/preferred_supplier_id) and the
-#    Supplier row (status) + trusted unit cost; period = all recorded
-#    unless the merchant named both bounds.
-# 2. Wire the assistant tool surface (chat+voice, one path) behind the same
-#    flag, injecting the DB PlanStore; approval -> purchase order creation
-#    is a separate later capability with its own Plan/approval.
+# Phase 9 (Team B) wiring: the runtime reader + DB PlanStore composition
+# live in ``app.workers.operations_prepare`` (branch-scoped warehouses,
+# low-stock definition from inventory.stock_view, InventoryPolicy +
+# Supplier + variant avg cost + open-PO/transfer incoming; period = all
+# recorded unless the merchant named both bounds). Remaining hook: the
+# assistant tool surface (chat+voice, one path) behind the same flag --
+# until it lands the flag stays ``wired=False`` in the registry, honestly.
+# Approval -> purchase order creation is a separate later capability with
+# its own Plan/approval; nothing here executes.

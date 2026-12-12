@@ -8,6 +8,7 @@ shape against real Phase-0 inventory entries; they enable nothing.
   ``AI_V2_SETTINGS_EXECUTE`` (off) and is not wired live.
 - ``tenant.delete``: L5, recorded so refusal is explicit, never a catalog item.
 - ``purchase.plan_draft`` (Phase 4C): L2 prepare-only draft, rollout OFF.
+- ``stock.adjustment_prepare`` (Phase 9B): L2 prepare-only count plan, rollout OFF.
 - ``import.session.start`` (Phase 4B): L4 bulk import, rollout OFF here
   (its staging-local registry uses SHADOW; the shared seed stays dark so
   registering it changes no behaviour until a flag flip).
@@ -24,6 +25,7 @@ from .contract import (
     Verification,
 )
 from .operations_purchase_draft import purchase_draft_contract
+from .operations_stock_adjustment import stock_adjustment_contract
 from .registry import CapabilityRegistry
 from .settings_capability import settings_set_single_contract
 
@@ -61,6 +63,7 @@ def build_default_registry() -> CapabilityRegistry:
         )
     )
     registry.register(purchase_draft_contract())
+    registry.register(stock_adjustment_contract())
     # Lazy: staging pulls the imports engine; the kernel seed must not
     # import it at module load (cycle + weight). Built dark (OFF), unlike
     # the staging-local SHADOW registry, so this registration alone

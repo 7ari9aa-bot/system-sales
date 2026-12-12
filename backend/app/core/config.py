@@ -281,6 +281,14 @@ class Settings(BaseSettings):
     # There is deliberately no "on" yet -- an unrecognised value raises.
     ai_v2_operations_purchase_draft: str = "off"
 
+    # FIHRIST v2 Phase 9B: operations stock-adjustment, PREPARE ONLY.
+    # "off" (default) is zero behaviour change and is also the kill
+    # switch; "shadow" prepares an exact before/after/delta Plan from a
+    # counted quantity against the branch balance and executes nothing
+    # (no movement, no stock change). There is deliberately no "on"
+    # yet -- an unrecognised value raises.
+    ai_v2_operations_stock_adjustment: str = "off"
+
     # FIHRIST v2 Phase 4D: attach the complete analytics evidence envelope
     # (definition/period/timezone/freshness/filters/evidence/limitations,
     # finding vs recommendation vs action-proposal separated) to governed

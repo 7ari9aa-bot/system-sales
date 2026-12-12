@@ -18,6 +18,7 @@ server context, never from model output.
 from __future__ import annotations
 
 import hashlib
+import inspect
 import json
 import uuid
 from dataclasses import dataclass, field, replace
@@ -333,3 +334,23 @@ class InMemoryPlanStore:
         return tuple(
             p for p in self._plans.values() if p.tenant_id == tenant_id and p.task_id == task_id
         )
+
+
+# Phase 9: prepare seams accept either store shape -- the sync in-memory
+# store (tests/local) or the async DbPlanStore (runtime). One awaitable
+# check here, so every preparer dedupes/supersedes against the SAME stored
+# plans across processes instead of a process-local index that a second
+# worker cannot see.
+async def store_put(store: object, plan: Plan) -> Plan:
+    result = store.put(plan)  # type: ignore[attr-defined]
+    return await result if inspect.isawaitable(result) else result
+
+
+async def store_transition(store: object, tenant_id: str, plan_id: str, status: PlanStatus) -> Plan:
+    result = store.transition(tenant_id, plan_id, status)  # type: ignore[attr-defined]
+    return await result if inspect.isawaitable(result) else result
+
+
+async def store_list_for_task(store: object, tenant_id: str, task_id: str) -> tuple[Plan, ...]:
+    result = store.list_for_task(tenant_id, task_id)  # type: ignore[attr-defined]
+    return await result if inspect.isawaitable(result) else result
