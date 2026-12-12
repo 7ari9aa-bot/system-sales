@@ -326,13 +326,22 @@ class Settings(BaseSettings):
     # registered executor, queues nothing. An unrecognised value
     # raises.
     ai_v2_settings_executor: str = "off"
+    # FIHRIST v2 Phase 8B: settings.set_single Execute capability (L3,
+    # allowlisted keys only, via the settings domain service). "off"
+    # (default) is zero behaviour change: prepare/execute/verify/probe
+    # all refuse and nothing is wired into the live assistant. "shadow"
+    # prepares/verifies/probes read-only and execute refuses. "on"
+    # allows execute of an approved plan through the executor registry;
+    # it changes nothing until that executor is wired live. An
+    # unrecognised value raises.
+    ai_v2_settings_execute: str = "off"
 
     # FIHRIST v2 Phase 5C: the single kill switch for every ai_v2_* flag
     # above (registry: app/core/v2_flags.py). False (default) = not
     # engaged; True forces every v2 mode to "off" -- shadow and on
     # alike, even over an unrecognised flag value -- at mode resolution
     # and at each prepare/runtime guard. One env var to stop all of v2
-    # instead of hunting eight flags during an incident.
+    # instead of hunting every flag during an incident.
     ai_v2_kill_switch: bool = False
 
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.

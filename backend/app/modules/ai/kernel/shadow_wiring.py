@@ -70,42 +70,23 @@ from .plan import Change, InMemoryPlanStore, Plan, PlanStore
 from .policy import CallerContext, Decision, ExecutionKernel, Outcome
 from .registry import CapabilityRegistry
 from .seed import build_default_registry
+from .settings_capability import (
+    MERCHANT_REQUEST,
+    NO_HISTORY,
+    SAFE_SETTING_KEYS,
+    SettingSnapshot,
+)
 from .shadow import ShadowConfig, ShadowPreparer, ShadowResult
 
 logger = logging.getLogger(__name__)
 
 CAPABILITY = "settings.set_single"
 
-#: Closed allowlist of setting keys the assistant may shadow-prepare.
-#: Hand-picked: cosmetic / alerting / presentation keys whose wrong value
-#: annoys, never moves money, stock, tax, access, or customer promises.
-#: Denied by construction (not in the list): billing.*, security.*,
-#: team.* (roles/2FA/invites), einvoice.*, pricing.*, pos.* money rules,
-#: business legal identity, capability.* feature switches, voice.*.
-SAFE_SETTING_KEYS = frozenset(
-    {
-        "analytics_agent.default_period",
-        "customer_agent.formality",
-        "customer_agent.response_language",
-        "inventory.dead_stock_days",
-        "inventory.expiry_alert_days",
-        "notifications.low_stock_alert",
-        "print.copies",
-        "print.footer_text",
-        "print.header_text",
-        "print.paper_width",
-    }
-)
-
-#: The only intent origin that may prepare a write plan. Set by the server
-#: from where the request actually came from -- never by the model.
-MERCHANT_REQUEST = "merchant_request"
-
-#: OCC sentinel for "no history revision yet" (first write). The settings
-#: service expresses this as expect_no_history; the plan binds the sentinel
-#: in its hash/read-set so a first-write plan can never be replayed as an
-#: update against an existing revision.
-NO_HISTORY = "no-history"
+#: SAFE_SETTING_KEYS / NO_HISTORY / MERCHANT_REQUEST are single-sourced in
+#: ``settings_capability`` (Phase 8) and re-exported here for the shadow
+#: callers/tests that already import them from this module. The allowlist
+#: is the same closed list execute uses; shadow and execute can never
+#: disagree about which keys are safe.
 
 
 class ShadowWriteMode(Enum):
@@ -123,14 +104,6 @@ def shadow_write_mode(
     Only ``off`` | ``shadow`` exist in this phase; ``on`` raises.
     """
     return ShadowWriteMode(resolve_mode("ai_v2_shadow_write", raw, kill_switch=kill_switch))
-
-
-@dataclass(frozen=True)
-class SettingSnapshot:
-    """Server-read current state of one setting (the OCC read-set)."""
-
-    current_value: object
-    history_id: str | None  # None = never written (first-write CAS)
 
 
 class SettingsSnapshotReader(Protocol):

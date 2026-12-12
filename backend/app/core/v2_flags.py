@@ -14,7 +14,8 @@ Now:
   here (or registered with a non-off default) fails CI.
 - Every flag defaults to ``off``. ``shadow`` prepares/records and executes
   nothing; ``on`` exists only where a real enforce/attach path exists
-  (read kernel, analytics evidence). Everywhere else ``on`` raises: there
+  (read kernel, analytics evidence, settings.set_single execute).
+  Everywhere else ``on`` raises: there
   is no execute mode to turn on, and a typo must never silently mean off
   while the operator believes a surface is live.
 - ``AI_V2_KILL_SWITCH`` (``Settings.ai_v2_kill_switch``, default ``False``
@@ -109,6 +110,13 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         allowed=(OFF, SHADOW),
         surface="assistant runtime per-call kernel shadow authorize+record (L1/L3 intent)",
         wired=True,  # AgentRunner._prepare_tool_call, shared by chat + voice
+    ),
+    V2Flag(
+        env_name="AI_V2_SETTINGS_EXECUTE",
+        settings_field="ai_v2_settings_execute",
+        allowed=(OFF, SHADOW, ON),
+        surface="settings.set_single execute capability (L3, allowlisted keys)",
+        wired=False,  # executor registry plugs the handler in; no live caller yet
     ),
     V2Flag(
         env_name="AI_V2_DECIDE_SURFACE",

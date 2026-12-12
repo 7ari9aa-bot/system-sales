@@ -35,12 +35,14 @@ def test_registry_covers_every_ai_v2_setting_and_defaults_off():
 
 def test_on_exists_only_where_an_enforce_or_attach_path_exists():
     on_flags = {f.env_name for f in V2_FLAGS if "on" in f.allowed}
-    # Phase 8: settings executor core has a real execute path behind
-    # its designed gate (registered executor + live approval + L3).
+    # Phase 8 integration: BOTH settings flags have an "on" surface --
+    # executor core (queue/worker) and settings.set_single execute
+    # (domain handler); execution requires both on (see integration).
     assert on_flags == {
         "AI_V2_READ_KERNEL",
         "AI_V2_ANALYTICS_EVIDENCE",
         "AI_V2_SETTINGS_EXECUTOR",
+        "AI_V2_SETTINGS_EXECUTE",
     }
 
 
@@ -113,12 +115,17 @@ def test_every_surface_mode_fn_honours_the_kill_switch():
         RuntimeWiringMode,
         runtime_wiring_mode,
     )
+    from app.modules.ai.kernel.settings_capability import (
+        SettingsExecuteMode,
+        settings_execute_mode,
+    )
     from app.modules.ai.kernel.shadow_wiring import ShadowWriteMode, shadow_write_mode
     from app.modules.ai.product_import_staging.staging import StagingMode, staging_mode
     from app.modules.analytics.evidence_envelope import EvidenceMode, evidence_mode
 
     assert read_kernel_mode("on", kill_switch=True) is ReadKernelMode.OFF
     assert shadow_write_mode("shadow", kill_switch=True) is ShadowWriteMode.OFF
+    assert settings_execute_mode("on", kill_switch=True) is SettingsExecuteMode.OFF
     assert approval_runtime_mode("shadow", kill_switch=True) is ApprovalRuntimeMode.OFF
     assert purchase_draft_mode("shadow", kill_switch=True) is PurchaseDraftMode.OFF
     assert staging_mode("shadow", kill_switch=True) is StagingMode.OFF
@@ -197,7 +204,7 @@ def test_shadow_config_defaults_off_and_global_kill_bites(monkeypatch):
 
 def test_golden_flag_seeds_all_pass():
     result = shadow_harness.run_flag_seeds()
-    assert result["total"] == 63  # 9 flags x 7 seeds; grow deliberately
+    assert result["total"] == 70  # 10 flags x 7 seeds; grow deliberately
     assert result["failed"] == []
     assert result["gate_passed"] is True
 

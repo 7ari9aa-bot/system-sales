@@ -1,7 +1,9 @@
 """FIHRIST v2 execution kernel: capability registry + deterministic policy +
 immutable Plan / approval / execution-record spine (Phase 2, shadow-first).
-Phase 8 adds the L3 settings executor core (settings.set_single only,
-flag default off, domain write plugged in by Team B)."""
+Phase 8 adds L3 settings execution (settings.set_single only): the
+executor core behind AI_V2_SETTINGS_EXECUTOR plus the settings handler
+behind AI_V2_SETTINGS_EXECUTE, both default off; either off/shadow
+means no domain write, and shadow still executes nothing."""
 
 from .approval import (
     ApprovalError,
@@ -134,6 +136,20 @@ from .runtime_wiring import (
     runtime_wiring_mode,
 )
 from .seed import build_default_registry
+from .settings_capability import (
+    DENIED_SETTING_DOMAINS,
+    ExecuteOutcome,
+    ExecuteStatus,
+    ProbeResult,
+    SettingsCapabilityRefused,
+    SettingsDomainAdapter,
+    SettingsExecuteMode,
+    SettingsSetSingleCapability,
+    VerifyResult,
+    register_settings_set_single,
+    settings_execute_mode,
+    settings_set_single_contract,
+)
 from .shadow import ShadowConfig, ShadowDisabled, ShadowPreparer, ShadowResult
 from .shadow_wiring import (
     MERCHANT_REQUEST,
@@ -267,6 +283,18 @@ __all__ = [
     "approval_kind_for",
     "build_caller_context",
     "build_default_registry",
+    "DENIED_SETTING_DOMAINS",
+    "ExecuteOutcome",
+    "ExecuteStatus",
+    "ProbeResult",
+    "SettingsCapabilityRefused",
+    "SettingsDomainAdapter",
+    "SettingsExecuteMode",
+    "SettingsSetSingleCapability",
+    "VerifyResult",
+    "register_settings_set_single",
+    "settings_execute_mode",
+    "settings_set_single_contract",
     "build_plan",
     "build_read_registry",
     "build_shadow_registry",

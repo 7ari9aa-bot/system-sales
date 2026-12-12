@@ -3,8 +3,9 @@ shape against real Phase-0 inventory entries; they enable nothing.
 
 - ``analytics.sales_summary``: L1 read (Phase 1 re-registration pattern).
 - ``settings.set_single``: the inventory's best first Execute candidate
-  (OCC via expected_history_id, reversible). Registered L3/OFF; execution
-  does not exist in this kernel yet.
+  (OCC via expected_history_id, reversible). Registered L3/OFF; the
+  Phase-8 handler lives in ``settings_capability.py`` behind
+  ``AI_V2_SETTINGS_EXECUTE`` (off) and is not wired live.
 - ``tenant.delete``: L5, recorded so refusal is explicit, never a catalog item.
 - ``purchase.plan_draft`` (Phase 4C): L2 prepare-only draft, rollout OFF.
 - ``import.session.start`` (Phase 4B): L4 bulk import, rollout OFF here
@@ -17,10 +18,6 @@ from __future__ import annotations
 from .contract import (
     CapabilityContract,
     FieldSpec,
-    Idempotency,
-    ProbeKind,
-    ProbeSpec,
-    Reversibility,
     RiskLevel,
     RolloutFlag,
     RolloutStage,
@@ -28,6 +25,7 @@ from .contract import (
 )
 from .operations_purchase_draft import purchase_draft_contract
 from .registry import CapabilityRegistry
+from .settings_capability import settings_set_single_contract
 
 
 def build_default_registry() -> CapabilityRegistry:
@@ -50,34 +48,7 @@ def build_default_registry() -> CapabilityRegistry:
             rollout=RolloutFlag(flag="cap.analytics.sales_summary"),
         )
     )
-    registry.register(
-        CapabilityContract(
-            name="settings.set_single",
-            description="Set one allowlisted workspace setting (closed key list, OCC-checked).",
-            owner="system_admin",
-            risk=RiskLevel.L3_INTERNAL_WRITE,
-            permission="settings:write",
-            # One brain: the orchestrator is who talks to the merchant;
-            # system_admin is the logical specialty inside it.
-            allowed_skills=frozenset({"orchestrator", "system_admin"}),
-            input_schema=(
-                FieldSpec("key", "string"),
-                FieldSpec("value", "object"),
-                FieldSpec("expected_history_id", "string"),
-            ),
-            output_schema=(FieldSpec("history_id", "string"),),
-            reversibility=Reversibility.REVERSIBLE,
-            idempotency=Idempotency.KERNEL_KEY,
-            verification=Verification.READ_BACK,
-            verification_detail="re-read setting + history head; OCC expected_history_id",
-            probe=ProbeSpec(
-                kind=ProbeKind.BY_IDEMPOTENCY_KEY,
-                description="look up the settings history entry by kernel idempotency key",
-                conclusive_not_found=True,
-            ),
-            rollout=RolloutFlag(flag="cap.settings.set_single"),
-        )
-    )
+    registry.register(settings_set_single_contract())
     registry.register(
         CapabilityContract(
             name="tenant.delete",
