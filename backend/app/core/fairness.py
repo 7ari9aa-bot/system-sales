@@ -160,6 +160,11 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     # §166: email/push delivery events are fire-and-forget automation.
     "notification.email": EventPriority.NORMAL_AUTOMATION,
     "notification.push": EventPriority.NORMAL_AUTOMATION,
+    # In-app bell announce/re-announce: same fire-and-forget tier as its
+    # siblings. (Missing since the types registered — the tier guard was
+    # red on the base; added with the marketing catalog types, 2026-12-12.)
+    "notification.created": EventPriority.NORMAL_AUTOMATION,
+    "notification.updated": EventPriority.NORMAL_AUTOMATION,
     "customer.merged": EventPriority.NORMAL_AUTOMATION,
     # A public comment or mention changed on a social post: it refreshes the interactions list and
     # nobody is blocked on it, so it is housekeeping, not an interactive reply path.
@@ -176,6 +181,18 @@ DOMAIN_PRIORITIES: dict[str, EventPriority] = {
     "campaign.run.started": EventPriority.BULK_CAMPAIGN,
     "campaign.run.batch": EventPriority.BULK_CAMPAIGN,
     "campaign.run.completed": EventPriority.BULK_CAMPAIGN,
+    # Brand Marketing catalog events: bulk-tier background work — a
+    # 200-product import must never crowd interactive traffic; the batch
+    # consumer debounces them anyway.
+    "catalog.product.created": EventPriority.BULK_CAMPAIGN,
+    "catalog.product.updated": EventPriority.BULK_CAMPAIGN,
+    "catalog.product.media_added": EventPriority.BULK_CAMPAIGN,
+    "pricing.price_changed": EventPriority.BULK_CAMPAIGN,
+    "inventory.stock_changed": EventPriority.BULK_CAMPAIGN,
+    "offers.started": EventPriority.BULK_CAMPAIGN,
+    "offers.ended": EventPriority.BULK_CAMPAIGN,
+    "marketing.catalog_batch.flush": EventPriority.BULK_CAMPAIGN,
+    "marketing.catalog_batch.ready": EventPriority.BULK_CAMPAIGN,
     # §36–§38: a setting change is a configuration write, not money or interactive.
     "settings.changed": EventPriority.NORMAL_AUTOMATION,
     # §5.1: a void reverses a confirmed sale — the same money tier as a return.

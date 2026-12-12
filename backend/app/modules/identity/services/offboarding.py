@@ -409,6 +409,10 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.ai_chat_messages", "delete"),
     ("public.voice_sessions", "delete"),
     ("public.workflow_executions", "delete"),
+    # Brand Marketing catalog-event batches (fe2026121203): events child-first,
+    # both before workspaces (workspace FK is SET NULL) and tenants.
+    ("public.marketing_catalog_batch_events", "delete"),
+    ("public.marketing_catalog_batches", "delete"),
     ("public.touchpoints", "delete"),
     ("public.calls", "delete"),
     ("public.webhooks", "delete"),

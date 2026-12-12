@@ -42,6 +42,7 @@ from app.workers.base import StreamWorker
 from app.workers.campaign_worker import CampaignWorker
 from app.workers.correlation import install_log_correlation
 from app.workers.job_runner import JobRunner
+from app.workers.marketing_catalog_worker import MarketingCatalogWorker
 from app.workers.message_worker import MessageWorker
 from app.workers.notification_delivery_worker import NotificationDeliveryWorker
 from app.workers.platform_workers import NotificationWorker, WebhookWorker
@@ -94,6 +95,10 @@ POOLS: dict[str, type[StreamWorker]] = {
     # workflows fire here. Without this pool execute_for_event had no caller
     # and automation never ran on an event.
     "automation": AutomationWorker,
+    # Brand Marketing: catalog/pricing/inventory/offers events fanned out by
+    # the relay to marketing.events, debounced/batched into one initiative
+    # per window. Inert until marketing_catalog_events_enabled turns on.
+    "marketing_catalog": MarketingCatalogWorker,
     # `RetentionWorker` is deliberately absent. It is not a pool: nothing can
     # wake it. Its `handle()` only acts on a payload whose event_type is
     # `retention.run`, and a stream name is derived from the aggregate type

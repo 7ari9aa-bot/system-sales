@@ -145,6 +145,22 @@ DOMAIN_EVENT_TYPES: tuple[str, ...] = (
     "campaign.run.batch",
     "campaign.run.completed",
     "campaign.run.started",
+    # Brand Marketing catalog events (2026-12-12): staged in the SAME
+    # transaction as the catalog/pricing/inventory/offers mutation, behind
+    # marketing_catalog_events_enabled (default off). The relay fans them to
+    # marketing.events where the batching consumer debounces them into one
+    # initiative; marketing.catalog_batch.flush is the consumer's own
+    # not_before-paced flush trigger and .ready is the one-initiative signal
+    # downstream marketing work consumes.
+    "catalog.product.created",
+    "catalog.product.updated",
+    "catalog.product.media_added",
+    "pricing.price_changed",
+    "inventory.stock_changed",
+    "offers.started",
+    "offers.ended",
+    "marketing.catalog_batch.flush",
+    "marketing.catalog_batch.ready",
     "customer.merged",
     "journey.run.completed",
     "journey.run.started",
