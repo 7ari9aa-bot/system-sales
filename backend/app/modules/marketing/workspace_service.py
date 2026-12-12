@@ -737,9 +737,9 @@ async def overview(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
                 text(
                     """
                 SELECT
-                  (SELECT COUNT(*) FROM public.products
+                  (SELECT COUNT(*) FROM products
                     WHERE tenant_id = :t AND status = 'active') AS active_products,
-                  (SELECT COUNT(*) FROM public.product_images
+                  (SELECT COUNT(*) FROM product_images
                     WHERE tenant_id = :t) AS images
                 """
                 ),

@@ -84,7 +84,7 @@ class _FakeSession:
 
     async def execute(self, statement, params=None):
         sql = str(statement)
-        if "FROM public.products" in sql:
+        if "FROM products p" in sql:
             return _Result(
                 {
                     "id": PRODUCT_ID,

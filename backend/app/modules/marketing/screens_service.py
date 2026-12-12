@@ -88,8 +88,8 @@ async def library(session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 1
                            p.title AS product_title,
                            m.status AS check_status, m.quality, m.width, m.height,
                            m.sha256, m.issues
-                    FROM public.product_images i
-                    JOIN public.products p
+                    FROM product_images i
+                    JOIN products p
                       ON p.id = i.product_id AND p.tenant_id = i.tenant_id
                     LEFT JOIN public.marketing_media_metadata m
                       ON m.tenant_id = i.tenant_id AND m.product_image_id = i.id
