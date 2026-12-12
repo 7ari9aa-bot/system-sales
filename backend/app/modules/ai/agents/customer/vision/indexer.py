@@ -302,9 +302,7 @@ class VisionIndexCircuit:
         if self._failures >= self.failure_threshold:
             cooldown = self.cooldown_seconds
             if retry_after_seconds is not None:
-                cooldown = max(
-                    cooldown, min(float(retry_after_seconds), _MAX_RETRY_AFTER_SECONDS)
-                )
+                cooldown = max(cooldown, min(float(retry_after_seconds), _MAX_RETRY_AFTER_SECONDS))
             self._open_until = self._clock() + cooldown
             logger.warning(
                 "vision.index_circuit_open failures=%s cooldown_seconds=%.1f",
@@ -366,10 +364,7 @@ def _shared_circuit(settings) -> VisionIndexCircuit:
 
 def _permanent_failure_key(settings, model_version: str, image_id, url: str = "") -> str:
     url_hash = hashlib.sha256((url or "").encode()).hexdigest()[:16]
-    return (
-        f"vision:index:permanent:{_pacing_key(settings)}:{model_version}:"
-        f"{image_id}:{url_hash}"
-    )
+    return f"vision:index:permanent:{_pacing_key(settings)}:{model_version}:{image_id}:{url_hash}"
 
 
 async def _remember_permanent_failures(settings, model_version: str, entries) -> None:
@@ -378,8 +373,7 @@ async def _remember_permanent_failures(settings, model_version: str, entries) ->
     if not entries:
         return
     keys = [
-        _permanent_failure_key(settings, model_version, image_id, url)
-        for image_id, url in entries
+        _permanent_failure_key(settings, model_version, image_id, url) for image_id, url in entries
     ]
     try:
         from app.core.redis import get_redis_or_none
