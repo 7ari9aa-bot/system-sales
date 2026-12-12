@@ -372,6 +372,15 @@ class Settings(BaseSettings):
     # instead of hunting every flag during an incident.
     ai_v2_kill_switch: bool = False
 
+    # Brand Marketing Publish Gate (modules/marketing/publishing).
+    # "off" (default) is zero behaviour change: nothing schedules,
+    # no worker registers, no platform adapter is called. "shadow"
+    # schedules and runs the pre-publish fact re-check but never
+    # calls a platform. "on" publishes through the gate only. The
+    # v2 kill switch above also forces this gate off. An
+    # unrecognised value raises at mode resolution.
+    marketing_publish_gate: str = "off"
+
     # §35/§36 voice: speech-to-text and text-to-speech are their OWN services.
     #
     # Separate settings rather than a reuse of the chat provider because the

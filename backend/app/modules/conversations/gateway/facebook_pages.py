@@ -228,7 +228,9 @@ def _published_post_id(body: dict[str, Any]) -> str:
     """
     post_id = (body.get("post_id") or body.get("id")) if isinstance(body, dict) else None
     if not post_id:
-        raise ExternalProviderError("facebook returned no id for the new post")
+        raise ExternalProviderError(
+            "facebook returned no id for the new post", details={"outcome": "unknown"}
+        )
     return str(post_id)
 
 
@@ -240,7 +242,10 @@ class FacebookPagesClient:
     def _creds(credentials: ProviderCredentials) -> tuple[str, str]:
         token, page_id = page_token_and_id(credentials)
         if not token or not page_id:
-            raise ExternalProviderError("facebook integration missing page token or page id")
+            raise ExternalProviderError(
+                "facebook integration missing page token or page id",
+                details={"outcome": "not_submitted"},
+            )
         return token, page_id
 
     async def _graph(
@@ -270,7 +275,11 @@ class FacebookPagesClient:
                 err = body.get("error") if isinstance(body, dict) else None
                 detail = (err or {}).get("message") if isinstance(err, dict) else str(body)[:200]
                 raise ExternalProviderError(
-                    f"facebook {method} {path} failed: HTTP {resp.status_code} - {detail}"
+                    f"facebook {method} {path} failed: HTTP {resp.status_code} - {detail}",
+                    details={
+                        "provider_http_status": resp.status_code,
+                        "provider_error_code": err.get("code") if isinstance(err, dict) else None,
+                    },
                 )
             return body
 
@@ -380,13 +389,21 @@ class FacebookPagesClient:
         when = check_schedule(schedule_at) if schedule_at is not None else None
         ids: list[str] = []
         for url in photos:
-            up = await self._graph(
-                "POST",
-                f"{page_id}/photos",
-                credentials,
-                data={"url": url, "published": "false"},
-                _client=_client,
-            )
+            try:
+                up = await self._graph(
+                    "POST",
+                    f"{page_id}/photos",
+                    credentials,
+                    data={"url": url, "published": "false"},
+                    _client=_client,
+                )
+            except (httpx.TransportError, ExternalProviderError) as exc:
+                # Uploads stay unpublished until the /feed post lists
+                # them, so a failure here proves no post was submitted.
+                raise ExternalProviderError(
+                    "facebook album picture upload failed before the post was submitted",
+                    details={"outcome": "not_submitted"},
+                ) from exc
             if not up.get("id"):
                 raise ValueError("Facebook did not accept one of the pictures")
             ids.append(str(up["id"]))
