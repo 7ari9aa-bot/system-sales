@@ -169,6 +169,13 @@ _AUDIT_EVENTS = (
     "shadow_compared",
     "unknown",
     "probe",
+    "execution_queued",
+    "execution_refused",
+    "execution_submitted",
+    "execution_confirmed",
+    "execution_failed",
+    "execution_unknown",
+    "execution_probe",
 )
 
 

@@ -35,7 +35,13 @@ def test_registry_covers_every_ai_v2_setting_and_defaults_off():
 
 def test_on_exists_only_where_an_enforce_or_attach_path_exists():
     on_flags = {f.env_name for f in V2_FLAGS if "on" in f.allowed}
-    assert on_flags == {"AI_V2_READ_KERNEL", "AI_V2_ANALYTICS_EVIDENCE"}
+    # Phase 8: settings executor core has a real execute path behind
+    # its designed gate (registered executor + live approval + L3).
+    assert on_flags == {
+        "AI_V2_READ_KERNEL",
+        "AI_V2_ANALYTICS_EVIDENCE",
+        "AI_V2_SETTINGS_EXECUTOR",
+    }
 
 
 def test_wiring_gap_is_pinned_not_assumed():
@@ -55,6 +61,7 @@ def test_wiring_gap_is_pinned_not_assumed():
         "AI_V2_RUNTIME_WIRING",
         "AI_V2_APPROVAL_RUNTIME",
         "AI_V2_DECIDE_SURFACE",
+        "AI_V2_SETTINGS_EXECUTOR",
     }
 
 
@@ -190,7 +197,7 @@ def test_shadow_config_defaults_off_and_global_kill_bites(monkeypatch):
 
 def test_golden_flag_seeds_all_pass():
     result = shadow_harness.run_flag_seeds()
-    assert result["total"] == 56  # 8 flags x 7 seeds; grow deliberately
+    assert result["total"] == 63  # 9 flags x 7 seeds; grow deliberately
     assert result["failed"] == []
     assert result["gate_passed"] is True
 

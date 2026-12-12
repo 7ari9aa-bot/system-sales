@@ -1,6 +1,7 @@
 """FIHRIST v2 execution kernel: capability registry + deterministic policy +
 immutable Plan / approval / execution-record spine (Phase 2, shadow-first).
-No write execution yet: shadow prepares real plans and executes nothing."""
+Phase 8 adds the L3 settings executor core (settings.set_single only,
+flag default off, domain write plugged in by Team B)."""
 
 from .approval import (
     ApprovalError,
@@ -64,6 +65,28 @@ from .execution import (
     ExecutionStatus,
     ExecutionStore,
     InMemoryExecutionStore,
+)
+from .executor_core import (
+    SETTINGS_CAPABILITY,
+    CapabilityExecutionResult,
+    CapabilityExecutor,
+    CapabilityExecutorNotApplied,
+    CapabilityExecutorRegistry,
+    CapabilityExecutorTimeout,
+    ConcurrencyCheck,
+    EnqueueOutcome,
+    ExecutionContext,
+    ExecutorMode,
+    ExecutorRefused,
+    default_executor_registry,
+    execute_approved_plan,
+    executor_mode,
+    live_idempotency_key,
+    make_step_executor,
+    make_task_verifier,
+    maybe_enqueue_execution,
+    register_capability_executor,
+    verify_approved_plan,
 )
 from .plan import (
     Change,
@@ -135,6 +158,26 @@ from .task_link import (
 from .unknown import ProbeOutcome, Resolution, ResolutionState, resolve
 
 __all__ = [
+    "SETTINGS_CAPABILITY",
+    "CapabilityExecutionResult",
+    "CapabilityExecutor",
+    "CapabilityExecutorNotApplied",
+    "CapabilityExecutorRegistry",
+    "CapabilityExecutorTimeout",
+    "ConcurrencyCheck",
+    "EnqueueOutcome",
+    "ExecutionContext",
+    "ExecutorMode",
+    "ExecutorRefused",
+    "default_executor_registry",
+    "execute_approved_plan",
+    "executor_mode",
+    "live_idempotency_key",
+    "make_step_executor",
+    "make_task_verifier",
+    "maybe_enqueue_execution",
+    "register_capability_executor",
+    "verify_approved_plan",
     "AsyncRuntimeAuditHook",
     "build_db_approval_runtime",
     "approval_ttl_seconds",

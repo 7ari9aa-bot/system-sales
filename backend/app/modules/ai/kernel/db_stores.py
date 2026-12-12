@@ -104,7 +104,9 @@ class AsyncApprovalStore(Protocol):
 class AsyncExecutionStore(Protocol):
     """Async mirror of ``InMemoryExecutionStore`` (same transitions)."""
 
-    async def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord: ...
+    async def create(
+        self, plan: Plan, *, shadow: bool = False, idempotency_key: str | None = None
+    ) -> ExecutionRecord: ...
     async def get(self, tenant_id: str, record_id: str) -> ExecutionRecord | None: ...
     async def get_by_idempotency_key(
         self, tenant_id: str, idempotency_key: str
@@ -122,6 +124,9 @@ class AsyncExecutionStore(Protocol):
         self, tenant_id: str, record_id: str, *, now: datetime | None = None
     ) -> ExecutionRecord: ...
     async def mark_failed_before_submit(
+        self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
+    ) -> ExecutionRecord: ...
+    async def mark_failed_not_applied(
         self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
     ) -> ExecutionRecord: ...
     async def mark_timeout_unknown(
@@ -752,11 +757,18 @@ class DbExecutionStore:
             raise ExecutionError("idempotency key already bound to a shadow/non-shadow record")
         return _row_to_execution(existing)
 
-    async def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord:
+    async def create(
+        self, plan: Plan, *, shadow: bool = False, idempotency_key: str | None = None
+    ) -> ExecutionRecord:
+        # Phase 8: live record key ("<plan key>:exec") is distinct from
+        # the shadow record's plan key; uniqueness is still (tenant, key).
+        effective_key = idempotency_key or plan.idempotency_key
+        if not effective_key or len(effective_key) > 128:
+            raise ExecutionError("idempotency_key must be 1..128 chars")
         tenant_id = _require_uuid(plan.tenant_id, ExecutionError, "tenant_id")
         plan_id = _require_uuid(plan.plan_id, ExecutionError, "plan_id")
         await _bind_tenant(self._session, tenant_id, ExecutionError, write=True)
-        existing = await self._fetch_by_key(tenant_id, plan.idempotency_key)
+        existing = await self._fetch_by_key(tenant_id, effective_key)
         if existing is not None:
             return self._existing_or_conflict(existing, plan, shadow)
         # FOR UPDATE: a concurrent plan transition to a terminal status
@@ -784,7 +796,7 @@ class DbExecutionStore:
             plan_id=plan_id,
             changes_hash=plan.changes_hash,
             capability=plan.capability,
-            idempotency_key=plan.idempotency_key,
+            idempotency_key=effective_key,
             status=ExecutionStatus.PREPARED.value,
             shadow=shadow,
             approval_id=None,
@@ -800,7 +812,7 @@ class DbExecutionStore:
                 self._session.add(row)
                 await self._session.flush()
         except IntegrityError:
-            existing = await self._fetch_by_key(tenant_id, plan.idempotency_key)
+            existing = await self._fetch_by_key(tenant_id, effective_key)
             if existing is not None:
                 return self._existing_or_conflict(existing, plan, shadow)
             raise ExecutionError("execution insert conflicted with an existing row") from None
@@ -945,6 +957,24 @@ class DbExecutionStore:
                 now or datetime.now(UTC),
                 failure_reason=reason,
                 verified_not_applied=True,  # never submitted => proven not applied
+            ),
+        )
+
+    async def mark_failed_not_applied(
+        self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
+    ) -> ExecutionRecord:
+        """SUBMITTED -> FAILED only on proven non-application (domain OCC
+        rejection). Unproven outcomes are UNKNOWN + probe, never this."""
+        _, row, record = await self._require_row(tenant_id, record_id)
+        if record.status is not ExecutionStatus.SUBMITTED:
+            raise ExecutionError("proven-not-applied applies only to SUBMITTED records")
+        return await self._save(
+            row,
+            record._move(
+                ExecutionStatus.FAILED,
+                now or datetime.now(UTC),
+                failure_reason=reason,
+                verified_not_applied=True,
             ),
         )
 

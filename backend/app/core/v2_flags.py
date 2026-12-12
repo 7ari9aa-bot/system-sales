@@ -117,6 +117,13 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         surface="plan-approval decide API + task waiting wiring + expiry worker",
         wired=True,  # routers/plan_approvals + workers/plan_approval_expiry
     ),
+    V2Flag(
+        env_name="AI_V2_SETTINGS_EXECUTOR",
+        settings_field="ai_v2_settings_executor",
+        allowed=(OFF, SHADOW, ON),
+        surface="settings.set_single L3 executor core (approve queues, worker executes)",
+        wired=True,  # decide_surface enqueue gate + workers/settings_executor
+    ),
 )
 
 _BY_FIELD = {flag.settings_field: flag for flag in V2_FLAGS}

@@ -15,10 +15,15 @@ default **off**, composing with ``AI_V2_APPROVAL_RUNTIME``: BOTH must
 be ``shadow`` before anything is listed, decided, parked or expired.
 Off (or the global kill switch) = the routes answer 404, the worker is
 not registered, and every function here refuses/no-ops before touching
-a store. ``on`` raises: there is no execute mode -- an approval granted
-here covers a shadow record only, the approved task queues without a
-job (no executor handler is registered yet), and ``executed`` is False
-on every payload by construction.
+a store. ``on`` raises for THIS flag: execution is a separate gate,
+``AI_V2_SETTINGS_EXECUTOR`` (Phase 8, ``executor_core``). With that
+flag off (default) an approval covers a shadow record only and the
+approved task queues without a job, exactly as Phase 7; with it
+``shadow`` approve records a would-execute audit event and queues
+nothing; only with it ``on`` AND the full executor gate (L3
+``settings.set_single``, live approval, registered executor) does
+approve queue one task-execution job. ``executed`` stays False on
+every decide payload: queuing is not executing.
 
 Identity is server-injected: tenant/user/permissions come from the
 authenticated request context, workspace from the stored request row
@@ -485,8 +490,16 @@ async def decide(
     screen_confirmed: bool = False,
     now: datetime | None = None,
     task_exit: TaskExit | None = None,
+    executor_registry: Any | None = None,
+    executor_mode: Any | None = None,
+    job_creator: Any | None = None,
 ) -> dict[str, Any]:
     """Approve/reject one pending plan, hash-bound, then exit the task.
+
+    Phase 8: a deciding (non-replay) approve then passes through the
+    executor gate (``executor_core.maybe_enqueue_execution``) in the
+    same transaction; the response reports ``execution_queued`` /
+    ``execution_reason`` honestly and ``executed`` remains False.
 
     Runtime refusals (hash mismatch, expired, L4 without screen
     confirm, conflicting decision, missing permission) propagate as
@@ -571,6 +584,10 @@ async def decide(
                     "task_status": task_status,
                     "idempotent_replay": True,
                     "executed": False,
+                    "execution_queued": False,
+                    "execution_reason": "idempotent_replay",
+                    "execution_record_id": None,
+                    "job_id": None,
                 }
         # The runtime expires an overdue request before refusing; mirror
         # that on the task so it never waits on a dead card. Only the
@@ -585,6 +602,38 @@ async def decide(
     outcome = "approved" if decision == "approve" else "rejected"
     decided = await runtime.requests.get(decider.tenant_id, request_id) or request
     task_status = await _exit_for_request(session, decided, outcome, approval, task_exit=task_exit)
+    execution: dict[str, Any] = {
+        "execution_queued": False,
+        "execution_reason": "not_approved" if outcome != "approved" else "idempotent_replay",
+        "execution_record_id": None,
+        "job_id": None,
+    }
+    if outcome == "approved" and not replay:
+        if task_status is None:
+            execution["execution_reason"] = "task_missing"
+        else:
+            from .executor_core import maybe_enqueue_execution
+
+            fresh_plan = await runtime.plans.get(decider.tenant_id, decided.plan_id)
+            if fresh_plan is None:
+                execution["execution_reason"] = "plan_not_found"
+            else:
+                queued = await maybe_enqueue_execution(
+                    session,
+                    runtime,
+                    request=decided,
+                    plan=fresh_plan,
+                    registry=executor_registry,
+                    mode=executor_mode,
+                    job_creator=job_creator,
+                    now=now,
+                )
+                execution = {
+                    "execution_queued": queued.queued,
+                    "execution_reason": queued.reason,
+                    "execution_record_id": queued.execution_record_id,
+                    "job_id": queued.job_id,
+                }
     card = await _card(runtime, decided, now=now, currency=decider.currency)
     return {
         **card,
@@ -603,6 +652,7 @@ async def decide(
         "task_status": task_status,
         "idempotent_replay": replay,
         "executed": False,
+        **execution,
     }
 
 

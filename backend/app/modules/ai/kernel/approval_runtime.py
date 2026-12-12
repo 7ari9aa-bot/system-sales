@@ -176,7 +176,9 @@ class RuntimeAuditRecord:
     changes_hash binds the exact operands."""
 
     # parked|approved|rejected|expired|superseded|reapproval_required|
-    # shadow_recorded|shadow_compared|unknown|probe
+    # shadow_recorded|shadow_compared|unknown|probe|
+    # execution_queued|execution_refused|execution_submitted|
+    # execution_confirmed|execution_failed|execution_unknown|execution_probe
     event: str
     tenant_id: str
     user_id: str | None
@@ -247,10 +249,27 @@ class AsyncApprovalStoreLike(Protocol):
 
 
 class AsyncExecutionStoreLike(Protocol):
-    async def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord: ...
+    async def create(
+        self, plan: Plan, *, shadow: bool = False, idempotency_key: str | None = None
+    ) -> ExecutionRecord: ...
     async def get(self, tenant_id: str, record_id: str) -> ExecutionRecord | None: ...
+    async def get_by_idempotency_key(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ExecutionRecord | None: ...
     async def mark_approved(
         self, tenant_id: str, record_id: str, approval_id: str, *, now: datetime | None = None
+    ) -> ExecutionRecord: ...
+    async def mark_submitted(
+        self, tenant_id: str, record_id: str, *, now: datetime | None = None
+    ) -> ExecutionRecord: ...
+    async def mark_confirmed(
+        self, tenant_id: str, record_id: str, *, now: datetime | None = None
+    ) -> ExecutionRecord: ...
+    async def mark_failed_before_submit(
+        self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
+    ) -> ExecutionRecord: ...
+    async def mark_failed_not_applied(
+        self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
     ) -> ExecutionRecord: ...
     async def mark_timeout_unknown(
         self, tenant_id: str, record_id: str, *, now: datetime | None = None
@@ -398,11 +417,38 @@ class AsyncInMemoryApprovalStore:
 class AsyncInMemoryExecutionStore:
     inner: InMemoryExecutionStore = field(default_factory=InMemoryExecutionStore)
 
-    async def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord:
-        return self.inner.create(plan, shadow=shadow)
+    async def create(
+        self, plan: Plan, *, shadow: bool = False, idempotency_key: str | None = None
+    ) -> ExecutionRecord:
+        return self.inner.create(plan, shadow=shadow, idempotency_key=idempotency_key)
 
     async def get(self, tenant_id: str, record_id: str) -> ExecutionRecord | None:
         return self.inner.get(tenant_id, record_id)
+
+    async def get_by_idempotency_key(
+        self, tenant_id: str, idempotency_key: str
+    ) -> ExecutionRecord | None:
+        return self.inner.get_by_idempotency_key(tenant_id, idempotency_key)
+
+    async def mark_submitted(
+        self, tenant_id: str, record_id: str, *, now: datetime | None = None
+    ) -> ExecutionRecord:
+        return self.inner.mark_submitted(tenant_id, record_id, now=now)
+
+    async def mark_confirmed(
+        self, tenant_id: str, record_id: str, *, now: datetime | None = None
+    ) -> ExecutionRecord:
+        return self.inner.mark_confirmed(tenant_id, record_id, now=now)
+
+    async def mark_failed_before_submit(
+        self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
+    ) -> ExecutionRecord:
+        return self.inner.mark_failed_before_submit(tenant_id, record_id, reason, now=now)
+
+    async def mark_failed_not_applied(
+        self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
+    ) -> ExecutionRecord:
+        return self.inner.mark_failed_not_applied(tenant_id, record_id, reason, now=now)
 
     async def mark_approved(
         self, tenant_id: str, record_id: str, approval_id: str, *, now: datetime | None = None
@@ -662,6 +708,23 @@ class ApprovalShadowRuntime:
                         deadline = min(deadline, approval.expires_at)
                 if deadline > now and not plan.is_expired(now):
                     continue
+                if request.status is ApprovalRequestStatus.APPROVED:
+                    # Phase 8: a live execution that already submitted
+                    # (or reached a terminal verdict) is not
+                    # "approved-but-unused" -- expiring its plan/request
+                    # would muddy a confirmed/UNKNOWN effect's trail and
+                    # fight the worker. Queued-but-unsubmitted records
+                    # (PREPARED/APPROVED) still expire with the window.
+                    live = await self.executions.get_by_idempotency_key(
+                        tenant_id, f"{plan.idempotency_key}:exec"
+                    )
+                    if live is not None and live.status in (
+                        ExecutionStatus.SUBMITTED,
+                        ExecutionStatus.UNKNOWN,
+                        ExecutionStatus.CONFIRMED,
+                        ExecutionStatus.FAILED,
+                    ):
+                        continue
                 try:
                     expired.append(await self._expire(None, request, plan, now))
                 except Exception:

@@ -91,7 +91,9 @@ class ExecutionStore(Protocol):
     needs is declared here; transition methods live on the implementations.
     """
 
-    def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord: ...
+    def create(
+        self, plan: Plan, *, shadow: bool = False, idempotency_key: str | None = None
+    ) -> ExecutionRecord: ...
     def get(self, tenant_id: str, record_id: str) -> ExecutionRecord | None: ...
 
 
@@ -100,8 +102,15 @@ class InMemoryExecutionStore:
     _records: dict[str, ExecutionRecord] = field(default_factory=dict)
     _by_key: dict[tuple[str, str], str] = field(default_factory=dict)
 
-    def create(self, plan: Plan, *, shadow: bool = False) -> ExecutionRecord:
-        key = (plan.tenant_id, plan.idempotency_key)
+    def create(
+        self, plan: Plan, *, shadow: bool = False, idempotency_key: str | None = None
+    ) -> ExecutionRecord:
+        # Phase 8: the live record carries its own key ("<plan key>:exec")
+        # so it never collides with the shadow record on the plan key.
+        effective_key = idempotency_key or plan.idempotency_key
+        if not effective_key or len(effective_key) > 128:
+            raise ExecutionError("idempotency_key must be 1..128 chars")
+        key = (plan.tenant_id, effective_key)
         existing_id = self._by_key.get(key)
         if existing_id is not None:
             existing = self._records[existing_id]
@@ -123,7 +132,7 @@ class InMemoryExecutionStore:
             plan_id=plan.plan_id,
             changes_hash=plan.changes_hash,
             capability=plan.capability,
-            idempotency_key=plan.idempotency_key,
+            idempotency_key=effective_key,
             shadow=shadow,
         )
         self._records[record.record_id] = record
@@ -202,6 +211,24 @@ class InMemoryExecutionStore:
                 now or datetime.now(UTC),
                 failure_reason=reason,
                 verified_not_applied=True,  # never submitted => proven not applied
+            )
+        )
+
+    def mark_failed_not_applied(
+        self, tenant_id: str, record_id: str, reason: str, *, now: datetime | None = None
+    ) -> ExecutionRecord:
+        """SUBMITTED -> FAILED only when the executor *proves* the effect
+        did not land (e.g. domain OCC rejection before writing). This is
+        not a timeout path: unproven outcomes are UNKNOWN + probe."""
+        record = self._require(tenant_id, record_id)
+        if record.status is not ExecutionStatus.SUBMITTED:
+            raise ExecutionError("proven-not-applied applies only to SUBMITTED records")
+        return self._save(
+            record._move(
+                ExecutionStatus.FAILED,
+                now or datetime.now(UTC),
+                failure_reason=reason,
+                verified_not_applied=True,
             )
         )
 

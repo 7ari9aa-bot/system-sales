@@ -48,6 +48,11 @@ from app.workers.platform_workers import NotificationWorker, WebhookWorker
 from app.workers.pos_worker import PosWorker
 from app.workers.scheduler_worker import SchedulerWorker
 from app.workers.settings_consumer import SettingsConsumer
+from app.workers.settings_executor import register_settings_executor_worker
+
+# Registers the assistant-task execution handlers ONLY when the Phase 8
+# settings-executor gate is fully on (default off: registers nothing).
+register_settings_executor_worker()
 
 #: The worker process's log format. The `correlation_id=` field is the point
 #: (O10): a worker line that names no message cannot be tied to the request

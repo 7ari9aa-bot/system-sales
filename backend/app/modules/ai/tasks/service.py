@@ -83,6 +83,23 @@ class StepWaitingInput(Exception):
         self.waiting = waiting
 
 
+class StepOutcomeUnknown(Exception):
+    """Executor signal: the effect was submitted, outcome unproven.
+
+    The task moves EXECUTING -> VERIFYING with the step left
+    unconfirmed (never FAILED, never COMPLETED); the next claim
+    re-runs the step executor, which must probe/verify before any
+    retry of the effect. ``retry_probe=False`` (probe budget
+    exhausted/escalated) parks the task in VERIFYING without another
+    job -- ops/the merchant decide, the model never guesses.
+    """
+
+    def __init__(self, *, record_id: str | None = None, retry_probe: bool = True) -> None:
+        super().__init__("outcome_unknown")
+        self.record_id = record_id
+        self.retry_probe = retry_probe
+
+
 @dataclass(frozen=True)
 class StepSpec:
     step_key: str
@@ -687,6 +704,27 @@ class AssistantTaskService:
                 session, task, TaskStatus.WAITING_INPUT, waiting=exc.waiting
             )
             return AdvanceOutcome(TaskStatus.WAITING_INPUT, step.step_key, needs_next_job=False)
+        except StepOutcomeUnknown as exc:
+            # Unproven effect: step stays RUNNING/unconfirmed, task
+            # verifies. A probe job re-claims and the executor probes
+            # before any retry; escalated UNKNOWN queues nothing.
+            if TaskStatus(task.status) is not TaskStatus.VERIFYING:
+                await AssistantTaskService.transition(session, task, TaskStatus.VERIFYING)
+            task.version += 1
+            await AssistantTaskService._emit(
+                session,
+                task,
+                "task.outcome_unknown",
+                step_key=step.step_key,
+                payload={
+                    "execution_record_id": exc.record_id,
+                    "retry_probe": exc.retry_probe,
+                },
+            )
+            await session.flush()
+            return AdvanceOutcome(
+                TaskStatus.VERIFYING, step.step_key, needs_next_job=exc.retry_probe
+            )
         except Exception as exc:  # noqa: BLE001 — recorded on step+task, then parked
             AssistantTaskService._set_step(step, StepStatus.FAILED)
             step.last_error = f"{type(exc).__name__}: {exc}"[:2000]

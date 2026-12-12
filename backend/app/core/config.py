@@ -314,6 +314,19 @@ class Settings(BaseSettings):
     # deliberately no "on" yet -- an unrecognised value raises.
     ai_v2_decide_surface: str = "off"
 
+    # FIHRIST v2 Phase 8A: the L3 settings executor core
+    # (settings.set_single only). "off" (default) is zero behaviour
+    # change: approve queues no job and no worker handler is
+    # registered. "shadow" records a would-execute audit event on
+    # approve and queues/executes nothing. "on" queues ONE task job
+    # only when the full designed gate passes (decide + approval
+    # runtime shadow, L3 settings plan, live hash-bound approval, a
+    # registered settings executor); the worker re-checks the gate
+    # and the kill switch before submit. "on" alone, with no
+    # registered executor, queues nothing. An unrecognised value
+    # raises.
+    ai_v2_settings_executor: str = "off"
+
     # FIHRIST v2 Phase 5C: the single kill switch for every ai_v2_* flag
     # above (registry: app/core/v2_flags.py). False (default) = not
     # engaged; True forces every v2 mode to "off" -- shadow and on

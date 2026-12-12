@@ -432,3 +432,46 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   `ai.v2.plan_approval_expiry`, 5m): registered at scheduler import
   ONLY when both flags are shadow; handler also no-ops when off, so a
   row outliving a flag flip expires nothing. Bounded per tenant.
+
+## Phase 8 (Team A): L3 settings executor core
+
+- `executor_core.py` — execution infrastructure for exactly one
+  capability, `settings.set_single` (L3). It does NOT implement the
+  settings domain write: Team B registers a `CapabilityExecutor`
+  (`check_concurrency` / `execute` / `verify` / `probe`, session-bound,
+  never commits) via `register_capability_executor`. Registering any
+  non-settings capability raises; non-settings / L4 / L5 plans refuse
+  at enqueue and again in the worker.
+- Flag `AI_V2_SETTINGS_EXECUTOR` (default `off`): off = approve queues
+  no job, worker handler unregistered, handler no-ops if a job row
+  outlives a flip; `shadow` = would-execute audit on approve, queues
+  and executes nothing; `on` = approve queues ONE task job only when
+  the full gate passes (decide + approval-runtime `shadow`, L3
+  settings plan, live hash-bound approval, registered executor).
+  `on` alone queues nothing. Kill switch forces off and is re-checked
+  before submit. Decide payloads report `execution_queued` /
+  `execution_reason`; `executed` stays false (queuing != executing).
+- Live execution record is distinct from the shadow record: shadow
+  keeps the plan idempotency key, live uses `<plan key>:exec`
+  (stable per approved intent, handed to the domain executor).
+  PREPARED -> APPROVED -> SUBMITTED -> CONFIRMED | FAILED | UNKNOWN
+  (existing `execution.py` machine). Timeout/ambiguous exception =
+  UNKNOWN, never FAILED; the next claim probes only
+  (verify-before-retry), conclusive not-found = FAILED
+  verified-not-applied, found = CONFIRMED. Proven non-application
+  (domain OCC rejection) = `mark_failed_not_applied`. Idempotent
+  replay of a CONFIRMED record returns without re-executing.
+- Concurrency hook: pre-submit `check_concurrency` data_version
+  (settings history head) vs plan `data_version`; drift refuses
+  before submit (`data_version_mismatch`, re-prepare + re-approve).
+  Domain call runs in a savepoint; read-back `verify` must find the
+  approved effect before CONFIRMED.
+- Task wiring: worker `workers/settings_executor.py` registers
+  `assistant.task.*` handlers only behind the full gate; one claim
+  advances QUEUED -> RUNNING -> EXECUTING -> VERIFYING ->
+  COMPLETED | PARTIALLY_COMPLETED | FAILED. UNKNOWN parks in
+  VERIFYING (`StepOutcomeUnknown`, step unconfirmed) and re-queues a
+  probe job, bounded by the probe spec; escalated UNKNOWN queues
+  nothing. Audit events `execution_*` (migration `fe2026121201`
+  widens the audit CHECK vocabulary) record queued/refused/
+  submitted/confirmed/failed/unknown/probe in the same transaction.

@@ -165,6 +165,13 @@ class PlanApprovalDecideOut(PlanApprovalCardOut):
     approval: PlanApprovalRecordOut
     task_status: str | None = None
     idempotent_replay: bool
+    # Phase 8 executor gate: queuing is not executing (executed stays
+    # False here); execution_queued is true only when the settings
+    # executor gate passed and one task job was enqueued.
+    execution_queued: bool = False
+    execution_reason: str = "executor_off"
+    execution_record_id: str | None = None
+    job_id: str | None = None
 
 
 def _decider(ctx: Any) -> Decider:
