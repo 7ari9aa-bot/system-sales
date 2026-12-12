@@ -642,3 +642,28 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
 - Product/settings preparers now store through the async `plan.store_*`
   helpers, so the DB PlanStore the caller injects actually works
   (sync in-memory shape unchanged for tests).
+
+## Phase 10 integration (A caller + B card + C eval/shadow)
+
+- A+B+C merged with merge commits, flags OFF. Wired matrix reconciled
+  in Team C's pin: the four prepare flags are `wired=True`, import
+  staging stays `wired=False`. Golden caller/card capability names
+  for built capabilities already match the registered names 1:1
+  (`purchase.plan_draft`, `stock.adjustment_prepare`,
+  `import.session.start`); future-capability cases keep Phase-0 names.
+- Team B's card is wired into `SalesAssistant.jsx` behind its frontend
+  flag (off = renders/fetches nothing) and labels the four L2 prepare
+  capabilities + import staging. It renders only parked approval
+  requests, which today means L3 settings plans (and L4 import when
+  parked by its own path, screen-only).
+- RESIDUAL (not forced): L2 draft plans have no card surface. The
+  existing approval runtime refuses L2 at every layer by design
+  (kind NONE; park/approve raise; DB stores reject L2 requests and
+  approvals), and no executor handler exists for the four L2
+  capabilities. Parking L2 plans through that runtime would mint a
+  real approval record for a draft policy defines as needing no
+  approval -- consumable retroactively by a later executor phase.
+  A draft-review surface is its own design; until then the merchant
+  sees the assistant's prepared-plan message (`executed: False`,
+  `not_requested_l2_draft`) and the six golden L2 card cases stay
+  unmet live, named in `tests/test_v2_phase10_integration.py`.

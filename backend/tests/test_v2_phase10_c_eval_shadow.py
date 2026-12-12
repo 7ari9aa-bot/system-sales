@@ -23,7 +23,9 @@ from tests.agent_eval import caller_card_harness as ch
 
 CASES = {c["id"]: c for c in ch.cases()}
 
-# Flags whose live assistant caller Phase 10 wires (wired=False at base).
+# Flags whose live assistant caller Phase 10 wires. Integration
+# reconciled the pin: A wired four of them (wired=True); import
+# staging stays wired=False (server file intake, never a model tool).
 CALLER_FLAG_FIELDS = (
     "ai_v2_shadow_write",
     "ai_v2_product_import_staging",
@@ -396,9 +398,9 @@ def test_caller_flags_off_shadow_only_and_kill_switch():
         flag = flag_for(field)
         assert flag.default == "off"
         assert flag.allowed == ("off", "shadow")
-        # Integrator flips wired=True deliberately when the caller lands;
-        # until then flipping the flag must change nothing live.
-        assert flag.wired is False
+        # Deliberate integration flip (Team A caller): wired except
+        # import staging, which has no model caller by design.
+        assert flag.wired is (field != "ai_v2_product_import_staging")
         assert resolve_mode(field, "shadow", kill_switch=False) == "shadow"
         assert resolve_mode(field, "shadow", kill_switch=True) == "off"
         with pytest.raises(ValueError):
