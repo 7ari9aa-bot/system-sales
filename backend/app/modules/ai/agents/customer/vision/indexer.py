@@ -201,8 +201,10 @@ class VisionTokenBucket:
                 self._local_tokens + max(0.0, now - self._local_updated) * self._refill_per_second,
             )
             self._local_updated = now
-            if self._local_tokens >= cost:
-                self._local_tokens -= cost
+            # One-token tolerance: float refill arithmetic can land at
+            # cost - 4e-12, and waiting ~0s for that epsilon busy-loops.
+            if self._local_tokens >= cost - 1:
+                self._local_tokens = max(0.0, self._local_tokens - cost)
                 return 0.0
             return (cost - self._local_tokens) / self._refill_per_second
 
