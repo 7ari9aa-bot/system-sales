@@ -516,6 +516,12 @@ class Settings(BaseSettings):
     # Off by default; turn on only after the product/permission/App Review
     # are in place, then reconnect Instagram once to grant it.
     meta_instagram_insights_enabled: bool = False
+    # Product search Exact Attribute Engine (2026-12-12): hard structured
+    # filters (size/colour/material/season/price/stock/branch/SKU/barcode)
+    # in app/modules/catalog/services/exact_attributes.py. OFF by default =
+    # no route or agent tool exposes it; the engine is a pure read and the
+    # flag gates the future surface, not the library call.
+    product_search_exact_attributes_enabled: bool = False
     # Brand Marketing catalog events (2026-12-12): catalog/pricing/inventory/
     # offers mutations stage outbox events (catalog.product.*, pricing.*,
     # inventory.*, offers.*) and the marketing consumer batches them into one
