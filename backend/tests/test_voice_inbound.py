@@ -345,6 +345,128 @@ async def test_successful_transcription_is_recorded_as_spend(db, tenant_ctx) -> 
     assert sum(Decimal(c or 0) for c in spend) > Decimal("0")
 
 
+# --------------------------------- tenant GUC survives the checkpoints ----
+
+
+class _GucSession:
+    """A session with Postgres's transaction-local GUC semantics.
+
+    ``bind_tenant`` sets ``app.tenant_id`` with ``set_config(..., true)``:
+    the binding lives for ONE transaction, so every ``commit()`` drops it
+    and the next statement runs tenant-less under FORCE RLS (zero rows /
+    refused writes). The DB fixtures cannot see this — they join one outer
+    transaction with savepoints, where ``commit()`` releases a savepoint
+    and the GUC survives — so this fake models the production session:
+    bound on entry (the worker's phase-2 bind), unbound by each commit,
+    re-bound only by an explicit ``set_config``.
+    """
+
+    def __init__(self, tenant_id: uuid.UUID, attachment) -> None:  # noqa: ANN001
+        self.bound_tenant: uuid.UUID | None = tenant_id
+        self.commits = 0
+        self._attachment = attachment
+
+    async def execute(self, statement, params=None):  # noqa: ANN001, ANN202
+        if "set_config" in str(statement):
+            assert params["guc"] == "app.tenant_id", params
+            self.bound_tenant = uuid.UUID(params["tenant_id"])
+            return SimpleNamespace(scalar_one_or_none=lambda: None)
+        assert "FROM attachments" in str(statement), str(statement)
+        # FORCE RLS: an unbound lookup matches no row.
+        found = self._attachment if self.bound_tenant is not None else None
+        return SimpleNamespace(scalar_one_or_none=lambda: found)
+
+    async def commit(self) -> None:
+        self.commits += 1
+        self.bound_tenant = None  # transaction-local GUC dies with the tx
+
+
+def _guc_probes(monkeypatch, session: _GucSession, tenant_id: uuid.UUID, seen: list[str]):  # noqa: ANN202
+    """Stub reserve/transcribe/settle/record, each asserting the GUC is bound."""
+    import app.workers.message_worker as mw
+
+    def _assert_bound(step: str) -> None:
+        assert session.bound_tenant == tenant_id, (
+            f"{step} ran tenant-less: the preceding commit dropped the "
+            "transaction-local app.tenant_id GUC and nothing re-bound it"
+        )
+        seen.append(step)
+
+    async def fake_reserve(sess, tid, *, estimated_cost=None, **kwargs):  # noqa: ANN001, ANN202
+        _assert_bound("reserve")
+        return uuid.uuid4()
+
+    async def fake_transcribe(sess, tid, **kwargs):  # noqa: ANN001, ANN202
+        _assert_bound("transcribe")
+        return SimpleNamespace(text=TRANSCRIPT, language="ar")
+
+    async def fake_settle(sess, reservation_id):  # noqa: ANN001, ANN202
+        _assert_bound("settle")
+
+    async def fake_record(sess, tid, **kwargs):  # noqa: ANN001, ANN202
+        _assert_bound("record_usage")
+
+    monkeypatch.setattr(mw, "reserve_budget", fake_reserve)
+    monkeypatch.setattr(mw, "settle_reservation", fake_settle)
+    monkeypatch.setattr(mw, "record_usage", fake_record)
+    monkeypatch.setattr(mw, "stt_cost_estimate", lambda attachment: Decimal("0.01"))
+    monkeypatch.setattr(mw.VoiceService, "transcribe", staticmethod(fake_transcribe))
+    return mw
+
+
+async def test_transcribe_rebinds_tenant_after_every_commit(monkeypatch) -> None:
+    """reserve→commit→transcribe→settle→commit→record: no step tenant-less.
+
+    Before the fix the reserve commit dropped the GUC, so in production
+    ``VoiceService``'s attachment lookup saw zero rows under FORCE RLS and
+    raised NotFound, settle updated zero rows, and the note dead-lettered
+    after retries — while every savepoint-joined DB test stayed green.
+    """
+    tenant_id = uuid.uuid4()
+    attachment = SimpleNamespace(id=uuid.uuid4(), duration=45, transcription_status="pending")
+    session = _GucSession(tenant_id, attachment)
+    seen: list[str] = []
+    mw = _guc_probes(monkeypatch, session, tenant_id, seen)
+
+    text = await mw.transcribe_inbound_voice(
+        session, tenant_id, message_id=uuid.uuid4(), stt_provider=_FakeSTT()
+    )
+
+    assert text == TRANSCRIPT
+    assert seen == ["reserve", "transcribe", "settle", "record_usage"]
+    assert session.commits == 3
+    # The session is handed back bound, as the caller bound it.
+    assert session.bound_tenant == tenant_id
+
+
+async def test_transcribe_budget_block_marks_failed_under_the_tenant_guc(
+    monkeypatch,
+) -> None:
+    """The blocked path writes ``failed`` and commits — also under the GUC,
+    and also leaves the session bound for the caller."""
+    from app.core.errors import RateLimitExceededError
+
+    tenant_id = uuid.uuid4()
+    attachment = SimpleNamespace(id=uuid.uuid4(), duration=45, transcription_status="pending")
+    session = _GucSession(tenant_id, attachment)
+    seen: list[str] = []
+    mw = _guc_probes(monkeypatch, session, tenant_id, seen)
+
+    async def blocked_reserve(sess, tid, *, estimated_cost=None, **kwargs):  # noqa: ANN001, ANN202
+        raise RateLimitExceededError("budget exhausted")
+
+    monkeypatch.setattr(mw, "reserve_budget", blocked_reserve)
+
+    text = await mw.transcribe_inbound_voice(
+        session, tenant_id, message_id=uuid.uuid4(), stt_provider=_FakeSTT()
+    )
+
+    assert text is None
+    assert attachment.transcription_status == "failed"
+    assert seen == []  # provider never called, nothing settled or booked
+    assert session.bound_tenant == tenant_id
+
+
 # ------------------------------------------ §35: the agent sees it ---------
 
 
