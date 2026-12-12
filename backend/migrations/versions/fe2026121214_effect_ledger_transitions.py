@@ -1,8 +1,12 @@
 """Effect ledger lifecycle transitions through a guarded definer function.
 
-Revision ID: fe2026121210
-Revises: fe2026121209
+Revision ID: fe2026121214
+Revises: fe2026121213
 Create Date: 2026-12-12
+
+Renumbered fe2026121210 -> fe2026121214 (2026-12-12), above the
+published fe2026121211; see fe2026121212. Never applied under the
+old ID. Single head after this chain: fe2026121214.
 
 Root cause
 ----------
@@ -84,8 +88,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "fe2026121210"
-down_revision: str | None = "fe2026121209"
+revision: str = "fe2026121214"
+down_revision: str | None = "fe2026121213"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -32,7 +32,7 @@ sweep submits at the approved time.
   carousel 2..10 ordered slides / story 9:16 with no caption or link
   field, caption/hashtag/mention/aspect limits). Spec compile and
   the gate check the same table; `media_format` is part of the
-  approval hash (migration `fe2026121208`). A story has no caption
+  approval hash (migration `fe2026121212`). A story has no caption
   probe key, so its AMBIGUOUS probe escalates to a human.
 - `flags.py` — `MARKETING_PUBLISH_GATE` = off (default) / shadow /
   on. The v2 kill switch also forces it off.

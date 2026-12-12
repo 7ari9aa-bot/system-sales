@@ -65,10 +65,10 @@ IMAGE = uuid.UUID("dddddddd-dddd-4ddd-8ddd-dddddddddddd")
 SHA = "a" * 64
 
 
-def test_migration_1209_chain_rls_manifest():
-    migration = (_BACKEND / "migrations/versions/fe2026121209_marketing_screens.py").read_text()
-    assert 'revision: str = "fe2026121209"' in migration
-    assert 'down_revision: str | None = "fe2026121208"' in migration
+def test_migration_1213_chain_rls_manifest():
+    migration = (_BACKEND / "migrations/versions/fe2026121213_marketing_screens.py").read_text()
+    assert 'revision: str = "fe2026121213"' in migration
+    assert 'down_revision: str | None = "fe2026121212"' in migration
     assert "FORCE ROW LEVEL SECURITY" in migration
     offboarding = (_BACKEND / "app/modules/identity/services/offboarding.py").read_text()
     for table in (

@@ -533,7 +533,7 @@ PRIVILEGE_REFREEZE: tuple[str, ...] = (
     "REVOKE TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON ALL TABLES IN SCHEMA public FROM sales_app",
     "REVOKE UPDATE, DELETE ON public.inventory_movements FROM sales_app",
     "REVOKE UPDATE, DELETE ON public.financial_entries FROM sales_app",
-    # effect_ledger stays frozen INSERT+SELECT (fe2026121210): lifecycle
+    # effect_ledger stays frozen INSERT+SELECT (fe2026121214): lifecycle
     # transitions are NOT a table UPDATE grant — they go through the
     # SECURITY DEFINER public.effect_ledger_transition, which enforces
     # the bound tenant and the legal state edges and writes only the
@@ -673,7 +673,7 @@ FUNCTION_EXECUTE_GRANTS: tuple[str, ...] = (
     "GRANT EXECUTE ON FUNCTION public.claim_security_notice() TO sales_app",
     "GRANT EXECUTE ON FUNCTION public.finish_security_notice"
     "(uuid, boolean, text, integer) TO sales_app",
-    # Effect ledger transitions (fe2026121210) — same deploy-order hole:
+    # Effect ledger transitions (fe2026121214) — same deploy-order hole:
     # the migration grants EXECUTE only IF sales_app already exists, and
     # CI runs alembic before provision.py creates the role. Without this
     # line every EffectService transition fails with permission denied

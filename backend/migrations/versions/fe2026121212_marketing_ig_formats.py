@@ -1,13 +1,19 @@
 """Brand Marketing Instagram formats: publish media_format + slide position.
 
-Revision ID: fe2026121208
-Revises: fe2026121207
+Revision ID: fe2026121212
+Revises: fe2026121211
 Create Date: 2026-12-12
 
 Additive columns only, both with server defaults so existing rows
 (flags OFF, no live publishes) read as feed / position 0:
 - marketing_publish_records.media_format (feed|carousel|story)
 - marketing_studio_artifacts.position (carousel slide order)
+
+Renumbered fe2026121208 -> fe2026121212 (2026-12-12): product search
+merged to main first as fe2026121211 (down fe2026121207) and may
+already be applied in production, so the marketing chain sits ABOVE
+it (1212 -> 1213 -> 1214) — a database at fe2026121211 still runs all
+three. This migration was never merged or applied under its old ID.
 """
 
 from collections.abc import Sequence
@@ -15,8 +21,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "fe2026121208"
-down_revision: str | None = "fe2026121207"
+revision: str = "fe2026121212"
+down_revision: str | None = "fe2026121211"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

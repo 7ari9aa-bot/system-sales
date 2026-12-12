@@ -1,11 +1,15 @@
 """Brand Marketing screens: library, brand brain, insights, grants.
 
-Revision ID: fe2026121209
-Revises: fe2026121208
+Revision ID: fe2026121213
+Revises: fe2026121212
 Create Date: 2026-12-12
 
 Tenant tables, FORCE RLS, sales_app grants, DELETION_MANIFEST entries.
 Writers behind MARKETING_BRAND_WORKSPACE (default off).
+
+Renumbered fe2026121209 -> fe2026121213 (2026-12-12), above the
+published fe2026121211; see fe2026121212. Never applied under the
+old ID.
 """
 
 from collections.abc import Sequence
@@ -14,8 +18,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "fe2026121209"
-down_revision: str | None = "fe2026121208"
+revision: str = "fe2026121213"
+down_revision: str | None = "fe2026121212"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -76,7 +76,7 @@ class MarketingPublishRecord(TenantMixin, TimestampMixin, Base):
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    # feed | carousel | story (migration fe2026121208). Part of the
+    # feed | carousel | story (migration fe2026121212). Part of the
     # approval hash: shape is content the merchant approved.
     media_format: Mapped[str] = mapped_column(String(15), server_default="feed", nullable=False)
     caption: Mapped[str] = mapped_column(Text, nullable=False)

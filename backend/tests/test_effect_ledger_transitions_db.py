@@ -1,4 +1,4 @@
-"""Effect ledger transitions against real Postgres (fe2026121210).
+"""Effect ledger transitions against real Postgres (fe2026121214).
 
 The regression: fd2026100409 froze ``effect_ledger`` as INSERT+SELECT
 for ``sales_app``, but ``EffectService`` lifecycle transitions are

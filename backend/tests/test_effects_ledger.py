@@ -77,7 +77,7 @@ class _MockSession:
         pass
 
     async def execute(self, stmt: Any, params: dict[str, Any] | None = None) -> Any:
-        """Stand in for public.effect_ledger_transition (fe2026121210).
+        """Stand in for public.effect_ledger_transition (fe2026121214).
 
         Applies the same lifecycle-column writes the database function
         makes; the edge matrix itself is proven against real Postgres
@@ -245,7 +245,7 @@ async def test_ambiguous_effect_and_reconciliation():
 async def test_illegal_transitions_raise_conflict(status: str, verb: str):
     """AMBIGUOUS exits only through reconcile; no verb skips EXECUTING
     on the way to COMPLETED/AMBIGUOUS. The database function enforces
-    the same matrix (fe2026121210) — this pins the service pre-check."""
+    the same matrix (fe2026121214) — this pins the service pre-check."""
     effect = EffectLedger(
         effect_id=uuid.uuid4(),
         tenant_id=TENANT_ID,

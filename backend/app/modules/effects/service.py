@@ -15,7 +15,7 @@ from app.modules.effects.models import EffectLedger
 from app.modules.effects.schemas import compute_effect_idempotency_key
 
 #: Legal lifecycle edges, mirrored in the database by
-#: ``public.effect_ledger_transition`` (fe2026121210). The database is
+#: ``public.effect_ledger_transition`` (fe2026121214). The database is
 #: the enforcement point — ``sales_app`` holds no UPDATE on
 #: ``effect_ledger``, so this table only shapes the error a caller
 #: sees before the function is even called. Keep the two in step:
@@ -144,7 +144,7 @@ class EffectService:
         """Move an effect through one lifecycle edge.
 
         The write goes through ``public.effect_ledger_transition``
-        (fe2026121210): ``sales_app`` has no UPDATE on ``effect_ledger``
+        (fe2026121214): ``sales_app`` has no UPDATE on ``effect_ledger``
         — the ledger is frozen INSERT+SELECT — so the SECURITY DEFINER
         function is the only transition writer. It re-checks the bound
         tenant GUC against ``tenant_id``, locks the row, enforces the

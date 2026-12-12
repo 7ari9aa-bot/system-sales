@@ -121,17 +121,15 @@ log — never a boot failure, never a 500, never silently on.
 
 ## Migration
 
-`fe2026121210_product_search_exact_indexes` (indexes only,
+`fe2026121211_product_search_exact_indexes` (indexes only,
 `IF NOT EXISTS`, downgrade = drop), `down_revision = fe2026121207`.
-Renumbered from `fe2026121208`: that revision **is already claimed**
-by `feat/marketing-next-integration`
-(`fe2026121208_marketing_ig_formats`, plus
-`fe2026121209_marketing_screens`) and by
-`feat/product-search-fts-trgm`
-(`fe2026121208_product_search_norm_fts_trgm`). Whoever merges second
-reparents `down_revision` onto the then-head; the indexes are
-order-independent. It is still a production migration when main
-deploys — that timing is HAMED/Luna's call. Indexes: normalised
+Merged to main 2026-12-12 (509692e5) and possibly already applied in
+production — it must not be renumbered or reparented. The marketing
+chain that originally claimed fe2026121208–fe2026121210 was renumbered
+above it instead: `fe2026121212_marketing_ig_formats` (down
+fe2026121211) -> `fe2026121213_marketing_screens` ->
+`fe2026121214_effect_ledger_transitions`, single head fe2026121214,
+so a database already at fe2026121211 still runs all three. Indexes: normalised
 colour/size/material/season/brand/category equality, `(tenant_id,
 lower(sku))`, `(tenant_id, value)` identifiers, pg_trgm GIN on
 `lower(sku)` and identifier value (partial-code contains), inventory
@@ -170,8 +168,9 @@ lower(sku))`, `(tenant_id, value)` identifiers, pg_trgm GIN on
 
 1. Luna live review + HAMED acceptance of this branch; merge to main
    only on his order (flags stay off through the merge).
-2. Reparent `fe2026121210` if marketing-next lands first; apply the
-   migration in the normal deploy; verify indexes exist in production.
+2. Verify the fe2026121211 indexes exist in production (merged
+   2026-12-12; marketing-next renumbered above it as
+   fe2026121212–fe2026121214, flags off).
 3. Flip exact first on one surface, golden + live check; then BM25;
    then both. Each flip is a measured decision, not a default.
 4. Decide catalogue total/sort contract extension and POS listing

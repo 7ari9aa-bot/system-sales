@@ -15,7 +15,7 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `catalog_event_consumer.py` + `opportunities.py` — debounced catalog-event batching, coalesced opportunities (price/stock/offer/season), readiness gate, weekly cap + deferred inventory, approval invalidation
 - `chat_control.py` — deep marketing chat (screen/element context, provenance, spec patch, requests, decision/confirmation cards) + assistant Control API (read/request/propose; R4 screen-only; UNKNOWN asks status). One surface for marketing chat and the main assistant (chat + voice via `ai/marketing_control_tool.py`)
 - `workspace_service.py` / `workspace_models.py` / `routers/workspace.py` — brand workspace, week plan (store timezone, idempotent build, per-item decisions), decisions, scheduling
-- `screens_service.py` / `screens_models.py` / `routers/screens.py` — Library, Brand Brain (constitution versions, golden set, feedback ledger), Insights (experiments, trust ledger, cost per accepted post), Accounts (channels, revocable assistant grants, A0-A3 step-up autonomy), full approval preview; migration fe2026121209, flags OFF
+- `screens_service.py` / `screens_models.py` / `routers/screens.py` — Library, Brand Brain (constitution versions, golden set, feedback ledger), Insights (experiments, trust ledger, cost per accepted post), Accounts (channels, revocable assistant grants, A0-A3 step-up autonomy), full approval preview; migration fe2026121213, flags OFF
 - `activation/` — gradual per-store rollout (shadow first) + bakeoff prep, flags OFF (see `activation/README.md`, `docs/MARKETING_ACTIVATION_BAKEOFF.md`)
 - `router.py`
 - `routers/`
