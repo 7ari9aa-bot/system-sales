@@ -8,6 +8,7 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `attribution_service.py`
 - `campaign.py`
 - `journey.py`
+- `media_models.py` / `media_probe.py` / `media_service.py` / `readiness.py` — product-image measurement + marketing readiness, behind MARKETING_MEDIA_READINESS (default off)
 - `models.py`
 - `router.py`
 - `routers/`
@@ -16,7 +17,7 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 
 ## HTTP
 
-17 endpoints. Route prefixes: `/analytics`. Registered in `app/main.py`.
+21 endpoints (4 media/readiness, flag-gated off by default). Route prefixes: `/analytics`. Registered in `app/main.py`.
 
 ## Tables
 
@@ -29,6 +30,7 @@ MARKETING domain — campaigns, ad_sets, ads, touchpoints, leads, conversions, a
 - `journey_runs`
 - `journeys`
 - `leads`
+- `marketing_media_metadata`
 - `touchpoints`
 
 ## Depends on

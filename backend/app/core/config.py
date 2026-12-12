@@ -500,6 +500,12 @@ class Settings(BaseSettings):
     # Off by default; turn on only after the product/permission/App Review
     # are in place, then reconnect Instagram once to grant it.
     meta_instagram_insights_enabled: bool = False
+    # Brand Marketing media/readiness (2026-12-12): measured product-image
+    # facts (dimensions/quality/SHA-256) + per-product marketing readiness.
+    # "off" (default) = routes 404, nothing measured or written; "shadow"
+    # = readiness reads + measurement reports, persists nothing; "on" =
+    # measurements persist. An unrecognised value raises at resolution.
+    marketing_media_readiness: str = "off"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.
