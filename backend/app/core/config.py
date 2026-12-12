@@ -523,6 +523,13 @@ class Settings(BaseSettings):
     # event is staged and the consumer acks-and-skips, so hot paths (every
     # stock movement) pay nothing until HAMED turns this on.
     marketing_catalog_events_enabled: bool = False
+    # Exact Attribute Engine (2026-12-12): one structured rule engine for
+    # size/colour/material/price/stock/SKU/barcode/branch/season matching
+    # (app/modules/catalog/exact_attributes.py), shared by search, the
+    # assistant and the cashier instead of four drifting derivations.
+    # OFF by default = zero behaviour change: the engine refuses and every
+    # surface keeps its current path until this is turned on deliberately.
+    product_exact_attributes_enabled: bool = False
     # Debounce for the marketing catalog consumer: a batch flushes after this
     # many quiet seconds with no new catalog event, and never collects longer
     # than the max window (a 200-product import is ONE initiative, not 200).
