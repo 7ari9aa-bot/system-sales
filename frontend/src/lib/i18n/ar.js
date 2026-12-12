@@ -591,6 +591,7 @@ export default {
   "draftReview.queueTruncated": "فيه مسودات تانية مش ظاهرة في القائمة دي.",
   "draftReview.queueDropped": "فيه مسودة مش قادرين نعرضها بأمان، فمش ظاهرة هنا.",
   "draftReview.taskStatus.waiting_review": "مستنية مراجعتك",
+  "draftReview.exception.quarantine_clamped_on_apply": "الكمية أقل من المحجوز للفحص",
   "salesAssistant.unknownBlock": "فيه جزء من الرد مش قادرين نعرضه هنا.",
   "salesAssistant.copyFailed": "تعذّر النسخ",
   "salesAssistant.listening": "أستمع إليك…",

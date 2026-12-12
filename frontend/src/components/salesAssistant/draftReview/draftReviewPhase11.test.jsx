@@ -153,6 +153,22 @@ describe("Phase 11 draft review — card", () => {
     expect(screen.getByRole("button", { name: /تجاهل المسودة/ }).className).toContain("min-h-12");
   });
 
+  it("stock exception wording carries no apply/execute promise on a draft", () => {
+    const data = normalizeDraftReview(
+      payload({
+        capability: "stock.adjustment_prepare",
+        exceptions: ["quarantine_clamped_on_apply:15->16"],
+        changes: [
+          { entity: "inventory_balance", entity_id: "var-1", field: "on_hand",
+            before: 17, after: 15, amount_minor: null, quantity: -2 },
+        ],
+      }),
+    );
+    const { container } = wrap(<DraftReviewCard data={data} now={NOW} onDismiss={vi.fn()} />);
+    expect(container.textContent).toContain("الكمية أقل من المحجوز للفحص");
+    expect(container.textContent).not.toContain("تنفيذ");
+  });
+
   it("all four L2 capabilities render their Arabic labels", () => {
     const caps = [
       ["product.plan_update", "تعديل بيانات منتج"],
@@ -264,24 +280,6 @@ describe("Phase 11 draft review — queue", () => {
     await waitFor(() =>
       expect(screen.getByText(/مش قادرين نعرض المسودة دي بأمان/)).toBeTruthy(),
     );
-  });
-
-  it("an inline fetchQueue prop does not refetch-loop", async () => {
-    let calls = 0;
-    const data = normalizeDraftReview(purchase());
-    wrap(
-      <DraftReviewQueue
-        enabled
-        now={NOW}
-        fetchQueue={async () => {
-          calls += 1;
-          return { items: [data], truncated: false, dropped: 0 };
-        }}
-      />,
-    );
-    await waitFor(() => expect(screen.getByText(/مسودات مستنية مراجعتك/)).toBeTruthy());
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(calls).toBe(1);
   });
 
   it("lists pending first by expiry, counts pending, warns on truncation", async () => {

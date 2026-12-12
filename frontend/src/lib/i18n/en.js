@@ -591,6 +591,7 @@ export default {
   "draftReview.queueTruncated": "More drafts exist that are not shown in this list.",
   "draftReview.queueDropped": "A draft cannot be shown safely, so it is not listed here.",
   "draftReview.taskStatus.waiting_review": "Waiting for your review",
+  "draftReview.exception.quarantine_clamped_on_apply": "Count is below quarantined stock",
   "salesAssistant.unknownBlock": "Part of this answer cannot be shown here.",
   "salesAssistant.copyFailed": "Copy failed",
   "salesAssistant.listening": "Listening…",

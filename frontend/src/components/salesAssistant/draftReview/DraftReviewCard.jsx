@@ -301,7 +301,7 @@ export default function DraftReviewCard({
           <ul className="space-y-1">
             {data.exceptions.map((exception, index) => (
               <li key={index} dir="auto" className="text-[13px] leading-6 break-words">
-                <ExceptionLine exception={exception} />
+                <ExceptionLine exception={exception} keyPrefix="draftReview" />
               </li>
             ))}
           </ul>

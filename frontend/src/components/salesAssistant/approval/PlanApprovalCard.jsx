@@ -91,13 +91,13 @@ export function Operand({ value, currency }) {
   );
 }
 
-export function ExceptionLine({ exception }) {
+export function ExceptionLine({ exception, keyPrefix = "planApproval" }) {
   const t = useT();
   const { code, detail, reason } = parseException(exception);
   if (!code) return <BidiText text={detail} />;
   return (
     <>
-      {t(`planApproval.exception.${code}`, humanizeKey(code))}
+      {t(`${keyPrefix}.exception.${code}`, t(`planApproval.exception.${code}`, humanizeKey(code)))}
       {reason ? ` (${t(`planApproval.exceptionReason.${reason}`, humanizeKey(reason))})` : null}
       {detail ? (
         <>
