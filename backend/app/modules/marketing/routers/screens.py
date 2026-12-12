@@ -15,6 +15,18 @@ from pydantic import BaseModel, Field
 from app.modules.marketing import screens_service as screens
 from app.modules.marketing.routers.workspace import _err, _require_surface
 
+from app.modules.marketing.routers.schemas_out import (
+    AccountsOut,
+    AssetOut,
+    AutonomyOut,
+    BrandBrainOut,
+    ConstitutionOut,
+    ExperimentOut,
+    FeedbackOut,
+    GrantOut,
+    InsightsOut,
+    LibraryOut,
+)
 from ._deps import TenantCtxDep, WriteCtx, router
 
 
@@ -78,13 +90,13 @@ class AutonomyIn(BaseModel):
     step_up_confirmed: bool = False
 
 
-@router.get("/marketing/workspace/library")
+@router.get("/marketing/workspace/library", response_model=LibraryOut)
 async def get_library(ctx: TenantCtxDep):
     _require_surface()
     return await screens.library(ctx.session, ctx.tenant_id)
 
 
-@router.post("/marketing/workspace/library/assets")
+@router.post("/marketing/workspace/library/assets", response_model=AssetOut)
 async def register_asset(ctx: WriteCtx, body: AssetIn):
     _require_surface(write=True)
     try:
@@ -99,7 +111,7 @@ async def register_asset(ctx: WriteCtx, body: AssetIn):
         raise _err(exc) from exc
 
 
-@router.post("/marketing/workspace/library/assets/{asset_id}/rights")
+@router.post("/marketing/workspace/library/assets/{asset_id}/rights", response_model=AssetOut)
 async def update_asset_rights(ctx: WriteCtx, asset_id: uuid.UUID, body: AssetRightsIn):
     _require_surface(write=True)
     try:
@@ -114,13 +126,13 @@ async def update_asset_rights(ctx: WriteCtx, asset_id: uuid.UUID, body: AssetRig
         raise _err(exc) from exc
 
 
-@router.get("/marketing/workspace/brand-brain")
+@router.get("/marketing/workspace/brand-brain", response_model=BrandBrainOut)
 async def get_brand_brain(ctx: TenantCtxDep):
     _require_surface()
     return await screens.brand_brain(ctx.session, ctx.tenant_id)
 
 
-@router.post("/marketing/workspace/brand-brain/constitution")
+@router.post("/marketing/workspace/brand-brain/constitution", response_model=ConstitutionOut)
 async def save_constitution(ctx: WriteCtx, body: ConstitutionIn):
     _require_surface(write=True)
     try:
@@ -137,7 +149,7 @@ async def save_constitution(ctx: WriteCtx, body: ConstitutionIn):
         raise _err(exc) from exc
 
 
-@router.post("/marketing/workspace/brand-brain/confirm-inferred")
+@router.post("/marketing/workspace/brand-brain/confirm-inferred", response_model=ConstitutionOut)
 async def confirm_inferred(ctx: WriteCtx, body: ConfirmInferredIn):
     _require_surface(write=True)
     try:
@@ -153,7 +165,7 @@ async def confirm_inferred(ctx: WriteCtx, body: ConfirmInferredIn):
         raise _err(exc) from exc
 
 
-@router.post("/marketing/workspace/brand-brain/golden")
+@router.post("/marketing/workspace/brand-brain/golden", response_model=ConstitutionOut)
 async def add_golden(ctx: WriteCtx, body: GoldenIn):
     _require_surface(write=True)
     try:
@@ -168,7 +180,7 @@ async def add_golden(ctx: WriteCtx, body: GoldenIn):
         raise _err(exc) from exc
 
 
-@router.post("/marketing/workspace/brand-brain/feedback")
+@router.post("/marketing/workspace/brand-brain/feedback", response_model=FeedbackOut)
 async def add_feedback(ctx: WriteCtx, body: FeedbackIn):
     _require_surface(write=True)
     event = await screens.record_feedback(
@@ -183,13 +195,13 @@ async def add_feedback(ctx: WriteCtx, body: FeedbackIn):
     return screens._feedback_out(event)
 
 
-@router.get("/marketing/workspace/insights")
+@router.get("/marketing/workspace/insights", response_model=InsightsOut)
 async def get_insights(ctx: TenantCtxDep):
     _require_surface()
     return await screens.insights(ctx.session, ctx.tenant_id)
 
 
-@router.post("/marketing/workspace/insights/experiments")
+@router.post("/marketing/workspace/insights/experiments", response_model=ExperimentOut)
 async def create_experiment(ctx: WriteCtx, body: ExperimentIn):
     _require_surface(write=True)
     try:
@@ -204,7 +216,7 @@ async def create_experiment(ctx: WriteCtx, body: ExperimentIn):
         raise _err(exc) from exc
 
 
-@router.post("/marketing/workspace/insights/experiments/{experiment_id}")
+@router.post("/marketing/workspace/insights/experiments/{experiment_id}", response_model=ExperimentOut)
 async def update_experiment(ctx: WriteCtx, experiment_id: uuid.UUID, body: ExperimentUpdateIn):
     _require_surface(write=True)
     try:
@@ -220,13 +232,13 @@ async def update_experiment(ctx: WriteCtx, experiment_id: uuid.UUID, body: Exper
         raise _err(exc) from exc
 
 
-@router.get("/marketing/workspace/accounts")
+@router.get("/marketing/workspace/accounts", response_model=AccountsOut)
 async def get_accounts(ctx: TenantCtxDep):
     _require_surface()
     return await screens.accounts(ctx.session, ctx.tenant_id)
 
 
-@router.post("/marketing/workspace/accounts/assistant-grants")
+@router.post("/marketing/workspace/accounts/assistant-grants", response_model=GrantOut)
 async def set_grant(ctx: WriteCtx, body: GrantIn):
     _require_surface(write=True)
     try:
@@ -241,7 +253,7 @@ async def set_grant(ctx: WriteCtx, body: GrantIn):
         raise _err(exc) from exc
 
 
-@router.post("/marketing/workspace/accounts/autonomy")
+@router.post("/marketing/workspace/accounts/autonomy", response_model=AutonomyOut)
 async def set_autonomy(ctx: WriteCtx, body: AutonomyIn):
     _require_surface(write=True)
     try:

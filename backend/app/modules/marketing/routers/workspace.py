@@ -22,6 +22,19 @@ from app.modules.marketing import workspace_service as svc
 from app.modules.marketing.studio.spec import from_canonical
 from app.modules.marketing.studio.store import StudioStore
 
+from app.modules.marketing.routers.schemas_out import (
+    CardOut,
+    ChatOut,
+    ControlActionOut,
+    ControlStatusOut,
+    PlanDecisionOut,
+    ProfileWrapOut,
+    QueueOut,
+    ScheduleOut,
+    SpecOut,
+    WeekPlanWrapOut,
+    WorkspaceOut,
+)
 from ._deps import TenantCtxDep, WriteCtx, router
 
 
@@ -177,7 +190,7 @@ def _spec_out(row) -> dict:
     }
 
 
-@router.get("/marketing/workspace")
+@router.get("/marketing/workspace", response_model=WorkspaceOut)
 async def get_workspace(ctx: TenantCtxDep):
     mode = _require_surface()
     data = await svc.overview(ctx.session, ctx.tenant_id)
@@ -200,7 +213,7 @@ async def get_workspace(ctx: TenantCtxDep):
     }
 
 
-@router.post("/marketing/workspace/activate")
+@router.post("/marketing/workspace/activate", response_model=ProfileWrapOut)
 async def activate(ctx: WriteCtx):
     _require_surface(write=True)
     profile = await svc.activate(
@@ -212,7 +225,7 @@ async def activate(ctx: WriteCtx):
     return {"profile": _profile_out(profile)}
 
 
-@router.post("/marketing/workspace/pause")
+@router.post("/marketing/workspace/pause", response_model=ProfileWrapOut)
 async def pause(ctx: WriteCtx):
     _require_surface(write=True)
     try:
@@ -228,7 +241,7 @@ async def pause(ctx: WriteCtx):
     return {"profile": _profile_out(profile)}
 
 
-@router.post("/marketing/workspace/resume")
+@router.post("/marketing/workspace/resume", response_model=ProfileWrapOut)
 async def resume(ctx: WriteCtx):
     _require_surface(write=True)
     try:
@@ -244,7 +257,7 @@ async def resume(ctx: WriteCtx):
     return {"profile": _profile_out(profile)}
 
 
-@router.post("/marketing/workspace/week-plan")
+@router.post("/marketing/workspace/week-plan", response_model=WeekPlanWrapOut)
 async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
     _require_surface(write=True)
     try:
@@ -268,7 +281,7 @@ async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
     }
 
 
-@router.post("/marketing/workspace/week-plan/{plan_id}/decision")
+@router.post("/marketing/workspace/week-plan/{plan_id}/decision", response_model=PlanDecisionOut)
 async def decide_week_plan(ctx: WriteCtx, plan_id: uuid.UUID, body: DecisionIn):
     _require_surface(write=True)
     try:
@@ -285,7 +298,7 @@ async def decide_week_plan(ctx: WriteCtx, plan_id: uuid.UUID, body: DecisionIn):
     return {"id": str(plan.id), "status": plan.status}
 
 
-@router.get("/marketing/workspace/queue")
+@router.get("/marketing/workspace/queue", response_model=QueueOut)
 async def approval_queue(
     ctx: TenantCtxDep,
     status: Annotated[str | None, Query()] = "in_review",
@@ -312,7 +325,7 @@ async def approval_queue(
     return {"items": items}
 
 
-@router.post("/marketing/workspace/posts/{spec_id}/decision")
+@router.post("/marketing/workspace/posts/{spec_id}/decision", response_model=SpecOut)
 async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
     _require_surface(write=True)
     try:
@@ -330,7 +343,7 @@ async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
     return _spec_out(row)
 
 
-@router.post("/marketing/workspace/posts/{spec_id}/edit")
+@router.post("/marketing/workspace/posts/{spec_id}/edit", response_model=SpecOut)
 async def edit_post(ctx: WriteCtx, spec_id: str, body: EditIn):
     _require_surface(write=True)
     try:
@@ -347,7 +360,7 @@ async def edit_post(ctx: WriteCtx, spec_id: str, body: EditIn):
     return _spec_out(row)
 
 
-@router.post("/marketing/workspace/posts/{spec_id}/schedule")
+@router.post("/marketing/workspace/posts/{spec_id}/schedule", response_model=ScheduleOut)
 async def schedule_post(ctx: WriteCtx, spec_id: str, body: ScheduleIn):
     mode = _require_surface(write=True)
     if mode != "on":
@@ -376,7 +389,7 @@ async def schedule_post(ctx: WriteCtx, spec_id: str, body: ScheduleIn):
     }
 
 
-@router.post("/marketing/workspace/chat")
+@router.post("/marketing/workspace/chat", response_model=ChatOut)
 async def marketing_chat(ctx: WriteCtx, body: ChatIn):
     _require_surface(write=True)
     from app.modules.marketing.models.transport import build_brain
@@ -399,7 +412,7 @@ async def marketing_chat(ctx: WriteCtx, body: ChatIn):
         ) from exc
 
 
-@router.get("/marketing/workspace/posts/{spec_id}/provenance")
+@router.get("/marketing/workspace/posts/{spec_id}/provenance", response_model=CardOut)
 async def post_provenance(ctx: TenantCtxDep, spec_id: str):
     _require_surface()
     resolved = await cc.resolve_context(
@@ -414,7 +427,7 @@ async def post_provenance(ctx: TenantCtxDep, spec_id: str):
     )
 
 
-@router.post("/marketing/workspace/posts/{spec_id}/patch/propose")
+@router.post("/marketing/workspace/posts/{spec_id}/patch/propose", response_model=CardOut)
 async def propose_patch(ctx: WriteCtx, spec_id: str, body: PatchProposeIn):
     """Propose a spec patch: preview + hash-bound confirmation card.
     Applying it (confirm) makes a new revision, drops the approval, and
@@ -436,7 +449,7 @@ async def propose_patch(ctx: WriteCtx, spec_id: str, body: PatchProposeIn):
         ) from exc
 
 
-@router.get("/marketing/control/status")
+@router.get("/marketing/control/status", response_model=ControlStatusOut)
 async def control_status(ctx: TenantCtxDep):
     _require_surface()
     card = await cc.status_card(ctx.session, tenant_id=ctx.tenant_id)
@@ -450,13 +463,13 @@ async def control_status(ctx: TenantCtxDep):
     }
 
 
-@router.get("/marketing/control/performance")
+@router.get("/marketing/control/performance", response_model=CardOut)
 async def control_performance(ctx: TenantCtxDep):
     _require_surface()
     return await cc.performance_card(ctx.session, tenant_id=ctx.tenant_id)
 
 
-@router.post("/marketing/control/action")
+@router.post("/marketing/control/action", response_model=ControlActionOut)
 async def control_action(ctx: WriteCtx, body: ControlIn):
     """Assistant Control API: read/request/open-screen execute;
     pause/cancel/postpone return a confirmation card for the merchant;
@@ -479,7 +492,7 @@ async def control_action(ctx: WriteCtx, body: ControlIn):
         ) from exc
 
 
-@router.post("/marketing/control/confirm")
+@router.post("/marketing/control/confirm", response_model=CardOut)
 async def control_confirm(ctx: WriteCtx, body: ConfirmIn):
     """Merchant confirms a proposal by its hash-bound token. WriteCtx
     re-checks marketing:write on THIS request, so a permission revoked
