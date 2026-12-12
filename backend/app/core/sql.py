@@ -57,8 +57,51 @@ SYNONYM_GROUPS = (
     ("أخضر", "اخضر", "خضراء", "خضرا"),
     ("أصفر", "اصفر", "صفراء", "صفرا"),
     ("أزرق", "ازرق", "زرقاء", "زرقا"),
+    # Egyptian shop vocabulary: the word the customer/owner says is often
+    # not the word the catalogue was entered with (تيشرت for تيشيرت,
+    # شنطة for حقيبة, جزمة for حذاء). One group per shelf concept, so
+    # every surface widening through arabic_regex / the BM25 canonical
+    # term recalls the same products. Deliberately no Latin size letters
+    # here: an unanchored "l" alternative would match any Latin title.
+    ("تيشيرت", "تيشرت"),
+    ("بنطلون", "بنطال"),
+    ("جاكيت", "جاكت"),
+    ("حقيبة", "شنطة"),
+    ("حذاء", "جزمة", "كوتشي"),
+    ("تنورة", "جيبة"),
+    ("ترينج", "ترنج"),
+    ("بلوفر", "سويتر"),
+    ("شبشب", "سليبر"),
+    ("فستان", "دريس"),
+    ("هودي", "سويتشرت"),
+    ("طاقية", "كاب"),
+    ("شورت", "برمودا"),
+    ("فانلة", "فانيلا"),
+    # Egyptian colour names for the same shelf colour.
+    ("رمادي", "رصاصي"),
+    ("بنفسجي", "موف"),
+    ("وردي", "بينك"),
+    ("سماوي", "لبني"),
+    ("خردلي", "مستردة"),
+    # Season / material words said one way, entered another.
+    ("شتوي", "شتاء", "شتوية"),
+    ("صيفي", "صيف", "صيفية"),
+    ("بوليستر", "بولستر"),
+    ("دنيم", "جينز"),
 )
-_SYNONYMS = {word: "(?:" + "|".join(group) + ")" for group in SYNONYM_GROUPS for word in group}
+
+
+def _synonym_pattern(group: tuple[str, ...]) -> str:
+    # Each alternative carries the same letter classes as a typed term,
+    # so «شنطة» typed also matches «شنطه» stored (ة/ه, ي/ى, hamza...).
+    return (
+        "(?:"
+        + "|".join("".join(_ARABIC_CLASSES.get(ch, ch) for ch in word) for word in group)
+        + ")"
+    )
+
+
+_SYNONYMS = {word: _synonym_pattern(group) for group in SYNONYM_GROUPS for word in group}
 # Tashkeel + tatweel: typed or stored, they never decide whether two words are the same.
 _MARKS = "ًٌٍَُِّْٰـ"
 _MARKS_TABLE = {ord(c): None for c in _MARKS}
@@ -117,8 +160,18 @@ def arabic_regex(fragment: str) -> str:
     classes or escaped, so a term can never inject regex syntax.
     """
     cleaned = normalize_digits(fragment).translate(_MARKS_TABLE).strip()
+    # The definite article is said, rarely entered: «القميص» / «الأحمر» /
+    # «البيج» must find «قميص» / «أحمر» / «بيج», and the synonym lookup
+    # must see the bare word («البيضاء» is the أبيض group). Strip ال (or
+    # وال) BEFORE the synonym check, then allow it back optionally so an
+    # anchored filter pattern still matches a stored «الأحمر».
+    article = ""
+    if cleaned.startswith("وال") and len(cleaned) > 5:
+        cleaned, article = cleaned[3:], "(?:ال)?"
+    elif cleaned.startswith("ال") and len(cleaned) > 4:
+        cleaned, article = cleaned[2:], "(?:ال)?"
     if synonym := _SYNONYMS.get(cleaned.lower()):
-        return synonym
+        return article + synonym
     # "R-002999", "R002999" and "R 002999" are one receipt to the person reading it out, so a code
     # (letters/digits and separators only, no Arabic) tolerates a dash, slash or space between ANY
     # two of its characters. Prose keeps its own spaces: "فستان احمر" must not match "فستاناحمر".
@@ -149,7 +202,7 @@ def arabic_regex(fragment: str) -> str:
                 _ARABIC_CLASSES.get(ch, "\\" + ch if ch in _REGEX_SPECIAL else ch)
                 for ch in skeleton
             )
-            return f"(?:{exact}|{stem})"
+            return article + f"(?:{exact}|{stem})"
     for ch in cleaned:
         if ch in _ARABIC_CLASSES:
             parts.append(_ARABIC_CLASSES[ch])
@@ -158,4 +211,4 @@ def arabic_regex(fragment: str) -> str:
         else:
             parts.append(ch)
         parts.append(glue)
-    return "".join(parts)
+    return article + "".join(parts)
