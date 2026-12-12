@@ -36,6 +36,7 @@ from app.core.events.bus import Event
 from app.modules.platform.models import ScheduledJob
 from app.workers.base import StreamWorker
 from app.workers.plan_approval_expiry import register_plan_approval_expiry_worker
+from app.workers.plan_draft_expiry import register_plan_draft_expiry_worker
 
 logger = logging.getLogger(__name__)
 
@@ -455,6 +456,12 @@ register_job_handler("expire_approvals", _handle_expire_approvals)
 # when AI_V2_DECIDE_SURFACE + AI_V2_APPROVAL_RUNTIME are both shadow
 # (default off = no handler, no recurring job, zero behaviour change).
 register_plan_approval_expiry_worker()
+
+# FIHRIST v2 Phase 12B: L2 draft expiry sweep. Registered only when
+# AI_V2_DRAFT_REVIEW=shadow (default off = no handler, no recurring
+# job, zero behaviour change). Expires overdue drafts + review tasks;
+# approves/executes/queues nothing.
+register_plan_draft_expiry_worker()
 
 
 async def _handle_expire_budget_reservations(session, tenant_id, payload: dict) -> dict:
