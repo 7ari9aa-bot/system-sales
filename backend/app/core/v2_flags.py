@@ -140,6 +140,13 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         wired=True,  # si_prepare_product_*, chat + voice (Phase 10)
     ),
     V2Flag(
+        env_name="AI_V2_DRAFT_REVIEW",
+        settings_field="ai_v2_draft_review",
+        allowed=(OFF, SHADOW),
+        surface="L2 draft-review API (list/get/review-mark/dismiss, no approval)",
+        wired=True,  # routers/draft_reviews + kernel/draft_review
+    ),
+    V2Flag(
         env_name="AI_V2_SETTINGS_EXECUTOR",
         settings_field="ai_v2_settings_executor",
         allowed=(OFF, SHADOW, ON),

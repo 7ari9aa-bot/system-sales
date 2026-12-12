@@ -72,6 +72,7 @@ def test_wiring_gap_is_pinned_not_assumed():
         "AI_V2_OPERATIONS_PURCHASE_DRAFT",
         "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
         "AI_V2_PRODUCT_PREPARE",
+        "AI_V2_DRAFT_REVIEW",
     }
     assert {f.env_name for f in V2_FLAGS if not f.wired} == {"AI_V2_PRODUCT_IMPORT_STAGING"}
 
@@ -225,7 +226,7 @@ def test_shadow_config_defaults_off_and_global_kill_bites(monkeypatch):
 
 def test_golden_flag_seeds_all_pass():
     result = shadow_harness.run_flag_seeds()
-    assert result["total"] == 84  # 12 flags x 7 seeds; grow deliberately
+    assert result["total"] == 91  # 13 flags x 7 seeds; grow deliberately
     assert result["failed"] == []
     assert result["gate_passed"] is True
 

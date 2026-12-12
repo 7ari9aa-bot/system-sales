@@ -178,7 +178,8 @@ class RuntimeAuditRecord:
     # parked|approved|rejected|expired|superseded|reapproval_required|
     # shadow_recorded|shadow_compared|unknown|probe|
     # execution_queued|execution_refused|execution_submitted|
-    # execution_confirmed|execution_failed|execution_unknown|execution_probe
+    # execution_confirmed|execution_failed|execution_unknown|execution_probe|
+    # draft_reviewed|draft_dismissed (Phase 11 L2 review; never consent)
     event: str
     tenant_id: str
     user_id: str | None

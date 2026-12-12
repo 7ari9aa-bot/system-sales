@@ -354,6 +354,16 @@ class Settings(BaseSettings):
     # unrecognised value raises.
     ai_v2_product_prepare: str = "off"
 
+    # FIHRIST v2 Phase 11A: L2 draft-review surface (list/get/review-
+    # mark/dismiss prepared L2 drafts on screen; NO approval record,
+    # no execute/queue -- L2 stays non-approval-bearing). "off"
+    # (default) is zero behaviour change: routes answer 404. "shadow"
+    # exposes the surface over ai_plans + kernel audit events and
+    # writes only the review/dismiss audit row (dismiss also moves
+    # the plan to the terminal dismissed status). There is
+    # deliberately no "on" yet -- an unrecognised value raises.
+    ai_v2_draft_review: str = "off"
+
     # FIHRIST v2 Phase 5C: the single kill switch for every ai_v2_* flag
     # above (registry: app/core/v2_flags.py). False (default) = not
     # engaged; True forces every v2 mode to "off" -- shadow and on

@@ -244,7 +244,7 @@ def test_golden_shadow_seeds_recomputed_flags_times_seven():
     seeds = json.loads(
         (TESTS_DIR / "agent_eval/golden_shadow_seeds.json").read_text(encoding="utf-8")
     )["seeds"]
-    assert len(seeds) == len(V2_FLAGS) * 7 == 84
+    assert len(seeds) == len(V2_FLAGS) * 7 == 91
     counts = Counter(s["flag"] for s in seeds)
     assert counts == {f.env_name: 7 for f in V2_FLAGS}
 

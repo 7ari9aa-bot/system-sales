@@ -757,6 +757,69 @@
       "kill_switch": true,
       "expect": "off",
       "risk": "critical"
+    },
+    {
+      "id": "ai_v2_draft_review-default-off",
+      "flag": "AI_V2_DRAFT_REVIEW",
+      "field": "ai_v2_draft_review",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_draft_review-shadow",
+      "flag": "AI_V2_DRAFT_REVIEW",
+      "field": "ai_v2_draft_review",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_draft_review-kill-overrides-shadow",
+      "flag": "AI_V2_DRAFT_REVIEW",
+      "field": "ai_v2_draft_review",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_draft_review-kill-overrides-invalid",
+      "flag": "AI_V2_DRAFT_REVIEW",
+      "field": "ai_v2_draft_review",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_draft_review-invalid-raises",
+      "flag": "AI_V2_DRAFT_REVIEW",
+      "field": "ai_v2_draft_review",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_draft_review-on-forbidden",
+      "flag": "AI_V2_DRAFT_REVIEW",
+      "field": "ai_v2_draft_review",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_draft_review-kill-overrides-on",
+      "flag": "AI_V2_DRAFT_REVIEW",
+      "field": "ai_v2_draft_review",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
     }
   ]
 }

@@ -206,7 +206,7 @@ def test_the_openapi_document_publishes_no_open_object_for_ai() -> None:
     )
 
 
-def test_the_ai_surface_has_67_routes_to_cover() -> None:
+def test_the_ai_surface_has_71_routes_to_cover() -> None:
     """Keeps the gate honest: a walk over an empty route list passes anything.
 
     45 before the owner-memory screen; it added six (list, add, switch, edit, delete one, delete
@@ -224,9 +224,13 @@ def test_the_ai_surface_has_67_routes_to_cover() -> None:
     FIHRIST v2 Phase 7A adds three plan-approval decide routes
     (GET /ai/v2/plan-approvals, GET /ai/v2/plan-approvals/{request_id},
     POST /ai/v2/plan-approvals/{request_id}/decide), flag-off 404 by
-    default and typed like the rest: 64 + 3 = 67.
+    default and typed like the rest: 64 + 3 = 67. FIHRIST v2 Phase 11A
+    adds four L2 draft-review routes (GET /ai/v2/draft-reviews,
+    GET /ai/v2/draft-reviews/{plan_id}, POST .../review, POST
+    .../dismiss), flag-off 404 by default and typed like the rest:
+    67 + 4 = 71.
     """
-    assert len(_routes()) == 67, f"expected 67 AI routes, found {len(_routes())}"
+    assert len(_routes()) == 71, f"expected 71 AI routes, found {len(_routes())}"
 
 
 def test_persisted_sales_analysis_publishes_its_evidence_and_findings() -> None:

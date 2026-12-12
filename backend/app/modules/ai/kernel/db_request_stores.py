@@ -122,6 +122,8 @@ _AUDIT_EVENTS = frozenset(
         "execution_failed",
         "execution_unknown",
         "execution_probe",
+        "draft_reviewed",
+        "draft_dismissed",
     }
 )
 

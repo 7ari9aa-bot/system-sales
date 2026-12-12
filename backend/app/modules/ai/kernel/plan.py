@@ -36,18 +36,31 @@ class PlanStatus(Enum):
     REJECTED = "rejected"
     EXPIRED = "expired"
     SUPERSEDED = "superseded"
+    # Phase 11: merchant dismissed an L2 draft on the review surface.
+    # Distinct from REJECTED (an approval was requested and refused --
+    # L2 requests none), so dismissals never pollute refusal metrics
+    # or imply a decision that was never asked for. Terminal; releases
+    # the live idempotency key like every terminal status.
+    DISMISSED = "dismissed"
 
 
 # Status is the only thing that may move after storage, and only along these
 # edges. Content fields are frozen by the dataclass and by the store.
 _ALLOWED_TRANSITIONS: dict[PlanStatus, frozenset[PlanStatus]] = {
     PlanStatus.PREPARED: frozenset(
-        {PlanStatus.APPROVED, PlanStatus.REJECTED, PlanStatus.EXPIRED, PlanStatus.SUPERSEDED}
+        {
+            PlanStatus.APPROVED,
+            PlanStatus.REJECTED,
+            PlanStatus.EXPIRED,
+            PlanStatus.SUPERSEDED,
+            PlanStatus.DISMISSED,
+        }
     ),
     PlanStatus.APPROVED: frozenset({PlanStatus.EXPIRED, PlanStatus.SUPERSEDED}),
     PlanStatus.REJECTED: frozenset(),
     PlanStatus.EXPIRED: frozenset(),
     PlanStatus.SUPERSEDED: frozenset(),
+    PlanStatus.DISMISSED: frozenset(),
 }
 
 # Approval TTL by risk (Phase-0 decision D2): L3 60m, L4 15m. A plan prepared

@@ -176,6 +176,8 @@ _AUDIT_EVENTS = (
     "execution_failed",
     "execution_unknown",
     "execution_probe",
+    "draft_reviewed",
+    "draft_dismissed",
 )
 
 
