@@ -429,6 +429,84 @@ def _requested_period(
     return (start, end), ()
 
 
+def purchase_read_set(
+    snapshot: PurchaseDraftSnapshot, branch_id: str | None, period: str | tuple[str, str]
+) -> dict:
+    """The exact read-set a purchase plan's snapshot_hash binds,
+    single-sourced for prepare and the Phase-12 drift re-check."""
+    return {
+        "branch_id": branch_id,
+        "period": list(period) if isinstance(period, tuple) else period,
+        "rows": [
+            {
+                "variant_id": r.variant_id,
+                "warehouse_id": r.warehouse_id,
+                "branch_id": r.branch_id,
+                "on_hand": r.on_hand,
+                "quarantined": r.quarantined,
+                "reserved": r.reserved,
+                "incoming": r.incoming,
+                "reorder_level": r.reorder_level,
+                "target_stock": r.target_stock,
+                "safety_stock": r.safety_stock,
+                "moq": r.moq,
+                "order_multiple": r.order_multiple,
+                "lead_time_days": r.lead_time_days,
+                "supplier_id": r.supplier_id,
+                "supplier_status": r.supplier_status,
+                "unit_cost_minor": r.unit_cost_minor,
+            }
+            for r in sorted(snapshot.rows, key=lambda r: (r.variant_id, r.warehouse_id))
+        ],
+        "data_version": snapshot.data_version,
+    }
+
+
+def purchase_draft_lines(
+    snapshot: PurchaseDraftSnapshot,
+) -> tuple[list[DraftLine], list[str]]:
+    """Lines + exceptions a snapshot drafts, exactly as prepare does.
+
+    Single-sourced so the drift re-check can name which stored lines
+    moved without a second copy of the eligibility rules.
+    """
+    lines: list[DraftLine] = []
+    exceptions: list[str] = []
+    for row in sorted(snapshot.rows, key=lambda r: (r.variant_id, r.warehouse_id)):
+        tag = f"{row.variant_id}@{row.warehouse_id}"
+        qty, evidence = suggested_quantity(row)
+        if qty <= 0:
+            exceptions.append(f"no_purchase_needed_projected_covers_target:{tag}")
+            continue
+        if not row.supplier_id:
+            # Flagged and excluded; rest of draft still prepares
+            # (Phase-0 O-01 failure branch). Never guess a supplier.
+            exceptions.append(f"missing_supplier:{tag}")
+            continue
+        if row.supplier_status != "active":
+            exceptions.append(f"supplier_not_active:{tag}:{row.supplier_id}")
+            continue
+        if row.unit_cost_minor is None:
+            exceptions.append(f"missing_unit_cost:{tag}:{row.supplier_id}")
+        lines.append(
+            DraftLine(
+                variant_id=row.variant_id,
+                variant_label=row.variant_label,
+                warehouse_id=row.warehouse_id,
+                supplier_id=row.supplier_id,
+                supplier_name=row.supplier_name,
+                suggested_quantity=qty,
+                unit_cost_minor=row.unit_cost_minor,
+                amount_minor=(
+                    qty * row.unit_cost_minor if row.unit_cost_minor is not None else None
+                ),
+                evidence=tuple(evidence.items()),
+            )
+        )
+    lines.sort(key=lambda line: (line.supplier_id, line.variant_id, line.warehouse_id))
+    return lines, exceptions
+
+
 @dataclass
 class PurchaseDraftPreparer:
     """Flag-gated prepare seam. Construct once per process (or per test);
@@ -536,39 +614,7 @@ class PurchaseDraftPreparer:
             if problem:
                 return refuse((problem,), decision=decision)
 
-        lines: list[DraftLine] = []
-        exceptions: list[str] = []
-        for row in sorted(snapshot.rows, key=lambda r: (r.variant_id, r.warehouse_id)):
-            tag = f"{row.variant_id}@{row.warehouse_id}"
-            qty, evidence = suggested_quantity(row)
-            if qty <= 0:
-                exceptions.append(f"no_purchase_needed_projected_covers_target:{tag}")
-                continue
-            if not row.supplier_id:
-                # Flagged and excluded; rest of draft still prepares
-                # (Phase-0 O-01 failure branch). Never guess a supplier.
-                exceptions.append(f"missing_supplier:{tag}")
-                continue
-            if row.supplier_status != "active":
-                exceptions.append(f"supplier_not_active:{tag}:{row.supplier_id}")
-                continue
-            if row.unit_cost_minor is None:
-                exceptions.append(f"missing_unit_cost:{tag}:{row.supplier_id}")
-            lines.append(
-                DraftLine(
-                    variant_id=row.variant_id,
-                    variant_label=row.variant_label,
-                    warehouse_id=row.warehouse_id,
-                    supplier_id=row.supplier_id,
-                    supplier_name=row.supplier_name,
-                    suggested_quantity=qty,
-                    unit_cost_minor=row.unit_cost_minor,
-                    amount_minor=(
-                        qty * row.unit_cost_minor if row.unit_cost_minor is not None else None
-                    ),
-                    evidence=tuple(evidence.items()),
-                )
-            )
+        lines, exceptions = purchase_draft_lines(snapshot)
 
         if not lines:
             return refuse(
@@ -577,7 +623,6 @@ class PurchaseDraftPreparer:
                 decision=decision,
             )
 
-        lines.sort(key=lambda line: (line.supplier_id, line.variant_id, line.warehouse_id))
         changes = tuple(
             Change(
                 entity="purchase_draft_line",
@@ -590,32 +635,7 @@ class PurchaseDraftPreparer:
             )
             for line in lines
         )
-        read_set = {
-            "branch_id": ctx.branch_id,
-            "period": list(period) if isinstance(period, tuple) else period,
-            "rows": [
-                {
-                    "variant_id": r.variant_id,
-                    "warehouse_id": r.warehouse_id,
-                    "branch_id": r.branch_id,
-                    "on_hand": r.on_hand,
-                    "quarantined": r.quarantined,
-                    "reserved": r.reserved,
-                    "incoming": r.incoming,
-                    "reorder_level": r.reorder_level,
-                    "target_stock": r.target_stock,
-                    "safety_stock": r.safety_stock,
-                    "moq": r.moq,
-                    "order_multiple": r.order_multiple,
-                    "lead_time_days": r.lead_time_days,
-                    "supplier_id": r.supplier_id,
-                    "supplier_status": r.supplier_status,
-                    "unit_cost_minor": r.unit_cost_minor,
-                }
-                for r in sorted(snapshot.rows, key=lambda r: (r.variant_id, r.warehouse_id))
-            ],
-            "data_version": snapshot.data_version,
-        }
+        read_set = purchase_read_set(snapshot, ctx.branch_id, period)
         supplier_ids = sorted({line.supplier_id for line in lines})
         plan = build_plan(
             tenant_id=ctx.tenant_id,

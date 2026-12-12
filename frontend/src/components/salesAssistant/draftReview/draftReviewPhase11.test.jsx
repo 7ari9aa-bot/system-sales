@@ -369,3 +369,88 @@ describe("Phase 11 draft review — queue", () => {
     expect(container.querySelectorAll('[data-testid="draft-review-task-row"]')).toHaveLength(2);
   });
 });
+
+describe("Phase 12 drift recheck — card labels", () => {
+  it("normalizes clean/drifted/failed distinctly; inconsistent is unchecked", () => {
+    const clean = normalizeDraftReview({
+      ...purchase(),
+      drift_checked: true,
+      drift_detected: false,
+      drift_checked_at: "2026-12-12T00:01:00Z",
+      drifted_scope_ids: [],
+      drift_check_reason: null,
+    });
+    expect(clean.driftChecked).toBe(true);
+    expect(clean.drifted).toBe(false);
+    const failed = normalizeDraftReview({
+      ...purchase(),
+      drift_checked: false,
+      drift_detected: null,
+      drift_check_reason: "reader_failed",
+    });
+    expect(failed.driftChecked).toBe(false);
+    expect(failed.driftCheckReason).toBe("reader_failed");
+    const inconsistent = normalizeDraftReview({
+      ...purchase(),
+      drift_checked: true,
+      drift_detected: null,
+    });
+    expect(inconsistent.driftChecked).toBe(false);
+    expect(inconsistent.drifted).toBe(false);
+  });
+
+  it("clean and failed labels render distinctly from unchecked", () => {
+    const clean = normalizeDraftReview({
+      ...purchase(),
+      drift_checked: true,
+      drift_detected: false,
+    });
+    const a = wrap(<DraftReviewCard data={clean} now={NOW} />);
+    expect(a.container.textContent).toContain("لسه زي ما اتجهزت بالظبط");
+    a.unmount();
+    const failed = normalizeDraftReview({
+      ...purchase(),
+      drift_check_reason: "reader_failed",
+    });
+    const b = wrap(<DraftReviewCard data={failed} now={NOW} />);
+    expect(b.container.textContent).toContain("ما قدرناش نراجع القيمة دلوقتي");
+    b.unmount();
+  });
+
+  it("opening details fetches the detail recheck once and merges drift only", async () => {
+    const data = normalizeDraftReview({ ...purchase(), drift_check_reason: "detail_only" });
+    const detail = normalizeDraftReview({
+      ...purchase(),
+      drift_checked: true,
+      drift_detected: true,
+      drifted_scope_ids: ["var-1@wh-1"],
+    });
+    const onFetchDetail = vi.fn(async () => detail);
+    const { container } = wrap(
+      <DraftReviewCard data={data} now={NOW} onFetchDetail={onFetchDetail} />,
+    );
+    expect(onFetchDetail).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("ما اتراجعتش تاني");
+    fireEvent.click(screen.getByRole("button", { name: /شوف كل البنود/ }));
+    await waitFor(() =>
+      expect(container.textContent).toContain("القيمة اتغيرت من وقت التجهيز"),
+    );
+    expect(onFetchDetail).toHaveBeenCalledTimes(1);
+    expect(onFetchDetail).toHaveBeenCalledWith("plan-11");
+  });
+
+  it("detail fetch failure is the failed label, never clean", async () => {
+    const data = normalizeDraftReview({ ...purchase(), drift_check_reason: "detail_only" });
+    const onFetchDetail = vi.fn(async () => {
+      throw { status: 500 };
+    });
+    const { container } = wrap(
+      <DraftReviewCard data={data} now={NOW} onFetchDetail={onFetchDetail} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /شوف كل البنود/ }));
+    await waitFor(() =>
+      expect(container.textContent).toContain("ما قدرناش نراجع القيمة دلوقتي"),
+    );
+    expect(container.textContent).not.toContain("لسه زي ما اتجهزت بالظبط");
+  });
+});

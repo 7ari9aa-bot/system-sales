@@ -47,6 +47,7 @@ import {
 import {
   classifyDraftReviewError,
   dismissDraftReview,
+  fetchDraftReview,
   isDraftReviewCardEnabled,
   reviewDraftReview,
 } from "./draftReviewContract";
@@ -78,6 +79,7 @@ export default function DraftReviewCard({
   onRetry,
   onDismiss,
   onReview,
+  onFetchDetail,
   now: nowProp,
 }) {
   const t = useT();
@@ -89,6 +91,11 @@ export default function DraftReviewCard({
   const [localState, setLocalState] = useState(null);
   const [reviewed, setReviewed] = useState(false);
   const [reviewing, setReviewing] = useState(false);
+  // Phase 12 drift: list cards arrive unchecked (detail_only);
+  // opening details fetches the detail read once and merges ONLY
+  // its drift verdict (hash-bound to this card). Null = not asked.
+  const [drift, setDrift] = useState(null);
+  const [driftChecking, setDriftChecking] = useState(false);
 
   const now = nowProp ?? tick;
   const state = localState ?? deriveDraftState(data, now);
@@ -100,6 +107,43 @@ export default function DraftReviewCard({
     const id = setInterval(() => setTick(Date.now()), 30_000);
     return () => clearInterval(id);
   }, [nowProp, state]);
+
+  // Drift recheck on detail open. Flag OFF fetches nothing (the
+  // queue/gate already render nothing then; this guards direct
+  // mounts). A failed fetch is its own honest label, never clean.
+  useEffect(() => {
+    if (!expanded || drift !== null || driftChecking) return undefined;
+    if (!data || state !== "pending-review" || data.driftChecked) return undefined;
+    if (!onFetchDetail && !isDraftReviewCardEnabled()) return undefined;
+    let cancelled = false;
+    setDriftChecking(true);
+    const fetcher = onFetchDetail ?? ((planId) => fetchDraftReview(planId));
+    fetcher(data.planId)
+      .then((detail) => {
+        if (cancelled) return;
+        if (detail?.planId === data.planId && detail?.changesHash === data.changesHash) {
+          setDrift({
+            drifted: detail.drifted === true,
+            driftChecked: detail.driftChecked === true,
+            driftCheckReason: detail.driftCheckReason ?? null,
+          });
+        } else {
+          setDrift({ drifted: false, driftChecked: false, driftCheckReason: "reader_failed" });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setDrift({ drifted: false, driftChecked: false, driftCheckReason: "reader_failed" });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setDriftChecking(false);
+      });
+    return () => {
+      cancelled = true;
+      setDriftChecking(false);
+    };
+  }, [expanded]);
 
   if (loading) {
     return (
@@ -247,12 +291,32 @@ export default function DraftReviewCard({
             </bdi>
           </p>
         ) : null}
-        {!data.drifted && data.driftChecked === false && state === "pending-review" ? (
-          <p dir="auto" className="text-[13px] leading-6 text-muted-foreground">
-            {t("draftReview.driftUnchecked")}
+        {state === "pending-review" && driftChecking ? (
+          <p role="status" dir="auto" className="text-[13px] leading-6 text-muted-foreground">
+            {t("draftReview.driftChecking")}
           </p>
         ) : null}
-        {data.drifted ? (
+        {state === "pending-review" &&
+        !driftChecking &&
+        !(drift?.drifted ?? data.drifted) &&
+        (drift?.driftChecked ?? data.driftChecked) ? (
+          <p dir="auto" className="text-[13px] leading-6 text-muted-foreground">
+            {t("draftReview.driftClean")}
+          </p>
+        ) : null}
+        {state === "pending-review" &&
+        !driftChecking &&
+        !(drift?.driftChecked ?? data.driftChecked) ? (
+          <p dir="auto" className="text-[13px] leading-6 text-muted-foreground">
+            {t(
+              (drift?.driftCheckReason ?? data.driftCheckReason) &&
+                (drift?.driftCheckReason ?? data.driftCheckReason) !== "detail_only"
+                ? "draftReview.driftCheckFailed"
+                : "draftReview.driftUnchecked",
+            )}
+          </p>
+        ) : null}
+        {(drift?.drifted ?? data.drifted) ? (
           <p
             role="alert"
             dir="auto"

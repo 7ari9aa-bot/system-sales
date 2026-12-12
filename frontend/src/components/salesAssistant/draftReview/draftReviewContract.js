@@ -33,7 +33,8 @@
  *     "expired"|"superseded", state: "prepared"|"reviewed"|
  *     "dismissed"|"expired"|"superseded", reviewable, is_expired,
  *     reviewed_at, dismissed_at, changes_hash, prepared_at,
- *     operands_as_of, drift_checked: false, drift_detected: null,
+ *     operands_as_of, drift_checked, drift_detected,
+ *     drift_checked_at, drifted_scope_ids[], drift_check_reason,
  *     prepare_era: "shadow", draft_only: true,
  *     apply_available: false, amount_minor_total, quantity_total,
  *     created_at, expires_at, currency, executed: false,
@@ -69,6 +70,13 @@
  * the stored plan only, never model prose (the summary is carried
  * but not rendered); prepared_at is the as-prepared timestamp and
  * drift_checked false is labelled as not rechecked, never as fresh.
+ * Phase 12: the LIST never rechecks drift (drift_check_reason
+ * "detail_only" — the purchase reader scans the whole branch, the
+ * product reader is per-card); opening a card's details fetches the
+ * detail read, which re-reads the current snapshot server-side and
+ * hash-compares it with the prepared one. Clean, drifted,
+ * unchecked and check-failed are four distinct labels; operands on
+ * screen never change either way.
  *
  * Errors (unified envelope, ApiError status/code): 404 not_found
  * (also flag-off / cross-tenant / no permission — silent in the
@@ -191,8 +199,24 @@ export function normalizeDraftReview(raw) {
     changesHash: String(changesHash),
     expiresAt: String(expiresAt),
     createdAt: raw.prepared_at ?? raw.created_at ?? plan.created_at ?? null,
-    drifted: raw.drift_detected === true,
-    driftChecked: raw.drift_checked === true,
+    // Checked only when the verdict is a real boolean; an
+    // inconsistent payload (checked without a verdict) reads as
+    // unchecked, never as clean.
+    drifted: raw.drift_checked === true && raw.drift_detected === true,
+    driftChecked:
+      raw.drift_checked === true &&
+      (raw.drift_detected === true || raw.drift_detected === false),
+    driftCheckedAt:
+      raw.drift_checked === true && raw.drift_checked_at ? String(raw.drift_checked_at) : null,
+    driftedScopeIds: Array.isArray(raw.drifted_scope_ids)
+      ? raw.drifted_scope_ids.map((id) => String(id)).slice(0, 50)
+      : [],
+    driftCheckReason:
+      raw.drift_checked === true
+        ? null
+        : raw.drift_check_reason
+          ? String(raw.drift_check_reason)
+          : null,
     dismissedAt: raw.dismissed_at ?? null,
     currency: raw.currency ? String(raw.currency).toUpperCase() : null,
     dismissable: status === "pending-review" && raw.reviewable === true,

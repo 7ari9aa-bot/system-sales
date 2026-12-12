@@ -493,6 +493,41 @@ def _variant_changes(
     return tuple(changes), tuple(sorted(exceptions)), total_price_minor
 
 
+def product_read_set(snapshot: ProductSnapshot, branch_id: str | None) -> dict:
+    """The exact read-set a product plan's snapshot_hash binds.
+
+    Single-sourced so prepare and the Phase-12 drift re-check hash the
+    identical shape; a second copy would drift from the first and
+    report phantom drift (or hide real drift) forever.
+    """
+    return {
+        "branch_id": branch_id,
+        "product": {
+            "product_id": snapshot.product_id,
+            "title": snapshot.title,
+            "slug": snapshot.slug,
+            "description": snapshot.description,
+            "status": snapshot.status,
+            "season": snapshot.season,
+            "material": snapshot.material,
+            "workspace_id": snapshot.workspace_id,
+        },
+        "variants": [
+            {
+                "variant_id": row.variant_id,
+                "sku": row.sku,
+                "option_values": dict(row.option_values),
+                "price_minor": row.price_minor,
+                "is_active": row.is_active,
+            }
+            for row in sorted(snapshot.variants, key=lambda r: r.variant_id)
+        ],
+        "max_variants": snapshot.max_variants,
+        "sku_taken": sorted(snapshot.sku_taken),
+        "data_version": snapshot.data_version,
+    }
+
+
 @dataclass
 class ProductPreparer:
     """Flag-gated prepare seam for both product capabilities. Construct
@@ -664,32 +699,7 @@ class ProductPreparer:
         if not changes:
             return refuse(("no_draftable_changes",), exceptions=exceptions, decision=decision)
 
-        read_set = {
-            "branch_id": ctx.branch_id,
-            "product": {
-                "product_id": snapshot.product_id,
-                "title": snapshot.title,
-                "slug": snapshot.slug,
-                "description": snapshot.description,
-                "status": snapshot.status,
-                "season": snapshot.season,
-                "material": snapshot.material,
-                "workspace_id": snapshot.workspace_id,
-            },
-            "variants": [
-                {
-                    "variant_id": row.variant_id,
-                    "sku": row.sku,
-                    "option_values": dict(row.option_values),
-                    "price_minor": row.price_minor,
-                    "is_active": row.is_active,
-                }
-                for row in sorted(snapshot.variants, key=lambda r: r.variant_id)
-            ],
-            "max_variants": snapshot.max_variants,
-            "sku_taken": sorted(snapshot.sku_taken),
-            "data_version": snapshot.data_version,
-        }
+        read_set = product_read_set(snapshot, ctx.branch_id)
         plan = build_plan(
             tenant_id=ctx.tenant_id,
             workspace_id=ctx.workspace_id,
@@ -703,6 +713,11 @@ class ProductPreparer:
                 "branch_id": ctx.branch_id,
                 "product_id": snapshot.product_id,
                 "change_fields": sorted({c.field for c in changes}),
+                # The exact SKU probe set the snapshot read, stamped so
+                # the drift re-check re-reads the identical set instead
+                # of guessing it back from the surviving changes
+                # (exception rows' SKUs are not in the changes).
+                "proposed_skus": sorted(set(proposed_skus)),
             },
             changes=changes,
             summary=(
