@@ -13,8 +13,6 @@ import uuid
 from pydantic import BaseModel, Field
 
 from app.modules.marketing import screens_service as screens
-from app.modules.marketing.routers.workspace import _err, _require_surface
-
 from app.modules.marketing.routers.schemas_out import (
     AccountsOut,
     AssetOut,
@@ -27,6 +25,8 @@ from app.modules.marketing.routers.schemas_out import (
     InsightsOut,
     LibraryOut,
 )
+from app.modules.marketing.routers.workspace import _err, _require_surface
+
 from ._deps import TenantCtxDep, WriteCtx, router
 
 
@@ -216,7 +216,10 @@ async def create_experiment(ctx: WriteCtx, body: ExperimentIn):
         raise _err(exc) from exc
 
 
-@router.post("/marketing/workspace/insights/experiments/{experiment_id}", response_model=ExperimentOut)
+@router.post(
+    "/marketing/workspace/insights/experiments/{experiment_id}",
+    response_model=ExperimentOut,
+)
 async def update_experiment(ctx: WriteCtx, experiment_id: uuid.UUID, body: ExperimentUpdateIn):
     _require_surface(write=True)
     try:

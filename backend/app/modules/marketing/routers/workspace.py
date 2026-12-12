@@ -19,9 +19,6 @@ from pydantic import BaseModel, Field
 
 from app.modules.marketing import chat_control as cc
 from app.modules.marketing import workspace_service as svc
-from app.modules.marketing.studio.spec import from_canonical
-from app.modules.marketing.studio.store import StudioStore
-
 from app.modules.marketing.routers.schemas_out import (
     CardOut,
     ChatOut,
@@ -35,6 +32,9 @@ from app.modules.marketing.routers.schemas_out import (
     WeekPlanWrapOut,
     WorkspaceOut,
 )
+from app.modules.marketing.studio.spec import from_canonical
+from app.modules.marketing.studio.store import StudioStore
+
 from ._deps import TenantCtxDep, WriteCtx, router
 
 
