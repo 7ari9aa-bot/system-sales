@@ -815,6 +815,16 @@ export default function BrandMarketing() {
             )}
             {sending ? <p className="text-sm opacity-70">بيرد…</p> : null}
           </div>
+          {confirming?.startsWith("reject:") ? (
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-red-600/60 p-3 text-sm" role="alert">
+              <p>متأكد إنك هترفض البوست ده وتوقّفه؟</p>
+              <button className={btnPrimary} disabled={busy}
+                onClick={() => decide(confirming.slice("reject:".length), "rejected")}>
+                أيوه، ارفض ووقّف
+              </button>
+              <button className={btnGhost} onClick={() => setConfirming(null)}>لأ، ارجع</button>
+            </div>
+          ) : null}
           <div className="flex gap-2">
             <input className="min-h-12 min-w-0 flex-1 rounded-lg border px-3 py-2"
               value={message} onChange={(e) => setMessage(e.target.value)}
