@@ -54,6 +54,16 @@ FAILURE_NOTE = (
     "إنك هتحاول تاني من نفسك."
 )
 
+#: The same failure AFTER a finished part was already spoken. The plain
+#: note would tell the owner there is no reliable answer seconds after he
+#: heard a measured figure — a contradiction, not honesty. This one keeps
+#: what was proven, admits the rest never landed, and claims nothing more.
+PARTIAL_FAILURE_NOTE = (
+    "قول لصاحب المحل بكلامك إن الجزء اللي اتقال خلاص ده من بياناته وصح، "
+    "بس باقي الإجابة مجاش المرة دي فهي ناقصة، واطلب منه يعيد السؤال لو "
+    "حابب يكملها. متقولش أي رقم جديد ومتوعدش إنك هتحاول تاني من نفسك."
+)
+
 #: A finished tool outcome, handed over the moment it lands.
 PartialSink = Callable[[dict[str, Any]], Awaitable[None]]
 
@@ -84,7 +94,25 @@ def _partial_frame(outcome: dict[str, Any]) -> tuple[str, str] | None:
     result = outcome.get("result")
     if status != "ok" or not result:
         return ("thinking", f"جزء من الشغل خلص ({name}: {status or 'unknown'}).")
-    payload = result.get("summary", result) if isinstance(result, dict) else result
+    # The summary alone does not prove what it measures: a net-sales read
+    # summarises to {"value": "450", period...} with the metric name in
+    # ``capability``, and a supplier read's "all-time, not a period" lives
+    # in ``limitations``. Dropping both (the old frame) left the voice
+    # model to guess net-vs-gross and invent a supplier period out loud,
+    # with the final frame left to correct what was already heard. The
+    # part therefore travels with its capability, its own status and its
+    # limitations — the same context the brain's final round reads.
+    if isinstance(result, dict):
+        payload: dict[str, Any] = {
+            "capability": result.get("capability") or result.get("report") or name,
+            "status": result.get("status") or status,
+            "summary": result.get("summary", result),
+        }
+        limitations = result.get("limitations")
+        if limitations:
+            payload["limitations"] = limitations
+    else:
+        payload = {"capability": name, "status": status, "summary": result}
     try:
         rendered = json.dumps(payload, ensure_ascii=False, default=str)
     except (TypeError, ValueError):
@@ -94,8 +122,9 @@ def _partial_frame(outcome: dict[str, Any]) -> tuple[str, str] | None:
     return (
         "commentary",
         "جزء من الإجابة خلص دلوقتي. قول لصاحب المحل بكلامك اللي الجزء ده "
-        "بيثبته بس، من غير ما تقول إجمالي أو رقم نهائي ومن غير ما تخترع "
-        "حاجة مش فيه، ومتقولش اسم أداة. لسه ممكن أجزاء تانية توصل، "
+        "بيثبته بس بنطاقه وفترته وحدوده زي ما هي مكتوبة فيه، ومن غير ما "
+        "تخترع حاجة مش فيه ولا تدّعي إن ده الرد الكامل، ومتقولش اسم أداة. "
+        "لسه ممكن أجزاء تانية توصل، "
         f"والرد الأخير هيكمّل: {rendered}",
     )
 
@@ -201,18 +230,36 @@ class ClientDelegationService:
             if content in seen:
                 return
             seen.add(content)
+            try:
+                if kind == "commentary":
+                    await self._provider.append_commentary(
+                        session_id, delegation_id=request.delegation_id, content=content
+                    )
+                else:
+                    await self._provider.append_thinking(
+                        session_id, delegation_id=request.delegation_id, content=content
+                    )
+            except Exception:  # noqa: BLE001 — a lost part never costs the answer
+                # The runtime guards its own emit, but this sink is also
+                # reachable from paths that do not: a dead socket on one
+                # part must not turn the whole turn into the failure note
+                # when the final answer is still coming.
+                logger.warning(
+                    "voice.partial_send_failed session=%s delegation=%s kind=%s",
+                    session_id,
+                    request.delegation_id,
+                    kind,
+                    exc_info=True,
+                )
+                return
             if kind == "commentary":
-                await self._provider.append_commentary(
-                    session_id, delegation_id=request.delegation_id, content=content
-                )
                 partials["spoken"] += 1
-            else:
-                await self._provider.append_thinking(
-                    session_id, delegation_id=request.delegation_id, content=content
-                )
+                # First USEFUL part: a thinking frame (an error, an
+                # oversized result) is not something the caller heard, so
+                # it must not stamp the latency the caller actually felt.
+                if first_partial_ms is None:
+                    first_partial_ms = int((time.perf_counter() - began) * 1000)
             partials["count"] += 1
-            if first_partial_ms is None:
-                first_partial_ms = int((time.perf_counter() - began) * 1000)
 
         try:
             answer = await self._turn_runner(
@@ -227,7 +274,9 @@ class ClientDelegationService:
                 request.delegation_id,
             )
             await self._provider.append_commentary(
-                session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
+                session_id,
+                delegation_id=request.delegation_id,
+                content=PARTIAL_FAILURE_NOTE if partials["spoken"] else FAILURE_NOTE,
             )
             self._record_timing(
                 began,
@@ -243,7 +292,9 @@ class ClientDelegationService:
             # An empty answer is not an answer: say nothing rather than let the
             # model fill the silence with something we never verified.
             await self._provider.append_commentary(
-                session_id, delegation_id=request.delegation_id, content=FAILURE_NOTE
+                session_id,
+                delegation_id=request.delegation_id,
+                content=PARTIAL_FAILURE_NOTE if partials["spoken"] else FAILURE_NOTE,
             )
             self._record_timing(
                 began, ack_ms, turn_ms, partials=partials, first_partial_ms=first_partial_ms

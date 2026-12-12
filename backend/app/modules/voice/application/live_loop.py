@@ -143,6 +143,13 @@ class LiveCallLoop:
         self._delegation_tasks: list[asyncio.Task] = []
         self._delegation_at: float | None = None
         self._answered_at: float | None = None
+        #: Delegations still waiting for their first audio byte, oldest
+        #: first: {"arrived": perf_counter, "first_audio_at": float|None}.
+        #: With streamed partials the first useful audio lands MID-turn,
+        #: long before the delegation completes — stamping it only after
+        #: the final reply (the old _answered_at gate) measured the last
+        #: part's audio and called it the first.
+        self._awaiting_audio: list[dict[str, float | None]] = []
         #: The measured phases of the last answered turn, in ms. Every key is a perf_counter mark
         #: around the thing it names; nothing here is estimated.
         self.last_turn_latency: dict[str, int] | None = None
@@ -319,6 +326,9 @@ class LiveCallLoop:
             self._muted = False
             self._delegation_at = time.perf_counter()
             self._answered_at = None
+            self._awaiting_audio.append(
+                {"arrived": self._delegation_at, "first_audio_at": None}
+            )
             self._delegation_task = self._start_delegation(event, transcript)
             return self._count("delegating")
 
@@ -337,7 +347,7 @@ class LiveCallLoop:
         """
         previous = self._delegation_task
         session_id = self._provider_session
-        arrived = time.perf_counter()
+        arrived = self._delegation_at or time.perf_counter()
 
         async def run() -> str:
             if previous is not None:
@@ -378,32 +388,57 @@ class LiveCallLoop:
         #: Time spent behind the previous delegation, before this turn's own work started.
         timing["wait_ms"] = int((began - arrived) * 1000)
         timing["speech_end_to_reply_ms"] = int((self._answered_at - arrived) * 1000)
+        # First audio may already have played from a streamed part while
+        # this turn was still running; that stamp belongs to THIS turn.
+        entry = next((e for e in self._awaiting_audio if e["arrived"] == arrived), None)
+        if entry is not None and entry["first_audio_at"] is not None:
+            first_audio_ms = int((entry["first_audio_at"] - arrived) * 1000)
+            timing["first_audio_ms"] = first_audio_ms
+            timing["speech_end_to_audio_ms"] = first_audio_ms
+            self._awaiting_audio.remove(entry)
         self.last_turn_latency = timing
         self._log_turn_latency()
 
     def _note_first_audio(self) -> None:
-        """Add the one phase this module owns: the wait from the reply to the first spoken byte."""
-        if self._answered_at is None or self.last_turn_latency is None:
-            return
+        """Stamp the first audio byte of the oldest delegation still waiting for one.
+
+        ``first_audio_ms`` is speech-end (the delegation) to that byte —
+        the silence the caller actually sat through, whether the byte came
+        from a streamed part mid-turn or from the final reply. The old
+        reply-to-audio stamp only ever fired after the turn completed, so
+        a fast first part was invisible and the final part's audio was
+        reported as the first.
+        """
         now = time.perf_counter()
-        self.last_turn_latency["first_audio_ms"] = int((now - self._answered_at) * 1000)
-        if self._delegation_at is not None:
-            self.last_turn_latency["speech_end_to_audio_ms"] = int(
-                (now - self._delegation_at) * 1000
-            )
-        self._log_turn_latency()
-        self._answered_at = None
+        entry = next((e for e in self._awaiting_audio if e["first_audio_at"] is None), None)
+        if entry is None:
+            return
+        entry["first_audio_at"] = now
+        arrived = entry["arrived"]
+        assert arrived is not None
+        # The turn already finished and its timing is the live one: fold
+        # the stamp in now. Mid-turn, _note_delegation_done folds it.
+        if self.last_turn_latency is not None and self._answered_at is not None:
+            first_audio_ms = int((now - arrived) * 1000)
+            self.last_turn_latency["first_audio_ms"] = first_audio_ms
+            self.last_turn_latency["speech_end_to_audio_ms"] = first_audio_ms
+            self._awaiting_audio.remove(entry)
+            self._log_turn_latency()
+            self._answered_at = None
 
     def _log_turn_latency(self) -> None:
         timing = self.last_turn_latency or {}
         logger.info(
             "voice.turn_latency session=%s wait_ms=%s ack_ms=%s turn_ms=%s reply_ms=%s "
+            "first_partial_ms=%s spoken_partials=%s "
             "first_audio_ms=%s speech_end_to_reply_ms=%s speech_end_to_audio_ms=%s",
             self._voice_session_id,
             timing.get("wait_ms"),
             timing.get("ack_ms"),
             timing.get("turn_ms"),
             timing.get("reply_ms"),
+            timing.get("first_partial_ms"),
+            timing.get("spoken_partials"),
             timing.get("first_audio_ms"),
             timing.get("speech_end_to_reply_ms"),
             timing.get("speech_end_to_audio_ms"),
