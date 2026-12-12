@@ -512,6 +512,12 @@ class Settings(BaseSettings):
     # than the max window (a 200-product import is ONE initiative, not 200).
     marketing_catalog_batch_quiet_seconds: int = 120
     marketing_catalog_batch_max_seconds: int = 900
+    # Brand Marketing media/readiness (2026-12-12): measured product-image
+    # facts (dimensions/quality/SHA-256) + per-product marketing readiness.
+    # "off" (default) = routes 404, nothing measured or written; "shadow"
+    # = readiness reads + measurement reports, persists nothing; "on" =
+    # measurements persist. An unrecognised value raises at resolution.
+    marketing_media_readiness: str = "off"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.
