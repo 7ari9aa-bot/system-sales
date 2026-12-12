@@ -111,6 +111,10 @@ def test_every_surface_mode_fn_honours_the_kill_switch():
         PurchaseDraftMode,
         purchase_draft_mode,
     )
+    from app.modules.ai.kernel.operations_stock_adjustment import (
+        StockAdjustmentMode,
+        stock_adjustment_mode,
+    )
     from app.modules.ai.kernel.product_prepare import (
         ProductPrepareMode,
         product_prepare_mode,
@@ -134,6 +138,7 @@ def test_every_surface_mode_fn_honours_the_kill_switch():
     assert approval_runtime_mode("shadow", kill_switch=True) is ApprovalRuntimeMode.OFF
     assert purchase_draft_mode("shadow", kill_switch=True) is PurchaseDraftMode.OFF
     assert product_prepare_mode("shadow", kill_switch=True) is ProductPrepareMode.OFF
+    assert stock_adjustment_mode("shadow", kill_switch=True) is StockAdjustmentMode.OFF
     assert staging_mode("shadow", kill_switch=True) is StagingMode.OFF
     assert evidence_mode("on", kill_switch=True) is EvidenceMode.OFF
     assert runtime_wiring_mode("shadow", kill_switch=True) is RuntimeWiringMode.OFF
@@ -144,6 +149,7 @@ def test_every_surface_mode_fn_honours_the_kill_switch():
         approval_runtime_mode,
         purchase_draft_mode,
         product_prepare_mode,
+        stock_adjustment_mode,
         staging_mode,
         runtime_wiring_mode,
     ):
@@ -211,7 +217,7 @@ def test_shadow_config_defaults_off_and_global_kill_bites(monkeypatch):
 
 def test_golden_flag_seeds_all_pass():
     result = shadow_harness.run_flag_seeds()
-    assert result["total"] == 77  # 11 flags x 7 seeds; grow deliberately
+    assert result["total"] == 84  # 12 flags x 7 seeds; grow deliberately
     assert result["failed"] == []
     assert result["gate_passed"] is True
 

@@ -564,3 +564,30 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   SKU probe. Missing and foreign-tenant products are one
   indistinguishable refusal. No live assistant caller yet
   (`wired=False` in the flag registry, pinned by test).
+## Phase 9B (Team B): Operations prepare wiring (L2/shadow, no execute)
+
+- `purchase.plan_draft` (Phase 4C preparer) is now wired to real domain
+  reads + `DbPlanStore` in `workers/operations_prepare.py`: branch-scoped
+  active warehouses (location = caller branch or unset/tenant-wide per
+  §151, workspace unset or caller's), the one low-stock definition
+  (`inventory.stock_view`), replenishment policy (target/MOQ/multiple/
+  preferred supplier), supplier status, moving-average cost in tenant
+  currency minor units, and open incoming (approved/sent/partially-
+  received POs + in-transit transfers) so a draft never double-orders.
+  No supplier history is read, so no period is assumed: `all_recorded`
+  unless the merchant named both bounds, recorded as provenance.
+- `stock.adjustment_prepare` (`operations_stock_adjustment.py`, flag
+  `AI_V2_OPERATIONS_STOCK_ADJUSTMENT`, off/shadow only): counted
+  quantity + closed manual reason {adjustment, damage} against the
+  exact branch balance; domain movement rules enforced at prepare
+  (counted >= reserved, no-op refused, quarantine clamp named as a
+  Plan exception). Ambiguous multi-warehouse branch counts fail closed
+  in the reader instead of guessing the shelf.
+- Both: immutable Plan, snapshot-hash concurrency (any balance/
+  supplier/cost move is a different hash), store-backed idempotency +
+  supersede across processes (sync in-memory or async DbPlanStore via
+  `plan.store_*` helpers), tenant/workspace/branch isolation re-checked
+  per row, audit record per decision, execute refused in every mode
+  (`execute_operations_prepare` + preparer `execute()` raise; `on`
+  raises at flag resolution). Flags default off; no assistant tool
+  calls the entrypoints yet, so both stay `wired=False` honestly.

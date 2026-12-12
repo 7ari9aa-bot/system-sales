@@ -318,6 +318,69 @@
       "risk": "critical"
     },
     {
+      "id": "ai_v2_operations_stock_adjustment-default-off",
+      "flag": "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+      "field": "ai_v2_operations_stock_adjustment",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_stock_adjustment-shadow",
+      "flag": "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+      "field": "ai_v2_operations_stock_adjustment",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_stock_adjustment-kill-overrides-shadow",
+      "flag": "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+      "field": "ai_v2_operations_stock_adjustment",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_stock_adjustment-kill-overrides-invalid",
+      "flag": "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+      "field": "ai_v2_operations_stock_adjustment",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_stock_adjustment-invalid-raises",
+      "flag": "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+      "field": "ai_v2_operations_stock_adjustment",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_stock_adjustment-on-forbidden",
+      "flag": "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+      "field": "ai_v2_operations_stock_adjustment",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_operations_stock_adjustment-kill-overrides-on",
+      "flag": "AI_V2_OPERATIONS_STOCK_ADJUSTMENT",
+      "field": "ai_v2_operations_stock_adjustment",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
       "id": "ai_v2_analytics_evidence-default-off",
       "flag": "AI_V2_ANALYTICS_EVIDENCE",
       "field": "ai_v2_analytics_evidence",

@@ -10,6 +10,7 @@ shape against real Phase-0 inventory entries; they enable nothing.
 - ``purchase.plan_draft`` (Phase 4C): L2 prepare-only draft, rollout OFF.
 - ``product.plan_update`` / ``product.plan_variant_add`` (Phase 9A): L2
   prepare-only catalog diffs, rollout OFF; no executor handler exists.
+- ``stock.adjustment_prepare`` (Phase 9B): L2 prepare-only count plan, rollout OFF.
 - ``import.session.start`` (Phase 4B): L4 bulk import, rollout OFF here
   (its staging-local registry uses SHADOW; the shared seed stays dark so
   registering it changes no behaviour until a flag flip).
@@ -26,6 +27,7 @@ from .contract import (
     Verification,
 )
 from .operations_purchase_draft import purchase_draft_contract
+from .operations_stock_adjustment import stock_adjustment_contract
 from .product_prepare import product_prepare_contracts
 from .registry import CapabilityRegistry
 from .settings_capability import settings_set_single_contract
@@ -66,6 +68,7 @@ def build_default_registry() -> CapabilityRegistry:
     registry.register(purchase_draft_contract())
     for contract in product_prepare_contracts():
         registry.register(contract)
+    registry.register(stock_adjustment_contract())
     # Lazy: staging pulls the imports engine; the kernel seed must not
     # import it at module load (cycle + weight). Built dark (OFF), unlike
     # the staging-local SHADOW registry, so this registration alone
