@@ -159,3 +159,80 @@ def arabic_regex(fragment: str) -> str:
             parts.append(ch)
         parts.append(glue)
     return "".join(parts)
+
+
+# --- Normalized search text (FTS + pg_trgm candidate generation) ------------------------------
+#
+# arabic_regex above widens the TERM so it matches stored spellings; that is
+# the right shape for a regex scan and the wrong shape for an index. An index
+# needs the opposite: one canonical spelling per word, computed the same way
+# on the stored side (a GENERATED column / expression index) and on the typed
+# side (normalize_search_text below). The fold is exactly the interchangeability
+# _ARABIC_CLASSES already declares — hamza forms to bare alef, taa marbuta to
+# haa, alef maqsura and hamza-on-yaa to yaa, hamza-on-waw to waw, cheh to jeem —
+# plus tashkeel/tatweel removal, Arabic-Indic/Persian digits to ASCII, and
+# Latin lowercasing. Nothing else is rewritten: no stemming, no article
+# stripping, no synonym expansion in storage (synonyms widen the QUERY, where
+# they can change without rewriting a table).
+#
+# The SQL form uses only IMMUTABLE functions (lower/translate/regexp_replace
+# with literal patterns), so it is legal inside GENERATED ALWAYS columns and
+# expression indexes — that legality is the whole point, and the migration
+# fe2026121208 carries these expressions as literals pinned equal to the
+# builders here by tests/test_product_search_fts_trgm.py.
+_NORM_FROM = "أإآٱةىئؤچ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"
+_NORM_TO = "ااااهييوج01234567890123456789"
+_NORM_TABLE = str.maketrans(_NORM_FROM, _NORM_TO)
+
+
+def normalize_search_text(text: str) -> str:
+    """The typed side of the fold: ``"قميص أحمر R-٠٠٢"`` -> ``"قميص احمر r-002"``.
+
+    Must stay character-for-character equivalent to ``arabic_norm_sql`` —
+    a word folded one way in the index and another way in the query is a
+    word that can never match, silently.
+    """
+    return text.translate(_MARKS_TABLE).translate(_NORM_TABLE).lower()
+
+
+def arabic_norm_sql(expr: str) -> str:
+    """The stored side of the fold, as an IMMUTABLE SQL expression over ``expr``."""
+    return (
+        f"lower(translate(regexp_replace(coalesce({expr}, ''), "
+        f"'[{_MARKS}]', '', 'g'), '{_NORM_FROM}', '{_NORM_TO}'))"
+    )
+
+
+def weighted_norm_ts_sql(parts: list[tuple[str, str]]) -> str:
+    """A weighted tsvector over folded columns: ``[(expr, 'A'), ...]``.
+
+    ``simple`` is pinned for the same reason migration b2e3d4f5a6c7 pins it:
+    the two-argument ``to_tsvector`` is IMMUTABLE (legal in a GENERATED
+    column) and stems neither Arabic nor Latin in a mixed title. Weights are
+    the ranking signal ``ts_rank`` consumes: names/codes 'A', attributes
+    'B', prose 'C'.
+    """
+    return (
+        "("
+        + " || ".join(
+            f"setweight(to_tsvector('simple', {arabic_norm_sql(expr)}), '{weight}')"
+            for expr, weight in parts
+        )
+        + ")"
+    )
+
+
+def compact_code_text(text: str) -> str:
+    """A code with its separators removed: ``"R ٠٠٢-999"`` -> ``"r002999"``.
+
+    Shops read codes aloud with whatever separator the label printed; the
+    stored SKU/barcode may carry another or none. Separators are the same
+    set arabic_regex already treats as optional inside a code.
+    """
+    folded = normalize_search_text(text)
+    return "".join(ch for ch in folded if ch not in _SEPARATORS)
+
+
+def compact_code_sql(expr: str) -> str:
+    """The stored side of ``compact_code_text``, IMMUTABLE, indexable."""
+    return f"regexp_replace({arabic_norm_sql(expr)}, '[-/ ]', '', 'g')"

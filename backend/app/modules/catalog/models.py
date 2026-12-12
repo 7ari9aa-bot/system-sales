@@ -34,12 +34,18 @@ from app.core.model_kit import (
     TimestampMixin,
     WorkspaceScopeMixin,
 )
+from app.core.sql import arabic_norm_sql, weighted_norm_ts_sql
 
 
 class Brand(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     __tablename__ = "brands"
 
     name: Mapped[str] = mapped_column(String(255))
+    # Arabic-folded name for candidate search (fe2026121208) — DATABASE-
+    # DERIVED, never assign. See Product.search_norm_ts.
+    name_norm: Mapped[str | None] = mapped_column(
+        Text, Computed(arabic_norm_sql("name"), persisted=True), nullable=True
+    )
 
     __table_args__ = (UniqueConstraint("tenant_id", "name", name="uq_brands_tenant_name"),)
 
@@ -48,6 +54,10 @@ class Category(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
     __tablename__ = "categories"
 
     name: Mapped[str] = mapped_column(String(255))
+    # Arabic-folded name for candidate search (fe2026121208) — see Brand.
+    name_norm: Mapped[str | None] = mapped_column(
+        Text, Computed(arabic_norm_sql("name"), persisted=True), nullable=True
+    )
     parent_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("categories.id", ondelete="SET NULL"),
@@ -101,6 +111,34 @@ class Product(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, Base):
         nullable=True,
     )
 
+    # Arabic-folded title for the trigram typo arm (fe2026121208) — stored
+    # so a scan never pays the fold per row. DATABASE-DERIVED, never assign.
+    title_norm: Mapped[str | None] = mapped_column(
+        Text, Computed(arabic_norm_sql("title"), persisted=True), nullable=True
+    )
+
+    # Arabic-folded candidate vector (fe2026121208) — DATABASE-DERIVED, never
+    # assign. The fold is app.core.sql.arabic_norm_sql; the migration carries
+    # the same expression as a literal, pinned equal by
+    # tests/test_product_search_fts_trgm.py. Names/codes/attributes only:
+    # price and stock are structured facts and never enter search text.
+    search_norm_ts: Mapped[str | None] = mapped_column(
+        TSVECTOR,
+        Computed(
+            weighted_norm_ts_sql(
+                [
+                    ("title", "A"),
+                    ("slug", "A"),
+                    ("material", "B"),
+                    ("season", "B"),
+                    ("description", "C"),
+                ]
+            ),
+            persisted=True,
+        ),
+        nullable=True,
+    )
+
     __table_args__ = (
         UniqueConstraint("tenant_id", "slug", name="uq_products_tenant_slug"),
         Index("ix_products_tenant_status", "tenant_id", "status"),
@@ -131,6 +169,35 @@ class ProductVariant(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, 
     price: Mapped[Decimal] = mapped_column(MONEY)
     compare_at_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, server_default="true")
+
+    # Folded title/SKU for the trigram typo arm (fe2026121208) — see Product.
+    title_norm: Mapped[str | None] = mapped_column(
+        Text, Computed(arabic_norm_sql("title"), persisted=True), nullable=True
+    )
+    sku_norm: Mapped[str | None] = mapped_column(
+        Text, Computed(arabic_norm_sql("sku"), persisted=True), nullable=True
+    )
+
+    # Variant half of the folded candidate vector (fe2026121208): title +
+    # SKU + option VALUES (colour/size as stored; keys excluded by
+    # jsonb_path_query_array '$.*'). No price, no stock — see Product.
+    search_norm_ts: Mapped[str | None] = mapped_column(
+        TSVECTOR,
+        Computed(
+            weighted_norm_ts_sql(
+                [
+                    ("title", "A"),
+                    ("sku", "A"),
+                    (
+                        "jsonb_path_query_array(coalesce(option_values, '{}'::jsonb), '$.*')::text",
+                        "B",
+                    ),
+                ]
+            ),
+            persisted=True,
+        ),
+        nullable=True,
+    )
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "sku", name="uq_product_variants_tenant_sku"),

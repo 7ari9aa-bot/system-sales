@@ -523,6 +523,12 @@ class Settings(BaseSettings):
     # event is staged and the consumer acks-and-skips, so hot paths (every
     # stock movement) pay nothing until HAMED turns this on.
     marketing_catalog_events_enabled: bool = False
+    # Product candidate generation over Arabic-folded FTS + pg_trgm
+    # (app/core/product_search_candidates.py, migration fe2026121208).
+    # OFF by default = zero behaviour change: nothing in the live search
+    # path calls the candidate layer until a ranker wires it in behind
+    # this flag. The indexes exist either way; they only cost writes.
+    product_search_fts_trgm_enabled: bool = False
     # Debounce for the marketing catalog consumer: a batch flushes after this
     # many quiet seconds with no new catalog event, and never collects longer
     # than the max window (a 200-product import is ONE initiative, not 200).
