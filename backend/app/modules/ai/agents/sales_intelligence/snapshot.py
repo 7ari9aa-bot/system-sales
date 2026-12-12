@@ -150,11 +150,24 @@ async def build_snapshot(
     for name, payload in reads.items():
         if not isinstance(payload, dict):
             continue
-        bounded[name] = {
+        block = {
             key: payload[key]
             for key in ("summary", "facts", "limitations", "warnings")
             if payload.get(key)
         }
+        if name == "stock" and isinstance(block.get("summary"), dict):
+            # Headline only: the full stock summary carries item/stagnant/
+            # untracked lists that bloat the snapshot past its bound, and
+            # the trim below then dropped the WHOLE stock block — low
+            # stock, the headline the owner asks about, with it. Counts,
+            # totals and the complete low list are the headline; the rest
+            # is drill-down the tool still serves live.
+            block["summary"] = {
+                key: block["summary"][key]
+                for key in ("counts", "total_units", "low_stock_by_product")
+                if block["summary"].get(key)
+            }
+        bounded[name] = block
     if not bounded:
         return None
     snapshot = {
@@ -176,6 +189,12 @@ async def build_snapshot(
             text = json.dumps(snapshot, ensure_ascii=False, default=str)
             if len(text) <= MAX_SNAPSHOT_CHARS:
                 break
+    if len(text) > MAX_SNAPSHOT_CHARS:
+        # Still over: no snapshot beats a sliced one. Cutting the JSON
+        # mid-structure handed the model malformed facts, and the number
+        # allowlist below was built from the UNSLICED snapshot — figures
+        # the model never saw were pre-approved for its answer.
+        return None
     numbers: set[str] = set()
     _numbers_from(snapshot, numbers)
-    return text[:MAX_SNAPSHOT_CHARS], tuple(sorted(numbers))
+    return text, tuple(sorted(numbers))

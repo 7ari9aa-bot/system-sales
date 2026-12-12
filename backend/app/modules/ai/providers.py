@@ -711,11 +711,20 @@ class AIProvider:
         first_token_ms: int | None = None
         first_tool_call_ms: int | None = None
         # Streamed tool calls arrive as indexed fragments: id/name first,
-        # then argument JSON in pieces. A call is COMPLETE when a higher
-        # index starts or the round finishes — only then is it handed
-        # over, whole, exactly as the non-streamed path would return it.
+        # then argument JSON in pieces. A call is COMPLETE when its
+        # argument JSON parses as a whole object, when a higher index
+        # starts, or when the round finishes. Waiting for the higher
+        # index / stream end alone meant a SINGLE tool call — the common
+        # voice question — was never handed over early at all: its read
+        # started only after the model finished the whole round, and
+        # first_tool_call_ms measured the stream's end, not the call.
+        # A parseable JSON object cannot gain more argument fragments
+        # (anything appended would corrupt it), so parsing IS completion.
+        # Early hand-over only happens when a carrier waits on parts
+        # (on_tool_call); the plain streamed path keeps its old timing.
         pending: dict[int, dict] = {}
         completed: list[ToolCallRequest] = []
+        completed_by_index: dict[int, ToolCallRequest] = {}
 
         async def _complete(index: int) -> None:
             nonlocal first_tool_call_ms
@@ -736,6 +745,7 @@ class AIProvider:
                 thought_signature=entry.get("thought_signature"),
             )
             completed.append(call)
+            completed_by_index[index] = call
             if first_tool_call_ms is None:
                 first_tool_call_ms = int((_time.perf_counter() - began) * 1000)
             if on_tool_call is not None:
@@ -780,11 +790,26 @@ class AIProvider:
                 for key in ("reasoning", "reasoning_content"):
                     piece = delta_obj.get(key)
                     if isinstance(piece, str) and piece:
+                        # A reasoning piece IS a first token: leaving it
+                        # unstamped hid the whole private pass inside
+                        # first_token_ms and made the round look instant.
+                        if first_token_ms is None:
+                            first_token_ms = int((_time.perf_counter() - began) * 1000)
                         reasoning_parts.append(piece)
                 for fragment in delta_obj.get("tool_calls") or []:
                     if first_token_ms is None:
                         first_token_ms = int((_time.perf_counter() - began) * 1000)
                     index = int(fragment.get("index") or 0)
+                    signature = ((fragment.get("extra_content") or {}).get("google") or {}).get(
+                        "thought_signature"
+                    )
+                    if index in completed_by_index:
+                        # Already handed over early; a late fragment for
+                        # the same index can still carry the signature
+                        # the next round must echo back.
+                        if signature:
+                            completed_by_index[index].thought_signature = signature
+                        continue
                     for lower in sorted(i for i in pending if i < index):
                         await _complete(lower)
                     entry = pending.setdefault(
@@ -798,11 +823,17 @@ class AIProvider:
                         entry["name"] = (entry["name"] or "") + str(function["name"])
                     if function.get("arguments"):
                         entry["arguments"] += str(function["arguments"])
-                    signature = ((fragment.get("extra_content") or {}).get("google") or {}).get(
-                        "thought_signature"
-                    )
                     if signature:
                         entry["thought_signature"] = signature
+                    if on_tool_call is not None and entry.get("name"):
+                        raw_args = str(entry.get("arguments") or "").strip()
+                        if raw_args:
+                            try:
+                                parsed_args = json.loads(raw_args)
+                            except (ValueError, TypeError):
+                                parsed_args = None
+                            if isinstance(parsed_args, dict):
+                                await _complete(index)
                 delta = delta_obj.get("content")
                 if not delta:
                     continue

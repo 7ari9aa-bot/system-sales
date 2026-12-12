@@ -1565,6 +1565,21 @@ class AgentRunner:
                 _seen.add(key)
                 _tasks.append(asyncio.ensure_future(_run(request)))
 
+            async def _cancel_early() -> None:
+                """Stop early reads whose round will not consume them.
+
+                A timed-out / failed / budget-fallback round used to leave
+                its early tasks running orphaned: they could finish after
+                the failure note (or inside the NEXT delegation) and speak
+                a part for a turn that no longer exists. Reads are
+                idempotent, so cancelling costs nothing but the overlap.
+                """
+                pending = [t for t in early_tasks if not t.done()]
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    await asyncio.gather(*pending, return_exceptions=True)
+
             try:
                 chat_result = await asyncio.wait_for(
                     self.gateway.chat(
@@ -1608,6 +1623,7 @@ class AgentRunner:
                     timeout=call_timeout,
                 )
             except TimeoutError:
+                await _cancel_early()
                 if not final_step and tool_calls_made:
                     # The drill-down timed out, the evidence did not: go to
                     # the answer round with what was gathered (the reserve
@@ -1622,6 +1638,7 @@ class AgentRunner:
                 hit_limit = "max_wall_time"
                 break
             except ExternalProviderError:
+                await _cancel_early()
                 # One retry on a different alias before the owner sees a
                 # failure (the gateway's own failover skips `fallback`,
                 # which is exactly the routed-answer alias).
@@ -1653,6 +1670,7 @@ class AgentRunner:
                     raise
                 chat_result = retry_result
             except AIBudgetFallbackRequested:
+                await _cancel_early()
                 # Direct audio contains the customer's actual voice and must
                 # not be sent to the text-only cheap fallback. Fail closed:
                 # hand over rather than stripping the audio and guessing.
@@ -1817,6 +1835,10 @@ class AgentRunner:
                 chat_result.tool_calls = []
 
             if not chat_result.tool_calls:
+                # No call survived the round (answered directly, or a
+                # retry replaced it): early reads for it must not speak
+                # into a turn that is already ending.
+                await _cancel_early()
                 content = chat_result.content
                 exhausted = False
                 break
@@ -1845,7 +1867,24 @@ class AgentRunner:
                 hit_limit = "max_wall_time"
                 break
             if early_tasks:
-                await asyncio.gather(*early_tasks, return_exceptions=True)
+                # Bounded by the same wall clock as the round itself: an
+                # early read that hangs must not park the turn past its
+                # deadline before the (bounded) tool round even starts.
+                # Cancelling it leaves no precomputed outcome, so the
+                # round re-runs that read under its own timeout.
+                try:
+                    await asyncio.wait_for(
+                        asyncio.gather(*early_tasks, return_exceptions=True),
+                        timeout=_tool_remaining,
+                    )
+                except TimeoutError:
+                    await _cancel_early()
+                _tool_remaining = (
+                    max_wall_time - (datetime.now(UTC) - started_at)
+                ).total_seconds()
+                if _tool_remaining <= 0:
+                    hit_limit = "max_wall_time"
+                    break
             try:
                 outcomes = await asyncio.wait_for(
                     self._execute_tool_round(
