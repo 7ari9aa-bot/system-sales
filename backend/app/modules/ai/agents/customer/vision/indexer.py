@@ -301,10 +301,7 @@ _PERMANENT_FAILURES_LOCAL: dict[str, float] = {}
 
 def _pacing_key(settings) -> str:
     host = (settings.ai_embedding_vision_base_url or "").split("//")[-1].split("/")[0]
-    return (
-        f"{settings.ai_embedding_vision_provider}:{host}:"
-        f"{settings.ai_embedding_vision_model}"
-    )
+    return f"{settings.ai_embedding_vision_provider}:{host}:{settings.ai_embedding_vision_model}"
 
 
 def _shared_limiter(settings, batch_size: int) -> VisionTokenBucket:
@@ -318,9 +315,7 @@ def _shared_limiter(settings, batch_size: int) -> VisionTokenBucket:
             redis_client = get_redis_or_none()
         except Exception:  # noqa: BLE001 — local bucket is the fallback
             redis_client = None
-        per_image = max(
-            int(settings.ai_embedding_vision_index_estimated_tokens_per_image), 1
-        )
+        per_image = max(int(settings.ai_embedding_vision_index_estimated_tokens_per_image), 1)
         limiter = VisionTokenBucket(
             tokens_per_minute=settings.ai_embedding_vision_index_tokens_per_minute,
             capacity_tokens=per_image * max(batch_size, 1),
@@ -343,10 +338,7 @@ def _shared_circuit(settings) -> VisionIndexCircuit:
 
 
 def _permanent_failure_key(settings, model_version: str, image_id) -> str:
-    return (
-        f"vision:index:permanent:{settings.ai_embedding_vision_model}:"
-        f"{model_version}:{image_id}"
-    )
+    return f"vision:index:permanent:{settings.ai_embedding_vision_model}:{model_version}:{image_id}"
 
 
 async def _remember_permanent_failures(settings, model_version: str, image_ids) -> None:
@@ -377,9 +369,7 @@ async def _remember_permanent_failures(settings, model_version: str, image_ids) 
 async def _known_permanent_failures(settings, model_version: str, image_ids) -> set:
     if not image_ids:
         return set()
-    keys = {
-        _permanent_failure_key(settings, model_version, i): i for i in image_ids
-    }
+    keys = {_permanent_failure_key(settings, model_version, i): i for i in image_ids}
     known: set = set()
     try:
         from app.core.redis import get_redis_or_none
@@ -396,9 +386,7 @@ async def _known_permanent_failures(settings, model_version: str, image_ids) -> 
             logger.warning("vision.index_permanent_lookup_failed", exc_info=True)
     now = time.monotonic()
     known.update(
-        image_id
-        for key, image_id in keys.items()
-        if _PERMANENT_FAILURES_LOCAL.get(key, 0.0) > now
+        image_id for key, image_id in keys.items() if _PERMANENT_FAILURES_LOCAL.get(key, 0.0) > now
     )
     return known
 
@@ -585,9 +573,7 @@ async def index_product_images(
     if batch_size is None:
         batch_size = int(settings.ai_embedding_vision_index_batch_size)
     batch_size = max(int(batch_size), 1)
-    per_image_tokens = max(
-        int(settings.ai_embedding_vision_index_estimated_tokens_per_image), 1
-    )
+    per_image_tokens = max(int(settings.ai_embedding_vision_index_estimated_tokens_per_image), 1)
     max_attempts = max(int(settings.ai_embedding_vision_index_max_attempts), 1)
     limiter = _limiter or _shared_limiter(settings, batch_size)
     circuit = _circuit or _shared_circuit(settings)
@@ -641,9 +627,7 @@ async def index_product_images(
         # Governed default (see retrieval): budget, egress, breaker, record.
         from app.modules.ai.gateway import AIGateway
 
-        return await AIGateway().embed_vision(
-            session, tenant_id, contents=subset, _client=_client
-        )
+        return await AIGateway().embed_vision(session, tenant_id, contents=subset, _client=_client)
 
     async def _embed_paced(subset: list[MultimodalContent]) -> list[list[float]]:
         """One batch through bucket + circuit + bounded transient retry."""
@@ -666,9 +650,7 @@ async def index_product_images(
                 circuit.record_failure(retry_after_seconds=retry_after)
                 if attempt >= max_attempts or circuit.is_open:
                     break
-                wait = backoff_seconds(
-                    attempt, retry_after_seconds=retry_after, jitter=_jitter()
-                )
+                wait = backoff_seconds(attempt, retry_after_seconds=retry_after, jitter=_jitter())
                 if deadline is not None and _clock() + wait > deadline:
                     break
                 logger.warning(
@@ -682,9 +664,7 @@ async def index_product_images(
                 circuit.record_success()
                 return vectors
         stats["circuit_open"] = circuit.is_open
-        raise VisionIndexDeferred(
-            f"provider unavailable after {max_attempts} attempts: {last_exc}"
-        )
+        raise VisionIndexDeferred(f"provider unavailable after {max_attempts} attempts: {last_exc}")
 
     cursor = 0
     while cursor < len(rows):
@@ -716,9 +696,7 @@ async def index_product_images(
                     # Single dead image: record it, cost only itself.
                     stats["permanent_failed"] += 1
                     stats["failed_image_ids"].append(str(chunk[0].image_id))
-                    await _remember_permanent_failures(
-                        settings, model_version, [chunk[0].image_id]
-                    )
+                    await _remember_permanent_failures(settings, model_version, [chunk[0].image_id])
                     cursor += 1
                     continue
                 # Auth/config/other permanent batch failure: singles cannot
@@ -894,9 +872,7 @@ async def sweep_unindexed_product_images(
                     )
                     await session.commit()
             except Exception:  # noqa: BLE001 — one tenant must not stop the rest
-                logger.warning(
-                    "vision.indexing_sweep_failed tenant=%s", tenant_id, exc_info=True
-                )
+                logger.warning("vision.indexing_sweep_failed tenant=%s", tenant_id, exc_info=True)
                 active.remove(tenant_id)
                 continue
             indexed_total += stats["indexed"]
@@ -906,13 +882,9 @@ async def sweep_unindexed_product_images(
             if stats["circuit_open"]:
                 # Provider is refusing everyone; stop the pass cleanly and
                 # let the next scheduled pass probe after cooldown.
-                logger.warning(
-                    "vision.indexing_sweep_circuit_open indexed=%s", indexed_total
-                )
+                logger.warning("vision.indexing_sweep_circuit_open indexed=%s", indexed_total)
                 return indexed_total
-            if stats["deferred"] or (
-                not stats["indexed"] and not stats["permanent_failed"]
-            ):
+            if stats["deferred"] or (not stats["indexed"] and not stats["permanent_failed"]):
                 # Deferred (rate/token budget) or nothing left this pass:
                 # this tenant waits for the next round/pass, others proceed.
                 if stats["deferred"] and not stats["indexed"]:
