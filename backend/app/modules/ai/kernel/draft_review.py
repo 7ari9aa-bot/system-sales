@@ -32,8 +32,10 @@ State, honestly, from existing rows only (no new table):
   dismiss-vs-expire/supersede races resolve to one terminal outcome.
 - Expiry is server truth: overdue drafts leave the list by the
   server clock (60m L2 TTL), and review/dismiss after expiry return
-  the idempotent expired outcome (no write, no state-distinguishing
-  error). A superseded/expired/dismissed plan is gettable by id with
+  the idempotent expired outcome (no plan/audit/approval/domain
+  write, no state-distinguishing error; the L2 review task, when one
+  exists, ends EXPIRED so the three clocks agree). A
+  superseded/expired/dismissed plan is gettable by id with
   its true state but never listed; the list shows only the live
   head of a supersede chain. There is no L2 expiry sweep yet, so an
   overdue plan stays ``prepared`` in storage -- ``status`` vs
@@ -49,6 +51,15 @@ State, honestly, from existing rows only (no new table):
   flip could surface to still-live drafts the merchant was already
   told about; a per-tenant enable-time era stamp would need the
   prepare side to stamp it (named residual).
+
+Task row (Phase 11 integration with Team C): a prepared L2 draft
+carries a WAITING_INPUT review task (``plan.task_id``). Dismiss ends
+that task CANCELLED and the expired outcome ends it EXPIRED, in the
+same caller transaction -- never COMPLETED/FAILED, never QUEUED, no
+job. Review-mark leaves it WAITING_INPUT. A legacy plan with no task
+row dismisses/expires honestly with ``task_status: None``; no row is
+fabricated. A task waiting on a supersede successor is never ended
+by acting on the superseded draft (that action refuses first).
 
 Behind ``AI_V2_DRAFT_REVIEW`` (``Settings.ai_v2_draft_review``),
 default **off**: off (or the global kill switch) refuses before any
@@ -161,6 +172,13 @@ class DraftReviewStore(Protocol):
         self, record: RuntimeAuditRecord, *, event_id: str
     ) -> KernelAuditEvent: ...
 
+    async def task_statuses(self, tenant_id: str, task_ids: tuple[str, ...]) -> dict[str, str]: ...
+
+    async def end_task(self, plan: Plan, *, outcome: str) -> str | None:
+        """End the plan's L2 review task (dismissed->CANCELLED,
+        expired->EXPIRED); None when no task row exists (legacy)."""
+        ...
+
 
 class DbDraftReviewStore:
     """``ai_plans`` + ``ai_kernel_audit_events`` over the caller's
@@ -238,6 +256,30 @@ class DbDraftReviewStore:
     async def record_audit(self, record: RuntimeAuditRecord, *, event_id: str) -> KernelAuditEvent:
         return await self._audit.record(record, event_id=event_id)
 
+    async def task_statuses(self, tenant_id: str, task_ids: tuple[str, ...]) -> dict[str, str]:
+        tenant = _try_uuid(tenant_id)
+        ids = [u for u in (_try_uuid(t) for t in task_ids) if u is not None]
+        if tenant is None or not ids:
+            return {}
+        await _bind_tenant(self._session, tenant, DraftReviewError, write=False)
+        from app.modules.ai.tasks.models import AssistantTask
+
+        stmt = select(AssistantTask.id, AssistantTask.status).where(
+            AssistantTask.tenant_id == tenant,
+            AssistantTask.id.in_(ids),
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return {str(row[0]): row[1] for row in rows}
+
+    async def end_task(self, plan: Plan, *, outcome: str) -> str | None:
+        from .plan import PlanError
+        from .plan_task import end_plan_review_task
+
+        try:
+            return await end_plan_review_task(self._session, plan, outcome=outcome)
+        except PlanError as exc:
+            raise DraftReviewError("not_reviewable", str(exc)) from None
+
 
 @dataclass
 class InMemoryDraftReviewStore:
@@ -246,6 +288,9 @@ class InMemoryDraftReviewStore:
 
     plans: InMemoryPlanStore = field(default_factory=InMemoryPlanStore)
     _audit: dict[str, KernelAuditEvent] = field(default_factory=dict)
+    # Optional task-session double (tests): when set, dismiss/expire end
+    # the real AssistantTaskService row in it, exactly like the DB store.
+    task_session: Any = None
 
     async def list_prepared(
         self, tenant_id: str, workspace_id: str | None, *, limit: int, now: datetime
@@ -334,6 +379,31 @@ class InMemoryDraftReviewStore:
         self._audit[event_id] = event
         return event
 
+    async def task_statuses(self, tenant_id: str, task_ids: tuple[str, ...]) -> dict[str, str]:
+        if self.task_session is None:
+            return {}
+        from app.modules.ai.tasks.models import AssistantTask
+
+        wanted = set(task_ids)
+        return {
+            str(row.id): row.status
+            for row in self.task_session.rows
+            if isinstance(row, AssistantTask)
+            and str(row.tenant_id) == tenant_id
+            and str(row.id) in wanted
+        }
+
+    async def end_task(self, plan: Plan, *, outcome: str) -> str | None:
+        if self.task_session is None:
+            return None  # legacy/no-task wiring: honestly absent
+        from .plan import PlanError
+        from .plan_task import end_plan_review_task
+
+        try:
+            return await end_plan_review_task(self.task_session, plan, outcome=outcome)
+        except PlanError as exc:
+            raise DraftReviewError("not_reviewable", str(exc)) from None
+
 
 def build_store(session: Any) -> DbDraftReviewStore:
     """DB store for this surface; refuses unless the flag is shadow,
@@ -383,6 +453,7 @@ def card_out(
     *,
     now: datetime | None = None,
     currency: str | None = None,
+    task_status: str | None = None,
 ) -> dict[str, Any]:
     """The draft card. ``changes`` are the plan's real operands;
     ``approval_kind``/``approval_status`` state plainly that no
@@ -410,6 +481,9 @@ def card_out(
         "tenant_id": plan.tenant_id,
         "workspace_id": plan.workspace_id,
         "task_id": plan.task_id,
+        # Real review-task status, or None when no task row exists
+        # (legacy plan) -- never fabricated from the plan state.
+        "task_status": task_status,
         "capability": plan.capability,
         "risk": plan.risk.value,
         "approval_kind": "none",
@@ -507,10 +581,20 @@ async def list_drafts(
     )
     visible = [plan for plan in prepared if _visible(reviewer, plan)]
     truncated = len(visible) > limit or len(prepared) >= fetch
+    page = visible[:limit]
+    statuses = await store.task_statuses(reviewer.tenant_id, tuple(plan.task_id for plan in page))
     items = []
-    for plan in visible[:limit]:
+    for plan in page:
         events = await store.audit_events(reviewer.tenant_id, plan.plan_id)
-        items.append(card_out(plan, events, now=now, currency=reviewer.currency))
+        items.append(
+            card_out(
+                plan,
+                events,
+                now=now,
+                currency=reviewer.currency,
+                task_status=statuses.get(plan.task_id),
+            )
+        )
     return {"items": items, "count": len(items), "truncated": truncated, "executed": False}
 
 
@@ -530,7 +614,10 @@ async def get_draft(
     if plan is None:
         return None
     events = await store.audit_events(reviewer.tenant_id, plan.plan_id)
-    return card_out(plan, events, now=now, currency=reviewer.currency)
+    statuses = await store.task_statuses(reviewer.tenant_id, (plan.task_id,))
+    return card_out(
+        plan, events, now=now, currency=reviewer.currency, task_status=statuses.get(plan.task_id)
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -574,9 +661,15 @@ async def _act(
     if not replay:
         if plan.status is PlanStatus.PREPARED and plan.is_expired(now):
             # Dismiss/review-vs-expire race, and plain late action:
-            # one idempotent expired outcome, no write, no error that
-            # distinguishes states. Repeating it returns the same.
-            card = card_out(plan, events, now=now, currency=reviewer.currency)
+            # one idempotent expired outcome, no plan/audit/approval/
+            # domain write and no error that distinguishes states.
+            # The review task ends EXPIRED (same clock, same tx) so it
+            # never sits WAITING_INPUT past its plan; repeating the
+            # action returns the same outcome with no new event.
+            task_status = await store.end_task(plan, outcome="expired")
+            card = card_out(
+                plan, events, now=now, currency=reviewer.currency, task_status=task_status
+            )
             return {**card, "action": "expired", "idempotent_replay": True}
         if plan.status is not PlanStatus.PREPARED:
             raise DraftReviewError(
@@ -594,10 +687,24 @@ async def _act(
                     raise DraftReviewError("not_found", "draft plan not found")
                 current_events = await store.audit_events(reviewer.tenant_id, current.plan_id)
                 if current.status is PlanStatus.DISMISSED:
-                    card = card_out(current, current_events, now=now, currency=reviewer.currency)
+                    task_status = await store.end_task(current, outcome="dismissed")
+                    card = card_out(
+                        current,
+                        current_events,
+                        now=now,
+                        currency=reviewer.currency,
+                        task_status=task_status,
+                    )
                     return {**card, "action": "dismissed", "idempotent_replay": True}
                 if current.is_expired(now):
-                    card = card_out(current, current_events, now=now, currency=reviewer.currency)
+                    task_status = await store.end_task(current, outcome="expired")
+                    card = card_out(
+                        current,
+                        current_events,
+                        now=now,
+                        currency=reviewer.currency,
+                        task_status=task_status,
+                    )
                     return {**card, "action": "expired", "idempotent_replay": True}
                 raise DraftReviewError(
                     "not_reviewable",
@@ -621,7 +728,15 @@ async def _act(
             event_id=_event_id(kind, plan, reviewer.user_id if kind == REVIEWED_EVENT else None),
         )
         events = await store.audit_events(reviewer.tenant_id, plan.plan_id)
-    card = card_out(plan, events, now=now, currency=reviewer.currency)
+    if kind == DISMISSED_EVENT:
+        # Dismiss (first or replay) ends the review task CANCELLED in
+        # the same transaction; replay is event-free. Review-mark
+        # leaves the task WAITING_INPUT -- it is not a decision.
+        task_status = await store.end_task(plan, outcome="dismissed")
+    else:
+        statuses = await store.task_statuses(reviewer.tenant_id, (plan.task_id,))
+        task_status = statuses.get(plan.task_id)
+    card = card_out(plan, events, now=now, currency=reviewer.currency, task_status=task_status)
     return {
         **card,
         "action": "reviewed" if kind == REVIEWED_EVENT else "dismissed",
@@ -662,8 +777,9 @@ async def dismiss_draft(
     now: datetime | None = None,
     mode: DraftReviewMode | None = None,
 ) -> dict[str, Any]:
-    """Dismiss a live draft: plan ``prepared -> dismissed`` plus the
-    dismiss audit row, one caller transaction, no approval record.
+    """Dismiss a live draft: plan ``prepared -> dismissed``, the
+    dismiss audit row, and the review task ending CANCELLED -- one
+    caller transaction, no approval record, nothing queued.
     Replaying (by anyone) returns the original dismissal."""
     return await _act(
         store,

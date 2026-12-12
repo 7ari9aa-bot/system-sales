@@ -286,3 +286,97 @@ async def ensure_plan_task(
             raise PlanError(f"task is {status.value}; cannot prepare a plan on it")
     await session.flush()
     return task
+
+
+async def end_plan_review_task(
+    session: Any,
+    plan: Plan,
+    *,
+    outcome: str,
+) -> str | None:
+    """End the L2 review task for a dismissed/expired draft (Phase 11
+    integration: draft-review surface x task row).
+
+    Dismiss ends the task CANCELLED (nothing was done, nothing went
+    wrong -- never COMPLETED/FAILED); expiry ends it EXPIRED. Open steps
+    are cancelled, no job is created, and the task never passes through
+    QUEUED. Review-mark deliberately does NOT call this: the task stays
+    WAITING_INPUT until dismiss/expiry.
+
+    Returns the terminal task status, or None for a legacy plan with no
+    task row (prepared before the task wiring / surface-off era): the
+    absence is reported, never fabricated away. Idempotent replay of
+    the same outcome returns the stored terminal status with no new
+    event. A task waiting on a *different* plan (supersede successor),
+    a non-review task, or a WAITING_APPROVAL/claimable task refuses --
+    dismissing a superseded draft must never end its successor's task,
+    and L2 review is never conflated with L3 approval waiting. The
+    caller owns the transaction, so a refusal rolls the dismiss back
+    with it.
+    """
+    from app.modules.ai.tasks.service import AssistantTaskService, TaskNotFoundError
+    from app.modules.ai.tasks.states import TERMINAL_TASK_STATUSES, StepStatus, TaskStatus
+
+    if outcome not in ("dismissed", "expired"):
+        raise PlanError(f"unknown draft-review outcome {outcome!r}")
+    if plan.risk is not RiskLevel.L2_DRAFT:
+        raise PlanError("only an L2 draft has a review task to end")
+    try:
+        tenant_uuid = uuid.UUID(plan.tenant_id)
+        task_uuid = uuid.UUID(plan.task_id)
+        plan_uuid = uuid.UUID(plan.plan_id)
+    except (ValueError, AttributeError) as exc:
+        raise PlanError("plan task/tenant/plan id is not a UUID") from exc
+    try:
+        task = await AssistantTaskService.get_task(session, tenant_uuid, task_uuid)
+    except TaskNotFoundError:
+        return None  # legacy plan: no row, honestly reported as absent
+    status = TaskStatus(task.status)
+    target = TaskStatus.CANCELLED if outcome == "dismissed" else TaskStatus.EXPIRED
+    if status in TERMINAL_TASK_STATUSES:
+        if status is target and task.plan_id == plan_uuid:
+            return status.value  # idempotent replay, no duplicate event
+        raise PlanError(f"task is {status.value}; cannot end it as {outcome}")
+    waiting = task.waiting or {}
+    stamped = task.input or {}
+    if task.plan_id != plan_uuid or waiting.get("plan_id") not in (None, plan.plan_id):
+        raise PlanError("task is waiting on a different plan; refusing to end it")
+    if waiting.get("kind") not in (None, "plan_review") or stamped.get("review_only") is not True:
+        raise PlanError("task is not an L2 review task; refusing to end it")
+    if status not in (
+        TaskStatus.CREATED,
+        TaskStatus.PLANNING,
+        TaskStatus.WAITING_INPUT,
+        TaskStatus.PAUSED,
+    ):
+        raise PlanError(f"task is {status.value}; L2 review task cannot end from there")
+    result = {
+        **(task.result or {}),
+        "draft_review": {
+            "outcome": outcome,
+            "plan_id": plan.plan_id,
+            "changes_hash": plan.changes_hash,
+            "executed": False,
+        },
+    }
+    steps = await AssistantTaskService.list_steps(session, tenant_uuid, task_uuid)
+    for step in steps:
+        if StepStatus(step.status) in (
+            StepStatus.PENDING,
+            StepStatus.RUNNING,
+            StepStatus.WAITING_INPUT,
+        ):
+            await AssistantTaskService.transition_step(
+                session, tenant_uuid, task_uuid, step.step_key, StepStatus.CANCELLED
+            )
+    if outcome == "dismissed":
+        task = await AssistantTaskService.transition(
+            session, task, TaskStatus.CANCELLING, result=result, error="draft dismissed"
+        )
+        task = await AssistantTaskService.transition(session, task, TaskStatus.CANCELLED)
+    else:
+        task = await AssistantTaskService.transition(
+            session, task, TaskStatus.EXPIRED, result=result, error="draft expired"
+        )
+    await session.flush()
+    return TaskStatus(task.status).value

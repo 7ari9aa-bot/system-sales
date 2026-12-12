@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 /**
  * Phase 11 Team B — L2 draft review card/queue (mock data, flag OFF).
- * Pins the Team D S1 frontend invariants: review is not approval (no
- * approve/reject/apply affordance or wording), dismiss is the only
- * write and is hash-bound, shadow-era drafts never render, stored-plan
- * operands only (machine summary hidden), exact-count honesty, and
- * flag OFF renders/fetches nothing.
+ * Pins the Team D S1 frontend invariants against the REAL Team A
+ * backend shape (reconciled at integration): review is not approval
+ * (no approve/reject/apply affordance or wording), review-mark and
+ * dismiss are the only writes and are hash-bound, shadow-era drafts
+ * render only as explicitly draft-only cards, stored-plan operands
+ * only (machine summary hidden), exact-count honesty, and flag OFF
+ * renders/fetches nothing.
  */
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -23,21 +25,40 @@ import { deriveDraftState, orderDraftQueue } from "./draftReviewView";
 const NOW = Date.parse("2026-12-12T00:00:00Z");
 const HASH = "0123456789abcdef".repeat(4);
 
+// Exact Team A card shape (kernel/draft_review.py card_out).
 const payload = ({ capability, changes, exceptions = [], scope = {}, ...rest }) => ({
-  review_id: "rev-11",
   plan_id: "plan-11",
+  tenant_id: "tenant-11",
+  workspace_id: "ws-11",
   task_id: "task-11-abcdef",
-  task_status: "waiting_review",
-  changes_hash: HASH,
+  task_status: "waiting_input",
   capability,
   risk: "l2_draft",
-  status: "pending_review",
-  channel: "voice",
+  approval_kind: "none",
+  approval_status: "not_requested_l2_draft",
+  status: "prepared",
+  state: "prepared",
+  reviewable: true,
+  is_expired: false,
+  reviewed_by_user_id: null,
+  reviewed_at: null,
+  dismissed_by_user_id: null,
+  dismissed_at: null,
+  changes_hash: HASH,
+  prepared_at: "2026-12-11T23:50:00Z",
+  operands_as_of: "2026-12-11T23:50:00Z",
+  drift_checked: false,
+  drift_detected: null,
+  prepare_era: "shadow",
+  draft_only: true,
+  apply_available: false,
+  amount_minor_total: null,
+  quantity_total: null,
   created_at: "2026-12-11T23:50:00Z",
   expires_at: "2026-12-12T00:50:00Z",
-  is_expired: false,
   currency: "EGP",
   executed: false,
+  execution_queued: false,
   ...rest,
   plan: {
     plan_id: "plan-11",
@@ -82,50 +103,64 @@ describe("Phase 11 draft review — contract (fail-closed)", () => {
     expect(draftReviewCardEnabled({ VITE_FIHRIST_V2_DRAFT_REVIEW_CARD: "1" })).toBe(true);
   });
 
-  it("normalizes the expected shape and defensive aliases", () => {
+  it("normalizes the real backend shape (plan_id, state, task row)", () => {
     const data = normalizeDraftReview(purchase());
+    expect(data.planId).toBe("plan-11");
     expect(data.status).toBe("pending-review");
+    expect(data.reviewed).toBe(false);
     expect(data.dismissable).toBe(true);
     expect(data.taskStatus).toBe("waiting_review");
-    const alias = normalizeDraftReview({
+    expect(data.driftChecked).toBe(false);
+    // Reviewed mark: still pending-review and dismissible.
+    const reviewed = normalizeDraftReview({
       ...purchase(),
-      review_id: undefined,
-      request_id: "req-9",
-      status: "prepared",
+      state: "reviewed",
+      reviewed_at: "2026-12-11T23:55:00Z",
     });
-    expect(alias.reviewId).toBe("req-9");
-    expect(alias.status).toBe("pending-review");
+    expect(reviewed.status).toBe("pending-review");
+    expect(reviewed.reviewed).toBe(true);
+    expect(reviewed.dismissable).toBe(true);
+    // Legacy plan with no task row: honest null, still renders.
+    expect(normalizeDraftReview({ ...purchase(), task_status: null }).taskStatus).toBeNull();
   });
 
-  it("refuses non-L2, import, executed, queued, shadow and hash-mismatch payloads", () => {
+  it("refuses non-L2, import, executed, queued and unsafe payloads", () => {
     expect(normalizeDraftReview(payload({ capability: "import.session.start", changes: [] }))).toBeNull();
-    expect(normalizeDraftReview({ ...purchase(), risk: "l3" })).toBeNull();
+    expect(normalizeDraftReview({ ...purchase(), risk: "l3_internal_write" })).toBeNull();
     expect(normalizeDraftReview({ ...purchase(), executed: true })).toBeNull();
     expect(normalizeDraftReview({ ...purchase(), execution_queued: true })).toBeNull();
-    expect(normalizeDraftReview({ ...purchase(), mode: "shadow" })).toBeNull();
-    expect(normalizeDraftReview({ ...purchase(), era: "shadow" })).toBeNull();
+    // Shadow era without the draft-only stamps, or with apply open.
+    expect(normalizeDraftReview({ ...purchase(), draft_only: false })).toBeNull();
+    expect(normalizeDraftReview({ ...purchase(), apply_available: true })).toBeNull();
+    expect(normalizeDraftReview({ ...purchase(), prepare_era: "live" })).toBeNull();
+    // An approval claiming to exist is not this surface.
+    expect(normalizeDraftReview({ ...purchase(), approval_kind: "single" })).toBeNull();
+    expect(normalizeDraftReview({ ...purchase(), approval_status: "pending" })).toBeNull();
+    // Claimable/approval task statuses on an L2 draft are a lie.
+    for (const task_status of ["queued", "running", "waiting_approval", "completed", "failed"]) {
+      expect(normalizeDraftReview({ ...purchase(), task_status })).toBeNull();
+    }
     const mismatch = purchase();
     mismatch.plan = { ...mismatch.plan, changes_hash: "f".repeat(64) };
     expect(normalizeDraftReview(mismatch)).toBeNull();
-    expect(normalizeDraftReview({ ...purchase(), status: "approved" })).toBeNull();
-    expect(normalizeDraftReview({ ...purchase(), status: "rejected" })).toBeNull();
+    const wrongPlan = purchase();
+    wrongPlan.plan = { ...wrongPlan.plan, plan_id: "plan-other" };
+    expect(normalizeDraftReview(wrongPlan)).toBeNull();
+    expect(normalizeDraftReview({ ...purchase(), status: "approved", state: "prepared" })).toBeNull();
+    expect(normalizeDraftReview({ ...purchase(), status: "rejected", state: "rejected" })).toBeNull();
   });
 
-  it("drift is detected from flag or data_version mismatch", () => {
-    expect(normalizeDraftReview({ ...purchase(), drifted: true }).drifted).toBe(true);
-    expect(
-      normalizeDraftReview({
-        ...purchase(),
-        prepared_data_version: "v1",
-        current_data_version: "v2",
-      }).drifted,
-    ).toBe(true);
-    expect(normalizeDraftReview(purchase()).drifted).toBe(false);
+  it("drift honesty: detected label, unchecked is not fresh", () => {
+    expect(normalizeDraftReview({ ...purchase(), drift_detected: true, drift_checked: true }).drifted).toBe(true);
+    const unchecked = normalizeDraftReview(purchase());
+    expect(unchecked.drifted).toBe(false);
+    expect(unchecked.driftChecked).toBe(false);
   });
 
   it("classifies errors, 404 first", () => {
     expect(classifyDraftReviewError({ status: 404 })).toBe("not_found");
-    expect(classifyDraftReviewError({ status: 410, code: "draft_expired" })).toBe("expired");
+    expect(classifyDraftReviewError({ status: 409, code: "draft_not_reviewable" })).toBe("conflict");
+    expect(classifyDraftReviewError({ status: 422, code: "validation_error" })).toBe("validation");
     expect(classifyDraftReviewError({ status: 409, code: "draft_hash_mismatch" })).toBe("hash_mismatch");
     expect(classifyDraftReviewError({ status: 500 })).toBe("generic");
   });
@@ -186,6 +221,19 @@ describe("Phase 11 draft review — card", () => {
     }
   });
 
+  it("review-mark keeps the draft pending and dismissible", async () => {
+    const data = normalizeDraftReview(purchase());
+    const onReview = vi.fn(async () => ({ ...data, reviewed: true }));
+    const { container } = wrap(
+      <DraftReviewCard data={data} now={NOW} onDismiss={vi.fn()} onReview={onReview} />,
+    );
+    expect(container.textContent).toContain("ما اتراجعتش تاني");
+    fireEvent.click(screen.getByRole("button", { name: /علّمت إني راجعتها/ }));
+    await waitFor(() => expect(screen.getByText("راجعتها")).toBeTruthy());
+    expect(onReview).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: /تجاهل المسودة/ })).toBeTruthy();
+  });
+
   it("dismiss needs a confirm step, then shows the dismissed state", async () => {
     const data = normalizeDraftReview(purchase());
     const onDismiss = vi.fn(async () => ({ ...data, status: "dismissed" }));
@@ -216,7 +264,13 @@ describe("Phase 11 draft review — card", () => {
       ["expired", "انتهت مدة المسودة دي"],
       ["superseded", "اتبدلت بمسودة أحدث"],
     ]) {
-      const data = normalizeDraftReview({ ...purchase(), status });
+      const raw = purchase();
+      raw.status = status;
+      raw.state = status;
+      raw.reviewable = false;
+      raw.task_status = status === "dismissed" ? "cancelled" : status === "expired" ? "expired" : "waiting_input";
+      raw.plan = { ...raw.plan, status };
+      const data = normalizeDraftReview(raw);
       const { container, unmount } = wrap(<DraftReviewCard data={data} now={NOW} />);
       expect(container.textContent).toContain(label);
       expect(screen.queryByRole("button", { name: /تجاهل المسودة/ })).toBeNull();
@@ -230,7 +284,7 @@ describe("Phase 11 draft review — card", () => {
       expires_at: "2026-12-11T23:59:00Z",
     });
     expect(deriveDraftState(expired, NOW)).toBe("expired");
-    const drifted = normalizeDraftReview({ ...purchase(), drifted: true });
+    const drifted = normalizeDraftReview({ ...purchase(), drift_detected: true, drift_checked: true });
     const { container } = wrap(<DraftReviewCard data={drifted} now={NOW} onDismiss={vi.fn()} />);
     expect(container.textContent).toContain("القيمة اتغيرت من وقت التجهيز");
     expect(container.textContent).toContain("اتجهزت");
@@ -283,21 +337,24 @@ describe("Phase 11 draft review — queue", () => {
   });
 
   it("lists pending first by expiry, counts pending, warns on truncation", async () => {
-    const later = normalizeDraftReview({
-      ...purchase(),
-      review_id: "rev-later",
-      expires_at: "2026-12-12T02:00:00Z",
-    });
+    const laterRaw = purchase();
+    laterRaw.plan_id = "plan-later";
+    laterRaw.plan = { ...laterRaw.plan, plan_id: "plan-later" };
+    laterRaw.expires_at = "2026-12-12T02:00:00Z";
+    const later = normalizeDraftReview(laterRaw);
     const sooner = normalizeDraftReview(purchase());
-    const done = normalizeDraftReview({
-      ...purchase(),
-      review_id: "rev-done",
-      status: "dismissed",
-    });
-    expect(orderDraftQueue([done, later, sooner], NOW).map((i) => i.reviewId)).toEqual([
-      "rev-11",
-      "rev-later",
-      "rev-done",
+    const doneRaw = purchase();
+    doneRaw.plan_id = "plan-done";
+    doneRaw.status = "dismissed";
+    doneRaw.state = "dismissed";
+    doneRaw.reviewable = false;
+    doneRaw.task_status = "cancelled";
+    doneRaw.plan = { ...doneRaw.plan, plan_id: "plan-done", status: "dismissed" };
+    const done = normalizeDraftReview(doneRaw);
+    expect(orderDraftQueue([done, later, sooner], NOW).map((i) => i.planId)).toEqual([
+      "plan-11",
+      "plan-later",
+      "plan-done",
     ]);
     const fetchQueue = vi.fn(async () => ({
       items: [later, sooner],

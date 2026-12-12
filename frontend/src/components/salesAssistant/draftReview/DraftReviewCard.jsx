@@ -5,8 +5,9 @@
  * Review/dismiss ONLY: there is no approve action here and nothing is
  * queued or changed in the store from this card. The merchant reads
  * the prepared draft (same operand/exception/money rendering as the
- * approval card, reused — not copied) and may dismiss it from the
- * review queue. Copy must never imply an approval or a store change.
+ * approval card, reused — not copied), may mark it reviewed (the
+ * draft stays in the queue), and may dismiss it from the review
+ * queue. Copy must never imply an approval or a store change.
  *
  * Visual patterns follow the real assistant surface: rounded-2xl
  * border bg-card cards, Badge tones, dir="auto" Arabic copy, money via
@@ -47,6 +48,7 @@ import {
   classifyDraftReviewError,
   dismissDraftReview,
   isDraftReviewCardEnabled,
+  reviewDraftReview,
 } from "./draftReviewContract";
 import { deriveDraftState } from "./draftReviewView";
 
@@ -75,6 +77,7 @@ export default function DraftReviewCard({
   error = null,
   onRetry,
   onDismiss,
+  onReview,
   now: nowProp,
 }) {
   const t = useT();
@@ -84,6 +87,8 @@ export default function DraftReviewCard({
   const [submitting, setSubmitting] = useState(false);
   const [dismissError, setDismissError] = useState(null); // error kind | null
   const [localState, setLocalState] = useState(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
 
   const now = nowProp ?? tick;
   const state = localState ?? deriveDraftState(data, now);
@@ -144,11 +149,18 @@ export default function DraftReviewCard({
   }
 
   const groups = groupChanges(data.changes);
-  const totals = planTotals(data);
+  const computedTotals = planTotals(data);
+  // Server totals win when sent, so the card cannot drift from the
+  // backend's own change sums.
+  const totals = {
+    ...computedTotals,
+    amountMinorTotal: data.amountMinorTotal ?? computedTotals.amountMinorTotal,
+    quantityTotal: data.quantityTotal ?? computedTotals.quantityTotal,
+  };
   const impacts = highImpactReasons(data);
   const remaining = state === "pending-review" ? expiryRemaining(data.expiresAt, now) : null;
   const StateIcon = STATE_ICON[state];
-  const titleId = `draft-review-title-${data.reviewId}`;
+  const titleId = `draft-review-title-${data.planId}`;
   const canDismiss = state === "pending-review" && data.dismissable === true;
 
   async function submitDismiss() {
@@ -172,6 +184,29 @@ export default function DraftReviewCard({
     }
   }
 
+  async function submitReview() {
+    setReviewing(true);
+    setDismissError(null);
+    try {
+      const result = onReview ? await onReview() : await reviewDraftReview(data);
+      if (result?.status === "expired") {
+        setLocalState("expired");
+      } else {
+        // Review-mark is not a decision: the draft stays in the
+        // queue, still dismissible, task still waiting.
+        setReviewed(true);
+      }
+    } catch (err) {
+      const kind = classifyDraftReviewError(err);
+      setDismissError(kind);
+      if (kind === "conflict" || kind === "hash_mismatch" || kind === "not_found") {
+        setLocalState("not_dismissable");
+      }
+    } finally {
+      setReviewing(false);
+    }
+  }
+
   return (
     <Shell labelledBy={titleId}>
       <header className="space-y-3">
@@ -186,6 +221,12 @@ export default function DraftReviewCard({
             <Badge tone="warning">
               <Clock className="h-3.5 w-3.5" aria-hidden />
               {t("draftReview.pendingBadge")}
+            </Badge>
+          ) : null}
+          {state === "pending-review" && (reviewed || data.reviewed) ? (
+            <Badge tone="muted">
+              <Eye className="h-3.5 w-3.5" aria-hidden />
+              {t("draftReview.reviewedBadge")}
             </Badge>
           ) : null}
         </div>
@@ -204,6 +245,11 @@ export default function DraftReviewCard({
             <bdi dir="auto" className="tabular-nums">
               {new Date(data.createdAt).toLocaleString()}
             </bdi>
+          </p>
+        ) : null}
+        {!data.drifted && data.driftChecked === false && state === "pending-review" ? (
+          <p dir="auto" className="text-[13px] leading-6 text-muted-foreground">
+            {t("draftReview.driftUnchecked")}
           </p>
         ) : null}
         {data.drifted ? (
@@ -412,15 +458,28 @@ export default function DraftReviewCard({
         ) : (
           <div className="space-y-3">
             {canDismiss ? (
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => setConfirming(true)}
-                className="inline-flex items-center gap-2 min-h-12 px-5 rounded-xl border border-destructive/40 text-destructive text-[14px] font-medium transition hover:bg-destructive/5 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
-              >
-                <X className="h-4 w-4" aria-hidden />
-                {t("draftReview.dismiss")}
-              </button>
+              <div className="flex flex-wrap gap-3">
+                {!(reviewed || data.reviewed) ? (
+                  <button
+                    type="button"
+                    disabled={reviewing || submitting}
+                    onClick={submitReview}
+                    className="inline-flex items-center gap-2 min-h-12 px-5 rounded-xl border border-border text-[14px] font-medium transition hover:border-primary/40 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+                  >
+                    <Eye className="h-4 w-4" aria-hidden />
+                    {reviewing ? t("draftReview.reviewing") : t("draftReview.markReviewed")}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => setConfirming(true)}
+                  className="inline-flex items-center gap-2 min-h-12 px-5 rounded-xl border border-destructive/40 text-destructive text-[14px] font-medium transition hover:bg-destructive/5 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/50"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                  {t("draftReview.dismiss")}
+                </button>
+              </div>
             ) : (
               <p role="status" dir="auto" className="text-[13px] leading-6 text-muted-foreground">
                 {t("draftReview.state.not_dismissable")}

@@ -21,11 +21,16 @@ Contract (frontend team):
 - ``POST /api/v1/ai/v2/draft-reviews/{plan_id}/review`` and
   ``.../dismiss``, body ``{expected_changes_hash}`` -> card +
   ``{action, idempotent_replay, executed: false,
-  execution_queued: false}``. Echo the card's ``changes_hash``
+  execution_queued: false}``; the card carries ``task_id`` +
+  ``task_status`` (``waiting_input`` while reviewable, ``cancelled``
+  after dismiss, ``expired`` after the expired outcome, ``null`` for
+  a legacy plan with no task row). Echo the card's ``changes_hash``
   verbatim. Replaying a review (same user) or a dismiss (anyone)
   returns the stored mark with ``idempotent_replay: true``; acting
   after expiry returns the idempotent ``action: "expired"`` outcome
-  (200, no write). There is no approve/accept/apply verb.
+  (200, no plan/audit write; the review task ends ``expired``).
+  There is no approve/accept/apply verb, and the closed body schema
+  refuses ``screen_confirmed`` -- channel is server-derived.
 Errors use the unified envelope; codes: ``not_found`` 404 (also when
 the surface is off), ``draft_hash_mismatch`` 409,
 ``draft_not_reviewable`` 409 (already terminal), ``validation_error``
@@ -74,6 +79,7 @@ class DraftReviewCardOut(BaseModel):
     tenant_id: str
     workspace_id: str
     task_id: str
+    task_status: str | None = None
     capability: str
     risk: str
     approval_kind: str

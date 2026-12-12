@@ -12,7 +12,8 @@
  *
  * Review/dismiss only: each card carries its assistant task row
  * (task id + status) when the backend sends one, pending-review drafts
- * sort first by soonest expiry, and dismissing is the only write.
+ * sort first by soonest expiry, and review-mark/dismiss are the only
+ * writes.
  * `enabled`/`fetchQueue` props exist for tests; production mounts with
  * no props and reads the flag + real contract.
  */
@@ -106,7 +107,7 @@ export default function DraftReviewQueue({
         </p>
       ) : null}
       {ordered.map((item) => (
-        <DraftReviewCard key={item.reviewId} data={item} now={now} />
+        <DraftReviewCard key={item.planId} data={item} now={now} />
       ))}
     </div>
   );

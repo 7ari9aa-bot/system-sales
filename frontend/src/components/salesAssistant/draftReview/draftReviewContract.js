@@ -1,72 +1,80 @@
 /**
- * FIHRIST v2 Phase 11 (Team B) — L2 DRAFT REVIEW client contract.
+ * FIHRIST v2 Phase 11 — L2 DRAFT REVIEW client contract.
  *
  * Review/dismiss ONLY. This surface is deliberately NOT an approval:
  * Phase 10 proved L2 drafts take no approval record (policy/runtime/DB
  * all refuse), so this card never offers an approve action and never
- * queues anything. The only write is dismissing the draft from the
- * review queue. Wording on the card must never promise otherwise.
+ * queues anything. The writes are a hash-bound review-mark and a
+ * hash-bound dismiss, both screen-only. Wording on the card must
+ * never promise otherwise.
  *
  * FLAG OFF BY DEFAULT: nothing renders or fetches unless
- * VITE_FIHRIST_V2_DRAFT_REVIEW_CARD=1. The backend surface is expected
- * to 404 while its own shadow flags are off; a 404 here is silent.
+ * VITE_FIHRIST_V2_DRAFT_REVIEW_CARD=1. This frontend flag is separate
+ * from the backend AI_V2_DRAFT_REVIEW flag (off|shadow, default off);
+ * both must be enabled deliberately, and a backend 404 here is silent.
  *
- * === EXPECTED BACKEND CONTRACT (Team A, building in parallel) ===
- * This file is the ONLY place that knows the wire shape, so an
- * integration mismatch is a one-file fix. Expected, mirroring the real
- * plan-approvals shapes (planApprovalContract.js), all under /api/v1
- * with tenant auth context:
+ * === REAL BACKEND CONTRACT (Team A, reconciled at integration) ===
+ * This file is the ONLY place that knows the wire shape. All paths
+ * under /api/v1 with tenant auth context:
  *
  *   GET  /ai/v2/draft-reviews?limit=50
- *     -> { items: [draft], truncated: bool, executed: false }
- *   GET  /ai/v2/draft-reviews/{review_id} -> draft
- *   POST /ai/v2/draft-reviews/{review_id}/dismiss
- *     body { expected_changes_hash, screen_confirmed: true }
- *     -> draft (status "dismissed") + { executed: false }
+ *     -> { items: [card], count, truncated: bool, executed: false }
+ *   GET  /ai/v2/draft-reviews/{plan_id} -> card
+ *   POST /ai/v2/draft-reviews/{plan_id}/review
+ *   POST /ai/v2/draft-reviews/{plan_id}/dismiss
+ *     body { expected_changes_hash }  (closed schema — a client-sent
+ *     screen_confirmed is refused 422; channel is server-derived)
+ *     -> card + { action: "reviewed"|"dismissed"|"expired",
+ *                 idempotent_replay: bool }
  *
- *   draft = { review_id, status, capability, risk ("l2_draft"|2),
- *     changes_hash, created_at, expires_at, is_expired, currency,
- *     channel, task_id, task_status, executed: false,
+ *   card = { plan_id, task_id, task_status, capability, risk:
+ *     "l2_draft", approval_kind: "none", approval_status:
+ *     "not_requested_l2_draft", status: "prepared"|"dismissed"|
+ *     "expired"|"superseded", state: "prepared"|"reviewed"|
+ *     "dismissed"|"expired"|"superseded", reviewable, is_expired,
+ *     reviewed_at, dismissed_at, changes_hash, prepared_at,
+ *     operands_as_of, drift_checked: false, drift_detected: null,
+ *     prepare_era: "shadow", draft_only: true,
+ *     apply_available: false, amount_minor_total, quantity_total,
+ *     created_at, expires_at, currency, executed: false,
+ *     execution_queued: false,
  *     plan: { plan_id, status, summary, changes[] {entity, entity_id,
  *       field, before, after, amount_minor, quantity}, changes_hash,
  *       scope, exceptions[], risk, capability, expires_at, ... } }
  *
- *   status: "pending_review" | "dismissed" | "expired" | "superseded"
- *   capability: one of the four L2 prepare capabilities below.
- *   task_status (optional, assistant task row): "queued" | "running" |
- *     "waiting" | "completed" | "failed" | "cancelled".
+ *   task_status: "waiting_input" (review task awaiting the merchant)
+ *     | "cancelled" (dismissed) | "expired" | null (legacy plan with
+ *     no task row). A queued/running/waiting_approval/completed/
+ *     failed task status on an L2 draft is a claimable-work lie and
+ *     fails closed below.
  *
- * Defensive aliases accepted so a naming drift degrades gracefully
- * instead of blanking the queue: id from review_id|draft_review_id|
- * request_id|id; status pending|prepared -> pending_review,
- * review_dismissed -> dismissed; flat changes/exceptions/scope when
- * there is no nested plan; dismissable from dismissable|can_dismiss|
- * reviewable (absent = dismissable while pending_review); task from
- * task_id/task_status or a nested task {id, status}.
+ * Shadow era, honestly: every L2 prepare is shadow-only today, so the
+ * backend stamps prepare_era "shadow" with draft_only true and
+ * apply_available false. Surfacing those drafts is exactly what
+ * enabling BOTH flags means — a draft-only review list, nothing
+ * executed, no apply path, 60m TTL bounding any backlog. A shadow
+ * payload WITHOUT the draft-only stamps, or with apply available,
+ * still fails closed. (Per-tenant enable-time era stamp remains a
+ * named backend residual before any tenant flag-on.)
  *
- * Fail-closed normalization: unknown capability (anything but the four
- * L2 caps — import staging and L3/L4 plans do NOT belong here), risk
- * other than L2 when present, executed === true, execution_queued ===
- * true (review is not approval; nothing is ever queued from here),
- * a shadow-era draft (mode/era/prepare_mode === "shadow" — shadow's
- * contract is merchant-visible answer unchanged, so shadow-prepared
- * drafts must never surface here even if listed), missing id/hash/
- * expiry, unknown status, or request/plan hash disagreement all
- * normalize to null (error state, no dismiss button) — never a guess.
- * Dismissed is its own terminal vocabulary, never "rejected": no
- * approval was requested, so none was refused. The task row is a
- * review-queue row only — its status never implies claimable work.
- * Operands render from the stored plan only, never model prose (the
- * summary is carried but not rendered); created_at is the as-prepared
- * timestamp and a drift flag (drifted|operands_drifted|
- * snapshot_drift, or prepared vs current data_version mismatch) marks
- * operands that may no longer match the store.
+ * Fail-closed normalization: unknown capability (anything but the
+ * four L2 caps — import staging and L3/L4 plans do NOT belong here),
+ * risk other than l2_draft, approval_kind/approval_status claiming
+ * an approval exists, executed/execution_queued true, missing
+ * plan_id/hash/expiry, unknown status/state (incl. approved/
+ * rejected — an L2 draft can be neither), plan/card hash or plan_id
+ * disagreement, and claimable task statuses all normalize to null
+ * (error state, no dismiss button) — never a guess. Dismissed is its
+ * own terminal vocabulary, never "rejected". Operands render from
+ * the stored plan only, never model prose (the summary is carried
+ * but not rendered); prepared_at is the as-prepared timestamp and
+ * drift_checked false is labelled as not rechecked, never as fresh.
  *
- * Errors (unified envelope, ApiError status/code): 404 not_found (also
- * flag-off / cross-tenant / no permission — silent in the queue), 403
- * permission_denied, 409 draft_hash_mismatch / draft_conflict, 410
- * draft_expired, 400/422 validation. Codes from the plan-approvals
- * surface (approval_*) are accepted as aliases for the same kinds.
+ * Errors (unified envelope, ApiError status/code): 404 not_found
+ * (also flag-off / cross-tenant / no permission — silent in the
+ * queue), 409 draft_hash_mismatch, 409 draft_not_reviewable, 400/422
+ * validation_error. Acting after expiry is NOT an error: it returns
+ * 200 with action "expired".
  */
 import { api } from "@/lib/api";
 
@@ -89,25 +97,23 @@ export function isDraftReviewCardEnabled() {
   return draftReviewCardEnabled(import.meta.env);
 }
 
-const STATUS_ALIASES = {
-  pending_review: "pending-review",
-  pending: "pending-review",
+// Backend state -> card status. "reviewed" is still pending-review
+// (the mark is not a decision; dismiss stays available).
+const STATE_MAP = {
   prepared: "pending-review",
+  reviewed: "pending-review",
   dismissed: "dismissed",
-  review_dismissed: "dismissed",
   expired: "expired",
   superseded: "superseded",
 };
 
-const TASK_STATUSES = new Set([
-  "queued",
-  "waiting_review",
-  "running",
-  "waiting",
-  "completed",
-  "failed",
-  "cancelled",
-]);
+// Real review-task statuses -> label keys. Anything claimable or
+// approval-shaped on an L2 draft fails closed (null payload).
+const TASK_STATUS_MAP = {
+  waiting_input: "waiting_review",
+  cancelled: "cancelled",
+  expired: "expired",
+};
 
 function finiteOrNull(value) {
   const n = typeof value === "number" ? value : Number(value);
@@ -116,46 +122,52 @@ function finiteOrNull(value) {
     : n;
 }
 
-function isL2Risk(raw) {
-  if (raw === undefined || raw === null || raw === "") return true; // absent: capability gate decides
-  if (raw === 2) return true;
-  return /^l2(?:_|$)/i.test(String(raw).trim());
-}
-
-/** Raw draft -> DraftReviewData | null (fail-closed). */
+/** Raw backend card -> DraftReviewData | null (fail-closed). */
 export function normalizeDraftReview(raw) {
   if (!raw || typeof raw !== "object") return null;
-  if (raw.executed === true) return null; // a draft that ran is not this surface
-  if (raw.execution_queued === true) return null; // review never queues anything
-  const era = String(raw.mode ?? raw.era ?? raw.prepare_mode ?? "").trim().toLowerCase();
-  if (era === "shadow") return null; // shadow drafts stay invisible (S1-8)
+  if (raw.executed !== false || raw.execution_queued !== false) return null;
+  // No approval exists or is being asked for — anything else is not
+  // this surface.
+  if (raw.approval_kind !== "none") return null;
+  if (raw.approval_status !== "not_requested_l2_draft") return null;
+  // Shadow-era drafts surface only as explicitly draft-only cards.
+  if (raw.prepare_era !== "shadow") return null;
+  if (raw.draft_only !== true || raw.apply_available !== false) return null;
   const plan = raw.plan && typeof raw.plan === "object" ? raw.plan : null;
+  if (!plan) return null;
 
-  const capability = String(raw.capability ?? plan?.capability ?? "");
+  const capability = String(raw.capability ?? "");
   if (!DRAFT_REVIEW_CAPABILITIES.has(capability)) return null;
-  if (!isL2Risk(raw.risk ?? plan?.risk)) return null;
+  if (plan.capability !== capability) return null;
+  if (String(raw.risk ?? "").toLowerCase() !== "l2_draft") return null;
+  if (String(plan.risk ?? "").toLowerCase() !== "l2_draft") return null;
 
-  const reviewId = raw.review_id ?? raw.draft_review_id ?? raw.request_id ?? raw.id ?? null;
-  const changesHash = raw.changes_hash ?? plan?.changes_hash ?? null;
-  const expiresAt = raw.expires_at ?? plan?.expires_at ?? null;
-  const status = STATUS_ALIASES[String(raw.status ?? "").trim().toLowerCase()] ?? null;
-  if (!reviewId || !changesHash || !status) return null;
+  const planId = raw.plan_id ?? null;
+  const changesHash = raw.changes_hash ?? null;
+  const expiresAt = raw.expires_at ?? null;
+  const state = String(raw.state ?? "").trim().toLowerCase();
+  const status = STATE_MAP[state] ?? null;
+  if (!planId || !changesHash || !status) return null;
+  if (plan.plan_id !== planId) return null;
+  if (plan.changes_hash !== changesHash) return null;
   if (!expiresAt || Number.isNaN(Date.parse(expiresAt))) return null;
-  if (plan?.changes_hash && raw.changes_hash && plan.changes_hash !== raw.changes_hash) {
-    return null; // disagreeing fingerprints: refuse to render a dismiss
+  // Plan status and card state must agree; approved/rejected can
+  // never appear for an L2 draft and refuse here.
+  const planStatus = String(raw.status ?? "").trim().toLowerCase();
+  if (planStatus !== String(plan.status ?? "").trim().toLowerCase()) return null;
+  if (status === "pending-review" && planStatus !== "prepared") return null;
+  if (status !== "pending-review" && planStatus !== status && !(status === "expired" && planStatus === "prepared")) {
+    return null;
   }
 
-  const scope =
-    plan?.scope && typeof plan.scope === "object"
-      ? plan.scope
-      : raw.scope && typeof raw.scope === "object"
-        ? raw.scope
-        : {};
-  const rawChanges = Array.isArray(plan?.changes)
-    ? plan.changes
-    : Array.isArray(raw.changes)
-      ? raw.changes
-      : [];
+  const taskStatusRaw =
+    raw.task_status === null || raw.task_status === undefined
+      ? null
+      : String(raw.task_status).trim().toLowerCase();
+  if (taskStatusRaw !== null && !(taskStatusRaw in TASK_STATUS_MAP)) return null;
+
+  const scope = plan.scope && typeof plan.scope === "object" ? plan.scope : {};
+  const rawChanges = Array.isArray(plan.changes) ? plan.changes : [];
   const changes = rawChanges.map((change) => ({
     entity: String(change?.entity ?? ""),
     entityId: String(change?.entity_id ?? ""),
@@ -166,41 +178,30 @@ export function normalizeDraftReview(raw) {
     quantity: finiteOrNull(change?.quantity),
     label: null,
   }));
-  const rawExceptions = Array.isArray(plan?.exceptions)
-    ? plan.exceptions
-    : Array.isArray(raw.exceptions)
-      ? raw.exceptions
-      : [];
-
-  const dismissableFlag = raw.dismissable ?? raw.can_dismiss ?? raw.reviewable;
-  const task = raw.task && typeof raw.task === "object" ? raw.task : null;
-  const taskStatusRaw = String(raw.task_status ?? task?.status ?? "").trim().toLowerCase();
+  const rawExceptions = Array.isArray(plan.exceptions) ? plan.exceptions : [];
 
   return {
-    reviewId: String(reviewId),
-    planId: raw.plan_id ?? plan?.plan_id ?? null,
-    taskId: raw.task_id ?? task?.id ?? null,
-    taskStatus: TASK_STATUSES.has(taskStatusRaw) ? taskStatusRaw : null,
+    planId: String(planId),
+    taskId: raw.task_id ?? null,
+    taskStatus: taskStatusRaw ? TASK_STATUS_MAP[taskStatusRaw] : null,
     status,
+    reviewed: state === "reviewed" || Boolean(raw.reviewed_at),
     capability,
-    summary: String(plan?.summary ?? raw.summary ?? ""),
+    summary: String(plan.summary ?? ""),
     changesHash: String(changesHash),
     expiresAt: String(expiresAt),
-    createdAt: raw.created_at ?? plan?.created_at ?? null,
-    drifted:
-      raw.drifted === true ||
-      raw.operands_drifted === true ||
-      raw.snapshot_drift === true ||
-      (raw.prepared_data_version != null &&
-        raw.current_data_version != null &&
-        String(raw.prepared_data_version) !== String(raw.current_data_version)),
+    createdAt: raw.prepared_at ?? raw.created_at ?? plan.created_at ?? null,
+    drifted: raw.drift_detected === true,
+    driftChecked: raw.drift_checked === true,
     dismissedAt: raw.dismissed_at ?? null,
-    channel: raw.channel ?? null,
     currency: raw.currency ? String(raw.currency).toUpperCase() : null,
-    dismissable:
-      status === "pending-review" && dismissableFlag !== false,
+    dismissable: status === "pending-review" && raw.reviewable === true,
     isExpired: raw.is_expired === true,
     executed: false,
+    // Server totals (change sums); the card prefers these over its
+    // own recomputation so screen and backend cannot drift apart.
+    amountMinorTotal: finiteOrNull(raw.amount_minor_total),
+    quantityTotal: finiteOrNull(raw.quantity_total),
     scope,
     branchId: scope.branch_id ?? scope.location_id ?? null,
     exceptions: rawExceptions
@@ -216,49 +217,66 @@ export function classifyDraftReviewError(error) {
   const code = error?.code ?? "";
   if (status === 404 || code === "not_found") return "not_found";
   if (status === 403 || code === "permission_denied") return "permission";
-  if (status === 410 || code === "draft_expired" || code === "approval_expired") return "expired";
-  if (code === "draft_hash_mismatch" || code === "approval_hash_mismatch") return "hash_mismatch";
-  if (status === 409 || code === "draft_conflict" || code === "approval_conflict") return "conflict";
+  if (code === "draft_hash_mismatch") return "hash_mismatch";
+  if (status === 409 || code === "draft_not_reviewable") return "conflict";
   if (status === 400 || status === 422 || code === "validation_error") return "validation";
   return "generic";
 }
 
 export async function fetchDraftReviews(limit = 50, { signal } = {}) {
   const raw = await api(`/ai/v2/draft-reviews?limit=${limit}`, { signal });
-  const rawItems = Array.isArray(raw?.items) ? raw.items : [];
-  const items = rawItems.map(normalizeDraftReview).filter(Boolean);
-  // Exact-count honesty: a dropped (invalid/shadow) item or a truncated
-  // page must be visible in the queue, never a silent short list.
+  if (!raw || raw.executed !== false || !Array.isArray(raw.items)) {
+    throw new Error("draft_review_payload_invalid");
+  }
+  const items = raw.items.map(normalizeDraftReview).filter(Boolean);
+  // Exact-count honesty: a dropped (invalid) item, a count that
+  // disagrees with the page, or a truncated page must be visible in
+  // the queue, never a silent short list.
+  const countMismatch =
+    typeof raw.count === "number" && raw.count !== raw.items.length
+      ? Math.abs(raw.count - raw.items.length)
+      : 0;
   return {
     items,
-    truncated: raw?.truncated === true,
-    dropped: rawItems.length - items.length,
+    count: typeof raw.count === "number" ? raw.count : items.length,
+    truncated: raw.truncated === true,
+    dropped: raw.items.length - items.length + countMismatch,
     executed: false,
   };
 }
 
-export async function fetchDraftReview(reviewId, { signal } = {}) {
-  const raw = await api(`/ai/v2/draft-reviews/${encodeURIComponent(reviewId)}`, { signal });
+export async function fetchDraftReview(planId, { signal } = {}) {
+  const raw = await api(`/ai/v2/draft-reviews/${encodeURIComponent(planId)}`, { signal });
   const data = normalizeDraftReview(raw);
   if (!data) throw new Error("draft_review_payload_invalid");
   return data;
 }
 
+async function postDraftReviewAction(data, verb) {
+  if (!data?.planId || !data?.changesHash) throw new Error("draft_review_payload_invalid");
+  const raw = await api(`/ai/v2/draft-reviews/${encodeURIComponent(data.planId)}/${verb}`, {
+    method: "POST",
+    body: { expected_changes_hash: data.changesHash },
+  });
+  const result = normalizeDraftReview(raw);
+  if (!result) throw new Error("draft_review_payload_invalid");
+  return result;
+}
+
+/**
+ * Mark reviewed from the SCREEN only. The draft stays pending-review
+ * (and dismissible); nothing is approved or queued.
+ */
+export async function reviewDraftReview(data) {
+  return postDraftReviewAction(data, "review");
+}
+
 /**
  * Dismiss from the SCREEN only. Returns the normalized server card
- * (status dismissed), never an optimistic local guess. There is no
- * approve counterpart by design.
+ * (status dismissed, or expired when the window already closed),
+ * never an optimistic local guess. There is no approve counterpart
+ * by design.
  */
 export async function dismissDraftReview(data) {
-  if (!data?.reviewId || !data?.changesHash) throw new Error("draft_review_payload_invalid");
-  const raw = await api(`/ai/v2/draft-reviews/${encodeURIComponent(data.reviewId)}/dismiss`, {
-    method: "POST",
-    body: {
-      expected_changes_hash: data.changesHash,
-      screen_confirmed: true,
-    },
-  });
-  const dismissed = normalizeDraftReview(raw);
-  if (!dismissed) throw new Error("draft_review_payload_invalid");
-  return dismissed;
+  return postDraftReviewAction(data, "dismiss");
 }
