@@ -265,6 +265,16 @@ class PublishGate:
                 await self._effects.mark_failed(cancelled, reason="cancelled before publish")
             return cancelled
         if record.status is PublishStatus.VERIFIED and record.is_native_scheduled:
+            if self.mode() is not PublishGateMode.ON:
+                # OFF/SHADOW must never call a platform adapter (the
+                # flag contract). The scheduled post still exists at
+                # Meta, so claiming "cancelled" would be a lie: refuse
+                # honestly until the gate is on or an operator deletes
+                # it at the platform.
+                raise ConflictError(
+                    "publish gate is not on; cannot delete the native-scheduled "
+                    "post at the platform from here"
+                )
             current = await self._current_state(record)
             adapter = self._adapter(record)
             await adapter.delete_post(current.account.credentials, record.provider_post_id or "")
@@ -397,6 +407,15 @@ class PublishGate:
         now = now or datetime.now(UTC)
         record = await self.get(tenant_id, record_id)
 
+        if mode is PublishGateMode.SHADOW and record.status not in (
+            PublishStatus.SCHEDULED,
+            PublishStatus.BLOCKED,
+            PublishStatus.GATE_PENDING,
+        ):
+            # Shadow runs the fact re-check only; it never calls a
+            # platform adapter — not even read-back/probe/delete paths
+            # for records submitted before a flip to shadow.
+            return record
         if record.status in EXPIRABLE_STATUSES and now > record.expires_at:
             expired = await self._transition(
                 record, PublishStatus.EXPIRED, "expired", now, next_action_at=None

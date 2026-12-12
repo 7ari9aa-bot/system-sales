@@ -43,10 +43,10 @@ _PRODUCT_SQL = text(
     LEFT JOIN (
         SELECT product_id, tenant_id, price, compare_at_price,
                ROW_NUMBER() OVER (
-                   PARTITION BY product_id ORDER BY price ASC
+                   PARTITION BY tenant_id, product_id ORDER BY price ASC
                ) AS rn
         FROM public.product_variants
-        WHERE is_active
+        WHERE is_active AND tenant_id = :tenant_id
     ) cheapest
       ON cheapest.product_id = p.id AND cheapest.tenant_id = p.tenant_id
      AND cheapest.rn = 1
@@ -145,26 +145,47 @@ class PublishFactProvider:
     the gate blocks instead of publishing on approval-time facts.
     """
 
-    def __init__(self, session: AsyncSession, *, currency: str = "EGP"):
+    def __init__(self, session: AsyncSession, *, currency: str | None = None):
         self._session = session
+        # None = read the tenant's own currency at re-check time. The
+        # worker constructs this provider without a request context, so
+        # a hard-coded EGP default made every SAR tenant's approval
+        # hash mismatch at publish time and blocked the post forever.
         self._currency = currency
 
     async def current_state(self, record) -> CurrentState:
         refs = tuple(record.approved_facts.product_refs)
         if not refs:
             raise FactsUnavailableError("publish record carries no product refs")
-        row = await _product_row(self._session, record.tenant_id, refs[0])
-        if row is None:
+        if record.approved_facts.offer_id is not None:
+            # No offer read model is wired yet. Copying the approved
+            # offer into "current" facts would fake the re-check, so
+            # fail closed until offers can be re-read for real.
             raise FactsUnavailableError(
-                f"product {refs[0]} not readable for tenant; refusing to publish"
+                "approved post carries an offer but no offer read model "
+                "is wired; refusing to publish on unverifiable offer facts"
             )
-        sellable = int(row["sellable"] or 0)
+        rows = []
+        for ref in refs:
+            row = await _product_row(self._session, record.tenant_id, ref)
+            if row is None:
+                raise FactsUnavailableError(
+                    f"product {ref} not readable for tenant; refusing to publish"
+                )
+            rows.append(row)
+        row = rows[0]
+        sellable = min(int(r["sellable"] or 0) for r in rows)
         price = (
             format(Decimal(str(row["price"])).quantize(Decimal("0.01")), "f")
             if row["price"] is not None
             else None
         )
-        paused = await self._brand_paused(record.tenant_id)
+        tenant = await self._tenant_state(record.tenant_id)
+        currency = self._currency or tenant["currency"]
+        # A suspended/offboarding/deleted (or still-provisioning) tenant
+        # must not publish through a schedule made while it was active.
+        lifecycle_ok = tenant["lifecycle_state"] in ("trial", "active", "past_due", "grace")
+        paused = (await self._brand_paused(record.tenant_id)) or not lifecycle_ok
         channel = await load_channel_account(
             self._session, tenant_id=record.tenant_id, platform=record.platform
         )
@@ -175,16 +196,32 @@ class PublishFactProvider:
         )
         credentials: dict = {}
         if connected:
-            from app.core.secrets import decrypt_credentials_dict
+            # Canonical channel credentials: config (which carries
+            # account_id/page id) merged with the decrypted secrets,
+            # audited by IntegrationCredentialsService. Decrypting the
+            # credentials column alone dropped account_id, so the
+            # Facebook/Instagram adapters always refused as
+            # "not submitted" and no approved post could ever publish.
+            from app.modules.platform.services.channel_access import (
+                channel_credentials_config,
+            )
 
-            credentials = decrypt_credentials_dict(channel["_credentials_encrypted"])
+            merged = await channel_credentials_config(
+                self._session, record.tenant_id, record.platform
+            )
+            if not merged or str(merged.get("account_id") or "") != record.account_id:
+                connected = False
+            else:
+                credentials = merged
         facts = FactSnapshot(
             product_refs=refs,
             price=price,
-            currency=self._currency,
-            available=_availability(row["status"], sellable) != "out_of_stock",
+            currency=currency,
+            available=all(
+                _availability(r["status"], int(r["sellable"] or 0)) != "out_of_stock" for r in rows
+            ),
             quantity=sellable,
-            offer_id=record.approved_facts.offer_id,
+            offer_id=None,
             offer_ends_at=record.approved_facts.offer_ends_at,
         )
         account = AccountSnapshot(
@@ -195,6 +232,19 @@ class PublishFactProvider:
             credentials=credentials,
         )
         return CurrentState(facts=facts, account=account)
+
+    async def _tenant_state(self, tenant_id: uuid.UUID) -> dict:
+        result = await self._session.execute(
+            text("SELECT currency, lifecycle_state FROM public.tenants WHERE id = :tenant_id"),
+            {"tenant_id": str(tenant_id)},
+        )
+        row = result.mappings().first()
+        if row is None:
+            raise FactsUnavailableError("tenant not readable; refusing to publish")
+        return {
+            "currency": row["currency"] or "EGP",
+            "lifecycle_state": row["lifecycle_state"] or "",
+        }
 
     async def _brand_paused(self, tenant_id: uuid.UUID) -> bool:
         result = await self._session.execute(

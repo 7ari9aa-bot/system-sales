@@ -360,7 +360,7 @@ async def decide_spec(
         raise WorkspaceError(f"unknown decision {decision!r}")
     now = now or datetime.now(UTC)
     store = StudioStore(session)
-    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
     if row is None:
         raise WorkspaceError("post not found")
     if row.status not in ("in_review", "changes_requested", "draft"):
@@ -453,7 +453,7 @@ async def edit_spec(
     if edited.spec_id != spec_id:
         raise WorkspaceError("edit cannot switch spec_id")
     store = StudioStore(session)
-    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
     if row is None:
         raise WorkspaceError("post not found")
     if row.status in ("published", "scheduled"):
@@ -528,10 +528,15 @@ async def control_action(
     elif action in ("cancel_item", "postpone_item"):
         item = await _plan_item(session, tenant_id, target_ref)
         if action == "cancel_item":
-            if item.status in ("published", "scheduled"):
+            if item.status not in ("planned", "approved", "blocked"):
                 raise WorkspaceError(f"item is {item.status}; cannot cancel here")
             item.status = "cancelled"
         else:
+            if item.status not in ("planned", "approved"):
+                # Postponing a scheduled item would silently diverge
+                # from its publish record; published/cancelled/rejected
+                # items have no future to move.
+                raise WorkspaceError(f"item is {item.status}; cannot postpone here")
             hours = int((detail or {}).get("hours", 24))
             if hours <= 0 or hours > 24 * 30:
                 raise WorkspaceError("postpone hours out of range")
@@ -540,8 +545,12 @@ async def control_action(
         result["item_status"] = item.status
         result["scheduled_at"] = item.scheduled_at.isoformat()
     elif action == "request_content":
-        result["queued"] = True
-        result["note"] = "طلب المحتوى اتسجل وهيتحضر للمراجعة، من غير نشر"
+        # No content-preparation queue is wired yet: the request is
+        # recorded in the control log only. Claiming "queued" would
+        # be a success the system never performed.
+        result["queued"] = False
+        result["recorded"] = True
+        result["note"] = "طلب المحتوى اتسجل في سجل التحكم، ولسه مفيش قائمة تحضير شغالة، من غير نشر"
     elif action == "view_status":
         profile = await get_profile(session, tenant_id)
         result["status"] = profile.status if profile else "inactive"
@@ -708,7 +717,7 @@ async def schedule_approved_spec(
     """
     now = now or datetime.now(UTC)
     store = StudioStore(session)
-    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
     if row is None:
         raise WorkspaceError("post not found")
     if row.status != "approved":
@@ -718,6 +727,21 @@ async def schedule_approved_spec(
         raise WorkspaceError("approval no longer matches the post; re-approve")
     if approval.valid_until and now > approval.valid_until:
         raise WorkspaceError("approval expired; re-approve")
+    if approval.valid_until and scheduled_at > approval.valid_until:
+        # Scheduling beyond the approval window would publish after
+        # the merchant's approval expired (gate window is anchored
+        # to scheduled_at, not to the approval).
+        raise WorkspaceError("scheduled time is after the approval expires; re-approve")
+    channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
+    if (
+        not channel
+        or channel["status"] not in ("active", "connected")
+        or channel["account_id"] != account_id
+    ):
+        raise WorkspaceError(
+            "account is not the connected account for this platform; "
+            "scheduling to an unconnected account is refused"
+        )
     spec = from_canonical(row.spec_canonical)
     snapshot = await fetch_snapshot(
         session,
@@ -758,12 +782,23 @@ async def schedule_approved_spec(
         .scalars()
         .all()
     )
-    media_urls = tuple(a.storage_ref for a in artifacts if a.storage_ref)
-    if not media_urls:
+    # Only artifacts whose hash the merchant actually approved may
+    # publish. A re-render after approval (same revision, new bytes /
+    # storage ref) must not ride the old approval.
+    approved_hashes = set(approval.artifact_hashes or [])
+    approved_artifacts = [a for a in artifacts if a.artifact_hash in approved_hashes]
+    if not approved_artifacts:
+        raise WorkspaceError(
+            "no approved artifact for this platform; the rendered bytes "
+            "changed since approval or were never approved for it"
+        )
+    if any(not a.storage_ref for a in approved_artifacts):
         raise WorkspaceError("approved artifact has no storage ref to publish")
-    caption = "\n".join(
-        compiled.targets[0].copy[key] for key in sorted(compiled.targets[0].copy)
-    ).strip()
+    media_urls = tuple(a.storage_ref for a in approved_artifacts)
+    target = next((t for t in compiled.targets if t.channel == platform), None)
+    if target is None:
+        raise WorkspaceError(f"post has no approved target for {platform}")
+    caption = "\n".join(target.copy[key] for key in sorted(target.copy)).strip()
     from decimal import Decimal
 
     from app.modules.marketing.publishing.contracts import (
@@ -823,6 +858,13 @@ async def schedule_approved_spec(
             DbEffectRecorder(session),
         )
     record = await gate.schedule(intent, now=now)
+    if record.status.value in ("cancelled", "expired", "failed"):
+        # Idempotent replay of a dead record: marking the spec
+        # "scheduled" would claim a publish that will never happen.
+        raise WorkspaceError(
+            f"existing publish record is {record.status.value}; "
+            "choose a new time or re-approve instead of replaying it"
+        )
     row.status = "scheduled"
     await session.flush()
     await _log(

@@ -67,6 +67,8 @@ MAX_READINESS_PAGE = 200
 def media_mode(settings: Any = None) -> str:
     """Resolve the flag; raise on an unrecognised value (never guess)."""
     settings = settings if settings is not None else get_settings()
+    if getattr(settings, "ai_v2_kill_switch", False):
+        return OFF
     raw = getattr(settings, "marketing_media_readiness", OFF)
     mode = str(raw or OFF).strip().lower()
     if mode not in _ALLOWED_MODES:

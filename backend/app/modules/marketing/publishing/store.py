@@ -299,12 +299,20 @@ class DbPublishStore:
             version=record.version,
             **_row_values(record),
         )
-        self._session.add(row)
         try:
-            await self._session.flush()
+            # Savepoint: a racing insert must not poison the caller's
+            # transaction, and a racing SAME idempotency key is the
+            # idempotent replay it claims to be — return the winner
+            # (fingerprint-checked), never a spurious conflict.
+            async with self._session.begin_nested():
+                self._session.add(row)
+                await self._session.flush()
         except IntegrityError as exc:
+            existing = await self.get_by_idempotency_key(record.tenant_id, record.idempotency_key)
+            if existing is not None:
+                return _dedupe(existing, record)
             # Partial unique index: a second ACTIVE record for the
-            # same content/account/time (or a racing idempotency key).
+            # same content/account/time under a different key.
             raise IdempotencyConflictError(
                 "an active publish already exists for this content, account and time"
             ) from exc
