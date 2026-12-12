@@ -50,6 +50,7 @@ async def handle_marketing_publish_sweep(session: Any, tenant_id: Any, payload: 
     from app.modules.marketing.publishing.flags import PublishGateMode, publish_gate_mode
     from app.modules.marketing.publishing.gate import PublishGate
     from app.modules.marketing.publishing.store import DbPublishStore
+    from app.modules.platform.services.channel_access import channel_credentials_config
 
     if publish_gate_mode() is PublishGateMode.OFF:
         return {"count": 0, "skipped": "flag_off"}
@@ -64,7 +65,10 @@ async def handle_marketing_publish_sweep(session: Any, tenant_id: Any, payload: 
         gate = PublishGate(
             DbPublishStore(gate_session),
             default_adapters(),
-            PublishFactProvider(gate_session),
+            # The worker is the composition root: it injects platform's
+            # credentials resolver so marketing itself never imports
+            # platform. Without it the provider fails closed.
+            PublishFactProvider(gate_session, credentials_resolver=channel_credentials_config),
             DbEffectRecorder(gate_session),
             checkpoint=checkpoint,
         )
