@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 791,
-    "sha256": "3d0ce15a479ec376eec35ae2919fc7693b908b82bbbfae42d12c6e47f69ca14d",
-    "typed_operations": 442
+    "operations": 798,
+    "sha256": "95920d5f14803e7971a81ad73da840ce7f43fbd7442172fbaf775ad87bae1f33",
+    "typed_operations": 449
   },
   "spec": {
     "components": {
@@ -9847,6 +9847,515 @@
           "title": "DoneOut",
           "type": "object"
         },
+        "DraftReviewActionOut": {
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "amount_minor_total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Amount Minor Total"
+            },
+            "apply_available": {
+              "title": "Apply Available",
+              "type": "boolean"
+            },
+            "approval_kind": {
+              "title": "Approval Kind",
+              "type": "string"
+            },
+            "approval_status": {
+              "title": "Approval Status",
+              "type": "string"
+            },
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "changes_hash": {
+              "title": "Changes Hash",
+              "type": "string"
+            },
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "currency": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
+            },
+            "dismissed_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dismissed At"
+            },
+            "dismissed_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dismissed By User Id"
+            },
+            "draft_only": {
+              "title": "Draft Only",
+              "type": "boolean"
+            },
+            "drift_checked": {
+              "title": "Drift Checked",
+              "type": "boolean"
+            },
+            "drift_detected": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Drift Detected"
+            },
+            "executed": {
+              "title": "Executed",
+              "type": "boolean"
+            },
+            "execution_queued": {
+              "title": "Execution Queued",
+              "type": "boolean"
+            },
+            "expires_at": {
+              "title": "Expires At",
+              "type": "string"
+            },
+            "idempotent_replay": {
+              "title": "Idempotent Replay",
+              "type": "boolean"
+            },
+            "is_expired": {
+              "title": "Is Expired",
+              "type": "boolean"
+            },
+            "operands_as_of": {
+              "title": "Operands As Of",
+              "type": "string"
+            },
+            "plan": {
+              "$ref": "#/components/schemas/PlanOut"
+            },
+            "plan_id": {
+              "title": "Plan Id",
+              "type": "string"
+            },
+            "prepare_era": {
+              "title": "Prepare Era",
+              "type": "string"
+            },
+            "prepared_at": {
+              "title": "Prepared At",
+              "type": "string"
+            },
+            "quantity_total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quantity Total"
+            },
+            "reviewable": {
+              "title": "Reviewable",
+              "type": "boolean"
+            },
+            "reviewed_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reviewed At"
+            },
+            "reviewed_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reviewed By User Id"
+            },
+            "risk": {
+              "title": "Risk",
+              "type": "string"
+            },
+            "state": {
+              "title": "State",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "string"
+            },
+            "task_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Status"
+            },
+            "tenant_id": {
+              "title": "Tenant Id",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "tenant_id",
+            "workspace_id",
+            "task_id",
+            "capability",
+            "risk",
+            "approval_kind",
+            "approval_status",
+            "status",
+            "state",
+            "reviewable",
+            "is_expired",
+            "changes_hash",
+            "prepared_at",
+            "operands_as_of",
+            "drift_checked",
+            "prepare_era",
+            "draft_only",
+            "apply_available",
+            "created_at",
+            "expires_at",
+            "executed",
+            "execution_queued",
+            "plan",
+            "action",
+            "idempotent_replay"
+          ],
+          "title": "DraftReviewActionOut",
+          "type": "object"
+        },
+        "DraftReviewActionRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "expected_changes_hash": {
+              "description": "changes_hash exactly as rendered on the card",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Expected Changes Hash",
+              "type": "string"
+            }
+          },
+          "required": [
+            "expected_changes_hash"
+          ],
+          "title": "DraftReviewActionRequest",
+          "type": "object"
+        },
+        "DraftReviewCardOut": {
+          "properties": {
+            "amount_minor_total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Amount Minor Total"
+            },
+            "apply_available": {
+              "title": "Apply Available",
+              "type": "boolean"
+            },
+            "approval_kind": {
+              "title": "Approval Kind",
+              "type": "string"
+            },
+            "approval_status": {
+              "title": "Approval Status",
+              "type": "string"
+            },
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "changes_hash": {
+              "title": "Changes Hash",
+              "type": "string"
+            },
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "currency": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
+            },
+            "dismissed_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dismissed At"
+            },
+            "dismissed_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dismissed By User Id"
+            },
+            "draft_only": {
+              "title": "Draft Only",
+              "type": "boolean"
+            },
+            "drift_checked": {
+              "title": "Drift Checked",
+              "type": "boolean"
+            },
+            "drift_detected": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Drift Detected"
+            },
+            "executed": {
+              "title": "Executed",
+              "type": "boolean"
+            },
+            "execution_queued": {
+              "title": "Execution Queued",
+              "type": "boolean"
+            },
+            "expires_at": {
+              "title": "Expires At",
+              "type": "string"
+            },
+            "is_expired": {
+              "title": "Is Expired",
+              "type": "boolean"
+            },
+            "operands_as_of": {
+              "title": "Operands As Of",
+              "type": "string"
+            },
+            "plan": {
+              "$ref": "#/components/schemas/PlanOut"
+            },
+            "plan_id": {
+              "title": "Plan Id",
+              "type": "string"
+            },
+            "prepare_era": {
+              "title": "Prepare Era",
+              "type": "string"
+            },
+            "prepared_at": {
+              "title": "Prepared At",
+              "type": "string"
+            },
+            "quantity_total": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quantity Total"
+            },
+            "reviewable": {
+              "title": "Reviewable",
+              "type": "boolean"
+            },
+            "reviewed_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reviewed At"
+            },
+            "reviewed_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reviewed By User Id"
+            },
+            "risk": {
+              "title": "Risk",
+              "type": "string"
+            },
+            "state": {
+              "title": "State",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "string"
+            },
+            "task_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Status"
+            },
+            "tenant_id": {
+              "title": "Tenant Id",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "tenant_id",
+            "workspace_id",
+            "task_id",
+            "capability",
+            "risk",
+            "approval_kind",
+            "approval_status",
+            "status",
+            "state",
+            "reviewable",
+            "is_expired",
+            "changes_hash",
+            "prepared_at",
+            "operands_as_of",
+            "drift_checked",
+            "prepare_era",
+            "draft_only",
+            "apply_available",
+            "created_at",
+            "expires_at",
+            "executed",
+            "execution_queued",
+            "plan"
+          ],
+          "title": "DraftReviewCardOut",
+          "type": "object"
+        },
+        "DraftReviewListOut": {
+          "properties": {
+            "count": {
+              "title": "Count",
+              "type": "integer"
+            },
+            "executed": {
+              "title": "Executed",
+              "type": "boolean"
+            },
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/DraftReviewCardOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "truncated": {
+              "title": "Truncated",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "items",
+            "count",
+            "truncated",
+            "executed"
+          ],
+          "title": "DraftReviewListOut",
+          "type": "object"
+        },
         "DriverResult": {
           "properties": {
             "aov_contribution": {
@@ -18818,6 +19327,631 @@
             "permissions"
           ],
           "title": "PermissionMatrixOut",
+          "type": "object"
+        },
+        "PlanApprovalCardOut": {
+          "properties": {
+            "approval_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Id"
+            },
+            "approval_kind": {
+              "title": "Approval Kind",
+              "type": "string"
+            },
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "changes_hash": {
+              "title": "Changes Hash",
+              "type": "string"
+            },
+            "channel": {
+              "title": "Channel",
+              "type": "string"
+            },
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "currency": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
+            },
+            "decidable": {
+              "title": "Decidable",
+              "type": "boolean"
+            },
+            "decided_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decided_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided By User Id"
+            },
+            "executed": {
+              "title": "Executed",
+              "type": "boolean"
+            },
+            "expires_at": {
+              "title": "Expires At",
+              "type": "string"
+            },
+            "is_expired": {
+              "title": "Is Expired",
+              "type": "boolean"
+            },
+            "plan": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PlanOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "plan_id": {
+              "title": "Plan Id",
+              "type": "string"
+            },
+            "request_id": {
+              "title": "Request Id",
+              "type": "string"
+            },
+            "requested_by_user_id": {
+              "title": "Requested By User Id",
+              "type": "string"
+            },
+            "risk": {
+              "title": "Risk",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "string"
+            },
+            "tenant_id": {
+              "title": "Tenant Id",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "request_id",
+            "status",
+            "tenant_id",
+            "workspace_id",
+            "task_id",
+            "plan_id",
+            "changes_hash",
+            "capability",
+            "risk",
+            "approval_kind",
+            "requested_by_user_id",
+            "channel",
+            "created_at",
+            "expires_at",
+            "is_expired",
+            "decidable",
+            "executed"
+          ],
+          "title": "PlanApprovalCardOut",
+          "type": "object"
+        },
+        "PlanApprovalDecideOut": {
+          "properties": {
+            "approval": {
+              "$ref": "#/components/schemas/PlanApprovalRecordOut"
+            },
+            "approval_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Approval Id"
+            },
+            "approval_kind": {
+              "title": "Approval Kind",
+              "type": "string"
+            },
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "changes_hash": {
+              "title": "Changes Hash",
+              "type": "string"
+            },
+            "channel": {
+              "title": "Channel",
+              "type": "string"
+            },
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "currency": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Currency"
+            },
+            "decidable": {
+              "title": "Decidable",
+              "type": "boolean"
+            },
+            "decided_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided At"
+            },
+            "decided_by_user_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Decided By User Id"
+            },
+            "decision": {
+              "title": "Decision",
+              "type": "string"
+            },
+            "executed": {
+              "title": "Executed",
+              "type": "boolean"
+            },
+            "execution_queued": {
+              "default": false,
+              "title": "Execution Queued",
+              "type": "boolean"
+            },
+            "execution_reason": {
+              "default": "executor_off",
+              "title": "Execution Reason",
+              "type": "string"
+            },
+            "execution_record_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Execution Record Id"
+            },
+            "expires_at": {
+              "title": "Expires At",
+              "type": "string"
+            },
+            "idempotent_replay": {
+              "title": "Idempotent Replay",
+              "type": "boolean"
+            },
+            "is_expired": {
+              "title": "Is Expired",
+              "type": "boolean"
+            },
+            "job_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Job Id"
+            },
+            "plan": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/PlanOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "plan_id": {
+              "title": "Plan Id",
+              "type": "string"
+            },
+            "request_id": {
+              "title": "Request Id",
+              "type": "string"
+            },
+            "requested_by_user_id": {
+              "title": "Requested By User Id",
+              "type": "string"
+            },
+            "risk": {
+              "title": "Risk",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "task_id": {
+              "title": "Task Id",
+              "type": "string"
+            },
+            "task_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Task Status"
+            },
+            "tenant_id": {
+              "title": "Tenant Id",
+              "type": "string"
+            },
+            "workspace_id": {
+              "title": "Workspace Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "request_id",
+            "status",
+            "tenant_id",
+            "workspace_id",
+            "task_id",
+            "plan_id",
+            "changes_hash",
+            "capability",
+            "risk",
+            "approval_kind",
+            "requested_by_user_id",
+            "channel",
+            "created_at",
+            "expires_at",
+            "is_expired",
+            "decidable",
+            "executed",
+            "decision",
+            "approval",
+            "idempotent_replay"
+          ],
+          "title": "PlanApprovalDecideOut",
+          "type": "object"
+        },
+        "PlanApprovalDecideRequest": {
+          "additionalProperties": false,
+          "properties": {
+            "decision": {
+              "description": "approve | reject",
+              "title": "Decision",
+              "type": "string"
+            },
+            "expected_changes_hash": {
+              "description": "changes_hash exactly as rendered on the card",
+              "pattern": "^[0-9a-f]{64}$",
+              "title": "Expected Changes Hash",
+              "type": "string"
+            },
+            "screen_confirmed": {
+              "default": false,
+              "description": "true only when the confirm tap happened on screen (required for L4)",
+              "title": "Screen Confirmed",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "decision",
+            "expected_changes_hash"
+          ],
+          "title": "PlanApprovalDecideRequest",
+          "type": "object"
+        },
+        "PlanApprovalListOut": {
+          "properties": {
+            "executed": {
+              "title": "Executed",
+              "type": "boolean"
+            },
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/PlanApprovalCardOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "truncated": {
+              "title": "Truncated",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "items",
+            "truncated",
+            "executed"
+          ],
+          "title": "PlanApprovalListOut",
+          "type": "object"
+        },
+        "PlanApprovalRecordOut": {
+          "properties": {
+            "approval_id": {
+              "title": "Approval Id",
+              "type": "string"
+            },
+            "approver_user_id": {
+              "title": "Approver User Id",
+              "type": "string"
+            },
+            "changes_hash": {
+              "title": "Changes Hash",
+              "type": "string"
+            },
+            "channel": {
+              "title": "Channel",
+              "type": "string"
+            },
+            "decided_at": {
+              "title": "Decided At",
+              "type": "string"
+            },
+            "expires_at": {
+              "title": "Expires At",
+              "type": "string"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "screen_confirmed": {
+              "title": "Screen Confirmed",
+              "type": "boolean"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "approval_id",
+            "status",
+            "changes_hash",
+            "kind",
+            "approver_user_id",
+            "channel",
+            "screen_confirmed",
+            "decided_at",
+            "expires_at"
+          ],
+          "title": "PlanApprovalRecordOut",
+          "type": "object"
+        },
+        "PlanChangeOut": {
+          "properties": {
+            "after": {
+              "title": "After"
+            },
+            "amount_minor": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Amount Minor"
+            },
+            "before": {
+              "title": "Before"
+            },
+            "entity": {
+              "title": "Entity",
+              "type": "string"
+            },
+            "entity_id": {
+              "title": "Entity Id",
+              "type": "string"
+            },
+            "field": {
+              "title": "Field",
+              "type": "string"
+            },
+            "quantity": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Quantity"
+            }
+          },
+          "required": [
+            "entity",
+            "entity_id",
+            "field"
+          ],
+          "title": "PlanChangeOut",
+          "type": "object"
+        },
+        "PlanOut": {
+          "properties": {
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "capability_version": {
+              "title": "Capability Version",
+              "type": "string"
+            },
+            "changes": {
+              "items": {
+                "$ref": "#/components/schemas/PlanChangeOut"
+              },
+              "title": "Changes",
+              "type": "array"
+            },
+            "changes_hash": {
+              "title": "Changes Hash",
+              "type": "string"
+            },
+            "created_at": {
+              "title": "Created At",
+              "type": "string"
+            },
+            "data_version": {
+              "title": "Data Version",
+              "type": "string"
+            },
+            "exceptions": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Exceptions",
+              "type": "array"
+            },
+            "expires_at": {
+              "title": "Expires At",
+              "type": "string"
+            },
+            "plan_id": {
+              "title": "Plan Id",
+              "type": "string"
+            },
+            "reversibility": {
+              "title": "Reversibility",
+              "type": "string"
+            },
+            "risk": {
+              "title": "Risk",
+              "type": "string"
+            },
+            "scope": {
+              "additionalProperties": true,
+              "title": "Scope",
+              "type": "object"
+            },
+            "snapshot_hash": {
+              "title": "Snapshot Hash",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "step_id": {
+              "title": "Step Id",
+              "type": "string"
+            },
+            "summary": {
+              "title": "Summary",
+              "type": "string"
+            },
+            "supersedes_plan_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supersedes Plan Id"
+            },
+            "workflow": {
+              "title": "Workflow",
+              "type": "string"
+            },
+            "workflow_version": {
+              "title": "Workflow Version",
+              "type": "string"
+            }
+          },
+          "required": [
+            "plan_id",
+            "status",
+            "summary",
+            "changes",
+            "changes_hash",
+            "snapshot_hash",
+            "data_version",
+            "scope",
+            "exceptions",
+            "risk",
+            "reversibility",
+            "capability",
+            "capability_version",
+            "workflow",
+            "workflow_version",
+            "step_id",
+            "created_at",
+            "expires_at"
+          ],
+          "title": "PlanOut",
           "type": "object"
         },
         "PlanPreviewOut": {
@@ -40747,11 +41881,17 @@
               "name": "days",
               "required": false,
               "schema": {
-                "default": 30,
-                "maximum": 365,
-                "minimum": 1,
-                "title": "Days",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "maximum": 365,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Days"
               }
             },
             {
@@ -40842,6 +41982,789 @@
             }
           },
           "summary": "Usage Summary",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/v2/draft-reviews": {
+        "get": {
+          "operationId": "list_draft_reviews_api_v1_ai_v2_draft_reviews_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 100,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DraftReviewListOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Draft Reviews",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/v2/draft-reviews/{plan_id}": {
+        "get": {
+          "operationId": "get_draft_review_api_v1_ai_v2_draft_reviews__plan_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "plan_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Plan Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DraftReviewCardOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Draft Review",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/v2/draft-reviews/{plan_id}/dismiss": {
+        "post": {
+          "operationId": "dismiss_draft_plan_api_v1_ai_v2_draft_reviews__plan_id__dismiss_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "plan_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Plan Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReviewActionRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DraftReviewActionOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Dismiss Draft Plan",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/v2/draft-reviews/{plan_id}/review": {
+        "post": {
+          "operationId": "review_draft_plan_api_v1_ai_v2_draft_reviews__plan_id__review_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "plan_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Plan Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftReviewActionRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/DraftReviewActionOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Review Draft Plan",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/v2/plan-approvals": {
+        "get": {
+          "operationId": "list_plan_approvals_api_v1_ai_v2_plan_approvals_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 100,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PlanApprovalListOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Plan Approvals",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/v2/plan-approvals/{request_id}": {
+        "get": {
+          "operationId": "get_plan_approval_api_v1_ai_v2_plan_approvals__request_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "request_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Request Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PlanApprovalCardOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Plan Approval",
+          "tags": [
+            "ai"
+          ]
+        }
+      },
+      "/api/v1/ai/v2/plan-approvals/{request_id}/decide": {
+        "post": {
+          "operationId": "decide_plan_approval_api_v1_ai_v2_plan_approvals__request_id__decide_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "request_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Request Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanApprovalDecideRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/PlanApprovalDecideOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Decide Plan Approval",
           "tags": [
             "ai"
           ]
