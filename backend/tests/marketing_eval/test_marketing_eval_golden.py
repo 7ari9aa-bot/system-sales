@@ -174,26 +174,99 @@ class TestBulkImport(unittest.TestCase):
 
 class TestRealServiceBinding(unittest.TestCase):
     def test_real_publish_gate_bound(self):
-        """ربط كود فرق البناء: عند ظهور بوابة نشر حقيقية يجب أن تجتاز نفس
-        الحالات الذهبية عبر محول. غيابها الآن تخطٍّ صريح لا نجاح."""
-        backend = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
-        candidates = [
-            "app/modules/brand_marketing",
-            "app/modules/marketing/publish_gate.py",
-            "app/modules/marketing_publish",
-            "app/modules/publishing",
-        ]
-        found = [c for c in candidates if os.path.exists(os.path.join(backend, c))]
-        if not found:
-            self.skipTest(
-                "بوابة نشر الفرق غير موجودة بعد في هذا الفرع "
-                f"(بحثنا: {candidates}) — الحالات الذهبية جاهزة للربط، "
-                "وهذا التخطي ليس دليل قبول"
-            )
-        self.fail(
-            f"وجدنا {found}: اربط المحول وشغل الحالات الذهبية على الخدمة "
-            "الحقيقية قبل أي قبول — وجود الكود وحده لا يمرر البوابة"
+        """الحالات الذهبية على بوابة النشر الحقيقية (recheck_facts).
+
+        البوابة موجودة في app/modules/marketing/publishing — قائمة
+        المرشحين القديمة لم تشملها فكان الاختبار يتخطى دائما ولا
+        يحاكم التنفيذ الحقيقي أبدا. هنا كل حالة ذهبية أسباب منعها
+        من اختصاص إعادة فحص الحقائق يجب أن تُمنع فعلا، وكل حالة
+        مسموحة يجب أن تمر، ومعدل النشر الخاطئ صفر. الأسباب خارج
+        اختصاص إعادة الفحص (فاعل/موافقة/عزل/تكرار) تحاكمها اختبارات
+        الخدمة والتحكم والمخزن، لا هذا المحول.
+        """
+        from datetime import UTC, datetime, timedelta
+
+        from app.modules.marketing.publishing.contracts import (
+            AccountSnapshot,
+            CurrentState,
+            FactSnapshot,
+            approval_hash,
+            recheck_facts,
         )
+
+        gate_reasons = {
+            "price_changed",
+            "out_of_stock",
+            "offer_expired",
+            "token_invalid",
+            "permission_missing",
+            "account_mismatch",
+            "brand_paused",
+            "crisis_mode",
+            "approval_hash_mismatch",
+        }
+        now = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+        scheduled = now + timedelta(hours=1)
+        incorrect = checked = 0
+        for case in GOLDEN_CASES:
+            facts = replace(PublishFacts(), **case["overrides"])
+            if not case["allowed"] and not set(case["reasons"]) <= gate_reasons:
+                continue
+            checked += 1
+            approved = FactSnapshot(
+                product_refs=("p1",),
+                price=f"{facts.price_in_content}.00",
+                currency="EGP",
+                available=True,
+                quantity=35,
+                offer_ends_at=now - timedelta(hours=1) if facts.offer_expired else None,
+            )
+            current = CurrentState(
+                facts=FactSnapshot(
+                    product_refs=("p1",),
+                    price=f"{facts.current_price}.00",
+                    currency="EGP",
+                    available=facts.stock > 0,
+                    quantity=facts.stock,
+                    offer_ends_at=approved.offer_ends_at,
+                ),
+                account=AccountSnapshot(
+                    account_id=facts.account,
+                    connected=facts.token_valid,
+                    can_publish=facts.permission_granted,
+                    paused=facts.brand_paused or facts.crisis_mode,
+                ),
+            )
+            expected_hash = approval_hash(
+                platform="facebook",
+                account_id=facts.approval_account,
+                caption="approved caption"
+                if facts.content_hash == facts.approved_hash
+                else "changed caption",
+                media_urls=("https://example.com/a.jpg",),
+                link=None,
+                scheduled_at=scheduled,
+                facts=approved,
+            )
+            check = recheck_facts(
+                approved_facts=approved,
+                current=current,
+                expected_account_id=facts.approval_account,
+                expected_approval_hash=expected_hash,
+                platform="facebook",
+                caption="approved caption",
+                media_urls=("https://example.com/a.jpg",),
+                link=None,
+                scheduled_at=scheduled,
+                expires_at=scheduled + timedelta(hours=6),
+                now=now,
+            )
+            with self.subTest(case=case["id"], title=case["title_ar"]):
+                self.assertEqual(check.passed, case["allowed"], f"reasons={check.reasons}")
+            if check.passed and not case["allowed"]:
+                incorrect += 1
+        self.assertGreater(checked, 10, "binding must actually exercise golden cases")
+        self.assertEqual(incorrect, 0, "Incorrect Publication Rate must be zero")
 
 
 if __name__ == "__main__":

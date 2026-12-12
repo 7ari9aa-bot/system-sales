@@ -245,6 +245,16 @@ def role_enabled(role: ModelRole, env: dict[str, str] | None = None) -> bool:
     an operator believes the role is live (the v2_flags rule).
     """
     environ = os.environ if env is None else env
+    if env is None:
+        # The v2 global kill switch stops every governed AI surface;
+        # marketing models must not be the one surface it misses.
+        try:
+            from app.core.v2_flags import kill_switch_engaged as _v2_kill
+
+            if _v2_kill():
+                return False
+        except Exception:  # settings unavailable in pure unit contexts
+            pass
     if kill_switch_engaged(role, environ):
         return False
     raw = environ.get(spec_for(role).flag_env, OFF).strip().lower()

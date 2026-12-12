@@ -23,11 +23,17 @@ from app.modules.marketing.models.adapters import (
     ChatReply,
     CriticAdapter,
     CutoutAdapter,
+    QuotaTracker,
 )
 from app.modules.marketing.models.contracts import ModelRole, Usage
 from app.modules.marketing.models.registry import role_enabled
 
 _GATEWAY_BASE = "https://ai-gateway.vercel.sh/v1"
+
+# One quota tracker per role for the process. Builders run per request
+# (chat route), so a fresh tracker per adapter meant the daily
+# call/cost ceilings were never enforced in production wiring.
+_QUOTAS: dict[ModelRole, QuotaTracker] = {role: QuotaTracker() for role in ModelRole}
 
 
 class GatewayChatTransport:
@@ -110,7 +116,7 @@ def build_brain() -> BrainAdapter | None:
     key = _gateway_key()
     if not key:
         return None
-    return BrainAdapter(GatewayChatTransport(api_key=key))
+    return BrainAdapter(GatewayChatTransport(api_key=key), quota=_QUOTAS[ModelRole.BRAIN])
 
 
 def build_critic() -> CriticAdapter | None:
@@ -119,7 +125,7 @@ def build_critic() -> CriticAdapter | None:
     key = _gateway_key()
     if not key:
         return None
-    return CriticAdapter(GatewayChatTransport(api_key=key))
+    return CriticAdapter(GatewayChatTransport(api_key=key), quota=_QUOTAS[ModelRole.CRITIC])
 
 
 def build_background() -> BackgroundImageAdapter | None:
@@ -128,7 +134,9 @@ def build_background() -> BackgroundImageAdapter | None:
     key = os.environ.get("MARKETING_GEMINI_API_KEY", "")
     if not key:
         return None
-    return BackgroundImageAdapter(GeminiMediaTransport(api_key=key))
+    return BackgroundImageAdapter(
+        GeminiMediaTransport(api_key=key), quota=_QUOTAS[ModelRole.BACKGROUND_IMAGE]
+    )
 
 
 def build_cutout() -> CutoutAdapter | None:
@@ -140,7 +148,8 @@ def build_cutout() -> CutoutAdapter | None:
     return CutoutAdapter(
         HostedEndpointTransport(
             endpoint=endpoint, api_key=os.environ.get("MARKETING_CUTOUT_API_KEY", "")
-        )
+        ),
+        quota=_QUOTAS[ModelRole.PRODUCT_CUTOUT],
     )
 
 
@@ -153,5 +162,6 @@ def build_ocr() -> ArabicOcrAdapter | None:
     return ArabicOcrAdapter(
         HostedEndpointTransport(
             endpoint=endpoint, api_key=os.environ.get("MARKETING_OCR_API_KEY", "")
-        )
+        ),
+        quota=_QUOTAS[ModelRole.ARABIC_OCR],
     )
