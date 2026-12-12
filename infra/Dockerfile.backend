@@ -13,12 +13,21 @@ COPY backend/pyproject.toml backend/constraints.txt ./
 # Same pinned closure CI verifies (constraints.txt): floating ranges here
 # shipped untested dependency versions to production while CI tested the
 # pins — the two must not be able to disagree.
-RUN pip install --no-cache-dir . -c constraints.txt
+# '.[ocr]' adds ONNX Runtime + numpy for the PP-OCR unit inside
+# system-workers (app/workers/ocr). Same image serves the API, which never
+# imports them; only the OCR subprocess in the workers container does.
+RUN pip install --no-cache-dir '.[ocr]' -c constraints.txt
 
 COPY backend/app ./app
 COPY backend/alembic.ini ./
 COPY backend/migrations ./migrations
 COPY backend/scripts ./scripts
+
+# PP-OCRv5 Arabic Mobile ONNX weights (~13 MB), revision-pinned and
+# SHA-256-verified by the script. Best-effort: OCR is flag-off and the
+# lowest-priority unit, so a model-CDN outage must not block a backend
+# deploy; the service refuses to run until the models are present.
+RUN python scripts/fetch_pp_ocr_models.py --dest /app/models/pp-ocrv5-arabic-mobile --best-effort
 
 RUN useradd --create-home --shell /usr/sbin/nologin appuser \
     && chown -R appuser:appuser /app

@@ -39,20 +39,20 @@ _PRODUCT_SQL = text(
              THEN b.on_hand - b.quarantined - b.reserved
              ELSE 0 END), 0)
                AS sellable
-    FROM public.products p
+    FROM products p
     LEFT JOIN (
         SELECT product_id, tenant_id, price, compare_at_price,
                ROW_NUMBER() OVER (
                    PARTITION BY product_id ORDER BY price ASC
                ) AS rn
-        FROM public.product_variants
+        FROM product_variants
         WHERE is_active
     ) cheapest
       ON cheapest.product_id = p.id AND cheapest.tenant_id = p.tenant_id
      AND cheapest.rn = 1
-    LEFT JOIN public.product_variants v
+    LEFT JOIN product_variants v
       ON v.product_id = p.id AND v.tenant_id = p.tenant_id AND v.is_active
-    LEFT JOIN public.inventory_balances b
+    LEFT JOIN inventory_balances b
       ON b.variant_id = v.id AND b.tenant_id = p.tenant_id
     WHERE p.tenant_id = :tenant_id AND p.id = :product_id
     GROUP BY p.id, p.title, p.status, cheapest.price, cheapest.compare_at_price
