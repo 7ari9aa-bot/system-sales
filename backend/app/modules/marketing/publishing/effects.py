@@ -105,9 +105,7 @@ class DbEffectRecorder:
     async def _effect_status(self, record: PublishRecord) -> str | None:
         if record.effect_id is None:
             return None
-        effect = await self._service().get(
-            self._session, record.tenant_id, record.effect_id
-        )
+        effect = await self._service().get(self._session, record.tenant_id, record.effect_id)
         return effect.status
 
     async def mark_ambiguous(self, record: PublishRecord, *, reason: str) -> None:
