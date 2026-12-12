@@ -225,7 +225,7 @@ class Settings(BaseSettings):
     ai_embedding_vision_index_estimated_tokens_per_image: int = 16_384
     ai_embedding_vision_index_max_attempts: int = 3
     ai_embedding_vision_index_circuit_cooldown_seconds: float = 60.0
-    ai_embedding_vision_index_sweep_max_seconds: float = 180.0
+    ai_embedding_vision_index_sweep_max_seconds: float = 60.0
     ai_reranker_base_url: str = "https://api.jina.ai/v1"
     ai_reranker_api_key: str = ""
     ai_reranker_model: str = "jina-reranker-m0"

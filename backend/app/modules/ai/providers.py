@@ -960,7 +960,10 @@ class MultimodalEmbeddingProvider:
             try:
                 response = await client.post(url, json=payload, headers=_auth_headers(api_key))
             except httpx.HTTPError as exc:
-                raise ExternalProviderError(f"vision embedding request failed: {exc}") from exc
+                raise ExternalProviderError(
+                    f"vision embedding request failed: {exc}",
+                    details={"transient": True},
+                ) from exc
         finally:
             if owned:
                 await client.aclose()
@@ -1003,7 +1006,10 @@ class MultimodalEmbeddingProvider:
         except ExternalProviderError:
             raise
         except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise ExternalProviderError(f"malformed vision embedding response: {exc}") from exc
+            raise ExternalProviderError(
+                f"malformed vision embedding response: {exc}",
+                details={"transient": False},
+            ) from exc
 
 
 def _provider_retry_after_seconds(response, body) -> float | None:
@@ -1030,7 +1036,7 @@ def _provider_retry_after_seconds(response, body) -> float | None:
         except (TypeError, ValueError):
             continue
         if seconds >= 0:
-            return seconds
+            return min(seconds, 300.0)
     return None
 
 
@@ -1074,7 +1080,10 @@ class JinaMultimodalEmbeddingProvider:
             try:
                 response = await client.post(url, json=body, headers=_auth_headers(api_key))
             except httpx.HTTPError as exc:
-                raise ExternalProviderError(f"vision embedding request failed: {exc}") from exc
+                raise ExternalProviderError(
+                    f"vision embedding request failed: {exc}",
+                    details={"transient": True},
+                ) from exc
         finally:
             if owned:
                 await client.aclose()
@@ -1137,7 +1146,10 @@ class JinaMultimodalEmbeddingProvider:
         except ExternalProviderError:
             raise
         except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise ExternalProviderError(f"malformed vision embedding response: {exc}") from exc
+            raise ExternalProviderError(
+                f"malformed vision embedding response: {exc}",
+                details={"transient": False},
+            ) from exc
 
 
 @dataclass(slots=True)

@@ -146,11 +146,13 @@ async def test_one_dead_image_url_no_longer_blinds_the_whole_batch(db, tenant_ct
             self.calls.append(len(contents))
             if len(contents) > 1:
                 raise ExternalProviderError(
-                    "vision embedding failed with HTTP 400: Failed to download images: 404"
+                    "vision embedding failed with HTTP 400: Failed to download images: 404",
+                    details={"status_code": 400},
                 )
             if "dead" in str(contents[0].image):
                 raise ExternalProviderError(
-                    "vision embedding failed with HTTP 400: Failed to download images: 404"
+                    "vision embedding failed with HTTP 400: Failed to download images: 404",
+                    details={"status_code": 400},
                 )
             return [[0.0] * 768]
 

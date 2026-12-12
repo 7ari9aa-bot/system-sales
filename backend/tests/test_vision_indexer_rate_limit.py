@@ -231,3 +231,24 @@ async def test_transient_failure_recovers_within_attempt_budget(db, tenant_ctx) 
     assert stats["indexed"] == 2
     assert stats["deferred"] == 0
     assert attempts == 2
+
+
+def test_unclassified_and_malformed_errors_are_not_transient() -> None:
+    # No status and no transport marker: never assumed to be a 429.
+    assert not is_transient_provider_error(ExternalProviderError("boom"))
+    assert not is_transient_provider_error(
+        ExternalProviderError("malformed", details={"transient": False})
+    )
+    assert is_transient_provider_error(
+        ExternalProviderError("transport", details={"transient": True})
+    )
+
+
+def test_retry_after_is_capped() -> None:
+    assert backoff_seconds(1, retry_after_seconds=86_400.0, jitter=0.0) == 300.0
+    clock = _FakeClock()
+    circuit = VisionIndexCircuit(failure_threshold=1, cooldown_seconds=60.0, clock=clock)
+    circuit.record_failure(retry_after_seconds=86_400.0)
+    assert circuit.is_open
+    clock.now += 301.0
+    assert not circuit.is_open
