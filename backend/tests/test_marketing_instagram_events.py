@@ -83,30 +83,43 @@ def test_platform_limits():
         media_urls=tuple(f"https://x/{i}.jpg" for i in range(11)),
     )
     assert "caption_not_supported" in validate_format(media_format="story", **base)
-    assert validate_format(
-        media_format="story", platform="instagram", caption="", media_urls=("https://x/1.jpg",)
-    ) == ()
+    assert (
+        validate_format(
+            media_format="story", platform="instagram", caption="", media_urls=("https://x/1.jpg",)
+        )
+        == ()
+    )
     assert "caption_too_long" in validate_format(
-        media_format="feed", platform="instagram", caption="x" * 2201,
+        media_format="feed",
+        platform="instagram",
+        caption="x" * 2201,
         media_urls=("https://x/1.jpg",),
     )
     assert "too_many_hashtags" in validate_format(
-        media_format="feed", platform="instagram",
-        caption=" ".join(f"#h{i}" for i in range(31)), media_urls=("https://x/1.jpg",),
+        media_format="feed",
+        platform="instagram",
+        caption=" ".join(f"#h{i}" for i in range(31)),
+        media_urls=("https://x/1.jpg",),
     )
     assert "too_many_mentions" in validate_format(
-        media_format="feed", platform="instagram",
-        caption=" ".join(f"@u{i}" for i in range(21)), media_urls=("https://x/1.jpg",),
+        media_format="feed",
+        platform="instagram",
+        caption=" ".join(f"@u{i}" for i in range(21)),
+        media_urls=("https://x/1.jpg",),
     )
     assert "aspect_too_tall" in validate_format(
         media_format="feed", width=1080, height=1920, **base
     )
     assert "duplicate_media" in validate_format(
-        media_format="carousel", platform="instagram", caption="c",
+        media_format="carousel",
+        platform="instagram",
+        caption="c",
         media_urls=("https://x/1.jpg", "https://x/1.jpg"),
     )
     assert validate_format(
-        media_format="carousel", platform="facebook", caption="c",
+        media_format="carousel",
+        platform="facebook",
+        caption="c",
         media_urls=("https://x/1.jpg", "https://x/2.jpg"),
     ) == ("unsupported_format:facebook/carousel",)
 
@@ -149,8 +162,7 @@ def _spec(media_format="carousel", slides=3, caption_keys=("z_headline", "a_pric
         valid_until=NOW + timedelta(days=7),
         provenance=Provenance("u1", NOW, "manual"),
         slides=tuple(
-            CarouselSlide(f"s{i}", "prod-1", f"img-{i}", chr(97 + i) * 64)
-            for i in range(slides)
+            CarouselSlide(f"s{i}", "prod-1", f"img-{i}", chr(97 + i) * 64) for i in range(slides)
         ),
         caption_copy_keys=caption_keys,
     )
@@ -177,9 +189,7 @@ def test_carousel_slide_count_and_duplicates_refused():
     with pytest.raises(SpecError):
         _spec(slides=11).validate()
     spec = _spec(slides=2)
-    dup = ContentSpec(
-        **{**spec.__dict__, "slides": (spec.slides[0], spec.slides[0])}
-    )
+    dup = ContentSpec(**{**spec.__dict__, "slides": (spec.slides[0], spec.slides[0])})
     with pytest.raises(SpecError):
         dup.validate()
 
@@ -191,7 +201,10 @@ def test_story_compile_has_no_caption_and_needs_9x16():
             **spec.__dict__,
             "targets": (
                 Target(
-                    channel="instagram", format="story", width=1080, height=1920,
+                    channel="instagram",
+                    format="story",
+                    width=1080,
+                    height=1920,
                     media_format="story",
                 ),
             ),
@@ -204,7 +217,10 @@ def test_story_compile_has_no_caption_and_needs_9x16():
             **spec.__dict__,
             "targets": (
                 Target(
-                    channel="instagram", format="story", width=1080, height=1080,
+                    channel="instagram",
+                    format="story",
+                    width=1080,
+                    height=1080,
                     media_format="story",
                 ),
             ),
@@ -275,8 +291,13 @@ def _intent(media_format, media_urls, caption):
         media_urls=media_urls,
         facts=facts,
         approval_hash=approval_hash(
-            platform="instagram", account_id="ig-1", caption=caption,
-            media_urls=media_urls, link=None, scheduled_at=scheduled, facts=facts,
+            platform="instagram",
+            account_id="ig-1",
+            caption=caption,
+            media_urls=media_urls,
+            link=None,
+            scheduled_at=scheduled,
+            facts=facts,
             media_format=media_format,
         ),
         scheduled_at=scheduled,
@@ -354,13 +375,21 @@ async def test_instagram_adapter_routes_story_and_carousel():
     gateway = FakeGateway()
     adapter = InstagramPublishAdapter(client=gateway)
     receipt = await adapter.publish(
-        {}, caption="", media_urls=("https://x/s.jpg",), link=None,
-        schedule_at=None, media_format="story",
+        {},
+        caption="",
+        media_urls=("https://x/s.jpg",),
+        link=None,
+        schedule_at=None,
+        media_format="story",
     )
     assert receipt.post_id == "ig-story"
     receipt = await adapter.publish(
-        {}, caption="c", media_urls=("https://x/1.jpg", "https://x/2.jpg"),
-        link=None, schedule_at=None, media_format="carousel",
+        {},
+        caption="c",
+        media_urls=("https://x/1.jpg", "https://x/2.jpg"),
+        link=None,
+        schedule_at=None,
+        media_format="carousel",
     )
     assert receipt.post_id == "ig-post"
     assert gateway.calls[1][1] == ["https://x/1.jpg", "https://x/2.jpg"]
@@ -377,11 +406,21 @@ def test_bulk_import_coalesces_one_opportunity_per_product():
         pid = f"p{i}"
         events += [
             _event("catalog.product.created", product_id=pid, status="draft"),
-            _event("catalog.product.updated", product_id=pid, status="active",
-                   previous_status="draft", changed_fields=["status"]),
+            _event(
+                "catalog.product.updated",
+                product_id=pid,
+                status="active",
+                previous_status="draft",
+                changed_fields=["status"],
+            ),
             _event("catalog.product.media_added", product_id=pid, image_id=f"im{i}"),
-            _event("inventory.stock_changed", product_id=pid, quantity=10,
-                   direction="in", balance_after=10),
+            _event(
+                "inventory.stock_changed",
+                product_id=pid,
+                quantity=10,
+                direction="in",
+                balance_after=10,
+            ),
         ]
     opps = classify_batch(events)
     assert len(opps) == 200
@@ -396,16 +435,28 @@ def test_bulk_import_coalesces_one_opportunity_per_product():
 
 
 def test_price_net_effect_and_stock_out_suppression():
-    opps = classify_batch([
-        _event("pricing.price_changed", product_id="p1", old_price="500", new_price="450"),
-        _event("pricing.price_changed", product_id="p1", old_price="450", new_price="480"),
-        _event("pricing.price_changed", product_id="p2", old_price="100", new_price="120"),
-        _event("inventory.stock_changed", product_id="p3", quantity=5,
-               direction="out", balance_after=0),
-        _event("inventory.stock_changed", product_id="p4", quantity=3,
-               direction="in", balance_after=3),
-        _event("offers.ended", discount_rule_id="offer-1", target_id="p5"),
-    ])
+    opps = classify_batch(
+        [
+            _event("pricing.price_changed", product_id="p1", old_price="500", new_price="450"),
+            _event("pricing.price_changed", product_id="p1", old_price="450", new_price="480"),
+            _event("pricing.price_changed", product_id="p2", old_price="100", new_price="120"),
+            _event(
+                "inventory.stock_changed",
+                product_id="p3",
+                quantity=5,
+                direction="out",
+                balance_after=0,
+            ),
+            _event(
+                "inventory.stock_changed",
+                product_id="p4",
+                quantity=3,
+                direction="in",
+                balance_after=3,
+            ),
+            _event("offers.ended", discount_rule_id="offer-1", target_id="p5"),
+        ]
+    )
     by_product = {o.product_id: o for o in opps}
     assert by_product["p1"].kind == "price_drop"
     assert by_product["p1"].evidence["new_price"] == "480"
@@ -461,16 +512,16 @@ async def db():
         MarketingPublishEvent.__table__,
     ]
     async with engine.begin() as conn:
-        await conn.run_sync(
-            lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables)
+        await conn.run_sync(lambda sync_conn: Base.metadata.create_all(sync_conn, tables=tables))
+        await conn.execute(
+            sa.text(
+                "CREATE TABLE outbox_events (id CHAR(32) PRIMARY KEY, "
+                "aggregate_type VARCHAR(63), aggregate_id CHAR(32), stream VARCHAR(127), "
+                "payload JSON, meta JSON, status VARCHAR(15), attempts INTEGER, "
+                "last_error TEXT, not_before DATETIME, "
+                "created_at DATETIME DEFAULT CURRENT_TIMESTAMP, published_at DATETIME)"
+            )
         )
-        await conn.execute(sa.text(
-            "CREATE TABLE outbox_events (id CHAR(32) PRIMARY KEY, "
-            "aggregate_type VARCHAR(63), aggregate_id CHAR(32), stream VARCHAR(127), "
-            "payload JSON, meta JSON, status VARCHAR(15), attempts INTEGER, "
-            "last_error TEXT, not_before DATETIME, "
-            "created_at DATETIME DEFAULT CURRENT_TIMESTAMP, published_at DATETIME)"
-        ))
         # Readiness read-model tables (empty: readiness unknown -> blocked)
         for ddl in (
             "CREATE TABLE products (id CHAR(32) PRIMARY KEY, tenant_id CHAR(32), "
@@ -493,9 +544,13 @@ async def db():
 
 def _envelope(event_type, product_id, **payload):
     envelope = build_envelope(
-        event_type, tenant_id=TENANT, workspace_id=None,
-        aggregate_type="product", aggregate_id=product_id,
-        payload={"product_id": str(product_id), **payload}, producer="catalog",
+        event_type,
+        tenant_id=TENANT,
+        workspace_id=None,
+        aggregate_type="product",
+        aggregate_id=product_id,
+        payload={"product_id": str(product_id), **payload},
+        producer="catalog",
     )
     envelope.meta["outbox_id"] = str(uuid.uuid4())
     return envelope
@@ -503,38 +558,61 @@ def _envelope(event_type, product_id, **payload):
 
 async def test_consumer_price_drop_and_stock_out_invalidate_approvals(db):
     from app.modules.marketing.studio.models import MarketingStudioSpec
-    from app.modules.marketing.workspace_models import MarketingPlanItem, MarketingWeekPlan
+    from app.modules.marketing.workspace_models import MarketingPlanItem
 
     product_id = uuid.uuid4()
     async with db() as session:
         async with session.begin():
             # week plan table is referenced by plan item FK only in PG;
             # sqlite fixture creates item directly.
-            session.add(MarketingStudioSpec(
-                tenant_id=TENANT, spec_id="spec-1", status="approved",
-                current_revision=1, spec_canonical={}, spec_hash="a" * 64,
-                product_id=str(product_id), valid_until=NOW + timedelta(days=1),
-                authored_by="u1",
-            ))
-            session.add(MarketingPlanItem(
-                tenant_id=TENANT, plan_id=uuid.uuid4(), product_id=str(product_id),
-                channel="instagram", scheduled_at=NOW + timedelta(days=1),
-                status="approved",
-            ))
+            session.add(
+                MarketingStudioSpec(
+                    tenant_id=TENANT,
+                    spec_id="spec-1",
+                    status="approved",
+                    current_revision=1,
+                    spec_canonical={},
+                    spec_hash="a" * 64,
+                    product_id=str(product_id),
+                    valid_until=NOW + timedelta(days=1),
+                    authored_by="u1",
+                )
+            )
+            session.add(
+                MarketingPlanItem(
+                    tenant_id=TENANT,
+                    plan_id=uuid.uuid4(),
+                    product_id=str(product_id),
+                    channel="instagram",
+                    scheduled_at=NOW + timedelta(days=1),
+                    status="approved",
+                )
+            )
     async with db() as session:
         async with session.begin():
-            await consumer.ingest_catalog_event(session, _envelope(
-                "pricing.price_changed", product_id,
-                old_price="500", new_price="400"), now=NOW)
-            await consumer.ingest_catalog_event(session, _envelope(
-                "inventory.stock_changed", product_id,
-                quantity=5, direction="out", balance_after=0), now=NOW)
+            await consumer.ingest_catalog_event(
+                session,
+                _envelope("pricing.price_changed", product_id, old_price="500", new_price="400"),
+                now=NOW,
+            )
+            await consumer.ingest_catalog_event(
+                session,
+                _envelope(
+                    "inventory.stock_changed",
+                    product_id,
+                    quantity=5,
+                    direction="out",
+                    balance_after=0,
+                ),
+                now=NOW,
+            )
             batch = (await session.execute(sa.select(MarketingCatalogBatch))).scalar_one()
             batch_id = batch.id
     async with db() as session:
         async with session.begin():
             outcome = await consumer.flush_catalog_batch(
-                session, TENANT, batch_id, now=NOW + timedelta(seconds=1000))
+                session, TENANT, batch_id, now=NOW + timedelta(seconds=1000)
+            )
             assert outcome == "ready"
     async with db() as session:
         batch = await session.get(MarketingCatalogBatch, batch_id)

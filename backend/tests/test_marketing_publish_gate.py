@@ -888,6 +888,9 @@ async def test_db_store_gate_round_trip(tenant_ctx) -> None:
     )
     publish_intent = intent()
     object.__setattr__(publish_intent, "tenant_id", tenant_id)
+    # approved_by is an FK to users: the intent factory's random UUID
+    # violates it on real Postgres (and was masked as a conflict).
+    object.__setattr__(publish_intent, "approved_by", tenant_ctx.user.id)
     record = await gate.schedule(publish_intent, now=T0)
     again = await gate.schedule(publish_intent, now=T0)
     assert again.id == record.id

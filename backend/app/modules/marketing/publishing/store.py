@@ -310,6 +310,8 @@ class DbPublishStore:
                 self._session.add(row)
                 await self._session.flush()
         except IntegrityError as exc:
+            if getattr(exc.orig, "pgcode", None) != "23505":
+                raise  # an FK or other integrity fault is not this race
             existing = await self.get_by_idempotency_key(record.tenant_id, record.idempotency_key)
             if existing is not None:
                 return _dedupe(existing, record)
