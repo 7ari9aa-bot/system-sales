@@ -41,10 +41,19 @@ State, honestly, from existing rows only (no new table):
   overdue plan stays ``prepared`` in storage -- ``status`` vs
   ``state`` says so instead of pretending otherwise.
 - Operands are as-prepared, never silently refreshed under the same
-  hash: the card carries ``prepared_at``/``operands_as_of`` and an
-  honest ``drift_checked: false`` (no cheap per-capability snapshot
-  re-check exists in this layer yet; drift labelling is a named
-  residual, not a fabricated label).
+  hash: the card carries ``prepared_at``/``operands_as_of``. Phase 12
+  drift re-check: on the DETAIL read of a live draft the injected
+  checker re-reads the current snapshot through the same
+  per-capability reader prepare used and compares its hash with the
+  stored ``snapshot_hash``/``data_version`` -- read-only, it never
+  mutates the plan, operands or hash and never supersedes, dismisses,
+  approves or executes. The list stays unchecked on purpose: the
+  purchase reader is a branch-wide low-stock scan and the product
+  reader is per-product, so rechecking a 50-card page would multiply
+  that cost per card for a label the detail read gives exactly when
+  the merchant opens the draft (``drift_check_reason: detail_only``).
+  A reader failure is fail-honest: ``drift_checked: false`` with a
+  reason code, never a fabricated clean/drifted verdict.
 - Shadow era: every L2 prepare is shadow-only today, so cards carry
   ``prepare_era: "shadow"``, ``draft_only: true`` and
   ``apply_available: false``. The 60m TTL bounds any backlog a flag
@@ -442,6 +451,36 @@ def _visible(reviewer: Decider, plan: Plan) -> bool:
     return reviewer.holds(plan.capability)
 
 
+@dataclass(frozen=True)
+class DriftResult:
+    """One drift re-check verdict. ``checked=False`` always carries a
+    machine reason and ``detected=None`` (unknown, not clean);
+    ``drifted_scope_ids`` names scope entities only -- ids, never
+    current values, so the label cannot leak operands the card does
+    not already show."""
+
+    checked: bool
+    detected: bool | None
+    checked_at: datetime | None = None
+    drifted_scope_ids: tuple[str, ...] = ()
+    reason: str | None = None
+
+    @classmethod
+    def unchecked(cls, reason: str) -> DriftResult:
+        return cls(checked=False, detected=None, reason=reason)
+
+
+class DriftChecker(Protocol):
+    """Re-reads the current snapshot for one visible live draft.
+
+    Implementations live outside the kernel (real domain readers);
+    identity/scope come from the server-injected reviewer + the
+    stored plan, never the client. Must not write anything.
+    """
+
+    async def check(self, reviewer: Decider, plan: Plan, *, now: datetime) -> DriftResult: ...
+
+
 def _latest(events: tuple[KernelAuditEvent, ...], kind: str) -> KernelAuditEvent | None:
     matches = [event for event in events if event.event == kind]
     return matches[-1] if matches else None
@@ -454,6 +493,7 @@ def card_out(
     now: datetime | None = None,
     currency: str | None = None,
     task_status: str | None = None,
+    drift: DriftResult | None = None,
 ) -> dict[str, Any]:
     """The draft card. ``changes`` are the plan's real operands;
     ``approval_kind``/``approval_status`` state plainly that no
@@ -503,8 +543,15 @@ def card_out(
         "changes_hash": plan.changes_hash,
         "prepared_at": plan.created_at.isoformat(),
         "operands_as_of": plan.created_at.isoformat(),
-        "drift_checked": False,
-        "drift_detected": None,
+        "drift_checked": bool(drift and drift.checked),
+        "drift_detected": drift.detected if drift and drift.checked else None,
+        "drift_checked_at": drift.checked_at.isoformat()
+        if drift and drift.checked and drift.checked_at
+        else None,
+        "drifted_scope_ids": list(drift.drifted_scope_ids) if drift and drift.checked else [],
+        "drift_check_reason": None
+        if drift and drift.checked
+        else (drift.reason if drift else "detail_only"),
         "prepare_era": "shadow",
         "draft_only": True,
         "apply_available": False,
@@ -593,6 +640,11 @@ async def list_drafts(
                 now=now,
                 currency=reviewer.currency,
                 task_status=statuses.get(plan.task_id),
+                # List is never drift-rechecked (see module doc): the
+                # purchase reader scans the whole branch and the
+                # product reader is per-card, so a page of rechecks
+                # is unbounded cost for a detail-read label.
+                drift=DriftResult.unchecked("detail_only"),
             )
         )
     return {"items": items, "count": len(items), "truncated": truncated, "executed": False}
@@ -605,18 +657,47 @@ async def get_draft(
     *,
     now: datetime | None = None,
     mode: DraftReviewMode | None = None,
+    drift_checker: DriftChecker | None = None,
 ) -> dict[str, Any] | None:
     """One card, any non-approved status (dismissed/expired/superseded
     read back with their true state). Cross-tenant, wrong-workspace/
-    branch, no-permission and non-L2 all return None: not-found."""
+    branch, no-permission and non-L2 all return None: not-found --
+    and the drift reader is never touched for an invisible plan, so
+    it cannot become a cross-tenant existence oracle.
+
+    Drift (Phase 12): a live (prepared, unexpired) draft is rechecked
+    through ``drift_checker``; terminal/expired drafts and a missing
+    checker stay honestly unchecked. The check is read-only: plan,
+    operands and hash are returned exactly as stored either way.
+    """
     _require_shadow(mode)
+    now = now or datetime.now(UTC)
     plan = await _visible_plan(store, reviewer, plan_id)
     if plan is None:
         return None
     events = await store.audit_events(reviewer.tenant_id, plan.plan_id)
     statuses = await store.task_statuses(reviewer.tenant_id, (plan.task_id,))
+    if plan.status is not PlanStatus.PREPARED or plan.is_expired(now):
+        drift = DriftResult.unchecked("not_live_draft")
+    elif drift_checker is None:
+        drift = DriftResult.unchecked("reader_unavailable")
+    else:
+        try:
+            drift = await drift_checker.check(reviewer, plan, now=now)
+        except Exception:  # reader failure: fail-honest, never clean
+            logger.exception(
+                "ai.kernel.draft_review drift recheck failed plan=%s capability=%s",
+                plan.plan_id,
+                plan.capability,
+            )
+            drift = DriftResult.unchecked("reader_failed")
     return card_out(
-        plan, events, now=now, currency=reviewer.currency, task_status=statuses.get(plan.task_id)
+        plan,
+        events,
+        now=now,
+        currency=reviewer.currency,
+        task_status=statuses.get(plan.task_id),
+        drift=drift,
     )
 
 

@@ -297,6 +297,26 @@ def _validate_args(
     return variant_id.strip(), counted, reason
 
 
+def stock_read_set(
+    snapshot: BalanceSnapshot, branch_id: str | None, *, counted_quantity: int, reason: str
+) -> dict:
+    """The exact read-set a stock plan's snapshot_hash binds,
+    single-sourced for prepare and the Phase-12 drift re-check. The
+    counted quantity/reason are the merchant's proposal (stored on the
+    plan), the balances are the current read."""
+    return {
+        "branch_id": branch_id,
+        "warehouse_id": snapshot.warehouse_id,
+        "variant_id": snapshot.variant_id,
+        "on_hand": snapshot.on_hand,
+        "reserved": snapshot.reserved,
+        "quarantined": snapshot.quarantined,
+        "counted_quantity": counted_quantity,
+        "reason": reason,
+        "data_version": snapshot.data_version,
+    }
+
+
 @dataclass
 class StockAdjustmentPreparer:
     """Flag-gated prepare seam. Only state held is the injected
@@ -420,17 +440,7 @@ class StockAdjustmentPreparer:
             after=counted,
             quantity=delta,
         )
-        read_set = {
-            "branch_id": ctx.branch_id,
-            "warehouse_id": snapshot.warehouse_id,
-            "variant_id": snapshot.variant_id,
-            "on_hand": snapshot.on_hand,
-            "reserved": snapshot.reserved,
-            "quarantined": snapshot.quarantined,
-            "counted_quantity": counted,
-            "reason": reason,
-            "data_version": snapshot.data_version,
-        }
+        read_set = stock_read_set(snapshot, ctx.branch_id, counted_quantity=counted, reason=reason)
         plan = build_plan(
             tenant_id=ctx.tenant_id,
             workspace_id=ctx.workspace_id,

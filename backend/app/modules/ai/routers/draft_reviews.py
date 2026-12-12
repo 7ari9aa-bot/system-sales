@@ -17,7 +17,16 @@ Contract (frontend team):
 - ``GET /api/v1/ai/v2/draft-reviews?limit=50`` ->
   ``{items: [card], count, truncated: bool, executed: false}``
 - ``GET /api/v1/ai/v2/draft-reviews/{plan_id}`` -> card (any
-  non-approved status; dismissed/expired/superseded state is honest)
+  non-approved status; dismissed/expired/superseded state is honest).
+  Detail read of a live draft also re-checks drift (Phase 12): the
+  current snapshot is re-read through the same per-capability reader
+  prepare used and hash-compared with the stored snapshot, setting
+  ``drift_checked``/``drift_detected``/``drift_checked_at``/
+  ``drifted_scope_ids`` (ids only) or, on reader failure,
+  ``drift_checked: false`` + ``drift_check_reason``. Read-only: the
+  plan/operands/hash never change. The list is never rechecked
+  (``drift_check_reason: detail_only`` -- the purchase reader scans
+  the whole branch, the product reader is per-card).
 - ``POST /api/v1/ai/v2/draft-reviews/{plan_id}/review`` and
   ``.../dismiss``, body ``{expected_changes_hash}`` -> card +
   ``{action, idempotent_replay, executed: false,
@@ -97,6 +106,9 @@ class DraftReviewCardOut(BaseModel):
     operands_as_of: str
     drift_checked: bool
     drift_detected: bool | None = None
+    drift_checked_at: str | None = None
+    drifted_scope_ids: list[str] = []
+    drift_check_reason: str | None = None
     prepare_era: str
     draft_only: bool
     apply_available: bool
@@ -162,7 +174,13 @@ async def list_draft_reviews(
 @router.get("/v2/draft-reviews/{plan_id}", response_model=DraftReviewCardOut)
 async def get_draft_review(plan_id: uuid.UUID, ctx: ApproveCtx) -> dict[str, Any]:
     store = _store_or_404(ctx)
-    card = await draft_review.get_draft(store, _reviewer(ctx), str(plan_id))
+    # Flag gate already passed in _store_or_404: off/kill 404s before
+    # any store or drift reader is touched.
+    from app.modules.ai.draft_drift import build_drift_checker
+
+    card = await draft_review.get_draft(
+        store, _reviewer(ctx), str(plan_id), drift_checker=build_drift_checker(ctx.session)
+    )
     if card is None:
         raise NotFoundError("draft plan not found")
     return card
