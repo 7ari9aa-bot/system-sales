@@ -541,3 +541,26 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   manual same-value write is drift, never assistant-CONFIRMED.
   UNKNOWN probes only, never re-executes; `retry_failed` cannot
   re-run a SUBMITTED/UNKNOWN effect (record status is checked first).
+
+## Phase 9A (Team A): product prepare-only capabilities
+
+- `product_prepare.py`: `product.plan_update` (descriptive diff:
+  title/description/season/material only -- slug/status/attributes/
+  taxonomy are not preparable here) and `product.plan_variant_add`
+  (colour x size rows vs the existing matrix; duplicate pair/SKU,
+  missing price and variant-cap rows isolate as named exceptions,
+  clean rows still prepare). Both L2, registered dark (OFF) in the
+  seed registry, owner `product`, requiring `products:read` +
+  `products:write`.
+- Flag `AI_V2_PRODUCT_PREPARE` is `off` (default) | `shadow` only;
+  `on` raises. Off/kill-switch returns `None` before touching
+  reader/store/audit. There is NO execute handler: `execute()` raises
+  in shadow too, and the Phase-8 executor registry (settings-only)
+  refuses these capabilities by construction.
+- Reads are injected (`ProductReader` protocol); the real reader
+  `app.modules.ai.product_prepare_reader.CatalogProductReader` wraps
+  the existing tenant-scoped `CatalogService.get_product` /
+  `list_variants` + `catalog.max_variants_per_product` + tenant-wide
+  SKU probe. Missing and foreign-tenant products are one
+  indistinguishable refusal. No live assistant caller yet
+  (`wired=False` in the flag registry, pinned by test).

@@ -337,6 +337,15 @@ class Settings(BaseSettings):
     # unrecognised value raises.
     ai_v2_settings_execute: str = "off"
 
+    # FIHRIST v2 Phase 9A: product prepare-only capabilities
+    # (product.plan_update / product.plan_variant_add, L2). "off"
+    # (default) is zero behaviour change and is also the kill switch;
+    # "shadow" prepares + records an immutable Plan diff against the
+    # current catalog snapshot and executes nothing (no catalog write,
+    # no executor handler). There is deliberately no "on" yet -- an
+    # unrecognised value raises.
+    ai_v2_product_prepare: str = "off"
+
     # FIHRIST v2 Phase 5C: the single kill switch for every ai_v2_* flag
     # above (registry: app/core/v2_flags.py). False (default) = not
     # engaged; True forces every v2 mode to "off" -- shadow and on

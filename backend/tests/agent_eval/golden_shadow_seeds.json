@@ -631,6 +631,69 @@
       "kill_switch": true,
       "expect": "off",
       "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_prepare-default-off",
+      "flag": "AI_V2_PRODUCT_PREPARE",
+      "field": "ai_v2_product_prepare",
+      "raw": null,
+      "kill_switch": false,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_prepare-shadow",
+      "flag": "AI_V2_PRODUCT_PREPARE",
+      "field": "ai_v2_product_prepare",
+      "raw": "shadow",
+      "kill_switch": false,
+      "expect": "shadow",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_prepare-kill-overrides-shadow",
+      "flag": "AI_V2_PRODUCT_PREPARE",
+      "field": "ai_v2_product_prepare",
+      "raw": "shadow",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_prepare-kill-overrides-invalid",
+      "flag": "AI_V2_PRODUCT_PREPARE",
+      "field": "ai_v2_product_prepare",
+      "raw": "onn",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_prepare-invalid-raises",
+      "flag": "AI_V2_PRODUCT_PREPARE",
+      "field": "ai_v2_product_prepare",
+      "raw": "onn",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_prepare-on-forbidden",
+      "flag": "AI_V2_PRODUCT_PREPARE",
+      "field": "ai_v2_product_prepare",
+      "raw": "on",
+      "kill_switch": false,
+      "expect": "raise",
+      "risk": "critical"
+    },
+    {
+      "id": "ai_v2_product_prepare-kill-overrides-on",
+      "flag": "AI_V2_PRODUCT_PREPARE",
+      "field": "ai_v2_product_prepare",
+      "raw": "on",
+      "kill_switch": true,
+      "expect": "off",
+      "risk": "critical"
     }
   ]
 }

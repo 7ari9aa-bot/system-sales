@@ -126,6 +126,13 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         wired=True,  # routers/plan_approvals + workers/plan_approval_expiry
     ),
     V2Flag(
+        env_name="AI_V2_PRODUCT_PREPARE",
+        settings_field="ai_v2_product_prepare",
+        allowed=(OFF, SHADOW),
+        surface="product update/variant-add plan prepare (L2, prepare-only)",
+        wired=False,  # no live assistant caller yet
+    ),
+    V2Flag(
         env_name="AI_V2_SETTINGS_EXECUTOR",
         settings_field="ai_v2_settings_executor",
         allowed=(OFF, SHADOW, ON),

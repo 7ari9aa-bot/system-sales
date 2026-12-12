@@ -115,6 +115,19 @@ from .policy import (
     derive_idempotency_key,
     validate_args,
 )
+from .product_prepare import (
+    ProductPrepareDisabled,
+    ProductPrepareMode,
+    ProductPreparer,
+    ProductPrepareRefusal,
+    ProductPrepareResult,
+    ProductSnapshot,
+    VariantRow,
+    product_plan_update_contract,
+    product_plan_variant_add_contract,
+    product_prepare_contracts,
+    product_prepare_mode,
+)
 from .read_gateway import (
     NON_READ_SI_TOOLS,
     AuditHook,
@@ -323,5 +336,16 @@ __all__ = [
     "capability_permission",
     "decide_surface_mode",
     "expire_due_for_tenant",
+    "ProductPrepareDisabled",
+    "ProductPrepareMode",
+    "ProductPrepareRefusal",
+    "ProductPrepareResult",
+    "ProductPreparer",
+    "ProductSnapshot",
+    "VariantRow",
+    "product_plan_update_contract",
+    "product_plan_variant_add_contract",
+    "product_prepare_contracts",
+    "product_prepare_mode",
     "park_plan_for_approval",
 ]
