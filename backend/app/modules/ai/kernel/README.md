@@ -488,13 +488,13 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   domains explicitly denied, no raw-key path, no L4).
 - Flag `AI_V2_SETTINGS_EXECUTE` (`Settings.ai_v2_settings_execute`,
   registry `app/core/v2_flags.py`, allowed `off|shadow|on`, default
-  `off`, **unwired**): off refuses prepare/execute/verify/probe before
+  `off`): off refuses prepare/execute/verify/probe before
   touching the domain; shadow prepares/verifies/probes read-only and
   execute refuses; on allows execute of an APPROVED, unexpired plan in
   the exact tenant/workspace/branch scope it was prepared in, with
-  `settings:write`. Kill switch forces off over every mode. Nothing is
-  wired into the live assistant; flipping the flag alone changes
-  nothing until the executor lands.
+  `settings:write`. Kill switch forces off over every mode.
+  Integration wires it behind BOTH flags (below); flipping this flag
+  alone changes nothing.
 - Prepare builds the immutable Plan (before/after, OCC `data_version`
   = expected settings-history id or `no-history`, exceptions) and
   writes nothing. Execute re-reads first (history moved + value not
@@ -509,3 +509,35 @@ Open gaps — flipping a flag today does NOT do what its name suggests:
   `prepare_compensation`: a NEW correctable PREPARED plan restoring
   the previous value (own approval required; refuses if a third party
   moved the value).
+
+## Phase 8 integration: dual-flag L3 settings execution
+
+- `settings_executor_adapter.py` translates Team B's handler to Team
+  A's `CapabilityExecutor` protocol; composition root is
+  `workers/settings_executor.ensure_settings_executor_registered`
+  (real `SettingsService` domain + approver permission re-resolution
+  at execute time, never `None`/bypass/trusted). The decide router
+  ensures registration so the enqueue gate sees the same executor.
+- Execution requires BOTH `AI_V2_SETTINGS_EXECUTOR=on` AND
+  `AI_V2_SETTINGS_EXECUTE=on` (both default `off`), re-checked at
+  enqueue, at worker claim, and immediately before submit; the kill
+  switch is read fresh at claim and pre-submit. Either flag
+  off/shadow = no queue, no domain write; a flip after enqueue defers
+  (task parks QUEUED, record stays APPROVED), never false-fails.
+- The worker never creates the live execution record: only the
+  enqueue gate does, so shadow-era approvals can never become
+  executable retroactively. Hash binding (plan = request = approval,
+  tenant/workspace/task/capability/risk) is re-checked at execute.
+- L3-executable keys are the safe subset `EXECUTABLE_SETTING_KEYS`
+  (inventory dead-stock/expiry days, print copies/paper width). The
+  other six shadow-preparable keys (print header/footer free text,
+  customer-agent formality/language, low-stock alert, analytics
+  default period) refuse at execute (`setting_not_executable_l3`)
+  pending an L4/screen-confirm design and a HAMED decision.
+- Probe honesty: FOUND requires intended value AND history moved past
+  the plan OCC head; NOT_FOUND only for exact before-state with
+  unchanged history (conclusive non-application); anything else is
+  INCONCLUSIVE and stays UNKNOWN. No fabricated `history_id`; a
+  manual same-value write is drift, never assistant-CONFIRMED.
+  UNKNOWN probes only, never re-executes; `retry_failed` cannot
+  re-run a SUBMITTED/UNKNOWN effect (record status is checked first).

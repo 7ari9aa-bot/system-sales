@@ -246,6 +246,11 @@ async def decide_plan_approval(
     ctx: ApproveCtx,
 ) -> dict[str, Any]:
     runtime = _runtime_or_404(ctx)
+    # Composition root: the enqueue gate must see the same registered
+    # settings executor as the worker. Registration alone enables
+    # nothing -- execution still requires BOTH settings flags on.
+    from app.workers.settings_executor import ensure_settings_executor_registered
+
     try:
         return await decide_surface.decide(
             ctx.session,
@@ -255,6 +260,7 @@ async def decide_plan_approval(
             decision=body.decision,
             expected_changes_hash=body.expected_changes_hash,
             screen_confirmed=body.screen_confirmed,
+            executor_registry=ensure_settings_executor_registered(),
         )
     except (DecideSurfaceError, ApprovalError) as exc:
         raise _map_error(exc) from None

@@ -492,6 +492,7 @@ async def decide(
     task_exit: TaskExit | None = None,
     executor_registry: Any | None = None,
     executor_mode: Any | None = None,
+    execute_mode: str | None = None,
     job_creator: Any | None = None,
 ) -> dict[str, Any]:
     """Approve/reject one pending plan, hash-bound, then exit the task.
@@ -625,6 +626,7 @@ async def decide(
                     plan=fresh_plan,
                     registry=executor_registry,
                     mode=executor_mode,
+                    execute_mode=execute_mode,
                     job_creator=job_creator,
                     now=now,
                 )

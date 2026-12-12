@@ -138,6 +138,7 @@ from .runtime_wiring import (
 from .seed import build_default_registry
 from .settings_capability import (
     DENIED_SETTING_DOMAINS,
+    EXECUTABLE_SETTING_KEYS,
     ExecuteOutcome,
     ExecuteStatus,
     ProbeResult,
@@ -150,6 +151,7 @@ from .settings_capability import (
     settings_execute_mode,
     settings_set_single_contract,
 )
+from .settings_executor_adapter import SettingsCapabilityExecutorAdapter
 from .shadow import ShadowConfig, ShadowDisabled, ShadowPreparer, ShadowResult
 from .shadow_wiring import (
     MERCHANT_REQUEST,
@@ -291,6 +293,8 @@ __all__ = [
     "SettingsDomainAdapter",
     "SettingsExecuteMode",
     "SettingsSetSingleCapability",
+    "SettingsCapabilityExecutorAdapter",
+    "EXECUTABLE_SETTING_KEYS",
     "VerifyResult",
     "register_settings_set_single",
     "settings_execute_mode",

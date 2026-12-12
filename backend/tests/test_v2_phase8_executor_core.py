@@ -194,6 +194,7 @@ async def enqueue(runtime, plan, request, *, mode, registry, recorder):
         plan=plan,
         registry=registry,
         mode=mode,
+        execute_mode="on",
         job_creator=recorder.job_creator,
         audit_hook=recorder.audit_hook,
         now=NOW,
@@ -208,6 +209,7 @@ async def execute(runtime, plan, *, registry, recorder, mode=ExecutorMode.ON, no
         plan_id=plan.plan_id,
         registry=registry,
         mode=mode,
+        execute_mode="on",
         audit_hook=recorder.audit_hook,
         now=now or NOW + timedelta(minutes=1),
     )
@@ -429,6 +431,7 @@ async def test_decide_approve_queues_only_through_gate():
         task_exit=task_exit,
         executor_registry=registry_with(FakeSettingsExecutor()),
         executor_mode=ExecutorMode.ON,
+        execute_mode="on",
         job_creator=recorder.job_creator,
     )
     assert out["executed"] is False  # queuing is not executing
@@ -448,6 +451,7 @@ async def test_decide_approve_queues_only_through_gate():
         task_exit=task_exit,
         executor_registry=registry_with(FakeSettingsExecutor()),
         executor_mode=ExecutorMode.ON,
+        execute_mode="on",
         job_creator=recorder.job_creator,
     )
     assert replay["idempotent_replay"] is True
@@ -663,7 +667,10 @@ async def test_worker_registers_only_behind_full_gate_and_handler_noops_off():
         )
         assert (
             register_settings_executor_worker(
-                executor_raw="on", decide_raw="shadow", runtime_raw="shadow"
+                executor_raw="on",
+                execute_raw="on",
+                decide_raw="shadow",
+                runtime_raw="shadow",
             )
             is True
         )
@@ -749,7 +756,7 @@ async def test_task_executing_verifying_completed(monkeypatch):
         FakeSession(),
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON),
+        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
         verifier=make_task_verifier(runtime, registry=registry),
     )
     assert outcome.task_status.value == "completed"
@@ -772,7 +779,7 @@ async def test_task_unknown_parks_verifying_then_probe_completes(monkeypatch):
         session,
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON),
+        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
         verifier=make_task_verifier(runtime, registry=registry),
     )
     assert first.task_status.value == "verifying" and first.needs_next_job is True
@@ -781,7 +788,7 @@ async def test_task_unknown_parks_verifying_then_probe_completes(monkeypatch):
         session,
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON),
+        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
         verifier=make_task_verifier(runtime, registry=registry),
     )
     assert second.task_status.value == "completed"
@@ -803,7 +810,7 @@ async def test_task_failed_and_partially_completed(monkeypatch):
         FakeSession(),
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON),
+        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
         verifier=make_task_verifier(runtime, registry=registry),
     )
     assert outcome.task_status.value == "failed" and step.status == "failed"
@@ -824,7 +831,7 @@ async def test_task_failed_and_partially_completed(monkeypatch):
         FakeSession(),
         uuid.UUID(TENANT),
         task.id,
-        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON),
+        make_step_executor(runtime, registry=registry, mode=ExecutorMode.ON, execute_mode="on"),
         verifier=make_task_verifier(runtime, registry=registry),
     )
     assert outcome.task_status.value == "partially_completed"

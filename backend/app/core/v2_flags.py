@@ -116,7 +116,7 @@ V2_FLAGS: tuple[V2Flag, ...] = (
         settings_field="ai_v2_settings_execute",
         allowed=(OFF, SHADOW, ON),
         surface="settings.set_single execute capability (L3, allowlisted keys)",
-        wired=False,  # executor registry plugs the handler in; no live caller yet
+        wired=True,  # settings_executor_adapter via workers/settings_executor composition
     ),
     V2Flag(
         env_name="AI_V2_DECIDE_SURFACE",

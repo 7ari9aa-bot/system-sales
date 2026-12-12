@@ -321,9 +321,9 @@ class Settings(BaseSettings):
     # approve and queues/executes nothing. "on" queues ONE task job
     # only when the full designed gate passes (decide + approval
     # runtime shadow, L3 settings plan, live hash-bound approval, a
-    # registered settings executor); the worker re-checks the gate
-    # and the kill switch before submit. "on" alone, with no
-    # registered executor, queues nothing. An unrecognised value
+    # registered settings executor, and AI_V2_SETTINGS_EXECUTE=on);
+    # the worker re-checks both flags and the kill switch at claim
+    # and before submit. "on" alone queues nothing. An unrecognised value
     # raises.
     ai_v2_settings_executor: str = "off"
     # FIHRIST v2 Phase 8B: settings.set_single Execute capability (L3,
@@ -331,8 +331,9 @@ class Settings(BaseSettings):
     # (default) is zero behaviour change: prepare/execute/verify/probe
     # all refuse and nothing is wired into the live assistant. "shadow"
     # prepares/verifies/probes read-only and execute refuses. "on"
-    # allows execute of an approved plan through the executor registry;
-    # it changes nothing until that executor is wired live. An
+    # allows execute of an approved plan through the executor registry,
+    # but ONLY together with AI_V2_SETTINGS_EXECUTOR=on (dual-flag
+    # gate: either flag off/shadow = no domain write). An
     # unrecognised value raises.
     ai_v2_settings_execute: str = "off"
 

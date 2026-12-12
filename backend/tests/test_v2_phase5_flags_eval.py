@@ -64,6 +64,7 @@ def test_wiring_gap_is_pinned_not_assumed():
         "AI_V2_APPROVAL_RUNTIME",
         "AI_V2_DECIDE_SURFACE",
         "AI_V2_SETTINGS_EXECUTOR",
+        "AI_V2_SETTINGS_EXECUTE",
     }
 
 

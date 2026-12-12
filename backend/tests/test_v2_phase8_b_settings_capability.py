@@ -44,7 +44,7 @@ from app.modules.ai.kernel.settings_capability import (
 from app.modules.ai.kernel.unknown import ProbeOutcome
 
 NOW = datetime(2026, 12, 12, 1, 0, tzinfo=UTC)
-KEY = "print.footer_text"
+KEY = "print.copies"  # L3-executable (integration allowlist)
 
 
 def ctx(**overrides) -> CallerContext:
@@ -64,7 +64,7 @@ def ctx(**overrides) -> CallerContext:
 class FakeDomain:
     """In-memory settings domain honouring OCC like SettingsService.set."""
 
-    def __init__(self, value="old footer", history_id="h1"):
+    def __init__(self, value=1, history_id="h1"):
         self.value = value
         self.history_id = history_id
         self.reads: list[str] = []
@@ -110,7 +110,7 @@ def handler(domain=None, *, mode=SettingsExecuteMode.ON, **kwargs):
 async def prepared(h, context=None, **overrides):
     args = {
         "key": KEY,
-        "value": "شكرا لزيارتكم",
+        "value": 2,
         "task_id": "task-1",
         "step_id": "step-1",
         "now": NOW,
@@ -190,7 +190,7 @@ async def test_prepare_builds_immutable_plan_and_writes_nothing():
     assert plan.reversibility is Reversibility.REVERSIBLE
     assert plan.status is PlanStatus.PREPARED
     (change,) = plan.changes
-    assert (change.entity_id, change.before, change.after) == (KEY, "old footer", "شكرا لزيارتكم")
+    assert (change.entity_id, change.before, change.after) == (KEY, 1, 2)
     assert plan.data_version == "h1"  # OCC expected_history_id snapshot
     assert plan.scope == {"setting_key": KEY, "scope": "tenant", "branch_id": None}
     assert plan.exceptions == ()
@@ -211,7 +211,7 @@ async def test_prepare_refusals_write_nothing():
     domain = FakeDomain()
     h = handler(domain, mode=SettingsExecuteMode.SHADOW)
     cases = [
-        ({"value": "old footer"}, "no_change"),
+        ({"value": 1}, "no_change"),
         ({"origin": "attachment"}, "origin_not_merchant_request"),
         (
             {"model_args": {"key": KEY, "value": "x", "tenant_id": "tenant-b"}},
@@ -298,11 +298,11 @@ async def test_execute_applies_via_domain_and_verifies_by_reread():
     outcome = await h.execute(ctx(), plan, now=NOW)
     assert outcome.status is ExecuteStatus.APPLIED
     assert outcome.verified is True and outcome.history_id == "h2"
-    assert domain.value == "شكرا لزيارتكم"
+    assert domain.value == 2
     (write,) = domain.writes
     assert write["expected"] == "h1" and write["expect_no_history"] is False
     verify = await h.verify(ctx(), plan)
-    assert verify.matches is True and verify.actual_value == "شكرا لزيارتكم"
+    assert verify.matches is True and verify.actual_value == 2
 
 
 async def test_execute_first_write_uses_expect_no_history():
@@ -489,20 +489,20 @@ async def test_compensation_is_new_correctable_plan_not_auto_execute():
     h = handler(domain)
     plan = await approved(h)
     await h.execute(ctx(), plan, now=NOW)
-    assert domain.value == "شكرا لزيارتكم"
+    assert domain.value == 2
 
     comp = await h.prepare_compensation(ctx(), plan, task_id="task-2", step_id="step-1", now=NOW)
     assert comp.status is PlanStatus.PREPARED  # needs its own approval
-    assert comp.changes[0].before == "شكرا لزيارتكم"
-    assert comp.changes[0].after == "old footer"
+    assert comp.changes[0].before == 2
+    assert comp.changes[0].after == 1
     assert comp.data_version == "h2"  # OCC against current history
     assert comp.scope["compensates_plan_id"] == plan.plan_id
     assert "compensation_restore_previous" in comp.exceptions
-    assert domain.value == "شكرا لزيارتكم"  # prepare wrote nothing
+    assert domain.value == 2  # prepare wrote nothing
 
     outcome = await h.execute(ctx(), comp.with_status(PlanStatus.APPROVED), now=NOW)
     assert outcome.status is ExecuteStatus.APPLIED
-    assert domain.value == "old footer"
+    assert domain.value == 1
 
     with pytest.raises(SettingsCapabilityRefused, match="already_compensated"):
         await h.prepare_compensation(ctx(), plan, task_id="task-3", step_id="step-1", now=NOW)

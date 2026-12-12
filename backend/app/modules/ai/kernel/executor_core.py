@@ -15,7 +15,14 @@ silently executes.
 Flag ``AI_V2_SETTINGS_EXECUTOR`` (``Settings.ai_v2_settings_executor``),
 default **off**, composing with ``AI_V2_DECIDE_SURFACE=shadow`` and
 ``AI_V2_APPROVAL_RUNTIME=shadow`` (the approval lifecycle it executes
-from):
+from) AND with ``AI_V2_SETTINGS_EXECUTE`` (the settings handler's own
+flag, Team B): execution requires BOTH settings flags ``on``. Either
+flag off/shadow -- or the kill switch -- means no queue and no domain
+write, whatever the other flag says (dual-flag gate, Phase 8
+integration). The settings handler itself is wired in by
+``settings_executor_adapter`` via the composition root
+(``app.modules.ai.settings_execution``); registration alone enables
+nothing while either flag is off.
 
 - ``off``    -- zero behaviour change: approve records the decision and
   queues no job (Phase 7 behaviour), the worker handler is not
@@ -121,6 +128,29 @@ def executor_mode(raw: str | None = None, *, kill_switch: bool | None = None) ->
     return ExecutorMode(resolve_mode("ai_v2_settings_executor", raw, kill_switch=kill_switch))
 
 
+#: Refusal codes that mean "not now", never "failed": a flag flip or
+#: kill switch after enqueue parks the task QUEUED (approval TTL still
+#: bounds it) instead of false-failing it. No effect was submitted.
+DEFERRED_REFUSAL_CODES = frozenset(
+    {
+        "executor_off",
+        "executor_shadow",
+        "settings_execute_off",
+        "settings_execute_shadow",
+        "executor_not_registered",
+    }
+)
+
+
+def settings_execute_mode_value(raw: str | None = None) -> str:
+    """The handler flag (``AI_V2_SETTINGS_EXECUTE``), kill switch included.
+
+    Read through the v2_flags registry so this module needs no import
+    of the handler module (no cycle); values are off|shadow|on.
+    """
+    return resolve_mode("ai_v2_settings_execute", raw)
+
+
 class ExecutorRefused(ValueError):
     """Execution refused before (or proven without) an effect.
 
@@ -131,6 +161,26 @@ class ExecutorRefused(ValueError):
     def __init__(self, code: str, message: str | None = None) -> None:
         self.code = code
         super().__init__(message or code)
+
+
+class ExecutorDeferred(ExecutorRefused):
+    """Gate closed (flag flip / kill switch): defer, never false-fail.
+
+    Also a ``StepOutcomeDeferred`` for the task engine (mixed in at
+    raise time via :func:`_deferred`), so advance_task parks the task
+    QUEUED/VERIFYING instead of FAILED.
+    """
+
+
+def _deferred(code: str) -> Exception:
+    from app.modules.ai.tasks.service import StepOutcomeDeferred
+
+    class _Deferred(StepOutcomeDeferred, ExecutorDeferred):
+        pass
+
+    exc = _Deferred(code)
+    exc.code = code
+    return exc
 
 
 class CapabilityExecutorTimeout(Exception):
@@ -361,17 +411,28 @@ def _gate_reason(
     mode: ExecutorMode,
     plan: Plan,
     registry: CapabilityExecutorRegistry,
+    *,
+    execute_mode: str | None = None,
 ) -> str | None:
     """None iff the designed gate passes; else the refusal reason code.
 
     Approval liveness is checked separately (it needs the stores);
-    this is the pure part: mode, kill switch, capability, risk,
-    contract, registered executor.
+    this is the pure part: BOTH settings flags, kill switch,
+    capability, risk, contract, registered executor.
+    ``execute_mode`` is the handler flag value; None resolves it fresh
+    from settings (kill switch included), tests pass it explicitly.
     """
     if mode is ExecutorMode.OFF or kill_switch_engaged():
         return "executor_off"
     if mode is ExecutorMode.SHADOW:
         return "executor_shadow"
+    handler_mode = execute_mode if execute_mode is not None else settings_execute_mode_value()
+    if handler_mode == "off":
+        return "settings_execute_off"
+    if handler_mode == "shadow":
+        return "settings_execute_shadow"
+    if handler_mode != "on":
+        return "settings_execute_off"
     if plan.capability != SETTINGS_CAPABILITY:
         return "capability_not_settings"
     if plan.risk is not RiskLevel.L3_INTERNAL_WRITE:
@@ -390,18 +451,46 @@ async def _live_approval_reason(
     approval_id: str | None,
     *,
     now: datetime,
+    request: ApprovalRequest | None = None,
 ) -> str | None:
-    """None iff a live approval covers this exact plan/hash right now."""
+    """None iff a live approval covers this exact plan/hash right now.
+
+    Hash binding at the execute boundary: plan content hash (validated
+    by Plan itself), request hash, and approval hash must all agree,
+    and tenant/workspace/task/capability/risk must match across plan,
+    request and approval -- operands come only from the stored plan.
+    """
     if not approval_id:
         return "approval_missing"
     if plan.status is not PlanStatus.APPROVED:
         return "plan_not_approved"
     if plan.is_expired(now):
         return "approval_expired"
+    if request is not None:
+        from .approval_runtime import ApprovalRequestStatus
+
+        if (
+            request.plan_id != plan.plan_id
+            or request.changes_hash != plan.changes_hash
+            or request.tenant_id != plan.tenant_id
+            or request.workspace_id != plan.workspace_id
+            or request.task_id != plan.task_id
+            or request.capability != plan.capability
+            or request.risk is not plan.risk
+            or request.approval_id != approval_id
+        ):
+            return "approval_hash_mismatch"
+        if request.status is not ApprovalRequestStatus.APPROVED:
+            return f"approval_{request.status.value}"
     approval = await runtime.approvals.get(plan.tenant_id, approval_id)
     if approval is None:
         return "approval_missing"
-    if approval.plan_id != plan.plan_id or approval.changes_hash != plan.changes_hash:
+    if (
+        approval.plan_id != plan.plan_id
+        or approval.changes_hash != plan.changes_hash
+        or approval.tenant_id != plan.tenant_id
+        or approval.task_id != plan.task_id
+    ):
         return "approval_hash_mismatch"
     if approval.status is not ApprovalStatus.APPROVED:
         return f"approval_{approval.status.value}"
@@ -455,6 +544,7 @@ async def maybe_enqueue_execution(
     plan: Plan,
     registry: CapabilityExecutorRegistry | None = None,
     mode: ExecutorMode | None = None,
+    execute_mode: str | None = None,
     job_creator: JobCreator | None = None,
     audit_hook: AuditHook | None = None,
     now: datetime | None = None,
@@ -475,11 +565,13 @@ async def maybe_enqueue_execution(
     now = now or datetime.now(UTC)
     hook = audit_hook if audit_hook is not None else _runtime_audit_hook(runtime)
 
-    reason = _gate_reason(mode, plan, registry)
+    reason = _gate_reason(mode, plan, registry, execute_mode=execute_mode)
     if reason == "executor_off":
         return EnqueueOutcome(queued=False, reason=reason)
     if reason is None:
-        reason = await _live_approval_reason(runtime, plan, request.approval_id, now=now)
+        reason = await _live_approval_reason(
+            runtime, plan, request.approval_id, now=now, request=request
+        )
     if reason is not None:
         await _audit(
             hook,
@@ -631,6 +723,7 @@ async def execute_approved_plan(
     plan_id: str,
     registry: CapabilityExecutorRegistry | None = None,
     mode: ExecutorMode | None = None,
+    execute_mode: str | None = None,
     audit_hook: AuditHook | None = None,
     now: datetime | None = None,
 ) -> dict[str, Any]:
@@ -653,11 +746,18 @@ async def execute_approved_plan(
     plan = await runtime.plans.get(tenant_id, plan_id)
     if plan is None:
         raise ExecutorRefused("plan_not_found", "plan not found for tenant")
+    if plan.tenant_id != tenant_id:
+        raise ExecutorRefused("plan_not_found", "plan not found for tenant")
     request = await runtime.requests.for_plan(tenant_id, plan_id)
 
-    reason = _gate_reason(mode, plan, registry)
+    # Claim-time re-check of BOTH flags + kill switch: a queued job
+    # that outlives a flip defers (task parks QUEUED), never executes
+    # and never false-fails.
+    reason = _gate_reason(mode, plan, registry, execute_mode=execute_mode)
     if reason is not None:
         await _audit(hook, event="execution_refused", plan=plan, request=request, reasons=(reason,))
+        if reason in DEFERRED_REFUSAL_CODES:
+            raise _deferred(reason)
         raise ExecutorRefused(reason)
     executor = registry.get(plan.capability)
     contract = registry.contract(plan.capability)
@@ -694,20 +794,33 @@ async def execute_approved_plan(
         )
 
     approval_id = request.approval_id if request else None
-    reason = await _live_approval_reason(runtime, plan, approval_id, now=now)
+    reason = await _live_approval_reason(runtime, plan, approval_id, now=now, request=request)
     if reason is not None:
         await _audit(hook, event="execution_refused", plan=plan, request=request, reasons=(reason,))
         raise ExecutorRefused(reason)
     if record is None:
-        record = await runtime.executions.create(
-            plan, shadow=False, idempotency_key=live_idempotency_key(plan)
+        # No live record = this approval was never queued through the
+        # enqueue gate (e.g. a shadow-era approval, or a stray job
+        # after a flag flip). The worker NEVER creates the live record
+        # itself: shadow approvals cannot become executable
+        # retroactively.
+        await _audit(
+            hook,
+            event="execution_refused",
+            plan=plan,
+            request=request,
+            reasons=("execution_not_queued",),
         )
-    if record.status is ExecutionStatus.PREPARED:
-        record = await runtime.executions.mark_approved(
-            tenant_id, record.record_id, approval_id or "", now=now
+        raise ExecutorRefused(
+            "execution_not_queued", "no live execution record; approval was never queued"
         )
     if record.shadow:
         raise ExecutorRefused("shadow_record", "shadow record executes nothing")
+    if record.status is ExecutionStatus.PREPARED:
+        # Enqueue creates then approves in one transaction; a PREPARED
+        # live record means that transaction did not complete -- defer
+        # rather than submit on a half-queued intent.
+        raise _deferred("execution_not_queued")
 
     ctx = _context(session, plan, record, request)
     # Concurrency / data_version hook, before submit: drift since
@@ -721,6 +834,17 @@ async def execute_approved_plan(
     drift = (
         check.current_data_version is not None and check.current_data_version != plan.data_version
     )
+    if not check.ok and check.reason in (
+        "concurrency_check_failed",
+        "settings_execute_off",
+        "settings_execute_shadow",
+    ):
+        # Could not prove freshness / gate closed: defer, never
+        # false-fail a plan that may still be perfectly valid.
+        await _audit(
+            hook, event="execution_refused", plan=plan, request=request, reasons=(check.reason,)
+        )
+        raise _deferred(check.reason)
     if not check.ok or drift:
         reason = "data_version_mismatch" if drift else (check.reason or "data_version_mismatch")
         await runtime.executions.mark_failed_before_submit(
@@ -729,17 +853,29 @@ async def execute_approved_plan(
         await _audit(hook, event="execution_failed", plan=plan, request=request, reasons=(reason,))
         raise ExecutorRefused(reason, "data changed since prepare; re-prepare and re-approve")
 
-    if kill_switch_engaged() or (mode is None and executor_mode() is not ExecutorMode.ON):
-        # Kill switch (or flag flip) between enqueue and submit stops
-        # the effect. The record stays APPROVED for a later claim.
+    # Pre-submit re-check (second lock, immediately before submit):
+    # kill switch is always read fresh; flag values are re-resolved
+    # unless the caller pinned them explicitly (tests). A flip stops
+    # the effect and defers -- record stays APPROVED, task parks
+    # QUEUED, nothing false-fails.
+    fresh_reason = _gate_reason(
+        mode,
+        plan,
+        registry,
+        execute_mode=execute_mode if execute_mode is not None else settings_execute_mode_value(),
+    )
+    if kill_switch_engaged() or fresh_reason is not None:
+        reason = fresh_reason or "executor_off"
         await _audit(
             hook,
             event="execution_refused",
             plan=plan,
             request=request,
-            reasons=("executor_off",),
+            reasons=(reason,),
         )
-        raise ExecutorRefused("executor_off")
+        if reason in DEFERRED_REFUSAL_CODES:
+            raise _deferred(reason)
+        raise ExecutorRefused(reason)
 
     record = await runtime.executions.mark_submitted(tenant_id, record.record_id, now=now)
     await _audit(hook, event="execution_submitted", plan=plan, request=request)
@@ -747,6 +883,21 @@ async def execute_approved_plan(
     try:
         async with _savepoint(session):
             result = await executor.execute(ctx)
+    except ExecutorRefused as exc:
+        # Domain executor refused before writing (proven no effect).
+        # Deferred codes (flag flip mid-claim) park without failing
+        # the record; anything else is a proven not-applied failure.
+        if exc.code in DEFERRED_REFUSAL_CODES:
+            # Record stays SUBMITTED: the next claim probes it
+            # (verify-before-retry), it never re-executes.
+            raise _deferred(exc.code) from exc
+        await runtime.executions.mark_failed_not_applied(
+            tenant_id, record.record_id, exc.code, now=now
+        )
+        await _audit(
+            hook, event="execution_failed", plan=plan, request=request, reasons=(exc.code,)
+        )
+        raise
     except CapabilityExecutorNotApplied as exc:
         updated = await runtime.executions.mark_failed_not_applied(
             tenant_id, record.record_id, exc.code, now=now
@@ -840,6 +991,7 @@ def make_step_executor(
     *,
     registry: CapabilityExecutorRegistry | None = None,
     mode: ExecutorMode | None = None,
+    execute_mode: str | None = None,
 ) -> Callable[[Any, Any, Any], Awaitable[dict[str, Any]]]:
     """``AssistantTaskService.advance_task`` step executor.
 
@@ -860,6 +1012,7 @@ def make_step_executor(
             plan_id=str(task.plan_id),
             registry=registry,
             mode=mode,
+            execute_mode=execute_mode,
         )
 
     return _step

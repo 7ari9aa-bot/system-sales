@@ -18,14 +18,16 @@ plugs in without depending on that branch:
   (compensation needs its own approval, like any L3 write).
 
 Flag ``AI_V2_SETTINGS_EXECUTE`` (``Settings.ai_v2_settings_execute``),
-default **off**:
+default **off**. Phase 8 integration wires this handler into the
+executor core (``settings_executor_adapter``) behind BOTH this flag
+and ``AI_V2_SETTINGS_EXECUTOR``: either flag off/shadow means no
+domain write, whatever the other says.
 
 - ``off``    -- prepare/execute/verify/probe/compensation all refuse
-  before touching the domain adapter. Zero behaviour change; nothing is
-  wired into the live assistant in this phase.
+  before touching the domain adapter. Zero behaviour change.
 - ``shadow`` -- prepare/verify/probe (read-only) work; execute refuses.
-- ``on``     -- execute/compensation-execute allowed. Still not wired to
-  a live caller; flipping it changes nothing until the executor lands.
+- ``on``     -- execute allowed, but only through the executor gate
+  (the executor flag must also be ``on``; see ``executor_core``).
 - The global kill switch forces ``off`` over every mode, including on
   an already-constructed handler.
 
@@ -126,6 +128,27 @@ SAFE_SETTING_KEYS = frozenset(
     }
 )
 
+#: Keys that may actually EXECUTE at L3 in Phase 8 (integration
+#: decision, Team C allowlist review). The other six shadow-preparable
+#: keys are deliberately NOT executable here: ``print.header_text`` /
+#: ``print.footer_text`` are free text printed on every customer
+#: receipt, ``customer_agent.*`` changes external customer-facing
+#: replies, ``notifications.low_stock_alert`` can silence a safety
+#: alert, and ``analytics_agent.default_period`` silently changes the
+#: assumed period of future answers. Those need an L4/screen-confirm
+#: design (and a HAMED decision) before any execute path; a plan for
+#: them prepares in shadow but execute refuses
+#: ``setting_not_executable_l3`` -- including plans approved before
+#: this restriction, which can never become executable retroactively.
+EXECUTABLE_SETTING_KEYS = frozenset(
+    {
+        "inventory.dead_stock_days",
+        "inventory.expiry_alert_days",
+        "print.copies",
+        "print.paper_width",
+    }
+)
+
 #: Domains explicitly denied even if a future allowlist edit is careless:
 #: billing, roles/team, secrets/security, permissions/capability switches,
 #: e-invoice/tax, pricing, POS money rules, business legal identity, voice
@@ -159,7 +182,7 @@ NO_HISTORY = "no-history"
 class SettingsExecuteMode(Enum):
     OFF = "off"
     SHADOW = "shadow"  # prepare/verify/probe only; execute refuses
-    ON = "on"  # execute allowed (still unwired until the executor lands)
+    ON = "on"  # execute allowed through the dual-flag executor gate
 
 
 def settings_execute_mode(
@@ -204,11 +227,18 @@ def settings_set_single_contract(*, stage: RolloutStage = RolloutStage.OFF) -> C
         probe=ProbeSpec(
             kind=ProbeKind.READ_BACK_STATE,
             description=(
-                "re-read actual value + history id: equal to intended = "
-                "applied; equal to before with unchanged history = "
-                "conclusively not applied; anything else = inconclusive"
+                "re-read actual value + history id: intended value with "
+                "history moved past the plan OCC head = applied; exact "
+                "before value with history head unchanged since prepare "
+                "= conclusively not applied (no write landed at all); "
+                "anything else = inconclusive, stays UNKNOWN"
             ),
-            conclusive_not_found=False,
+            # NOT_FOUND is only ever returned for the exact
+            # before-state above, which proves non-application. A
+            # value match alone is never conclusive either way:
+            # settings history carries no kernel idempotency key, so
+            # FOUND also requires the history head to have moved.
+            conclusive_not_found=True,
         ),
         rollout=RolloutFlag(flag="cap.settings.set_single", stage=stage),
         branch_scope=BranchScope.ANY,
@@ -310,6 +340,10 @@ class SettingsDomainAdapter:
             # The caller's real grants: the domain service re-authorizes
             # per key/scope. Never None (None means internal owner caller).
             permissions=set(ctx.permissions),
+            scope="tenant",
+            scope_id=None,
+            bypass_approval=False,
+            trusted_apply=False,
             expected_history_id=_as_uuid(expected_history_id),
             expect_no_history=expect_no_history,
             source="ai_v2_settings_capability",
@@ -731,6 +765,22 @@ class SettingsSetSingleCapability:
             reasons.append("plan_not_approved")
         if plan.is_expired(now):
             reasons.append("plan_expired")
+        if len(plan.changes) == 1:
+            change = plan.changes[0]
+            if change.entity_id not in EXECUTABLE_SETTING_KEYS:
+                reasons.append("setting_not_executable_l3")
+            else:
+                # Re-pin the live registry definition at execute time
+                # (sensitivity/permission may have drifted since
+                # prepare) and require the approved after-value to
+                # still validate/coerce to exactly itself.
+                try:
+                    coerced = self._validate_key_value(change.entity_id, change.after)
+                except SettingsCapabilityRefused as refused:
+                    reasons.extend(refused.reasons)
+                else:
+                    if coerced != change.after:
+                        reasons.append("approved_value_no_longer_valid")
         if reasons:
             return self._outcome(ExecuteStatus.REFUSED, plan, tuple(reasons))
         return None
@@ -738,6 +788,20 @@ class SettingsSetSingleCapability:
     def _classify_probe(self, plan: Plan, snapshot: SettingSnapshot) -> ProbeResult:
         change = plan.changes[0]
         if snapshot.current_value == change.after:
+            if (snapshot.history_id or NO_HISTORY) == plan.data_version:
+                # Intended value but no write since prepare: this is
+                # not proof the assistant effect landed (default drift
+                # / manual state), and there is no new history id to
+                # claim. Inconclusive -- stays UNKNOWN, never a
+                # fabricated confirmation.
+                return ProbeResult(
+                    outcome=ProbeOutcome.INCONCLUSIVE,
+                    conclusive=False,
+                    actual_value=snapshot.current_value,
+                    intended_value=change.after,
+                    history_id=snapshot.history_id,
+                    reasons=("intended_value_without_history_move",),
+                )
             return ProbeResult(
                 outcome=ProbeOutcome.FOUND,
                 conclusive=True,

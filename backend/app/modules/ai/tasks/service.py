@@ -100,6 +100,25 @@ class StepOutcomeUnknown(Exception):
         self.retry_probe = retry_probe
 
 
+class StepOutcomeDeferred(Exception):
+    """Executor signal: not now, and provably no effect was submitted.
+
+    A flag flip / kill switch / unregistered executor after enqueue
+    parks the task back in QUEUED with the step reset to PENDING --
+    never FAILED (that would be a false failure), never COMPLETED.
+    No follow-up job is queued by this claim; re-enabling the gate
+    plus the approval-TTL sweep bound the parked task. If the
+    execution record had already reached SUBMITTED, the next claim's
+    executor must probe it before any retry (verify-before-retry);
+    ``retry_failed`` never re-runs a SUBMITTED/UNKNOWN effect because
+    the executor checks the record status before submitting.
+    """
+
+    def __init__(self, reason: str = "deferred") -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 @dataclass(frozen=True)
 class StepSpec:
     step_key: str
@@ -704,6 +723,23 @@ class AssistantTaskService:
                 session, task, TaskStatus.WAITING_INPUT, waiting=exc.waiting
             )
             return AdvanceOutcome(TaskStatus.WAITING_INPUT, step.step_key, needs_next_job=False)
+        except StepOutcomeDeferred as exc:
+            # Gate closed after enqueue: park honestly, do not fail.
+            AssistantTaskService._set_step(step, StepStatus.PENDING)
+            # VERIFYING (an UNKNOWN probe claim) has no QUEUED edge and
+            # must stay VERIFYING; EXECUTING/RUNNING park in QUEUED.
+            if TaskStatus(task.status) not in (TaskStatus.QUEUED, TaskStatus.VERIFYING):
+                await AssistantTaskService.transition(session, task, TaskStatus.QUEUED)
+            task.version += 1
+            await AssistantTaskService._emit(
+                session,
+                task,
+                "task.execution_deferred",
+                step_key=step.step_key,
+                payload={"reason": exc.reason},
+            )
+            await session.flush()
+            return AdvanceOutcome(TaskStatus(task.status), step.step_key, needs_next_job=False)
         except StepOutcomeUnknown as exc:
             # Unproven effect: step stays RUNNING/unconfirmed, task
             # verifies. A probe job re-claims and the executor probes
@@ -773,6 +809,12 @@ class AssistantTaskService:
             await AssistantTaskService.transition(session, task, TaskStatus.VERIFYING)
         try:
             result = await verifier(session, task, steps) if verifier else None
+        except StepOutcomeUnknown:
+            # Unproven outcome: stay VERIFYING and probe on the next
+            # claim -- never a false FAILED/PARTIALLY_COMPLETED.
+            return AdvanceOutcome(TaskStatus.VERIFYING, None, needs_next_job=True)
+        except StepOutcomeDeferred:
+            return AdvanceOutcome(TaskStatus.VERIFYING, None, needs_next_job=False)
         except Exception as exc:  # noqa: BLE001 — verification failure is a task outcome
             error = f"{type(exc).__name__}: {exc}"[:2000]
             target = (
