@@ -21,7 +21,17 @@ from app.core.v2_flags import kill_switch_engaged
 
 from .contract import CapabilityContract, RolloutFlag, RolloutStage
 from .execution import ExecutionRecord, ExecutionStore, InMemoryExecutionStore
-from .plan import Change, InMemoryPlanStore, Plan, PlanStore, build_plan, store_put
+from .plan import (
+    Change,
+    InMemoryPlanStore,
+    Plan,
+    PlanStatus,
+    PlanStore,
+    build_plan,
+    store_list_for_task,
+    store_put,
+    store_transition,
+)
 from .policy import CallerContext, Decision, ExecutionKernel, Impact, Outcome
 from .registry import CapabilityRegistry
 
@@ -105,6 +115,7 @@ class ShadowPreparer:
             data_version=data_version,
             now=now,
         )
+        plan = self._supersede_priors_sync(plan)
         stored = self.plans.put(plan)
         record = self.executions.create(stored, shadow=True)
         return ShadowResult(
@@ -157,6 +168,7 @@ class ShadowPreparer:
             data_version=data_version,
             now=now,
         )
+        plan = await self._supersede_priors(plan)
         stored = await store_put(self.plans, plan)
         record = self.executions.create(stored, shadow=True)
         if inspect.isawaitable(record):
@@ -167,6 +179,36 @@ class ShadowPreparer:
             decision=decision,
             deduplicated=stored.plan_id != plan.plan_id,
         )
+
+    def _priors(self, plan: Plan, stored: tuple[Plan, ...]) -> list[Plan]:
+        # Same task/step/capability/workspace, still PREPARED, different
+        # content: the stale plan is superseded so an approval can never
+        # land on old operands (the ops/product preparer pattern; the
+        # settings path was missing it). A same-key prior is the dedupe
+        # case and is left for the store's live-key return. An APPROVED
+        # prior is never superseded here -- that intent is in flight.
+        return [
+            prior
+            for prior in stored
+            if prior.capability == plan.capability
+            and prior.step_id == plan.step_id
+            and prior.workspace_id == plan.workspace_id
+            and prior.status is PlanStatus.PREPARED
+            and prior.idempotency_key != plan.idempotency_key
+        ]
+
+    def _supersede_priors_sync(self, plan: Plan) -> Plan:
+        for prior in self._priors(plan, self.plans.list_for_task(plan.tenant_id, plan.task_id)):
+            self.plans.transition(plan.tenant_id, prior.plan_id, PlanStatus.SUPERSEDED)
+            plan = replace(plan, supersedes_plan_id=prior.plan_id)
+        return plan
+
+    async def _supersede_priors(self, plan: Plan) -> Plan:
+        stored = await store_list_for_task(self.plans, plan.tenant_id, plan.task_id)
+        for prior in self._priors(plan, stored):
+            await store_transition(self.plans, plan.tenant_id, prior.plan_id, PlanStatus.SUPERSEDED)
+            plan = replace(plan, supersedes_plan_id=prior.plan_id)
+        return plan
 
     def _authorize_and_build(
         self,

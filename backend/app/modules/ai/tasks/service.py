@@ -176,11 +176,19 @@ class AssistantTaskService:
         input: dict[str, Any] | None = None,
         steps: list[StepSpec] | None = None,
         expires_at: datetime | None = None,
+        task_id: uuid.UUID | None = None,
     ) -> tuple[AssistantTask, bool]:
         """Create a task (+steps) or return the existing one for a duplicate
         submit. Returns ``(task, created)``. Same key + same request is a
         no-op returning the original; same key + different request raises
-        :class:`IdempotencyConflictError`."""
+        :class:`IdempotencyConflictError`.
+
+        ``task_id`` (Phase 11) lets a caller that already stamped the id
+        into another durable record (a Plan's ``task_id``) materialize
+        exactly that row: create-or-get by id AND idempotency key, so a
+        deduped plan reuses its one task and a mismatched pair (same id,
+        different tenant/key/request) refuses with the same generic
+        conflict -- never a second row, never an oracle."""
         if not kind or not title or not idempotency_key:
             raise ValueError("kind, title and idempotency_key are required")
         payload = input or {}
@@ -190,10 +198,26 @@ class AssistantTaskService:
             session, tenant_id, idempotency_key
         )
         if existing is not None:
+            if task_id is not None and existing.id != task_id:
+                raise IdempotencyConflictError(
+                    "idempotency_key already used for a different request"
+                )
             return AssistantTaskService._dedupe(existing, fingerprint), False
+        if task_id is not None:
+            # The id is already stamped elsewhere (Plan.task_id); if a row
+            # with that id exists under any other binding, refuse generic.
+            # (Under FORCE RLS a foreign row may be invisible here; the PK
+            # conflict at flush then refuses instead -- same outcome.)
+            by_id = (
+                await session.execute(select(AssistantTask).where(AssistantTask.id == task_id))
+            ).scalar_one_or_none()
+            if by_id is not None:
+                raise IdempotencyConflictError(
+                    "idempotency_key already used for a different request"
+                )
 
         task = AssistantTask(
-            id=uuid.uuid4(),
+            id=task_id or uuid.uuid4(),
             tenant_id=tenant_id,
             actor_user_id=actor_user_id,
             conversation_id=conversation_id,
@@ -415,6 +439,62 @@ class AssistantTaskService:
         return task
 
     @staticmethod
+    async def update_waiting(
+        session: AsyncSession, task: AssistantTask, waiting: dict[str, Any]
+    ) -> AssistantTask:
+        """Move the waiting target (superseded plan) without leaving the
+        waiting state; emits one event, replay-safe by caller check."""
+        status = TaskStatus(task.status)
+        task.waiting = dict(waiting)
+        task.version += 1
+        await AssistantTaskService._emit(
+            session,
+            task,
+            f"task.{status.value}",
+            from_status=status,
+            to_status=status,
+            payload={"waiting": task.waiting},
+        )
+        await session.flush()
+        return task
+
+    @staticmethod
+    async def transition_step(
+        session: AsyncSession,
+        tenant_id: uuid.UUID,
+        task_id: uuid.UUID,
+        step_key: str,
+        target: StepStatus,
+        *,
+        input: dict[str, Any] | None = None,
+    ) -> AssistantTaskStep:
+        """Move one step along the step state machine, emitting an event.
+
+        Phase 11 plan tasks: the single plan step goes PENDING -> RUNNING
+        -> WAITING_APPROVAL (L3 park) or WAITING_INPUT (L2 review) before
+        any executor claim; ``input`` rebinds the step to the live
+        (superseding) plan. Illegal moves raise; nothing is queued here.
+        """
+        task = await AssistantTaskService.get_task(session, tenant_id, task_id)
+        steps = await AssistantTaskService.list_steps(session, tenant_id, task_id)
+        step = next((row for row in steps if row.step_key == step_key), None)
+        if step is None:
+            raise TaskNotFoundError(f"assistant task step {step_key} not found")
+        if StepStatus(step.status) is not target:
+            AssistantTaskService._set_step(step, target)
+            task.version += 1
+            await AssistantTaskService._emit(
+                session,
+                task,
+                f"task.step_{target.value}",
+                step_key=step_key,
+            )
+        if input is not None:
+            step.input = dict(input)
+        await session.flush()
+        return step
+
+    @staticmethod
     async def enqueue(
         session: AsyncSession, tenant_id: uuid.UUID, task_id: uuid.UUID
     ) -> AssistantTask:
@@ -517,8 +597,30 @@ class AssistantTaskService:
         task = await AssistantTaskService.get_task(session, tenant_id, task_id)
         status = TaskStatus(task.status)
         if status is TaskStatus.WAITING_APPROVAL:
-            if (task.waiting or {}).get("request_id") == request_id:
+            current = task.waiting or {}
+            if current.get("request_id") == request_id:
                 return task  # same request: already parked, no duplicate event
+            # Supersede (Phase 11): re-preparing the same intent slot
+            # superseded the parked plan; the task never left
+            # WAITING_APPROVAL, only the decision target moves to the
+            # live successor. The superseded request can no longer be
+            # decided (its plan is SUPERSEDED), so no approval can land
+            # on stale operands through the old card.
+            if waiting.get("supersedes_plan_id") and waiting.get(
+                "supersedes_plan_id"
+            ) == current.get("plan_id"):
+                task.waiting = dict(waiting)
+                task.version += 1
+                await AssistantTaskService._emit(
+                    session,
+                    task,
+                    "task.waiting_approval",
+                    from_status=status,
+                    to_status=status,
+                    payload={"waiting": task.waiting},
+                )
+                await session.flush()
+                return task
             raise ValueError("task is already waiting on a different approval request")
         if status not in (TaskStatus.PLANNING, TaskStatus.RUNNING, TaskStatus.EXECUTING):
             raise ValueError(f"task is {status.value}, cannot wait for approval")
@@ -635,9 +737,16 @@ class AssistantTaskService:
     ) -> bool:
         if task.expires_at is None or TaskStatus(task.status) in TERMINAL_TASK_STATUSES:
             return False
+        if TaskStatus(task.status) in (TaskStatus.VERIFYING, TaskStatus.CANCELLING):
+            # An unproven (UNKNOWN) effect is never expired away: the
+            # probe/escalation path owns it, whatever the clock says.
+            return False
         if (now or datetime.now(UTC)) < task.expires_at:
             return False
-        await AssistantTaskService.transition(session, task, TaskStatus.EXPIRED)
+        await AssistantTaskService._cancel_open_steps(session, task)
+        await AssistantTaskService.transition(
+            session, task, TaskStatus.EXPIRED, error="task expired"
+        )
         return True
 
     # ------------------------------------------------------------ advance --
