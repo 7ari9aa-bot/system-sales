@@ -7,6 +7,7 @@ protocol and indexes are fed by the EventLog consumers.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from dataclasses import dataclass
 from typing import Protocol
@@ -16,6 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.contact_norm import phone_search_candidates, phone_search_digits
 from app.core.sql import arabic_regex, like_pattern
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -54,6 +57,34 @@ class SearchPort(Protocol):
         from the engine's index. Returns the number of entries removed.
         """
         ...
+
+
+def _unified_enabled() -> bool:
+    """Either product-search flag on → the unified contract arm."""
+    from app.modules.catalog.services.product_search import unified_search_enabled
+
+    return unified_search_enabled()
+
+
+def _bm25_enabled() -> bool:
+    """PRODUCT_SEARCH_BM25 gate; a bad value never 500s search.
+
+    Only an explicit ``on`` enables the ranked arm. Anything else —
+    ``off``, or a typo'd value an operator set — keeps the current
+    search behaviour, with the misconfiguration logged loudly instead
+    of raised into the request path.
+    """
+    from app.core.config import get_settings
+
+    mode = str(get_settings().product_search_bm25).strip().lower()
+    if mode == "on":
+        return True
+    if mode != "off":
+        logger.error(
+            "PRODUCT_SEARCH_BM25 must be 'off' or 'on', got %r; ranked arm stays off",
+            mode,
+        )
+    return False
 
 
 class PostgresSearch:
@@ -147,7 +178,67 @@ class PostgresSearch:
                     )
                 )
 
-        if "product" in wanted:
+        if "product" in wanted and is_postgres and _unified_enabled():
+            # Either search flag on: the unified contract (exact and/or
+            # BM25+RRF) answers products. Both off (default) never
+            # reaches here — the arm below is the current behaviour.
+            # The route already authorised a tenant member; the snippet
+            # carries only SKU/colour/size, never price/stock/cost.
+            from app.core.product_search_contract import (
+                Audience,
+                ProductSearchRequest,
+                SearchContext,
+                Surface,
+            )
+            from app.modules.catalog.services.product_search import (
+                search_products_unified,
+            )
+
+            result = await search_products_unified(
+                session,
+                SearchContext(
+                    tenant_id=tenant_id,
+                    surface=Surface.GLOBAL_SEARCH,
+                    audience=Audience.OWNER,
+                    permission_codes=frozenset({"products:read"}),
+                ),
+                ProductSearchRequest(query=term, limit=max(1, min(limit, 200))),
+            )
+            if result.abstained:
+                logger.info(
+                    "product search abstained: reason=%s candidates=%s mode=%s",
+                    result.reason,
+                    result.candidates_considered,
+                    result.mode,
+                )
+            for i, hit in enumerate(result.hits):
+                options = {
+                    str(key).strip().lower(): value
+                    for key, value in hit.matched_variant.option_values.items()
+                }
+                snippet = " · ".join(
+                    str(part)
+                    for part in (
+                        hit.matched_variant.sku,
+                        options.get("color")
+                        or options.get("colour")
+                        or options.get("اللون")
+                        or options.get("لون"),
+                        options.get("size") or options.get("المقاس") or options.get("مقاس"),
+                    )
+                    if part
+                )
+                tier = 0.0 if hit.exact_match else 0.5 if hit.partial_code_match else 1.0
+                hits.append(
+                    SearchHit(
+                        entity_type="product",
+                        entity_id=hit.product_id,
+                        title=hit.title,
+                        snippet=snippet or None,
+                        rank=tier + i * 0.001,
+                    )
+                )
+        elif "product" in wanted:
             # AND means ONE variant: «بيج M» must not match a product whose
             # beige variant is L and whose grey variant is M (each word
             # matched a different variant — the live OR failure). A word

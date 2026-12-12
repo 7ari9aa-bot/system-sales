@@ -197,6 +197,132 @@ class SearchCatalogArgs(_StrictArgs):
     limit: int = Field(default=5, ge=1, le=20)
 
 
+async def _search_catalog_unified(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    query: str,
+    attributes: dict[str, object] | None,
+    option_values: dict[str, object] | None,
+    limit: int,
+) -> dict | None:
+    """Unified-contract customer search, or None to stay on legacy.
+
+    Only when a search flag is on (both off by default = legacy
+    byte-for-byte) and the request is expressible in the contract:
+    arbitrary product ``attributes`` and non-colour/size option axes
+    stay on the legacy path rather than being silently dropped.
+    Tiered pricing, selling-warehouse availability bands and restock
+    labels remain the surface post-steps they are today, hydrated for
+    the contract's matched variants in contract order.
+    """
+    from app.modules.catalog.services.product_search import (
+        search_products_unified,
+        unified_search_enabled,
+    )
+
+    if attributes or not unified_search_enabled():
+        return None
+    colors: tuple[str, ...] = ()
+    sizes: tuple[str, ...] = ()
+    for key, value in (option_values or {}).items():
+        lowered = str(key).strip().lower()
+        if lowered in {"color", "colour", "اللون", "لون"}:
+            colors = (*colors, str(value))
+        elif lowered in {"size", "المقاس", "مقاس"}:
+            sizes = (*sizes, str(value))
+        else:
+            return None
+
+    from app.modules.settings.service import SettingsService
+
+    settings = SettingsService(session, tenant_id)
+    show_prices = await settings.value("customer_agent.show_prices")
+    show_stock = await settings.value("customer_agent.show_stock")
+    show_out_of_stock = await settings.value("catalog.show_out_of_stock")
+
+    from app.core.product_search_contract import (
+        Audience,
+        ProductSearchFilters,
+        ProductSearchRequest,
+        SearchContext,
+        Surface,
+    )
+
+    result = await search_products_unified(
+        session,
+        SearchContext(
+            tenant_id=tenant_id,
+            surface=Surface.CUSTOMER_AGENT,
+            audience=Audience.CUSTOMER,
+            show_prices=bool(show_prices),
+            show_stock=bool(show_stock),
+            show_out_of_stock=bool(show_out_of_stock),
+        ),
+        ProductSearchRequest(
+            query=query,
+            filters=ProductSearchFilters(colors=colors, sizes=sizes),
+            limit=max(1, min(limit, 200)),
+        ),
+    )
+    if result.abstained or not result.hits:
+        return {
+            "total_matches": 0,
+            "results": [],
+            "hint": "مفيش مطابق — جرب كلمة واحدة بس، أو تهجئة مختلفة للكلمة، أو شيل الفلاتر.",
+        }
+    from app.modules.catalog.models import Product, ProductVariant
+
+    variant_ids = [
+        h.matched_variant.variant_id for h in result.hits if h.matched_variant.variant_id
+    ]
+    rows = (
+        await session.execute(
+            select(ProductVariant, Product.title)
+            .join(Product, Product.id == ProductVariant.product_id)
+            .where(
+                ProductVariant.tenant_id == tenant_id,
+                ProductVariant.id.in_(variant_ids),
+                ProductVariant.is_active.is_(True),
+                Product.status.in_(sellable_product_statuses()),
+            )
+        )
+    ).all()
+    by_variant = {variant.id: (variant, title) for variant, title in rows}
+    ordered = [by_variant[vid] for vid in variant_ids if vid in by_variant]
+    availability = await _availability_map(
+        session, tenant_id, [variant.id for variant, _ in ordered]
+    )
+    if not show_out_of_stock:
+        ordered = [
+            (variant, title)
+            for variant, title in ordered
+            if availability.get(variant.id, {}).get("status") not in ("خلص", "هيتجدد")
+        ]
+    prices = (
+        await _unit_prices(session, tenant_id, [variant for variant, _ in ordered])
+        if show_prices
+        else {}
+    )
+    out = {
+        "total_matches": max(len(ordered), result.candidates_considered),
+        "results": [
+            {
+                "variant_id": str(variant.id),
+                "product_id": str(variant.product_id),
+                "title": variant.title or product_title,
+                "sku": variant.sku,
+                **({"price": _money(prices[variant.id])} if show_prices else {}),
+                **({"availability": availability.get(variant.id)} if show_stock else {}),
+            }
+            for variant, product_title in ordered
+        ],
+    }
+    if not ordered:
+        out["hint"] = "مفيش مطابق — جرب كلمة واحدة بس، أو تهجئة مختلفة للكلمة، أو شيل الفلاتر."
+    return out
+
+
 async def _search_catalog(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -212,6 +338,17 @@ async def _search_catalog(
     one round trip is cheaper and removes the model's tool-choice burden.
     """
     from app.modules.catalog.models import Product, ProductVariant
+
+    unified = await _search_catalog_unified(
+        session,
+        tenant_id,
+        query=query,
+        attributes=attributes,
+        option_values=option_values,
+        limit=limit,
+    )
+    if unified is not None:
+        return unified
 
     # OR per word, not AND across the phrase: "تيشرت أسود مقاس اكس" must
     # still surface the تيشرت even when مقاس اكس matches nothing — the model
@@ -332,16 +469,19 @@ async def _search_catalog(
     # §settings: catalog.show_out_of_stock — when False, drop variants with
     # zero stock from the results the customer sees.
     show_out_of_stock = await SettingsService(session, tenant_id).value("catalog.show_out_of_stock")
+    # Availability is needed to honour show_out_of_stock even when the
+    # band itself is hidden; the map carries a status, never an on_hand
+    # key (reading one filtered out every row when both settings bit).
     availability = (
         await _availability_map(session, tenant_id, [variant.id for variant, _ in rows])
-        if show_stock
+        if show_stock or not show_out_of_stock
         else {}
     )
     if not show_out_of_stock and availability:
         rows = [
             (variant, title)
             for variant, title in rows
-            if availability.get(variant.id, {}).get("on_hand", 0) > 0
+            if availability.get(variant.id, {}).get("status") not in ("خلص", "هيتجدد")
         ]
     prices = (
         await _unit_prices(session, tenant_id, [variant for variant, _ in rows])

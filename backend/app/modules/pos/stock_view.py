@@ -64,6 +64,8 @@ def variant_token_condition(tenant_id, token: str):
         select(ProductIdentifier.variant_id)
         .where(
             ProductIdentifier.tenant_id == tenant_id,
+            # Scan codes only: an egs/gs1/external token is not a barcode.
+            ProductIdentifier.type.in_(("ean", "gtin", "upc", "barcode")),
             ProductIdentifier.value.op("~*")(spelled),
         )
         .scalar_subquery()
@@ -95,6 +97,17 @@ def variant_token_condition(tenant_id, token: str):
     by_title = or_(
         Product.title.op("~*")(spelled),
         func.coalesce(ProductVariant.title, "").op("~*")(spelled),
+        # Material/season/category words recall by attribute at the till
+        # too («كتان», «شتوي»); category by tenant-scoped IN-subquery so
+        # every caller query shape stays correct.
+        func.coalesce(Product.material, "").op("~*")(spelled),
+        func.coalesce(Product.season, "").op("~*")(spelled),
+        Product.category_id.in_(
+            select(Category.id).where(
+                Category.tenant_id == tenant_id,
+                Category.name.op("~*")(spelled),
+            )
+        ),
     )
     return or_(own, and_(by_title, ~scoped_elsewhere))
 
