@@ -811,7 +811,7 @@ _COLOR_SQL_KEYS = (
     "اللون",
     "لون",
 )
-# Option keys migration fe2026121210 indexes (the exact engine's axes).
+# Option keys migration fe2026121211 indexes (the exact engine's axes).
 # The attribute arm probes only these: an OR over every capitalisation
 # spelling defeats the functional indexes and seq-scans the variants.
 _ATTR_OPTION_KEYS = ("color", "colour", "اللون", "لون", "size", "المقاس", "مقاس")
@@ -848,7 +848,7 @@ def _anchored_regex(value: str, *, nisba_suffix: bool = False) -> str:
 
 
 # Normalised-equality expression, character-identical to the exact
-# engine's _norm_sql and migration fe2026121210's functional indexes, so
+# engine's _norm_sql and migration fe2026121211's functional indexes, so
 # the attribute arm below is index-served, not a catalogue scan.
 _NORM_FOLD_FROM = "أإآٱةىئؤ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹ًٌٍَُِّْٰـ"
 _NORM_FOLD_TO = "ااااهييو01234567890123456789"
@@ -1072,7 +1072,7 @@ def _attribute_arm(
 
     One UNION branch per (token, field), each LIMIT-bounded, so the
     planner probes the normalised-expression indexes migration
-    fe2026121210 builds instead of seq-scanning products/variants
+    fe2026121211 builds instead of seq-scanning products/variants
     behind one giant OR + EXISTS (measured: that shape cost ~1.1 s of
     the candidate query at 10k products; the branches cost index
     probes). Brand/category by name regex over the tenant's (small)
@@ -1091,7 +1091,7 @@ def _attribute_arm(
         code = normalize_code(token).lower()
         binds[f"attr_code{i}"] = code
         # Partial-code recall («ERO» for HERO-M): contains, served by the
-        # lower(sku)/identifier trigram indexes in fe2026121210.
+        # lower(sku)/identifier trigram indexes in fe2026121211.
         binds[f"attr_code_like{i}"] = f"%{code}%" if len(code) >= 3 else ""
         for attr_field in ("material", "season"):
             arms.append(

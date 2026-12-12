@@ -1,6 +1,6 @@
 """Indexes for the product-search Exact Attribute Engine.
 
-Revision ID: fe2026121210
+Revision ID: fe2026121211
 Revises: fe2026121207
 Create Date: 2026-12-12 00:00:00.000000
 
@@ -38,13 +38,14 @@ each one needs an index that matches its predicate shape:
   expression _code_sql builds, so the exact arm probes instead of
   regexp-scanning every variant/identifier of the tenant.
 
-Renumbered from fe2026121208 on the integration branch: that revision
-(and fe2026121209) are already claimed by feat/marketing-next-integration
-(fe2026121208_marketing_ig_formats / fe2026121209_marketing_screens),
-and fe2026121208 is also claimed by feat/product-search-fts-trgm.
-``down_revision`` stays fe2026121207 (main's head when this branch was
-built); whoever merges second reparents onto the then-head — the
-indexes are IF NOT EXISTS and order-independent.
+Renumbered to fe2026121211: feat/marketing-next-integration (a1360d0,
+not yet merged) claims fe2026121208 (marketing IG formats),
+fe2026121209 (marketing screens) and fe2026121210 (effect-ledger
+transitions), so this branch must not reuse any of those revision IDs.
+``down_revision`` stays fe2026121207 (main's head at bb15af4a) so this
+migration is valid if product search merges before marketing-next;
+whoever merges second reparents onto the then-head — the indexes are
+IF NOT EXISTS and order-independent.
 
 No extension, no new table, no data change: indexes only, so downgrade
 is dropping them and the old code paths are untouched either way.
@@ -58,7 +59,7 @@ from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "fe2026121210"
+revision: str = "fe2026121211"
 down_revision: str | None = "fe2026121207"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

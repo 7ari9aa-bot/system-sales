@@ -91,7 +91,7 @@ _MAX_LIMIT = 1000
 SCAN_IDENTIFIER_TYPES = ("ean", "gtin", "upc", "barcode")
 
 # One normalisation, mirrored in SQL and Python and in the functional
-# indexes of migration fe2026121210. Keep the three spellings identical:
+# indexes of migration fe2026121211. Keep the three spellings identical:
 # the index only serves a predicate whose expression matches it exactly.
 _FOLD_FROM = "أإآٱةىئؤ٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"
 _FOLD_TO = "ااااهييو01234567890123456789"
@@ -250,7 +250,7 @@ def _option_clause(keys: tuple[str, ...], values: tuple[str, ...], prefix: str, 
 
     Written as direct ``option_values->>'key'`` expressions, not
     ``jsonb_each_text`` EXISTS, so the functional indexes in migration
-    fe2026121210 can serve each arm. Keys are our constants, or a caller
+    fe2026121211 can serve each arm. Keys are our constants, or a caller
     axis name whose quote characters were refused before this helper;
     values ride as bound parameters.
     """
