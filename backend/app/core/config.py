@@ -4,7 +4,7 @@ import logging
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -516,6 +516,38 @@ class Settings(BaseSettings):
     # Off by default; turn on only after the product/permission/App Review
     # are in place, then reconnect Instagram once to grant it.
     meta_instagram_insights_enabled: bool = False
+    # Product search Exact Attribute Engine (2026-12-12): hard structured
+    # filters (size/colour/material/season/price/stock/branch/SKU/barcode)
+    # in app/modules/catalog/services/exact_attributes.py. OFF by default =
+    # no route or agent tool exposes it; the engine is a pure read and the
+    # flag gates the future surface, not the library call.
+    product_search_exact_attributes_enabled: bool = False
+
+    @field_validator("product_search_exact_attributes_enabled", mode="before")
+    @classmethod
+    def _exact_search_flag_fails_safe(cls, value: object) -> bool:
+        """A misspelled flag value turns the feature OFF, never the service down.
+
+        This flag gates an optional search surface; a typo in its env value
+        (``ture``, ``enabled``) must not fail Settings validation and take
+        every route with it. Recognised spellings keep their meaning,
+        anything else is off and logged.
+        """
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in {"1", "true", "yes", "on"}:
+                return True
+            if lowered in {"0", "false", "no", "off", ""}:
+                return False
+        logger.warning(
+            "PRODUCT_SEARCH_EXACT_ATTRIBUTES_ENABLED=%r is not a recognised "
+            "boolean; exact attribute search stays OFF",
+            value,
+        )
+        return False
+
     # Brand Marketing catalog events (2026-12-12): catalog/pricing/inventory/
     # offers mutations stage outbox events (catalog.product.*, pricing.*,
     # inventory.*, offers.*) and the marketing consumer batches them into one
