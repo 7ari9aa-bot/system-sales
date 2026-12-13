@@ -47,6 +47,15 @@ READS = [
     ("si_product_lookup", {"view": "discounts"}, "products:read"),
     ("si_conversations", {"query": "سارة"}, "conversations:read"),
     ("si_conversation", {"query": "سارة"}, "conversations:read"),
+    # brand marketing reads + the control tool's read action (flag off in
+    # tests: the permission gate still runs before the honest unavailable)
+    ("si_marketing", {"view": "status"}, "marketing:read"),
+    ("si_marketing", {"view": "calendar"}, "marketing:read"),
+    ("si_marketing", {"view": "alerts"}, "marketing:read"),
+    ("si_marketing", {"view": "item", "target_ref": "x"}, "marketing:read"),
+    ("si_marketing", {"view": "post", "target_ref": "x"}, "marketing:read"),
+    ("si_marketing", {"view": "performance"}, "marketing:read"),
+    ("si_marketing_control", {"action": "view_status"}, "marketing:read"),
 ]
 EVERY_CODE = {
     "finance:read",
@@ -58,6 +67,7 @@ EVERY_CODE = {
     "products:read",
     "conversations:read",
     "ai:read",
+    "marketing:read",
 }
 
 
@@ -127,14 +137,15 @@ def test_every_owner_tool_has_a_risk_level_and_reads_are_low():
     """A tool the risk table does not know is treated as unknown by the platform.
 
     Found when the shop tool shipped without an entry; this makes the next new tool fail here and
-    not in production. The reads are LOW; si_memory is the one write (the
-    asking owner's own notes) and is honestly MEDIUM in both tables --
-    labelling it LOW would call a write a read."""
+    not in production. The reads are LOW; the two writes (si_memory, the
+    asking owner's own notes, and si_marketing_control, hash-confirmed
+    marketing control) are honestly MEDIUM in both tables -- labelling a
+    write LOW would call it a read."""
     from app.core.risk import RiskLevel, classify, known_actions
 
     for name in T.SI_TOOLS:
         assert name in known_actions(), f"{name} has no risk level"
-        expected = "MEDIUM" if name == "si_memory" else "LOW"
+        expected = "MEDIUM" if name in ("si_memory", "si_marketing_control") else "LOW"
         assert TOOLS[name].risk_level == expected, name
         assert classify(name).level is RiskLevel[expected], name
     assert RiskLevel.LOW.value

@@ -65,6 +65,58 @@ from app.modules.pos.tender import (
     variance,
 )
 
+
+# Cross-module seams, one lazy import site per module (module-boundary
+# ratchet): function-scope so no import cycle is created at load time,
+# single accessor so the coupling is declared once, not per call site.
+def _orders_models():
+    from app.modules.orders import models
+
+    return models
+
+
+def _orders_service():
+    from app.modules.orders import service
+
+    return service
+
+
+def _catalog_service():
+    from app.modules.catalog import service
+
+    return service
+
+
+def _analytics_timekit():
+    from app.modules.analytics import timekit
+
+    return timekit
+
+
+def _settings_service():
+    from app.modules.settings import service
+
+    return service
+
+
+def _inventory_models():
+    from app.modules.inventory import models
+
+    return models
+
+
+def _customers_service():
+    from app.modules.customers import service
+
+    return service
+
+
+def _notifications_service():
+    from app.modules.notifications import service
+
+    return service
+
+
 _SALE_METHODS = {"cash", "card", "wallet", "bank_transfer"}
 _NUMBER_ATTEMPTS = 3
 
@@ -398,7 +450,7 @@ class PosService(PosReceiptReads):
         opened at 23:30 must be stale at 00:30, not at 02:00. ``tz`` falls back
         through the same chain analytics uses (deployment zone, then UTC).
         """
-        from app.modules.analytics.timekit import merchant_day
+        merchant_day = _analytics_timekit().merchant_day
 
         opened = pos_session.opened_at
         if opened is None:
@@ -475,7 +527,8 @@ class PosService(PosReceiptReads):
         if takes:
             return {"mode": "record", "reason": None, "apparel_setup_incomplete": False}
         from app.core.activity_setup import NOT_STARTED, SKIPPED, read_state
-        from app.modules.settings.service import SettingsService
+
+        SettingsService = _settings_service().SettingsService
 
         setup_state = await read_state(session, tenant_id)
         vertical = str(await SettingsService(session, tenant_id).value("business.vertical") or "")
@@ -751,8 +804,9 @@ class PosService(PosReceiptReads):
         (``found: False``) rather than a half-answer, so the till can beep
         without a 404.
         """
-        from app.modules.catalog.service import CatalogService
-        from app.modules.orders.service import line_title, sellable_refusal
+        CatalogService = _catalog_service().CatalogService
+        line_title = _orders_service().line_title
+        sellable_refusal = _orders_service().sellable_refusal
 
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         await PosService._ensure_may_operate(
@@ -856,7 +910,7 @@ class PosService(PosReceiptReads):
         scope = await PosService._item_group_scope(session, tenant_id, pos_session)
         if scope is None:
             return
-        from app.modules.catalog.service import CatalogService
+        CatalogService = _catalog_service().CatalogService
 
         wanted: set[UUID] = set()
         for item in items:
@@ -900,7 +954,8 @@ class PosService(PosReceiptReads):
         goes through ``sell``.
         """
         from app.modules.catalog.models import Product, ProductVariant
-        from app.modules.inventory.models import InventoryBalance
+
+        InventoryBalance = _inventory_models().InventoryBalance
 
         pos_session = await PosService._get_session(session, tenant_id, session_id)
         if pos_session.status != "OPEN":
@@ -958,8 +1013,9 @@ class PosService(PosReceiptReads):
         # Prices come from the catalog's own ladder rules — the grid can never
         # disagree with what ``sell`` will charge.
         from app.core.tenancy import resolve_tenant_currency
-        from app.modules.catalog.service import CatalogService
-        from app.modules.orders.service import line_title
+
+        CatalogService = _catalog_service().CatalogService
+        line_title = _orders_service().line_title
 
         currency = await resolve_tenant_currency(session, tenant_id)
         ladders = await CatalogService.price_tiers_for_many(
@@ -1152,7 +1208,7 @@ class PosService(PosReceiptReads):
         Resolved down the shop's hierarchy from the shift's profile, so a branch or a single till
         can differ from the shop. A shift with no profile reads the shop-wide value.
         """
-        from app.modules.settings.service import SettingsService
+        SettingsService = _settings_service().SettingsService
 
         svc = SettingsService(session, tenant_id)
         if pos_session is None or pos_session.profile_id is None:
@@ -1322,7 +1378,7 @@ class PosService(PosReceiptReads):
         """
         if profile is not None and profile.max_discount_pct is not None:
             return Decimal(profile.max_discount_pct)
-        from app.modules.settings.service import SettingsService
+        SettingsService = _settings_service().SettingsService
 
         resolved = await SettingsService(session, tenant_id).value(
             "pos.max_discount_pct",
@@ -1388,7 +1444,7 @@ class PosService(PosReceiptReads):
         per-quantity tier ladder and the same discount math the order will
         read, so a quote and the order it precedes can never disagree.
         """
-        from app.modules.catalog.service import CatalogService
+        CatalogService = _catalog_service().CatalogService
 
         line_ids: list[UUID | None] = []
         parse_errors: list[Exception | None] = []
@@ -1584,7 +1640,7 @@ class PosService(PosReceiptReads):
         The workspace's answer decides (the vertical sets the default), so a shop without the
         capability is never refused and an ordinary cart never costs more than the two reads.
         """
-        from app.modules.catalog.service import CatalogService
+        CatalogService = _catalog_service().CatalogService
         from app.modules.pos.prescription import ensure_prescription_given
         from app.modules.settings.capabilities import shop_capabilities
 
@@ -1695,7 +1751,7 @@ class PosService(PosReceiptReads):
         if customer_id is None and (
             (customer_phone and customer_phone.strip()) or (customer_name and customer_name.strip())
         ):
-            from app.modules.customers.service import CustomerService
+            CustomerService = _customers_service().CustomerService
 
         if customer_id is None and customer_phone and customer_phone.strip():
             # An OPTIONAL phone: it books the sale to the customer who owns that number so a chat
@@ -1927,7 +1983,7 @@ class PosService(PosReceiptReads):
 
     @staticmethod
     async def _customer_blocked(session: AsyncSession, tenant_id: UUID, customer_id: UUID) -> bool:
-        from app.modules.customers.service import CustomerService
+        CustomerService = _customers_service().CustomerService
 
         customer = await CustomerService.get(session, tenant_id, customer_id)
         return bool(customer.is_blocked)
@@ -1945,7 +2001,7 @@ class PosService(PosReceiptReads):
         # flag was stored and shown but never enforced, and a sale with no customer went through.
         # A till's own switch wins when it is on; otherwise the shop-wide setting decides, so a
         # merchant who wants a named customer on every sale sets it once, not on each till.
-        from app.modules.settings.service import SettingsService
+        SettingsService = _settings_service().SettingsService
 
         shop_requires = bool(
             await SettingsService(session, tenant_id).value("pos.require_customer")
@@ -1959,7 +2015,8 @@ class PosService(PosReceiptReads):
         # customer, bootstrapped once and reused (the get_default_warehouse
         # pattern). Profile-scoped tills keep their own default.
         from app.modules.customers.models import Customer
-        from app.modules.customers.service import CustomerService
+
+        CustomerService = _customers_service().CustomerService
 
         walk_in = (
             await session.execute(
@@ -2240,7 +2297,7 @@ class PosService(PosReceiptReads):
                     session, tenant_id, "branch.notify_manager_on_variance", pos_session
                 )
                 if notify_manager:
-                    from app.modules.notifications.service import NotificationService
+                    NotificationService = _notifications_service().NotificationService
 
                     owner_ids = (
                         (
@@ -2318,7 +2375,7 @@ class PosService(PosReceiptReads):
         Imported lazily (``orders`` imports ``pos`` elsewhere) and in ONE place, so the cashier
         reaches the orders module through a single seam instead of one import per caller.
         """
-        from app.modules.orders.service import OrderService
+        OrderService = _orders_service().OrderService
 
         return OrderService
 
@@ -2340,7 +2397,8 @@ class PosService(PosReceiptReads):
         )
         if not order_ids:
             return collected
-        from app.modules.orders.models import OrderPayment, Refund
+        OrderPayment = _orders_models().OrderPayment
+        Refund = _orders_models().Refund
 
         refunded_rows = (
             await session.execute(
@@ -2573,7 +2631,8 @@ class PosService(PosReceiptReads):
         ``pos.session.closed`` event under the same rules.
         """
         from app.core.events.writer import add_outbox_event
-        from app.modules.analytics.timekit import merchant_day
+
+        merchant_day = _analytics_timekit().merchant_day
 
         if pos_session.status == "CLOSED":
             # Already closed (a concurrent caller got there first): its balance and its
@@ -2599,7 +2658,7 @@ class PosService(PosReceiptReads):
 
         # The close is a business event: analytics reconciles cash from the
         # rows, never by querying this session's columns mid-transaction (§190).
-        from app.modules.orders.models import Order
+        Order = _orders_models().Order
 
         sales_row = (
             await session.execute(
@@ -2681,7 +2740,8 @@ class PosService(PosReceiptReads):
         ``exchange_return_receipt_id``), so its value difference is already inside both sums;
         it is also reported on its own line.
         """
-        from app.modules.orders.models import Order, OrderItem
+        Order = _orders_models().Order
+        OrderItem = _orders_models().OrderItem
 
         sales = (
             await session.execute(
@@ -2750,7 +2810,7 @@ class PosService(PosReceiptReads):
         session: AsyncSession, tenant_id: UUID, pos_session: PosSession
     ) -> dict[str, list[dict]]:
         """The day's return and exchange invoices, one summary row each."""
-        from app.modules.orders.models import Order
+        Order = _orders_models().Order
 
         returned = {
             rid: (cnt, total)
@@ -3078,7 +3138,7 @@ class PosService(PosReceiptReads):
         The single arithmetic behind both the event-fed projection and the live read, so a day
         that is still open and the same day after it closes cannot disagree.
         """
-        from app.modules.orders.models import Order
+        Order = _orders_models().Order
 
         invoice_count, sales_total, taxes_total = (
             await session.execute(
@@ -3132,7 +3192,7 @@ class PosService(PosReceiptReads):
         so a redelivered event rewrites the same truth — idempotent by
         construction (§190: an event-fed projection, never a core column).
         """
-        from app.modules.analytics.timekit import resolve_timezone
+        resolve_timezone = _analytics_timekit().resolve_timezone
 
         shop_tz = resolve_timezone(await PosService._shop_timezone(session, tenant_id))
         day_sessions = (
@@ -3204,7 +3264,8 @@ class PosService(PosReceiptReads):
         """
         from zoneinfo import ZoneInfo
 
-        from app.modules.orders.models import Order, OrderItem
+        Order = _orders_models().Order
+        OrderItem = _orders_models().OrderItem
         from app.modules.pos.stock_view import StockViewService
 
         tz = (await PosService._shop_timezone(session, tenant_id) or "UTC").strip() or "UTC"
@@ -3330,7 +3391,8 @@ class PosService(PosReceiptReads):
         """
         from zoneinfo import ZoneInfo
 
-        from app.modules.orders.models import Order, OrderItem
+        Order = _orders_models().Order
+        OrderItem = _orders_models().OrderItem
 
         tz = (await PosService._shop_timezone(session, tenant_id) or "UTC").strip() or "UTC"
         zone = ZoneInfo(tz)  # a stored zone that no longer resolves fails loudly, never as UTC
@@ -3468,7 +3530,7 @@ class PosService(PosReceiptReads):
         close-preview showed 15 / 1198.94). A day that has not ended is therefore computed from
         the ledgers of every shift on it, open or closed, with the arithmetic the projection uses.
         """
-        from app.modules.analytics.timekit import resolve_timezone
+        resolve_timezone = _analytics_timekit().resolve_timezone
 
         shop_tz = resolve_timezone(await PosService._shop_timezone(session, tenant_id))
         today = (
@@ -4009,8 +4071,10 @@ class PosService(PosReceiptReads):
         refund twice.
         """
         from app.core.events.writer import add_outbox_event
-        from app.modules.inventory.models import InventoryMovement
-        from app.modules.orders.models import Order, OrderItem
+
+        InventoryMovement = _inventory_models().InventoryMovement
+        Order = _orders_models().Order
+        OrderItem = _orders_models().OrderItem
 
         pos_session = await PosService._get_session(session, tenant_id, session_id, lock=True)
         PosService._ensure_holds_shift(pos_session, actor_user_id, override=shift_override)
@@ -4310,10 +4374,8 @@ class PosService(PosReceiptReads):
         # Gap 7: a return at the till rings the owners' + managers' bell, in
         # plain Arabic, with the amount. The row goes through notify_roles so
         # dedup, quiet hours and digest mode apply like everywhere else.
-        from app.modules.notifications.service import (
-            NotificationService,
-            format_money_ar,
-        )
+        NotificationService = _notifications_service().NotificationService
+        format_money_ar = _notifications_service().format_money_ar
 
         _rt, _rt_ar, _rb, _rb_ar = return_notification_copy(
             kind="return_requested",
@@ -4815,7 +4877,9 @@ class PosService(PosReceiptReads):
         """
         from app.core.events.writer import add_outbox_event
         from app.modules.inventory.stock_view import VoidGateway
-        from app.modules.orders.models import Order, OrderItem
+
+        Order = _orders_models().Order
+        OrderItem = _orders_models().OrderItem
 
         reason_text = str(reason or "").strip()
         if not reason_text:
@@ -5049,7 +5113,8 @@ class PosService(PosReceiptReads):
         pending (unconfirmed) refund is counted there too, so a customer cannot be paid twice while
         the terminal reversal is still unconfirmed.
         """
-        from app.modules.orders.models import OrderPayment, Refund
+        OrderPayment = _orders_models().OrderPayment
+        Refund = _orders_models().Refund
 
         payments = list(
             (
@@ -5141,8 +5206,8 @@ class PosService(PosReceiptReads):
         replacement goods. Without this leg the replacement invoice carried a
         phantom balance equal to the return credit.
         """
-        from app.modules.orders.models import Refund
-        from app.modules.orders.service import OrderService
+        Refund = _orders_models().Refund
+        OrderService = _orders_service().OrderService
 
         value = to_money(amount, "refund_total")
         record_only = {
@@ -5469,7 +5534,9 @@ class PosService(PosReceiptReads):
         keeps its place in history.
         """
         from app.modules.errors import ConflictError
-        from app.modules.orders.models import OrderPayment, Refund
+
+        OrderPayment = _orders_models().OrderPayment
+        Refund = _orders_models().Refund
 
         text_reason = str(reason or "").strip()
         if not text_reason:
@@ -5574,8 +5641,8 @@ class PosService(PosReceiptReads):
                     )
                 )
             if confirmed:
-                from app.modules.orders.models import Order
-                from app.modules.orders.service import OrderService
+                Order = _orders_models().Order
+                OrderService = _orders_service().OrderService
 
                 order = (
                     await session.execute(
@@ -5647,7 +5714,9 @@ class PosService(PosReceiptReads):
         the money disappear from the cashier's view while the customer was still waiting for it.
         The promise is a row in the database; this reads it back.
         """
-        from app.modules.orders.models import Order, OrderPayment, Refund
+        Order = _orders_models().Order
+        OrderPayment = _orders_models().OrderPayment
+        Refund = _orders_models().Refund
         from app.modules.pos.models import PosReceipt
 
         # The invoice number the shop reads everywhere is the receipt's
@@ -5722,8 +5791,11 @@ class PosService(PosReceiptReads):
         must be a new refund.
         """
         from app.modules.errors import ConflictError
-        from app.modules.orders.models import Order, OrderPayment, Refund
-        from app.modules.orders.service import OrderService
+
+        Order = _orders_models().Order
+        OrderPayment = _orders_models().OrderPayment
+        Refund = _orders_models().Refund
+        OrderService = _orders_service().OrderService
 
         reference = str(external_reference or "").strip()
         if not reference:
@@ -5785,10 +5857,8 @@ class PosService(PosReceiptReads):
         await session.flush()
         # Gap 7: the pending refund is now confirmed — the return is approved.
         # Owners + managers hear it, in plain Arabic, with the amount.
-        from app.modules.notifications.service import (
-            NotificationService,
-            format_money_ar,
-        )
+        NotificationService = _notifications_service().NotificationService
+        format_money_ar = _notifications_service().format_money_ar
 
         _rt, _rt_ar, _rb, _rb_ar = return_notification_copy(
             kind="return_approved",
@@ -5870,9 +5940,11 @@ class PosService(PosReceiptReads):
         A till with ``pos.take_payments`` off moves no money and says ``record_only``. Whatever the
         sale never collected is reported as ``uncollected``, never paid out of the drawer."""
         from app.core.events.writer import add_outbox_event
-        from app.modules.inventory.models import InventoryMovement
-        from app.modules.orders.models import Order, OrderItem
-        from app.modules.orders.service import OrderService
+
+        InventoryMovement = _inventory_models().InventoryMovement
+        Order = _orders_models().Order
+        OrderItem = _orders_models().OrderItem
+        OrderService = _orders_service().OrderService
 
         pos_session = await PosService._get_session(session, tenant_id, session_id, lock=True)
         PosService._ensure_holds_shift(pos_session, actor_user_id, override=shift_override)
