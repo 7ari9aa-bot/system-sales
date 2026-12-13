@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 833,
-    "sha256": "a9dada5689d6c77b641fd8cfc39e1ff58dec1dad9bd6723d34784a7c91a781e4",
+    "operations": 834,
+    "sha256": "51b46f939b351dd2708034660cb3c8af899b05a97fca8b82a289aa0aef55aabb",
     "typed_operations": 484
   },
   "spec": {
@@ -6561,10 +6561,32 @@
               "title": "Action",
               "type": "string"
             },
+            "confirmation_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Confirmation Hash"
+            },
             "detail": {
               "additionalProperties": true,
               "title": "Detail",
               "type": "object"
+            },
+            "idempotency_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency Key"
             },
             "target_ref": {
               "anyOf": [
@@ -6576,6 +6598,22 @@
                 }
               ],
               "title": "Target Ref"
+            },
+            "trace_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trace Id"
+            },
+            "via": {
+              "default": "chat",
+              "title": "Via",
+              "type": "string"
             }
           },
           "required": [
@@ -6612,6 +6650,11 @@
               "default": {},
               "title": "Card",
               "type": "object"
+            },
+            "mode": {
+              "default": "off",
+              "title": "Mode",
+              "type": "string"
             },
             "queue_count": {
               "title": "Queue Count",
@@ -78899,7 +78942,7 @@
       },
       "/api/v1/marketing/control/action": {
         "post": {
-          "description": "Assistant Control API: read/request/open-screen execute;\npause/cancel/postpone return a confirmation card for the merchant;\nR4 (approve/publish/schedule/autonomy/link) is screen-only.",
+          "description": "Assistant Control API: reads/requests/open-screen execute;\npause/cancel/hold/reschedule/postpone/reject are hash-confirmed\ntwo-step; takedown/resume prepare for screen only; approve/publish/\nschedule/autonomy/link are refused and logged.",
           "operationId": "control_action_api_v1_marketing_control_action_post",
           "parameters": [
             {
@@ -79108,6 +79151,111 @@
             }
           },
           "summary": "Control Confirm",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/control/lookup": {
+        "get": {
+          "description": "Resolve an UNKNOWN control outcome by its idempotency key.\n\nA timeout is not proof of failure: the caller asks here before any\nretry. ``found: false`` means no executed action carries the key.",
+          "operationId": "control_lookup_api_v1_marketing_control_lookup_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "idempotency_key",
+              "required": true,
+              "schema": {
+                "title": "Idempotency Key",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Control Lookup",
           "tags": [
             "marketing"
           ]
