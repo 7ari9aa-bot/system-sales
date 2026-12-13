@@ -73,9 +73,12 @@ def redact(text: str) -> str:
     """``text`` with every credential value replaced by ``[REDACTED]``."""
     if not text:
         return text
+    # Bearer/Basic FIRST: in "Authorization: Bearer <token>" the pair rule
+    # would otherwise consume the word "Bearer" as the authorization value
+    # and leave the actual token standing in the clear.
+    text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
     text = _PAIR.sub(lambda m: f"{m.group('key')}{m.group('sep')}{REDACTED}", text)
     text = _AUTH_CODE.sub(_redact_authorization_code, text)
-    text = _BEARER.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
     return _META_TOKEN.sub(REDACTED, text)
 
 

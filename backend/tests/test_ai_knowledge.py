@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.core.errors import ValidationError
+from app.core.errors import ExternalProviderError, ValidationError
 from app.modules.ai import gateway as ai_gateway
 from app.modules.ai.knowledge import (
     add_memory,
@@ -18,14 +18,21 @@ VECTOR_DIM = 1536
 
 
 class _NoModelSettings:
-    ai_provider_primary = ""
+    # Chat primary configured, embedding NOT: the embedding alias must not
+    # borrow the chat config (that fallback 404'd at the provider).
+    ai_provider_primary = "openai"
+    ai_model_primary = "chat-test"
+    ai_api_key_primary = "test-key"
+    ai_base_url_primary = "https://api.test/v1"
+    ai_embedding_model = ""
+    ai_embedding_base_url = ""
 
 
 class _ConfiguredSettings:
-    ai_provider_primary = "openai"
-    ai_api_key_primary = "test-key"
-    ai_base_url_primary = "https://api.test/v1"
-    ai_model_primary = "text-embedding-test"
+    ai_embedding_provider = "openai"
+    ai_embedding_api_key = "test-key"
+    ai_embedding_base_url = "https://api.test/v1"
+    ai_embedding_model = "text-embedding-test"
 
 
 def _patch_fixed_embeddings(monkeypatch, value: float = 0.01) -> None:
@@ -43,6 +50,23 @@ async def test_ingest_without_embedding_model_stays_pending(db, tenant_ctx, monk
     assert item.status == "pending"
     assert item.embedding is None
     assert item.source_type == "text"
+
+
+async def test_ingest_provider_404_stays_pending(db, tenant_ctx, monkeypatch):
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
+
+    async def boom(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+        raise ExternalProviderError(
+            "embedding failed with HTTP 404",
+            details={"status_code": 404, "provider_body": "model not found"},
+        )
+
+    monkeypatch.setattr(EmbeddingProvider, "embed", boom)
+    item = await ingest_knowledge(
+        db, tenant_ctx.tenant_id, title="مواعيد العمل", content="من 9 إلى 10"
+    )
+    assert item.status == "pending"
+    assert item.embedding is None
 
 
 async def test_ingest_indexes_with_vector_and_search_finds_it(db, tenant_ctx, monkeypatch):
