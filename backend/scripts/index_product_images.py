@@ -26,7 +26,7 @@ from app.modules.ai.agents.customer.vision.indexer import index_product_images
 async def main() -> int:
     parser = argparse.ArgumentParser(description="Embed approved product images for one tenant.")
     parser.add_argument("tenant_id", type=uuid.UUID)
-    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--batch-size", type=int, default=None)
     args = parser.parse_args()
 
     load_settings(
@@ -42,8 +42,11 @@ async def main() -> int:
         await bind_tenant(session, args.tenant_id)
         stats = await index_product_images(session, args.tenant_id, batch_size=args.batch_size)
         await session.commit()
-    print(f"indexed: {stats['indexed']} image(s) in {stats['batches']} batch(es)")
-    return 0
+    print(
+        f"indexed: {stats['indexed']} image(s) in {stats['batches']} batch(es); "
+        f"deferred: {stats['deferred']}; permanent_failed: {stats['permanent_failed']}"
+    )
+    return 1 if stats["deferred"] or stats["rate_limited"] else 0
 
 
 if __name__ == "__main__":

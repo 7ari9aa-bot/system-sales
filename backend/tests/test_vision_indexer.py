@@ -83,7 +83,7 @@ async def test_embeds_sellable_only_and_records_content_kind(db, tenant_ctx):
     provider = _ScriptedEmbedding()
     stats = await index_product_images(db, tenant_id, _provider=provider)
 
-    assert stats == {"indexed": 2, "batches": 1}
+    assert stats["indexed"] == 2 and stats["batches"] == 1
     assert await _count(db, tenant_id) == 2
 
     rows = {
@@ -109,7 +109,7 @@ async def test_rerun_is_idempotent_no_duplicate_rows(db, tenant_ctx):
     first = await index_product_images(db, tenant_id, _provider=provider)
     second = await index_product_images(db, tenant_id, _provider=provider)
 
-    assert first == {"indexed": 2, "batches": 1}
+    assert first["indexed"] == 2 and first["batches"] == 1
     assert second == first
     assert await _count(db, tenant_id) == 2  # upsert, never duplicate rows
 
@@ -123,7 +123,7 @@ async def test_batching_one_provider_call_per_chunk(db, tenant_ctx):
     provider = _ScriptedEmbedding()
     stats = await index_product_images(db, tenant_id, batch_size=2, _provider=provider)
 
-    assert stats == {"indexed": 3, "batches": 2}
+    assert stats["indexed"] == 3 and stats["batches"] == 2
     assert provider.calls == [2, 1]
 
 
@@ -146,11 +146,13 @@ async def test_one_dead_image_url_no_longer_blinds_the_whole_batch(db, tenant_ct
             self.calls.append(len(contents))
             if len(contents) > 1:
                 raise ExternalProviderError(
-                    "vision embedding failed with HTTP 400: Failed to download images: 404"
+                    "vision embedding failed with HTTP 400: Failed to download images: 404",
+                    details={"status_code": 400},
                 )
             if "dead" in str(contents[0].image):
                 raise ExternalProviderError(
-                    "vision embedding failed with HTTP 400: Failed to download images: 404"
+                    "vision embedding failed with HTTP 400: Failed to download images: 404",
+                    details={"status_code": 400},
                 )
             return [[0.0] * 768]
 

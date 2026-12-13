@@ -178,10 +178,31 @@ def sweep_sessions(monkeypatch, sessions):
 
 @pytest.fixture()
 def fake_gateway(monkeypatch):
+    from app.core.config import get_settings
     from app.modules.ai import gateway as gateway_mod
+    from app.modules.ai.agents.customer.vision import indexer as indexer_mod
 
     fake = _ScriptedGateway()
     monkeypatch.setattr(gateway_mod.AIGateway, "embed_vision", fake.embed_vision)
+    # The sweep refuses an unconfigured provider; the fake gateway stands in
+    # for a configured one.
+    settings = get_settings()
+    monkeypatch.setattr(settings, "ai_embedding_vision_api_key", "test-key")
+    monkeypatch.setattr(
+        settings, "ai_embedding_vision_base_url", "https://vision.test", raising=False
+    )
+    # Fresh pacing per test: the shared production limiter/circuit would
+    # make tests sleep real refill waits and leak state across tests.
+    monkeypatch.setattr(
+        indexer_mod,
+        "_shared_limiter",
+        lambda settings, batch_size: indexer_mod.VisionTokenBucket(
+            tokens_per_minute=10_000_000, capacity_tokens=10_000_000
+        ),
+    )
+    monkeypatch.setattr(
+        indexer_mod, "_shared_circuit", lambda settings: indexer_mod.VisionIndexCircuit()
+    )
     return fake
 
 

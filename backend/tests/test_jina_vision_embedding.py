@@ -122,3 +122,49 @@ async def test_private_base_url_is_blocked_by_the_egress_guard() -> None:
             model="m",
             contents=[MultimodalContent(text="a")],
         )
+
+
+@pytest.mark.asyncio
+async def test_429_carries_retry_after_for_the_indexer() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            429,
+            json={"detail": "token rate limit exceeded", "retryAfter": 42},
+            headers={"Retry-After": "42"},
+        )
+
+    async with _client(handler) as client:
+        with pytest.raises(ExternalProviderError, match="429") as info:
+            await JinaMultimodalEmbeddingProvider().embed(
+                base_url=BASE,
+                api_key="test-key",
+                model="jina-clip-v2",
+                contents=[MultimodalContent(image="https://x/a.jpg")],
+                _client=client,
+            )
+    assert info.value.details["status_code"] == 429
+    assert info.value.details["retry_after_seconds"] == 42.0
+
+
+@pytest.mark.asyncio
+async def test_usage_tokens_are_captured_for_pacing_calibration() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "data": [{"index": 0, "embedding": _vec(768)}],
+                "usage": {"total_tokens": 13650},
+            },
+        )
+
+    provider = JinaMultimodalEmbeddingProvider()
+    async with _client(handler) as client:
+        await provider.embed(
+            base_url=BASE,
+            api_key="test-key",
+            model="jina-clip-v2",
+            contents=[MultimodalContent(image="https://x/a.jpg")],
+            expected_dimensions=768,
+            _client=client,
+        )
+    assert provider.last_usage_tokens == 13650
