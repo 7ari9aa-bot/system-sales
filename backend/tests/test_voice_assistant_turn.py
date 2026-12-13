@@ -187,7 +187,7 @@ async def test_live_voice_turn_resolves_the_session_thread_id_to_a_row(db, tenan
     db.add(answer_row)
     await db.flush()
 
-    async def fake_run(self, session, ctx, thread, turn, on_delta=None):
+    async def fake_run(self, session, ctx, thread, turn, on_delta=None, on_tool_result=None):
         return AssistantTurnResult(
             thread_id=thread.id,
             agent_id=thread.agent_id,
@@ -322,7 +322,7 @@ async def test_voice_turn_row_survives_the_runtime_commit(db, tenant_ctx, monkey
     db.add(answer_row)
     await db.flush()
 
-    async def fake_run(self, session, ctx, thread, turn, on_delta=None):
+    async def fake_run(self, session, ctx, thread, turn, on_delta=None, on_tool_result=None):
         # run_chat_turn commits the durable answer before returning.
         await session.commit()
         return AssistantTurnResult(
