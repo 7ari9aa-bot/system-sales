@@ -20,6 +20,8 @@ def _settings(**overrides):
         ai_stt_model="whisper-1",
         media_scanner_configured=False,
         ai_embedding_vision_api_key="",
+        ai_embedding_model="",
+        ai_embedding_base_url="",
         ai_reranker_api_key="",
         tts_api_key="",
     )
@@ -35,11 +37,13 @@ def test_an_empty_deployment_names_every_dark_feature() -> None:
     assert configured["voice_in_pipeline"] is False
     assert configured["images_scanner"] is False
     assert configured["images_embedding"] is False
+    assert configured["text_embedding"] is False
     assert configured["images_reranker"] is False
 
     joined = "\n".join(warnings)
     assert "AI_STT_API_KEY" in joined, "voice-off must name its env var"
     assert "MEDIA_SCANNER_HOST" in joined, "photos-off must name its env var"
+    assert "AI_EMBEDDING_MODEL" in joined, "text-embedding-off must name its env var"
 
 
 def test_a_full_deployment_warns_about_nothing() -> None:
@@ -48,11 +52,19 @@ def test_a_full_deployment_warns_about_nothing() -> None:
             stt_api_key="sk-stt",
             media_scanner_configured=True,
             ai_embedding_vision_api_key="sk-embed",
+            ai_embedding_model="text-embedding-test",
+            ai_embedding_base_url="https://embed.test/v1",
             ai_reranker_api_key="sk-rerank",
         )
     )
 
-    operational = ("voice_in_pipeline", "images_scanner", "images_embedding", "images_reranker")
+    operational = (
+        "voice_in_pipeline",
+        "images_scanner",
+        "images_embedding",
+        "text_embedding",
+        "images_reranker",
+    )
     assert all(configured[flag] for flag in operational)
     assert configured["voice_out_tts"] is False, "TTS is a roadmap item, not a deployment need"
     assert warnings == [], f"a fully configured deployment must be silent, got: {warnings}"

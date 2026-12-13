@@ -1,0 +1,297 @@
+"""Embedding failure must never fail a merchant write (2026-12-13 incident).
+
+A shop-hours save (PUT /ai/store-policies/hours) 502'd because the
+``embedding`` alias fell back to the chat primary config, the provider
+answered 404 for a chat model name on /embeddings, and ``embed_text`` only
+swallowed ValidationError. These tests pin the root-cause fix, DB-free:
+
+- ``embedding``/``omni`` never resolve from the chat primary settings;
+  embedding has its own AI_EMBEDDING_* config, omni needs a model_configs row.
+- Provider failure (404, breaker open) on embed/ingest/policy-save stores
+  the write pending with NO vector — an edit never keeps the old vector —
+  logs a warning and fires the ops alert.
+- Provider errors carry a short redacted body excerpt in ``details``
+  (internal), never secrets, never in the merchant-facing message.
+"""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from types import SimpleNamespace
+
+import httpx
+import pytest
+
+from app.core import ops_alerts
+from app.core.errors import CircuitOpenError, ExternalProviderError, ValidationError
+from app.modules.ai import gateway as ai_gateway
+from app.modules.ai import knowledge, policies
+from app.modules.ai.providers import AIProvider, EmbeddingProvider, _safe_provider_body
+
+
+class _ChatOnlySettings:
+    """Chat primary fully configured; no embedding config at all."""
+
+    ai_provider_primary = "openai"
+    ai_model_primary = "chat-test"
+    ai_api_key_primary = "chat-key"
+    ai_base_url_primary = "https://chat.test/v1"
+    ai_embedding_provider = ""
+    ai_embedding_model = ""
+    ai_embedding_api_key = ""
+    ai_embedding_base_url = ""
+    ai_embedding_dimensions = 0
+
+
+class _EmbeddingSettings(_ChatOnlySettings):
+    ai_embedding_provider = "openai"
+    ai_embedding_model = "text-embedding-test"
+    ai_embedding_api_key = "embed-key"
+    ai_embedding_base_url = "https://embed.test/v1"
+    ai_embedding_dimensions = 1536
+
+
+class _NoRowSession:
+    """Session stub: model_configs lookup finds no tenant row."""
+
+    async def execute(self, _stmt):
+        return SimpleNamespace(scalar_one_or_none=lambda: None)
+
+
+def _use_settings(monkeypatch, settings) -> uuid.UUID:
+    tenant_id = uuid.uuid4()
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: settings)
+    ai_gateway.forget_model_config(tenant_id)
+    return tenant_id
+
+
+# --- gateway resolution -----------------------------------------------------
+
+
+async def test_embedding_alias_never_falls_back_to_chat_config(monkeypatch):
+    tenant_id = _use_settings(monkeypatch, _ChatOnlySettings())
+    with pytest.raises(ValidationError, match="AI_EMBEDDING_MODEL"):
+        await ai_gateway.resolve_model_config(_NoRowSession(), tenant_id, "embedding")
+
+
+async def test_omni_alias_never_falls_back_to_chat_config(monkeypatch):
+    tenant_id = _use_settings(monkeypatch, _ChatOnlySettings())
+    with pytest.raises(ValidationError, match="omni"):
+        await ai_gateway.resolve_model_config(_NoRowSession(), tenant_id, "omni")
+
+
+async def test_embedding_alias_resolves_from_its_own_config(monkeypatch):
+    tenant_id = _use_settings(monkeypatch, _EmbeddingSettings())
+    config = await ai_gateway.resolve_model_config(_NoRowSession(), tenant_id, "embedding")
+    assert config["model"] == "text-embedding-test"
+    assert config["base_url"] == "https://embed.test/v1"
+    assert config["api_key"] == "embed-key"
+    assert config["extra"] == {"dimensions": 1536}
+
+
+async def test_partial_embedding_config_names_the_missing_knob(monkeypatch):
+    settings = _EmbeddingSettings()
+    settings.ai_embedding_base_url = ""
+    tenant_id = _use_settings(monkeypatch, settings)
+    with pytest.raises(ValidationError, match="AI_EMBEDDING_BASE_URL"):
+        await ai_gateway.resolve_model_config(_NoRowSession(), tenant_id, "embedding")
+
+
+async def test_chat_aliases_still_use_the_primary_config(monkeypatch):
+    tenant_id = _use_settings(monkeypatch, _ChatOnlySettings())
+    config = await ai_gateway.resolve_model_config(_NoRowSession(), tenant_id, "fast")
+    assert config["model"] == "chat-test"
+
+
+# --- writes survive provider failure ----------------------------------------
+
+
+def _provider_404() -> ExternalProviderError:
+    return ExternalProviderError(
+        "embedding failed with HTTP 404",
+        details={"status_code": 404, "provider_body": "model chat-test not found"},
+    )
+
+
+def _capture_alerts(monkeypatch) -> list[tuple]:
+    alerts: list[tuple] = []
+    monkeypatch.setattr(
+        ops_alerts, "fire_and_forget", lambda *args, **kw: alerts.append((args, kw))
+    )
+    return alerts
+
+
+async def test_embed_text_provider_404_returns_none_and_alerts(monkeypatch, caplog):
+    alerts = _capture_alerts(monkeypatch)
+
+    async def boom(session, tenant_id, texts):
+        raise _provider_404()
+
+    monkeypatch.setattr(knowledge, "_embed", boom)
+    with caplog.at_level(logging.WARNING, logger="app.modules.ai.knowledge"):
+        assert await knowledge.embed_text(None, uuid.uuid4(), "مواعيد العمل") is None
+    assert "ai.embedding_unavailable" in caplog.text
+    assert "404" in caplog.text
+    assert len(alerts) == 1
+    assert "404" in alerts[0][1]["detail"]
+
+
+async def test_embed_text_not_configured_returns_none_without_alert(monkeypatch):
+    alerts = _capture_alerts(monkeypatch)
+
+    async def boom(session, tenant_id, texts):
+        raise ValidationError("no embedding model configured")
+
+    monkeypatch.setattr(knowledge, "_embed", boom)
+    assert await knowledge.embed_text(None, uuid.uuid4(), "نص") is None
+    assert alerts == []
+
+
+async def test_embed_text_breaker_open_returns_none(monkeypatch):
+    _capture_alerts(monkeypatch)
+
+    async def boom(session, tenant_id, texts):
+        raise CircuitOpenError("circuit breaker is open")
+
+    monkeypatch.setattr(knowledge, "_embed", boom)
+    assert await knowledge.embed_text(None, uuid.uuid4(), "نص") is None
+
+
+class _FakeSession:
+    def __init__(self):
+        self.added = []
+
+    def add(self, item):
+        self.added.append(item)
+
+    async def flush(self):
+        pass
+
+
+async def test_ingest_provider_404_stays_pending_without_vector(monkeypatch):
+    alerts = _capture_alerts(monkeypatch)
+
+    async def boom(session, tenant_id, texts):
+        raise _provider_404()
+
+    monkeypatch.setattr(knowledge, "_embed", boom)
+    item = await knowledge.ingest_knowledge(
+        _FakeSession(), uuid.uuid4(), title="مواعيد العمل", content="من 9 إلى 10"
+    )
+    assert item.status == "pending"
+    assert item.embedding is None
+    assert item.content == "من 9 إلى 10"
+    assert len(alerts) == 1
+
+
+async def test_policy_save_provider_404_publishes_pending(monkeypatch):
+    _capture_alerts(monkeypatch)
+
+    async def boom(session, tenant_id, texts):
+        raise _provider_404()
+
+    async def no_row(session, tenant_id, key):
+        return None
+
+    monkeypatch.setattr(knowledge, "_embed", boom)
+    monkeypatch.setattr(policies, "_find", no_row)
+    saved = await policies.save_policy(_FakeSession(), uuid.uuid4(), "hours", "من 9 إلى 10")
+    assert saved == {
+        "key": "hours",
+        "title": "مواعيد العمل",
+        "content": "من 9 إلى 10",
+        "published": True,
+    }
+
+
+async def test_policy_edit_provider_failure_drops_the_old_vector(monkeypatch):
+    """An indexed policy edited while the provider is down must not keep
+    answering semantic search from its old wording."""
+    _capture_alerts(monkeypatch)
+    existing = SimpleNamespace(
+        content="النص القديم",
+        title="مواعيد العمل",
+        visibility="customer_facing",
+        embedding=[0.01] * 1536,
+        status="indexed",
+    )
+
+    async def boom(session, tenant_id, texts):
+        raise _provider_404()
+
+    async def find(session, tenant_id, key):
+        return existing
+
+    monkeypatch.setattr(knowledge, "_embed", boom)
+    monkeypatch.setattr(policies, "_find", find)
+    saved = await policies.save_policy(_FakeSession(), uuid.uuid4(), "hours", "النص الجديد")
+    assert saved["published"] is True
+    assert existing.content == "النص الجديد"
+    assert existing.embedding is None
+    assert existing.status == "pending"
+
+
+# --- provider body excerpt ---------------------------------------------------
+# Public IP literal as base_url: MockTransport intercepts every request, and
+# a hostname would make the egress guard depend on the sandbox's DNS.
+
+
+def test_safe_provider_body_extracts_message_and_redacts_secrets():
+    body = (
+        '{"error": {"message": "model x not found for key sk-secret123 '
+        'Authorization: Bearer abcdefgh12345678 token=zzz999", "code": "model_not_found"}}'
+    )
+    excerpt = _safe_provider_body(body, api_key="sk-secret123")
+    assert "model x not found" in excerpt
+    assert "sk-secret123" not in excerpt
+    assert "abcdefgh12345678" not in excerpt
+    assert "zzz999" not in excerpt
+
+
+def test_safe_provider_body_clips_and_collapses_whitespace():
+    excerpt = _safe_provider_body("word\n" * 500)
+    assert len(excerpt) <= 300
+    assert "\n" not in excerpt
+    assert _safe_provider_body("") == ""
+
+
+async def test_embedding_404_error_carries_safe_body_in_details_only():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            404, json={"error": {"message": "model chat-test does not exist (key sk-test-123456)"}}
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ExternalProviderError) as exc_info:
+            await EmbeddingProvider().embed(
+                base_url="https://8.8.8.8/v1",
+                api_key="sk-test-123456",
+                model="chat-test",
+                texts=["hi"],
+                _client=client,
+            )
+    exc = exc_info.value
+    assert exc.details["status_code"] == 404
+    assert "does not exist" in exc.details["provider_body"]
+    assert "sk-test-123456" not in exc.details["provider_body"]
+    # The merchant-facing message stays generic: status only, no body.
+    assert exc.message == "embedding failed with HTTP 404"
+
+
+async def test_chat_404_error_carries_safe_body_in_details_only():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(404, json={"error": {"message": "unknown model"}})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ExternalProviderError) as exc_info:
+            await AIProvider().chat(
+                base_url="https://8.8.8.8/v1",
+                api_key="k",
+                model="nope",
+                messages=[{"role": "user", "content": "hi"}],
+                _client=client,
+            )
+    exc = exc_info.value
+    assert exc.details["provider_body"] == "unknown model"
+    assert exc.message == "chat completion failed with HTTP 404"

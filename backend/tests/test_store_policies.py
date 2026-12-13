@@ -10,7 +10,7 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import func, select, text
 
-from app.core.errors import ValidationError
+from app.core.errors import ExternalProviderError, ValidationError
 from app.modules.ai import gateway as ai_gateway
 from app.modules.ai import policies
 from app.modules.ai.models import KnowledgeItem
@@ -21,14 +21,21 @@ VECTOR_DIM = 1536
 
 
 class _NoModelSettings:
-    ai_provider_primary = ""
+    # Chat primary configured, embedding NOT: the embedding alias must not
+    # borrow the chat config (that fallback 404'd at the provider).
+    ai_provider_primary = "openai"
+    ai_model_primary = "chat-test"
+    ai_api_key_primary = "test-key"
+    ai_base_url_primary = "https://api.test/v1"
+    ai_embedding_model = ""
+    ai_embedding_base_url = ""
 
 
 class _ConfiguredSettings:
-    ai_provider_primary = "openai"
-    ai_api_key_primary = "test-key"
-    ai_base_url_primary = "https://api.test/v1"
-    ai_model_primary = "text-embedding-test"
+    ai_embedding_provider = "openai"
+    ai_embedding_api_key = "test-key"
+    ai_embedding_base_url = "https://api.test/v1"
+    ai_embedding_model = "text-embedding-test"
 
 
 @pytest.fixture
@@ -193,6 +200,51 @@ async def test_if_the_model_disappears_an_edit_does_not_keep_the_old_vector(
 
     (row,) = await _rows(db, tenant_id, "exchange")
     assert row.embedding is None and row.status == "pending" and row.content == "النص الجديد"
+
+
+@pytest.fixture
+def failing_embeddings(monkeypatch):
+    """Embedding configured, provider answering 404 (the 2026-12-13 incident)."""
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
+
+    async def boom(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+        raise ExternalProviderError(
+            "embedding failed with HTTP 404",
+            details={"status_code": 404, "provider_body": "model not found"},
+        )
+
+    monkeypatch.setattr(EmbeddingProvider, "embed", boom)
+
+
+async def test_provider_404_still_saves_the_policy_pending(db, tenant_ctx, failing_embeddings):
+    saved = await policies.save_policy(db, tenant_ctx.tenant_id, "hours", "من 9 إلى 10")
+
+    assert saved["published"] is True
+    (row,) = await _rows(db, tenant_ctx.tenant_id, "hours")
+    assert row.content == "من 9 إلى 10"
+    assert row.status == "pending" and row.embedding is None
+
+
+async def test_provider_failure_on_edit_drops_the_old_vector(
+    db, tenant_ctx, embeddings, monkeypatch
+):
+    tenant_id = tenant_ctx.tenant_id
+    await policies.save_policy(db, tenant_id, "hours", "المواعيد القديمة")
+    (first,) = await _rows(db, tenant_id, "hours")
+    assert first.status == "indexed" and first.embedding is not None
+
+    async def boom(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+        raise ExternalProviderError(
+            "embedding failed with HTTP 404",
+            details={"status_code": 404, "provider_body": "model not found"},
+        )
+
+    monkeypatch.setattr(EmbeddingProvider, "embed", boom)
+    await policies.save_policy(db, tenant_id, "hours", "المواعيد الجديدة")
+
+    (row,) = await _rows(db, tenant_id, "hours")
+    assert row.content == "المواعيد الجديدة"
+    assert row.embedding is None and row.status == "pending"
 
 
 async def test_the_customer_agent_reads_exactly_what_the_merchant_wrote(

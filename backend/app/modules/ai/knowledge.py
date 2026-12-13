@@ -1,20 +1,23 @@
 """Knowledge base + customer memories with pgvector embeddings.
 
 Ingest stores the row first (status pending), then tries to embed it through
-the gateway's ``embedding`` alias. When no embedding model is configured the
-item simply stays pending with no vector — ingestion must not fail because AI
-is not wired up. Search embeds the query and ranks by cosine distance.
+the gateway's ``embedding`` alias. When no embedding model is configured —
+or the provider itself fails — the item simply stays pending with no vector:
+a merchant write must not fail because AI is not wired up or the provider
+is having a bad day (2026-12-13: a provider 404 failed a shop-hours save).
+Search embeds the query and ranks by cosine distance.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.errors import ValidationError
+from app.core.errors import CircuitOpenError, ExternalProviderError, ValidationError
 from app.modules.ai.gateway import AIGateway
 from app.modules.ai.models import KnowledgeItem, Memory
 from app.modules.conversations import models as _conversations_models  # noqa: F401
@@ -24,6 +27,8 @@ from app.modules.customers import models as _customers_models  # noqa: F401
 # Memory's FKs (customers.id, conversations.id) resolvable in processes that
 # only use the AI module.
 
+logger = logging.getLogger(__name__)
+
 
 async def _embed(
     session: AsyncSession, tenant_id: uuid.UUID, texts: list[str]
@@ -32,16 +37,53 @@ async def _embed(
     return await gateway.embed(session, tenant_id, texts=texts)
 
 
-async def embed_text(session: AsyncSession, tenant_id: uuid.UUID, text: str) -> list[float] | None:
-    """Embed one text, or None when no embedding model is configured.
+def _embedding_unavailable(exc: Exception, *, where: str) -> None:
+    """Name why a write is staying pending; alert ops on provider failures.
 
-    Governance writes (staff memories, §158) store a vector so recall can find
-    the row, but the write must not fail when AI is not wired up — same rule
-    as ``ingest_knowledge``.
+    Not-configured (ValidationError) is a deployment state the readiness
+    report already signposts at boot, so it is a warning line only. A
+    provider failure (ExternalProviderError) is an incident in progress —
+    writes keep landing pending and nobody would know — so it also fires
+    the standard ops alert (flood-guarded, persisted, redacted there).
+    The detail carries the status and the provider's own redacted excerpt,
+    never the merchant's text.
+    """
+    if isinstance(exc, (ExternalProviderError, CircuitOpenError)):
+        # CircuitOpenError is the same incident one step later: the breaker
+        # opened because the provider kept failing, so the write still lands
+        # pending instead of surfacing a 503 to the merchant.
+        status = exc.details.get("status_code")
+        body = exc.details.get("provider_body") or str(exc)
+        logger.warning(
+            "ai.embedding_unavailable where=%s provider_status=%s body=%s",
+            where,
+            status,
+            body,
+        )
+        from app.core.ops_alerts import fire_and_forget
+
+        fire_and_forget(
+            "embedding provider failed; writes saved pending/unindexed",
+            where,
+            detail=f"provider HTTP {status}: {body}".strip(),
+        )
+    else:
+        logger.warning("ai.embedding_unavailable where=%s reason=%s", where, exc)
+
+
+async def embed_text(session: AsyncSession, tenant_id: uuid.UUID, text: str) -> list[float] | None:
+    """Embed one text, or None when embedding is unavailable.
+
+    Governance writes (staff memories, §158) and store policies store a
+    vector so recall can find the row, but the write must not fail when AI
+    is not wired up or the provider errors — same rule as
+    ``ingest_knowledge``. Callers store None + status pending, so an edited
+    text never keeps a stale vector from its previous wording.
     """
     try:
         vectors = await _embed(session, tenant_id, [text])
-    except ValidationError:
+    except (ValidationError, ExternalProviderError, CircuitOpenError) as exc:
+        _embedding_unavailable(exc, where="embed_text")
         return None
     return vectors[0]
 
@@ -69,8 +111,11 @@ async def ingest_knowledge(
 
     try:
         vectors = await _embed(session, tenant_id, [content])
-    except ValidationError:
-        # No embedding model configured for this tenant — keep it pending.
+    except (ValidationError, ExternalProviderError, CircuitOpenError) as exc:
+        # No embedding model configured, or the provider failed — the row
+        # is already stored; keep it pending/unindexed for a later backfill
+        # instead of failing the merchant's write.
+        _embedding_unavailable(exc, where="ingest_knowledge")
         return item
     item.embedding = vectors[0]
     item.status = "indexed"

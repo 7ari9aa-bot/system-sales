@@ -37,6 +37,12 @@ def multimodal_readiness(settings: Any) -> tuple[dict[str, bool], list[str]]:
         "voice_in_omni": bool(getattr(settings, "ai_voice_audio_input", False)),
         "images_scanner": bool(getattr(settings, "media_scanner_configured", False)),
         "images_embedding": _set(getattr(settings, "ai_embedding_vision_api_key", None)),
+        # Text embedding (policies/knowledge/memories): model + endpoint, its
+        # own config — never the chat primary (a chat model name POSTed to
+        # /embeddings 404s). A tenant model_configs row can also provide it,
+        # which settings alone cannot see, so this flag is "deployment-wide".
+        "text_embedding": _set(getattr(settings, "ai_embedding_model", None))
+        and _set(getattr(settings, "ai_embedding_base_url", None)),
         "images_reranker": _set(getattr(settings, "ai_reranker_api_key", None)),
         "voice_out_tts": _set(getattr(settings, "tts_api_key", None)),
     }
@@ -73,6 +79,14 @@ def multimodal_readiness(settings: Any) -> tuple[dict[str, bool], list[str]]:
             "the vision providers are configured but the media scanner is not — the ADR-062 gate "
             "refuses to mint URLs, so nothing will ever reach them; set MEDIA_SCANNER_HOST/"
             "MEDIA_SCANNER_PORT"
+        )
+
+    if not configured["text_embedding"]:
+        warnings.append(
+            "text embedding is NOT configured deployment-wide — store policies, knowledge "
+            "and memories are saved pending/unindexed (semantic search dark) unless a "
+            "tenant has an 'embedding' model_configs row; set AI_EMBEDDING_MODEL and "
+            "AI_EMBEDDING_BASE_URL (plus AI_EMBEDDING_API_KEY) to turn it on"
         )
 
     # Voice-out is a roadmap item, not a regression: a TTS key enables replies

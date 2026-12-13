@@ -3444,7 +3444,7 @@ export default {
   "rd.shop.branchesLoadError": "تعذّر تحميل الفروع.",
   "rd.shop.tenantNameSaveError": "تعذّر حفظ اسم النشاط — جرّب تاني.",
   "rd.shop.currencySaveError": "تعذّر حفظ العملة — جرّب تاني.",
-  "rd.shop.hoursSaveError": "تعذّر حفظ ساعات العمل.",
+  "rd.shop.hoursSaveError": "تعذّر حفظ ساعات العمل — جرّب تاني.",
   "rd.shop.saving": "جارٍ الحفظ…",
   "rd.shop.branchesLoading": "جارٍ تحميل الفروع…",
   "rd.shop.currencySaving": "جارٍ حفظ العملة…",

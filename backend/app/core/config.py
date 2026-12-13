@@ -201,6 +201,23 @@ class Settings(BaseSettings):
     ai_api_key_primary: str = ""
     ai_base_url_primary: str = ""
 
+    # Text embedding (knowledge items, store policies, memories) has its OWN
+    # deployment config, deliberately separate from the chat primary above.
+    # The `embedding` alias used to fall back to the chat settings, so a chat
+    # model name was POSTed to /embeddings and the provider answered 404 —
+    # which then failed the merchant's policy save (2026-12-13). Now the alias
+    # resolves only from a tenant model_configs row or these settings; with
+    # neither, writes are stored pending/unindexed instead of failing.
+    # The model must emit vectors matching the stored column (1536 dims);
+    # ai_embedding_dimensions asks the provider to truncate to that size when
+    # the model supports it (0 = send no dimensions parameter). Changing the
+    # model invalidates every stored vector, like the vision stack below.
+    ai_embedding_provider: str = ""
+    ai_embedding_model: str = ""
+    ai_embedding_api_key: str = ""
+    ai_embedding_base_url: str = ""
+    ai_embedding_dimensions: int = 0
+
     # Customer Agent vision stack (§12): the multimodal embedding speaks
     # DashScope's native (non-OpenAI) schema and the reranker speaks Jina's.
     # tongyi-embedding-vision-flash emits fixed 768-dim vectors — verified
