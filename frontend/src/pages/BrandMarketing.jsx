@@ -73,7 +73,12 @@ const fmtDate = (v) => (v ? new Date(v).toLocaleString("ar-EG") : "مش متحد
 /** Arabic-only error surface: never echo raw English detail. */
 function errorAr(e, fallback = "العملية ما كملتش، جرّب تاني.") {
   if (e?.status === 404) return "تسويق البراند مش مفعّل لسه في البيئة دي.";
-  if (e?.status === 403) return "صلاحيتك للعرض بس، التعديل محتاج صلاحية تسويق.";
+  // 403 is ambiguous here: the whole marketing router sits behind the
+  // growth.marketing plan entitlement AND writes need marketing:write,
+  // and the backend deliberately hides which gate closed. Blaming edit
+  // permission on a plain load misled merchants whose plan lacks it.
+  if (e?.status === 403)
+    return "تسويق البراند مش متاح لحسابك الحالي — ممكن يكون مش داخل خطتك أو صلاحيتك ما تسمحش بيه.";
   if (e?.status === 409) return "الجدولة محتاجة تفعيل كامل، الوضع الحالي تجهيز ومراجعة بس.";
   const msg = e?.message || "";
   // Envelope message is Arabic when the backend wrote one; anything
@@ -230,11 +235,18 @@ function Card({ card, busy, onDecide, onConfirm, onSelect, onNavigate }) {
 }
 
 export default function BrandMarketing() {
-  const { activeApp } = useAuth();
-  // Apparel-only rollout: a non-apparel shop gets the same honest
-  // not-available screen without any marketing API call (the API
-  // 404s for it server-side as well).
-  const apparelOnlyBlocked = Boolean(activeApp) && activeApp.vertical !== "apparel";
+  const { activeApp, isLoadingAuth } = useAuth();
+  // Apparel-only rollout: NO marketing API call fires until the active
+  // app is proven apparel. A non-apparel shop gets the not-available
+  // screen (the API 404s for it server-side too), and an unknown app
+  // (activeApp null: auth still loading, or no app chosen yet) waits /
+  // asks for a choice instead of probing the API and eating a 404/403.
+  // Every api() in this page funnels through load / loadScreen / act /
+  // sendChat, and each of those re-checks apparelProven, so a deep link
+  // straight to a screen tab — or an app switch mid-session — cannot
+  // slip a call past the gate.
+  const apparelProven = activeApp?.vertical === "apparel";
+  const apparelOnlyBlocked = Boolean(activeApp) && !apparelProven;
   const [data, setData] = useState(null);
   const [queue, setQueue] = useState([]);
   const [approved, setApproved] = useState([]);
@@ -256,6 +268,7 @@ export default function BrandMarketing() {
   const sendingRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (!apparelProven) return;
     try {
       const workspace = await api("/marketing/workspace");
       setData(workspace);
@@ -271,9 +284,10 @@ export default function BrandMarketing() {
       setErrorStatus(e?.status ?? null);
       setError(errorAr(e, "حصلت مشكلة واحنا بنحمّل مساحة التسويق، جرّب تاني."));
     }
-  }, []);
+  }, [apparelProven]);
 
   const loadScreen = useCallback(async (name) => {
+    if (!apparelProven) return;
     const paths = {
       library: "/marketing/workspace/library",
       brand: "/marketing/workspace/brand-brain",
@@ -291,7 +305,7 @@ export default function BrandMarketing() {
       setScreenState((s) => ({ ...s, [name]: "error" }));
       setError(errorAr(e));
     }
-  }, []);
+  }, [apparelProven]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -299,16 +313,18 @@ export default function BrandMarketing() {
     const kind = params.get("selected_kind");
     const id = params.get("selected_id");
     if (kind && id) setSelected({ kind, id });
-    if (!apparelOnlyBlocked) load();
-  }, [load, location.pathname, location.search, apparelOnlyBlocked]);
+    if (apparelProven) load();
+  }, [load, location.pathname, location.search, apparelProven]);
 
   useEffect(() => {
+    if (!apparelProven) return;
     if (["library", "brand", "insights", "accounts", "studio"].includes(tab)) {
       loadScreen(tab);
     }
-  }, [tab, loadScreen]);
+  }, [tab, loadScreen, apparelProven]);
 
   const act = async (fn, reloadScreen = null) => {
+    if (!apparelProven) return null;
     setBusy(true);
     try {
       const result = await fn();
@@ -388,6 +404,7 @@ export default function BrandMarketing() {
   };
 
   const sendChat = async (intent = null, textOverride = null) => {
+    if (!apparelProven) return;
     // One in-flight send only: double-tap/Enter must not duplicate.
     if (sendingRef.current) return;
     const text = (textOverride ?? message).trim();
@@ -430,6 +447,35 @@ export default function BrandMarketing() {
       </main>
     );
   }
+  if (!activeApp) {
+    // App not proven yet: no API call above has fired. While auth is
+    // still loading this is just the loading state; once loaded with
+    // still no active app, the merchant picks the shop first (the
+    // deep link survives via the choice screen's returnTo on sign-in,
+    // and re-entering this link after choosing opens the same tab).
+    if (isLoadingAuth) {
+      return (
+        <main dir="rtl" className="mx-auto max-w-3xl p-6">
+          <p aria-live="polite">بنجهز مساحة التسويق…</p>
+        </main>
+      );
+    }
+    return (
+      <main dir="rtl" className="mx-auto max-w-3xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">تسويق البراند</h1>
+        <p className="text-sm opacity-80">
+          اختار المحل الأول عشان نفتح مساحة التسويق.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Link className={btnPrimary}
+            to={`/choose-app?returnTo=${encodeURIComponent(location.pathname + location.search)}`}>
+            اختار المحل
+          </Link>
+          <Link className={btnGhost} to="/dashboard">ارجع للوحة التحكم</Link>
+        </div>
+      </main>
+    );
+  }
   if (error && !data) {
     // Flag off (API 404) is a state, not a broken page: say plainly that
     // Brand Marketing is not activated in this environment yet, that
@@ -437,6 +483,7 @@ export default function BrandMarketing() {
     // /brand-marketing/* and old /marketing/* deep link lands here —
     // never on a generic 404.
     const flagOff = errorStatus === 404;
+    const forbidden = errorStatus === 403;
     return (
       <main dir="rtl" className="mx-auto max-w-3xl space-y-4 p-6">
         <h1 className="text-2xl font-bold">تسويق البراند</h1>
@@ -449,7 +496,16 @@ export default function BrandMarketing() {
               من نفس الرابط ده على طول.
             </p>
           ) : null}
+          {forbidden ? (
+            <p className="text-sm opacity-80">
+              لو الخطة هي السبب هتلاقي التفاصيل في صفحة الخطط، ولو
+              الصلاحية هي السبب اطلب صلاحية التسويق من صاحب المحل.
+            </p>
+          ) : null}
           <div className="flex flex-wrap gap-2">
+            {forbidden ? (
+              <Link className={btnPrimary} to="/settings/plans">شوف الخطط</Link>
+            ) : null}
             <Link className={btnPrimary} to="/dashboard">ارجع للوحة التحكم</Link>
             <Link className={btnGhost} to="/settings/channels">إعدادات القنوات</Link>
             <Link className={btnGhost} to="/website">موقعي</Link>

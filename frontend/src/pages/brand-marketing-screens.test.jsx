@@ -1,10 +1,24 @@
+// @vitest-environment jsdom
 // Brand Marketing screens + eval fixes: four new tabs inside the one
 // workspace, full approval preview, per-item week decisions, Arabic
 // statuses/errors, chat single-send, tab aria, 48px touch targets.
-import { describe, expect, it } from "vitest";
+// The apparel-gate suite below renders the real page with a mocked API:
+// source assertions alone let a deep link fire marketing calls for a
+// non-apparel (or not-yet-known) shop, so the gate is proven by calls.
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import path from "node:path";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const src = readFileSync(new URL("./BrandMarketing.jsx", import.meta.url), "utf8");
+const src = readFileSync(path.resolve(__dirname, "./BrandMarketing.jsx"), "utf8");
+
+const mockApi = vi.fn();
+const mockUseAuth = vi.fn();
+vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
+vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
+
+const { default: BrandMarketing } = await import("./BrandMarketing.jsx");
 
 describe("brand marketing screens", () => {
   it("has library/brand/insights/accounts tabs in the same workspace", () => {
@@ -97,18 +111,94 @@ describe("brand marketing routing / flag-off", () => {
 });
 
 describe("brand marketing apparel-only gate", () => {
-  it("non-apparel shops get no marketing API call and no shell", () => {
-    expect(src).toContain('activeApp.vertical !== "apparel"');
-    expect(src).toContain("apparelOnlyBlocked");
-    expect(src).toContain("if (!apparelOnlyBlocked) load()");
-  });
   it("sidebar entry exists only for apparel", () => {
     const sidebar = readFileSync(
-      new URL("../components/dashboard/Sidebar.jsx", import.meta.url),
+      path.resolve(__dirname, "../components/dashboard/Sidebar.jsx"),
       "utf8",
     );
     expect(sidebar).toContain('activeApp?.vertical === "apparel"');
     expect(sidebar).toContain('to: "/brand-marketing"');
     expect(sidebar).toContain("تسويق البراند");
+  });
+});
+
+describe("brand marketing apparel gate (rendered, mocked API)", () => {
+  const SCREEN_TABS = ["library", "brand", "insights", "accounts", "studio"];
+  const workspace = {
+    profile: null, queue_count: 0, week_plan: null, readiness: {}, mode: "shadow",
+  };
+
+  const authAs = (activeApp) =>
+    mockUseAuth.mockReturnValue({ activeApp, isLoadingAuth: false });
+
+  const page = (entry) => (
+    <MemoryRouter initialEntries={[entry]}>
+      <Routes>
+        <Route path="/brand-marketing/*" element={<BrandMarketing />} />
+        <Route path="/brand-marketing" element={<BrandMarketing />} />
+      </Routes>
+    </MemoryRouter>
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockApi.mockImplementation(async (path) => {
+      if (path === "/marketing/workspace") return workspace;
+      if (path.startsWith("/marketing/workspace/queue")) return { items: [] };
+      return { assets: [], templates: [], counts: {}, empty: true };
+    });
+  });
+  afterEach(() => cleanup());
+
+  it.each(SCREEN_TABS)(
+    "non-apparel deep link /brand-marketing/%s fires no marketing API call",
+    async (tab) => {
+      authAs({ id: "a2", vertical: "retail" });
+      render(page(`/brand-marketing/${tab}`));
+      expect(await screen.findByText(/الصفحة غير موجودة/)).toBeTruthy();
+      expect(mockApi).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(SCREEN_TABS)(
+    "activeApp null deep link /brand-marketing/%s fires no marketing API call",
+    async (tab) => {
+      authAs(null);
+      render(page(`/brand-marketing/${tab}`));
+      expect(await screen.findByText(/اختار المحل الأول/)).toBeTruthy();
+      expect(screen.getByRole("link", { name: /اختار المحل/ }).getAttribute("href"))
+        .toBe(`/choose-app?returnTo=${encodeURIComponent(`/brand-marketing/${tab}`)}`);
+      expect(mockApi).not.toHaveBeenCalled();
+    },
+  );
+
+  it("apparel deep link loads the workspace and its screen", async () => {
+    authAs({ id: "a1", vertical: "apparel" });
+    render(page("/brand-marketing/library"));
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/library"));
+    expect(mockApi).toHaveBeenCalledWith("/marketing/workspace");
+    expect(await screen.findByRole("tab", { name: "المكتبة" })).toBeTruthy();
+  });
+
+  it("calls start only once apparel is proven (null -> apparel)", async () => {
+    authAs(null);
+    const { rerender } = render(page("/brand-marketing/insights"));
+    expect(await screen.findByText(/اختار المحل الأول/)).toBeTruthy();
+    expect(mockApi).not.toHaveBeenCalled();
+    authAs({ id: "a1", vertical: "apparel" });
+    rerender(page("/brand-marketing/insights"));
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/insights"));
+  });
+
+  it("403 on load is not blamed on edit permission: plan or permission, with plans link", async () => {
+    authAs({ id: "a1", vertical: "apparel" });
+    mockApi.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
+    render(page("/brand-marketing"));
+    expect(await screen.findByText(/مش داخل خطتك أو صلاحيتك/)).toBeTruthy();
+    expect(screen.queryByText(/صلاحيتك للعرض بس/)).toBeNull();
+    expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
+      .toBe("/settings/plans");
   });
 });
