@@ -18,7 +18,6 @@ from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.modules.marketing import chat_control as cc
-from app.modules.marketing.vertical_gate import is_brand_marketing_tenant
 from app.modules.marketing import workspace_service as svc
 from app.modules.marketing.routers.schemas_out import (
     CardOut,
@@ -35,6 +34,7 @@ from app.modules.marketing.routers.schemas_out import (
 )
 from app.modules.marketing.studio.spec import from_canonical
 from app.modules.marketing.studio.store import StudioStore
+from app.modules.marketing.vertical_gate import is_brand_marketing_tenant
 
 from ._deps import TenantCtxDep, WriteCtx, router
 
