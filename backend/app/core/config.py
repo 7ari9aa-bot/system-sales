@@ -228,6 +228,21 @@ class Settings(BaseSettings):
     ai_embedding_vision_dimensions: int = 768
     # Provider label used for data-egress policy rows and ModelCall records.
     ai_embedding_vision_provider: str = "dashscope"
+    # Vision INDEXING pace (offline backfill only; retrieval stays interactive).
+    # Production 2026-12-12: Jina answered 429 at 218k-221k tokens/min against
+    # a 100k/min key limit and processed stayed zero. Indexing therefore
+    # reserves an intentionally conservative per-image estimate from an
+    # 80k/min budget (20k headroom for retrieval/rerank on the same key),
+    # in batches of two. At the estimate below that is one batch every
+    # ~24.6s / ~4.9 images/min; if an image really costs ~13.7k tokens the
+    # provider sees ~67k/min, safely under the limit. Operators may tune
+    # these from the provider usage logged on every successful call.
+    ai_embedding_vision_index_batch_size: int = 2
+    ai_embedding_vision_index_tokens_per_minute: int = 80_000
+    ai_embedding_vision_index_estimated_tokens_per_image: int = 16_384
+    ai_embedding_vision_index_max_attempts: int = 3
+    ai_embedding_vision_index_circuit_cooldown_seconds: float = 60.0
+    ai_embedding_vision_index_sweep_max_seconds: float = 60.0
     ai_reranker_base_url: str = "https://api.jina.ai/v1"
     ai_reranker_api_key: str = ""
     ai_reranker_model: str = "jina-reranker-m0"

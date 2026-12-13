@@ -339,10 +339,11 @@ GLOBAL_SWEEPERS: dict[str, tuple[timedelta, Callable[[], object]]] = {
     # OFF unless settings.trial_lock_starts_at is set, and then only trials started after it.
     "billing.lock_expired_trials": (timedelta(minutes=30), _lock_expired_trials),
     # 6.3: product image embeddings lived only behind a manual CLI — prod sat
-    # at images=1/embeddings=0 and vision matched nothing. Hourly, idempotent,
-    # only-missing selection doubles as backfill, reconciliation, and the
-    # model-change re-index.
-    "vision.product_indexing": (timedelta(hours=1), _sweep_vision_product_indexing),
+    # at images=1/embeddings=0 and vision matched nothing. Every five minutes
+    # in a bounded, token-paced, tenant-fair pass (the sweep caps its own
+    # duration); idempotent only-missing selection doubles as backfill,
+    # reconciliation, and the model-change re-index.
+    "vision.product_indexing": (timedelta(minutes=5), _sweep_vision_product_indexing),
     # Meta system-user tokens expire after 60 days when the business login
     # configuration requests expiring tokens. Renew ahead of time so channel
     # owners do not have to repeat OAuth every two months.

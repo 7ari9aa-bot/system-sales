@@ -1023,7 +1023,10 @@ class MultimodalEmbeddingProvider:
             try:
                 response = await client.post(url, json=payload, headers=_auth_headers(api_key))
             except httpx.HTTPError as exc:
-                raise ExternalProviderError(f"vision embedding request failed: {exc}") from exc
+                raise ExternalProviderError(
+                    f"vision embedding request failed: {exc}",
+                    details={"transient": True},
+                ) from exc
         finally:
             if owned:
                 await client.aclose()
@@ -1063,7 +1066,38 @@ class MultimodalEmbeddingProvider:
         except ExternalProviderError:
             raise
         except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise ExternalProviderError(f"malformed vision embedding response: {exc}") from exc
+            raise ExternalProviderError(
+                f"malformed vision embedding response: {exc}",
+                details={"transient": False},
+            ) from exc
+
+
+def _provider_retry_after_seconds(response, body) -> float | None:
+    """Retry-After / retryAfter from a provider 429, seconds, if present.
+
+    Jina documents exponential backoff for embeddings 429s; whether the
+    header is always present is not something to bet the indexer on, so
+    read the header and the common body fields and let the caller fall
+    back to its own capped backoff when neither arrived.
+    """
+    candidates = []
+    try:
+        candidates.append(response.headers.get("retry-after"))
+    except Exception:
+        pass
+    if isinstance(body, dict):
+        candidates.extend([body.get("retryAfter"), body.get("retry_after")])
+        detail = body.get("detail")
+        if isinstance(detail, dict):
+            candidates.extend([detail.get("retryAfter"), detail.get("retry_after")])
+    for value in candidates:
+        try:
+            seconds = float(value)
+        except (TypeError, ValueError):
+            continue
+        if seconds >= 0:
+            return min(seconds, 300.0)
+    return None
 
 
 class JinaMultimodalEmbeddingProvider:
@@ -1090,6 +1124,7 @@ class JinaMultimodalEmbeddingProvider:
     ) -> list[list[float]]:
         if not contents:
             raise ValueError("contents must not be empty")
+        self.last_usage_tokens = 0
         url = f"{assert_provider_base_url(base_url).rstrip('/')}/embeddings"
         items: list[dict[str, str]] = []
         for content in contents:
@@ -1105,7 +1140,10 @@ class JinaMultimodalEmbeddingProvider:
             try:
                 response = await client.post(url, json=body, headers=_auth_headers(api_key))
             except httpx.HTTPError as exc:
-                raise ExternalProviderError(f"vision embedding request failed: {exc}") from exc
+                raise ExternalProviderError(
+                    f"vision embedding request failed: {exc}",
+                    details={"transient": True},
+                ) from exc
         finally:
             if owned:
                 await client.aclose()
@@ -1123,13 +1161,35 @@ class JinaMultimodalEmbeddingProvider:
                 response.status_code,
                 detail,
             )
+            try:
+                error_body = response.json()
+            except ValueError:
+                error_body = {}
+            details = {"status_code": response.status_code, "provider_body": detail}
+            retry_after = _provider_retry_after_seconds(response, error_body)
+            if retry_after is not None:
+                details["retry_after_seconds"] = retry_after
             raise ExternalProviderError(
                 f"vision embedding failed with HTTP {response.status_code}: {detail}",
-                details={"status_code": response.status_code, "provider_body": detail},
+                details=details,
             )
 
         try:
-            entries = response.json()["data"]
+            response_body = response.json()
+            usage = response_body.get("usage") if isinstance(response_body, dict) else None
+            if isinstance(usage, dict):
+                self.last_usage_tokens = int(
+                    usage.get("total_tokens") or usage.get("prompt_tokens") or 0
+                )
+                if self.last_usage_tokens:
+                    # Calibration evidence for the indexer's per-image
+                    # estimate; counts only, never content or credentials.
+                    logger.info(
+                        "ai.jina_vision_usage items=%s usage_tokens=%s",
+                        len(contents),
+                        self.last_usage_tokens,
+                    )
+            entries = response_body["data"]
             ordered = sorted(entries, key=lambda entry: int(entry.get("index") or 0))
             vectors = [[float(x) for x in entry["embedding"]] for entry in ordered]
             if len(vectors) != len(contents):
@@ -1144,7 +1204,10 @@ class JinaMultimodalEmbeddingProvider:
         except ExternalProviderError:
             raise
         except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise ExternalProviderError(f"malformed vision embedding response: {exc}") from exc
+            raise ExternalProviderError(
+                f"malformed vision embedding response: {exc}",
+                details={"transient": False},
+            ) from exc
 
 
 @dataclass(slots=True)
