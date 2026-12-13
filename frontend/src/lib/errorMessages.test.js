@@ -175,4 +175,15 @@ describe("auth screens never print the server's own sentence", () => {
       authErrorText(error, { ar: "خطأ", en: "Error" }, "en", { not_found: "رابط الدعوة غير مكتمل." }),
     ).toBe("invitation not found");
   });
+
+  it("English pages never see the Arabic network/timeout sentence from api.js", () => {
+    const net = Object.assign(new Error("تعذّر الوصول إلى الخادم (شبكة)"), { code: "network" });
+    expect(authErrorText(net, { ar: "خطأ", en: "Error" }, "en")).toBe(
+      "Could not reach the server. Check your connection and try again.",
+    );
+    const slow = Object.assign(new Error("الاتصال بطيء"), { code: "timeout" });
+    expect(authErrorText(slow, { ar: "خطأ", en: "Error" }, "en")).toBe(
+      "The connection is slow. Check your network and try again.",
+    );
+  });
 });

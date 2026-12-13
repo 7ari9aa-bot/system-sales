@@ -76,6 +76,10 @@ export function authErrorText(error, copy, locale = "ar", overrides = null) {
   const known = (code && overrides && overrides[code]) || (code ? AUTH_ERROR_TEXT[code] : null);
 
   if (locale === "en") {
+    // Network/timeout messages are composed in Arabic by api.js; never show
+    // them on an English page.
+    if (code === "network") return "Could not reach the server. Check your connection and try again.";
+    if (code === "timeout") return "The connection is slow. Check your network and try again.";
     // English pages keep the server's precise message; it is the fallback pair
     // when the failure never reached the server (offline, aborted).
     return message || (copy && copy.en) || "Something went wrong. Try again.";
