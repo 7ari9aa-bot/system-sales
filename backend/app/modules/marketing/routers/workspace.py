@@ -23,6 +23,7 @@ from app.modules.marketing.routers.schemas_out import (
     CardOut,
     ChatOut,
     ControlActionOut,
+    ControlLookupOut,
     ControlStatusOut,
     PlanDecisionOut,
     ProfileWrapOut,
@@ -40,17 +41,9 @@ from ._deps import TenantCtxDep, WriteCtx, router
 
 
 def workspace_mode(raw: str | None = None) -> str:
-    if raw is None:
-        from app.core.config import get_settings
-        from app.core.v2_flags import kill_switch_engaged
-
-        if kill_switch_engaged():
-            return "off"
-        raw = get_settings().marketing_brand_workspace
-    mode = str(raw).strip().lower()
-    if mode not in ("off", "shadow", "on"):
-        raise ValueError(f"MARKETING_BRAND_WORKSPACE={raw!r} is not one of off|shadow|on")
-    return mode
+    # One resolver for screen + assistant tools (workspace_service), so
+    # the flag and the kill switch mean the same everywhere.
+    return svc.control_mode(raw)
 
 
 async def _require_surface(ctx, *, write: bool = False) -> str:
@@ -113,6 +106,14 @@ class ControlIn(BaseModel):
     action: str
     target_ref: str | None = None
     detail: dict = Field(default_factory=dict)
+    # Assistant Control contract: which interface asked, the retry key,
+    # the trace, and the hash-bound confirmation for state changes.
+    # ``on_behalf_of`` is never taken from the body — it is the
+    # authenticated user, injected server-side below.
+    via: str = "chat"
+    idempotency_key: str | None = None
+    trace_id: str | None = None
+    confirmation_hash: str | None = None
 
 
 class SelectedIn(BaseModel):
@@ -460,6 +461,7 @@ async def control_status(ctx: TenantCtxDep):
     await _require_surface(ctx)
     card = await cc.status_card(ctx.session, tenant_id=ctx.tenant_id)
     return {
+        "mode": workspace_mode(),
         "status": card["profile_status"],
         "queue_count": card["queue_count"],
         "autonomy_level": card["autonomy_level"],
@@ -467,6 +469,20 @@ async def control_status(ctx: TenantCtxDep):
         "assistant_forbidden": sorted(svc.ASSISTANT_FORBIDDEN),
         "card": card,
     }
+
+
+@router.get("/marketing/control/lookup", response_model=ControlLookupOut)
+async def control_lookup(ctx: TenantCtxDep, idempotency_key: str):
+    """Resolve an UNKNOWN control outcome by its idempotency key.
+
+    A timeout is not proof of failure: the caller asks here before any
+    retry. ``found: false`` means no executed action carries the key.
+    """
+    await _require_surface(ctx)
+    result = await svc.control_lookup(
+        ctx.session, tenant_id=ctx.tenant_id, idempotency_key=idempotency_key
+    )
+    return {"found": result is not None, "result": result}
 
 
 @router.get("/marketing/control/performance", response_model=CardOut)
@@ -477,9 +493,10 @@ async def control_performance(ctx: TenantCtxDep):
 
 @router.post("/marketing/control/action", response_model=ControlActionOut)
 async def control_action(ctx: WriteCtx, body: ControlIn):
-    """Assistant Control API: read/request/open-screen execute;
-    pause/cancel/postpone return a confirmation card for the merchant;
-    R4 (approve/publish/schedule/autonomy/link) is screen-only."""
+    """Assistant Control API: reads/requests/open-screen execute;
+    pause/cancel/hold/reschedule/postpone/reject are hash-confirmed
+    two-step; takedown/resume prepare for screen only; approve/publish/
+    schedule/autonomy/link are refused and logged."""
     await _require_surface(ctx, write=True)
     try:
         return await svc.control_action(
@@ -490,11 +507,23 @@ async def control_action(ctx: WriteCtx, body: ControlIn):
             action=body.action,
             target_ref=body.target_ref,
             detail=body.detail,
+            via=body.via,
+            on_behalf_of=str(ctx.user.id),
+            idempotency_key=body.idempotency_key,
+            trace_id=body.trace_id,
+            confirmation_hash=body.confirmation_hash,
         )
     except svc.WorkspaceError as exc:
+        status = {
+            "FORBIDDEN": 403,
+            "SCREEN_CONFIRMATION_REQUIRED": 403,
+            "NOT_FOUND": 404,
+            "CONFLICT": 409,
+            "ALREADY_PUBLISHED": 409,
+            "STALE_CONFIRMATION": 409,
+        }.get(exc.code, 422)
         raise HTTPException(
-            status_code=403,
-            detail={"message": str(exc), "card": getattr(exc, "card", None)},
+            status_code=status, detail={"code": exc.code, "message": str(exc)}
         ) from exc
 
 
