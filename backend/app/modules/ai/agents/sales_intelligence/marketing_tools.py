@@ -5,13 +5,18 @@ Two tools, deliberately small catalog:
 - ``si_marketing`` (LOW, marketing:read): status / calendar / alerts /
   one plan item / one post / performance reads.
 - ``si_marketing_control`` (MEDIUM, marketing:read to be offered,
-  marketing:write checked per action): request content/edit, prepare
-  takedown/resume for SCREEN confirmation, and the hash-bound confirmed
-  controls (pause/cancel/hold/reschedule/postpone/reject). Two-step:
+  marketing:write checked per action): status/performance/provenance,
+  open the marketing screen, request content/edit/post/campaign/week,
+  prepare takedown/resume for SCREEN confirmation, and the hash-bound
+  confirmed controls (pause/cancel/hold/reschedule/postpone/reject).
+  Two-step:
   the first call returns a read-back + confirmation hash and changes
   nothing; only a second call carrying that exact hash executes, and
   only while the target state still matches what was read back.
 
+Dependency inversion: ai never imports marketing. The composition root
+(``app.main``) injects marketing's Control executor via
+``set_marketing_control_executor``; unwired, the handlers fail closed.
 Boundaries live in ``marketing.workspace_service`` (the service refuses
 and audit-logs approve/publish/schedule/autonomy/account-linking/
 constitution edits and direct takedown/resume), not in these
@@ -58,6 +63,13 @@ class MarketingReadArgs(_StrictArgs):
 
 class MarketingControlArgs(_StrictArgs):
     action: Literal[
+        "view_status",
+        "view_performance",
+        "explain_provenance",
+        "open_screen",
+        "request_post",
+        "request_campaign",
+        "request_week",
         "request_content",
         "request_edit",
         "pause",
@@ -73,6 +85,7 @@ class MarketingControlArgs(_StrictArgs):
     # Bulk targets (cancel/hold/reschedule/reject several at once).
     # Voice alone never confirms a bulk cancel — screen only.
     targets: list[str] | None = Field(default=None, max_length=50)
+    tab: Literal["approval", "week", "studio", "chat", "overview"] | None = None
     goal: str | None = Field(default=None, max_length=500)
     channel: str | None = None
     product_id: str | None = None
@@ -98,6 +111,9 @@ _READ_ACTIONS = {
 #: Control actions that mutate or prepare a mutation: marketing:write.
 _WRITE_ACTIONS = frozenset(
     {
+        "request_post",
+        "request_campaign",
+        "request_week",
         "request_content",
         "request_edit",
         "pause",
@@ -121,20 +137,36 @@ def _unavailable() -> dict:
     }
 
 
-def _svc():
-    """The one ai -> marketing edge: the Control API service contract.
+# Dependency inversion (module-boundary ratchet + import cycle): the
+# executor is marketing's Control API adapter, injected by the
+# composition root (app.main). It exposes ``control_action``,
+# ``control_lookup`` and ``WorkspaceError``; ai imports none of it.
+_EXECUTOR = None
 
-    Function-scope, single import site (module-boundary ratchet): the
-    assistant reaches marketing ONLY through its Control service, never
-    its tables, and marketing never imports the assistant back.
-    """
-    from app.modules.marketing import workspace_service
 
-    return workspace_service
+def set_marketing_control_executor(executor) -> None:
+    global _EXECUTOR
+    _EXECUTOR = executor
+
+
+def _executor():
+    return _EXECUTOR
 
 
 def _mode() -> str:
-    return _svc().control_mode()
+    """MARKETING_BRAND_WORKSPACE mode, read from core config exactly as
+    marketing's ``control_mode`` does (kill switch forces off; a typo
+    raises, never silently reads as a mode)."""
+    from app.core.config import get_settings
+    from app.core.v2_flags import kill_switch_engaged
+
+    if kill_switch_engaged():
+        return "off"
+    raw = get_settings().marketing_brand_workspace
+    mode = str(raw).strip().lower()
+    if mode not in ("off", "shadow", "on"):
+        raise ValueError(f"MARKETING_BRAND_WORKSPACE={raw!r} is not one of off|shadow|on")
+    return mode
 
 
 async def _call_control(
@@ -144,7 +176,17 @@ async def _call_control(
     from app.core.errors import ValidationError
     from app.modules.ai.agents.sales_intelligence import permissions
 
-    svc = _svc()
+    svc = _executor()
+    if svc is None:
+        # Fail closed: no composition root wired marketing in.
+        return {
+            "action": action,
+            "allowed": False,
+            "executed": False,
+            "code": "NOT_WIRED",
+            "reason": "marketing control executor not wired",
+            "trace_id": uuid.uuid4().hex,
+        }
 
     asker = permissions.asker_user_id()
     via = permissions.channel()
@@ -235,6 +277,7 @@ async def _si_marketing_control(
     action: str,
     target_ref: str | None = None,
     targets: list[str] | None = None,
+    tab: str | None = None,
     goal: str | None = None,
     channel: str | None = None,
     product_id: str | None = None,
@@ -250,12 +293,15 @@ async def _si_marketing_control(
 
     if action in _WRITE_ACTIONS:
         require("marketing:write", what="marketing control")
+    else:
+        require("marketing:read", what="marketing")
     if _mode() == "off":
         return _unavailable()
     detail = {
         key: value
         for key, value in {
             "targets": targets,
+            "tab": tab,
             "goal": goal,
             "channel": channel,
             "product_id": product_id,

@@ -52,6 +52,15 @@ OTHER = uuid.UUID("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
 USER = "user-1"
 
 
+@pytest.fixture(autouse=True)
+def _wire_executor():
+    """Composition root for the test: inject marketing's Control executor
+    into the assistant tools (ai never imports marketing itself)."""
+    mt.set_marketing_control_executor(svc.assistant_control_executor)
+    yield
+    mt.set_marketing_control_executor(None)
+
+
 @pytest_asyncio.fixture
 async def session():
     for name in ("tenants", "workspaces", "locations"):
@@ -71,6 +80,16 @@ async def session():
     ]
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
+        # overview() readiness counts the catalog read-model tables and
+        # load_channel_account reads public.integrations (sqlite: attach).
+        await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
+        for ddl in (
+            "CREATE TABLE products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
+            "CREATE TABLE product_images (id TEXT, tenant_id TEXT, product_id TEXT, position INT)",
+            "CREATE TABLE public.integrations (tenant_id TEXT, provider TEXT, kind TEXT, "
+            "status TEXT, config JSON, credentials JSON)",
+        ):
+            await conn.execute(sa.text(ddl))
     maker = async_sessionmaker(engine, expire_on_commit=False)
     async with maker() as sess:
         sess.add(

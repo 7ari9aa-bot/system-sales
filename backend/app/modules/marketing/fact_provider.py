@@ -15,6 +15,7 @@ snapshot the approval pinned: a paused brand or a changed account blocks.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -39,20 +40,20 @@ _PRODUCT_SQL = text(
              THEN b.on_hand - b.quarantined - b.reserved
              ELSE 0 END), 0)
                AS sellable
-    FROM public.products p
+    FROM products p
     LEFT JOIN (
         SELECT product_id, tenant_id, price, compare_at_price,
                ROW_NUMBER() OVER (
-                   PARTITION BY product_id ORDER BY price ASC
+                   PARTITION BY tenant_id, product_id ORDER BY price ASC
                ) AS rn
-        FROM public.product_variants
-        WHERE is_active
+        FROM product_variants
+        WHERE is_active AND tenant_id = :tenant_id
     ) cheapest
       ON cheapest.product_id = p.id AND cheapest.tenant_id = p.tenant_id
      AND cheapest.rn = 1
-    LEFT JOIN public.product_variants v
+    LEFT JOIN product_variants v
       ON v.product_id = p.id AND v.tenant_id = p.tenant_id AND v.is_active
-    LEFT JOIN public.inventory_balances b
+    LEFT JOIN inventory_balances b
       ON b.variant_id = v.id AND b.tenant_id = p.tenant_id
     WHERE p.tenant_id = :tenant_id AND p.id = :product_id
     GROUP BY p.id, p.title, p.status, cheapest.price, cheapest.compare_at_price
@@ -138,33 +139,75 @@ class SnapshotFactsProvider:
         return self._snapshot
 
 
+#: Resolves a connected channel's canonical credentials config (config
+#: carrying account_id/page id, merged with the decrypted secrets), or
+#: None when not connected. Injected by the composition root
+#: (``app.workers.marketing_publish`` passes platform's
+#: ``channel_credentials_config``) so marketing never imports platform.
+CredentialsResolver = Callable[[AsyncSession, uuid.UUID, str], Awaitable[dict | None]]
+
+
 class PublishFactProvider:
     """Gate re-check provider: current facts for the approved product refs.
 
     Raises FactsUnavailableError when the product cannot be read at all —
     the gate blocks instead of publishing on approval-time facts.
+
+    Without a ``credentials_resolver`` the account reads as NOT
+    connected (fail closed): a provider nobody wired with credentials
+    must never let a post publish. The schedule-only and
+    cancel-scheduled/blocked paths construct it that way on purpose —
+    they never reach the credentials check.
     """
 
-    def __init__(self, session: AsyncSession, *, currency: str = "EGP"):
+    def __init__(
+        self,
+        session: AsyncSession,
+        *,
+        currency: str | None = None,
+        credentials_resolver: CredentialsResolver | None = None,
+    ):
         self._session = session
+        # None = read the tenant's own currency at re-check time. The
+        # worker constructs this provider without a request context, so
+        # a hard-coded EGP default made every SAR tenant's approval
+        # hash mismatch at publish time and blocked the post forever.
         self._currency = currency
+        self._credentials_resolver = credentials_resolver
 
     async def current_state(self, record) -> CurrentState:
         refs = tuple(record.approved_facts.product_refs)
         if not refs:
             raise FactsUnavailableError("publish record carries no product refs")
-        row = await _product_row(self._session, record.tenant_id, refs[0])
-        if row is None:
+        if record.approved_facts.offer_id is not None:
+            # No offer read model is wired yet. Copying the approved
+            # offer into "current" facts would fake the re-check, so
+            # fail closed until offers can be re-read for real.
             raise FactsUnavailableError(
-                f"product {refs[0]} not readable for tenant; refusing to publish"
+                "approved post carries an offer but no offer read model "
+                "is wired; refusing to publish on unverifiable offer facts"
             )
-        sellable = int(row["sellable"] or 0)
+        rows = []
+        for ref in refs:
+            row = await _product_row(self._session, record.tenant_id, ref)
+            if row is None:
+                raise FactsUnavailableError(
+                    f"product {ref} not readable for tenant; refusing to publish"
+                )
+            rows.append(row)
+        row = rows[0]
+        sellable = min(int(r["sellable"] or 0) for r in rows)
         price = (
             format(Decimal(str(row["price"])).quantize(Decimal("0.01")), "f")
             if row["price"] is not None
             else None
         )
-        paused = await self._brand_paused(record.tenant_id)
+        tenant = await self._tenant_state(record.tenant_id)
+        currency = self._currency or tenant["currency"]
+        # A suspended/offboarding/deleted (or still-provisioning) tenant
+        # must not publish through a schedule made while it was active.
+        lifecycle_ok = tenant["lifecycle_state"] in ("trial", "active", "past_due", "grace")
+        paused = (await self._brand_paused(record.tenant_id)) or not lifecycle_ok
         channel = await load_channel_account(
             self._session, tenant_id=record.tenant_id, platform=record.platform
         )
@@ -175,16 +218,32 @@ class PublishFactProvider:
         )
         credentials: dict = {}
         if connected:
-            from app.core.secrets import decrypt_credentials_dict
-
-            credentials = decrypt_credentials_dict(channel["_credentials_encrypted"])
+            # Canonical channel credentials: config (which carries
+            # account_id/page id) merged with the decrypted secrets,
+            # audited by IntegrationCredentialsService. Decrypting the
+            # credentials column alone dropped account_id, so the
+            # Facebook/Instagram adapters always refused as
+            # "not submitted" and no approved post could ever publish.
+            # The resolver is injected (see CredentialsResolver); with
+            # none wired this fails closed as not-connected.
+            merged = (
+                await self._credentials_resolver(self._session, record.tenant_id, record.platform)
+                if self._credentials_resolver is not None
+                else None
+            )
+            if not merged or str(merged.get("account_id") or "") != record.account_id:
+                connected = False
+            else:
+                credentials = merged
         facts = FactSnapshot(
             product_refs=refs,
             price=price,
-            currency=self._currency,
-            available=_availability(row["status"], sellable) != "out_of_stock",
+            currency=currency,
+            available=all(
+                _availability(r["status"], int(r["sellable"] or 0)) != "out_of_stock" for r in rows
+            ),
             quantity=sellable,
-            offer_id=record.approved_facts.offer_id,
+            offer_id=None,
             offer_ends_at=record.approved_facts.offer_ends_at,
         )
         account = AccountSnapshot(
@@ -195,6 +254,19 @@ class PublishFactProvider:
             credentials=credentials,
         )
         return CurrentState(facts=facts, account=account)
+
+    async def _tenant_state(self, tenant_id: uuid.UUID) -> dict:
+        result = await self._session.execute(
+            text("SELECT currency, lifecycle_state FROM public.tenants WHERE id = :tenant_id"),
+            {"tenant_id": str(tenant_id)},
+        )
+        row = result.mappings().first()
+        if row is None:
+            raise FactsUnavailableError("tenant not readable; refusing to publish")
+        return {
+            "currency": row["currency"] or "EGP",
+            "lifecycle_state": row["lifecycle_state"] or "",
+        }
 
     async def _brand_paused(self, tenant_id: uuid.UUID) -> bool:
         result = await self._session.execute(
@@ -225,6 +297,10 @@ async def load_channel_account(
     if row is None:
         return None
     config = row["config"] or {}
+    if isinstance(config, str):  # JSON column read as text (sqlite/other drivers)
+        import json
+
+        config = json.loads(config) if config else {}
     return {
         "status": row["status"],
         "account_id": str(config.get("account_id") or ""),

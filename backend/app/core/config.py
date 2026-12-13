@@ -4,7 +4,7 @@ import logging
 from functools import lru_cache
 from urllib.parse import urlsplit
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 logger = logging.getLogger(__name__)
@@ -516,6 +516,38 @@ class Settings(BaseSettings):
     # Off by default; turn on only after the product/permission/App Review
     # are in place, then reconnect Instagram once to grant it.
     meta_instagram_insights_enabled: bool = False
+    # Product search Exact Attribute Engine (2026-12-12): hard structured
+    # filters (size/colour/material/season/price/stock/branch/SKU/barcode)
+    # in app/modules/catalog/services/exact_attributes.py. OFF by default =
+    # no route or agent tool exposes it; the engine is a pure read and the
+    # flag gates the future surface, not the library call.
+    product_search_exact_attributes_enabled: bool = False
+
+    @field_validator("product_search_exact_attributes_enabled", mode="before")
+    @classmethod
+    def _exact_search_flag_fails_safe(cls, value: object) -> bool:
+        """A misspelled flag value turns the feature OFF, never the service down.
+
+        This flag gates an optional search surface; a typo in its env value
+        (``ture``, ``enabled``) must not fail Settings validation and take
+        every route with it. Recognised spellings keep their meaning,
+        anything else is off and logged.
+        """
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, str):
+            lowered = value.strip().lower()
+            if lowered in {"1", "true", "yes", "on"}:
+                return True
+            if lowered in {"0", "false", "no", "off", ""}:
+                return False
+        logger.warning(
+            "PRODUCT_SEARCH_EXACT_ATTRIBUTES_ENABLED=%r is not a recognised "
+            "boolean; exact attribute search stays OFF",
+            value,
+        )
+        return False
+
     # Brand Marketing catalog events (2026-12-12): catalog/pricing/inventory/
     # offers mutations stage outbox events (catalog.product.*, pricing.*,
     # inventory.*, offers.*) and the marketing consumer batches them into one
@@ -528,12 +560,51 @@ class Settings(BaseSettings):
     # than the max window (a 200-product import is ONE initiative, not 200).
     marketing_catalog_batch_quiet_seconds: int = 120
     marketing_catalog_batch_max_seconds: int = 900
+    # Automatic opportunities from a flushed batch: at most this many
+    # ready initiatives are selected per rolling week; the rest stay
+    # as deferred inventory. Low-stock opportunity threshold (units).
+    marketing_opportunity_weekly_cap: int = 7
+    marketing_opportunity_low_stock_threshold: int = 5
     # Brand Marketing media/readiness (2026-12-12): measured product-image
     # facts (dimensions/quality/SHA-256) + per-product marketing readiness.
     # "off" (default) = routes 404, nothing measured or written; "shadow"
     # = readiness reads + measurement reports, persists nothing; "on" =
     # measurements persist. An unrecognised value raises at resolution.
     marketing_media_readiness: str = "off"
+    # Brand Marketing gradual activation (modules/marketing/activation):
+    # "off" (default) = zero behaviour change for every store; "shadow"
+    # lets per-store stages (MARKETING_ACTIVATION_STORES) take effect in
+    # order read -> content request -> pause/cancel/postpone -> takedown
+    # request. There is deliberately no "on" (no live publish stage);
+    # publishing stays behind marketing_publish_gate + merchant approval.
+    # MARKETING_ACTIVATION_KILL_SWITCH and the v2 kill switch force off.
+    marketing_activation: str = "off"
+    marketing_activation_kill_switch: bool = False
+    # PP-OCRv5 Arabic Mobile inside system-workers (2026-12-12): a logical
+    # OCR unit in the workers process, ONNX-only inference in one niceness-
+    # lowered subprocess, concurrency 1, bounded queue/cache/deadline, and
+    # a cgroup memory-headroom gate so it can never OOM the message/webhook
+    # pools sharing the 0.2 vCPU / 512 MB container. OFF by default: no
+    # engine child, onnxruntime never imported, submit refuses. Output is
+    # untrusted evidence (text/confidence/boxes), never store facts. See
+    # app/workers/ocr/service.py and docs/PP_OCR_WORKERS.md.
+    pp_ocr_enabled: bool = False
+    pp_ocr_model_dir: str = "/app/models/pp-ocrv5-arabic-mobile"
+    pp_ocr_queue_max: int = 4
+    pp_ocr_timeout_seconds: float = 60.0
+    pp_ocr_cache_entries: int = 32
+    pp_ocr_max_image_bytes: int = 8 * 1024 * 1024
+    pp_ocr_child_memory_limit_mb: int = 512
+    pp_ocr_min_free_memory_mb: int = 192
+    pp_ocr_idle_exit_seconds: float = 60.0
+    pp_ocr_det_long_side: int = 736
+    # Product Intelligence: BM25 + RRF re-ranking of product search over
+    # the existing FTS/trigram/exact candidate arms (app/core/
+    # product_search_ranking.py). "off" (default) = current search
+    # behaviour byte-for-byte; "on" = ranked arm for products. No
+    # extension, no migration. An unrecognised value is logged and
+    # treated as "off" — a typo must never 500 search.
+    product_search_bm25: str = "off"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.

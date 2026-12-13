@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 816,
-    "sha256": "83df6d26fe533f80f62583a6c11b4e8f8d55b628802197ac1a713b578bcb9bde",
-    "typed_operations": 453
+    "operations": 833,
+    "sha256": "a9dada5689d6c77b641fd8cfc39e1ff58dec1dad9bd6723d34784a7c91a781e4",
+    "typed_operations": 484
   },
   "spec": {
     "components": {
@@ -250,6 +250,62 @@
             "total"
           ],
           "title": "AccountListOut",
+          "type": "object"
+        },
+        "AccountsOut": {
+          "additionalProperties": true,
+          "properties": {
+            "assistant_forbidden": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Assistant Forbidden",
+              "type": "array"
+            },
+            "assistant_grants": {
+              "additionalProperties": {
+                "type": "boolean"
+              },
+              "default": {},
+              "title": "Assistant Grants",
+              "type": "object"
+            },
+            "autonomy": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Autonomy",
+              "type": "object"
+            },
+            "channels": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Channels",
+              "type": "array"
+            },
+            "profile_status": {
+              "title": "Profile Status",
+              "type": "string"
+            },
+            "store_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Name"
+            }
+          },
+          "required": [
+            "profile_status"
+          ],
+          "title": "AccountsOut",
           "type": "object"
         },
         "ActivityOut": {
@@ -2636,6 +2692,163 @@
           "title": "Archived",
           "type": "object"
         },
+        "AssetIn": {
+          "properties": {
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "product_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            },
+            "rights_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rights Note"
+            },
+            "rights_status": {
+              "default": "unknown",
+              "title": "Rights Status",
+              "type": "string"
+            },
+            "sha256": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sha256"
+            },
+            "storage_ref": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "title": "Storage Ref",
+              "type": "string"
+            },
+            "title": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title",
+            "storage_ref"
+          ],
+          "title": "AssetIn",
+          "type": "object"
+        },
+        "AssetOut": {
+          "additionalProperties": true,
+          "properties": {
+            "check_status": {
+              "title": "Check Status",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "rights_status": {
+              "title": "Rights Status",
+              "type": "string"
+            },
+            "storage_ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Storage Ref"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Title"
+            },
+            "usage_count": {
+              "default": 0,
+              "title": "Usage Count",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "rights_status",
+            "check_status"
+          ],
+          "title": "AssetOut",
+          "type": "object"
+        },
+        "AssetRightsIn": {
+          "properties": {
+            "check_status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Check Status"
+            },
+            "rights_note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rights Note"
+            },
+            "rights_status": {
+              "title": "Rights Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rights_status"
+          ],
+          "title": "AssetRightsIn",
+          "type": "object"
+        },
         "AssignBarcodesRequest": {
           "properties": {
             "variant_ids": {
@@ -3114,6 +3327,48 @@
           "title": "AutonomyBudgetOut",
           "type": "object"
         },
+        "AutonomyIn": {
+          "properties": {
+            "level": {
+              "title": "Level",
+              "type": "integer"
+            },
+            "step_up_confirmed": {
+              "default": false,
+              "title": "Step Up Confirmed",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "level"
+          ],
+          "title": "AutonomyIn",
+          "type": "object"
+        },
+        "AutonomyOut": {
+          "additionalProperties": true,
+          "properties": {
+            "code": {
+              "title": "Code",
+              "type": "string"
+            },
+            "label_ar": {
+              "title": "Label Ar",
+              "type": "string"
+            },
+            "level": {
+              "title": "Level",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "level",
+            "code",
+            "label_ar"
+          ],
+          "title": "AutonomyOut",
+          "type": "object"
+        },
         "BackfillReportOut": {
           "properties": {
             "dry_run": {
@@ -3337,6 +3592,75 @@
             }
           },
           "title": "BranchDayHours",
+          "type": "object"
+        },
+        "BrandBrainOut": {
+          "additionalProperties": true,
+          "properties": {
+            "constitution": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ConstitutionOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "empty": {
+              "default": false,
+              "title": "Empty",
+              "type": "boolean"
+            },
+            "feedback_ledger": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Feedback Ledger",
+              "type": "array"
+            },
+            "knowledge_layers": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Knowledge Layers",
+              "type": "array"
+            },
+            "system_profile": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "System Profile"
+            },
+            "unconfirmed_inferred": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Unconfirmed Inferred",
+              "type": "array"
+            },
+            "versions": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Versions",
+              "type": "array"
+            }
+          },
+          "title": "BrandBrainOut",
           "type": "object"
         },
         "BreakGlassOut": {
@@ -4515,6 +4839,25 @@
           "title": "CapabilityGrantOut",
           "type": "object"
         },
+        "CardOut": {
+          "additionalProperties": true,
+          "properties": {
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ],
+          "title": "CardOut",
+          "type": "object"
+        },
         "CartLine": {
           "description": "One cart line: a real variant, a whole quantity of at least one, an optional line discount.\n\n``StrictInt`` so ``true``, ``2.5`` and ``\"2\"`` are refused instead of quietly becoming 1 or 2.\nKeys the till does not read (a title, a display price) are dropped, never trusted.",
           "properties": {
@@ -5304,8 +5647,58 @@
           "title": "ChartPoint",
           "type": "object"
         },
+        "ChatContextIn": {
+          "properties": {
+            "screen": {
+              "default": "overview",
+              "title": "Screen",
+              "type": "string"
+            },
+            "selected": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/SelectedIn"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "ChatContextIn",
+          "type": "object"
+        },
         "ChatIn": {
           "properties": {
+            "context": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ChatContextIn"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "external_content": {
+              "items": {
+                "$ref": "#/components/schemas/ExternalIn"
+              },
+              "maxItems": 5,
+              "title": "External Content",
+              "type": "array"
+            },
+            "intent": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Intent"
+            },
             "message": {
               "maxLength": 4000,
               "minLength": 1,
@@ -5317,6 +5710,29 @@
             "message"
           ],
           "title": "ChatIn",
+          "type": "object"
+        },
+        "ChatOut": {
+          "additionalProperties": true,
+          "properties": {
+            "body": {
+              "title": "Body",
+              "type": "string"
+            },
+            "cards": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Cards",
+              "type": "array"
+            }
+          },
+          "required": [
+            "body"
+          ],
+          "title": "ChatOut",
           "type": "object"
         },
         "ChosenRetentionPolicyOut": {
@@ -5482,6 +5898,39 @@
           "title": "CompleteSetupBody",
           "type": "object"
         },
+        "ConfirmIn": {
+          "properties": {
+            "confirmation_token": {
+              "maxLength": 8000,
+              "minLength": 10,
+              "title": "Confirmation Token",
+              "type": "string"
+            }
+          },
+          "required": [
+            "confirmation_token"
+          ],
+          "title": "ConfirmIn",
+          "type": "object"
+        },
+        "ConfirmInferredIn": {
+          "properties": {
+            "accept": {
+              "default": true,
+              "title": "Accept",
+              "type": "boolean"
+            },
+            "entry_id": {
+              "title": "Entry Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "entry_id"
+          ],
+          "title": "ConfirmInferredIn",
+          "type": "object"
+        },
         "ConfirmRefundRequest": {
           "description": "The terminal's own proof that a card/wallet reversal happened.",
           "properties": {
@@ -5540,6 +5989,88 @@
             "purpose"
           ],
           "title": "ConsentGrant",
+          "type": "object"
+        },
+        "ConstitutionIn": {
+          "properties": {
+            "activate": {
+              "default": true,
+              "title": "Activate",
+              "type": "boolean"
+            },
+            "entries": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "maxItems": 200,
+              "title": "Entries",
+              "type": "array"
+            },
+            "golden_set": {
+              "anyOf": [
+                {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Golden Set"
+            }
+          },
+          "title": "ConstitutionIn",
+          "type": "object"
+        },
+        "ConstitutionOut": {
+          "additionalProperties": true,
+          "properties": {
+            "created_by": {
+              "title": "Created By",
+              "type": "string"
+            },
+            "golden_set": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Golden Set",
+              "type": "array"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "layers": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Layers",
+              "type": "array"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "status",
+            "created_by"
+          ],
+          "title": "ConstitutionOut",
           "type": "object"
         },
         "ContactIssue": {
@@ -5993,38 +6524,47 @@
           "title": "ContactLeadStatusIn",
           "type": "object"
         },
+        "ControlActionOut": {
+          "additionalProperties": true,
+          "properties": {
+            "action": {
+              "title": "Action",
+              "type": "string"
+            },
+            "allowed": {
+              "title": "Allowed",
+              "type": "boolean"
+            },
+            "card": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card"
+            }
+          },
+          "required": [
+            "action",
+            "allowed"
+          ],
+          "title": "ControlActionOut",
+          "type": "object"
+        },
         "ControlIn": {
           "properties": {
             "action": {
               "title": "Action",
               "type": "string"
             },
-            "confirmation_hash": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Confirmation Hash"
-            },
             "detail": {
               "additionalProperties": true,
               "title": "Detail",
               "type": "object"
-            },
-            "idempotency_key": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Idempotency Key"
             },
             "target_ref": {
               "anyOf": [
@@ -6036,28 +6576,58 @@
                 }
               ],
               "title": "Target Ref"
-            },
-            "trace_id": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Trace Id"
-            },
-            "via": {
-              "default": "chat",
-              "title": "Via",
-              "type": "string"
             }
           },
           "required": [
             "action"
           ],
           "title": "ControlIn",
+          "type": "object"
+        },
+        "ControlStatusOut": {
+          "additionalProperties": true,
+          "properties": {
+            "assistant_allowed": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Assistant Allowed",
+              "type": "array"
+            },
+            "assistant_forbidden": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Assistant Forbidden",
+              "type": "array"
+            },
+            "autonomy_level": {
+              "title": "Autonomy Level",
+              "type": "integer"
+            },
+            "card": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Card",
+              "type": "object"
+            },
+            "queue_count": {
+              "title": "Queue Count",
+              "type": "integer"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "queue_count",
+            "autonomy_level"
+          ],
+          "title": "ControlStatusOut",
           "type": "object"
         },
         "ConversionAttributionOut": {
@@ -6306,31 +6876,6 @@
             "created_at"
           ],
           "title": "CostHistoryOut",
-          "type": "object"
-        },
-        "CostOut": {
-          "properties": {
-            "avg_cost": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Avg Cost"
-            },
-            "variant_id": {
-              "title": "Variant Id",
-              "type": "string"
-            }
-          },
-          "required": [
-            "variant_id",
-            "avg_cost"
-          ],
-          "title": "CostOut",
           "type": "object"
         },
         "CreateAppRequest": {
@@ -8616,6 +9161,20 @@
             "decision": {
               "title": "Decision",
               "type": "string"
+            },
+            "item_decisions": {
+              "anyOf": [
+                {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Item Decisions"
             },
             "reason": {
               "anyOf": [
@@ -12074,6 +12633,125 @@
           "title": "ExpenseTotalsOut",
           "type": "object"
         },
+        "ExperimentIn": {
+          "properties": {
+            "hypothesis": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "title": "Hypothesis",
+              "type": "string"
+            },
+            "metric": {
+              "maxLength": 127,
+              "minLength": 1,
+              "title": "Metric",
+              "type": "string"
+            },
+            "name": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "hypothesis",
+            "metric"
+          ],
+          "title": "ExperimentIn",
+          "type": "object"
+        },
+        "ExperimentOut": {
+          "additionalProperties": true,
+          "properties": {
+            "created_by": {
+              "title": "Created By",
+              "type": "string"
+            },
+            "hypothesis": {
+              "title": "Hypothesis",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "metric": {
+              "title": "Metric",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "result": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Result",
+              "type": "object"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "hypothesis",
+            "metric",
+            "status",
+            "created_by"
+          ],
+          "title": "ExperimentOut",
+          "type": "object"
+        },
+        "ExperimentUpdateIn": {
+          "properties": {
+            "result": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Result"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ExperimentUpdateIn",
+          "type": "object"
+        },
+        "ExternalIn": {
+          "properties": {
+            "source": {
+              "maxLength": 63,
+              "title": "Source",
+              "type": "string"
+            },
+            "text": {
+              "maxLength": 8000,
+              "title": "Text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "source",
+            "text"
+          ],
+          "title": "ExternalIn",
+          "type": "object"
+        },
         "FactCreate": {
           "description": "Body for ``POST /evidence/facts``.",
           "properties": {
@@ -12579,6 +13257,94 @@
             "next_cursor"
           ],
           "title": "FeedOut",
+          "type": "object"
+        },
+        "FeedbackIn": {
+          "properties": {
+            "kind": {
+              "maxLength": 31,
+              "title": "Kind",
+              "type": "string"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
+            },
+            "spec_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Id"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "title": "FeedbackIn",
+          "type": "object"
+        },
+        "FeedbackOut": {
+          "additionalProperties": true,
+          "properties": {
+            "actor_id": {
+              "title": "Actor Id",
+              "type": "string"
+            },
+            "actor_kind": {
+              "title": "Actor Kind",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Reason"
+            },
+            "spec_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Id"
+            }
+          },
+          "required": [
+            "id",
+            "kind",
+            "actor_kind",
+            "actor_id"
+          ],
+          "title": "FeedbackOut",
           "type": "object"
         },
         "Finding": {
@@ -13097,6 +13863,39 @@
           "title": "GenerateMatrixRequest",
           "type": "object"
         },
+        "GoldenIn": {
+          "properties": {
+            "expected": {
+              "maxLength": 2000,
+              "minLength": 1,
+              "title": "Expected",
+              "type": "string"
+            },
+            "spec_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Id"
+            },
+            "title": {
+              "maxLength": 255,
+              "minLength": 1,
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "expected"
+          ],
+          "title": "GoldenIn",
+          "type": "object"
+        },
         "GoodsReceiptIn": {
           "properties": {
             "lines": {
@@ -13286,6 +14085,43 @@
             "received_at"
           ],
           "title": "GoodsReceiptOut",
+          "type": "object"
+        },
+        "GrantIn": {
+          "properties": {
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "granted": {
+              "title": "Granted",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "capability",
+            "granted"
+          ],
+          "title": "GrantIn",
+          "type": "object"
+        },
+        "GrantOut": {
+          "additionalProperties": true,
+          "properties": {
+            "capability": {
+              "title": "Capability",
+              "type": "string"
+            },
+            "granted": {
+              "title": "Granted",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "capability",
+            "granted"
+          ],
+          "title": "GrantOut",
           "type": "object"
         },
         "GrantUserRequest": {
@@ -14017,6 +14853,92 @@
             "reason"
           ],
           "title": "ImpersonationTicketRequest",
+          "type": "object"
+        },
+        "InsightsOut": {
+          "additionalProperties": true,
+          "properties": {
+            "ambiguous": {
+              "default": 0,
+              "title": "Ambiguous",
+              "type": "integer"
+            },
+            "cost": {
+              "$ref": "#/components/schemas/app__modules__marketing__routers__schemas_out__CostOut"
+            },
+            "empty": {
+              "default": false,
+              "title": "Empty",
+              "type": "boolean"
+            },
+            "experiments": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Experiments",
+              "type": "array"
+            },
+            "plan_item_counts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "default": {},
+              "title": "Plan Item Counts",
+              "type": "object"
+            },
+            "publish_counts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "default": {},
+              "title": "Publish Counts",
+              "type": "object"
+            },
+            "published_or_verified": {
+              "default": 0,
+              "title": "Published Or Verified",
+              "type": "integer"
+            },
+            "recent_publishes": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Recent Publishes",
+              "type": "array"
+            },
+            "refused_actions": {
+              "default": 0,
+              "title": "Refused Actions",
+              "type": "integer"
+            },
+            "scheduled": {
+              "default": 0,
+              "title": "Scheduled",
+              "type": "integer"
+            },
+            "scope_note": {
+              "title": "Scope Note",
+              "type": "string"
+            },
+            "trust_ledger": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Trust Ledger",
+              "type": "array"
+            }
+          },
+          "required": [
+            "cost",
+            "scope_note"
+          ],
+          "title": "InsightsOut",
           "type": "object"
         },
         "InspectionCompleteRequest": {
@@ -15576,6 +16498,44 @@
             "body"
           ],
           "title": "LegalSection",
+          "type": "object"
+        },
+        "LibraryOut": {
+          "additionalProperties": true,
+          "properties": {
+            "assets": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Assets",
+              "type": "array"
+            },
+            "counts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "default": {},
+              "title": "Counts",
+              "type": "object"
+            },
+            "empty": {
+              "default": false,
+              "title": "Empty",
+              "type": "boolean"
+            },
+            "templates": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Templates",
+              "type": "array"
+            }
+          },
+          "title": "LibraryOut",
           "type": "object"
         },
         "LifecycleTransitionRequest": {
@@ -19339,6 +20299,42 @@
           "title": "PasteRequest",
           "type": "object"
         },
+        "PatchProposeIn": {
+          "properties": {
+            "base_revision": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Revision"
+            },
+            "base_spec_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Base Spec Hash"
+            },
+            "patch": {
+              "additionalProperties": true,
+              "title": "Patch",
+              "type": "object"
+            }
+          },
+          "required": [
+            "patch"
+          ],
+          "title": "PatchProposeIn",
+          "type": "object"
+        },
         "PaymentCreateRequest": {
           "properties": {
             "amount": {
@@ -20288,6 +21284,98 @@
             "field"
           ],
           "title": "PlanChangeOut",
+          "type": "object"
+        },
+        "PlanDecisionOut": {
+          "additionalProperties": true,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ],
+          "title": "PlanDecisionOut",
+          "type": "object"
+        },
+        "PlanItemOut": {
+          "additionalProperties": true,
+          "properties": {
+            "account_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Account Id"
+            },
+            "channel": {
+              "title": "Channel",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "product_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            },
+            "scheduled_at": {
+              "title": "Scheduled At",
+              "type": "string"
+            },
+            "spec_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Id"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "channel",
+            "scheduled_at",
+            "status"
+          ],
+          "title": "PlanItemOut",
           "type": "object"
         },
         "PlanOut": {
@@ -21544,154 +22632,6 @@
           "title": "ProductReadinessOut",
           "type": "object"
         },
-        "ProfileOut": {
-          "properties": {
-            "activity_code": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Activity Code"
-            },
-            "branch_code": {
-              "title": "Branch Code",
-              "type": "string"
-            },
-            "building_number": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Building Number"
-            },
-            "city": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "City"
-            },
-            "commercial_register": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Commercial Register"
-            },
-            "country_code": {
-              "title": "Country Code",
-              "type": "string"
-            },
-            "governorate": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Governorate"
-            },
-            "legal_name": {
-              "title": "Legal Name",
-              "type": "string"
-            },
-            "phone": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Phone"
-            },
-            "postal_code": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Postal Code"
-            },
-            "street": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Street"
-            },
-            "tax_registration_number": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Tax Registration Number"
-            },
-            "trade_name": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Trade Name"
-            },
-            "vat_status": {
-              "title": "Vat Status",
-              "type": "string"
-            }
-          },
-          "required": [
-            "legal_name",
-            "trade_name",
-            "vat_status",
-            "tax_registration_number",
-            "commercial_register",
-            "activity_code",
-            "branch_code",
-            "governorate",
-            "city",
-            "street",
-            "building_number",
-            "postal_code",
-            "phone",
-            "country_code"
-          ],
-          "title": "ProfileOut",
-          "type": "object"
-        },
         "ProfileRequest": {
           "properties": {
             "activity_code": {
@@ -21857,7 +22797,7 @@
             "profile": {
               "anyOf": [
                 {
-                  "$ref": "#/components/schemas/ProfileOut"
+                  "$ref": "#/components/schemas/app__modules__taxation__router__ProfileOut"
                 },
                 {
                   "type": "null"
@@ -21914,6 +22854,23 @@
             }
           },
           "title": "ProfileUpdate",
+          "type": "object"
+        },
+        "ProfileWrapOut": {
+          "additionalProperties": true,
+          "properties": {
+            "profile": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/app__modules__marketing__routers__schemas_out__ProfileOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "title": "ProfileWrapOut",
           "type": "object"
         },
         "ProviderPolicySummaryOut": {
@@ -22530,6 +23487,21 @@
             "quantity"
           ],
           "title": "PutawayRequest",
+          "type": "object"
+        },
+        "QueueOut": {
+          "additionalProperties": true,
+          "properties": {
+            "items": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/SpecOut"
+              },
+              "title": "Items",
+              "type": "array"
+            }
+          },
+          "title": "QueueOut",
           "type": "object"
         },
         "QuietHours": {
@@ -25624,6 +26596,30 @@
           "title": "ScheduleIn",
           "type": "object"
         },
+        "ScheduleOut": {
+          "additionalProperties": true,
+          "properties": {
+            "publish_record_id": {
+              "title": "Publish Record Id",
+              "type": "string"
+            },
+            "scheduled_at": {
+              "title": "Scheduled At",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "publish_record_id",
+            "status",
+            "scheduled_at"
+          ],
+          "title": "ScheduleOut",
+          "type": "object"
+        },
         "ScheduledJobReschedule": {
           "properties": {
             "run_at": {
@@ -26154,6 +27150,46 @@
             }
           },
           "title": "SegmentUpdate",
+          "type": "object"
+        },
+        "SelectedIn": {
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "kind": {
+              "title": "Kind",
+              "type": "string"
+            },
+            "revision": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Revision"
+            },
+            "spec_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Spec Hash"
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "title": "SelectedIn",
           "type": "object"
         },
         "SendMessageRequest": {
@@ -27274,6 +28310,91 @@
             "status"
           ],
           "title": "SiteStatusIn",
+          "type": "object"
+        },
+        "SpecOut": {
+          "additionalProperties": true,
+          "properties": {
+            "compile_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Compile Hash"
+            },
+            "preview": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preview"
+            },
+            "product_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Product Id"
+            },
+            "revision": {
+              "title": "Revision",
+              "type": "integer"
+            },
+            "spec": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Spec",
+              "type": "object"
+            },
+            "spec_hash": {
+              "title": "Spec Hash",
+              "type": "string"
+            },
+            "spec_id": {
+              "title": "Spec Id",
+              "type": "string"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Updated At"
+            },
+            "valid_until": {
+              "title": "Valid Until",
+              "type": "string"
+            }
+          },
+          "required": [
+            "spec_id",
+            "status",
+            "revision",
+            "spec_hash",
+            "valid_until"
+          ],
+          "title": "SpecOut",
           "type": "object"
         },
         "StartSessionRequest": {
@@ -32980,6 +34101,51 @@
           "title": "WebsiteOrderOut",
           "type": "object"
         },
+        "WeekPlanOut": {
+          "additionalProperties": true,
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "items": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/PlanItemOut"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "week_start": {
+              "title": "Week Start",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "week_start",
+            "status"
+          ],
+          "title": "WeekPlanOut",
+          "type": "object"
+        },
+        "WeekPlanWrapOut": {
+          "additionalProperties": true,
+          "properties": {
+            "week_plan": {
+              "$ref": "#/components/schemas/WeekPlanOut"
+            }
+          },
+          "required": [
+            "week_plan"
+          ],
+          "title": "WeekPlanWrapOut",
+          "type": "object"
+        },
         "WhatsAppCoexistenceStatusOut": {
           "description": "Whether the app and FIHRIST are actually sharing this number, and how far the data got.\n\n``sync_state`` is recomputed from the sync rows on every read, so a history chunk that landed\na second ago is already reflected. ``offboarded`` carries Meta's own reason for a removal —\nthe one thing that tells the owner the number needs linking again rather than waiting.",
           "properties": {
@@ -33638,7 +34804,7 @@
           "properties": {
             "items": {
               "items": {
-                "$ref": "#/components/schemas/WorkspaceOut"
+                "$ref": "#/components/schemas/app__modules__identity__schemas__WorkspaceOut"
               },
               "title": "Items",
               "type": "array"
@@ -33755,77 +34921,6 @@
             "is_active"
           ],
           "title": "WorkspaceMembershipOut",
-          "type": "object"
-        },
-        "WorkspaceOut": {
-          "properties": {
-            "id": {
-              "format": "uuid",
-              "title": "Id",
-              "type": "string"
-            },
-            "is_active": {
-              "title": "Is Active",
-              "type": "boolean"
-            },
-            "members": {
-              "items": {
-                "$ref": "#/components/schemas/WorkspaceMemberOut"
-              },
-              "title": "Members",
-              "type": "array"
-            },
-            "name": {
-              "title": "Name",
-              "type": "string"
-            },
-            "owner_display_name": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Owner Display Name"
-            },
-            "owner_user_id": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Owner User Id"
-            },
-            "slug": {
-              "title": "Slug",
-              "type": "string"
-            },
-            "tenant_id": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Tenant Id"
-            }
-          },
-          "required": [
-            "id",
-            "name",
-            "slug",
-            "is_active"
-          ],
-          "title": "WorkspaceOut",
           "type": "object"
         },
         "WorkspaceOverviewOut": {
@@ -34471,6 +35566,77 @@
           "title": "LocationOut",
           "type": "object"
         },
+        "app__modules__identity__schemas__WorkspaceOut": {
+          "properties": {
+            "id": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            },
+            "is_active": {
+              "title": "Is Active",
+              "type": "boolean"
+            },
+            "members": {
+              "items": {
+                "$ref": "#/components/schemas/WorkspaceMemberOut"
+              },
+              "title": "Members",
+              "type": "array"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "owner_display_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner Display Name"
+            },
+            "owner_user_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Owner User Id"
+            },
+            "slug": {
+              "title": "Slug",
+              "type": "string"
+            },
+            "tenant_id": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "slug",
+            "is_active"
+          ],
+          "title": "WorkspaceOut",
+          "type": "object"
+        },
         "app__modules__inventory__router__LocationOut": {
           "properties": {
             "capacity": {
@@ -34543,6 +35709,166 @@
             "notes"
           ],
           "title": "LocationOut",
+          "type": "object"
+        },
+        "app__modules__marketing__routers__schemas_out__CostOut": {
+          "additionalProperties": true,
+          "properties": {
+            "accepted_posts": {
+              "title": "Accepted Posts",
+              "type": "integer"
+            },
+            "cost_per_accepted_post_usd": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cost Per Accepted Post Usd"
+            },
+            "model_calls": {
+              "title": "Model Calls",
+              "type": "integer"
+            },
+            "note": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Note"
+            },
+            "priced_calls": {
+              "title": "Priced Calls",
+              "type": "integer"
+            },
+            "total_cost_usd": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Total Cost Usd"
+            },
+            "unpriced_calls": {
+              "title": "Unpriced Calls",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "accepted_posts",
+            "model_calls",
+            "priced_calls",
+            "unpriced_calls"
+          ],
+          "title": "CostOut",
+          "type": "object"
+        },
+        "app__modules__marketing__routers__schemas_out__ProfileOut": {
+          "additionalProperties": true,
+          "properties": {
+            "activated_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Activated At"
+            },
+            "autonomy_level": {
+              "default": 0,
+              "title": "Autonomy Level",
+              "type": "integer"
+            },
+            "profile": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Profile",
+              "type": "object"
+            },
+            "status": {
+              "title": "Status",
+              "type": "string"
+            },
+            "store_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Name"
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "title": "ProfileOut",
+          "type": "object"
+        },
+        "app__modules__marketing__routers__schemas_out__WorkspaceOut": {
+          "additionalProperties": true,
+          "properties": {
+            "mode": {
+              "title": "Mode",
+              "type": "string"
+            },
+            "profile": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/app__modules__marketing__routers__schemas_out__ProfileOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "queue_count": {
+              "title": "Queue Count",
+              "type": "integer"
+            },
+            "readiness": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Readiness"
+            },
+            "week_plan": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/WeekPlanOut"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "mode",
+            "queue_count"
+          ],
+          "title": "WorkspaceOut",
           "type": "object"
         },
         "app__modules__orders__routers__orders__ReturnRequest": {
@@ -34676,6 +36002,179 @@
             "lines"
           ],
           "title": "ReturnRequest",
+          "type": "object"
+        },
+        "app__modules__purchasing__router__CostOut": {
+          "properties": {
+            "avg_cost": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Avg Cost"
+            },
+            "variant_id": {
+              "title": "Variant Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "avg_cost"
+          ],
+          "title": "CostOut",
+          "type": "object"
+        },
+        "app__modules__taxation__router__ProfileOut": {
+          "properties": {
+            "activity_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Activity Code"
+            },
+            "branch_code": {
+              "title": "Branch Code",
+              "type": "string"
+            },
+            "building_number": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Building Number"
+            },
+            "city": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "City"
+            },
+            "commercial_register": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Commercial Register"
+            },
+            "country_code": {
+              "title": "Country Code",
+              "type": "string"
+            },
+            "governorate": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Governorate"
+            },
+            "legal_name": {
+              "title": "Legal Name",
+              "type": "string"
+            },
+            "phone": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Phone"
+            },
+            "postal_code": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Postal Code"
+            },
+            "street": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Street"
+            },
+            "tax_registration_number": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tax Registration Number"
+            },
+            "trade_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Trade Name"
+            },
+            "vat_status": {
+              "title": "Vat Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "legal_name",
+            "trade_name",
+            "vat_status",
+            "tax_registration_number",
+            "commercial_register",
+            "activity_code",
+            "branch_code",
+            "governorate",
+            "city",
+            "street",
+            "building_number",
+            "postal_code",
+            "phone",
+            "country_code"
+          ],
+          "title": "ProfileOut",
           "type": "object"
         },
         "app__modules__voice__routers__sessions__CloseSessionRequest": {
@@ -64897,7 +66396,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/WorkspaceOut"
+                    "$ref": "#/components/schemas/app__modules__identity__schemas__WorkspaceOut"
                   }
                 }
               },
@@ -64957,7 +66456,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/WorkspaceOut"
+                    "$ref": "#/components/schemas/app__modules__identity__schemas__WorkspaceOut"
                   }
                 }
               },
@@ -65064,7 +66563,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/WorkspaceOut"
+                    "$ref": "#/components/schemas/app__modules__identity__schemas__WorkspaceOut"
                   }
                 }
               },
@@ -65179,7 +66678,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/WorkspaceOut"
+                    "$ref": "#/components/schemas/app__modules__identity__schemas__WorkspaceOut"
                   }
                 }
               },
@@ -77400,6 +78899,7 @@
       },
       "/api/v1/marketing/control/action": {
         "post": {
+          "description": "Assistant Control API: read/request/open-screen execute;\npause/cancel/postpone return a confirmation card for the merchant;\nR4 (approve/publish/schedule/autonomy/link) is screen-only.",
           "operationId": "control_action_api_v1_marketing_control_action_post",
           "parameters": [
             {
@@ -77481,7 +78981,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ControlActionOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -77503,20 +79005,118 @@
           ]
         }
       },
-      "/api/v1/marketing/control/lookup": {
-        "get": {
-          "description": "Resolve an UNKNOWN control outcome by its idempotency key.\n\nA timeout is not proof of failure: the caller asks here before any\nretry. ``found: false`` means no executed action carries the key.",
-          "operationId": "control_lookup_api_v1_marketing_control_lookup_get",
+      "/api/v1/marketing/control/confirm": {
+        "post": {
+          "description": "Merchant confirms a proposal by its hash-bound token. WriteCtx\nre-checks marketing:write on THIS request, so a permission revoked\nafter the proposal refuses here before anything executes.",
+          "operationId": "control_confirm_api_v1_marketing_control_confirm_post",
           "parameters": [
             {
-              "in": "query",
-              "name": "idempotency_key",
-              "required": true,
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
               "schema": {
-                "title": "Idempotency Key",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
               }
             },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CardOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Control Confirm",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/control/performance": {
+        "get": {
+          "operationId": "control_performance_api_v1_marketing_control_performance_get",
+          "parameters": [
             {
               "in": "header",
               "name": "x-tenant-id",
@@ -77586,7 +79186,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/CardOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -77602,7 +79204,7 @@
               "description": "Validation Error"
             }
           },
-          "summary": "Control Lookup",
+          "summary": "Control Performance",
           "tags": [
             "marketing"
           ]
@@ -77681,7 +79283,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ControlStatusOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -78666,7 +80270,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/app__modules__marketing__routers__schemas_out__WorkspaceOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -78683,6 +80289,317 @@
             }
           },
           "summary": "Get Workspace",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/accounts": {
+        "get": {
+          "operationId": "get_accounts_api_v1_marketing_workspace_accounts_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AccountsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Accounts",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/accounts/assistant-grants": {
+        "post": {
+          "operationId": "set_grant_api_v1_marketing_workspace_accounts_assistant_grants_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GrantIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/GrantOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Set Grant",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/accounts/autonomy": {
+        "post": {
+          "operationId": "set_autonomy_api_v1_marketing_workspace_accounts_autonomy_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AutonomyIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AutonomyOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Set Autonomy",
           "tags": [
             "marketing"
           ]
@@ -78761,7 +80678,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ProfileWrapOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -78778,6 +80697,531 @@
             }
           },
           "summary": "Activate",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/brand-brain": {
+        "get": {
+          "operationId": "get_brand_brain_api_v1_marketing_workspace_brand_brain_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/BrandBrainOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Brand Brain",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/brand-brain/confirm-inferred": {
+        "post": {
+          "operationId": "confirm_inferred_api_v1_marketing_workspace_brand_brain_confirm_inferred_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfirmInferredIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ConstitutionOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Confirm Inferred",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/brand-brain/constitution": {
+        "post": {
+          "operationId": "save_constitution_api_v1_marketing_workspace_brand_brain_constitution_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConstitutionIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ConstitutionOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Save Constitution",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/brand-brain/feedback": {
+        "post": {
+          "operationId": "add_feedback_api_v1_marketing_workspace_brand_brain_feedback_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FeedbackIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/FeedbackOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Add Feedback",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/brand-brain/golden": {
+        "post": {
+          "operationId": "add_golden_api_v1_marketing_workspace_brand_brain_golden_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GoldenIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ConstitutionOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Add Golden",
           "tags": [
             "marketing"
           ]
@@ -78866,7 +81310,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ChatOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -78883,6 +81329,648 @@
             }
           },
           "summary": "Marketing Chat",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/insights": {
+        "get": {
+          "operationId": "get_insights_api_v1_marketing_workspace_insights_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/InsightsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Insights",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/insights/experiments": {
+        "post": {
+          "operationId": "create_experiment_api_v1_marketing_workspace_insights_experiments_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ExperimentOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Experiment",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/insights/experiments/{experiment_id}": {
+        "post": {
+          "operationId": "update_experiment_api_v1_marketing_workspace_insights_experiments__experiment_id__post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "experiment_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Experiment Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentUpdateIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ExperimentOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Update Experiment",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/library": {
+        "get": {
+          "operationId": "get_library_api_v1_marketing_workspace_library_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/LibraryOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Library",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/library/assets": {
+        "post": {
+          "operationId": "register_asset_api_v1_marketing_workspace_library_assets_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AssetOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Register Asset",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/library/assets/{asset_id}/rights": {
+        "post": {
+          "operationId": "update_asset_rights_api_v1_marketing_workspace_library_assets__asset_id__rights_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "asset_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Asset Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetRightsIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/AssetOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Update Asset Rights",
           "tags": [
             "marketing"
           ]
@@ -78961,7 +82049,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ProfileWrapOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -79075,7 +82165,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/SpecOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -79189,7 +82281,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/SpecOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -79206,6 +82300,229 @@
             }
           },
           "summary": "Edit Post",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/posts/{spec_id}/patch/propose": {
+        "post": {
+          "description": "Propose a spec patch: preview + hash-bound confirmation card.\nApplying it (confirm) makes a new revision, drops the approval, and\nreturns the post to the review inbox.",
+          "operationId": "propose_patch_api_v1_marketing_workspace_posts__spec_id__patch_propose_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "spec_id",
+              "required": true,
+              "schema": {
+                "title": "Spec Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatchProposeIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CardOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Propose Patch",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/posts/{spec_id}/provenance": {
+        "get": {
+          "operationId": "post_provenance_api_v1_marketing_workspace_posts__spec_id__provenance_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "spec_id",
+              "required": true,
+              "schema": {
+                "title": "Spec Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CardOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Post Provenance",
           "tags": [
             "marketing"
           ]
@@ -79303,7 +82620,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ScheduleOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -79427,7 +82746,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/QueueOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -79522,7 +82843,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ProfileWrapOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -79627,7 +82950,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/WeekPlanWrapOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -79742,7 +83067,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/PlanDecisionOut"
+                  }
                 }
               },
               "description": "Successful Response"
@@ -118229,7 +121556,7 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "$ref": "#/components/schemas/CostOut"
+                    "$ref": "#/components/schemas/app__modules__purchasing__router__CostOut"
                   }
                 }
               },

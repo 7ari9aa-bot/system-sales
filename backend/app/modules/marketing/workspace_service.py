@@ -36,7 +36,7 @@ from app.modules.marketing.studio.compiler import compile_spec
 from app.modules.marketing.studio.facts import FactsBlocked, FactsHoldAndAsk
 from app.modules.marketing.studio.models import MarketingStudioSpec
 from app.modules.marketing.studio.revisions import make_revision
-from app.modules.marketing.studio.spec import ContentSpec, from_canonical
+from app.modules.marketing.studio.spec import ContentSpec, SpecError, from_canonical
 from app.modules.marketing.studio.store import StudioStore
 from app.modules.marketing.workspace_models import (
     MarketingBrandProfile,
@@ -55,10 +55,20 @@ ASSISTANT_READS = frozenset(
         "view_item",
         "view_post",
         "view_performance",
+        "open_screen",
+        "explain_provenance",
     }
 )
 #: Requests that only prepare work for merchant review; nothing publishes.
-ASSISTANT_REQUESTS = frozenset({"request_content", "request_edit"})
+ASSISTANT_REQUESTS = frozenset(
+    {"request_content", "request_edit", "request_post", "request_campaign", "request_week"}
+)
+#: Actions owned by chat_control (the marketing-chat surface): control_action
+#: delegates these so the assistant and the marketing chat share one
+#: implementation, while the confirmed controls below stay here.
+CHAT_CONTROL_ACTIONS = frozenset(
+    {"open_screen", "explain_provenance", "request_post", "request_campaign", "request_week"}
+)
 #: State changes that execute ONLY with a confirmation hash bound to the
 #: exact request + the target's current state (see ``_confirmation_hash``).
 #: The first call returns the read-back + hash and mutates nothing.
@@ -73,6 +83,9 @@ ASSISTANT_ALLOWED = (
 )
 #: Refused and audit-logged, always. ``takedown``/``resume`` are the direct
 #: executions; only their ``prepare_*`` forms exist for the assistant.
+#: ``reject``/``spec_patch``/``confirm`` are the marketing-chat names for
+#: merchant-screen decisions; ``reject_item`` above is the hash-confirmed
+#: assistant control and is a different action.
 ASSISTANT_FORBIDDEN = frozenset(
     {
         "approve",
@@ -85,6 +98,17 @@ ASSISTANT_FORBIDDEN = frozenset(
         "edit_constitution",
         "takedown",
         "resume",
+        "reject",
+        "spec_patch",
+        "confirm",
+        "edit_product",
+        "update_product",
+        "update_price",
+        "update_stock",
+        "edit_inventory",
+        "edit_order",
+        "edit_customer",
+        "edit_settings",
     }
 )
 #: Actions voice alone may never confirm (screen confirmation instead).
@@ -205,9 +229,9 @@ async def activate(
                 text(
                     """
                 SELECT
-                  (SELECT COUNT(*) FROM public.products
+                  (SELECT COUNT(*) FROM products
                     WHERE tenant_id = :t AND status = 'active') AS active_products,
-                  (SELECT COUNT(*) FROM public.product_images
+                  (SELECT COUNT(*) FROM product_images
                     WHERE tenant_id = :t) AS images,
                   (SELECT COUNT(*) FROM public.marketing_media_metadata
                     WHERE tenant_id = :t AND status = 'ok') AS measured_ok
@@ -295,13 +319,13 @@ async def ready_products(
                      THEN b.on_hand - b.quarantined - b.reserved
                      ELSE 0 END), 0)
                        AS sellable,
-                   (SELECT CAST(i.id AS TEXT) FROM public.product_images i
+                   (SELECT CAST(i.id AS TEXT) FROM product_images i
                      WHERE i.product_id = p.id AND i.tenant_id = p.tenant_id
                      ORDER BY i.position LIMIT 1) AS image_id
-            FROM public.products p
-            JOIN public.product_variants v
+            FROM products p
+            JOIN product_variants v
               ON v.product_id = p.id AND v.tenant_id = p.tenant_id AND v.is_active
-            LEFT JOIN public.inventory_balances b
+            LEFT JOIN inventory_balances b
               ON b.variant_id = v.id AND b.tenant_id = p.tenant_id
             WHERE p.tenant_id = :t AND p.status = 'active'
             GROUP BY p.id, p.title
@@ -339,7 +363,41 @@ async def build_week_plan(
         raise WorkspaceError("activate marketing before building a week plan")
     if profile.status == "paused":
         raise WorkspaceError("marketing is paused")
-    week_start = (now + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+    # 10:00 in the STORE's timezone (tenants.timezone), not 10:00 UTC:
+    # a Cairo shop's plan used to land at 12:00/13:00 local. Unset zone
+    # falls back through the core reporting chain (caller -> tenant ->
+    # deployment -> UTC), NOT shop_timezone's country-profile chain.
+    from zoneinfo import ZoneInfo
+
+    from app.core.shop_timezone import resolve_timezone
+
+    tenant_tz = (
+        await session.execute(
+            text("SELECT timezone FROM public.tenants WHERE id = :t"), {"t": str(tenant_id)}
+        )
+    ).scalar_one_or_none()
+    zone = ZoneInfo(str(resolve_timezone(tenant_timezone=tenant_tz)))
+    local_tomorrow = (now.astimezone(zone) + timedelta(days=1)).replace(
+        hour=10, minute=0, second=0, microsecond=0
+    )
+    week_start = local_tomorrow.astimezone(UTC)
+    # Idempotent build: a retry/double-click returns the existing
+    # in-review/approved plan for this week instead of stacking a
+    # second plan with duplicate items.
+    existing = (
+        await session.execute(
+            select(MarketingWeekPlan)
+            .where(
+                MarketingWeekPlan.tenant_id == tenant_id,
+                MarketingWeekPlan.week_start == week_start,
+                MarketingWeekPlan.status.in_(("in_review", "approved")),
+            )
+            .order_by(MarketingWeekPlan.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        return existing
     plan = MarketingWeekPlan(
         tenant_id=tenant_id,
         workspace_id=workspace_id,
@@ -358,7 +416,8 @@ async def build_week_plan(
                 product_id=product["product_id"],
                 channel=channel,
                 account_id=page.get("account_id") or None,
-                scheduled_at=week_start + timedelta(days=index),
+                # Each day at 10:00 store-local (DST-safe), as UTC.
+                scheduled_at=(local_tomorrow + timedelta(days=index)).astimezone(UTC),
                 status="planned",
                 note=None if product.get("image_id") else "المنتج محتاج صورة كويسة قبل النشر",
             )
@@ -372,7 +431,11 @@ async def build_week_plan(
         action="build_week_plan",
         allowed=True,
         target_ref=str(plan.id),
-        detail={"items": len(products), "empty_catalog": not products},
+        detail={
+            "items": len(products),
+            "empty_catalog": not products,
+            "timezone": str(zone),
+        },
     )
     return plan
 
@@ -385,10 +448,18 @@ async def decide_week_plan(
     decision: str,
     actor_id: str,
     now: datetime | None = None,
+    item_decisions: dict[str, str] | None = None,
 ) -> MarketingWeekPlan:
-    """Merchant-only week approval. Approving the week approves the plan,
-    not each post: every post still needs its own hash-bound approval
-    before scheduling."""
+    """Merchant week decision, per item — never blind all-or-nothing.
+
+    Approving the week approves the PLAN; each item still needs its
+    own decision (``item_decisions``: item_id -> approved|rejected)
+    and every post still needs its own hash-bound spec approval
+    before scheduling. Items the merchant did not decide stay
+    ``planned`` and the plan stays ``in_review`` until none are left
+    undecided, so a partial review is a real state, not a forced
+    yes/no on seven posts at once.
+    """
     if decision not in ("approved", "rejected"):
         raise WorkspaceError(f"unknown week decision {decision!r}")
     plan = (
@@ -404,10 +475,7 @@ async def decide_week_plan(
     if plan.status != "in_review":
         raise WorkspaceError(f"week plan is {plan.status}, not in review")
     now = now or datetime.now(UTC)
-    plan.status = decision
-    plan.approved_by = actor_id if decision == "approved" else None
-    plan.approved_at = now if decision == "approved" else None
-    items = (
+    items = list(
         (
             await session.execute(
                 select(MarketingPlanItem).where(
@@ -419,18 +487,73 @@ async def decide_week_plan(
         .scalars()
         .all()
     )
+    decided = item_decisions or {}
+    if decision == "approved":
+        # An empty plan, or a plan with no connected account on any
+        # item, cannot be approved into a publishable week (eval P1).
+        # Rejection stays allowed: stopping needs no account.
+        if not items:
+            raise WorkspaceError("week plan is empty; add ready products before approving")
+        if not any(item.account_id for item in items):
+            raise WorkspaceError(
+                "week plan has no connected account; connect a page before approving"
+            )
+        for item in items:
+            if decided.get(str(item.id)) == "approved" and not item.account_id:
+                raise WorkspaceError("plan item has no connected account; cannot approve it")
+    known = {str(item.id) for item in items}
+    unknown = set(decided) - known
+    if unknown:
+        raise WorkspaceError(f"item_decisions for unknown items: {sorted(unknown)}")
     for item in items:
+        item_decision = decided.get(str(item.id))
+        if item_decision is None:
+            continue
+        if item_decision not in ("approved", "rejected"):
+            raise WorkspaceError(f"unknown item decision {item_decision!r}")
         if item.status == "planned":
-            item.status = "approved" if decision == "approved" else "rejected"
+            item.status = item_decision
+    undecided = [item for item in items if item.status == "planned"]
+    if undecided and decided:
+        # Partial review: plan stays open for the rest.
+        await session.flush()
+        await _log(
+            session,
+            tenant_id=tenant_id,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            action="week_plan_partial_decision",
+            allowed=True,
+            target_ref=str(plan.id),
+            detail={"decided": len(decided), "undecided": len(undecided)},
+        )
+        return plan
+    if undecided and not decided and decision == "approved":
+        # Week-level approval with no item decisions approves the
+        # plan only; items are NOT blind-approved with it.
+        plan.status = "approved"
+    elif undecided and not decided:
+        # Explicit whole-week rejection is a stop decision: planned
+        # items are rejected with the plan.
+        for item in undecided:
+            item.status = "rejected"
+        plan.status = "rejected"
+    elif not items:
+        plan.status = decision
+    else:
+        plan.status = "approved" if any(item.status == "approved" for item in items) else "rejected"
+    plan.approved_by = actor_id if plan.status == "approved" else None
+    plan.approved_at = now if plan.status == "approved" else None
     await session.flush()
     await _log(
         session,
         tenant_id=tenant_id,
         actor_kind="merchant",
         actor_id=actor_id,
-        action=f"week_plan_{decision}",
+        action=f"week_plan_{plan.status}",
         allowed=True,
         target_ref=str(plan.id),
+        detail={"item_decisions": len(decided)},
     )
     return plan
 
@@ -450,9 +573,13 @@ async def decide_spec(
     catalog facts first — approving stale facts is refused."""
     if decision not in ("approved", "rejected", "changes_requested"):
         raise WorkspaceError(f"unknown decision {decision!r}")
+    if decision == "changes_requested" and not (reason or "").strip():
+        # "Edit and come back" without a reason gives the brain nothing
+        # to change and the merchant no record of why (eval P1).
+        raise WorkspaceError("changes_requested needs a reason")
     now = now or datetime.now(UTC)
     store = StudioStore(session)
-    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
     if row is None:
         raise WorkspaceError("post not found")
     if row.status not in ("in_review", "changes_requested", "draft"):
@@ -478,7 +605,7 @@ async def decide_spec(
                 provider=SnapshotFactsProvider(snapshot),
                 now=now,
             )
-        except (FactsBlocked, FactsHoldAndAsk) as exc:
+        except (FactsBlocked, FactsHoldAndAsk, SpecError) as exc:
             raise WorkspaceError(f"facts block approval: {exc}") from exc
         artifacts = await _stored_artifacts(session, tenant_id, row)
         if not artifacts:
@@ -502,7 +629,23 @@ async def decide_spec(
         action=f"spec_{decision}",
         allowed=True,
         target_ref=spec_id,
+        detail={"reason": reason} if reason else {},
     )
+    # Feedback Ledger (Brand Brain): same transaction as the decision.
+    from app.modules.marketing.screens_models import MarketingFeedbackEvent
+
+    session.add(
+        MarketingFeedbackEvent(
+            tenant_id=tenant_id,
+            spec_id=spec_id,
+            kind=decision,
+            reason=reason,
+            actor_kind="merchant",
+            actor_id=actor_id,
+            detail={"revision": row.current_revision},
+        )
+    )
+    await session.flush()
     return row
 
 
@@ -545,7 +688,7 @@ async def edit_spec(
     if edited.spec_id != spec_id:
         raise WorkspaceError("edit cannot switch spec_id")
     store = StudioStore(session)
-    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
     if row is None:
         raise WorkspaceError("post not found")
     if row.status in ("published", "scheduled"):
@@ -962,8 +1105,6 @@ async def _control_execute_one(session, tenant_id, action, target_ref, detail, n
         "item_status": item.status,
         "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
     }
-
-
 async def control_action(
     session: AsyncSession,
     *,
@@ -978,6 +1119,8 @@ async def control_action(
     idempotency_key: str | None = None,
     trace_id: str | None = None,
     confirmation_hash: str | None = None,
+    workspace_id: uuid.UUID | None = None,
+    secret: str | None = None,
 ) -> dict:
     """Assistant Control API — the assistant's only marketing surface.
 
@@ -986,12 +1129,30 @@ async def control_action(
     ``confirmation_hash`` they return a read-back (R3: exactly what will
     change, on which targets) plus the hash bound to that request and
     the targets' current state, mutating nothing; with the hash they
-    execute only if the recomputed hash still matches. Forbidden actions
+    execute only if the recomputed hash still matches. The marketing-chat
+    actions (open screen, provenance, request post/campaign/week)
+    delegate to ``chat_control.assistant_action`` — one implementation
+    for the marketing chat and the main assistant. Forbidden actions
     are refused and audit-logged. Every call is logged with
     ``acted_by=assistant``, ``on_behalf_of`` the asking user, ``via``
     chat/voice, a trace id, and — when supplied — the idempotency key
     whose stored result makes a retry a replay, never a second effect.
     """
+    if action in CHAT_CONTROL_ACTIONS:
+        # Function-scope: chat_control imports this module at module scope.
+        from app.modules.marketing.chat_control import assistant_action
+
+        return await assistant_action(
+            session,
+            tenant_id=tenant_id,
+            workspace_id=workspace_id,
+            actor_id=str(on_behalf_of or actor_id),
+            action=action,
+            target_ref=target_ref,
+            detail=detail,
+            now=now,
+            secret=secret,
+        )
     now = now or datetime.now(UTC)
     detail = dict(detail or {})
     via = via if via in ("chat", "voice") else "chat"
@@ -1100,6 +1261,27 @@ async def control_action(
     return result
 
 
+class AssistantControlExecutor:
+    """Adapter injected into the assistant tools by the composition root
+    (``app.main``), so ai never imports marketing (dependency inversion:
+    the ai -> marketing edge merged marketing into the module import
+    cycle). Exposes exactly the Control contract the tools call."""
+
+    WorkspaceError = WorkspaceError
+
+    @staticmethod
+    async def control_action(session, **kwargs) -> dict:
+        return await control_action(session, **kwargs)
+
+    @staticmethod
+    async def control_lookup(session, **kwargs) -> dict | None:
+        return await control_lookup(session, **kwargs)
+
+
+#: The one executor instance app.main wires into the assistant.
+assistant_control_executor = AssistantControlExecutor()
+
+
 async def _plan_item(session, tenant_id, target_ref) -> MarketingPlanItem:
     try:
         item_id = uuid.UUID(str(target_ref))
@@ -1154,7 +1336,50 @@ async def overview(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             .scalars()
             .all()
         )
-    return {"profile": profile, "queue_count": int(queue), "plan": plan, "items": items}
+    # Live readiness, recomputed now: the activation-time profile goes
+    # stale the moment the merchant adds a product or connects a page,
+    # and the empty states must clear without re-activation (eval P1).
+    counts = (
+        (
+            await session.execute(
+                text(
+                    """
+                SELECT
+                  (SELECT COUNT(*) FROM products
+                    WHERE tenant_id = :t AND status = 'active') AS active_products,
+                  (SELECT COUNT(*) FROM product_images
+                    WHERE tenant_id = :t) AS images
+                """
+                ),
+                {"t": str(tenant_id)},
+            )
+        )
+        .mappings()
+        .first()
+    )
+    pages = {}
+    for platform in ("facebook", "instagram"):
+        channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
+        if channel and channel["status"] in ("active", "connected") and channel["account_id"]:
+            pages[platform] = {
+                "status": channel["status"],
+                "account_id": channel["account_id"],
+                "display_name": channel["display_name"],
+            }
+    readiness = {
+        "active_products": int(counts["active_products"] or 0),
+        "images": int(counts["images"] or 0),
+        "pages": pages,
+        "empty_catalog": int(counts["active_products"] or 0) == 0,
+        "no_page_connected": not pages,
+    }
+    return {
+        "profile": profile,
+        "queue_count": int(queue),
+        "plan": plan,
+        "items": items,
+        "readiness": readiness,
+    }
 
 
 async def chat(
@@ -1250,7 +1475,7 @@ async def schedule_approved_spec(
     """
     now = now or datetime.now(UTC)
     store = StudioStore(session)
-    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id)
+    row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
     if row is None:
         raise WorkspaceError("post not found")
     if row.status != "approved":
@@ -1260,6 +1485,21 @@ async def schedule_approved_spec(
         raise WorkspaceError("approval no longer matches the post; re-approve")
     if approval.valid_until and now > approval.valid_until:
         raise WorkspaceError("approval expired; re-approve")
+    if approval.valid_until and scheduled_at > approval.valid_until:
+        # Scheduling beyond the approval window would publish after
+        # the merchant's approval expired (gate window is anchored
+        # to scheduled_at, not to the approval).
+        raise WorkspaceError("scheduled time is after the approval expires; re-approve")
+    channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
+    if (
+        not channel
+        or channel["status"] not in ("active", "connected")
+        or channel["account_id"] != account_id
+    ):
+        raise WorkspaceError(
+            "account is not the connected account for this platform; "
+            "scheduling to an unconnected account is refused"
+        )
     spec = from_canonical(row.spec_canonical)
     snapshot = await fetch_snapshot(
         session,
@@ -1278,7 +1518,7 @@ async def schedule_approved_spec(
             provider=SnapshotFactsProvider(snapshot),
             now=now,
         )
-    except (FactsBlocked, FactsHoldAndAsk) as exc:
+    except (FactsBlocked, FactsHoldAndAsk, SpecError) as exc:
         raise WorkspaceError(f"facts block scheduling: {exc}") from exc
     if compiled.compile_hash != approval.compile_hash:
         raise WorkspaceError(
@@ -1286,26 +1526,51 @@ async def schedule_approved_spec(
         )
     from app.modules.marketing.studio.models import MarketingStudioArtifact
 
+    # The target for THIS platform, not targets[0] by accident.
+    target = next((t for t in compiled.targets if t.channel == platform), None)
+    if target is None:
+        raise WorkspaceError(f"post has no {platform} target to schedule")
     artifacts = list(
         (
             await session.execute(
-                select(MarketingStudioArtifact).where(
+                select(MarketingStudioArtifact)
+                .where(
                     MarketingStudioArtifact.tenant_id == tenant_id,
                     MarketingStudioArtifact.spec_row_id == row.id,
                     MarketingStudioArtifact.revision_number == row.current_revision,
                     MarketingStudioArtifact.channel == platform,
+                )
+                # Carousel slide order survives rendering via position.
+                .order_by(
+                    MarketingStudioArtifact.position,
+                    MarketingStudioArtifact.created_at,
                 )
             )
         )
         .scalars()
         .all()
     )
-    media_urls = tuple(a.storage_ref for a in artifacts if a.storage_ref)
-    if not media_urls:
+    # Only artifacts whose hash the merchant actually approved may
+    # publish. A re-render after approval (same revision, new bytes /
+    # storage ref) must not ride the old approval.
+    approved_hashes = set(approval.artifact_hashes or [])
+    approved_artifacts = [a for a in artifacts if a.artifact_hash in approved_hashes]
+    if not approved_artifacts:
+        raise WorkspaceError(
+            "no approved artifact for this platform; the rendered bytes "
+            "changed since approval or were never approved for it"
+        )
+    if any(not a.storage_ref for a in approved_artifacts):
         raise WorkspaceError("approved artifact has no storage ref to publish")
-    caption = "\n".join(
-        compiled.targets[0].copy[key] for key in sorted(compiled.targets[0].copy)
-    ).strip()
+    media_urls = tuple(a.storage_ref for a in approved_artifacts)
+    if target.media_format == "carousel" and len(media_urls) != len(target.slides):
+        raise WorkspaceError(
+            f"carousel needs {len(target.slides)} rendered slides, "
+            f"found {len(media_urls)} approved with storage refs"
+        )
+    # Exactly the caption the merchant previewed (author order,
+    # compiled late-bound); empty for story by platform contract.
+    caption = target.caption
     from decimal import Decimal
 
     from app.modules.marketing.publishing.contracts import (
@@ -1342,7 +1607,9 @@ async def schedule_approved_spec(
             link=None,
             scheduled_at=scheduled_at,
             facts=facts,
+            media_format=target.media_format,
         ),
+        media_format=target.media_format,
         scheduled_at=scheduled_at,
         idempotency_key=(
             f"studio:{spec_id}:r{row.current_revision}:{platform}:"
@@ -1365,6 +1632,13 @@ async def schedule_approved_spec(
             DbEffectRecorder(session),
         )
     record = await gate.schedule(intent, now=now)
+    if record.status.value in ("cancelled", "expired", "failed"):
+        # Idempotent replay of a dead record: marking the spec
+        # "scheduled" would claim a publish that will never happen.
+        raise WorkspaceError(
+            f"existing publish record is {record.status.value}; "
+            "choose a new time or re-approve instead of replaying it"
+        )
     row.status = "scheduled"
     await session.flush()
     await _log(

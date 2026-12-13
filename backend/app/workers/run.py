@@ -45,6 +45,7 @@ from app.workers.job_runner import JobRunner
 from app.workers.marketing_catalog_worker import MarketingCatalogWorker
 from app.workers.message_worker import MessageWorker
 from app.workers.notification_delivery_worker import NotificationDeliveryWorker
+from app.workers.ocr.service import OcrConfig, OcrService, set_ocr_service
 from app.workers.platform_workers import NotificationWorker, WebhookWorker
 from app.workers.pos_worker import PosWorker
 from app.workers.scheduler_worker import SchedulerWorker
@@ -175,6 +176,17 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
     relay = OutboxRelay(bus)
     tasks = [asyncio.create_task(relay.run(), name="outbox-relay")]
     workers: list = []
+    # PP-OCR logical unit (app/workers/ocr): NOT a pool — no stream, no DB
+    # claim connection, no public endpoint. Behind pp_ocr_enabled (default
+    # off = not started, onnxruntime never imported, zero behaviour change).
+    # When on, one niceness-lowered ONNX subprocess at concurrency 1 with a
+    # bounded queue; its dispatcher deliberately stays OUT of `tasks` so an
+    # OCR failure can never crash-loop the message/webhook pools.
+    ocr_service: OcrService | None = None
+    if get_settings().pp_ocr_enabled:
+        ocr_service = OcrService(OcrConfig.from_settings(get_settings()))
+        await ocr_service.start()
+        set_ocr_service(ocr_service)
     try:
         for pool in pools:
             worker_cls = POOLS[pool]
@@ -203,6 +215,9 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
     finally:
+        if ocr_service is not None:
+            set_ocr_service(None)
+            await ocr_service.stop()
         await close_redis()
 
 

@@ -67,6 +67,8 @@ MAX_READINESS_PAGE = 200
 def media_mode(settings: Any = None) -> str:
     """Resolve the flag; raise on an unrecognised value (never guess)."""
     settings = settings if settings is not None else get_settings()
+    if getattr(settings, "ai_v2_kill_switch", False):
+        return OFF
     raw = getattr(settings, "marketing_media_readiness", OFF)
     mode = str(raw or OFF).strip().lower()
     if mode not in _ALLOWED_MODES:
@@ -334,6 +336,27 @@ class MarketingMediaService:
         if only_not_ready:
             verdicts = [v for v in verdicts if not v.ready]
         return verdicts, int(total)
+
+    @staticmethod
+    async def readiness_for_products(
+        session: AsyncSession, tenant_id: UUID, product_ids: list[UUID]
+    ) -> dict[str, tuple[bool, tuple[str, ...]]]:
+        """Batch readiness verdicts keyed by product id (event consumer).
+
+        Missing products are simply absent from the dict; the caller
+        treats unknown as blocked, never as ready.
+        """
+        if not product_ids:
+            return {}
+        facts = await MarketingMediaService._product_facts(session, tenant_id, product_ids)
+        out: dict[str, tuple[bool, tuple[str, ...]]] = {}
+        for fact in facts:
+            verdict = evaluate_readiness(fact)
+            out[verdict.product_id] = (
+                verdict.ready,
+                tuple(issue.code for issue in verdict.blockers),
+            )
+        return out
 
     # ------------------------------------------------------------ inner ----
 
