@@ -104,13 +104,13 @@ from app.modules.identity.routers.apps import router as apps_router
 from app.modules.identity.routers.google import router as google_auth_router
 from app.modules.imports.router import router as imports_router
 from app.modules.inventory.router import router as inventory_router
-from app.modules.marketing.chat_control import assistant_tool_executor
 from app.modules.marketing.router import (
     analytics_router,
 )
 from app.modules.marketing.router import (
     router as marketing_router,
 )
+from app.modules.marketing.workspace_service import assistant_control_executor
 from app.modules.notifications.router import me_router as notifications_me_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.operations.router import (
@@ -646,7 +646,7 @@ def create_app() -> FastAPI:
 
     # Composition root: inject marketing's Control API into the main
     # assistant tool (ai never imports marketing; flag gates offering).
-    set_marketing_control_executor(assistant_tool_executor)
+    set_marketing_control_executor(assistant_control_executor)
     # CommitBeforeResponseRoute: a write is durable before the client is told it succeeded.
     api_v1 = APIRouter(prefix="/api/v1", route_class=CommitBeforeResponseRoute)
     for router in (

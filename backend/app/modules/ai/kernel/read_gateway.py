@@ -77,6 +77,10 @@ logger = logging.getLogger(__name__)
 NON_READ_SI_TOOLS = frozenset(
     {
         "si_memory",
+        # Marketing control writes/prepares through the Control API with
+        # its own hash-bound confirmation + audit; never an L1 read.
+        # (si_marketing, the read half, IS an L1 capability.)
+        "si_marketing_control",
         # Phase 10 prepare tools (app.modules.ai.prepare_tools, pinned by
         # test): plan prepares, never L1 reads; their own preparers
         # authorize + audit, the read gateway must never wrap them.

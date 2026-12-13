@@ -94,12 +94,18 @@ class ChatOut(_Out):
 
 
 class ControlStatusOut(_Out):
+    mode: str = "off"
     status: str
     queue_count: int
     autonomy_level: int
     assistant_allowed: list[str] = []
     assistant_forbidden: list[str] = []
     card: dict[str, Any] = {}
+
+
+class ControlLookupOut(_Out):
+    found: bool
+    result: dict[str, Any] | None = None
 
 
 class ControlActionOut(_Out):

@@ -206,20 +206,23 @@ async def test_assistant_control_boundaries(session):
                 action=forbidden,
                 now=NOW,
             )
-    # Pause is a proposal now: nothing executes until the merchant
-    # confirms by hash on the card.
+    # Confirmed controls are two-step: read-back + hash first, nothing
+    # executes until the hash comes back; profile still active meanwhile.
+    first = await svc.control_action(
+        session, tenant_id=TENANT, actor_id="assistant", action="pause", now=NOW
+    )
+    assert first["status"] == "confirmation_required" and first["executed"] is False
+    profile = await svc.get_profile(session, TENANT)
+    assert profile.status == "active"
     result = await svc.control_action(
         session,
         tenant_id=TENANT,
         actor_id="assistant",
         action="pause",
         now=NOW,
-        secret="test-secret",
+        confirmation_hash=first["confirmation_hash"],
     )
-    assert result["card"]["kind"] == "confirmation"
-    assert result["card"]["executed"] is False
-    profile = await svc.get_profile(session, TENANT)
-    assert profile.status == "active"
+    assert result["status"] == "paused"
     events = (
         (
             await session.execute(

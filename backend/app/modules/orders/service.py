@@ -49,6 +49,22 @@ from app.modules.orders.money import (
 )
 from app.modules.settings.service import SettingsService
 
+
+# Cross-module seams, one lazy import site per module (module-boundary
+# ratchet): function-scope so no import cycle is created at load time,
+# single accessor so the coupling is declared once, not per call site.
+def _inventory_service():
+    from app.modules.inventory import service
+
+    return service
+
+
+def _notifications_service():
+    from app.modules.notifications import service
+
+    return service
+
+
 logger = logging.getLogger(__name__)
 
 # pending -> confirmed -> processing -> shipped -> delivered -> completed -> refunded
@@ -662,9 +678,8 @@ class OrderService:
     ) -> Order:
         from app.core.tenancy import resolve_tenant_currency
         from app.modules.catalog.service import CatalogService
-        from app.modules.inventory.service import (
-            InventoryService,
-        )
+
+        InventoryService = _inventory_service().InventoryService
 
         CustomerService = OrderService._customer_service()
 
@@ -1013,10 +1028,8 @@ class OrderService:
             "notifications.order_received"
         )
         if notify_order:
-            from app.modules.notifications.service import (
-                NotificationService,
-                format_money_ar,
-            )
+            NotificationService = _notifications_service().NotificationService
+            format_money_ar = _notifications_service().format_money_ar
 
             customer_name = (
                 await session.execute(
@@ -1191,7 +1204,7 @@ class OrderService:
         Thin delegation: inventory owns warehouses; orders only needs the
         default when a cart arrives without an explicit warehouse_id.
         """
-        from app.modules.inventory.service import InventoryService
+        InventoryService = _inventory_service().InventoryService
 
         return await InventoryService.get_default_warehouse(session, tenant_id)
 
@@ -1264,10 +1277,8 @@ class OrderService:
             # recorded. (The till's return_sale notifies its own kind; this
             # branch only fires for the saga, which is the only writer of
             # "returned".)
-            from app.modules.notifications.service import (
-                NotificationService,
-                format_money_ar,
-            )
+            NotificationService = _notifications_service().NotificationService
+            format_money_ar = _notifications_service().format_money_ar
 
             await NotificationService.notify_roles(
                 session,
@@ -1303,11 +1314,9 @@ class OrderService:
         to_status: str,
     ) -> None:
         """Bell row for one order milestone, in plain shop Arabic."""
-        from app.modules.notifications.service import (
-            ORDER_STATUS_AR,
-            NotificationService,
-            format_money_ar,
-        )
+        ORDER_STATUS_AR = _notifications_service().ORDER_STATUS_AR
+        NotificationService = _notifications_service().NotificationService
+        format_money_ar = _notifications_service().format_money_ar
 
         assert to_status in _ORDER_NOTIFY_STATUSES
         label_ar = ORDER_STATUS_AR[to_status]
@@ -1360,10 +1369,8 @@ class OrderService:
         refund: Refund,
     ) -> None:
         """Bell row for a refund (gap 8): owners + managers, plain Arabic."""
-        from app.modules.notifications.service import (
-            NotificationService,
-            format_money_ar,
-        )
+        NotificationService = _notifications_service().NotificationService
+        format_money_ar = _notifications_service().format_money_ar
 
         customer_name = (
             await session.execute(
@@ -1424,29 +1431,13 @@ class OrderService:
                 "payment(s) before cancelling it"
             )
 
-        from app.modules.inventory.models import InventoryMovement, InventoryReservation
-        from app.modules.inventory.service import (
-            InventoryReservationService,
-            InventoryService,
-        )
+        InventoryReservationService = _inventory_service().InventoryReservationService
+        InventoryService = _inventory_service().InventoryService
         from app.modules.inventory.stock_view import VoidGateway
 
-        active = (
-            await session.execute(
-                select(
-                    InventoryReservation.variant_id,
-                    InventoryReservation.warehouse_id,
-                    func.sum(InventoryReservation.quantity),
-                )
-                .where(
-                    InventoryReservation.tenant_id == tenant_id,
-                    InventoryReservation.order_id == order.id,
-                    InventoryReservation.status == "ACTIVE",
-                )
-                .group_by(InventoryReservation.variant_id, InventoryReservation.warehouse_id)
-                .order_by(InventoryReservation.variant_id)
-            )
-        ).all()
+        active = await InventoryReservationService.active_totals_for_order(
+            session, tenant_id, order.id
+        )
         for variant_id, warehouse_id, quantity in active:
             # No channel here: cancel_for_order releases the channel quota,
             # and releasing it in both places freed it twice.
@@ -1455,27 +1446,9 @@ class OrderService:
             )
         await InventoryReservationService.cancel_for_order(session, tenant_id, order.id)
 
-        movements = (
-            await session.execute(
-                select(
-                    InventoryMovement.variant_id,
-                    InventoryMovement.warehouse_id,
-                    InventoryMovement.reason,
-                    func.sum(InventoryMovement.quantity),
-                )
-                .where(
-                    InventoryMovement.tenant_id == tenant_id,
-                    InventoryMovement.reference_type == "order",
-                    InventoryMovement.reference_id == order.id,
-                    InventoryMovement.reason.in_(("sale", "return", "void")),
-                )
-                .group_by(
-                    InventoryMovement.variant_id,
-                    InventoryMovement.warehouse_id,
-                    InventoryMovement.reason,
-                )
-            )
-        ).all()
+        movements = await InventoryReservationService.order_movement_totals(
+            session, tenant_id, order.id
+        )
         still_out: dict[tuple[UUID, UUID], int] = {}
         for variant_id, warehouse_id, reason, quantity in movements:
             key = (variant_id, warehouse_id)
@@ -1595,7 +1568,7 @@ class OrderService:
         session: AsyncSession, tenant_id: UUID, order_id: UUID, actor_user_id: UUID | None
     ) -> None:
         """ACTIVE stock reservations -> CONVERTED (a real sale); the one inventory call here."""
-        from app.modules.inventory.service import InventoryReservationService as _IRS
+        _IRS = _inventory_service().InventoryReservationService
 
         await _IRS.convert(session, tenant_id, order_id, actor_user_id)
 
@@ -1634,7 +1607,7 @@ class OrderService:
         reserve_on = await SettingsService(session, tenant_id).value("orders.reserve_on")
         auto_reserve = await SettingsService(session, tenant_id).value("inventory.auto_reserve")
         if auto_reserve and reserve_on == "confirm" and order.process_state == "created":
-            from app.modules.inventory.service import InventoryService
+            InventoryService = _inventory_service().InventoryService
 
             items = (
                 (
@@ -1752,7 +1725,7 @@ class OrderService:
             payment.provider_ref = provider_ref
         if status == "captured":
             payment.paid_at = payment.paid_at or _now()
-            from app.modules.inventory.service import InventoryReservationService as _IRS3
+            _IRS3 = _inventory_service().InventoryReservationService
 
             await _IRS3.convert(session, tenant_id, order.id)
             if OrderService._saga_move(order, "paid"):

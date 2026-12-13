@@ -50,6 +50,8 @@ def runtime(monkeypatch):
         visual_image_urls=(),
         visual_numbers=(),
         current_path=None,
+        prefetched_context=None,
+        prefetched_numbers=(),
         spoken=False,
     ):
         calls.append((thread.id, visual_context, visual_image_urls, current_path))

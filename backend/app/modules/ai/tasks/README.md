@@ -30,9 +30,12 @@ executor, no Temporal/DBOS (re-evaluate DBOS in Phase 3 per Phase 0).
 - **Team B (Plan/Approval):** `create_task(..., plan_id=...)` /
   `link_plan(task_id, plan_id)`; the plan executor is the injected
   `StepExecutor` — return only after verifying the effect, raise
-  `StepWaitingApproval(waiting_payload)` to park. Register via
-  `job_handler.register_assistant_task_handlers(executor, verifier=...)`
-  from the worker entrypoint (one import + one call; not wired here).
+  `StepWaitingApproval(waiting_payload)` to park. The worker handler is
+  `app/workers/settings_executor.py` (Phase 8): it registers the lane
+  kinds only behind the full dual-flag gate and re-checks the flags and
+  kill switch at claim time. The Phase-2 `job_handler` adapter was
+  deleted once that handler superseded it — it had no caller and no
+  flag gate.
 - **Team A (read path):** `progress_snapshot()` + `list_events()` for
   task-status answers; read-only, tenant-filtered, RLS-backed.
 - **Kernel:** step `capability` names the registry capability; the step

@@ -2,7 +2,7 @@
 
 The split replaced three mega-tools (32 selector values) with seventeen
 domain read tools over the same leaf reads, and the one-decision-round
-runtime with a bounded loop (<=4 tool rounds, <=8 calls) on the same
+runtime with a bounded loop (<=2 tool rounds, <=6 calls) on the same
 strong model. These tests pin the shape of that contract; per-read
 behaviour stays pinned by the older per-tool suites.
 """
@@ -65,8 +65,8 @@ def _scripted(monkeypatch, results):
 
 def test_the_catalog_is_eighteen_domain_tools_over_the_three_parents():
     # Seventeen split from the mega-tools + si_analytics (fe2026120904).
-    assert len(T.SI_TOOLS) == 19
-    assert len(set(T.SI_TOOLS)) == 19
+    assert len(T.SI_TOOLS) == 21
+    assert len(set(T.SI_TOOLS)) == 21
     parents = {p for _n, ps, _r, _t in T.SI_TOOL_CATALOG for p in ps}
     assert parents == {"si_metric", "si_shop", "si_finance"}
     # si_audience is the only mixed-parent tool (activity + top_customers)
@@ -88,6 +88,11 @@ def test_the_migration_children_match_the_catalog():
     # si_memory arrived later still (axis-assistant round, derived from si_shop);
     # ensure_si_tools adds it at runtime, the 0902 children predate it.
     catalog.pop("si_memory")
+    # si_marketing / si_marketing_control arrived later still (assistant
+    # Marketing Control wiring, derived from si_shop); ensure_si_tools
+    # adds them at runtime, the 0902 children predate them.
+    catalog.pop("si_marketing")
+    catalog.pop("si_marketing_control")
     assert module._CHILDREN == catalog
 
 
@@ -136,12 +141,12 @@ def test_the_golden_questions_are_in_the_eval_cases():
     assert by_question["ليه واتساب مش شغال عندي؟"].ok == ("si_shop_admin",)
 
 
-async def test_the_loop_stops_after_four_tool_rounds_and_answers(db, tenant_ctx, monkeypatch):
+async def test_the_loop_stops_after_two_tool_rounds_and_answers(db, tenant_ctx, monkeypatch):
     agent = await _seed(db, tenant_ctx.tenant_id)
     greedy = _tool_call(
         "si_sales_metrics", {"mode": "value", "metric_name": "orders_placed", "days": 30}
     )
-    calls = _scripted(monkeypatch, [greedy, greedy, greedy, greedy, _answer("خلصت")])
+    calls = _scripted(monkeypatch, [greedy, greedy, _answer("خلصت")])
     result = await run_sales_analysis(
         db,
         tenant_ctx.tenant_id,
@@ -150,11 +155,11 @@ async def test_the_loop_stops_after_four_tool_rounds_and_answers(db, tenant_ctx,
         actor_permissions=PERMS,
     )
     assert result.answer == "خلصت"
-    # 4 tool rounds + 1 forced answer round with tools withdrawn
-    assert len(calls) == 5
-    assert all(c["tools"] for c in calls[:4])
-    assert calls[4]["tools"] is None
-    assert len(result.tool_calls_made) <= 8
+    # 2 tool rounds (definition bound) + 1 forced answer round, tools withdrawn
+    assert len(calls) == 3
+    assert all(c["tools"] for c in calls[:2])
+    assert calls[2]["tools"] is None
+    assert len(result.tool_calls_made) <= 6
 
 
 async def test_sequential_drill_down_search_then_read(db, tenant_ctx, monkeypatch):

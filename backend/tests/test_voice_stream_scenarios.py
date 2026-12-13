@@ -14,7 +14,7 @@ import time
 import pytest
 
 from app.modules.voice.application.client_delegation import (
-    FAILURE_NOTE,
+    PARTIAL_FAILURE_NOTE,
     ClientDelegationService,
     _partial_frame,
 )
@@ -86,7 +86,7 @@ async def test_fast_part_speaks_before_slow_part_finishes():
     assert total >= 0.35
     # First spoken part long before the turn ends — the whole point.
     assert spoken[0][0] < 0.15
-    assert "17" in spoken[0][2] and "إجمالي" in spoken[0][2]  # framed: no total yet
+    assert "17" in spoken[0][2] and "الرد الكامل" in spoken[0][2]  # framed: part, not whole
     assert "18" in spoken[1][2]
     # Closing frame completes without repeating.
     assert "متكررش" in spoken[-1][2] and "35" in spoken[-1][2]
@@ -191,7 +191,9 @@ async def test_failure_after_partial_still_speaks_failure_note():
 
     _, outcome, _, spoken = await _run(provider, runner)
     assert outcome == "failed"
-    assert spoken[-1][2] == FAILURE_NOTE
+    # A measured part was already spoken: the note must not claim there
+    # is no reliable answer at all.
+    assert spoken[-1][2] == PARTIAL_FAILURE_NOTE
 
 
 async def test_empty_answer_after_partial_is_failure_note():
@@ -202,7 +204,7 @@ async def test_empty_answer_after_partial_is_failure_note():
         return "   "
 
     _, outcome, _, spoken = await _run(provider, runner)
-    assert outcome == "failed" and spoken[-1][2] == FAILURE_NOTE
+    assert outcome == "failed" and spoken[-1][2] == PARTIAL_FAILURE_NOTE
 
 
 async def test_serial_parts_arrive_in_completion_order():

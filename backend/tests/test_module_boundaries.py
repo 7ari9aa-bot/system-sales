@@ -378,7 +378,27 @@ MODULES_DIR = pathlib.Path(__file__).resolve().parent.parent / "app" / "modules"
 # rebased branch measures 414 with an IDENTICAL edge set (verified by
 # edge-set diff), so the branch still adds ZERO edges vs main. A
 # re-measurement on the new base, not new coupling from this branch.
-BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 414
+# 414 -> 415 on 2026-12-12: assistant Marketing Control wiring adds ONE
+# function-scope edge, ai -> marketing.workspace_service (the Control API
+# contract; single import site in sales_intelligence/marketing_tools.py).
+# The assistant reaches marketing only through that service, never its
+# tables, and marketing does not import the assistant back: no new cycle.
+# 415 -> 389 on 2026-12-13 (integrate/assistant-abc onto main f10701df,
+# which alone measured 456 against a 414 ceiling): the ai -> marketing
+# edge above is DELETED by dependency inversion — app.main injects
+# marketing's Control executor into the assistant tools, so ai imports
+# no marketing and marketing/effects/segments leave the cyclic SCC
+# (25 -> 22, back to the baselined component). The rest is pay-down of
+# repeated import sites, one lazy accessor per (file, module) seam —
+# pos/service (45 sites -> 8), SI tools analytics.capabilities (15 -> 1),
+# orders/service (10 -> 2), customer catalog tools (8 -> 2) — and
+# orders' last inventory.models read moved behind
+# InventoryReservationService (active/movement totals for the cancel
+# unwind), clearing test_architecture_boundaries too. Every remaining
+# edge is counted once; no
+# coupling moved into app.core or behind a string import. Measured with
+# the counter in this file.
+BASELINE_TOTAL_CROSS_MODULE_IMPORTS = 389
 # 209 -> 235 on 2026-10-21 (owner-approved raise): the cashier POS build-out (pos, expenses,
 # purchasing, inventory stocktake, activity log, sales report) added ~24 function-scope reads of
 # the owning modules' services and models: pos -> orders/catalog/inventory/customers/identity,
