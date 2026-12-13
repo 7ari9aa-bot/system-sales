@@ -14,8 +14,11 @@ UNKNOWN publish outcomes answer with status, never a retry.
 Flag contract: offered only while MARKETING_BRAND_WORKSPACE is shadow/on
 and the kill switch is off. Flag off (the default) the tool is not
 registered, not offered, and not authorized — the surface is exactly as
-before. Tenant is server-injected by the runner; model-supplied scope
-fields are refused by the strict args schema.
+before. Brand Marketing is apparel-only in this rollout: the handler
+re-checks the tenant vertical server-side and refuses non-apparel shops
+even though the flag is deployment-wide. Tenant is server-injected by
+the runner; model-supplied scope fields are refused by the strict args
+schema.
 """
 
 from __future__ import annotations
@@ -103,6 +106,11 @@ def set_marketing_control_executor(executor) -> None:
 
 async def _handler(session, tenant_id: uuid.UUID, **kwargs) -> dict:
     if not marketing_control_enabled():
+        return {"executed": False, "error": "marketing workspace is not enabled"}
+    from app.core.settings_read import resolve_setting
+
+    vertical = await resolve_setting(session, tenant_id, "business.vertical")
+    if str(vertical or "").strip().lower() != "apparel":
         return {"executed": False, "error": "marketing workspace is not enabled"}
     if _EXECUTOR is None:
         return {"executed": False, "error": "marketing control executor not wired"}

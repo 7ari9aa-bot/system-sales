@@ -18,6 +18,7 @@ from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.modules.marketing import chat_control as cc
+from app.modules.marketing.vertical_gate import is_brand_marketing_tenant
 from app.modules.marketing import workspace_service as svc
 from app.modules.marketing.routers.schemas_out import (
     CardOut,
@@ -52,9 +53,14 @@ def workspace_mode(raw: str | None = None) -> str:
     return mode
 
 
-def _require_surface(*, write: bool = False) -> str:
+async def _require_surface(ctx, *, write: bool = False) -> str:
     mode = workspace_mode()
     if mode == "off":
+        raise HTTPException(status_code=404, detail="Not found")
+    # Apparel-only rollout: shadow/on is deployment-wide, so the tenant
+    # vertical is the allowlist. Non-apparel answers the same 404 as
+    # flag-off — the surface does not exist for that shop.
+    if not await is_brand_marketing_tenant(ctx.session, ctx.tenant_id):
         raise HTTPException(status_code=404, detail="Not found")
     return mode
 
@@ -192,7 +198,7 @@ def _spec_out(row) -> dict:
 
 @router.get("/marketing/workspace", response_model=WorkspaceOut)
 async def get_workspace(ctx: TenantCtxDep):
-    mode = _require_surface()
+    mode = await _require_surface(ctx)
     data = await svc.overview(ctx.session, ctx.tenant_id)
     plan = data["plan"]
     return {
@@ -215,7 +221,7 @@ async def get_workspace(ctx: TenantCtxDep):
 
 @router.post("/marketing/workspace/activate", response_model=ProfileWrapOut)
 async def activate(ctx: WriteCtx):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     profile = await svc.activate(
         ctx.session,
         tenant_id=ctx.tenant_id,
@@ -227,7 +233,7 @@ async def activate(ctx: WriteCtx):
 
 @router.post("/marketing/workspace/pause", response_model=ProfileWrapOut)
 async def pause(ctx: WriteCtx):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         profile = await svc.set_paused(
             ctx.session,
@@ -243,7 +249,7 @@ async def pause(ctx: WriteCtx):
 
 @router.post("/marketing/workspace/resume", response_model=ProfileWrapOut)
 async def resume(ctx: WriteCtx):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         profile = await svc.set_paused(
             ctx.session,
@@ -259,7 +265,7 @@ async def resume(ctx: WriteCtx):
 
 @router.post("/marketing/workspace/week-plan", response_model=WeekPlanWrapOut)
 async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         plan = await svc.build_week_plan(
             ctx.session,
@@ -283,7 +289,7 @@ async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
 
 @router.post("/marketing/workspace/week-plan/{plan_id}/decision", response_model=PlanDecisionOut)
 async def decide_week_plan(ctx: WriteCtx, plan_id: uuid.UUID, body: DecisionIn):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         plan = await svc.decide_week_plan(
             ctx.session,
@@ -304,7 +310,7 @@ async def approval_queue(
     status: Annotated[str | None, Query()] = "in_review",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ):
-    _require_surface()
+    await _require_surface(ctx)
     rows = await StudioStore(ctx.session).list_specs(
         tenant_id=ctx.tenant_id, status=status, limit=limit
     )
@@ -327,7 +333,7 @@ async def approval_queue(
 
 @router.post("/marketing/workspace/posts/{spec_id}/decision", response_model=SpecOut)
 async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         row = await svc.decide_spec(
             ctx.session,
@@ -345,7 +351,7 @@ async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
 
 @router.post("/marketing/workspace/posts/{spec_id}/edit", response_model=SpecOut)
 async def edit_post(ctx: WriteCtx, spec_id: str, body: EditIn):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         edited = from_canonical(body.spec)
         row = await svc.edit_spec(
@@ -362,7 +368,7 @@ async def edit_post(ctx: WriteCtx, spec_id: str, body: EditIn):
 
 @router.post("/marketing/workspace/posts/{spec_id}/schedule", response_model=ScheduleOut)
 async def schedule_post(ctx: WriteCtx, spec_id: str, body: ScheduleIn):
-    mode = _require_surface(write=True)
+    mode = await _require_surface(ctx, write=True)
     if mode != "on":
         raise HTTPException(
             status_code=409,
@@ -391,7 +397,7 @@ async def schedule_post(ctx: WriteCtx, spec_id: str, body: ScheduleIn):
 
 @router.post("/marketing/workspace/chat", response_model=ChatOut)
 async def marketing_chat(ctx: WriteCtx, body: ChatIn):
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     from app.modules.marketing.models.transport import build_brain
 
     try:
@@ -414,7 +420,7 @@ async def marketing_chat(ctx: WriteCtx, body: ChatIn):
 
 @router.get("/marketing/workspace/posts/{spec_id}/provenance", response_model=CardOut)
 async def post_provenance(ctx: TenantCtxDep, spec_id: str):
-    _require_surface()
+    await _require_surface(ctx)
     resolved = await cc.resolve_context(
         ctx.session,
         tenant_id=ctx.tenant_id,
@@ -432,7 +438,7 @@ async def propose_patch(ctx: WriteCtx, spec_id: str, body: PatchProposeIn):
     """Propose a spec patch: preview + hash-bound confirmation card.
     Applying it (confirm) makes a new revision, drops the approval, and
     returns the post to the review inbox."""
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         return await cc.propose_action(
             ctx.session,
@@ -451,7 +457,7 @@ async def propose_patch(ctx: WriteCtx, spec_id: str, body: PatchProposeIn):
 
 @router.get("/marketing/control/status", response_model=ControlStatusOut)
 async def control_status(ctx: TenantCtxDep):
-    _require_surface()
+    await _require_surface(ctx)
     card = await cc.status_card(ctx.session, tenant_id=ctx.tenant_id)
     return {
         "status": card["profile_status"],
@@ -465,7 +471,7 @@ async def control_status(ctx: TenantCtxDep):
 
 @router.get("/marketing/control/performance", response_model=CardOut)
 async def control_performance(ctx: TenantCtxDep):
-    _require_surface()
+    await _require_surface(ctx)
     return await cc.performance_card(ctx.session, tenant_id=ctx.tenant_id)
 
 
@@ -474,7 +480,7 @@ async def control_action(ctx: WriteCtx, body: ControlIn):
     """Assistant Control API: read/request/open-screen execute;
     pause/cancel/postpone return a confirmation card for the merchant;
     R4 (approve/publish/schedule/autonomy/link) is screen-only."""
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         return await svc.control_action(
             ctx.session,
@@ -497,7 +503,7 @@ async def control_confirm(ctx: WriteCtx, body: ConfirmIn):
     """Merchant confirms a proposal by its hash-bound token. WriteCtx
     re-checks marketing:write on THIS request, so a permission revoked
     after the proposal refuses here before anything executes."""
-    _require_surface(write=True)
+    await _require_surface(ctx, write=True)
     try:
         return await cc.confirm_action(
             ctx.session,

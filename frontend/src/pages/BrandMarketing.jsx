@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { api } from "@/lib/api";
+import { useAuth } from "@/lib/AuthContext";
 
 /**
  * Brand Marketing workspace: approval, week plan, studio, library,
@@ -229,6 +230,11 @@ function Card({ card, busy, onDecide, onConfirm, onSelect, onNavigate }) {
 }
 
 export default function BrandMarketing() {
+  const { activeApp } = useAuth();
+  // Apparel-only rollout: a non-apparel shop gets the same honest
+  // not-available screen without any marketing API call (the API
+  // 404s for it server-side as well).
+  const apparelOnlyBlocked = Boolean(activeApp) && activeApp.vertical !== "apparel";
   const [data, setData] = useState(null);
   const [queue, setQueue] = useState([]);
   const [approved, setApproved] = useState([]);
@@ -293,8 +299,8 @@ export default function BrandMarketing() {
     const kind = params.get("selected_kind");
     const id = params.get("selected_id");
     if (kind && id) setSelected({ kind, id });
-    load();
-  }, [load, location.pathname, location.search]);
+    if (!apparelOnlyBlocked) load();
+  }, [load, location.pathname, location.search, apparelOnlyBlocked]);
 
   useEffect(() => {
     if (["library", "brand", "insights", "accounts", "studio"].includes(tab)) {
@@ -415,6 +421,15 @@ export default function BrandMarketing() {
     }
   };
 
+  if (apparelOnlyBlocked) {
+    return (
+      <main dir="rtl" className="mx-auto max-w-3xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">404 — الصفحة غير موجودة</h1>
+        <p className="text-sm opacity-80">الرابط ده مش متاح لمحلك.</p>
+        <Link className={btnPrimary} to="/dashboard">ارجع للوحة التحكم</Link>
+      </main>
+    );
+  }
   if (error && !data) {
     // Flag off (API 404) is a state, not a broken page: say plainly that
     // Brand Marketing is not activated in this environment yet, that

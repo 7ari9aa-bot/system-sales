@@ -265,15 +265,22 @@ def test_flag_defaults_off_and_refuses_typos():
         media_mode(SimpleNamespace(marketing_media_readiness="onn"))
 
 
-def test_routes_answer_404_while_the_flag_is_off(monkeypatch):
+@pytest.mark.asyncio
+async def test_routes_answer_404_while_the_flag_is_off(monkeypatch):
     from app.modules.marketing.routers import media as media_router
 
+    ctx = SimpleNamespace(session=None, tenant_id=uuid.uuid4())
+
+    async def _apparel(session, tenant_id):
+        return True
+
+    monkeypatch.setattr(media_router, "is_brand_marketing_tenant", _apparel)
     monkeypatch.setattr(media_router, "media_mode", lambda: "off")
     with pytest.raises(HTTPException) as caught:
-        media_router._require_surface()
+        await media_router._require_surface(ctx)
     assert caught.value.status_code == 404
     monkeypatch.setattr(media_router, "media_mode", lambda: "shadow")
-    assert media_router._require_surface() == "shadow"
+    assert await media_router._require_surface(ctx) == "shadow"
 
 
 # -------------------------------------------------------------- service ----

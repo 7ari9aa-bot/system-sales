@@ -95,3 +95,20 @@ describe("brand marketing routing / flag-off", () => {
     expect(src).toContain('to="/dashboard"');
   });
 });
+
+describe("brand marketing apparel-only gate", () => {
+  it("non-apparel shops get no marketing API call and no shell", () => {
+    expect(src).toContain('activeApp.vertical !== "apparel"');
+    expect(src).toContain("apparelOnlyBlocked");
+    expect(src).toContain("if (!apparelOnlyBlocked) load()");
+  });
+  it("sidebar entry exists only for apparel", () => {
+    const sidebar = readFileSync(
+      new URL("../components/dashboard/Sidebar.jsx", import.meta.url),
+      "utf8",
+    );
+    expect(sidebar).toContain('activeApp?.vertical === "apparel"');
+    expect(sidebar).toContain('to: "/brand-marketing"');
+    expect(sidebar).toContain("تسويق البراند");
+  });
+});
