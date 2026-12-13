@@ -593,13 +593,16 @@ export const DEFAULT_TTL_MS = 30_000;
  *    Errors page in noise.
  *  Auth endpoints stay out: a wrong password is an expected outcome, not a fault. */
 export function shouldReportFailure(method, path, err) {
-  if (path.startsWith("/auth/")) return false;
   const status = err?.status ?? 0;
   // An expired/absent session (401 "login required") is an expected auth
   // state handled by the login redirect — on ANY page, not just /auth/*.
   // Reporting it pages the operator for every logged-out dashboard visit.
   if (isAuthenticationFailure(status, err?.code, err?.message)) return false;
+  // Network/timeout/server failures are faults even on auth endpoints: hiding
+  // them made real /auth/register outages invisible to ops (2026-12-13).
+  // Expected auth outcomes (wrong password 401, validation 422) stay silent.
   if (status === 0 || status >= 500) return true;
+  if (path.startsWith("/auth/")) return false;
   return method === "GET";
 }
 

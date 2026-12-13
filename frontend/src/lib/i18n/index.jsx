@@ -29,10 +29,18 @@ const pending = {};
 export function loadDictionary(lang) {
   if (DICTS[lang]) return Promise.resolve(DICTS[lang]);
   if (!LOADERS[lang]) return Promise.resolve(null);
-  pending[lang] ??= LOADERS[lang]().then((mod) => {
-    DICTS[lang] = mod.default;
-    return DICTS[lang];
-  });
+  pending[lang] ??= LOADERS[lang]()
+    .then((mod) => {
+      DICTS[lang] = mod.default;
+      return DICTS[lang];
+    })
+    .catch((err) => {
+      // A failed chunk fetch (stale shell after a deploy) must not poison
+      // the session: clear the rejected promise so a retry can succeed
+      // instead of replaying the same "Failed to fetch" forever.
+      delete pending[lang];
+      throw err;
+    });
   return pending[lang];
 }
 
@@ -85,9 +93,13 @@ export function I18nProvider({ children, forceLang }) {
   useEffect(() => {
     if (DICTS[lang]) return;
     let alive = true;
-    loadDictionary(lang).then(() => {
-      if (alive) setDictVersion((v) => v + 1);
-    });
+    loadDictionary(lang)
+      .then(() => {
+        if (alive) setDictVersion((v) => v + 1);
+      })
+      .catch(() => {
+        /* fallbacks render; a later switch retries the fetch */
+      });
     return () => {
       alive = false;
     };
@@ -100,7 +112,11 @@ export function I18nProvider({ children, forceLang }) {
     if (DICTS[next]) {
       setStoredLang(next);
     } else {
-      loadDictionary(next).then(() => setStoredLang(next));
+      loadDictionary(next)
+        .then(() => setStoredLang(next))
+        .catch(() => {
+          /* stay on the current language; retry stays possible */
+        });
     }
   }, [forceLang]);
 

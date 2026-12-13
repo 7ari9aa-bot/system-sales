@@ -380,6 +380,28 @@ class AgentRunner:
             )
 
             prepare_enabled = enabled_prepare_tools()
+            # Brand Marketing Control API tool: same one surface for chat
+            # and voice, offered only while its flag is shadow/on.
+            from app.modules.ai.marketing_control_tool import (
+                TOOL_NAME as _MKT_TOOL,
+            )
+            from app.modules.ai.marketing_control_tool import (
+                marketing_control_enabled,
+                register_marketing_control_tool,
+            )
+
+            if marketing_control_enabled():
+                register_marketing_control_tool()
+                if _MKT_TOOL not in {tool.name for tool in agent_tools}:
+                    agent_tools = agent_tools + [
+                        AgentTool(
+                            tenant_id=tenant_id,
+                            agent_id=agent.id,
+                            name=_MKT_TOOL,
+                            policy={},
+                            is_active=True,
+                        )
+                    ]
             if prepare_enabled:
                 register_prepare_tools()
                 present = {tool.name for tool in agent_tools}
@@ -1161,6 +1183,12 @@ class AgentRunner:
             from app.modules.ai.prepare_tools import PREPARE_SYSTEM_NOTE
 
             system_content = f"{system_content}\n{PREPARE_SYSTEM_NOTE}"
+        if any(tool.name == "si_marketing_control" for tool in agent_tools):
+            from app.modules.ai.marketing_control_tool import (
+                MARKETING_CONTROL_SYSTEM_NOTE,
+            )
+
+            system_content = f"{system_content}\n{MARKETING_CONTROL_SYSTEM_NOTE}"
         messages: list[dict] = [{"role": "system", "content": system_content}]
         # §132: knowledge context is injected as a SEPARATE user message,
         # not appended to the system prompt. This separates trusted
@@ -2435,6 +2463,9 @@ class AgentRunner:
         # Phase 10 prepare tools are authorized dynamically (owner
         # assistant + flag shadow), not by the static allowed_tools
         # list; flag off they are denied here like any other tool.
+        from app.modules.ai.marketing_control_tool import (
+            is_marketing_control_authorized,
+        )
         from app.modules.ai.prepare_tools import (
             PREPARE_TOOL_NAMES,
             is_prepare_tool_authorized,
@@ -2447,6 +2478,7 @@ class AgentRunner:
                 request.name in PREPARE_TOOL_NAMES
                 and is_prepare_tool_authorized(agent_kind, request.name)
             )
+            and not is_marketing_control_authorized(agent_kind, request.name)
         ):
             prepared["status"] = "denied"
             prepared["error"] = (

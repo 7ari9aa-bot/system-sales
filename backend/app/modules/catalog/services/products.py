@@ -544,6 +544,9 @@ class ProductServiceMixin:
                     .where(
                         ProductIdentifier.tenant_id == tenant_id,
                         ProductIdentifier.variant_id == variant.id,
+                        # Only scan codes identify a variant at the till;
+                        # a tax/external token with the same value must not.
+                        ProductIdentifier.type.in_(("ean", "gtin", "upc", "barcode")),
                         ProductIdentifier.value.op("~*")(pattern),
                     )
                     .exists(),
@@ -569,6 +572,24 @@ class ProductServiceMixin:
                             or_(
                                 Product.title.op("~*")(pattern),
                                 Product.slug.op("~*")(pattern),
+                                # Material/season/brand/category words recall
+                                # by attribute even when the title is silent.
+                                func.coalesce(Product.material, "").op("~*")(pattern),
+                                func.coalesce(Product.season, "").op("~*")(pattern),
+                                select(Brand.id)
+                                .where(
+                                    Brand.tenant_id == tenant_id,
+                                    Brand.id == Product.brand_id,
+                                    Brand.name.op("~*")(pattern),
+                                )
+                                .exists(),
+                                select(Category.id)
+                                .where(
+                                    Category.tenant_id == tenant_id,
+                                    Category.id == Product.category_id,
+                                    Category.name.op("~*")(pattern),
+                                )
+                                .exists(),
                                 func.coalesce(ProductVariant.title, "").op("~*")(pattern),
                             ),
                             ~scoped,

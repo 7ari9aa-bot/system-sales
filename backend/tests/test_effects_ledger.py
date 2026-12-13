@@ -9,7 +9,9 @@ Unit tests using mock/fake async session (zero database required):
 
 from __future__ import annotations
 
+import json
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -70,6 +72,38 @@ class _MockSession:
             if hasattr(e, "effect_id"):
                 return e
         return None
+
+    async def refresh(self, obj: Any) -> None:
+        pass
+
+    async def execute(self, stmt: Any, params: dict[str, Any] | None = None) -> Any:
+        """Stand in for public.effect_ledger_transition (fe2026121214).
+
+        Applies the same lifecycle-column writes the database function
+        makes; the edge matrix itself is proven against real Postgres
+        in test_effect_ledger_transitions_db.py, not here.
+        """
+        params = params or {}
+        effect = next(e for e in self.entities if hasattr(e, "effect_id"))
+        now = datetime.now(UTC)
+        effect.status = params["to_status"]
+        if params["to_status"] == "EXECUTING":
+            effect.attempts += 1
+            effect.last_attempt_at = now
+        if params.get("result") is not None:
+            effect.result = json.loads(params["result"])
+        if params.get("provider_reference") is not None:
+            effect.provider_reference = params["provider_reference"]
+        if params.get("error_details") is not None:
+            effect.error_details = json.loads(params["error_details"])
+        effect.resolved_at = now if params["to_status"] in ("COMPLETED", "FAILED") else None
+        effect.updated_at = now
+
+        class _Result:
+            def scalar_one(self) -> str:
+                return "ok"
+
+        return _Result()
 
 
 @pytest.mark.asyncio
@@ -192,3 +226,35 @@ async def test_ambiguous_effect_and_reconciliation():
             effect.effect_id,
             resolution_status="FAILED",
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status", "verb"),
+    [
+        ("AMBIGUOUS", "mark_executing"),
+        ("AMBIGUOUS", "mark_completed"),
+        ("AMBIGUOUS", "mark_failed"),
+        ("PENDING", "mark_completed"),
+        ("PENDING", "mark_ambiguous"),
+        ("COMPLETED", "mark_ambiguous"),
+        ("FAILED", "mark_completed"),
+        ("FAILED", "mark_ambiguous"),
+    ],
+)
+async def test_illegal_transitions_raise_conflict(status: str, verb: str):
+    """AMBIGUOUS exits only through reconcile; no verb skips EXECUTING
+    on the way to COMPLETED/AMBIGUOUS. The database function enforces
+    the same matrix (fe2026121214) — this pins the service pre-check."""
+    effect = EffectLedger(
+        effect_id=uuid.uuid4(),
+        tenant_id=TENANT_ID,
+        idempotency_key="key-illegal",
+        operation="sms.send",
+        status=status,
+        attempts=1,
+    )
+    session = _MockSession([effect])
+    with pytest.raises(ConflictError):
+        await getattr(EffectService, verb)(session, TENANT_ID, effect.effect_id)  # type: ignore[arg-type]
+    assert effect.status == status

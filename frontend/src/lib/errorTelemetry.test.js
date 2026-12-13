@@ -75,6 +75,7 @@ describe("toTelemetryEvent", () => {
     expect(toTelemetryEvent(ev({ kind: "render", source: "Boundary" }), ctx).metadata).toEqual({
       kind: "render",
       source: "Boundary",
+      release: "unknown",
     });
   });
 });
@@ -113,9 +114,14 @@ describe("api.shouldReportFailure: which failures reach the owner", () => {
     expect(shouldReportFailure("POST", "/orders", { status: 401 })).toBe(false);
     expect(shouldReportFailure("GET", "/orders", { status: 403, code: "unauthenticated" })).toBe(false);
   });
-  it("never reports auth endpoints: a wrong password is an expected outcome, not a fault", () => {
-    expect(shouldReportFailure("POST", "/auth/login", { status: 500 })).toBe(false);
-    expect(shouldReportFailure("POST", "/auth/register", { status: 500 })).toBe(false);
+  it("reports network/server failures on auth endpoints: a dead register is a fault", () => {
+    expect(shouldReportFailure("POST", "/auth/register", { status: 0, code: "network" })).toBe(true);
+    expect(shouldReportFailure("POST", "/auth/register", { status: 503 })).toBe(true);
+    expect(shouldReportFailure("POST", "/auth/login", { status: 500 })).toBe(true);
+  });
+  it("never reports expected auth outcomes: a wrong password is not a fault", () => {
+    expect(shouldReportFailure("POST", "/auth/login", { status: 401 })).toBe(false);
+    expect(shouldReportFailure("POST", "/auth/register", { status: 422 })).toBe(false);
     expect(shouldReportFailure("GET", "/auth/me", { status: 401 })).toBe(false);
   });
 });

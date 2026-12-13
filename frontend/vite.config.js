@@ -229,6 +229,9 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), productionLikeRouting(), dictPreload(), asyncEntryCss()],
     define: {
       'import.meta.env.VITE_CASHIER_PREVIEW': JSON.stringify(cashierPreview || autoPreview ? '1' : ''),
+      // Error telemetry release: without this every event said "unknown" and
+      // a stale bundle could not be told from the current one (2026-12-13).
+      'import.meta.env.VITE_BUILD_SHA': JSON.stringify(process.env.VERCEL_GIT_COMMIT_SHA || env.VITE_BUILD_SHA || ''),
     },
     resolve: {
       alias: { '@': path.resolve(dirname, 'src') },
