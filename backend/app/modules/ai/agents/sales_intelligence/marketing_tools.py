@@ -30,6 +30,9 @@ kill switch -> both handlers refuse before touching the session, with
 an honest unavailable result. ``shadow``/``on`` run the Control
 contract above; publishing/scheduling stay merchant + Publish Gate in
 every mode, so the assistant surface cannot publish even when on.
+Brand Marketing is apparel-only in this rollout: ``_call_control``
+re-checks the tenant vertical server-side and refuses non-apparel
+shops even though the flag is deployment-wide.
 
 Timeout/UNKNOWN: a write whose outcome is not proven is never blindly
 retried. The handler resolves by idempotency key through the Control
@@ -187,6 +190,12 @@ async def _call_control(
             "reason": "marketing control executor not wired",
             "trace_id": uuid.uuid4().hex,
         }
+
+    from app.core.settings_read import resolve_setting
+
+    vertical = await resolve_setting(session, tenant_id, "business.vertical")
+    if str(vertical or "").strip().lower() != "apparel":
+        return _unavailable()
 
     asker = permissions.asker_user_id()
     via = permissions.channel()

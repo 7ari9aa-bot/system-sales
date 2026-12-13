@@ -28,7 +28,8 @@ describe("live17-b inbox defects", () => {
     expect(page).not.toContain("أرسل رسالة لبدء محادثة");
     expect(page).toContain('data-testid="ig-list-skeleton"');
     expect(page).toContain('data-testid="ig-pane-skeleton"');
-    expect(page).toContain("<EmptyThread lang={lang} requests={showingRequests} />");
+    expect(page).toContain("<EmptyThread lang={lang} requests={showingRequests} notConnected={igNotConnected} />");
+    expect(page).toContain("ربط ماسنجر أو فيسبوك لوحده مش بيربط إنستجرام");
   });
   test("inbox route skeleton is list+chat+rail, not dashboard cards", () => {
     const sk = read("./components/PageSkeletons.jsx");

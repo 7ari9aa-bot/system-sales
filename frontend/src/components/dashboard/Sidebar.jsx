@@ -7,6 +7,7 @@ import {
   Sparkles,
   BarChart3,
   Globe,
+  Megaphone,
   Lock,
   PanelLeft,
   ShieldCheck,
@@ -50,7 +51,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   const navigate = useNavigate();
   const t = useT();
   const { lang } = useI18n();
-  const { user } = useAuth();
+  const { user, activeApp } = useAuth();
 
   const navRef = React.useRef(null);
   const navRestoredRef = React.useRef(false);
@@ -130,6 +131,11 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
       section: t("nav.grow"),
       items: [
         { to: "/sales-assistant", label: t("nav.salesAssistant"), icon: Sparkles },
+        // Brand Marketing is apparel-only in this rollout (HAMED):
+        // non-apparel shops never see the entry; the API 404s for them too.
+        ...(activeApp?.vertical === "apparel"
+          ? [{ to: "/brand-marketing", label: t("nav.brandMarketing", "تسويق البراند"), icon: Megaphone }]
+          : []),
         { to: "/analytics", label: t("nav.analytics"), icon: BarChart3 },
         ...(user?.is_platform_admin
           ? [{ to: "/owner", label: t("nav.ownerConsole"), icon: ShieldCheck }]

@@ -25,6 +25,7 @@ from app.modules.marketing.media_service import (
     media_mode,
 )
 from app.modules.marketing.readiness import ReadinessVerdict
+from app.modules.marketing.vertical_gate import is_brand_marketing_tenant
 
 from ._deps import TenantCtxDep, WriteCtx, router
 
@@ -96,9 +97,11 @@ class BackfillReportOut(BaseModel):
     results: list[ImageAssessmentOut]
 
 
-def _require_surface() -> str:
+async def _require_surface(ctx) -> str:
     mode = media_mode()
     if mode == OFF:
+        raise HTTPException(status_code=404, detail="Not found")
+    if not await is_brand_marketing_tenant(ctx.session, ctx.tenant_id):
         raise HTTPException(status_code=404, detail="Not found")
     return mode
 
@@ -151,7 +154,7 @@ async def list_product_readiness(
     offset: Annotated[int, Query(ge=0)] = 0,
     only_not_ready: bool = False,
 ):
-    _require_surface()
+    await _require_surface(ctx)
     verdicts, total = await MarketingMediaService.list_readiness(
         ctx.session,
         ctx.tenant_id,
@@ -169,14 +172,14 @@ async def list_product_readiness(
 
 @router.get("/marketing/readiness/products/{product_id}", response_model=ProductReadinessOut)
 async def get_product_readiness(ctx: TenantCtxDep, product_id: UUID):
-    _require_surface()
+    await _require_surface(ctx)
     verdict = await MarketingMediaService.product_readiness(ctx.session, ctx.tenant_id, product_id)
     return _verdict_out(verdict)
 
 
 @router.post("/marketing/media/images/{image_id}/assess", response_model=ImageAssessmentOut)
 async def assess_product_image(ctx: WriteCtx, image_id: UUID):
-    mode = _require_surface()
+    mode = await _require_surface(ctx)
     result = await MarketingMediaService.assess_image(
         ctx.session, ctx.tenant_id, image_id, persist=(mode == ON)
     )
@@ -185,7 +188,7 @@ async def assess_product_image(ctx: WriteCtx, image_id: UUID):
 
 @router.post("/marketing/media/backfill", response_model=BackfillReportOut)
 async def backfill_media_metadata(ctx: WriteCtx, body: BackfillRequest):
-    mode = _require_surface()
+    mode = await _require_surface(ctx)
     # Shadow can never write, even if the caller asks for a real run.
     dry_run = body.dry_run or mode != ON
     report = await MarketingMediaService.backfill(

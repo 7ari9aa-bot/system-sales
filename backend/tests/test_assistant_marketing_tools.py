@@ -61,6 +61,18 @@ def _wire_executor():
     mt.set_marketing_control_executor(None)
 
 
+@pytest.fixture(autouse=True)
+def _apparel_tenant(monkeypatch):
+    """Brand Marketing is apparel-only; the tool gate re-checks the
+    tenant vertical server-side, so the fixture tenant is apparel."""
+
+    async def _vertical(session, tenant_id, key):
+        assert key == "business.vertical"
+        return "apparel"
+
+    monkeypatch.setattr("app.core.settings_read.resolve_setting", _vertical)
+
+
 @pytest_asyncio.fixture
 async def session():
     for name in ("tenants", "workspaces", "locations"):
