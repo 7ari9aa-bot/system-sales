@@ -191,18 +191,19 @@ async def _call_control(
             "trace_id": uuid.uuid4().hex,
         }
 
-    from app.core.settings_read import resolve_setting
-
-    vertical = await resolve_setting(session, tenant_id, "business.vertical")
-    if str(vertical or "").strip().lower() != "apparel":
-        return _unavailable()
-
     asker = permissions.asker_user_id()
     via = permissions.channel()
     if asker is None or via not in ("chat", "voice"):
         # Fail closed: an unattributed write (scheduled job, unknown
         # route) never acts on marketing in the owner's name.
         raise ValidationError("marketing control needs the asking owner on chat or voice")
+
+    from app.core.settings_read import resolve_setting
+
+    vertical = await resolve_setting(session, tenant_id, "business.vertical")
+    if str(vertical or "").strip().lower() != "apparel":
+        return _unavailable()
+
     trace_id = uuid.uuid4().hex
     try:
         return await svc.control_action(
