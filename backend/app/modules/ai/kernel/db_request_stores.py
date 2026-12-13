@@ -395,8 +395,13 @@ class DbApprovalRequestStore:
             request.superseded_by_plan_id, "superseded_by_plan_id"
         )
         row.updated_at = datetime.now(UTC)
+        # Capture before flush: TimestampMixin.updated_at
+        # onupdate=func.now() can expire the attribute after flush;
+        # reading it back synchronously raises MissingGreenlet in
+        # async context.
+        result = _row_to_request(row)
         await self._session.flush()
-        return _row_to_request(row)
+        return result
 
     async def put(self, request: ApprovalRequest) -> ApprovalRequest:
         request = _validate_request(request)

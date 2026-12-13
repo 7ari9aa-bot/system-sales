@@ -817,7 +817,10 @@ async def run_sales_analysis(
         # differ, because voice latency is silence in the owner's ear.
         _spoken = (
             "This answer will be SPOKEN aloud: at most two short sentences, "
-            "the figure first, no lists. Call every tool you need in parallel "
+            "the figure first, no lists — unless a tool result says to name "
+            "every item (a complete low-stock list, say): completeness "
+            "outranks brevity, so name them all, grouped, however many "
+            "sentences that takes. Call every tool you need in parallel "
             "in your first round; there is no second tool round."
         )
         style_directive = f"{style_directive}\n\n{_spoken}" if style_directive else _spoken
@@ -859,7 +862,9 @@ async def run_sales_analysis(
         # A tool that covers several reads checks the permission of the read it was asked for, and
         # the shared runner does not hand it the asker's permissions, so they travel in a context
         # variable around the run. With none known the tool can only refuse (it fails closed).
-        with _permissions.asking_with(actor_permissions, user_id=user_id):
+        with _permissions.asking_with(
+            actor_permissions, user_id=user_id, channel="voice" if spoken else "chat"
+        ):
             result = await runner.run(
                 session,
                 tenant_id,

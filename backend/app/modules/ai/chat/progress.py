@@ -58,6 +58,7 @@ STEP_TEXT: dict[str, str] = {
     "chats": "بقرا المحادثات",
     "reply_agent": "بشوف إيجنت العملاء",
     "memory": "براجع ملاحظاتك",
+    "marketing": "بشوف التسويق",
 }
 
 # The owner assistant's tools, by the step each one is. A tool that covers several reads
@@ -137,6 +138,39 @@ TOOL_STEP_BY: dict[str, tuple[str, dict[str, str]]] = {
             "forget_all": "memory",
             "pause": "memory",
             "resume": "memory",
+        },
+    ),
+    "si_marketing": (
+        "view",
+        {
+            "status": "marketing",
+            "calendar": "marketing",
+            "alerts": "marketing",
+            "item": "marketing",
+            "post": "marketing",
+            "performance": "marketing",
+        },
+    ),
+    "si_marketing_control": (
+        "action",
+        {
+            "view_status": "marketing",
+            "view_performance": "marketing",
+            "explain_provenance": "marketing",
+            "open_screen": "marketing",
+            "request_post": "marketing",
+            "request_campaign": "marketing",
+            "request_week": "marketing",
+            "request_content": "marketing",
+            "request_edit": "marketing",
+            "pause": "marketing",
+            "cancel_item": "marketing",
+            "hold_item": "marketing",
+            "reschedule_item": "marketing",
+            "postpone_item": "marketing",
+            "reject_item": "marketing",
+            "prepare_takedown": "marketing",
+            "prepare_resume": "marketing",
         },
     ),
 }

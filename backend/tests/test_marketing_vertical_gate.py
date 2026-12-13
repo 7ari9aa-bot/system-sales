@@ -73,13 +73,16 @@ async def test_workspace_surface_open_for_apparel_shadow(monkeypatch):
 @pytest.mark.asyncio
 async def test_assistant_tool_refuses_non_apparel(monkeypatch):
     from app.core import settings_read
-    from app.modules.ai import marketing_control_tool as tool
-
-    monkeypatch.setattr(tool, "marketing_control_enabled", lambda: True)
+    from app.modules.ai.agents.sales_intelligence import marketing_tools as tool
 
     async def fake_resolve(session, tenant_id, key):
+        assert key == "business.vertical"
         return "pharmacy"
 
     monkeypatch.setattr(settings_read, "resolve_setting", fake_resolve)
-    result = await tool._handler(object(), uuid.uuid4(), action="view_status")
-    assert result == {"executed": False, "error": "marketing workspace is not enabled"}
+    monkeypatch.setattr(tool, "_EXECUTOR", object())
+    result = await tool._call_control(
+        object(), uuid.uuid4(), action="view_status", target_ref=None, detail={}
+    )
+    assert result["executed"] is False
+    assert result["status"] == "unavailable"

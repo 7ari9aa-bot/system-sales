@@ -78,16 +78,17 @@ def _fake_handler(calls, result=None):
 # -- registry entries --------------------------------------------------------
 
 
-def test_registry_covers_exactly_the_18_reads_and_never_si_memory():
+def test_registry_covers_exactly_the_19_reads_and_never_si_memory():
     registry = build_read_registry(_specs(), mode=ReadKernelMode.ON)
     names = {c.name for c in registry.all()}
     assert names == {capability_name(name) for name in READ_TOOLS}
-    assert len(names) == 18
+    assert len(names) == 19
     assert capability_name("si_memory") not in names
-    # si_memory + the Phase 10 si_prepare_* tools: never L1 reads.
+    # si_memory + si_marketing_control + Phase 10 si_prepare_*: never L1.
     assert NON_READ_SI_TOOLS == frozenset(
         {
             "si_memory",
+            "si_marketing_control",
             "si_prepare_product_update",
             "si_prepare_product_variant_add",
             "si_prepare_purchase_draft",

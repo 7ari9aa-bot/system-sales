@@ -30,6 +30,22 @@ from app.modules.ai.agents.customer.tools._shared import (
 from app.modules.ai.agents.customer.vision.schemas import ImageKind
 from app.modules.ai.models import IncomingStock
 
+
+# Cross-module seams, one lazy import site per module (module-boundary
+# ratchet): function-scope so no import cycle is created at load time,
+# single accessor so the coupling is declared once, not per call site.
+def _catalog_models():
+    from app.modules.catalog import models
+
+    return models
+
+
+def _settings_service():
+    from app.modules.settings import service
+
+    return service
+
+
 #: "قليل" is the top of the low-stock band. A constant, like the vision
 #: thresholds — the model never derives scarcity itself.
 LOW_STOCK_THRESHOLD = 5
@@ -234,7 +250,7 @@ async def _search_catalog_unified(
         else:
             return None
 
-    from app.modules.settings.service import SettingsService
+    SettingsService = _settings_service().SettingsService
 
     settings = SettingsService(session, tenant_id)
     show_prices = await settings.value("customer_agent.show_prices")
@@ -271,7 +287,8 @@ async def _search_catalog_unified(
             "results": [],
             "hint": "مفيش مطابق — جرب كلمة واحدة بس، أو تهجئة مختلفة للكلمة، أو شيل الفلاتر.",
         }
-    from app.modules.catalog.models import Product, ProductVariant
+    Product = _catalog_models().Product
+    ProductVariant = _catalog_models().ProductVariant
 
     variant_ids = [
         h.matched_variant.variant_id for h in result.hits if h.matched_variant.variant_id
@@ -337,7 +354,8 @@ async def _search_catalog(
     The three old reads (search, price, stock) were always called together;
     one round trip is cheaper and removes the model's tool-choice burden.
     """
-    from app.modules.catalog.models import Product, ProductVariant
+    Product = _catalog_models().Product
+    ProductVariant = _catalog_models().ProductVariant
 
     unified = await _search_catalog_unified(
         session,
@@ -461,7 +479,7 @@ async def _search_catalog(
     # §settings: customer_agent.show_prices / show_stock gate whether the
     # agent may quote prices or stock to customers. Function-scope import
     # keeps the module-boundary ratchet intact (settings is cross-cutting).
-    from app.modules.settings.service import SettingsService
+    SettingsService = _settings_service().SettingsService
 
     show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
     show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
@@ -520,7 +538,8 @@ async def _get_product_details(
     session: AsyncSession, tenant_id: uuid.UUID, *, product_id: uuid.UUID
 ) -> dict:
     """Material, attributes and EVERY variant with price and availability."""
-    from app.modules.catalog.models import Product, ProductVariant
+    Product = _catalog_models().Product
+    ProductVariant = _catalog_models().ProductVariant
 
     product = (
         await session.execute(
@@ -546,7 +565,7 @@ async def _get_product_details(
     ).scalars()
     variant_rows = list(variants.all())
     # §settings: same show_prices / show_stock gating as search_catalog.
-    from app.modules.settings.service import SettingsService
+    SettingsService = _settings_service().SettingsService
 
     show_prices = await SettingsService(session, tenant_id).value("customer_agent.show_prices")
     show_stock = await SettingsService(session, tenant_id).value("customer_agent.show_stock")
@@ -594,7 +613,8 @@ async def _get_product_photos(
     selection: Literal["primary", "all"] = "primary",
 ) -> dict:
     """Gallery image ids only — the server mints and attaches the URLs."""
-    from app.modules.catalog.models import Product, ProductImage
+    Product = _catalog_models().Product
+    ProductImage = _catalog_models().ProductImage
 
     product_exists = (
         await session.execute(
@@ -683,7 +703,7 @@ async def _find_product_by_image(
 async def media_payload_for_ids(
     session: AsyncSession, tenant_id: uuid.UUID, image_ids: list[str]
 ) -> list[dict]:
-    from app.modules.catalog.models import ProductImage
+    ProductImage = _catalog_models().ProductImage
 
     if not image_ids:
         return []
