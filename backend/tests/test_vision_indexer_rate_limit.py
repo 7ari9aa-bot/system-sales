@@ -252,3 +252,31 @@ def test_retry_after_is_capped() -> None:
     assert circuit.is_open
     clock.now += 301.0
     assert not circuit.is_open
+
+
+@pytest.mark.asyncio
+async def test_unconfigured_provider_returns_stats_contract_not_int(monkeypatch) -> None:
+    """No credentials + no injected provider: provider_blocked stats dict.
+
+    Regression: the unconfigured gate returned a bare ``0`` (callers index
+    ``stats["indexed"]``) and also blocked injected providers, which broke
+    every scripted-provider indexer test in CI where no key is configured.
+    The session is never touched on this path.
+    """
+    from types import SimpleNamespace
+
+    from app.modules.ai.agents.customer.vision import indexer
+
+    monkeypatch.setattr(
+        indexer,
+        "get_settings",
+        lambda: SimpleNamespace(
+            ai_embedding_vision_base_url="https://vision.test",
+            ai_embedding_vision_api_key="",
+        ),
+    )
+    stats = await index_product_images(None, uuid.uuid4())
+    assert stats["indexed"] == 0
+    assert stats["batches"] == 0
+    assert stats["provider_blocked"] is True
+    assert stats["failed_image_ids"] == []

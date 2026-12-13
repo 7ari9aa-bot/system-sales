@@ -604,6 +604,22 @@ _IMAGES_MISSING_LIMIT_SQL = sa.text(
 )
 
 
+def _empty_index_stats() -> dict:
+    """The stats contract every caller (sweep, script, tests) indexes into."""
+    return {
+        "indexed": 0,
+        "batches": 0,
+        "deferred": 0,
+        "permanent_failed": 0,
+        "skipped_permanent": 0,
+        "failed_image_ids": [],
+        "estimated_tokens_reserved": 0,
+        "rate_limited": False,
+        "circuit_open": False,
+        "provider_blocked": False,
+    }
+
+
 async def index_product_images(
     session: AsyncSession,
     tenant_id: uuid.UUID,
@@ -642,11 +658,19 @@ async def index_product_images(
     partial success — the exact failure that kept processed at zero.
     """
     settings = get_settings()
-    if not settings.ai_embedding_vision_base_url or not settings.ai_embedding_vision_api_key:
+    if _provider is None and (
+        not settings.ai_embedding_vision_base_url or not settings.ai_embedding_vision_api_key
+    ):
         # Unconfigured provider: do not burn the sweep budget reserving
-        # tokens tenant by tenant for calls that can never succeed.
+        # tokens tenant by tenant for calls that can never succeed. An
+        # injected provider is the caller's own transport (tests/manual),
+        # so missing settings credentials must not block it. Return the
+        # stats contract with provider_blocked set — the sweep stops the
+        # pass on it — never a bare int callers cannot index.
         logger.warning("vision.indexing_sweep_unconfigured")
-        return 0
+        stats = _empty_index_stats()
+        stats["provider_blocked"] = True
+        return stats
     statuses = sorted(sellable_product_statuses())
     if batch_size is None:
         batch_size = int(settings.ai_embedding_vision_index_batch_size)
@@ -709,18 +733,8 @@ async def index_product_images(
     if limit is not None:
         rows = rows[: max(int(limit), 0)]
 
-    stats = {
-        "indexed": 0,
-        "batches": 0,
-        "deferred": 0,
-        "permanent_failed": 0,
-        "skipped_permanent": skipped_permanent,
-        "failed_image_ids": [],
-        "estimated_tokens_reserved": 0,
-        "rate_limited": False,
-        "circuit_open": False,
-        "provider_blocked": False,
-    }
+    stats = _empty_index_stats()
+    stats["skipped_permanent"] = skipped_permanent
     if not rows:
         return stats
 

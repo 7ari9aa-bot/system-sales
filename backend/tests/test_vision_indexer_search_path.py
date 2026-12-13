@@ -125,6 +125,8 @@ async def test_sweep_pins_bound_search_path_before_enumerating(monkeypatch) -> N
         lambda: SimpleNamespace(
             database_url_admin="postgresql+asyncpg://admin.invalid/db",
             ai_embedding_vision_model="vision-test-model",
+            ai_embedding_vision_index_batch_size=2,
+            ai_embedding_vision_index_sweep_max_seconds=60.0,
         ),
     )
 
