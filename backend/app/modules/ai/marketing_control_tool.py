@@ -100,7 +100,8 @@ def marketing_control_spec() -> ToolSpec:
     return ToolSpec(
         name=TOOL_NAME,
         description=(
-            "Brand marketing control, only when the owner themselves asks in "
+            "Brand marketing control. Use it for the owner's own marketing "
+            "requests in this conversation, only when they themselves ask: "
             "this conversation. view_status/view_performance/explain_provenance "
             "read; open_screen opens the marketing screen; request_content/"
             "request_edit/request_post/request_campaign/request_week record a "
