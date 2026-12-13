@@ -256,8 +256,10 @@ export function ShopSettings() {
       });
       setLegacyHours("");
       setHoursSaved(t("rd.shop.savedCheck"));
-    } catch (e) {
-      setHoursError(e?.message || t("rd.shop.hoursSaveError"));
+    } catch {
+      // Never the raw provider/API message (it once showed an embedding
+      // provider's HTTP 404 to the merchant): one plain Arabic sentence.
+      setHoursError(t("rd.shop.hoursSaveError", "تعذّر حفظ ساعات العمل — جرّب تاني."));
     } finally {
       setHoursSaving(false);
     }

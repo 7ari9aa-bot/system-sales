@@ -26,10 +26,10 @@ VECTOR_DIM = 1536
 
 
 class _ConfiguredSettings:
-    ai_provider_primary = "openai"
-    ai_api_key_primary = "test-key"
-    ai_base_url_primary = "https://api.test/v1"
-    ai_model_primary = "text-embedding-test"
+    ai_embedding_provider = "openai"
+    ai_embedding_api_key = "test-key"
+    ai_embedding_base_url = "https://api.test/v1"
+    ai_embedding_model = "text-embedding-test"
 
 
 def _patch_fixed_embeddings(monkeypatch, value: float = 0.01) -> None:

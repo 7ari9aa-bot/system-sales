@@ -227,8 +227,9 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
       await api(`/ai/store-policies/${policyKey}`, { method: "PUT", body: { content: draft } });
       setOriginal(draft);
       setNotice(t("rd.shop.savedCheck", "✓ تم الحفظ"));
-    } catch (e) {
-      setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
+    } catch {
+      // Never the raw provider/API message: one plain Arabic sentence.
+      setError(t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
     } finally {
       setSaving(false);
     }

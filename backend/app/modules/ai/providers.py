@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from app.core.errors import ExternalProviderError, ValidationError
+from app.core.log_redaction import redact
 from app.core.net_guard import assert_public_url as _net_guard_assert_public_url
 
 logger = logging.getLogger(__name__)
@@ -142,18 +143,67 @@ def _answer_text(content: object) -> str | None:
 _THINK_INNER = re.compile(r"<think(?:ing)?>(.*?)(?:</think(?:ing)?>|$)", re.DOTALL | re.IGNORECASE)
 
 
-def _sanitised_provider_error(status_code: int, what: str) -> ExternalProviderError:
+#: How much of a provider error body survives into logs/alerts. Enough for the
+#: actionable sentence ("model not found"), never a payload dump.
+_PROVIDER_BODY_LIMIT = 300
+
+
+def _safe_provider_body(body: str, *, api_key: str = "") -> str:
+    """A short, secret-free excerpt of a provider error body, for operators.
+
+    A bare "HTTP 404" sent support hunting: the body says WHY (unknown model,
+    wrong endpoint, quota) in one line. The excerpt prefers the structured
+    error message when the body is JSON, collapses whitespace, runs the
+    shared secret redactor over it, strips the exact key we sent if the
+    provider echoed it back, and clips to a few hundred characters. It rides
+    in ``details`` (internal, never in the API envelope) and in log/alert
+    lines — never in the exception message the merchant can see.
+    """
+    text = (body or "").strip()
+    if not text:
+        return ""
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, dict):
+        error = parsed.get("error")
+        candidates = [
+            error.get("message") if isinstance(error, dict) else error,
+            parsed.get("message"),
+            parsed.get("detail"),
+        ]
+        for candidate in candidates:
+            if isinstance(candidate, str) and candidate.strip():
+                text = candidate.strip()
+                break
+    text = " ".join(text.split())
+    if len(api_key) >= 8:
+        # Exact-echo strip; a short key would mangle ordinary words that
+        # merely contain it ("unknown" with key "k").
+        text = text.replace(api_key, "[REDACTED]")
+    return redact(text)[:_PROVIDER_BODY_LIMIT]
+
+
+def _sanitised_provider_error(
+    status_code: int, what: str, *, body: str = "", api_key: str = ""
+) -> ExternalProviderError:
     """An error the client may see: status + generic text, never the provider body.
 
     Provider error bodies carry upstream detail (keys, quotas, model names, internal
     messages) that must not reach the merchant's screen or the SSE error frame — the
     raw body used to be interpolated into the ``ExternalProviderError`` message,
-    which the error envelope returns verbatim. The status is kept in ``details``
-    so support can still tell a 429 from a 500; the body itself is only logged.
+    which the error envelope returns verbatim. The status and a redacted body
+    excerpt are kept in ``details`` (internal only) so support and ops alerts
+    can tell a 404-unknown-model from a 429 without digging through logs.
     """
+    details: dict = {"status_code": status_code}
+    excerpt = _safe_provider_body(body, api_key=api_key)
+    if excerpt:
+        details["provider_body"] = excerpt
     return ExternalProviderError(
         f"{what} failed with HTTP {status_code}",
-        details={"status_code": status_code},
+        details=details,
     )
 
 
@@ -508,9 +558,11 @@ class AIProvider:
                 "ai.provider_error model=%s status=%s body=%s",
                 model,
                 response.status_code,
-                response.text[:300],
+                _safe_provider_body(response.text, api_key=api_key),
             )
-            raise _sanitised_provider_error(response.status_code, "chat completion")
+            raise _sanitised_provider_error(
+                response.status_code, "chat completion", body=response.text, api_key=api_key
+            )
 
         try:
             body = response.json()
@@ -668,7 +720,7 @@ class AIProvider:
                             continue
                         if wait is None:
                             raise _sanitised_provider_error(
-                                exc.status_code, "streamed chat completion"
+                                exc.status_code, "streamed chat completion", body=exc.body
                             ) from exc
                         _remember_window(api_key, model, wait)
                         attempt += 1
@@ -676,7 +728,7 @@ class AIProvider:
                         _KEY_WINDOW.pop((api_key, model), None)
                         continue
                     raise _sanitised_provider_error(
-                        exc.status_code, "streamed chat completion"
+                        exc.status_code, "streamed chat completion", body=exc.body
                     ) from exc
                 except httpx.HTTPError as exc:
                     if attempt == 0:
@@ -765,9 +817,13 @@ class AIProvider:
                     "ai.provider_stream_error model=%s status=%s body=%s",
                     model,
                     response.status_code,
-                    body[:300],
+                    _safe_provider_body(body, api_key=api_key),
                 )
-                raise _StreamHttpError(response.status_code, wait=_rate_limit_wait(response))
+                raise _StreamHttpError(
+                    response.status_code,
+                    wait=_rate_limit_wait(response),
+                    body=_safe_provider_body(body, api_key=api_key),
+                )
             async for line in response.aiter_lines():
                 if not line or not line.startswith("data:"):
                     continue
@@ -870,10 +926,12 @@ class _ReasoningFlagRefused(Exception):
 class _StreamHttpError(Exception):
     """A streamed call's HTTP failure, with the provider's stated reset."""
 
-    def __init__(self, status_code: int, *, wait: float | None = None) -> None:
+    def __init__(self, status_code: int, *, wait: float | None = None, body: str = "") -> None:
         super().__init__(f"streamed chat completion failed with HTTP {status_code}")
         self.status_code = status_code
         self.wait = wait
+        # Already a redacted excerpt (see _safe_provider_body), never raw.
+        self.body = body
 
 
 class EmbeddingProvider:
@@ -906,9 +964,14 @@ class EmbeddingProvider:
                 await client.aclose()
 
         if response.status_code >= 400:
-            raise ExternalProviderError(
-                f"embedding failed with HTTP {response.status_code}",
-                details={"status_code": response.status_code},
+            logger.warning(
+                "ai.provider_error provider=embedding model=%s status=%s body=%s",
+                model,
+                response.status_code,
+                _safe_provider_body(response.text, api_key=api_key),
+            )
+            raise _sanitised_provider_error(
+                response.status_code, "embedding", body=response.text, api_key=api_key
             )
 
         try:
@@ -1003,18 +1066,15 @@ class MultimodalEmbeddingProvider:
             # the turn maps failures to generic owner wording downstream — so
             # the M2 sanitisation rule for chat completions does not apply
             # here (pinned by test_embed_dashscope_error_body_is_surfaced).
+            detail = _safe_provider_body(response.text, api_key=api_key)
             logger.warning(
                 "ai.provider_error provider=vision_embedding status=%s body=%s",
                 response.status_code,
-                response.text[:200],
+                detail,
             )
-            try:
-                detail = response.json().get("message") or response.text[:200]
-            except ValueError:
-                detail = response.text[:200]
             raise ExternalProviderError(
                 f"vision embedding failed with HTTP {response.status_code}: {detail}",
-                details={"status_code": response.status_code},
+                details={"status_code": response.status_code, "provider_body": detail},
             )
 
         try:
@@ -1088,18 +1148,15 @@ class JinaMultimodalEmbeddingProvider:
             # the turn maps failures to generic owner wording downstream — so
             # the M2 sanitisation rule for chat completions does not apply
             # here (pinned by test_http_error_surfaces_the_provider_message).
+            detail = _safe_provider_body(response.text, api_key=api_key)
             logger.warning(
                 "ai.provider_error provider=jina_vision_embedding status=%s body=%s",
                 response.status_code,
-                response.text[:200],
+                detail,
             )
-            try:
-                detail = response.json().get("detail") or response.text[:200]
-            except ValueError:
-                detail = response.text[:200]
             raise ExternalProviderError(
                 f"vision embedding failed with HTTP {response.status_code}: {detail}",
-                details={"status_code": response.status_code},
+                details={"status_code": response.status_code, "provider_body": detail},
             )
 
         try:
@@ -1172,9 +1229,11 @@ class RerankerProvider:
             logger.warning(
                 "ai.provider_error provider=reranker status=%s body=%s",
                 response.status_code,
-                response.text[:200],
+                _safe_provider_body(response.text, api_key=api_key),
             )
-            raise _sanitised_provider_error(response.status_code, "rerank")
+            raise _sanitised_provider_error(
+                response.status_code, "rerank", body=response.text, api_key=api_key
+            )
 
         try:
             body = response.json()

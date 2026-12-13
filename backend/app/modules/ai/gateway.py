@@ -1,7 +1,9 @@
 """AI gateway — model routing, cost recording and monthly budget enforcement.
 
-Reads the tenant's ``model_configs`` row for the requested alias and falls back
-to the deployment-wide primary provider settings. Every call writes a
+Reads the tenant's ``model_configs`` row for the requested alias; chat aliases
+then fall back to the deployment-wide primary provider settings, while
+``embedding`` falls back only to its own ``AI_EMBEDDING_*`` settings and
+``omni`` has no settings fallback at all (a chat model is neither). Every call writes a
 ``model_calls`` row (tokens, latency, cost estimate). The gateway NEVER
 commits — it flushes inside the caller's transaction.
 
@@ -264,6 +266,47 @@ async def _resolve_model_config_uncached(
         }
 
     settings = get_settings()
+
+    # `embedding` and `omni` NEVER fall back to the chat primary settings.
+    # They are different model kinds: sending the chat model name to
+    # /embeddings earned a provider 404 that failed a merchant's policy save
+    # (2026-12-13), and an omni voice turn on a text chat model would fail
+    # the same unattributable way. Each resolves only from its own config —
+    # a tenant model_configs row (above) or, for embedding, the dedicated
+    # AI_EMBEDDING_* deployment settings — and otherwise raises
+    # ValidationError, which the knowledge/policy write paths turn into
+    # "stored pending, unindexed" instead of a failed save.
+    if alias == "embedding":
+        model = (getattr(settings, "ai_embedding_model", "") or "").strip()
+        base_url = (getattr(settings, "ai_embedding_base_url", "") or "").strip()
+        if not model or not base_url:
+            missing = [
+                name
+                for name, value in (
+                    ("AI_EMBEDDING_MODEL", model),
+                    ("AI_EMBEDDING_BASE_URL", base_url),
+                )
+                if not value
+            ]
+            raise ValidationError(
+                "no embedding model configured: set "
+                + " and ".join(missing)
+                + " or add an 'embedding' model_configs row for this tenant"
+            )
+        dimensions = int(getattr(settings, "ai_embedding_dimensions", 0) or 0)
+        return {
+            "provider": (getattr(settings, "ai_embedding_provider", "") or "").strip() or "openai",
+            "model": model,
+            "base_url": base_url,
+            "api_key": getattr(settings, "ai_embedding_api_key", "") or "",
+            "extra": {"dimensions": dimensions} if dimensions > 0 else {},
+        }
+    if alias == "omni":
+        raise ValidationError(
+            "no omni model configured: add an 'omni' model_configs row for "
+            "this tenant (the chat primary is not an omni model)"
+        )
+
     provider = getattr(settings, "ai_provider_primary", "") or ""
     if not provider:
         raise ValidationError(f"no model configured for alias {alias}")
@@ -625,6 +668,10 @@ class AIGateway:
         ``agent_id`` attributes the spend to the calling agent's bucket when the caller knows
         it; genuinely agent-less spend (knowledge ingestion) stays on PLATFORM_BUCKET.
         """
+        # Resolve BEFORE reserving: with no embedding model configured this
+        # raises ValidationError, and a reservation taken first would leak
+        # (nothing settles it on that path) on every policy/knowledge write.
+        config = await resolve_model_config(session, tenant_id, "embedding")
         # §42: embeddings spend budget like chat — reserve up front so the cap
         # holds under concurrency, then settle after the call.
         estimated_tokens = sum(len(t) for t in texts) // 4
@@ -632,7 +679,6 @@ class AIGateway:
         reservation_id = await reserve_budget(
             session, tenant_id, agent_id=None, estimated_cost=estimated
         )
-        config = await resolve_model_config(session, tenant_id, "embedding")
 
         # §43: data-egress policy on the embedding path too — embeddings
         # carry customer text to a provider, so the same gate applies (same
@@ -675,10 +721,10 @@ class AIGateway:
                 raise ValidationError(
                     f"AI embedding provider blocked by data-egress policy: {egress_decision.reason}"
                 )
-            # §47: embeddings hit the SAME provider as chat, so they spend the
-            # SAME per-endpoint breaker (see _provider_breaker). Wrapping only
-            # `chat` left a dead provider reachable through the embedding path —
-            # it would be hammered there while the chat breaker sat open.
+            # §47: embeddings spend the per-endpoint breaker for THEIR endpoint
+            # (see _provider_breaker). Wrapping only `chat` left a dead
+            # provider reachable through the embedding path — it would be
+            # hammered there while the chat breaker sat open.
             vectors = await self._provider_breaker(config).call(
                 self._embeddings.embed,
                 base_url=config["base_url"],
