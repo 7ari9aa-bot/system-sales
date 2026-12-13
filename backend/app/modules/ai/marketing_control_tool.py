@@ -122,7 +122,7 @@ def marketing_control_spec() -> ToolSpec:
         ),
         args_schema=MarketingControlArgs,
         handler=_si_marketing_control,
-        tags=["sales-intelligence", "marketing", "control"],
+        tags=["sales-intelligence"],
         # Writes plan/control state: MEDIUM like si_memory, with its
         # own hash-bound confirmation inside; never an L1 read.
         risk_level="MEDIUM",
