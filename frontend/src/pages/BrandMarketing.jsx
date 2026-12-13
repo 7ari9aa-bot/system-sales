@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { api } from "@/lib/api";
 
 /**
@@ -29,7 +30,7 @@ const STATUS_AR = {
   restricted: "مقيد الحقوق", connected: "مربوط", not_connected: "مش مربوط",
   in_stock: "متاح", low_stock: "كمية قليلة", out_of_stock: "نافد",
 };
-const CHANNEL_AR = { facebook: "فيسبوك", instagram: "إنستجرام", whatsapp: "واتساب", web: "الموقع" };
+const CHANNEL_AR = { facebook: "فيسبوك", instagram: "إنستجرام", messenger: "ماسنجر", whatsapp: "واتساب", web: "الموقع" };
 const KIND_AR = {
   original: "أصلية", generated: "مولّدة", rendered: "مُصيّرة", template: "قالب",
 };
@@ -50,6 +51,19 @@ const TABS = [
   ["library", "المكتبة"], ["brand", "عقل البراند"], ["insights", "الرؤى"],
   ["accounts", "الحسابات"], ["chat", "الشات"],
 ];
+
+/** Deep links: /brand-marketing/<tab> (and the old /marketing/<tab>,
+ * redirected with its subpath intact) open that tab; ?tab= still works.
+ * Unknown segments fall back to approval instead of a second 404 page —
+ * while the flag is off every subpath shows the same clear screen. */
+const TAB_ALIASES = { overview: "approval", "brand-brain": "brand", "week-plan": "week" };
+export function tabFromPath(pathname, search = "") {
+  const segment = (pathname || "").replace(/^\/(brand-marketing|marketing)\/?/, "").split("/")[0];
+  const fromPath = TAB_ALIASES[segment] || segment;
+  if (TABS.some(([id]) => id === fromPath)) return fromPath;
+  const wanted = new URLSearchParams(search || "").get("tab");
+  return TABS.some(([id]) => id === wanted) ? wanted : "approval";
+}
 
 const ar = (v) => STATUS_AR[v] || v || "—";
 const channelAr = (v) => CHANNEL_AR[v] || v || "—";
@@ -221,6 +235,8 @@ export default function BrandMarketing() {
   const [scheduleForms, setScheduleForms] = useState({});
   const [tab, setTab] = useState("approval");
   const [error, setError] = useState("");
+  const [errorStatus, setErrorStatus] = useState(null);
+  const location = useLocation();
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
   const [chat, setChat] = useState([]);
@@ -244,7 +260,9 @@ export default function BrandMarketing() {
       const a = await api("/marketing/workspace/queue?status=approved");
       setApproved(a.items || []);
       setError("");
+      setErrorStatus(null);
     } catch (e) {
+      setErrorStatus(e?.status ?? null);
       setError(errorAr(e, "حصلت مشكلة واحنا بنحمّل مساحة التسويق، جرّب تاني."));
     }
   }, []);
@@ -271,13 +289,12 @@ export default function BrandMarketing() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const wantedTab = params.get("tab");
-    if (TABS.some(([id]) => id === wantedTab)) setTab(wantedTab);
+    setTab(tabFromPath(location.pathname, location.search));
     const kind = params.get("selected_kind");
     const id = params.get("selected_id");
     if (kind && id) setSelected({ kind, id });
     load();
-  }, [load]);
+  }, [load, location.pathname, location.search]);
 
   useEffect(() => {
     if (["library", "brand", "insights", "accounts", "studio"].includes(tab)) {
@@ -399,10 +416,33 @@ export default function BrandMarketing() {
   };
 
   if (error && !data) {
+    // Flag off (API 404) is a state, not a broken page: say plainly that
+    // Brand Marketing is not activated in this environment yet, that
+    // nothing was published or lost, and where to go meanwhile. Every
+    // /brand-marketing/* and old /marketing/* deep link lands here —
+    // never on a generic 404.
+    const flagOff = errorStatus === 404;
     return (
-      <main dir="rtl" className="mx-auto max-w-3xl p-6">
+      <main dir="rtl" className="mx-auto max-w-3xl space-y-4 p-6">
         <h1 className="text-2xl font-bold">تسويق البراند</h1>
-        <p className="mt-4 rounded-xl border p-4" role="alert">{error}</p>
+        <div className="space-y-3 rounded-xl border p-4" role="alert">
+          <p className="font-semibold">{error}</p>
+          {flagOff ? (
+            <p className="text-sm opacity-80">
+              المساحة دي لسه ما اتفعّلتش هنا، فمفيش بوستات بتتجهز أو بتتنشر
+              دلوقتي، ومفيش حاجة من بيانات محلك اتأثرت. أول ما تتفعّل هتفتح
+              من نفس الرابط ده على طول.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Link className={btnPrimary} to="/dashboard">ارجع للوحة التحكم</Link>
+            <Link className={btnGhost} to="/settings/channels">إعدادات القنوات</Link>
+            <Link className={btnGhost} to="/website">موقعي</Link>
+            {!flagOff ? (
+              <button className={btnGhost} onClick={load}>جرّب تاني</button>
+            ) : null}
+          </div>
+        </div>
       </main>
     );
   }
@@ -457,13 +497,13 @@ export default function BrandMarketing() {
       {readiness.empty_catalog ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
           <p>الكتالوج فاضي لسه، فمش هنخترع منتجات. ضيف منتجات بصور وأسعار وهنجهز الأفكار والبوستات للمراجعة.</p>
-          <a className={btnPrimary} href="/products/new">ضيف منتج</a>
+          <Link className={btnPrimary} to="/cashier/products/new">ضيف منتج</Link>
         </div>
       ) : null}
       {readiness.no_page_connected ? (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border p-3 text-sm">
           <p>مفيش صفحة مربوطة لسه. هنجهز المحتوى للمراجعة، والنشر هيستنى ربط الصفحة وموافقتك.</p>
-          <a className={btnPrimary} href="/settings/channels">اربط صفحة</a>
+          <Link className={btnPrimary} to="/settings/channels">اربط صفحة</Link>
         </div>
       ) : null}
 
@@ -649,7 +689,7 @@ export default function BrandMarketing() {
                 أسبوع يبدأ {new Date(plan.week_start).toLocaleDateString("ar-EG")} — الحالة: {ar(plan.status)}
               </p>
               {plan.items.length === 0 ? (
-                <Empty cta={<a className={btnPrimary} href="/products/new">ضيف منتج جاهز</a>}>
+                <Empty cta={<Link className={btnPrimary} to="/cashier/products/new">ضيف منتج جاهز</Link>}>
                   الخطة فاضية عشان مفيش منتجات جاهزة للتسويق لسه، ومش هنوافق على خطة فاضية.
                 </Empty>
               ) : (
@@ -1205,7 +1245,7 @@ function AccountsTab({ state, data, busy, act }) {
                 </p>
                 <p className="opacity-80">{c.publish_note}</p>
                 {!c.connected ? (
-                  <a className={btnGhost} href="/settings/channels">اربط من إعدادات القنوات</a>
+                  <Link className={btnGhost} to="/settings/channels">اربط من إعدادات القنوات</Link>
                 ) : null}
               </div>
             ))}

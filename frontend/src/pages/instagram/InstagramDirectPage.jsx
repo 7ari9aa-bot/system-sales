@@ -53,14 +53,15 @@ function ThreadRow({ row, active, lang, onOpen, onChange }) {
   );
 }
 
-function EmptyThread({ lang, requests }) {
+function EmptyThread({ lang, requests, notConnected }) {
   const isArabic = lang === "ar";
   return (
     <div className="grid h-full place-items-center p-8 text-center">
       <div>
         <span className="mx-auto grid h-24 w-24 place-items-center rounded-full border-2 border-[#0c1014]"><IgMessenger size={48} /></span>
         <h2 className="mt-4 text-[20px] font-normal">{requests ? (isArabic ? "طلبات المراسلة" : "Message requests") : (isArabic ? "رسائلك" : "Your messages")}</h2>
-        <p className="mt-1 text-[14px]" style={{ color: IG.secondary }}>{requests ? (isArabic ? "لما حد يبعتلك طلب مراسلة هيظهر هنا، وردّك عليه يقبله وينقله لرسائلك." : "When someone sends a message request it appears here; replying accepts it into your messages.") : (isArabic ? "لما عميل يبعتلك رسالة على إنستجرام هتظهر هنا وتقدر ترد عليه." : "When a customer messages you on Instagram, it appears here and you can reply.")}</p>
+        <p className="mt-1 text-[14px]" style={{ color: IG.secondary }}>{notConnected ? (isArabic ? "حساب إنستجرام مش مربوط أو ما قدرناش نقراه، فالرسائل مش هتظهر هنا. اربطه من إعدادات القنوات — ربط ماسنجر أو فيسبوك لوحده مش بيربط إنستجرام." : "Instagram isn't connected (or couldn't be read), so messages can't appear here. Connect it in channel settings — Messenger or Facebook alone doesn't connect Instagram.") : requests ? (isArabic ? "لما حد يبعتلك طلب مراسلة هيظهر هنا، وردّك عليه يقبله وينقله لرسائلك." : "When someone sends a message request it appears here; replying accepts it into your messages.") : (isArabic ? "لما عميل يبعتلك رسالة على إنستجرام هتظهر هنا وتقدر ترد عليه." : "When a customer messages you on Instagram, it appears here and you can reply.")}</p>
+        {notConnected && <Link to="/settings/channels" className="mt-3 inline-block rounded-lg px-4 py-[7px] text-[14px] font-semibold text-white" style={{ background: IG.blue }}>{isArabic ? "اربط إنستجرام" : "Connect Instagram"}</Link>}
       </div>
     </div>
   );
@@ -69,7 +70,13 @@ function EmptyThread({ lang, requests }) {
 /** /instagram/direct/inbox, /instagram/direct/requests and /instagram/direct/t/:threadId */
 export default function InstagramDirectPage({ folder: routeFolder = "primary" }) {
   const data = useInstagramData();
-  const { lang, t, username, threads, current, loadingInbox, inboxLoadError, inboxCursor, loadingMoreInbox, loadMoreConversations, selectConversation, setInboxRetryAttempt } = data;
+  const { lang, t, username, account, accountLoading, accountError, demoAccount, threads, current, loadingInbox, inboxLoadError, inboxCursor, loadingMoreInbox, loadMoreConversations, selectConversation, setInboxRetryAttempt } = data;
+  // Empty because Instagram itself is not connected/readable is a
+  // different state from connected-but-quiet: Messenger/Facebook being
+  // connected does not connect Instagram, and the generic "no messages
+  // yet" hid that. Only claim it once the account read has settled.
+  const igNotConnected = !demoAccount && !accountLoading && threads.length === 0
+    && (Boolean(accountError) || !account || !username);
   const { threadId } = useParams();
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
@@ -151,7 +158,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
           )}
           {!loadingInbox && !inboxLoadError && rows.length === 0 && (
             <p className="px-6 py-10 text-center text-[14px]" style={{ color: IG.secondary }}>
-              {query ? (isArabic ? "لا توجد نتائج." : "No results.") : showingArchive ? (isArabic ? "لا توجد محادثات مؤرشفة." : "No archived chats.") : showingRequests ? (isArabic ? "لا توجد طلبات مراسلة." : "No message requests.") : folder === "general" ? (isArabic ? "لا توجد رسائل في العامة." : "No messages in General.") : (isArabic ? "لا توجد رسائل بعد." : "No messages yet.")}
+              {query ? (isArabic ? "لا توجد نتائج." : "No results.") : igNotConnected ? (isArabic ? "إنستجرام مش مربوط لسه، فمفيش رسائل تظهر هنا." : "Instagram isn't connected yet, so there are no messages to show.") : showingArchive ? (isArabic ? "لا توجد محادثات مؤرشفة." : "No archived chats.") : showingRequests ? (isArabic ? "لا توجد طلبات مراسلة." : "No message requests.") : folder === "general" ? (isArabic ? "لا توجد رسائل في العامة." : "No messages in General.") : (isArabic ? "لا توجد رسائل بعد." : "No messages yet.")}
             </p>
           )}
           {rows.map((row) => <ThreadRow key={row.id} row={row} lang={lang} active={row.id === threadId} onOpen={() => openThread(row)} onChange={data.changeListState} />)}
@@ -169,7 +176,7 @@ export default function InstagramDirectPage({ folder: routeFolder = "primary" })
             ? <p role="alert" className="m-auto p-8 text-center text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "هذه المحادثة غير موجودة." : "This chat isn't available."} <Link className="font-semibold" style={{ color: IG.blue }} to="/instagram/direct/inbox">{isArabic ? "رجوع للرسائل" : "Back to messages"}</Link></p>
             : loadingInbox
               ? <div role="status" aria-label={t("common.loading")} data-testid="ig-pane-skeleton" className="grid h-full place-items-center p-8"><span aria-hidden="true" className="h-24 w-24 animate-pulse rounded-full bg-[#efefef]" /></div>
-              : <EmptyThread lang={lang} requests={showingRequests} />}
+              : <EmptyThread lang={lang} requests={showingRequests} notConnected={igNotConnected} />}
       </div>
     </div>
   );

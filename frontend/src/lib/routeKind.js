@@ -6,7 +6,7 @@
 // dictionary it never renders with.
 export const DASHBOARD_ROUTE_PREFIXES = [
   '/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/notifications', '/products',
-  '/inventory', '/pos', '/cashier', '/sales-assistant', '/marketing',
+  '/inventory', '/pos', '/cashier', '/sales-assistant', '/marketing', '/brand-marketing',
   '/analytics', '/owner', '/usage', '/website', '/settings', '/choose-app',
   '/apps/new', '/setup', '/orders', '/plans',
 ];
@@ -21,4 +21,15 @@ const under = (path, base) => path === base || path.startsWith(`${base}/`);
 export function isMarketingPath(pathname) {
   const path = pathname || '/';
   return ![...DASHBOARD_ROUTE_PREFIXES, ...AUTH_ROUTE_PREFIXES].some((base) => under(path, base));
+}
+
+/**
+ * Old /marketing/* deep links land on the same Brand Marketing screen,
+ * keeping the subpath (tab), query and hash — dropping them sent owners
+ * to the approval tab (or, before /brand-marketing was a dashboard
+ * prefix, to a marketing 404) instead of the screen they linked to.
+ */
+export function legacyMarketingTarget(pathname, search = '', hash = '') {
+  const rest = (pathname || '').replace(/^\/marketing\/?/, '');
+  return `/brand-marketing${rest ? `/${rest}` : ''}${search || ''}${hash || ''}`;
 }

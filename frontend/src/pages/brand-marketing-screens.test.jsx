@@ -65,7 +65,8 @@ describe("brand marketing screens", () => {
 
   it("errors Arabic only, empty states have CTAs, touch targets 48px", () => {
     expect(src).toContain("errorAr");
-    expect(src).toContain("/products/new");
+    expect(src).toContain("/cashier/products/new");
+    expect(src).not.toContain('href="/products/new"');
     expect(src).toContain("/settings/channels");
     expect(src).toContain("min-h-12");
     expect(src).toContain("min-w-12");
@@ -79,5 +80,18 @@ describe("brand marketing screens", () => {
     expect(src).toContain("معتمدة ومستنية الجدولة");
     expect(src).toContain('data.mode !== "on"');
     expect(src).toContain("datetime-local");
+  });
+});
+
+describe("brand marketing routing / flag-off", () => {
+  it("deep-link tab comes from subpath or ?tab=, unknown falls back not 404", () => {
+    expect(src).toContain("tabFromPath");
+    expect(src).toContain('"brand-brain": "brand"');
+  });
+  it("flag-off is one clear screen with modern links, not a generic 404", () => {
+    expect(src).toContain("errorStatus === 404");
+    expect(src).toContain("لسه ما اتفعّلتش هنا");
+    expect(src).toContain('to="/website"');
+    expect(src).toContain('to="/dashboard"');
   });
 });

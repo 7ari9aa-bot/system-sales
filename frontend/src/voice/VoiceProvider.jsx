@@ -83,6 +83,7 @@ export const DASHBOARD_VOICE_PATHS = [
   "/cashier",
   "/sales-assistant",
   "/marketing",
+  "/brand-marketing",
   "/analytics",
   "/owner",
   "/usage",

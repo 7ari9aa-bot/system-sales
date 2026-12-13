@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState } from 'react';
-import { isMarketingPath, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from '@/lib/routeKind';
+import { isMarketingPath, legacyMarketingTarget, DASHBOARD_ROUTE_PREFIXES, AUTH_ROUTE_PREFIXES } from '@/lib/routeKind';
 import { BrowserRouter as Router, Route, Routes, Navigate, useLocation, useParams } from 'react-router-dom';
 const PageNotFound = lazy(() => import('./lib/PageNotFound'));
 import { LanguageProvider } from '@/lib/marketing-i18n';
@@ -186,7 +186,9 @@ const DashboardRoutes = () => (
             flag (MARKETING_BRAND_WORKSPACE, off by default) gates the API,
             and the page says so honestly while off. */}
         <Route path="/brand-marketing" element={<BrandMarketing />} />
-        <Route path="/marketing/*" element={<Navigate to="/brand-marketing" replace />} />
+        <Route path="/brand-marketing/*" element={<BrandMarketing />} />
+        <Route path="/marketing" element={<LegacyMarketingRedirect />} />
+        <Route path="/marketing/*" element={<LegacyMarketingRedirect />} />
         {/* F20: /ai is the public assistant page now (MarketingRoutes
             redirects it to /assistant); the settings console stays at
             /settings/ai. The old /ai -> /settings/ai shortcut is gone. */}
@@ -304,6 +306,16 @@ const DashboardRoutes = () => (
   </Routes>
 );
 
+function LegacyMarketingRedirect() {
+  const location = useLocation();
+  return (
+    <Navigate
+      to={legacyMarketingTarget(location.pathname, location.search, location.hash)}
+      replace
+    />
+  );
+}
+
 function LegacyOrderRedirect() {
   const { rest } = useParams();
   // An old /orders/<invoiceId> link lands on that invoice in the sales
@@ -364,7 +376,7 @@ function AppShell() {
  * flash on the homepage were both this one-size fallback. */
 function BootFallback() {
   const { pathname } = useLocation();
-  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
+  if (/^\/(dashboard|inbox|instagram|facebook|customers|notifications|products|inventory|pos|cashier|sales-assistant|marketing|brand-marketing|analytics|owner|usage|website|settings|choose-app|apps|setup|orders)(\/|$)/.test(pathname)) {
     return <AppShellSkeleton />;
   }
   if (/^\/(login|register|forgot-password|reset-password|verify-email|accept-invitation|confirm-email-change)(\/|$)/.test(pathname)) {
