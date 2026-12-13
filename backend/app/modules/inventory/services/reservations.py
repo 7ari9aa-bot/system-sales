@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.inventory.models import InventoryMovement, InventoryReservation
@@ -272,6 +272,65 @@ class InventoryReservationService:
             key = (variant_id, warehouse_id)
             demand[key] = demand.get(key, 0) + int(quantity)
         return demand
+
+    @staticmethod
+    async def active_totals_for_order(
+        session: AsyncSession, tenant_id: UUID, order_id: UUID
+    ) -> list[tuple[UUID, UUID, int]]:
+        """ACTIVE reservation totals for one order, per (variant, warehouse).
+
+        The read orders' cancel path needs to release exactly this order's
+        holds — through this service, never inventory's tables (§8).
+        """
+        rows = (
+            await session.execute(
+                select(
+                    InventoryReservation.variant_id,
+                    InventoryReservation.warehouse_id,
+                    func.sum(InventoryReservation.quantity),
+                )
+                .where(
+                    InventoryReservation.tenant_id == tenant_id,
+                    InventoryReservation.order_id == order_id,
+                    InventoryReservation.status == "ACTIVE",
+                )
+                .group_by(InventoryReservation.variant_id, InventoryReservation.warehouse_id)
+                .order_by(InventoryReservation.variant_id)
+            )
+        ).all()
+        return [(v, w, int(q)) for v, w, q in rows]
+
+    @staticmethod
+    async def order_movement_totals(
+        session: AsyncSession, tenant_id: UUID, order_id: UUID
+    ) -> list[tuple[UUID, UUID, str, int]]:
+        """Sale/return/void movement totals booked against one order.
+
+        The ledger read behind the cancel unwind: what a converted sale
+        took off the shelf, net of returns/voids already booked.
+        """
+        rows = (
+            await session.execute(
+                select(
+                    InventoryMovement.variant_id,
+                    InventoryMovement.warehouse_id,
+                    InventoryMovement.reason,
+                    func.sum(InventoryMovement.quantity),
+                )
+                .where(
+                    InventoryMovement.tenant_id == tenant_id,
+                    InventoryMovement.reference_type == "order",
+                    InventoryMovement.reference_id == order_id,
+                    InventoryMovement.reason.in_(("sale", "return", "void")),
+                )
+                .group_by(
+                    InventoryMovement.variant_id,
+                    InventoryMovement.warehouse_id,
+                    InventoryMovement.reason,
+                )
+            )
+        ).all()
+        return [(v, w, r, int(q)) for v, w, r, q in rows]
 
     @staticmethod
     async def cancel_for_order(session: AsyncSession, tenant_id: UUID, order_id: UUID) -> int:

@@ -1105,6 +1105,8 @@ async def _control_execute_one(session, tenant_id, action, target_ref, detail, n
         "item_status": item.status,
         "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
     }
+
+
 async def control_action(
     session: AsyncSession,
     *,

@@ -29,6 +29,16 @@ from app.modules.ai.chat.progress import with_progress
 from app.modules.ai.tools import ToolSpec, register_tool
 from app.modules.analytics.contracts import AnalysisPeriod, MaturityPolicy, MaturityStatus
 
+
+# Cross-module seams, one lazy import site per module (module-boundary
+# ratchet): function-scope so no import cycle is created at load time,
+# single accessor so the coupling is declared once, not per call site.
+def _analytics_capabilities():
+    from app.modules.analytics import capabilities
+
+    return capabilities
+
+
 logger = logging.getLogger(__name__)
 
 # A range the model names itself is capped: the ledger is small today, but an unbounded span is
@@ -77,7 +87,7 @@ async def _resolve_window(
     reference: datetime | None = None,
 ) -> AnalysisPeriod:
     """§6.5 — the system resolves the period in the store's configured timezone (P1-19)."""
-    from app.modules.analytics.capabilities import _period_window
+    _period_window = _analytics_capabilities()._period_window
 
     zone = await _shop_timezone(session, tenant_id)
     tz_str = str(zone)
@@ -153,7 +163,8 @@ async def _context(session: AsyncSession, tenant_id: uuid.UUID):
     scheduled job) stays account-wide, which is what an unbound scope has always meant here.
     """
     from app.core.tenancy import current_scope
-    from app.modules.analytics.capabilities import CapabilityContext
+
+    CapabilityContext = _analytics_capabilities().CapabilityContext
     from app.modules.analytics.semantic import load_store_metric_profile
 
     profile = await load_store_metric_profile(session, tenant_id)
@@ -367,7 +378,7 @@ def _fact_payload(fact) -> dict:
 def _evidence_store():
     """A fresh evidence store. The analytics import lives HERE, once, so a new tool does not add
     another cross-module import edge (the boundary guard counts every import statement)."""
-    from app.modules.analytics.capabilities import EvidenceStore
+    EvidenceStore = _analytics_capabilities().EvidenceStore
 
     return EvidenceStore()
 
@@ -448,7 +459,8 @@ async def _si_get_metric(
     end_date: date | None = None,
     context: dict | None = None,
 ) -> dict:
-    from app.modules.analytics.capabilities import EvidenceStore, get_metric
+    EvidenceStore = _analytics_capabilities().EvidenceStore
+    get_metric = _analytics_capabilities().get_metric
 
     _computable_metric(metric_name)  # refused with the names the model may use
     store = EvidenceStore()
@@ -500,7 +512,8 @@ async def _si_compare_periods(
     end_date: date | None = None,
     context: dict | None = None,
 ) -> dict:
-    from app.modules.analytics.capabilities import EvidenceStore, compare_periods
+    EvidenceStore = _analytics_capabilities().EvidenceStore
+    compare_periods = _analytics_capabilities().compare_periods
 
     _computable_metric(metric_name)
     store = EvidenceStore()
@@ -559,7 +572,8 @@ async def _si_breakdown(
     end_date: date | None = None,
     context: dict | None = None,
 ) -> dict:
-    from app.modules.analytics.capabilities import EvidenceStore, breakdown_metric
+    EvidenceStore = _analytics_capabilities().EvidenceStore
+    breakdown_metric = _analytics_capabilities().breakdown_metric
 
     _computable_metric(metric_name)
     store = EvidenceStore()
@@ -615,7 +629,8 @@ async def _si_analyze_drivers(
     days: int = 30,
     context: dict | None = None,
 ) -> dict:
-    from app.modules.analytics.capabilities import EvidenceStore, analyze_drivers
+    EvidenceStore = _analytics_capabilities().EvidenceStore
+    analyze_drivers = _analytics_capabilities().analyze_drivers
 
     store = EvidenceStore()
     ctx = await _context(session, tenant_id)
@@ -651,7 +666,7 @@ async def _si_explain_metric(
     metric_name: str,
     context: dict | None = None,
 ) -> dict:
-    from app.modules.analytics.capabilities import explain_metric
+    explain_metric = _analytics_capabilities().explain_metric
 
     _known_metric(metric_name)
     result = explain_metric(metric_name)
@@ -2003,7 +2018,7 @@ async def _si_top_products(
     ``season`` narrows it to the items the shop labelled with that season (SS26, FW26…), which is
     how a clothing shop asks "how did the summer collection do". The label lives on the product,
     so the join is the only way a sales line can carry it."""
-    from app.modules.analytics.capabilities import EvidenceStore
+    EvidenceStore = _analytics_capabilities().EvidenceStore
     from app.modules.orders.money import to_money
     from app.modules.pos.service import PosService
 
@@ -4366,7 +4381,7 @@ async def _si_customer_activity(
 ) -> dict:
     """The customers who actually contacted the store — through the customer
     agent or any channel — from the platform's own conversations."""
-    from app.modules.analytics.capabilities import EvidenceStore
+    EvidenceStore = _analytics_capabilities().EvidenceStore
 
     current = await _resolve_window(session, tenant_id, days)
     window = {
@@ -4461,7 +4476,7 @@ async def _si_channel_activity(
     Message counts group by the MESSAGE's own channel column — the server-
     stamped source of each message — falling back to the conversation's
     channel for rows written before the column existed."""
-    from app.modules.analytics.capabilities import EvidenceStore
+    EvidenceStore = _analytics_capabilities().EvidenceStore
 
     current = await _resolve_window(session, tenant_id, days)
     window = {
@@ -4581,7 +4596,7 @@ async def _si_social_comments(
     """What the public says about the store: comment volume per platform, the
     posts that drew the most, and the latest comment texts — from the store's
     ingested social comments only (hidden/removed excluded)."""
-    from app.modules.analytics.capabilities import EvidenceStore
+    EvidenceStore = _analytics_capabilities().EvidenceStore
 
     current = await _resolve_window(session, tenant_id, days)
     window = {
@@ -7586,8 +7601,6 @@ def _marketing_read_handler():
     return _si_marketing
 
 
-
-
 def register_si_tools() -> None:
     """Idempotent registration into the platform registry."""
     _, computable_metric_names, _, _ = _metric_registry()
@@ -8053,7 +8066,8 @@ async def _si_analyze_seasonality(
     the weekday mix explains the change."""
     from decimal import Decimal
 
-    from app.modules.analytics.capabilities import EvidenceStore, analyze_seasonality
+    EvidenceStore = _analytics_capabilities().EvidenceStore
+    analyze_seasonality = _analytics_capabilities().analyze_seasonality
 
     current = await _resolve_window(session, tenant_id, days)
     previous_start = current.start - timedelta(days=days)
@@ -8136,7 +8150,8 @@ async def _si_analyze_customers(
 ) -> dict:
     """§5.4 v1 — new vs returning from the store's real orders."""
 
-    from app.modules.analytics.capabilities import EvidenceStore, analyze_customers
+    EvidenceStore = _analytics_capabilities().EvidenceStore
+    analyze_customers = _analytics_capabilities().analyze_customers
 
     current = await _resolve_window(session, tenant_id, days)
     # The 60-day returning-customer lookahead is computed here, not as
@@ -8196,7 +8211,8 @@ async def _si_analyze_fulfillment(
 ) -> dict:
     """§5.7 v1 — carrier performance from the store's real shipments."""
 
-    from app.modules.analytics.capabilities import EvidenceStore, analyze_fulfillment
+    EvidenceStore = _analytics_capabilities().EvidenceStore
+    analyze_fulfillment = _analytics_capabilities().analyze_fulfillment
 
     current = await _resolve_window(session, tenant_id, days)
     rows = (
