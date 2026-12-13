@@ -103,6 +103,11 @@ class ControlStatusOut(_Out):
     card: dict[str, Any] = {}
 
 
+class ControlLookupOut(_Out):
+    found: bool
+    result: dict[str, Any] | None = None
+
+
 class ControlActionOut(_Out):
     action: str
     allowed: bool

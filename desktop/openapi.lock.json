@@ -1,8 +1,8 @@
 {
   "measured": {
     "operations": 834,
-    "sha256": "51b46f939b351dd2708034660cb3c8af899b05a97fca8b82a289aa0aef55aabb",
-    "typed_operations": 484
+    "sha256": "777c89ece9c043534797e34c22610eecd71bcd969b9ad5abcf828af72add77b6",
+    "typed_operations": 485
   },
   "spec": {
     "components": {
@@ -6620,6 +6620,32 @@
             "action"
           ],
           "title": "ControlIn",
+          "type": "object"
+        },
+        "ControlLookupOut": {
+          "additionalProperties": true,
+          "properties": {
+            "found": {
+              "title": "Found",
+              "type": "boolean"
+            },
+            "result": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Result"
+            }
+          },
+          "required": [
+            "found"
+          ],
+          "title": "ControlLookupOut",
           "type": "object"
         },
         "ControlStatusOut": {
@@ -79239,7 +79265,9 @@
             "200": {
               "content": {
                 "application/json": {
-                  "schema": {}
+                  "schema": {
+                    "$ref": "#/components/schemas/ControlLookupOut"
+                  }
                 }
               },
               "description": "Successful Response"

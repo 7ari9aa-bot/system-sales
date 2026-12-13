@@ -23,6 +23,7 @@ from app.modules.marketing.routers.schemas_out import (
     CardOut,
     ChatOut,
     ControlActionOut,
+    ControlLookupOut,
     ControlStatusOut,
     PlanDecisionOut,
     ProfileWrapOut,
@@ -464,7 +465,7 @@ async def control_status(ctx: TenantCtxDep):
     }
 
 
-@router.get("/marketing/control/lookup")
+@router.get("/marketing/control/lookup", response_model=ControlLookupOut)
 async def control_lookup(ctx: TenantCtxDep, idempotency_key: str):
     """Resolve an UNKNOWN control outcome by its idempotency key.
 
