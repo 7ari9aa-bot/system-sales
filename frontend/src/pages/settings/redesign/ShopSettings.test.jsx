@@ -256,6 +256,44 @@ describe("ShopSettings", () => {
   });
 });
 
+describe("ShopSettings save errors never show the raw provider message", () => {
+  it("a failed hours save shows plain Arabic, not the embedding provider 404", async () => {
+    setupApi();
+    const base = apiMock.getMockImplementation();
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path === "/ai/store-policies/hours" && opts?.method === "PUT") {
+        throw new Error("embedding failed with HTTP 404");
+      }
+      return base(path, opts);
+    });
+    renderPage();
+    const open = await screen.findByLabelText("السبت — وقت الفتح");
+    fireEvent.change(open, { target: { value: "10:00" } });
+    fireEvent.click(screen.getByText("حفظ ساعات العمل"));
+    expect(await screen.findByText("تعذّر حفظ ساعات العمل — جرّب تاني.")).toBeTruthy();
+    expect(screen.queryByText(/embedding failed/)).toBeNull();
+  });
+
+  it("a failed policy save shows plain Arabic, not the raw API message", async () => {
+    setupApi();
+    const base = apiMock.getMockImplementation();
+    apiMock.mockImplementation(async (path, opts) => {
+      if (path === "/ai/store-policies/warranty" && opts?.method === "PUT") {
+        throw new Error("embedding failed with HTTP 404");
+      }
+      return base(path, opts);
+    });
+    renderPage();
+    await screen.findByLabelText("اسم المحل");
+    fireEvent.click(screen.getAllByRole("button", { name: /سياسات المحل/ }).at(-1));
+    const warranty = await screen.findByLabelText("ماذا نقول عن الضمان؟");
+    fireEvent.change(warranty, { target: { value: "الضمان 30 يوم" } });
+    fireEvent.click(screen.getByText("حفظ سياسة الضمان"));
+    expect(await screen.findByText("تعذّر الحفظ — جرّب تاني.")).toBeTruthy();
+    expect(screen.queryByText(/embedding failed/)).toBeNull();
+  });
+});
+
 describe("ShopSettings v2 completeness (audit)", () => {
   it("tenant rename is distinct from trade_name; no dead brand-colour control", async () => {
     setupApi();
