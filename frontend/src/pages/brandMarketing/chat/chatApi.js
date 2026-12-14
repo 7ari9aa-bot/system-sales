@@ -1,19 +1,22 @@
 /**
- * Adapter between the clean chat UI and the Brand Marketing chat contract
- * (see CONTRACT.md in this folder).
+ * Adapter between the clean chat UI and the Brand Marketing chat-threads
+ * backend (slice A, merged in the integration branch).
  *
- * Coordinated contract (audit 2026-12-14): real server-side threads —
- * create / list (recents) / search / get / messages / send / archive.
- * The backend on main ae8033b8 only has the one-shot
- * POST /marketing/workspace/chat with no thread entity, so until the
- * backend threads slice lands these calls answer 404 and the UI shows an
- * honest unavailable state. This adapter deliberately does NOT fall back
- * to the one-shot endpoint or invent local recents: a persistent-looking
- * chat whose history evaporates is worse than an honest "not yet".
+ * Wire contract (backend/app/modules/marketing/routers/workspace.py):
+ * - GET    /marketing/workspace/chat/threads?search=&include_archived=&limit=
+ *          -> { threads, mode, brain_configured }
+ * - POST   /marketing/workspace/chat/threads { title?, client_key? } -> thread
+ * - GET    /marketing/workspace/chat/threads/{id} -> thread
+ * - PATCH  /marketing/workspace/chat/threads/{id} { title?, status? } -> thread
+ *          (archive = status:"archived", restore = status:"active", rename = title)
+ * - GET    .../threads/{id}/messages?before_seq=&limit= -> { thread, messages }
+ * - POST   .../threads/{id}/messages { message, context, idempotency_key }
+ *          -> { thread, merchant_message, assistant_message, ... }
  *
- * Decision/confirmation execution reuses the endpoints that already exist
- * on main (post decision + control confirm) — cards are the only gate;
- * free-text approval approves nothing.
+ * No fallback to the one-shot endpoint and no fake/local recents: if the
+ * surface is absent (flag off) the UI shows its honest unavailable state.
+ * Decision/confirmation execution reuses the existing gated endpoints —
+ * cards are the only gate; free-text approval approves nothing.
  */
 import { api } from "@/lib/api";
 import {
@@ -37,21 +40,28 @@ function query(params) {
 }
 
 export const chatApi = {
-  /** Recents: newest first. `q` searches titles/message text server-side;
-   * `archived: true` lists the archive instead of active threads. */
+  /** Recents: newest first. `q` searches titles/message text server-side
+   * (`search` on the wire). `archived: true` asks for archived threads:
+   * the backend only has include_archived, so we request both and keep
+   * the archived ones — never invent a list the server did not return. */
   async listThreads({ q = "", archived = false, limit = 50, signal } = {}) {
     const payload = await api(
-      `${BASE}/threads${query({ q: q.trim() || undefined, archived: archived || undefined, limit })}`,
+      `${BASE}/threads${query({
+        search: q.trim() || undefined,
+        include_archived: archived || undefined,
+        limit,
+      })}`,
       { signal },
     );
-    return normalizeThreads(payload);
+    const rows = normalizeThreads(payload);
+    return archived ? rows.filter((t) => t.status === "archived") : rows;
   },
 
-  async createThread({ title } = {}) {
-    const payload = await api(`${BASE}/threads`, {
-      method: "POST",
-      body: title ? { title } : {},
-    });
+  async createThread({ title, clientKey } = {}) {
+    const body = {};
+    if (title) body.title = title;
+    if (clientKey) body.client_key = clientKey;
+    const payload = await api(`${BASE}/threads`, { method: "POST", body });
     return normalizeThread(payload?.thread ?? payload);
   },
 
@@ -60,18 +70,20 @@ export const chatApi = {
     return normalizeThread(payload?.thread ?? payload);
   },
 
-  /** Latest page first; `before` is the oldest loaded message id and asks
-   * for the page before it. Returns { messages, hasMore } oldest→newest. */
-  async listMessages(threadId, { before, limit = 50, signal } = {}) {
+  /** Latest page first; `beforeSeq` is the oldest loaded message's
+   * sequence_no and asks for the page before it. The backend sends no
+   * has_more, so a full page is the honest signal there may be more.
+   * Returns { messages, hasMore } oldest→newest. */
+  async listMessages(threadId, { beforeSeq, limit = 50, signal } = {}) {
     const payload = await api(
-      `${BASE}/threads/${encodeURIComponent(threadId)}/messages${query({ before, limit })}`,
+      `${BASE}/threads/${encodeURIComponent(threadId)}/messages${query({
+        before_seq: beforeSeq ?? undefined,
+        limit,
+      })}`,
       { signal },
     );
     const messages = normalizeMessages(payload);
-    return {
-      messages,
-      hasMore: Boolean(payload?.has_more ?? payload?.hasMore ?? messages.length >= limit),
-    };
+    return { messages, hasMore: messages.length >= limit };
   },
 
   /**
@@ -88,15 +100,12 @@ export const chatApi = {
         context: { screen: "chat", selected: contextSelection(context) },
         idempotency_key: idempotencyKey,
       },
-      headers: { "Idempotency-Key": idempotencyKey },
     });
     const userMessage =
       normalizeMessage(
-        payload?.user_message ?? payload?.merchant_message,
+        payload?.merchant_message ?? payload?.user_message,
         `srv-user-${idempotencyKey}`,
       ) ||
-      // Flat reply shape (no echoed user row): the optimistic bubble is
-      // confirmed under the idempotency key instead of duplicated.
       normalizeMessage(
         { id: `srv-user-${idempotencyKey}`, role: "merchant", body: message },
         `srv-user-${idempotencyKey}`,
@@ -113,15 +122,24 @@ export const chatApi = {
     };
   },
 
+  /** Archive/restore/rename are one PATCH on the backend. */
   async archiveThread(threadId, archived = true) {
-    const payload = await api(`${BASE}/threads/${encodeURIComponent(threadId)}/archive`, {
-      method: "POST",
-      body: { archived },
+    const payload = await api(`${BASE}/threads/${encodeURIComponent(threadId)}`, {
+      method: "PATCH",
+      body: { status: archived ? "archived" : "active" },
     });
     return normalizeThread(payload?.thread ?? payload);
   },
 
-  /** Existing endpoint (main): merchant decision on a post, from its card. */
+  async renameThread(threadId, title) {
+    const payload = await api(`${BASE}/threads/${encodeURIComponent(threadId)}`, {
+      method: "PATCH",
+      body: { title },
+    });
+    return normalizeThread(payload?.thread ?? payload);
+  },
+
+  /** Existing endpoint: merchant decision on a post, from its card. */
   async decidePost(specId, decision, reason = null) {
     return api(`/marketing/workspace/posts/${encodeURIComponent(specId)}/decision`, {
       method: "POST",
@@ -129,14 +147,12 @@ export const chatApi = {
     });
   },
 
-  /** Existing endpoint (main): hash-bound single-use confirmation token. */
+  /** Existing endpoint: hash-bound single-use confirmation token. */
   async confirmAction(confirmationToken) {
     const payload = await api("/marketing/control/confirm", {
       method: "POST",
       body: { confirmation_token: confirmationToken },
     });
-    // The control API answers with a result card; surface it as a message
-    // so it lands inline in the thread like every other structured card.
     return normalizeMessage(
       {
         id: `confirm-${confirmationToken}`,

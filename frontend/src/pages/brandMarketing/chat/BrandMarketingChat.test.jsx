@@ -24,9 +24,9 @@ function makeClient(overrides = {}) {
     ],
     messages: {
       "t-today": [
-        { id: "m1", role: "merchant", body: "جهز حملة لتشكيلة الشتا", cards: [], created_at: iso(HOUR) },
+        { id: "m1", sequence_no: 2, role: "merchant", body: "جهز حملة لتشكيلة الشتا", cards: [], created_at: iso(HOUR) },
         {
-          id: "m2",
+          id: "m2", sequence_no: 3,
           role: "assistant",
           body: "جهزت **مسودة** الحملة:\n\n- بوست الجواكت\n- بوست البلوفرات",
           cards: [
@@ -79,11 +79,10 @@ function makeClient(overrides = {}) {
       return thread;
     }),
     getThread: vi.fn(async (id) => state.threads.find((t) => t.id === id)),
-    listMessages: vi.fn(async (id, { before } = {}) => {
+    listMessages: vi.fn(async (id, { beforeSeq } = {}) => {
       const rows = state.messages[id] || [];
-      if (!before) return { messages: rows.slice(-2), hasMore: rows.length > 2 };
-      const index = rows.findIndex((m) => m.id === before);
-      return { messages: rows.slice(0, index), hasMore: false };
+      if (beforeSeq == null) return { messages: rows.slice(-2), hasMore: rows.length > 2 };
+      return { messages: rows.filter((m) => (m.sequence_no ?? 0) < beforeSeq), hasMore: false };
     }),
     sendMessage: vi.fn(async (threadId, { message, context, idempotencyKey }) => {
       state.sent.push({ threadId, message, context, idempotencyKey });
@@ -112,6 +111,11 @@ function makeClient(overrides = {}) {
     archiveThread: vi.fn(async (id, archived) => {
       const thread = state.threads.find((t) => t.id === id);
       if (thread) thread.status = archived ? "archived" : "active";
+      return thread;
+    }),
+    renameThread: vi.fn(async (id, title) => {
+      const thread = state.threads.find((t) => t.id === id);
+      if (thread) thread.title = title;
       return thread;
     }),
     decidePost: vi.fn(async (specId, decision, reason) => {
@@ -375,7 +379,7 @@ describe("brand marketing clean chat", () => {
   it("drafts survive thread switching and older messages paginate", async () => {
     const client = makeClient();
     client.state.messages["t-today"] = [
-      { id: "m0", role: "assistant", body: "أقدم رسالة", cards: [], created_at: iso(2 * HOUR) },
+      { id: "m0", sequence_no: 1, role: "assistant", body: "أقدم رسالة", cards: [], created_at: iso(2 * HOUR) },
       ...client.state.messages["t-today"],
     ];
     renderChat(client, { initialThreadId: "t-today" });

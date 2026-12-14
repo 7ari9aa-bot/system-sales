@@ -1,5 +1,5 @@
 import React from "react";
-import { Archive, ArchiveRestore, MessageSquarePlus, Search, X } from "lucide-react";
+import { Archive, ArchiveRestore, MessageSquarePlus, Pencil, Search, X } from "lucide-react";
 import { groupRecents, threadTitle } from "./chatModel";
 
 /**
@@ -22,7 +22,11 @@ export default function RecentsList({
   showArchived,
   onToggleArchived,
   loading,
+  onRename,
+  showHeaderActions = true,
 }) {
+  const [renamingId, setRenamingId] = React.useState(null);
+  const [renameDraft, setRenameDraft] = React.useState("");
   const groups = groupRecents(threads || []);
   const isSearching = Boolean(search?.trim());
 
@@ -45,6 +49,43 @@ export default function RecentsList({
             {threadTitle(thread)}
           </span>
         </button>
+        {renamingId === thread.id ? (
+          <form
+            className="absolute inset-x-1 top-1/2 flex -translate-y-1/2 gap-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const title = renameDraft.trim();
+              setRenamingId(null);
+              if (title && title !== threadTitle(thread)) onRename?.(thread, title);
+            }}
+          >
+            <input
+              autoFocus
+              value={renameDraft}
+              onChange={(e) => setRenameDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setRenamingId(null)}
+              aria-label="اسم المحادثة الجديد"
+              data-testid="bm-thread-rename-input"
+              dir="auto"
+              className="min-h-10 min-w-0 flex-1 rounded-lg border border-border bg-card px-2 text-sm text-foreground outline-none"
+            />
+            <button type="submit" className="min-h-10 shrink-0 rounded-lg border border-border bg-card px-2 text-xs font-semibold">
+              احفظ
+            </button>
+          </form>
+        ) : null}
+        {onRename && renamingId !== thread.id ? (
+          <button
+            type="button"
+            onClick={() => { setRenamingId(thread.id); setRenameDraft(threadTitle(thread)); }}
+            aria-label={`غيّر اسم محادثة ${threadTitle(thread)}`}
+            title="غيّر الاسم"
+            data-testid="bm-thread-rename"
+            className="absolute end-10 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground opacity-0 transition-opacity hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 group-hover:opacity-100 max-lg:opacity-60"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+          </button>
+        ) : null}
         <button
           type="button"
           onClick={() => (archived ? onRestore(thread) : onArchive(thread))}
@@ -65,6 +106,7 @@ export default function RecentsList({
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-testid="bm-recents">
+      {showHeaderActions ? (
       <div className="shrink-0 space-y-2 p-3 pb-2">
         <button
           type="button"
@@ -101,6 +143,7 @@ export default function RecentsList({
           ) : null}
         </div>
       </div>
+      ) : null}
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {loading ? (

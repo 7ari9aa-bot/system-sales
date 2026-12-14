@@ -124,6 +124,7 @@ export function normalizeMessage(raw, fallbackId = null) {
     body: raw.body ?? raw.content ?? raw.text ?? "",
     cards: Array.isArray(raw.cards) ? raw.cards : [],
     created_at: raw.created_at || null,
+    sequence_no: raw.sequence_no ?? null,
     provenance: raw.provenance || null,
     status: "sent",
     idempotency_key: raw.idempotency_key || null,

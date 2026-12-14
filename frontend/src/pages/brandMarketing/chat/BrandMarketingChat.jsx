@@ -228,12 +228,24 @@ export default function BrandMarketingChat({
     }
   };
 
+  const renameThread = async (thread, title) => {
+    try {
+      const updated = await client.renameThread(thread.id, title);
+      const apply = (rows) =>
+        rows.map((t) => (t.id === thread.id ? { ...t, title: updated?.title ?? title } : t));
+      setThreads(apply);
+      setArchivedThreads(apply);
+    } catch (e) {
+      setError(errorAr(e, "تغيير الاسم ما كملش، جرّب تاني."));
+    }
+  };
+
   const loadOlder = async () => {
     if (!activeId || loadingOlder || messages.length === 0) return;
     setLoadingOlder(true);
     try {
       const { messages: rows, hasMore: more } = await client.listMessages(activeId, {
-        before: messages[0].id,
+        beforeSeq: messages[0].sequence_no ?? undefined,
       });
       setMessages((current) => {
         const known = new Set(current.map((m) => m.id));
@@ -446,6 +458,7 @@ export default function BrandMarketingChat({
       onSelect={selectThread}
       onArchive={archiveThread}
       onRestore={restoreThread}
+      onRename={renameThread}
       showArchived={showArchived}
       onToggleArchived={toggleArchived}
       loading={loadingList && !listReady}

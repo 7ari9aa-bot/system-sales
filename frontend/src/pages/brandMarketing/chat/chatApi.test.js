@@ -5,43 +5,64 @@ vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
 
 const { chatApi } = await import("./chatApi");
 
-describe("brand marketing chat adapter", () => {
+describe("brand marketing chat adapter (aligned to backend threads)", () => {
   beforeEach(() => mockApi.mockReset());
 
-  it("lists recents and searches server-side", async () => {
-    mockApi.mockResolvedValue({ items: [{ id: "t1", title: "حملة الشتا", updated_at: "2026-12-14T10:00:00" }] });
+  it("lists recents with search= and include_archived= on the wire", async () => {
+    mockApi.mockResolvedValue({
+      threads: [{ id: "t1", title: "حملة الشتا", status: "active", updated_at: "2026-12-14T10:00:00" }],
+      mode: "shadow",
+      brain_configured: false,
+    });
     const rows = await chatApi.listThreads({ q: "شتا" });
     expect(mockApi).toHaveBeenCalledWith(
-      "/marketing/workspace/chat/threads?q=%D8%B4%D8%AA%D8%A7&limit=50",
+      "/marketing/workspace/chat/threads?search=%D8%B4%D8%AA%D8%A7&limit=50",
       { signal: undefined },
     );
     expect(rows[0]).toMatchObject({ id: "t1", title: "حملة الشتا", status: "active" });
 
-    mockApi.mockResolvedValue({ items: [] });
-    await chatApi.listThreads({ archived: true });
-    expect(mockApi.mock.calls.at(-1)[0]).toContain("archived=true");
+    mockApi.mockResolvedValue({
+      threads: [
+        { id: "t1", title: "شغالة", status: "active" },
+        { id: "t2", title: "مؤرشفة", status: "archived" },
+      ],
+    });
+    const archived = await chatApi.listThreads({ archived: true });
+    expect(mockApi.mock.calls.at(-1)[0]).toContain("include_archived=true");
+    expect(archived.map((t) => t.id)).toEqual(["t2"]);
   });
 
-  it("creates, gets and archives threads", async () => {
+  it("creates with client_key and archives/restores/renames via PATCH", async () => {
     mockApi.mockResolvedValue({ id: "t9", title: null, status: "active" });
-    await expect(chatApi.createThread({})).resolves.toMatchObject({ id: "t9" });
+    await expect(chatApi.createThread({ clientKey: "k-new" })).resolves.toMatchObject({ id: "t9" });
     expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/chat/threads", {
       method: "POST",
-      body: {},
+      body: { client_key: "k-new" },
     });
 
-    mockApi.mockResolvedValue({ thread: { id: "t9", status: "archived" } });
+    mockApi.mockResolvedValue({ id: "t9", status: "archived" });
     await expect(chatApi.archiveThread("t9", true)).resolves.toMatchObject({ status: "archived" });
     expect(mockApi.mock.calls.at(-1)).toEqual([
-      "/marketing/workspace/chat/threads/t9/archive",
-      { method: "POST", body: { archived: true } },
+      "/marketing/workspace/chat/threads/t9",
+      { method: "PATCH", body: { status: "archived" } },
+    ]);
+
+    mockApi.mockResolvedValue({ id: "t9", status: "active" });
+    await chatApi.archiveThread("t9", false);
+    expect(mockApi.mock.calls.at(-1)[1]).toEqual({ method: "PATCH", body: { status: "active" } });
+
+    mockApi.mockResolvedValue({ id: "t9", title: "اسم جديد", status: "active" });
+    await expect(chatApi.renameThread("t9", "اسم جديد")).resolves.toMatchObject({ title: "اسم جديد" });
+    expect(mockApi.mock.calls.at(-1)).toEqual([
+      "/marketing/workspace/chat/threads/t9",
+      { method: "PATCH", body: { title: "اسم جديد" } },
     ]);
   });
 
   it("sends free text only — no intent, structured context, idempotency key", async () => {
     mockApi.mockResolvedValue({
-      user_message: { id: "m1", role: "merchant", body: "موافق", idempotency_key: "k1" },
-      assistant_message: { id: "m2", role: "assistant", body: "الموافقة من الكارت بس.", cards: [] },
+      merchant_message: { id: "m1", sequence_no: 1, role: "merchant", body: "موافق" },
+      assistant_message: { id: "m2", sequence_no: 2, role: "assistant", body: "الموافقة من الكارت بس.", cards: [] },
       thread: { id: "t1", title: "موافق", updated_at: "2026-12-14T10:01:00" },
     });
     const result = await chatApi.sendMessage("t1", {
@@ -57,35 +78,27 @@ describe("brand marketing chat adapter", () => {
       idempotency_key: "k1",
     });
     expect(options.body).not.toHaveProperty("intent");
-    expect(options.headers).toEqual({ "Idempotency-Key": "k1" });
+    expect(result.userMessage.id).toBe("m1");
+    expect(result.userMessage.sequence_no).toBe(1);
     expect(result.assistantMessage.body).toContain("الكارت");
     expect(result.thread.title).toBe("موافق");
   });
 
-  it("normalizes a flat assistant reply and paginates messages", async () => {
+  it("paginates messages with before_seq and infers hasMore from a full page", async () => {
     mockApi.mockResolvedValue({
-      body: "عقل التسويق مش مفعّل لسه",
-      cards: [],
-      provenance: { reason: "brain_not_configured" },
+      thread: { id: "t1", status: "active" },
+      messages: [{ id: "m5", sequence_no: 5, role: "assistant", body: "أقدم" }],
     });
-    const result = await chatApi.sendMessage("t1", {
-      message: "جهز بوست",
-      context: null,
-      idempotencyKey: "k2",
-    });
-    expect(result.assistantMessage.provenance.reason).toBe("brain_not_configured");
-    expect(result.userMessage.id).toBe("srv-user-k2");
-
-    mockApi.mockResolvedValue({
-      items: [{ id: "m5", role: "assistant", body: "أقدم" }],
-      has_more: true,
-    });
-    const page = await chatApi.listMessages("t1", { before: "m9", limit: 50 });
+    const page = await chatApi.listMessages("t1", { beforeSeq: 9, limit: 1 });
     expect(mockApi.mock.calls.at(-1)[0]).toBe(
-      "/marketing/workspace/chat/threads/t1/messages?before=m9&limit=50",
+      "/marketing/workspace/chat/threads/t1/messages?before_seq=9&limit=1",
     );
     expect(page.hasMore).toBe(true);
-    expect(page.messages[0].id).toBe("m5");
+    expect(page.messages[0].sequence_no).toBe(5);
+
+    mockApi.mockResolvedValue({ thread: { id: "t1" }, messages: [] });
+    const empty = await chatApi.listMessages("t1", {});
+    expect(empty.hasMore).toBe(false);
   });
 
   it("decisions and confirmations reuse the existing gated endpoints", async () => {
