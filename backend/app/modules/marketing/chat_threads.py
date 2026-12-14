@@ -54,9 +54,7 @@ def thread_out(thread: MarketingChatThread) -> dict:
         "status": thread.status,
         "context": thread.context or {},
         "message_count": thread.message_count,
-        "last_message_at": (
-            thread.last_message_at.isoformat() if thread.last_message_at else None
-        ),
+        "last_message_at": (thread.last_message_at.isoformat() if thread.last_message_at else None),
         "last_message_preview": thread.last_message_preview,
         "created_at": thread.created_at.isoformat() if thread.created_at else None,
         "updated_at": thread.updated_at.isoformat() if thread.updated_at else None,
@@ -75,17 +73,13 @@ def message_out(row: MarketingChatMessage) -> dict:
         "cards": row.cards or (row.provenance or {}).get("cards") or [],
         "context": row.context or {},
         "provenance": {
-            key: value
-            for key, value in (row.provenance or {}).items()
-            if key != "cards"
+            key: value for key, value in (row.provenance or {}).items() if key != "cards"
         },
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }
 
 
-def _owned(
-    tenant_id: uuid.UUID, user_id: uuid.UUID, thread_id: uuid.UUID | None = None
-):
+def _owned(tenant_id: uuid.UUID, user_id: uuid.UUID, thread_id: uuid.UUID | None = None):
     stmt = select(MarketingChatThread).where(
         MarketingChatThread.tenant_id == tenant_id,
         MarketingChatThread.created_by_user_id == user_id,
@@ -110,9 +104,7 @@ async def create_thread(
     if client_key:
         existing = (
             await session.execute(
-                _owned(tenant_id, user_id).where(
-                    MarketingChatThread.client_key == client_key
-                )
+                _owned(tenant_id, user_id).where(MarketingChatThread.client_key == client_key)
             )
         ).scalar_one_or_none()
         if existing is not None:
@@ -142,9 +134,7 @@ async def create_thread(
         # Concurrent create with the same client_key won the race.
         existing = (
             await session.execute(
-                _owned(tenant_id, user_id).where(
-                    MarketingChatThread.client_key == client_key
-                )
+                _owned(tenant_id, user_id).where(MarketingChatThread.client_key == client_key)
             )
         ).scalar_one_or_none()
         if existing is None:
@@ -181,18 +171,12 @@ async def list_threads(
         stmt = stmt.where(MarketingChatThread.status == "active")
     if before is not None:
         stmt = stmt.where(
-            func.coalesce(
-                MarketingChatThread.last_message_at, MarketingChatThread.created_at
-            )
+            func.coalesce(MarketingChatThread.last_message_at, MarketingChatThread.created_at)
             < before
         )
     query = (search or "").strip()
     if query:
-        pattern = (
-            "%"
-            + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            + "%"
-        )
+        pattern = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         body_match = (
             select(MarketingChatMessage.thread_id)
             .where(
@@ -249,9 +233,7 @@ async def update_thread(
 ) -> MarketingChatThread:
     """Rename and/or archive/restore. Nothing else is mutable here."""
     now = now or datetime.now(UTC)
-    thread = await get_thread(
-        session, tenant_id=tenant_id, user_id=user_id, thread_id=thread_id
-    )
+    thread = await get_thread(session, tenant_id=tenant_id, user_id=user_id, thread_id=thread_id)
     if title is not None:
         clean = title.strip()[:200]
         if not clean:
@@ -318,9 +300,7 @@ async def _history(
     # A failed assistant turn drops its merchant pair too: the brain never
     # answered it, so replaying it as context would invent continuity.
     failed_keys = {
-        row.idempotency_key
-        for row in rows
-        if row.role == "assistant" and row.status != "completed"
+        row.idempotency_key for row in rows if row.role == "assistant" and row.status != "completed"
     }
     # System notices (brain-off / clarification / structured-intent card
     # titles) are persisted and labelled, but they are NOT model speech:
@@ -333,10 +313,7 @@ async def _history(
         for row in rows
         if row.status == "completed"
         and row.idempotency_key not in failed_keys
-        and not (
-            row.role == "assistant"
-            and (row.provenance or {}).get("reason") in notice_reasons
-        )
+        and not (row.role == "assistant" and (row.provenance or {}).get("reason") in notice_reasons)
     ]
     rows = rows[-HISTORY_MAX_TURNS:]
     history: list[dict] = []
@@ -391,9 +368,7 @@ async def _stored_pair(
         "body": assistant.body,
         "cards": assistant.cards or [],
         "provenance": {
-            key: value
-            for key, value in (assistant.provenance or {}).items()
-            if key != "cards"
+            key: value for key, value in (assistant.provenance or {}).items() if key != "cards"
         },
         "context": assistant.context or {},
         "replayed": True,
@@ -503,9 +478,7 @@ async def send_message(
         "body": assistant.body,
         "cards": assistant.cards or [],
         "provenance": {
-            key: value
-            for key, value in (assistant.provenance or {}).items()
-            if key != "cards"
+            key: value for key, value in (assistant.provenance or {}).items() if key != "cards"
         },
         "context": assistant.context or {},
         "replayed": False,

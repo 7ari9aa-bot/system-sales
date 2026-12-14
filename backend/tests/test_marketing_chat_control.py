@@ -65,9 +65,7 @@ USER = uuid.UUID("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
 def _spec(spec_id="spec-1", headline="تشكيلة شتوية جديدة"):
     return ContentSpec(
         spec_id=spec_id,
-        intent=Intent(
-            goal="sell_product", product_id=None, audience="نساء", angle="شتوي"
-        ),
+        intent=Intent(goal="sell_product", product_id=None, audience="نساء", angle="شتوي"),
         template=TemplateRef(template_id="t1", template_version=1),
         layers=(
             BackdropLayer(layer_id="bg", z=0, style="solid", colors=("#111111",)),
@@ -75,9 +73,7 @@ def _spec(spec_id="spec-1", headline="تشكيلة شتوية جديدة"):
         ),
         copy={"headline": headline, "body": "خامة تقيلة وتدفي", "cta": "اطلبي دلوقتي"},
         facts_bindings=(FactBinding(fact_key="store_name"),),
-        targets=(
-            Target(channel="facebook", format="post_square", width=1080, height=1080),
-        ),
+        targets=(Target(channel="facebook", format="post_square", width=1080, height=1080),),
         valid_until=NOW + timedelta(days=7),
         provenance=Provenance(
             authored_by="assistant:brain-test",
@@ -116,14 +112,10 @@ async def session():
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
         await conn.execute(
-            sa.text(
-                "CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"
-            )
+            sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)")
         )
         await conn.execute(
-            sa.text(
-                "INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"
-            ),
+            sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"),
             {"id": str(TENANT)},
         )
         for ddl in (
@@ -150,9 +142,7 @@ async def session():
                 {"i": f"img-{pid}", "t": str(TENANT), "p": pid},
             )
             await conn.execute(
-                sa.text(
-                    "INSERT INTO public.product_variants VALUES (:i,:t,:p,450,NULL,1)"
-                ),
+                sa.text("INSERT INTO public.product_variants VALUES (:i,:t,:p,450,NULL,1)"),
                 {"i": f"v-{pid}", "t": str(TENANT), "p": pid},
             )
             await conn.execute(
@@ -166,14 +156,10 @@ async def session():
 
 
 async def _seed(session, *, approve=False):
-    await svc.activate(
-        session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW
-    )
+    await svc.activate(session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW)
     store = StudioStore(session)
     spec = _spec()
-    revision = make_revision(
-        spec, author="u1", created_at=NOW, parent=None, parent_spec=None
-    )
+    revision = make_revision(spec, author="u1", created_at=NOW, parent=None, parent_spec=None)
     row = await store.save_new_spec(
         tenant_id=TENANT, workspace_id=None, spec=spec, revision=revision
     )
@@ -240,9 +226,7 @@ async def test_context_knows_screen_element_and_stale_or_foreign_is_ambiguous(se
             "selected": {"kind": "spec", "id": "spec-1", "revision": 99},
         },
     )
-    assert (
-        stale["selected"] is None and stale["clarification"]["kind"] == "clarification"
-    )
+    assert stale["selected"] is None and stale["clarification"]["kind"] == "clarification"
     foreign = await cc.resolve_context(
         session,
         tenant_id=OTHER,
@@ -481,9 +465,7 @@ async def test_confirmation_expiry_tamper_state_change_revoked_and_single_use(se
 @pytest.mark.asyncio
 async def test_unknown_outcome_asks_status_and_blocks_cancel(session):
     await _seed(session)
-    await svc.build_week_plan(
-        session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW
-    )
+    await svc.build_week_plan(session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW)
     item = (await svc.overview(session, TENANT))["items"][0]
     record = MarketingPublishRecord(
         tenant_id=TENANT,
@@ -576,9 +558,7 @@ async def test_assistant_matrix_r4_screen_only_and_data_edits_refused(session):
         .scalars()
         .all()
     )
-    assert {"approve", "publish", "link_account", "update_price"} <= {
-        e.action for e in events
-    }
+    assert {"approve", "publish", "link_account", "update_price"} <= {e.action for e in events}
 
 
 @pytest.mark.asyncio

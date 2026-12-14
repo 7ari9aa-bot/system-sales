@@ -95,14 +95,10 @@ async def session():
         # approval_preview (decision card) reads public catalog tables.
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
         await conn.execute(
-            sa.text(
-                "CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"
-            )
+            sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)")
         )
         await conn.execute(
-            sa.text(
-                "INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"
-            ),
+            sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"),
             {"id": str(TENANT)},
         )
         for ddl in (
@@ -155,9 +151,7 @@ async def _thread(session, *, user=USER, tenant=TENANT, title=None, client_key=N
     return thread
 
 
-async def _send(
-    session, thread, message, key, *, brain=None, user=USER, tenant=TENANT, **kw
-):
+async def _send(session, thread, message, key, *, brain=None, user=USER, tenant=TENANT, **kw):
     return await threads.send_message(
         session,
         tenant_id=tenant,
@@ -195,9 +189,7 @@ async def test_create_replay_recents_search_rename_archive(session):
 
     second = await _thread(session)
     await _send(session, first, "اعملي بوست عن العباية السودا", "k1", now=NOW)
-    await _send(
-        session, second, "خطة الأسبوع الجاي", "k2", now=NOW + timedelta(minutes=5)
-    )
+    await _send(session, second, "خطة الأسبوع الجاي", "k2", now=NOW + timedelta(minutes=5))
 
     recents = await threads.list_threads(session, tenant_id=TENANT, user_id=USER)
     assert [t.id for t in recents] == [second.id, first.id]  # newest activity first
@@ -207,14 +199,9 @@ async def test_create_replay_recents_search_rename_archive(session):
     assert recents[1].last_message_at.replace(tzinfo=UTC) == NOW
 
     # Search hits title and message bodies; LIKE wildcards are literal.
-    hits = await threads.list_threads(
-        session, tenant_id=TENANT, user_id=USER, search="العباية"
-    )
+    hits = await threads.list_threads(session, tenant_id=TENANT, user_id=USER, search="العباية")
     assert [t.id for t in hits] == [first.id]
-    assert (
-        await threads.list_threads(session, tenant_id=TENANT, user_id=USER, search="%")
-        == []
-    )
+    assert await threads.list_threads(session, tenant_id=TENANT, user_id=USER, search="%") == []
 
     renamed = await threads.update_thread(
         session,
@@ -236,10 +223,9 @@ async def test_create_replay_recents_search_rename_archive(session):
         status="archived",
         now=NOW,
     )
-    assert [
-        t.id
-        for t in await threads.list_threads(session, tenant_id=TENANT, user_id=USER)
-    ] == [second.id]
+    assert [t.id for t in await threads.list_threads(session, tenant_id=TENANT, user_id=USER)] == [
+        second.id
+    ]
     with_archived = await threads.list_threads(
         session, tenant_id=TENANT, user_id=USER, include_archived=True
     )
@@ -251,9 +237,7 @@ async def test_create_replay_recents_search_rename_archive(session):
     )
     assert [t.id for t in archived_only] == [first.id]
     with pytest.raises(threads.ChatThreadError):
-        await threads.list_threads(
-            session, tenant_id=TENANT, user_id=USER, status="bogus"
-        )
+        await threads.list_threads(session, tenant_id=TENANT, user_id=USER, status="bogus")
     with pytest.raises(threads.ChatThreadError):
         await _send(session, first, "لسه هنا؟", "k4")
     # Restore makes it sendable again.
@@ -274,13 +258,9 @@ async def test_thread_isolation_tenant_and_user(session):
     await _send(session, mine, "سر المحل", "k1")
     for tenant, user in ((OTHER_TENANT, USER), (TENANT, OTHER_USER)):
         with pytest.raises(threads.ChatThreadError):
-            await threads.get_thread(
-                session, tenant_id=tenant, user_id=user, thread_id=mine.id
-            )
+            await threads.get_thread(session, tenant_id=tenant, user_id=user, thread_id=mine.id)
         with pytest.raises(threads.ChatThreadError):
-            await threads.list_messages(
-                session, tenant_id=tenant, user_id=user, thread_id=mine.id
-            )
+            await threads.list_messages(session, tenant_id=tenant, user_id=user, thread_id=mine.id)
         assert await threads.list_threads(session, tenant_id=tenant, user_id=user) == []
 
 
@@ -296,9 +276,7 @@ async def test_send_idempotent_replay_never_reruns_brain(session):
     assert replay["replayed"] is True
     assert replay["assistant_message"]["id"] == first["assistant_message"]["id"]
     assert len(brain.requests) == 1  # no second model call
-    rows = await threads.list_messages(
-        session, tenant_id=TENANT, user_id=USER, thread_id=thread.id
-    )
+    rows = await threads.list_messages(session, tenant_id=TENANT, user_id=USER, thread_id=thread.id)
     assert len(rows) == 2
     assert thread.message_count == 2
 
@@ -342,9 +320,7 @@ async def test_brain_off_and_brain_error_are_honest_persisted(session):
     assert not any("مش مفعّل" in text for text in texts)
     assert ("merchant", "اعملي بوست") in history
     assert all(role == "merchant" for role, _text in history)
-    rows = await threads.list_messages(
-        session, tenant_id=TENANT, user_id=USER, thread_id=thread.id
-    )
+    rows = await threads.list_messages(session, tenant_id=TENANT, user_id=USER, thread_id=thread.id)
     assert [r.sequence_no for r in rows] == [1, 2, 3, 4, 5, 6]
 
 
@@ -390,9 +366,7 @@ async def test_messages_pagination_before_seq(session):
 def _spec():
     return ContentSpec(
         spec_id="spec-1",
-        intent=Intent(
-            goal="sell_product", product_id=None, audience="نساء", angle="شتوي"
-        ),
+        intent=Intent(goal="sell_product", product_id=None, audience="نساء", angle="شتوي"),
         template=TemplateRef(template_id="t1", template_version=1),
         layers=(
             BackdropLayer(layer_id="bg", z=0, style="solid", colors=("#111111",)),
@@ -401,9 +375,7 @@ def _spec():
         copy={"headline": "تشكيلة شتوية", "body": "خامة تقيلة", "cta": "اطلبي"},
         caption_copy_keys=("headline", "body", "cta"),
         facts_bindings=(FactBinding(fact_key="store_name"),),
-        targets=(
-            Target(channel="facebook", format="post_square", width=1080, height=1080),
-        ),
+        targets=(Target(channel="facebook", format="post_square", width=1080, height=1080),),
         valid_until=NOW + timedelta(days=7),
         provenance=Provenance(
             authored_by="assistant:brain-test",
@@ -421,9 +393,7 @@ async def test_cards_persisted_and_chat_cannot_approve_publish_schedule(session)
         tenant_id=TENANT,
         workspace_id=None,
         spec=spec,
-        revision=make_revision(
-            spec, author="u1", created_at=NOW, parent=None, parent_spec=None
-        ),
+        revision=make_revision(spec, author="u1", created_at=NOW, parent=None, parent_spec=None),
     )
     thread = await _thread(session)
     for action in (
@@ -458,9 +428,7 @@ async def test_cards_persisted_and_chat_cannot_approve_publish_schedule(session)
     row = await StudioStore(session).get_spec(tenant_id=TENANT, spec_id="spec-1")
     assert row.status == "in_review"  # nothing approved/published/scheduled
     # Cards survive reopening the thread exactly as returned.
-    rows = await threads.list_messages(
-        session, tenant_id=TENANT, user_id=USER, thread_id=thread.id
-    )
+    rows = await threads.list_messages(session, tenant_id=TENANT, user_id=USER, thread_id=thread.id)
     assistant = [r for r in rows if r.role == "assistant"]
     assert all("decision" in [c["kind"] for c in (r.cards or [])] for r in assistant)
     # Refusals were logged.
@@ -485,9 +453,7 @@ def test_thread_routes_registered_gated_and_free_text_only():
     from app.modules.marketing.routers import workspace as ws
     from app.modules.marketing.routers._deps import router
 
-    paths = {
-        (route.path, tuple(sorted(route.methods or ()))) for route in router.routes
-    }
+    paths = {(route.path, tuple(sorted(route.methods or ()))) for route in router.routes}
     expected = {
         ("/marketing/workspace/chat/threads", ("POST",)),
         ("/marketing/workspace/chat/threads", ("GET",)),
@@ -553,9 +519,7 @@ def test_migration_1402_chain_rls_and_manifest():
     assert 'down_revision: str | None = "fe2026121401"' in migration
     assert "FORCE ROW LEVEL SECURITY" in migration
     assert "marketing_chat_threads" in migration
-    offboarding = (
-        _BACKEND / "app/modules/identity/services/offboarding.py"
-    ).read_text()
+    offboarding = (_BACKEND / "app/modules/identity/services/offboarding.py").read_text()
     assert '("public.marketing_chat_threads", "delete")' in offboarding
     # Messages (child) are deleted before threads (parent).
     assert offboarding.index("marketing_chat_messages") < offboarding.index(
