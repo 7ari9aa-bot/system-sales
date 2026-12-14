@@ -287,43 +287,31 @@ test("desktop light RTL: chat home, sidebar order/count, every page", async ({ p
   }
 });
 
-test("desktop dark: chat, review, scheduling, channels", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await boot(page, { theme: "dark" });
-  for (const [segment, name, heading] of PAGES.filter(([s]) =>
-    ["chat/t1", "review", "scheduling", "channels"].includes(s))) {
-    await page.goto(`/brand-marketing/${segment}`, { waitUntil: "domcontentloaded" });
-    await expect(page.getByText(heading).first()).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(true);
-    await page.waitForTimeout(250);
-    await shot(page, testInfo, `desktop-dark-${name}`);
+for (const [device, viewport] of [
+  ["desktop", { width: 1440, height: 900 }],
+  ["mobile", { width: 390, height: 844 }],
+]) {
+  for (const theme of ["light", "dark"]) {
+    test(`${device} ${theme}: every independent page`, async ({ page }, testInfo) => {
+      await page.setViewportSize(viewport);
+      await boot(page, { theme });
+      for (const [segment, name, heading] of PAGES) {
+        await page.goto(`/brand-marketing/${segment}`, { waitUntil: "domcontentloaded" });
+        await expect(page.getByText(heading).first()).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
+        await page.waitForTimeout(250);
+        await shot(page, testInfo, `${device}-${theme}-${name}`);
+      }
+      if (device === "mobile") {
+        await page.goto("/brand-marketing/chat/t1", { waitUntil: "domcontentloaded" });
+        await page.getByTestId("bm-sidebar-open").click();
+        await expect(page.getByTestId("bm-sidebar")).toBeVisible();
+        await shot(page, testInfo, `mobile-${theme}-sidebar`);
+      }
+    });
   }
-});
-
-test("mobile light/dark: chat, drawer sidebar, review", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await boot(page);
-  await page.goto("/brand-marketing/chat/t1", { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("bm-chat")).toBeVisible();
-  await page.waitForTimeout(250);
-  await shot(page, testInfo, "mobile-light-chat");
-  await page.getByTestId("bm-sidebar-open").click();
-  await expect(page.getByTestId("bm-sidebar")).toBeVisible();
-  await shot(page, testInfo, "mobile-light-sidebar");
-  await page.getByTestId("bm-nav-review").click();
-  await expect(page.getByRole("heading", { name: "مراجعة المحتوى" })).toBeVisible();
-  await page.waitForTimeout(250);
-  await shot(page, testInfo, "mobile-light-review");
-});
-
-test("mobile dark chat", async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await boot(page, { theme: "dark" });
-  await page.goto("/brand-marketing/chat/t1", { waitUntil: "domcontentloaded" });
-  await expect(page.getByTestId("bm-chat")).toBeVisible();
-  await page.waitForTimeout(250);
-  await shot(page, testInfo, "mobile-dark-chat");
-});
+}
 
 test("legacy redirects and unknown not-found", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
