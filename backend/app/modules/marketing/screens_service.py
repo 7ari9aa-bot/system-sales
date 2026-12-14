@@ -18,6 +18,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.capabilities import GRANTABLE
 from app.modules.marketing.fact_provider import fetch_snapshot, load_channel_account
 from app.modules.marketing.publishing.models import MarketingPublishRecord
 from app.modules.marketing.screens_models import (
@@ -50,21 +51,6 @@ AUTONOMY_LEVELS = {
     2: {"code": "A2", "label_ar": "جدولة داخل حدود وافقت عليها، مع إيقاف فوري"},
     3: {"code": "A3", "label_ar": "تشغيل واسع داخل الدستور، ومراجعة دورية منك"},
 }
-# Capabilities the merchant can grant/revoke for the assistant. R4
-# (approve/publish/schedule/autonomy/link) is never grantable.
-GRANTABLE = (
-    "view_status",
-    "view_performance",
-    "open_screen",
-    "explain_provenance",
-    "request_post",
-    "request_campaign",
-    "request_week",
-    "request_content",
-    "pause",
-    "cancel_item",
-    "postpone_item",
-)
 
 
 class ScreensError(svc.WorkspaceError):
