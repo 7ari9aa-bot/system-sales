@@ -35,7 +35,7 @@ const FacebookInsightsPage = lazy(() => import('@/pages/facebook/FacebookInsight
 const FacebookReelsPage = lazy(() => import('@/pages/facebook/FacebookReelsPage'));
 const Customers = lazy(() => import('@/pages/Customers'));
 const Notifications = lazy(() => import('@/pages/Notifications'));
-const BrandMarketing = lazy(() => import('@/pages/BrandMarketing'));
+const BrandMarketing = lazy(() => import('@/pages/brandMarketing/BrandMarketingShell'));
 const CashierApp = lazy(() => import('@/cashier/CashierApp'));
 // إدخال منتج من الموبايل: صفحة واحدة بعرض الموبايل بدل نموذج الديسكتوب الطويل.
 const ProductIntake = lazy(() => import('@/products/intake/ProductIntake'));
@@ -182,9 +182,9 @@ const DashboardRoutes = () => (
             instead of landing on the 404 screen. */}
         <Route path="/orders" element={<Navigate to="/cashier/sales" replace />} />
         <Route path="/orders/:rest" element={<LegacyOrderRedirect />} />
-        {/* Brand Marketing workspace: independent full screen; the backend
-            flag (MARKETING_BRAND_WORKSPACE, off by default) gates the API,
-            and the page says so honestly while off. */}
+        {/* Brand Marketing workspace: chat home + independent pages in one
+            shell; the backend flag (MARKETING_BRAND_WORKSPACE, off by
+            default) gates the API, and the shell says so honestly while off. */}
         <Route path="/brand-marketing" element={<BrandMarketing />} />
         <Route path="/brand-marketing/*" element={<BrandMarketing />} />
         <Route path="/marketing" element={<LegacyMarketingRedirect />} />
