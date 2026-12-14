@@ -119,6 +119,16 @@ class Tenant(TimestampMixin, Base):
         nullable=False,
         index=True,
     )
+    # The vertical this tenant was born as (production has carried this
+    # column, NOT NULL DEFAULT 'apparel', since before business.vertical
+    # existed as a setting; the model/migrations never declared it, so
+    # legacy tenants with no setting resolved to 'general' and lost
+    # apparel-only surfaces). Registration and choose_vertical keep it
+    # in step with the setting; core.verticals reads it only as the
+    # fallback when no setting/sector row exists.
+    application_key: Mapped[str] = mapped_column(
+        String(64), default="apparel", server_default="apparel"
+    )
 
 
 class User(TimestampMixin, Base):

@@ -101,7 +101,9 @@ async def _require_surface(ctx) -> str:
     mode = media_mode()
     if mode == OFF:
         raise HTTPException(status_code=404, detail="Not found")
-    if not await is_brand_marketing_tenant(ctx.session, ctx.tenant_id):
+    if not await is_brand_marketing_tenant(
+        ctx.session, ctx.tenant_id, getattr(ctx, "workspace_id", None)
+    ):
         raise HTTPException(status_code=404, detail="Not found")
     return mode
 

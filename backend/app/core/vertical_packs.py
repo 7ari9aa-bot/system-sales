@@ -296,6 +296,10 @@ async def apply_pack(
             {"k": f"apply_pack:{tenant_id}"},
         )
         await _settings(session, tenant_id).set("business.vertical", vertical, user_id=user_id)
+        await session.execute(
+            text("UPDATE tenants SET application_key = :v WHERE id = :tid"),
+            {"v": vertical, "tid": tenant_id},
+        )
         segment = VERTICAL_TO_SEGMENT.get(vertical, "retail")
         await _settings(session, tenant_id).set("business.type", segment, user_id=user_id)
         applied = await _settings(session, tenant_id).apply_preset(

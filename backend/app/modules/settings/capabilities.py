@@ -230,6 +230,15 @@ async def shop_capabilities(
     if resolved is None:
         resolved = await service.resolve_many(keys)
     vertical = resolved["business.vertical"].value
+    if resolved["business.vertical"].is_default:
+        # No business.vertical row anywhere: the registry default
+        # ('general') is not a choice. The one resolver falls back to
+        # sector / the tenant row's application_key, so a legacy
+        # apparel tenant keeps apparel capabilities (and the
+        # application gate's industry answer) instead of general.
+        from app.core.verticals import resolve_tenant_vertical
+
+        vertical = await resolve_tenant_vertical(session, tenant_id, workspace_id) or vertical
     # Only a setting the owner actually set is a choice; an untouched one is the registry's
     # default (False) and must not outrank the vertical.
     chosen = {

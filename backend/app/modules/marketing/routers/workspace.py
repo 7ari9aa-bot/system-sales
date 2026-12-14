@@ -53,7 +53,9 @@ async def _require_surface(ctx, *, write: bool = False) -> str:
     # Apparel-only rollout: shadow/on is deployment-wide, so the tenant
     # vertical is the allowlist. Non-apparel answers the same 404 as
     # flag-off — the surface does not exist for that shop.
-    if not await is_brand_marketing_tenant(ctx.session, ctx.tenant_id):
+    if not await is_brand_marketing_tenant(
+        ctx.session, ctx.tenant_id, getattr(ctx, "workspace_id", None)
+    ):
         raise HTTPException(status_code=404, detail="Not found")
     return mode
 

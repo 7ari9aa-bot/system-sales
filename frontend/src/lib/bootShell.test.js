@@ -134,6 +134,12 @@ describe("boot shell", () => {
     expect(vercel).toContain('source: `/(${APP_PATH_PREFIXES.join("|")})/:path*`');
     expect(vercel).toContain('source: `/(${APP_PATH_PREFIXES.join("|")})`');
     expect(vercel).toContain('source: "/sw.js"');
+    // Cold-route parity (live 2026-12-14): /brand-marketing/* and
+    // /plans must be app routes in the boot shell AND the service
+    // worker, not only in the Vercel rewrites — otherwise a cold load
+    // paints the public marketing shell / bypasses the shell cache.
+    expect(html).toContain("brand-marketing|plans");
+    expect(sw).toContain("brand-marketing|plans");
   });
 
   it("shell is the first body element, ahead of preloads and JSON-LD", () => {
