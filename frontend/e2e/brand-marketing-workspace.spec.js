@@ -251,7 +251,7 @@ const PAGES = [
   ["scheduling", "scheduling", "الجدولة"],
   ["studio", "studio", "الاستوديو"],
   ["library", "library", "المكتبة"],
-  ["brand", "brand", "عقل البراند"],
+  ["brand", "brand", "هوية البراند"],
   ["insights", "insights", "الرؤى"],
   ["accounts", "accounts", "الحسابات"],
   ["settings", "settings", "إعدادات التسويق"],
