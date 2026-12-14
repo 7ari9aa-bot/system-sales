@@ -1,0 +1,428 @@
+// @vitest-environment jsdom
+/**
+ * Rendered clean-chat tests with a fake client implementing the
+ * coordinated threads contract (CONTRACT.md). Mock data lives only here
+ * and in screenshot harnesses — production code ships no fake recents.
+ */
+import React from "react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import BrandMarketingChat from "./BrandMarketingChat";
+
+const now = new Date();
+const iso = (offsetMs) => new Date(now.getTime() - offsetMs).toISOString();
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+function makeClient(overrides = {}) {
+  const state = {
+    threads: [
+      { id: "t-today", title: "حملة تشكيلة الشتا", status: "active", updated_at: iso(HOUR) },
+      { id: "t-yday", title: "بوست الجواكت", status: "active", updated_at: iso(DAY + HOUR) },
+      { id: "t-old", title: "أفكار رمضان", status: "active", updated_at: iso(5 * DAY) },
+      { id: "t-arch", title: "محادثة مؤرشفة", status: "archived", updated_at: iso(2 * DAY) },
+    ],
+    messages: {
+      "t-today": [
+        { id: "m1", role: "merchant", body: "جهز حملة لتشكيلة الشتا", cards: [], created_at: iso(HOUR) },
+        {
+          id: "m2",
+          role: "assistant",
+          body: "جهزت **مسودة** الحملة:\n\n- بوست الجواكت\n- بوست البلوفرات",
+          cards: [
+            {
+              kind: "decision",
+              title: "بوست مستني موافقتك",
+              headline: "جواكت شتا بخصم",
+              spec_id: "spec-1",
+              revision: 2,
+              channel: "facebook",
+              note: "الأسعار والمخزون اتحسبوا لحظة التجهيز.",
+              actions: [
+                { id: "approved", label: "اعتماد" },
+                { id: "changes_requested", label: "طلب تعديل" },
+                { id: "rejected", label: "رفض" },
+              ],
+            },
+          ],
+          created_at: iso(HOUR - 60000),
+        },
+      ],
+      "t-yday": [
+        { id: "m3", role: "merchant", body: "ايه أخبار بوست الجواكت؟", cards: [], created_at: iso(DAY) },
+      ],
+    },
+    sent: [],
+    created: 0,
+    decided: [],
+    confirmed: [],
+  };
+  const client = {
+    state,
+    listThreads: vi.fn(async ({ q = "", archived = false } = {}) =>
+      state.threads.filter(
+        (t) =>
+          (archived ? t.status === "archived" : t.status !== "archived") &&
+          (!q || t.title.includes(q)),
+      ),
+    ),
+    createThread: vi.fn(async () => {
+      state.created += 1;
+      const thread = {
+        id: `t-new-${state.created}`,
+        title: null,
+        status: "active",
+        updated_at: iso(0),
+      };
+      state.threads.unshift(thread);
+      state.messages[thread.id] = [];
+      return thread;
+    }),
+    getThread: vi.fn(async (id) => state.threads.find((t) => t.id === id)),
+    listMessages: vi.fn(async (id, { before } = {}) => {
+      const rows = state.messages[id] || [];
+      if (!before) return { messages: rows.slice(-2), hasMore: rows.length > 2 };
+      const index = rows.findIndex((m) => m.id === before);
+      return { messages: rows.slice(0, index), hasMore: false };
+    }),
+    sendMessage: vi.fn(async (threadId, { message, context, idempotencyKey }) => {
+      state.sent.push({ threadId, message, context, idempotencyKey });
+      const userMessage = {
+        id: `u-${idempotencyKey}`,
+        role: "merchant",
+        body: message,
+        cards: [],
+        created_at: iso(0),
+        idempotency_key: idempotencyKey,
+        status: "sent",
+      };
+      const assistantMessage = {
+        id: `a-${idempotencyKey}`,
+        role: "assistant",
+        body: "تمام، طلبك اتسجل.",
+        cards: [],
+        created_at: iso(0),
+        status: "sent",
+      };
+      state.messages[threadId] = [...(state.messages[threadId] || []), userMessage, assistantMessage];
+      const thread = state.threads.find((t) => t.id === threadId);
+      if (thread && !thread.title) thread.title = message;
+      return { userMessage, assistantMessage, thread };
+    }),
+    archiveThread: vi.fn(async (id, archived) => {
+      const thread = state.threads.find((t) => t.id === id);
+      if (thread) thread.status = archived ? "archived" : "active";
+      return thread;
+    }),
+    decidePost: vi.fn(async (specId, decision, reason) => {
+      state.decided.push({ specId, decision, reason });
+      return { spec_id: specId, status: decision };
+    }),
+    confirmAction: vi.fn(async (token) => {
+      state.confirmed.push(token);
+      return { id: `c-${token}`, role: "assistant", body: "", cards: [{ kind: "result", title: "اتنفذ الإجراء" }], status: "sent" };
+    }),
+    ...overrides,
+  };
+  return client;
+}
+
+function renderChat(client, props = {}) {
+  return render(<BrandMarketingChat mode="shadow" client={client} {...props} />);
+}
+
+async function composerReady() {
+  const input = await screen.findByTestId("bm-composer-input");
+  await waitFor(() => expect(input.disabled).toBe(false));
+  return input;
+}
+
+
+function clickRecent(title) {
+  const row = screen
+    .getAllByTestId("bm-recent-thread")
+    .find((el) => el.textContent.trim() === title);
+  if (!row) throw new Error(`recent not found: ${title}`);
+  fireEvent.click(row);
+}
+
+afterEach(() => cleanup());
+
+describe("brand marketing clean chat", () => {
+  it("shows grouped recents, switches threads, renders markdown + decision card", async () => {
+    const client = makeClient();
+    renderChat(client);
+    await composerReady();
+
+    expect(screen.getByText("النهارده")).toBeTruthy();
+    expect(screen.getByText("امبارح")).toBeTruthy();
+    expect(screen.getByText("قبل كده")).toBeTruthy();
+    // Clean home: no canned intent chips, no attach/mic.
+    expect(screen.queryByText("جهّز بوست")).toBeNull();
+    expect(screen.queryByLabelText(/ميكروفون|إرفاق/)).toBeNull();
+    expect(screen.getByTestId("bm-chat-empty")).toBeTruthy();
+
+    clickRecent("حملة تشكيلة الشتا");
+    expect(await screen.findByText("جهز حملة لتشكيلة الشتا")).toBeTruthy();
+    expect(screen.getByText("مسودة").tagName).toBe("STRONG");
+    expect(screen.getAllByText("بوست الجواكت").some((el) => el.tagName === "LI")).toBe(true);
+    const card = screen.getByTestId("bm-card-decision");
+    expect(within(card).getByText("جواكت شتا بخصم")).toBeTruthy();
+    expect(within(card).getByText(/كتابة «موافق» في الشات ما بتوافقش/)).toBeTruthy();
+    expect(card.textContent).not.toContain("spec-1");
+  });
+
+  it("new chat creates the thread on first send and notifies the route", async () => {
+    const client = makeClient();
+    const onThreadChange = vi.fn();
+    renderChat(client, { onThreadChange });
+    const input = await composerReady();
+
+    fireEvent.change(input, { target: { value: "اعمل بوست للبلوفرات" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    expect(await screen.findByText("تمام، طلبك اتسجل.")).toBeTruthy();
+    expect(client.createThread).toHaveBeenCalledTimes(1);
+    expect(client.sendMessage).toHaveBeenCalledTimes(1);
+    expect(onThreadChange).toHaveBeenCalledWith("t-new-1");
+    // Recents now carry the real new thread with a server title.
+    expect(screen.getAllByText("اعمل بوست للبلوفرات").length).toBeGreaterThan(1);
+  });
+
+  it("Shift+Enter adds a line, Enter sends once even when mashed", async () => {
+    const client = makeClient();
+    let release;
+    client.sendMessage.mockImplementation(
+      () => new Promise((resolve) => { release = resolve; }),
+    );
+    renderChat(client);
+    const input = await composerReady();
+
+    fireEvent.change(input, { target: { value: "سطر أول" } });
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(client.sendMessage).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.click(screen.getByTestId("bm-composer-send"));
+    await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("بيجهّز الرد…")).toBeTruthy();
+
+    release({
+      userMessage: { id: "u1", role: "merchant", body: "سطر أول", cards: [], status: "sent", idempotency_key: client.state.sent[0]?.idempotencyKey },
+      assistantMessage: { id: "a1", role: "assistant", body: "وصل", cards: [], status: "sent" },
+      thread: null,
+    });
+    expect(await screen.findByText("وصل")).toBeTruthy();
+  });
+
+  it("free-text approval approves nothing; the card decides", async () => {
+    const client = makeClient();
+    renderChat(client, { initialThreadId: "t-today" });
+    const input = await composerReady();
+    await screen.findByTestId("bm-card-decision");
+
+    fireEvent.change(input, { target: { value: "موافق" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
+    expect(client.decidePost).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "اعتماد" }));
+    await waitFor(() =>
+      expect(client.decidePost).toHaveBeenCalledWith("spec-1", "approved", null),
+    );
+    expect(await screen.findByText("اتعتمد البوست")).toBeTruthy();
+    expect(screen.getByText(/الجدولة الفعلية لسه مش مفعّلة/)).toBeTruthy();
+  });
+
+  it("changes need a reason and reject confirms inline", async () => {
+    const client = makeClient();
+    renderChat(client, { initialThreadId: "t-today" });
+    await composerReady();
+    await screen.findByTestId("bm-card-decision");
+
+    fireEvent.click(screen.getByRole("button", { name: "طلب تعديل" }));
+    const submit = screen.getByRole("button", { name: "ابعت طلب التعديل" });
+    expect(submit.disabled).toBe(true);
+    fireEvent.change(screen.getByPlaceholderText("اكتب سبب التعديل…"), {
+      target: { value: "غيّر الصورة" },
+    });
+    fireEvent.click(submit);
+    await waitFor(() =>
+      expect(client.decidePost).toHaveBeenCalledWith("spec-1", "changes_requested", "غيّر الصورة"),
+    );
+  });
+
+  it("context chip is human, clearable, and rides structured on send", async () => {
+    const client = makeClient();
+    const onClearContext = vi.fn();
+    renderChat(client, {
+      context: { kind: "spec", id: "spec-99", label: "بوست الجواكت", revision: 4, spec_hash: "h9" },
+      onClearContext,
+    });
+    const input = await composerReady();
+    const chip = screen.getByTestId("bm-context-chip");
+    expect(chip.textContent).toContain("بنتكلم عن: بوست: بوست الجواكت");
+    expect(chip.textContent).not.toContain("spec-99");
+    expect(document.body.textContent).not.toContain("بتتكلم عن: spec");
+
+    fireEvent.change(input, { target: { value: "عدّل العنوان" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(client.state.sent).toHaveLength(1));
+    expect(client.state.sent[0].context).toMatchObject({ kind: "spec", id: "spec-99" });
+
+    fireEvent.click(screen.getByLabelText("شيل التحديد واتكلم بشكل عام"));
+    expect(screen.queryByTestId("bm-context-chip")).toBeNull();
+    expect(onClearContext).toHaveBeenCalled();
+  });
+
+  it("searches server-side, archives the open thread, restores from archive", async () => {
+    const client = makeClient();
+    renderChat(client);
+    await composerReady();
+
+    fireEvent.change(screen.getByTestId("bm-thread-search"), { target: { value: "جواكت" } });
+    await waitFor(() =>
+      expect(client.listThreads).toHaveBeenCalledWith({ q: "جواكت" }),
+    );
+    expect(await screen.findByText("نتايج البحث")).toBeTruthy();
+    expect(screen.queryByText("أفكار رمضان")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("امسح البحث"));
+    await waitFor(() => expect(screen.getByText("أفكار رمضان")).toBeTruthy());
+
+    clickRecent("حملة تشكيلة الشتا");
+    await screen.findByTestId("bm-card-decision");
+    fireEvent.click(screen.getByLabelText("أرشف محادثة حملة تشكيلة الشتا"));
+    await waitFor(() => expect(client.archiveThread).toHaveBeenCalledWith("t-today", true));
+    expect(await screen.findByTestId("bm-chat-empty")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("bm-archived-toggle"));
+    expect(await screen.findByText("محادثة مؤرشفة")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("رجّع محادثة محادثة مؤرشفة"));
+    await waitFor(() => expect(client.archiveThread).toHaveBeenCalledWith("t-arch", false));
+  });
+
+  it("honest shadow line and brain-off note from provenance", async () => {
+    const client = makeClient();
+    client.state.messages["t-today"] = [
+      {
+        id: "m9",
+        role: "assistant",
+        body: "عقل التسويق مش مفعّل لسه في البيئة دي.",
+        cards: [],
+        provenance: { reason: "brain_not_configured" },
+        created_at: iso(HOUR),
+      },
+    ];
+    const { rerender } = renderChat(client, { initialThreadId: "t-today" });
+    await composerReady();
+    expect(screen.getByText(/وضع تجريبي — بنجهّز ونراجع بس/)).toBeTruthy();
+    expect(await screen.findByTestId("bm-brain-off-note")).toBeTruthy();
+
+    rerender(<BrandMarketingChat mode="on" client={client} initialThreadId="t-today" />);
+    expect(screen.queryByText(/وضع تجريبي/)).toBeNull();
+  });
+
+  it("threads surface absent: honest unavailable, disabled composer, no fake recents", async () => {
+    const client = makeClient({
+      listThreads: vi.fn(async () => {
+        const error = new Error("not found");
+        error.status = 404;
+        throw error;
+      }),
+    });
+    renderChat(client);
+    expect(await screen.findByTestId("bm-chat-unavailable")).toBeTruthy();
+    expect(screen.getByText("المحادثات المحفوظة لسه مش متاحة")).toBeTruthy();
+    expect(screen.getByTestId("bm-composer-input").disabled).toBe(true);
+    expect(screen.queryByTestId("bm-recent-thread")).toBeNull();
+    expect(client.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("enabled=false renders nothing and fires no API", async () => {
+    const client = makeClient();
+    const { container } = renderChat(client, { enabled: false });
+    expect(container.firstChild).toBeNull();
+    expect(client.listThreads).not.toHaveBeenCalled();
+  });
+
+  it("failed send keeps the bubble and retry reuses the idempotency key", async () => {
+    const client = makeClient();
+    const realSend = client.sendMessage.getMockImplementation();
+    client.sendMessage
+      .mockImplementationOnce(async () => {
+        const error = new Error("network");
+        error.status = 0;
+        throw error;
+      })
+      .mockImplementation(realSend);
+    renderChat(client);
+    const input = await composerReady();
+
+    fireEvent.change(input, { target: { value: "جهز بوست" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(await screen.findByText("الرسالة ما اتبعتتش.")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("bm-message-retry"));
+    expect(await screen.findByText("تمام، طلبك اتسجل.")).toBeTruthy();
+    const keys = client.sendMessage.mock.calls.map((call) => call[1].idempotencyKey);
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toBe(keys[1]);
+    expect(client.createThread).toHaveBeenCalledTimes(1);
+  });
+
+  it("drafts survive thread switching and older messages paginate", async () => {
+    const client = makeClient();
+    client.state.messages["t-today"] = [
+      { id: "m0", role: "assistant", body: "أقدم رسالة", cards: [], created_at: iso(2 * HOUR) },
+      ...client.state.messages["t-today"],
+    ];
+    renderChat(client, { initialThreadId: "t-today" });
+    const input = await composerReady();
+    await screen.findByTestId("bm-card-decision");
+    expect(screen.queryByText("أقدم رسالة")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("bm-load-older"));
+    expect(await screen.findByText("أقدم رسالة")).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: "مسودة ما اتبعتتش" } });
+    clickRecent("بوست الجواكت");
+    await screen.findByText("ايه أخبار بوست الجواكت؟");
+    expect(screen.getByTestId("bm-composer-input").value).toBe("");
+
+    clickRecent("حملة تشكيلة الشتا");
+    await waitFor(() =>
+      expect(screen.getByTestId("bm-composer-input").value).toBe("مسودة ما اتبعتتش"),
+    );
+  });
+
+  it("clarification candidate becomes the composer chip", async () => {
+    const client = makeClient();
+    client.state.messages["t-today"] = [
+      {
+        id: "m7",
+        role: "assistant",
+        body: "محتاج تحدد العنصر الأول.",
+        cards: [
+          {
+            kind: "clarification",
+            title: "تقصد انهي بوست؟",
+            reason: "في أكتر من بوست بنفس الاسم.",
+            candidates: [
+              { kind: "spec", id: "spec-a", headline: "بوست الجواكت الأحمر", revision: 1 },
+              { kind: "spec", id: "spec-b", headline: "بوست الجواكت الأسود", revision: 3 },
+            ],
+          },
+        ],
+        created_at: iso(HOUR),
+      },
+    ];
+    renderChat(client, { initialThreadId: "t-today" });
+    await composerReady();
+    fireEvent.click(await screen.findByRole("button", { name: /بوست الجواكت الأسود/ }));
+    const chip = await screen.findByTestId("bm-context-chip");
+    expect(chip.textContent).toContain("بوست: بوست الجواكت الأسود");
+    expect(chip.textContent).not.toContain("spec-b");
+  });
+});
