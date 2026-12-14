@@ -149,7 +149,10 @@ def _plan_unavailable() -> dict:
         "executed": False,
         "code": "NOT_ENTITLED",
         "reason": "growth.marketing is not included in the current plan",
-        "note": "تسويق البراند مش داخل خطة المحل الحالية، فمش هقدر أقرأ أو أتحكم فيه. الترقية من صفحة الخطط.",
+        "note": (
+            "تسويق البراند مش داخل خطة المحل الحالية، فمش هقدر أقرأ أو "
+            "أتحكم فيه. الترقية من صفحة الخطط."
+        ),
     }
 
 

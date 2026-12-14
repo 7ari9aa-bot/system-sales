@@ -39,7 +39,7 @@ function renderSidebar(vertical = "apparel") {
     activeApp: { id: "a1", tenant_id: "t1", workspace_id: "w1", vertical },
   });
   return render(
-    <I18nProvider>
+    <I18nProvider forceLang="ar">
       <MemoryRouter initialEntries={["/dashboard"]}>
         <Sidebar open={false} onClose={vi.fn()} />
       </MemoryRouter>

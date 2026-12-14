@@ -323,9 +323,9 @@ describe("plan-gated channels (HAMED 2026-12-09)", () => {
     expect(html).toContain('data-testid="rd-plan-lock-telegram"');
     expect(html).toMatch(/الاحترافية|Available on the Pro plan/);
     expect(html).toMatch(/الأساسية|Available on the Basic plan/);
-    // distinct plan colours: pro violet vs basic blue
-    expect(html).toContain("#6d28d9");
-    expect(html).toContain("#1d4ed8");
+    // distinct plan colours: pro violet vs basic teal (PlansSettings colours)
+    expect(html).toContain("#7c3aed");
+    expect(html).toContain("#0f766e");
     // included + connected channels carry no lock
     expect(html).not.toContain('data-testid="rd-plan-lock-whatsapp"');
     expect(html).not.toContain('data-testid="rd-plan-lock-messenger"');
