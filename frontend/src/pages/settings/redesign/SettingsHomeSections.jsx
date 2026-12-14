@@ -9,6 +9,7 @@
  * The heavy editors lazy-load only when their fold is first opened.
  */
 import React from "react";
+import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import { useI18n, useT } from "@/lib/i18n";
 import ChangeRequestList from "@/components/settings/ChangeRequestList";
@@ -80,6 +81,26 @@ export function PendingApprovalsSection() {
           onReject={(id) => act(id, "reject")}
           isAr={lang === "ar"}
         />
+      </div>
+    </DenseGroup>
+  );
+}
+
+/** The way back to the post-signup setup checklist (/setup): the
+ *  checklist tells owners to return "from shop settings", so shop
+ *  settings must actually carry the door (design elevation phase 1). */
+export function SetupChecklistLink() {
+  const t = useT();
+  return (
+    <DenseGroup
+      id="shop-setup-checklist"
+      title={t("rd.shop.setupChecklist")}
+      desc={t("rd.shop.setupChecklistDesc")}
+    >
+      <div className="px-4 py-3">
+        <Link to="/setup" className="text-[13px] font-semibold text-primary underline">
+          {t("rd.shop.setupChecklist")}
+        </Link>
       </div>
     </DenseGroup>
   );

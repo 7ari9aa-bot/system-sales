@@ -401,17 +401,46 @@ describe("SetupChecklist — step 5, after login", () => {
         </I18nProvider>
       </MemoryRouter></ThemeProvider>,
     );
-    for (const title of ["أضف أول 5 منتجات", "بيانات المحل والفاتورة", "اربط واتساب", "الرقم السري للمالك", "جرّب فاتورة"]) {
+    for (const title of ["أضف أول 5 منتجات", "بيانات المحل والفاتورة", "اربط واتساب — قريبًا", "الرقم السري للمالك", "جرّب فاتورة"]) {
       expect(await screen.findByText(title)).toBeTruthy();
     }
-    // every step names how long it takes
-    expect(screen.getAllByText(/دقائق|دقيقة/).length).toBeGreaterThanOrEqual(5);
+    // every completable step names how long it takes; WhatsApp is honest
+    // about Meta blocking and carries a «قريبًا» chip instead of minutes
+    expect(screen.getAllByText(/دقائق|دقيقة/).length).toBeGreaterThanOrEqual(4);
+    expect(screen.getByText("قريبًا")).toBeTruthy();
+    expect(screen.getByText(/ربط واتساب لسه بيجهّز من ناحية Meta/)).toBeTruthy();
+    // progress counts only steps the owner can actually finish (4, not 5)
+    expect(screen.getByText(/أنجزت 0 من 4 خطوات/)).toBeTruthy();
     expect(screen.getByText("أضف أول 5 منتجات").closest("a").getAttribute("href")).toBe("/cashier/products/new");
     expect(screen.getByText("بيانات المحل والفاتورة").closest("a").getAttribute("href")).toBe("/settings/shop");
-    expect(screen.getByText("اربط واتساب").closest("a").getAttribute("href")).toBe("/settings/channels");
+    expect(screen.getByText("اربط واتساب — قريبًا").closest("a").getAttribute("href")).toBe("/settings/channels");
     expect(screen.getByText("الرقم السري للمالك").closest("a").getAttribute("href")).toBe("/settings/staff#staff-pin-section");
     expect(screen.getByText("جرّب فاتورة").closest("a").getAttribute("href")).toBe("/cashier/pos");
     fireEvent.click(screen.getByText(/تخطَّ|تخطي/));
     expect(await screen.findByText("dashboard page")).toBeTruthy();
+  });
+
+  it("identity completes from the receipt keys (trade name + phone), not never", async () => {
+    window.localStorage.setItem("fh_locale", "ar");
+    api.mockImplementation(async (path) => {
+      if (String(path).startsWith("/settings/effective")) {
+        return {
+          "business.trade_name": { value: "محل النور" },
+          "business.phone": { value: "01001234567" },
+        };
+      }
+      return null;
+    });
+    render(
+      <ThemeProvider><MemoryRouter initialEntries={["/setup"]}>
+        <I18nProvider>
+          <Routes>
+            <Route path="/setup" element={<SetupChecklist />} />
+          </Routes>
+        </I18nProvider>
+      </MemoryRouter></ThemeProvider>,
+    );
+    expect(await screen.findByText(/أنجزت 1 من 4 خطوات/)).toBeTruthy();
+    expect(screen.getByText("تم")).toBeTruthy();
   });
 });
