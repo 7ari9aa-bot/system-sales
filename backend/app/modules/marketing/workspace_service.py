@@ -1277,9 +1277,7 @@ class AssistantControlExecutor:
         """Same growth.marketing entitlement the workspace router gate
         reads (plan inclusions + add-ons, workspace-scoped), so the
         assistant surface cannot bypass the plan lock."""
-        keys = await entitled_applications(
-            session, tenant_id=tenant_id, workspace_id=workspace_id
-        )
+        keys = await entitled_applications(session, tenant_id=tenant_id, workspace_id=workspace_id)
         return "growth.marketing" in keys
 
     @staticmethod
