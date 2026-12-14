@@ -90,12 +90,18 @@ export const chatApi = {
       },
       headers: { "Idempotency-Key": idempotencyKey },
     });
-    const userMessage = normalizeMessage(
-      payload?.user_message ?? payload?.merchant_message,
-      `srv-user-${idempotencyKey}`,
-    );
-    if (userMessage && !userMessage.idempotency_key)
-      userMessage.idempotency_key = idempotencyKey;
+    const userMessage =
+      normalizeMessage(
+        payload?.user_message ?? payload?.merchant_message,
+        `srv-user-${idempotencyKey}`,
+      ) ||
+      // Flat reply shape (no echoed user row): the optimistic bubble is
+      // confirmed under the idempotency key instead of duplicated.
+      normalizeMessage(
+        { id: `srv-user-${idempotencyKey}`, role: "merchant", body: message },
+        `srv-user-${idempotencyKey}`,
+      );
+    if (!userMessage.idempotency_key) userMessage.idempotency_key = idempotencyKey;
     const assistantMessage = normalizeMessage(
       payload?.assistant_message ?? payload?.reply ?? payload,
       `srv-assistant-${idempotencyKey}`,
