@@ -3,7 +3,7 @@
  * HAMED approved prototype 2026-12-08: neutral #f6f6f7 work area, white
  * bordered cards, sidebar LEFT, plan + agent top-level, Advanced =
  * einvoice/barcode/activity/all-settings, content ~1180px, one section
- * rail (~150px title+desc) + card system, dense ~46px rows.
+ * rail (180px title+desc) + card system, dense ~46px rows.
  */
 import React from "react";
 import fs from "node:fs";
@@ -60,8 +60,8 @@ describe("v2 layout system", () => {
     expect(tokens).toContain("--st-surface: #ffffff");
     expect(tokens).toContain("--st-content-max: 1180px");
   });
-  test("section rail ~150px + white card + 46px rows + 16px card gaps", () => {
-    expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*150px/);
+  test("section rail 180px + white card + 46px rows + 16px card gaps", () => {
+    expect(css).toMatch(/\.rs-section-rail\s*\{[^}]*grid-template-columns:\s*180px/);
     expect(css).toMatch(/\.rs-section-card, \.rs-group\s*\{[^}]*background:\s*var\(--st-surface/);
     expect(css).toMatch(/\.rs-row, \.rs-dense-row\s*\{[^}]*min-height:\s*46px/);
     expect(css).toMatch(/\.rs-section-stack, \.rs-page-groups[^{]*\{[^}]*gap:\s*16px/);
