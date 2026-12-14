@@ -563,8 +563,7 @@ export default function BrandMarketingShell() {
             onClick={() => setDrawerOpen(false)}
           />
           <aside className="absolute inset-y-0 start-0 flex w-80 max-w-[85vw] flex-col bg-background shadow-xl">
-            <div className="flex shrink-0 items-center justify-between px-3 pt-3">
-              <h2 className="text-sm font-semibold">تسويق البراند</h2>
+            <div className="flex shrink-0 items-center justify-end px-3 pt-3">
               <button
                 type="button"
                 onClick={() => setDrawerOpen(false)}

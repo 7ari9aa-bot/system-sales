@@ -64,7 +64,9 @@ OTHER = uuid.UUID("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
 def _spec(headline="تشكيلة جديدة"):
     return ContentSpec(
         spec_id="spec-1",
-        intent=Intent(goal="sell_product", product_id=None, audience="نساء", angle="شتوي"),
+        intent=Intent(
+            goal="sell_product", product_id=None, audience="نساء", angle="شتوي"
+        ),
         template=TemplateRef(template_id="t1", template_version=1),
         layers=(
             BackdropLayer(layer_id="bg", z=0, style="solid", colors=("#111111",)),
@@ -72,7 +74,9 @@ def _spec(headline="تشكيلة جديدة"):
         ),
         copy={"headline": headline},
         facts_bindings=(FactBinding(fact_key="store_name"),),
-        targets=(Target(channel="facebook", format="post_square", width=1080, height=1080),),
+        targets=(
+            Target(channel="facebook", format="post_square", width=1080, height=1080),
+        ),
         valid_until=NOW + timedelta(days=7),
         provenance=Provenance(authored_by="user:1", authored_at=NOW, source="manual"),
     )
@@ -85,7 +89,9 @@ def test_migration_1207_chain_and_manifest():
     assert 'revision: str = "fe2026121207"' in migration
     assert 'down_revision: str | None = "fe2026121206"' in migration
     assert "FORCE ROW LEVEL SECURITY" in migration
-    offboarding = (_BACKEND / "app/modules/identity/services/offboarding.py").read_text()
+    offboarding = (
+        _BACKEND / "app/modules/identity/services/offboarding.py"
+    ).read_text()
     for table in (
         "marketing_brand_profiles",
         "marketing_week_plans",
@@ -131,10 +137,14 @@ async def session():
         # sqlite has no schemas, so attach an in-memory "public" schema.
         await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
         await conn.execute(
-            sa.text("CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)")
+            sa.text(
+                "CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"
+            )
         )
         await conn.execute(
-            sa.text("INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"),
+            sa.text(
+                "INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"
+            ),
             {"id": str(TENANT)},
         )
         for ddl in (
@@ -196,8 +206,16 @@ async def test_activation_empty_catalog_and_no_page_is_honest(session):
 
 @pytest.mark.asyncio
 async def test_assistant_control_boundaries(session):
-    await svc.activate(session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW)
-    for forbidden in ("approve", "publish", "schedule", "upgrade_autonomy", "link_account"):
+    await svc.activate(
+        session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW
+    )
+    for forbidden in (
+        "approve",
+        "publish",
+        "schedule",
+        "upgrade_autonomy",
+        "link_account",
+    ):
         with pytest.raises(svc.WorkspaceError):
             await svc.control_action(
                 session,
@@ -248,8 +266,12 @@ async def test_assistant_control_boundaries(session):
 async def test_decision_edit_reject_and_tenant_isolation(session):
     store = StudioStore(session)
     spec = _spec()
-    revision = make_revision(spec, author="u1", created_at=NOW, parent=None, parent_spec=None)
-    await store.save_new_spec(tenant_id=TENANT, workspace_id=None, spec=spec, revision=revision)
+    revision = make_revision(
+        spec, author="u1", created_at=NOW, parent=None, parent_spec=None
+    )
+    await store.save_new_spec(
+        tenant_id=TENANT, workspace_id=None, spec=spec, revision=revision
+    )
     # Another tenant cannot see or decide it.
     with pytest.raises(svc.WorkspaceError):
         await svc.decide_spec(
@@ -363,7 +385,9 @@ async def test_chat_without_brain_is_honest(session):
 async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session):
     """Eval defects: 10:00 was UTC not store time, rebuild stacked
     duplicate plans, week approval blind-approved every item."""
-    await svc.activate(session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW)
+    await svc.activate(
+        session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW
+    )
     # One ready product so the plan has an item.
     product_id = str(uuid.uuid4())
     variant_id = str(uuid.uuid4())
@@ -372,7 +396,9 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
         {"id": product_id, "t": str(TENANT)},
     )
     await session.execute(
-        sa.text("INSERT INTO public.product_variants VALUES (:id, :t, :p, 450, NULL, 1)"),
+        sa.text(
+            "INSERT INTO public.product_variants VALUES (:id, :t, :p, 450, NULL, 1)"
+        ),
         {"id": variant_id, "t": str(TENANT), "p": product_id},
     )
     await session.execute(
@@ -384,7 +410,9 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
     )
     # NOW is 2026-12-12 12:00 UTC = 14:00 Cairo; tomorrow 10:00 Cairo
     # (UTC+2 in December) is 08:00 UTC, not 10:00 UTC.
-    assert plan.week_start.replace(tzinfo=UTC) == datetime(2026, 12, 13, 8, 0, tzinfo=UTC)
+    assert plan.week_start.replace(tzinfo=UTC) == datetime(
+        2026, 12, 13, 8, 0, tzinfo=UTC
+    )
     again = await svc.build_week_plan(
         session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW
     )

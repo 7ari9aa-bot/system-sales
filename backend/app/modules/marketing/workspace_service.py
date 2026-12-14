@@ -92,7 +92,9 @@ def control_mode(raw: str | None = None) -> str:
         raw = get_settings().marketing_brand_workspace
     mode = str(raw).strip().lower()
     if mode not in ("off", "shadow", "on"):
-        raise ValueError(f"MARKETING_BRAND_WORKSPACE={raw!r} is not one of off|shadow|on")
+        raise ValueError(
+            f"MARKETING_BRAND_WORKSPACE={raw!r} is not one of off|shadow|on"
+        )
     return mode
 
 
@@ -133,7 +135,9 @@ async def _log(
     await session.flush()
 
 
-async def get_profile(session: AsyncSession, tenant_id: uuid.UUID) -> MarketingBrandProfile | None:
+async def get_profile(
+    session: AsyncSession, tenant_id: uuid.UUID
+) -> MarketingBrandProfile | None:
     result = await session.execute(
         select(MarketingBrandProfile)
         .where(MarketingBrandProfile.tenant_id == tenant_id)
@@ -192,7 +196,9 @@ async def activate(
     )
     pages = {}
     for platform in ("facebook", "instagram"):
-        channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
+        channel = await load_channel_account(
+            session, tenant_id=tenant_id, platform=platform
+        )
         if channel:
             pages[platform] = {
                 "status": channel["status"],
@@ -320,7 +326,8 @@ async def build_week_plan(
 
     tenant_tz = (
         await session.execute(
-            text("SELECT timezone FROM public.tenants WHERE id = :t"), {"t": str(tenant_id)}
+            text("SELECT timezone FROM public.tenants WHERE id = :t"),
+            {"t": str(tenant_id)},
         )
     ).scalar_one_or_none()
     zone = ZoneInfo(str(resolve_timezone(tenant_timezone=tenant_tz)))
@@ -366,7 +373,9 @@ async def build_week_plan(
                 # Each day at 10:00 store-local (DST-safe), as UTC.
                 scheduled_at=(local_tomorrow + timedelta(days=index)).astimezone(UTC),
                 status="planned",
-                note=None if product.get("image_id") else "المنتج محتاج صورة كويسة قبل النشر",
+                note=None
+                if product.get("image_id")
+                else "المنتج محتاج صورة كويسة قبل النشر",
             )
         )
     await session.flush()
@@ -515,14 +524,18 @@ async def decide_week_plan(
         # item, cannot be approved into a publishable week (eval P1).
         # Rejection stays allowed: stopping needs no account.
         if not items:
-            raise WorkspaceError("week plan is empty; add ready products before approving")
+            raise WorkspaceError(
+                "week plan is empty; add ready products before approving"
+            )
         if not any(item.account_id for item in items):
             raise WorkspaceError(
                 "week plan has no connected account; connect a page before approving"
             )
         for item in items:
             if decided.get(str(item.id)) == "approved" and not item.account_id:
-                raise WorkspaceError("plan item has no connected account; cannot approve it")
+                raise WorkspaceError(
+                    "plan item has no connected account; cannot approve it"
+                )
     known = {str(item.id) for item in items}
     unknown = set(decided) - known
     if unknown:
@@ -563,7 +576,11 @@ async def decide_week_plan(
     elif not items:
         plan.status = decision
     else:
-        plan.status = "approved" if any(item.status == "approved" for item in items) else "rejected"
+        plan.status = (
+            "approved"
+            if any(item.status == "approved" for item in items)
+            else "rejected"
+        )
     plan.approved_by = actor_id if plan.status == "approved" else None
     plan.approved_at = now if plan.status == "approved" else None
     await session.flush()
@@ -650,9 +667,13 @@ async def decide_spec(
             raise WorkspaceError(f"facts block approval: {exc}") from exc
         artifacts = await _stored_artifacts(session, tenant_id, row)
         if not artifacts:
-            raise WorkspaceError("post has no rendered artifact yet; render before approval")
+            raise WorkspaceError(
+                "post has no rendered artifact yet; render before approval"
+            )
         approval = _approve(compiled, artifacts, approved_by=actor_id, approved_at=now)
-        await store.record_compile(tenant_id=tenant_id, row=row, compiled=compiled, artifacts=())
+        await store.record_compile(
+            tenant_id=tenant_id, row=row, compiled=compiled, artifacts=()
+        )
     await store.record_decision(
         tenant_id=tenant_id,
         row=row,
@@ -796,7 +817,9 @@ def _spec_out(row: MarketingStudioSpec) -> dict:
 
 
 async def _spec(session, tenant_id, target_ref) -> MarketingStudioSpec:
-    row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=str(target_ref or ""))
+    row = await StudioStore(session).get_spec(
+        tenant_id=tenant_id, spec_id=str(target_ref or "")
+    )
     if row is None:
         raise WorkspaceError("post not found", code="NOT_FOUND")
     return row
@@ -814,7 +837,9 @@ async def _target_state(session, tenant_id, action, target_ref, detail) -> dict:
                     "ref": str(ref),
                     "kind": "item",
                     "status": item.status,
-                    "scheduled_at": item.scheduled_at.isoformat() if item.scheduled_at else None,
+                    "scheduled_at": item.scheduled_at.isoformat()
+                    if item.scheduled_at
+                    else None,
                     "spec_id": item.spec_id,
                 }
             )
@@ -867,7 +892,11 @@ async def control_lookup(session, *, tenant_id, idempotency_key: str) -> dict | 
     for event in events:
         detail = event.detail or {}
         if detail.get("idempotency_key") == idempotency_key and detail.get("result"):
-            return {**detail["result"], "replayed": True, "resolved_via": "status_lookup"}
+            return {
+                **detail["result"],
+                "replayed": True,
+                "resolved_via": "status_lookup",
+            }
     return None
 
 
@@ -912,7 +941,9 @@ async def _control_read(session, tenant_id, action, target_ref, detail, now) -> 
         elif (profile.profile or {}).get("no_page_connected"):
             alerts.append({"kind": "no_page", "detail": "مفيش صفحة مربوطة للنشر"})
         elif (profile.profile or {}).get("empty_catalog"):
-            alerts.append({"kind": "empty_catalog", "detail": "مفيش منتجات جاهزة للتسويق"})
+            alerts.append(
+                {"kind": "empty_catalog", "detail": "مفيش منتجات جاهزة للتسويق"}
+            )
         blocked = list(
             (
                 await session.execute(
@@ -926,7 +957,9 @@ async def _control_read(session, tenant_id, action, target_ref, detail, now) -> 
             .all()
         )
         for item in blocked:
-            alerts.append({"kind": "item_blocked", "item": _item_out(item), "detail": item.note})
+            alerts.append(
+                {"kind": "item_blocked", "item": _item_out(item), "detail": item.note}
+            )
         data = await overview(session, tenant_id)
         if data["queue_count"]:
             alerts.append(
@@ -941,7 +974,9 @@ async def _control_read(session, tenant_id, action, target_ref, detail, now) -> 
         return {"item": _item_out(await _plan_item(session, tenant_id, target_ref))}
     if action == "view_post":
         row = await _spec(session, tenant_id, target_ref)
-        approval = await StudioStore(session).latest_approval(tenant_id=tenant_id, row=row)
+        approval = await StudioStore(session).latest_approval(
+            tenant_id=tenant_id, row=row
+        )
         out = _spec_out(row)
         out["approval_matches"] = bool(approval and approval.spec_hash == row.spec_hash)
         return {"post": out}
@@ -974,7 +1009,9 @@ async def _control_read(session, tenant_id, action, target_ref, detail, now) -> 
     raise WorkspaceError(f"unknown control read {action!r}", code="UNKNOWN_ACTION")
 
 
-async def _control_execute(session, tenant_id, actor_id, action, target_ref, detail, now) -> dict:
+async def _control_execute(
+    session, tenant_id, actor_id, action, target_ref, detail, now
+) -> dict:
     """Execute one confirmed/requested/prepare action. Caller gated it."""
     detail = detail or {}
     if action == "pause":
@@ -1045,7 +1082,9 @@ async def _control_execute(session, tenant_id, actor_id, action, target_ref, det
     if action == "prepare_resume":
         profile = await get_profile(session, tenant_id)
         if profile is None or profile.status != "paused":
-            raise WorkspaceError("marketing is not paused; nothing to resume", code="CONFLICT")
+            raise WorkspaceError(
+                "marketing is not paused; nothing to resume", code="CONFLICT"
+            )
         return {
             "prepared": True,
             "executed": False,
@@ -1059,11 +1098,15 @@ async def _control_execute(session, tenant_id, actor_id, action, target_ref, det
         raise WorkspaceError("plan item id required", code="NOT_FOUND")
     results = []
     for ref in targets:
-        results.append(await _control_execute_one(session, tenant_id, action, ref, detail, now))
+        results.append(
+            await _control_execute_one(session, tenant_id, action, ref, detail, now)
+        )
     return {"results": results} if len(results) > 1 else results[0]
 
 
-async def _control_execute_one(session, tenant_id, action, target_ref, detail, now) -> dict:
+async def _control_execute_one(
+    session, tenant_id, action, target_ref, detail, now
+) -> dict:
     if action == "reject_item":
         # A post (spec_id) or a plan item (uuid): reject stops it.
         try:
@@ -1121,13 +1164,17 @@ async def _control_execute_one(session, tenant_id, action, target_ref, detail, n
         item.note = str(detail.get("reason") or "محتجَز بطلب التاجر")[:500]
     elif action in ("reschedule_item", "postpone_item"):
         if item.status in ("published", "scheduled", "cancelled", "rejected"):
-            raise WorkspaceError(f"item is {item.status}; cannot reschedule", code="CONFLICT")
+            raise WorkspaceError(
+                f"item is {item.status}; cannot reschedule", code="CONFLICT"
+            )
         raw_when = detail.get("new_scheduled_at")
         if raw_when:
             try:
                 when = datetime.fromisoformat(str(raw_when).replace("Z", "+00:00"))
             except ValueError as exc:
-                raise WorkspaceError("new_scheduled_at is not a valid datetime") from exc
+                raise WorkspaceError(
+                    "new_scheduled_at is not a valid datetime"
+                ) from exc
             if when.tzinfo is None:
                 when = when.replace(tzinfo=UTC)
             if when <= now:
@@ -1139,7 +1186,9 @@ async def _control_execute_one(session, tenant_id, action, target_ref, detail, n
                 raise WorkspaceError("postpone hours out of range")
             item.scheduled_at = item.scheduled_at + timedelta(hours=hours)
     else:  # pragma: no cover - caller gates the vocabulary
-        raise WorkspaceError(f"unknown control action {action!r}", code="UNKNOWN_ACTION")
+        raise WorkspaceError(
+            f"unknown control action {action!r}", code="UNKNOWN_ACTION"
+        )
     await session.flush()
     return {
         "item": _item_out(item),
@@ -1228,7 +1277,9 @@ async def control_action(
         )
     targets = detail.get("targets") or ([target_ref] if target_ref else [])
     bulk = len(targets) > 1
-    if via == "voice" and (action in VOICE_NEVER_CONFIRMS or (bulk and action == "cancel_item")):
+    if via == "voice" and (
+        action in VOICE_NEVER_CONFIRMS or (bulk and action == "cancel_item")
+    ):
         # Voice prepares and reads back; it never confirms these alone.
         if action in ASSISTANT_PREPARE_ONLY:
             pass  # preparing is exactly what voice may do; screen confirms
@@ -1238,7 +1289,9 @@ async def control_action(
                 "SCREEN_CONFIRMATION_REQUIRED",
             )
     if idempotency_key and action not in ASSISTANT_READS:
-        replay = await control_lookup(session, tenant_id=tenant_id, idempotency_key=idempotency_key)
+        replay = await control_lookup(
+            session, tenant_id=tenant_id, idempotency_key=idempotency_key
+        )
         if replay is not None:
             return {**replay, "trace_id": trace_id}
     if action in ASSISTANT_CONFIRMED:
@@ -1259,7 +1312,11 @@ async def control_action(
                 "status": "confirmation_required",
                 "executed": False,
                 "confirmation_hash": expected,
-                "read_back": {"action": action, "targets": state["targets"], "detail": detail},
+                "read_back": {
+                    "action": action,
+                    "targets": state["targets"],
+                    "detail": detail,
+                },
                 "trace_id": trace_id,
             }
             await _log(
@@ -1280,17 +1337,27 @@ async def control_action(
             )
     try:
         if action in ASSISTANT_READS:
-            body = await _control_read(session, tenant_id, action, target_ref, detail, now)
+            body = await _control_read(
+                session, tenant_id, action, target_ref, detail, now
+            )
         else:
             body = await _control_execute(
-                session, tenant_id, str(on_behalf_of or actor_id), action, target_ref, detail, now
+                session,
+                tenant_id,
+                str(on_behalf_of or actor_id),
+                action,
+                target_ref,
+                detail,
+                now,
             )
     except WorkspaceError as exc:
         raise await refuse(str(exc), exc.code) from exc
     result = {"action": action, "allowed": True, "trace_id": trace_id, **body}
     if action in ASSISTANT_CONFIRMED or action in ASSISTANT_PREPARE_ONLY:
         # R3 read-back: report the state as read back after the effect.
-        result["read_back"] = await _target_state(session, tenant_id, action, target_ref, detail)
+        result["read_back"] = await _target_state(
+            session, tenant_id, action, target_ref, detail
+        )
     await _log(
         session,
         tenant_id=tenant_id,
@@ -1317,7 +1384,9 @@ class AssistantControlExecutor:
         """Same growth.marketing entitlement the workspace router gate
         reads (plan inclusions + add-ons, workspace-scoped), so the
         assistant surface cannot bypass the plan lock."""
-        keys = await entitled_applications(session, tenant_id=tenant_id, workspace_id=workspace_id)
+        keys = await entitled_applications(
+            session, tenant_id=tenant_id, workspace_id=workspace_id
+        )
         return "growth.marketing" in keys
 
     @staticmethod
@@ -1410,8 +1479,14 @@ async def overview(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     )
     pages = {}
     for platform in ("facebook", "instagram"):
-        channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
-        if channel and channel["status"] in ("active", "connected") and channel["account_id"]:
+        channel = await load_channel_account(
+            session, tenant_id=tenant_id, platform=platform
+        )
+        if (
+            channel
+            and channel["status"] in ("active", "connected")
+            and channel["account_id"]
+        ):
             pages[platform] = {
                 "status": channel["status"],
                 "account_id": channel["account_id"],
@@ -1445,7 +1520,9 @@ async def chat(
     """Marketing chat: merchant message in, brain reply out (or honest
     unavailable). The chat can request/prepare; it cannot approve/publish —
     that boundary is in the service, not the prompt."""
-    session.add(MarketingChatMessage(tenant_id=tenant_id, role="merchant", body=message))
+    session.add(
+        MarketingChatMessage(tenant_id=tenant_id, role="merchant", body=message)
+    )
     await session.flush()
     if brain is None:
         reply = MarketingChatMessage(
@@ -1541,7 +1618,9 @@ async def schedule_approved_spec(
         # the merchant's approval expired (gate window is anchored
         # to scheduled_at, not to the approval).
         raise WorkspaceError("scheduled time is after the approval expires; re-approve")
-    channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
+    channel = await load_channel_account(
+        session, tenant_id=tenant_id, platform=platform
+    )
     if (
         not channel
         or channel["status"] not in ("active", "connected")
@@ -1641,7 +1720,9 @@ async def schedule_approved_spec(
         ),
         currency=currency,
         available=bool(stock_value and int(stock_value.value or 0) > 0),
-        quantity=int(stock_value.value) if stock_value and stock_value.value is not None else None,
+        quantity=int(stock_value.value)
+        if stock_value and stock_value.value is not None
+        else None,
     )
     intent = PublishIntent(
         tenant_id=tenant_id,
