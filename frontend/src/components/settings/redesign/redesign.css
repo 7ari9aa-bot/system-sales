@@ -5,9 +5,9 @@
  * every selector is defined once, at its final value.
  *
  * Geometry: sidebar 248px physically LEFT, white; search inside it
- * (224x38); no-gaps shell: 3px content frame (incl. bottom),
- * full-width content column, 3px stack gaps; section
- * rail 150px + 3px gap + white card radius 12; rows min-height 46,
+ * (224x38); content frame padding 20px (112px bottom at lg for the
+ * voice gutter), content column max-width 1280px, 16px stack gaps;
+ * section rail 180px + 16px gap + white card radius 12; rows min-height 46,
  * padding 9x16, hairline dividers, control at the inline end;
  * toggle 44x25 with a state word; one 920px breakpoint where the
  * sidebar becomes a top block. Tokens live in ui/tokens.css.
@@ -27,7 +27,7 @@
 }
 .rs-settings-mainwrap { order: 2; flex: 1; min-width: 0; padding: 20px; display: flex; flex-direction: column; }
 @media (min-width: 1024px) {
-  /* Physical-right voice gutter (SAFE_GUTTER=96 + 3px frame): the idle
+  /* Bottom voice gutter (112px = SAFE_GUTTER 96 + 16): the idle
      circle docks at the right edge, where RTL section titles start;
      without the reservation it covered rail titles on scroll. */
   .rs-settings-mainwrap { padding-bottom: 112px; }

@@ -1,8 +1,8 @@
 /**
  * The redesign settings shell (fidelity round 4, prototype exact):
  * 248px white sidebar physically LEFT with the search inside it and the
- * profile chip at its bottom; no-gaps shell: 3px content frame,
- * full-width content column, 3px stack gaps (prototype structure kept);
+ * profile chip at its bottom; content frame padding 20px, content
+ * column max-width 1280px, 16px stack gaps (cards with proper spacing);
  * no header, no drawer — at <=920px the sidebar is a top block.
  *
  * This replaces the old SettingsLayout (5-group / 12-link sidebar from PR #169) as the
@@ -20,9 +20,9 @@
  * - the scope badge under the sidebar search (null for the new routes, which have no manifest
  *   section — ScopeBadge renders nothing then).
  *
- * The voice circle lives at the app root (VoiceProvider); per HAMED's
- * no-gaps rule there is no reserved gutter for it here — it is
- * dismissible and idles below modal level.
+ * The voice circle lives at the app root (VoiceProvider); at lg the
+ * content reserves a 112px bottom gutter for it (redesign.css) so it
+ * never covers rail titles on scroll.
  *
  * One title per page: the PAGE owns the visible h1 (RedesignPage /
  * SettingsShell). The header used to repeat the nav label as a second h1
