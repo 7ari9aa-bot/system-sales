@@ -97,7 +97,24 @@ from app.modules.marketing.workspace_models import (
 # instead of only by omission from the allowlist.
 
 SCREENS = frozenset(
-    {"approval", "week", "studio", "chat", "overview", "library", "brand", "insights", "accounts"}
+    {
+        # Independent page names (approved workspace) …
+        "chat",
+        "review",
+        "scheduling",
+        "studio",
+        "library",
+        "brand",
+        "insights",
+        "accounts",
+        "settings",
+        "campaigns",
+        "channels",
+        "overview",
+        # … plus the legacy tab names old deep links still carry.
+        "approval",
+        "week",
+    }
 )
 ELEMENT_KINDS = frozenset({"spec", "plan_item", "week_plan", "product"})
 CONFIRM_TTL = timedelta(minutes=10)
@@ -223,6 +240,10 @@ async def _candidates(session, tenant_id) -> list[dict]:
 def _spec_summary(row: MarketingStudioSpec) -> dict:
     canonical = row.spec_canonical or {}
     copy_block = canonical.get("copy") or {}
+    caption_keys = canonical.get("caption_copy_keys") or [
+        key for key in ("headline", "body", "cta") if key in copy_block
+    ]
+    targets = canonical.get("targets") or []
     return {
         "kind": "spec",
         "id": row.spec_id,
@@ -231,6 +252,15 @@ def _spec_summary(row: MarketingStudioSpec) -> dict:
         "spec_hash": row.spec_hash,
         "product_id": row.product_id,
         "headline": copy_block.get("headline"),
+        "body": copy_block.get("body"),
+        "cta": copy_block.get("cta"),
+        "caption": "\n".join(
+            str(copy_block[key]) for key in caption_keys if copy_block.get(key)
+        ).strip()
+        or None,
+        "channels": [
+            t.get("channel") for t in targets if isinstance(t, dict) and t.get("channel")
+        ],
         "valid_until": row.valid_until.isoformat() if row.valid_until else None,
     }
 
@@ -1184,18 +1214,41 @@ async def assistant_action(
 # --- marketing chat turn --------------------------------------------------------
 
 
-def _decision_card(selected: dict | None) -> dict | None:
+def _decision_card(selected: dict | None, preview: dict | None = None) -> dict | None:
+    """Decision card carrying the FULL preview the merchant is deciding
+    on (caption/price/stock/channel/account/scheduled/image/missing —
+    the same approval_preview the review page shows), bound to the exact
+    revision+hash. A headline-only card would be a blind approval."""
     if not selected or selected.get("kind") != "spec":
         return None
     if selected.get("status") not in ("in_review", "changes_requested", "draft"):
         return None
+    preview = preview or {}
+    targets = preview.get("targets") or []
     return _card(
         "decision",
         "قرارك على البوست ده",
         spec_id=selected["id"],
+        status=selected.get("status"),
         revision=selected["revision"],
         spec_hash=selected["spec_hash"],
-        headline=selected.get("headline"),
+        headline=preview.get("headline") or selected.get("headline"),
+        body=preview.get("body") or selected.get("body"),
+        cta=preview.get("cta") or selected.get("cta"),
+        caption=preview.get("caption") or selected.get("caption"),
+        product_title=preview.get("product_title"),
+        price=preview.get("price"),
+        compare_at_price=preview.get("compare_at_price"),
+        currency=preview.get("currency"),
+        availability=preview.get("availability"),
+        stock_count=preview.get("stock_count"),
+        channel=(targets[0].get("channel") if targets else None)
+        or (selected.get("channels") or [None])[0],
+        targets=targets,
+        scheduled_at=preview.get("scheduled_at"),
+        missing=preview.get("missing") or [],
+        backdrop_generated=preview.get("backdrop_generated"),
+        preview=preview or None,
         actions=[
             {"id": "approved", "label": "أوافق على النسخة دي"},
             {"id": "changes_requested", "label": "عدّل وارجع لي"},
@@ -1222,6 +1275,7 @@ async def chat_turn(
     idempotency_key: str | None = None,
     sequence_base: int | None = None,
     history: list[dict] | None = None,
+    currency: str = "EGP",
 ) -> dict:
     """One marketing-chat turn. Returns {body, cards, provenance, context}.
 
@@ -1262,7 +1316,28 @@ async def chat_turn(
     cards: list[dict] = []
     if resolved["selected"]:
         cards.append(_card("element", "العنصر المحدد", element=resolved["selected"]))
-    decision = _decision_card(resolved["selected"])
+    decision = None
+    if resolved["selected"] and resolved["selected"].get("kind") == "spec":
+        # Same full preview as the review page, resolved fresh and
+        # tenant-scoped at card time; the decision endpoint re-checks
+        # revision+hash, so a later edit cannot ride this card.
+        from app.modules.marketing.screens_service import approval_preview
+
+        spec_row = await StudioStore(session).get_spec(
+            tenant_id=tenant_id, spec_id=resolved["selected"]["id"]
+        )
+        preview = (
+            await approval_preview(
+                session,
+                tenant_id=tenant_id,
+                spec_row=spec_row,
+                currency=currency,
+                now=now,
+            )
+            if spec_row is not None
+            else None
+        )
+        decision = _decision_card(resolved["selected"], preview)
     if decision:
         cards.append(decision)
 

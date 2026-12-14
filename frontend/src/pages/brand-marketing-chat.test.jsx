@@ -32,6 +32,27 @@ describe("brand marketing workspace routing", () => {
     expect(resolveBrandMarketingRoute("/brand-marketing/chat/a/b").page).toBe("not-found");
   });
 
+  it("malformed % segment is not-found, not a crash", () => {
+    expect(resolveBrandMarketingRoute("/brand-marketing/%").page).toBe("not-found");
+    expect(resolveBrandMarketingRoute("/brand-marketing/chat/%zz").page).toBe("chat");
+  });
+
+  it("legacy redirect preserves the selected context", () => {
+    const route = resolveBrandMarketingRoute(
+      "/brand-marketing/approval",
+      "?selected_kind=spec&selected_id=s1&selected_label=" + encodeURIComponent("بوست الشتا"),
+    );
+    expect(route.redirect).toContain("/brand-marketing/review?");
+    expect(route.redirect).toContain("selected_kind=spec");
+    expect(route.redirect).toContain("selected_id=s1");
+    expect(route.context).toMatchObject({ kind: "spec", id: "s1" });
+    const tab = resolveBrandMarketingRoute(
+      "/brand-marketing",
+      "?tab=approval&selected_kind=spec&selected_id=s2",
+    );
+    expect(tab.redirect).toContain("selected_id=s2");
+  });
+
   it("selected-element deep link carries a human context, not an overlay", () => {
     const route = resolveBrandMarketingRoute(
       "/brand-marketing/chat",

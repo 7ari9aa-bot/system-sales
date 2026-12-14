@@ -15,13 +15,25 @@ export default function LibraryPage({ enabled }) {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 300);
     return () => clearTimeout(t);
   }, [q]);
+  const PAGE_SIZE = 50;
   const params = new URLSearchParams();
   if (debouncedQ) params.set("q", debouncedQ);
   if (kind) params.set("kind", kind);
-  const lib = useMarketingData(
-    `/marketing/workspace/library${params.toString() ? `?${params}` : ""}`,
-    { enabled },
-  );
+  params.set("limit", String(PAGE_SIZE));
+  params.set("offset", "0");
+  const lib = useMarketingData(`/marketing/workspace/library?${params}`, { enabled });
+  // Extra pages appended by «شوف أكتر»; reset whenever the filter (and
+  // therefore the first page) changes.
+  const [extra, setExtra] = React.useState({ assets: [], hasMore: false, total: null, truncated: false });
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const filterKey = `${debouncedQ}|${kind}`;
+  const lastFilterRef = React.useRef(filterKey);
+  React.useEffect(() => {
+    if (lastFilterRef.current !== filterKey) {
+      lastFilterRef.current = filterKey;
+      setExtra({ assets: [], hasMore: false, total: null, truncated: false });
+    }
+  }, [filterKey]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [form, setForm] = React.useState({ kind: "generated", title: "", storage_ref: "", rights_status: "unknown" });
@@ -40,9 +52,44 @@ export default function LibraryPage({ enabled }) {
     }
   };
 
-  const assets = lib.data?.assets || lib.data?.items || [];
-  const templates = lib.data?.templates || [];
+  // One source only: templates already ride inside assets/items as
+  // kind="template"; rendering data.templates too duplicated every one.
+  const firstPage = lib.data?.assets || lib.data?.items || [];
+  const seen = new Set(firstPage.map((a) => `${a.source || "asset"}-${a.id}`));
+  const assets = [
+    ...firstPage,
+    ...extra.assets.filter((a) => !seen.has(`${a.source || "asset"}-${a.id}`)),
+  ];
+  const total = extra.total ?? lib.data?.total ?? assets.length;
+  const hasMore = extra.assets.length > 0 || extra.total != null
+    ? extra.hasMore
+    : Boolean(lib.data?.has_more);
+  const truncated = Boolean(lib.data?.truncated || extra.truncated);
   const filtering = Boolean(debouncedQ || kind);
+
+  const loadMore = async () => {
+    if (!enabled || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const next = new URLSearchParams();
+      if (debouncedQ) next.set("q", debouncedQ);
+      if (kind) next.set("kind", kind);
+      next.set("limit", String(PAGE_SIZE));
+      next.set("offset", String(assets.length));
+      const data = await api(`/marketing/workspace/library?${next}`);
+      setExtra((current) => ({
+        assets: [...current.assets, ...(data?.assets || data?.items || [])],
+        hasMore: Boolean(data?.has_more),
+        total: data?.total ?? current.total,
+        truncated: Boolean(data?.truncated),
+      }));
+    } catch (e) {
+      setError(errorAr(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return (
     <Page
@@ -71,20 +118,24 @@ export default function LibraryPage({ enabled }) {
       ) : null}
 
       <DataState
-        state={lib.state === "ready" && assets.length === 0 && templates.length === 0 ? "empty" : lib.state}
+        state={lib.state === "ready" && assets.length === 0 ? "empty" : lib.state}
         error={lib.error}
         onRetry={lib.reload}
         emptyText={filtering
           ? "مفيش أصول مطابقة لبحثك."
           : "المكتبة فاضية لسه. ضيف صور منتجات أو سجّل أصل من تحت."}
       >
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {assets.map((a) => (
             <article key={`${a.source || "asset"}-${a.id}`} className={cardCls}>
               {a.storage_ref && /^https?:/.test(a.storage_ref) ? (
                 <img src={a.storage_ref} alt={a.title || "أصل تسويقي"}
-                  className="h-40 w-full rounded-xl border border-border object-contain" />
-              ) : null}
+                  className="h-28 w-full rounded-xl border border-border object-cover" />
+              ) : (
+                <p className="grid h-28 place-items-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">
+                  مفيش صورة معاينة
+                </p>
+              )}
               <p className="font-medium text-foreground" dir="auto">{a.title || "أصل من غير عنوان"}</p>
               <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                 <Pill>{KIND_AR[a.kind] || "أصل"}</Pill>
@@ -92,6 +143,7 @@ export default function LibraryPage({ enabled }) {
                 <span>— حقوق: {ar(a.rights_status)}</span>
                 <span>— استخدام: <bdi>{a.usage_count ?? 0}</bdi></span>
                 {a.width ? <span>— <bdi>{a.width}×{a.height}</bdi></span> : null}
+                {a.version != null ? <span>— إصدار <bdi>{a.version}</bdi></span> : null}
               </p>
               {a.source === "library_assets" ? (
                 <div className="flex flex-wrap gap-1">
@@ -108,17 +160,32 @@ export default function LibraryPage({ enabled }) {
               ) : null}
             </article>
           ))}
-          {templates.map((t) => (
-            <article key={t.id} className={cardCls}>
-              <p className="font-medium text-foreground" dir="auto">{t.title}</p>
-              <p className="text-xs text-muted-foreground">
-                قالب — إصدار <bdi>{t.version}</bdi> — استخدام: <bdi>{t.usage_count}</bdi> —
-                حقوق: {ar(t.rights_status)} — فحص: {ar(t.check_status)}
-              </p>
-            </article>
-          ))}
         </div>
       </DataState>
+
+      {assets.length > 0 ? (
+        <div className="space-y-2 text-center">
+          <p className="text-sm text-muted-foreground" data-testid="bm-library-total">
+            عرض <bdi>{assets.length}</bdi> من <bdi>{total}</bdi> أصل
+            {hasMore ? " — لسه فيه أكتر" : ""}
+          </p>
+          {truncated ? (
+            <p
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+              role="note"
+              data-testid="bm-library-truncated"
+            >
+              المكتبة كبيرة، والنتايج دي من أول جزء اتفحص بس — دوّر أو صفّي بالنوع عشان توصل لباقي الأصول.
+            </p>
+          ) : null}
+          {hasMore ? (
+            <button type="button" className={btnGhost} disabled={loadingMore}
+              onClick={loadMore} data-testid="bm-library-more">
+              {loadingMore ? "بنحمّل…" : "شوف أكتر"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       <details className={cardCls}>
         <summary className="min-h-11 cursor-pointer font-semibold text-foreground">سجّل أصل</summary>

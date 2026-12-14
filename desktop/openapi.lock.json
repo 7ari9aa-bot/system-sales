@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 845,
-    "sha256": "b35220eea19ef2456f7d79a3970af773764a7901dabf6c6c38f421a464ff0703",
+    "sha256": "ac6c66a37c9f121543f024fb516e1718f57c336f55bb09fdd33f7c9344469755",
     "typed_operations": 496
   },
   "spec": {
@@ -9788,6 +9788,28 @@
             "decision": {
               "title": "Decision",
               "type": "string"
+            },
+            "expected_revision": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Revision"
+            },
+            "expected_spec_hash": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Expected Spec Hash"
             },
             "item_decisions": {
               "anyOf": [
@@ -82810,6 +82832,22 @@
                 "default": false,
                 "title": "Include Archived",
                 "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status"
               }
             },
             {

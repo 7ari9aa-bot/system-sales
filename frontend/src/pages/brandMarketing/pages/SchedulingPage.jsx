@@ -187,14 +187,50 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
               </EmptyLine>
             ) : (
               <ul className="space-y-2">
-                {plan.items.map((item) => (
-                  <li key={item.id} className="flex flex-wrap items-center gap-2 text-sm">
-                    <span>{fmtDate(item.scheduled_at)}</span>
-                    <span>{channelAr(item.channel)}</span>
-                    <Pill>{ar(item.status)}</Pill>
+                {plan.items.map((item) => {
+                  const p = item.preview || {};
+                  const hasPreview = Boolean(p.product_title || p.headline || p.caption);
+                  return (
+                  <li key={item.id} className="space-y-2 rounded-xl border border-border p-3 text-sm">
+                    <div className="flex flex-wrap items-center gap-3">
+                      {p.image_url && /^https?:/.test(p.image_url) ? (
+                        <img src={p.image_url} alt={p.product_title || "صورة المنتج"}
+                          className="h-16 w-16 shrink-0 rounded-xl border border-border object-cover" />
+                      ) : (
+                        <span className="grid h-16 w-16 shrink-0 place-items-center rounded-xl border border-dashed border-border px-1 text-center text-[11px] text-muted-foreground">
+                          مفيش صورة
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="font-medium text-foreground" dir="auto">
+                          {p.headline || p.product_title || "عنصر من غير معاينة"}
+                        </p>
+                        {p.caption ? (
+                          <p className="whitespace-pre-line text-muted-foreground" dir="auto">{p.caption}</p>
+                        ) : null}
+                        <p className="flex flex-wrap gap-x-3 text-muted-foreground">
+                          {p.product_title && p.headline ? <span dir="auto">{p.product_title}</span> : null}
+                          {p.price != null ? <span>السعر <bdi>{p.price}</bdi> {p.currency || ""}</span> : null}
+                          {p.stock_count != null ? <span>المخزون <bdi>{p.stock_count}</bdi></span> : null}
+                          <span>{fmtDate(item.scheduled_at)}</span>
+                          <span>{channelAr(item.channel)}</span>
+                        </p>
+                      </div>
+                      <Pill>{ar(item.status)}</Pill>
+                    </div>
                     {!item.account_id ? <span className="text-muted-foreground">مفيش حساب مربوط</span> : null}
                     {item.note ? <span className="text-muted-foreground" dir="auto">{item.note}</span> : null}
-                    {plan.status === "in_review" && item.status === "planned" ? (
+                    {plan.status === "in_review" && item.status === "planned" && !hasPreview ? (
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className="text-muted-foreground">
+                          معاينة العنصر مش متاحة، فمش هنوافق عليه من هنا.
+                        </span>
+                        <Link className={btnGhost} to="/brand-marketing/review">
+                          افتح مراجعة المحتوى
+                        </Link>
+                      </span>
+                    ) : null}
+                    {plan.status === "in_review" && item.status === "planned" && hasPreview ? (
                       <span className="flex gap-1" role="group" aria-label="قرار العنصر">
                         <button type="button"
                           className={itemDecisions[item.id] === "approved" ? btnPrimary : btnGhost}
@@ -211,7 +247,8 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                       </span>
                     ) : null}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             )}
             {plan.status === "in_review" && plan.items.length > 0 ? (

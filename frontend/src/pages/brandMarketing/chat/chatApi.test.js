@@ -8,28 +8,32 @@ const { chatApi } = await import("./chatApi");
 describe("brand marketing chat adapter (aligned to backend threads)", () => {
   beforeEach(() => mockApi.mockReset());
 
-  it("lists recents with search= and include_archived= on the wire", async () => {
+  it("lists recents with search= and status=archived, keeps brain_configured", async () => {
     mockApi.mockResolvedValue({
       threads: [{ id: "t1", title: "حملة الشتا", status: "active", updated_at: "2026-12-14T10:00:00" }],
       mode: "shadow",
       brain_configured: false,
     });
-    const rows = await chatApi.listThreads({ q: "شتا" });
+    const payload = await chatApi.listThreads({ q: "شتا" });
     expect(mockApi).toHaveBeenCalledWith(
       "/marketing/workspace/chat/threads?search=%D8%B4%D8%AA%D8%A7&limit=50",
       { signal: undefined },
     );
-    expect(rows[0]).toMatchObject({ id: "t1", title: "حملة الشتا", status: "active" });
+    expect(payload.threads[0]).toMatchObject({ id: "t1", title: "حملة الشتا", status: "active" });
+    // Brain-off must reach the UI, not be dropped by the adapter.
+    expect(payload.brainConfigured).toBe(false);
+    expect(payload.mode).toBe("shadow");
 
     mockApi.mockResolvedValue({
-      threads: [
-        { id: "t1", title: "شغالة", status: "active" },
-        { id: "t2", title: "مؤرشفة", status: "archived" },
-      ],
+      threads: [{ id: "t2", title: "مؤرشفة", status: "archived" }],
+      brain_configured: true,
     });
     const archived = await chatApi.listThreads({ archived: true });
-    expect(mockApi.mock.calls.at(-1)[0]).toContain("include_archived=true");
-    expect(archived.map((t) => t.id)).toEqual(["t2"]);
+    // Server-side status filter: archived rows cannot be crowded out
+    // of a newest-first page by active threads.
+    expect(mockApi.mock.calls.at(-1)[0]).toContain("status=archived");
+    expect(mockApi.mock.calls.at(-1)[0]).not.toContain("include_archived");
+    expect(archived.threads.map((t) => t.id)).toEqual(["t2"]);
   });
 
   it("creates with client_key and archives/restores/renames via PATCH", async () => {
@@ -81,6 +85,21 @@ describe("brand marketing chat adapter (aligned to backend threads)", () => {
     expect(result.userMessage.id).toBe("m1");
     expect(result.userMessage.sequence_no).toBe(1);
     expect(result.assistantMessage.body).toContain("الكارت");
+    expect(result.assistantMessage.status).toBe("sent");
+
+    // A server-failed turn stays failed, never repainted as sent.
+    mockApi.mockResolvedValue({
+      merchant_message: { id: "m3", role: "merchant", body: "حاول", status: "completed" },
+      assistant_message: {
+        id: "m4", role: "assistant", body: "حصلت مشكلة", status: "failed",
+        provenance: { reason: "brain_error" }, cards: [],
+      },
+      thread: { id: "t1" },
+    });
+    const failed = await chatApi.sendMessage("t1", {
+      message: "حاول", context: null, idempotencyKey: "k-fail",
+    });
+    expect(failed.assistantMessage.status).toBe("failed");
     expect(result.thread.title).toBe("موافق");
   });
 
@@ -103,10 +122,18 @@ describe("brand marketing chat adapter (aligned to backend threads)", () => {
 
   it("decisions and confirmations reuse the existing gated endpoints", async () => {
     mockApi.mockResolvedValue({ spec_id: "s1", status: "approved" });
-    await chatApi.decidePost("s1", "approved");
+    await chatApi.decidePost("s1", "approved", null, { revision: 2, spec_hash: "h2" });
     expect(mockApi.mock.calls.at(-1)).toEqual([
       "/marketing/workspace/posts/s1/decision",
-      { method: "POST", body: { decision: "approved", reason: null } },
+      {
+        method: "POST",
+        body: {
+          decision: "approved",
+          reason: null,
+          expected_revision: 2,
+          expected_spec_hash: "h2",
+        },
+      },
     ]);
 
     mockApi.mockResolvedValue({ kind: "result", title: "اتنفذ الإجراء" });

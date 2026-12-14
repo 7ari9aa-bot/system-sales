@@ -77,6 +77,7 @@ _AR_ERRORS = (
     ("facts block", "حقائق المنتج مانعة الخطوة دي دلوقتي، راجع المنتج."),
     ("no rendered artifact", "البوست لسه ما اتصيّرش، جهّز الصورة الأول."),
     ("decision no longer open", "القرار على البوست ده اتقفل خلاص."),
+    ("stale decision", "البوست اتغيّر من آخر مرة شفته، راجع النسخة الحالية ووافق عليها من جديد."),
     ("unknown", "قيمة مش معروفة، راجع الاختيار."),
 )
 
@@ -98,6 +99,11 @@ def _err(exc: Exception) -> HTTPException:
 class DecisionIn(BaseModel):
     decision: str
     reason: str | None = None
+    # Spec decisions are bound to the exact preview shown (chat card /
+    # review page): both are required there and a mismatch refuses.
+    # Week-plan decisions do not use them.
+    expected_revision: int | None = None
+    expected_spec_hash: str | None = None
     # Per-item week decisions: item_id -> approved|rejected. The router
     # must forward these; dropping them forced blind all-or-nothing.
     item_decisions: dict[str, str] | None = None
@@ -197,7 +203,7 @@ def _profile_out(profile) -> dict | None:
     }
 
 
-def _item_out(item) -> dict:
+def _item_out(item, preview: dict | None = None) -> dict:
     return {
         "id": str(item.id),
         "spec_id": item.spec_id,
@@ -207,7 +213,17 @@ def _item_out(item) -> dict:
         "scheduled_at": item.scheduled_at.isoformat(),
         "status": item.status,
         "note": item.note,
+        # Full item preview: deciding on date/channel/status alone
+        # would be a blind approval.
+        "preview": preview or {},
     }
+
+
+async def _items_out(ctx, items) -> list[dict]:
+    previews = await svc.plan_item_previews(
+        ctx.session, tenant_id=ctx.tenant_id, items=items, currency=ctx.currency
+    )
+    return [_item_out(i, previews.get(str(i.id))) for i in items]
 
 
 def _spec_out(row) -> dict:
@@ -239,7 +255,7 @@ async def get_workspace(ctx: TenantCtxDep):
                 "id": str(plan.id),
                 "week_start": plan.week_start.isoformat(),
                 "status": plan.status,
-                "items": [_item_out(i) for i in data["items"]],
+                "items": await _items_out(ctx, data["items"]),
             }
             if plan
             else None
@@ -310,7 +326,7 @@ async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
             "id": str(plan.id),
             "week_start": plan.week_start.isoformat(),
             "status": plan.status,
-            "items": [_item_out(i) for i in data["items"]],
+            "items": await _items_out(ctx, data["items"]),
         }
     }
 
@@ -370,6 +386,8 @@ async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
             decision=body.decision,
             actor_id=str(ctx.user.id),
             reason=body.reason,
+            expected_revision=body.expected_revision,
+            expected_spec_hash=body.expected_spec_hash,
             currency=ctx.currency,
         )
     except svc.WorkspaceError as exc:
@@ -439,6 +457,7 @@ async def marketing_chat(ctx: WriteCtx, body: ChatIn):
             intent=body.intent,
             external_content=[e.model_dump() for e in body.external_content],
             brain=build_brain(),
+            currency=ctx.currency,
         )
     except cc.ChatControlError as exc:
         raise HTTPException(
@@ -478,10 +497,13 @@ async def list_chat_threads(
     ctx: TenantCtxDep,
     search: str | None = None,
     include_archived: bool = False,
+    status: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
     before: datetime | None = None,
 ):
     mode = await _require_surface(ctx)
+    if status is not None and status not in ("active", "archived"):
+        raise HTTPException(status_code=422, detail="unknown thread status")
     from app.modules.marketing.models.transport import build_brain
 
     rows = await threads_svc.list_threads(
@@ -490,6 +512,7 @@ async def list_chat_threads(
         user_id=ctx.user.id,
         search=search,
         include_archived=include_archived,
+        status=status,
         limit=limit,
         before=before,
     )
@@ -583,6 +606,7 @@ async def send_chat_message(ctx: WriteCtx, thread_id: uuid.UUID, body: ChatSendI
             context=body.context.model_dump() if body.context else None,
             external_content=[e.model_dump() for e in body.external_content],
             brain=build_brain(),
+            currency=ctx.currency,
         )
     except threads_svc.ChatThreadError as exc:
         raise _thread_err(exc) from exc

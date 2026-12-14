@@ -3,7 +3,7 @@
  * backend (slice A, merged in the integration branch).
  *
  * Wire contract (backend/app/modules/marketing/routers/workspace.py):
- * - GET    /marketing/workspace/chat/threads?search=&include_archived=&limit=
+ * - GET    /marketing/workspace/chat/threads?search=&status=&limit=
  *          -> { threads, mode, brain_configured }
  * - POST   /marketing/workspace/chat/threads { title?, client_key? } -> thread
  * - GET    /marketing/workspace/chat/threads/{id} -> thread
@@ -41,20 +41,24 @@ function query(params) {
 
 export const chatApi = {
   /** Recents: newest first. `q` searches titles/message text server-side
-   * (`search` on the wire). `archived: true` asks for archived threads:
-   * the backend only has include_archived, so we request both and keep
-   * the archived ones — never invent a list the server did not return. */
+   * (`search` on the wire). `archived: true` uses the server-side
+   * status=archived filter — archived rows can never be crowded out of
+   * a newest-first page by active threads. Returns the honest brain
+   * state alongside the rows; dropping it hid brain-off from the UI. */
   async listThreads({ q = "", archived = false, limit = 50, signal } = {}) {
     const payload = await api(
       `${BASE}/threads${query({
         search: q.trim() || undefined,
-        include_archived: archived || undefined,
+        status: archived ? "archived" : undefined,
         limit,
       })}`,
       { signal },
     );
-    const rows = normalizeThreads(payload);
-    return archived ? rows.filter((t) => t.status === "archived") : rows;
+    return {
+      threads: normalizeThreads(payload),
+      brainConfigured: payload?.brain_configured ?? null,
+      mode: payload?.mode ?? null,
+    };
   },
 
   async createThread({ title, clientKey } = {}) {
@@ -139,11 +143,18 @@ export const chatApi = {
     return normalizeThread(payload?.thread ?? payload);
   },
 
-  /** Existing endpoint: merchant decision on a post, from its card. */
-  async decidePost(specId, decision, reason = null) {
+  /** Existing endpoint: merchant decision on a post, from its card.
+   * Bound to the exact preview shown: expected revision+hash travel
+   * with every decision and the server refuses a stale card. */
+  async decidePost(specId, decision, reason = null, expected = {}) {
     return api(`/marketing/workspace/posts/${encodeURIComponent(specId)}/decision`, {
       method: "POST",
-      body: { decision, reason },
+      body: {
+        decision,
+        reason,
+        expected_revision: expected.revision ?? null,
+        expected_spec_hash: expected.spec_hash ?? null,
+      },
     });
   },
 

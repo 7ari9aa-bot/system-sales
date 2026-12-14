@@ -72,7 +72,8 @@ export function errorAr(e, fallback = "العملية ما كملتش، جرّب
 export function Page({ title, subtitle, actions, children }) {
   return (
     <div className="min-h-0 flex-1 overflow-y-auto" data-testid="bm-page">
-      <div className="mx-auto w-full max-w-4xl space-y-4 px-4 py-5 sm:px-6">
+      {/* pb-28 clears the floating voice orb on full-height pages. */}
+      <div className="mx-auto w-full max-w-4xl space-y-4 px-4 pb-28 pt-5 sm:px-6">
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h1 className="text-xl font-bold text-foreground">{title}</h1>

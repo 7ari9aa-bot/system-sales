@@ -91,14 +91,32 @@ export default function SettingsPage({ workspace, enabled }) {
                 {autonomy.upgrade_rule ? (
                   <p className="text-sm text-muted-foreground">{autonomy.upgrade_rule}</p>
                 ) : null}
-                <ul className="space-y-1 text-sm text-foreground">
-                  {(autonomy.levels || []).map((l) => (
-                    <li key={l.level}>
-                      {l.label_ar}
-                      {l.level === autonomy.level ? " (الحالي)" : ""}
-                    </li>
-                  ))}
-                </ul>
+                <div
+                  className="flex flex-wrap gap-2"
+                  role="radiogroup"
+                  aria-label="مستوى الاستقلالية"
+                >
+                  {(autonomy.levels || []).map((l) => {
+                    const current = l.level === autonomy.level;
+                    return (
+                      <button
+                        key={l.level}
+                        type="button"
+                        role="radio"
+                        aria-checked={current}
+                        disabled
+                        className={`min-h-11 rounded-xl border px-3 py-2 text-start text-sm ${
+                          current
+                            ? "border-foreground/50 bg-surface font-semibold text-foreground"
+                            : "border-border text-muted-foreground opacity-70"
+                        }`}
+                      >
+                        {l.label_ar}
+                        {current ? " (الحالي)" : ""}
+                      </button>
+                    );
+                  })}
+                </div>
                 {autonomyLocked ? (
                   <p className="text-sm text-muted-foreground" role="note">
                     تغيير الاستقلالية مقفول دلوقتي — المستوى محفوظ كتفضيل ولسه

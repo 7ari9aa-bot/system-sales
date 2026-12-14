@@ -1,6 +1,12 @@
 import React from "react";
 import { channelAr, contextLabel, formatDayTime, statusAr } from "./chatModel";
 
+const OPEN_STATUSES = ["in_review", "changes_requested", "draft"];
+const MISSING_AR = {
+  image: "صورة مصيّرة", price: "سعر معروف",
+  account: "حساب مربوط", scheduled_at: "موعد مجدول",
+};
+
 /**
  * Structured cards inline in the thread — the only place a decision or a
  * confirmation can execute. Free-text approval in the chat approves
@@ -33,9 +39,15 @@ function CardShell({ label, children, tone }) {
 }
 
 
-function DecisionActions({ card, busy, onDecide }) {
+function DecisionActions({ card, busy, onDecide, decided }) {
   const [pending, setPending] = React.useState(null); // "rejected" | "changes_requested"
   const [reason, setReason] = React.useState("");
+  // Decided locally, or the card itself says the decision is closed:
+  // the actions die. A persisted stale card that slips through is
+  // still refused server-side by revision+hash/status.
+  const closed = Boolean(decided) || (card.status && !OPEN_STATUSES.includes(card.status));
+  const preview = card.preview || card;
+  const targets = preview.targets || card.targets || [];
 
   const choose = (actionId) => {
     // Reject stops the post and changes need a reason the preparer can
@@ -51,15 +63,86 @@ function DecisionActions({ card, busy, onDecide }) {
     <CardShell label="كارت قرار" tone="decision">
       <h3 className="font-semibold text-foreground">{card.title}</h3>
       {card.headline ? (
-        <p dir="auto" className="leading-6 text-foreground/90">
+        <p dir="auto" className="font-medium leading-6 text-foreground/90">
           {card.headline}
         </p>
       ) : null}
-      {card.channel || card.scheduled_at ? (
+      {targets.map((target) => (
+        <div key={target.channel} className="space-y-1.5">
+          <p className="text-xs text-muted-foreground">
+            {channelAr(target.channel)} —{" "}
+            {target.account_connected ? (
+              <span dir="auto">{target.account_name || "حساب مربوط"}</span>
+            ) : (
+              "مش مربوط"
+            )}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(target.images || []).map((img, i) =>
+              img.storage_ref && /^https?:/.test(img.storage_ref) ? (
+                <img
+                  key={i}
+                  src={img.storage_ref}
+                  alt={`صورة البوست ${i + 1}`}
+                  className="h-36 w-auto rounded-xl border border-border object-contain"
+                />
+              ) : (
+                <p key={i} className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
+                  الصورة لسه ما اتصيّرتش
+                </p>
+              ),
+            )}
+            {(target.images || []).length === 0 ? (
+              <p className="rounded-xl border border-border p-3 text-xs text-muted-foreground">
+                لسه مفيش صورة مصيّرة للبوست ده
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ))}
+      {preview.caption ? (
+        <p className="whitespace-pre-line rounded-xl bg-surface p-3 leading-6" dir="auto">
+          {preview.caption}
+        </p>
+      ) : preview.body ? (
+        <p className="whitespace-pre-line leading-6" dir="auto">{preview.body}</p>
+      ) : null}
+      <dl className="grid grid-cols-2 gap-2 text-[13px]">
+        {preview.product_title ? (
+          <div><dt className="text-muted-foreground">المنتج</dt><dd dir="auto">{preview.product_title}</dd></div>
+        ) : null}
+        <div>
+          <dt className="text-muted-foreground">السعر</dt>
+          <dd><bdi>{preview.price ?? "مش معروف"}</bdi> {preview.currency || ""}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">المخزون</dt>
+          <dd>
+            {statusAr(preview.availability) || "—"}
+            {preview.stock_count != null ? <> — <bdi>{preview.stock_count}</bdi> قطعة</> : null}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">القناة</dt>
+          <dd>{channelAr(card.channel || targets[0]?.channel) || "—"}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">الموعد المقترح</dt>
+          <dd>{preview.scheduled_at ? formatDayTime(preview.scheduled_at) : "مش متحدد"}</dd>
+        </div>
+        {preview.cta ? (
+          <div><dt className="text-muted-foreground">دعوة الإجراء</dt><dd dir="auto">{preview.cta}</dd></div>
+        ) : null}
+      </dl>
+      {(preview.missing || []).length ? (
+        <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2">
+          ناقص قبل النشر:{" "}
+          {preview.missing.map((m) => MISSING_AR[m] || "عنصر ناقص").join("، ")}.
+        </p>
+      ) : null}
+      {preview.backdrop_generated ? (
         <p className="text-xs text-muted-foreground">
-          {[channelAr(card.channel), card.scheduled_at ? formatDayTime(card.scheduled_at) : null]
-            .filter(Boolean)
-            .join(" — ")}
+          الخلفية مولّدة بالذكاء الاصطناعي، وصورة المنتج حقيقية ومقفولة.
         </p>
       ) : null}
       {card.note ? <p className="text-xs leading-5 text-muted-foreground">{card.note}</p> : null}
@@ -82,12 +165,12 @@ function DecisionActions({ card, busy, onDecide }) {
             <button
               type="button"
               className={btnPrimary}
-              disabled={busy || !reason.trim()}
+              disabled={busy || closed || !reason.trim()}
               onClick={() => onDecide?.(card, "changes_requested", reason.trim())}
             >
               ابعت طلب التعديل
             </button>
-            <button type="button" className={btnGhost} disabled={busy} onClick={() => setPending(null)}>
+            <button type="button" className={btnGhost} disabled={busy || closed} onClick={() => setPending(null)}>
               ارجع
             </button>
           </div>
@@ -99,12 +182,12 @@ function DecisionActions({ card, busy, onDecide }) {
             <button
               type="button"
               className={btnPrimary}
-              disabled={busy}
+              disabled={busy || closed}
               onClick={() => onDecide?.(card, "rejected")}
             >
               أيوه، ارفض ووقّف
             </button>
-            <button type="button" className={btnGhost} disabled={busy} onClick={() => setPending(null)}>
+            <button type="button" className={btnGhost} disabled={busy || closed} onClick={() => setPending(null)}>
               لأ، ارجع
             </button>
           </div>
@@ -116,7 +199,7 @@ function DecisionActions({ card, busy, onDecide }) {
               key={action.id}
               type="button"
               className={action.id === "approved" ? btnPrimary : btnGhost}
-              disabled={busy}
+              disabled={busy || closed}
               onClick={() => choose(action.id)}
             >
               {action.label}
@@ -124,8 +207,13 @@ function DecisionActions({ card, busy, onDecide }) {
           ))}
         </div>
       )}
+      {closed ? (
+        <p className="text-xs font-medium text-muted-foreground" data-testid="bm-decision-closed">
+          القرار على النسخة دي اتسجل واتقفل — الكارت ده مش هيتنفذ تاني.
+        </p>
+      ) : null}
       <p className="text-xs leading-5 text-muted-foreground">
-        الموافقة من الكارت ده بس — كتابة «موافق» في الشات ما بتوافقش على حاجة.
+        الموافقة من الكارت ده بس ومرتبطة بالنسخة المعروضة دي بالظبط — كتابة «موافق» في الشات ما بتوافقش على حاجة.
       </p>
     </CardShell>
   );
@@ -134,6 +222,8 @@ function DecisionActions({ card, busy, onDecide }) {
 export default function DecisionCard({
   card,
   busy,
+  decided,
+  confirmed,
   onDecide,
   onConfirm,
   onSelectCandidate,
@@ -142,7 +232,7 @@ export default function DecisionCard({
   if (!card?.kind) return null;
 
   if (card.kind === "decision") {
-    return <DecisionActions card={card} busy={busy} onDecide={onDecide} />;
+    return <DecisionActions card={card} busy={busy} decided={decided} onDecide={onDecide} />;
   }
 
   if (card.kind === "confirmation") {
@@ -173,7 +263,7 @@ export default function DecisionCard({
           <button
             type="button"
             className={btnPrimary}
-            disabled={busy || !card.confirmation_token}
+            disabled={busy || confirmed || !card.confirmation_token}
             onClick={() => onConfirm?.(card)}
           >
             أكّد التنفيذ

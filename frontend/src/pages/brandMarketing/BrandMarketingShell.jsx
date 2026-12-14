@@ -47,7 +47,7 @@ const NAV_MAIN = [
 const NAV_MORE = [
   { page: "overview", label: "نظرة عامة", Icon: LayoutDashboard },
   { page: "studio", label: "الاستوديو", Icon: Image },
-  { page: "brand", label: "عقل البراند", Icon: Brain },
+  { page: "brand", label: "هوية البراند", Icon: Brain },
   { page: "insights", label: "الرؤى", Icon: BarChart3 },
   { page: "accounts", label: "الحسابات", Icon: Users },
   { page: "settings", label: "الإعدادات", Icon: Settings },
@@ -115,7 +115,8 @@ export default function BrandMarketingShell() {
   const loadThreads = React.useCallback(async (q = "") => {
     if (!marketingAllowed) return;
     try {
-      setThreads(await chatApi.listThreads({ q }));
+      const payload = await chatApi.listThreads({ q });
+      setThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       setSidebarError("");
     } catch (e) {
       // Flag-off is the workspace screen's job; sidebar stays quiet then.
@@ -210,7 +211,8 @@ export default function BrandMarketingShell() {
     setShowArchived(next);
     if (next) {
       try {
-        setArchivedThreads(await chatApi.listThreads({ archived: true }));
+        const payload = await chatApi.listThreads({ archived: true });
+        setArchivedThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       } catch (e) {
         setSidebarError(errorAr(e, "مش قادرين نحمّل المؤرشفة، جرّب تاني."));
       }

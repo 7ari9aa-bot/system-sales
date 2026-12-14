@@ -115,6 +115,15 @@ export function normalizeThreads(payload) {
     .sort((a, b) => String(b.updated_at || "").localeCompare(String(a.updated_at || "")));
 }
 
+/** Server status -> UI status. A failed turn stays failed (with its
+ * retry affordance) instead of being repainted as sent; completed is
+ * the only server state that reads as delivered. */
+export function normalizeStatus(rawStatus) {
+  if (rawStatus === "failed") return "failed";
+  if (rawStatus === "pending") return "pending";
+  return "sent";
+}
+
 export function normalizeMessage(raw, fallbackId = null) {
   if (!raw) return null;
   const role = raw.role === "merchant" || raw.role === "user" ? "merchant" : "assistant";
@@ -126,7 +135,8 @@ export function normalizeMessage(raw, fallbackId = null) {
     created_at: raw.created_at || null,
     sequence_no: raw.sequence_no ?? null,
     provenance: raw.provenance || null,
-    status: "sent",
+    status: normalizeStatus(raw.status),
+    server_status: raw.status || null,
     idempotency_key: raw.idempotency_key || null,
   };
 }
@@ -146,11 +156,12 @@ export function mergeMessages(current, incoming) {
       ? next.findIndex((m) => m.idempotency_key === message.idempotency_key)
       : -1;
     if (byKey >= 0) {
-      next[byKey] = { ...message, status: "sent" };
+      next[byKey] = { ...message, status: normalizeStatus(message.status) };
       continue;
     }
     const byId = next.findIndex((m) => m.id === message.id);
-    if (byId >= 0) next[byId] = { ...next[byId], ...message, status: "sent" };
+    if (byId >= 0)
+      next[byId] = { ...next[byId], ...message, status: normalizeStatus(message.status) };
     else next.push(message);
   }
   return next;
@@ -208,6 +219,19 @@ export function contextSelection(context) {
 /** Brain-off is a server fact (provenance), never guessed from copy. */
 export function isBrainOffMessage(message) {
   return message?.provenance?.reason === "brain_not_configured";
+}
+
+/** System notices are labelled by provenance so a canned state line is
+ * never presented as model speech. Null = a real model reply. */
+const NOTICE_AR = {
+  brain_not_configured: "تنبيه من النظام — عقل التسويق مش مفعّل لسه، طلبك اتسجل بس",
+  element_ambiguous: "تنبيه من النظام — محتاج تحدد العنصر الأول",
+  structured_intent: "نتيجة إجراء من النظام — مش رد من عقل التسويق",
+  brain_error: "تنبيه من النظام — الرد ده ما كملش",
+};
+export function systemNoticeLabel(message) {
+  if (!message || message.role === "merchant") return null;
+  return NOTICE_AR[message.provenance?.reason] || null;
 }
 
 export function formatTime(value) {

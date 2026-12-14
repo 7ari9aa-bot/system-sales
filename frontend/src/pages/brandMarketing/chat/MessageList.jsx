@@ -2,7 +2,7 @@ import React from "react";
 import Markdown from "react-markdown";
 import { RotateCcw } from "lucide-react";
 import DecisionCard from "./DecisionCard";
-import { formatTime, isBrainOffMessage } from "./chatModel";
+import { formatTime, isBrainOffMessage, systemNoticeLabel } from "./chatModel";
 
 /**
  * The conversation column: merchant bubbles, plain assistant text with
@@ -63,9 +63,10 @@ const markdownComponents = {
   ),
 };
 
-function MessageRow({ message, cardBusy, onRetry, ...cardHandlers }) {
+function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, ...cardHandlers }) {
   const isMerchant = message.role === "merchant";
   const brainOff = !isMerchant && isBrainOffMessage(message);
+  const noticeLabel = systemNoticeLabel(message);
   return (
     <div
       className={isMerchant ? "flex flex-col items-start" : "flex flex-col items-stretch"}
@@ -88,7 +89,16 @@ function MessageRow({ message, cardBusy, onRetry, ...cardHandlers }) {
       {(message.cards || []).length > 0 ? (
         <div className="mt-2 w-full max-w-xl space-y-2">
           {message.cards.map((card, index) => (
-            <DecisionCard key={index} card={card} busy={cardBusy} {...cardHandlers} />
+            <DecisionCard
+              key={index}
+              card={card}
+              busy={cardBusy}
+              decided={decidedCards?.has(
+                `${card.spec_id}:${card.revision}:${card.spec_hash}`,
+              )}
+              confirmed={confirmedCards?.has(card.confirmation_token)}
+              {...cardHandlers}
+            />
           ))}
         </div>
       ) : null}
@@ -96,17 +106,19 @@ function MessageRow({ message, cardBusy, onRetry, ...cardHandlers }) {
       <div className="flex flex-wrap items-center gap-2 px-1 pt-1 text-[11px] leading-4 text-muted-foreground">
         {message.created_at ? <span>{formatTime(message.created_at)}</span> : null}
         {message.status === "pending" ? <span>بيتبعت…</span> : null}
-        {brainOff ? (
+        {noticeLabel ? (
           <span
             className="rounded-md bg-surface px-1.5 py-0.5"
-            data-testid="bm-brain-off-note"
+            data-testid={brainOff ? "bm-brain-off-note" : "bm-system-notice-note"}
           >
-            عقل التسويق مش مفعّل لسه — طلبك اتسجل بس
+            {noticeLabel}
           </span>
         ) : null}
         {message.status === "failed" ? (
           <>
-            <span className="text-destructive">الرسالة ما اتبعتتش.</span>
+            <span className="text-destructive">
+              {isMerchant ? "الرسالة ما اتبعتتش." : "الرد ما كملش."}
+            </span>
             <button
               type="button"
               onClick={() => onRetry?.(message)}
@@ -132,6 +144,9 @@ export default function MessageList({
   onLoadOlder,
   onRetry,
   cardBusy,
+  brainConfigured,
+  decidedCards,
+  confirmedCards,
   ...cardHandlers
 }) {
   const scrollRef = React.useRef(null);
@@ -189,6 +204,16 @@ export default function MessageList({
               اكتب طلبك بكلامك العادي — فكرة، بوست، حملة. اللي يتجهز بيعدي على
               مراجعتك الأول، والشات ما بينشرش ولا بيوافق بدالك.
             </p>
+            {brainConfigured === false ? (
+              <p
+                className="mx-auto mt-3 max-w-md rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+                data-testid="bm-brain-off-empty"
+                role="note"
+              >
+                عقل التسويق مش مفعّل لسه في البيئة دي — تقدر تكتب طلبك وهيتسجل
+                في المحادثة، بس مفيش رد ولا تجهيز لحد ما يتفعّل.
+              </p>
+            ) : null}
           </div>
         ) : (
           messages.map((message) => (
@@ -197,6 +222,8 @@ export default function MessageList({
               message={message}
               cardBusy={cardBusy}
               onRetry={onRetry}
+              decidedCards={decidedCards}
+              confirmedCards={confirmedCards}
               {...cardHandlers}
             />
           ))

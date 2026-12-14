@@ -19,6 +19,7 @@ export default function Composer({
   context,
   onClearContext,
   mode,
+  brainConfigured,
   focusSignal = 0,
 }) {
   const ref = React.useRef(null);
@@ -54,6 +55,15 @@ export default function Composer({
         {mode === "shadow" ? (
           <p className="pb-2 text-center text-xs leading-5 text-muted-foreground" role="note">
             وضع تجريبي — بنجهّز ونراجع بس، مفيش نشر ولا جدولة فعلية.
+          </p>
+        ) : null}
+        {brainConfigured === false ? (
+          <p
+            className="pb-2 text-center text-xs leading-5 text-amber-700 dark:text-amber-300"
+            role="note"
+            data-testid="bm-brain-off-composer"
+          >
+            عقل التسويق مش مفعّل لسه — رسالتك هتتسجل في المحادثة من غير رد أو تجهيز.
           </p>
         ) : null}
         <div

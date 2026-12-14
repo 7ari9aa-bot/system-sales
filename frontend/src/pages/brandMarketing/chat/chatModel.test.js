@@ -7,8 +7,10 @@ import {
   isBrainOffMessage,
   isThreadsUnavailable,
   mergeMessages,
+  normalizeMessage,
   normalizeMessages,
   normalizeThreads,
+  systemNoticeLabel,
   threadTitle,
 } from "./chatModel";
 
@@ -89,5 +91,27 @@ describe("brand marketing chat model", () => {
   it("brain-off is read from provenance, not from copy", () => {
     expect(isBrainOffMessage({ provenance: { reason: "brain_not_configured" } })).toBe(true);
     expect(isBrainOffMessage({ body: "عقل التسويق مش مفعّل", provenance: null })).toBe(false);
+  });
+
+  it("server failed status survives normalization and merge", () => {
+    const failed = normalizeMessage({ id: "a1", role: "assistant", body: "وقع", status: "failed" });
+    expect(failed.status).toBe("failed");
+    expect(normalizeMessage({ id: "a2", role: "assistant", body: "تمام", status: "completed" }).status)
+      .toBe("sent");
+    const merged = mergeMessages(
+      [{ id: "a1", role: "assistant", body: "…", status: "pending", cards: [] }],
+      [failed],
+    );
+    expect(merged[0].status).toBe("failed");
+  });
+
+  it("system notices are labelled by provenance, model replies are not", () => {
+    expect(systemNoticeLabel({ role: "assistant", provenance: { reason: "brain_not_configured" } }))
+      .toContain("تنبيه من النظام");
+    expect(systemNoticeLabel({ role: "assistant", provenance: { reason: "element_ambiguous" } }))
+      .toContain("تنبيه من النظام");
+    expect(systemNoticeLabel({ role: "assistant", provenance: { model: "brain-1" } })).toBeNull();
+    expect(systemNoticeLabel({ role: "merchant", provenance: { reason: "brain_not_configured" } }))
+      .toBeNull();
   });
 });

@@ -90,18 +90,9 @@ export default function OverviewPage({ workspace, enabled, reloadWorkspace, onAc
         </ul>
       </Section>
 
-      <Section title="اختصارات">
-        <div className="flex flex-wrap gap-2">
-          <Link className={btnGhost} to="/brand-marketing/library">المكتبة</Link>
-          <Link className={btnGhost} to="/brand-marketing/campaigns">الحملات</Link>
-          <Link className={btnGhost} to="/brand-marketing/channels">القنوات والأدوات</Link>
-          <Link className={btnGhost} to="/brand-marketing/insights">الرؤى</Link>
-          <Link className={btnGhost} to="/brand-marketing/settings">الإعدادات</Link>
-        </div>
-        {!profile ? (
-          <EmptyLine>فعّل التسويق من فوق عشان نبدأ نجهز المحتوى للمراجعة.</EmptyLine>
-        ) : null}
-      </Section>
+      {!profile ? (
+        <EmptyLine>فعّل التسويق من فوق عشان نبدأ نجهز المحتوى للمراجعة.</EmptyLine>
+      ) : null}
     </Page>
   );
 }

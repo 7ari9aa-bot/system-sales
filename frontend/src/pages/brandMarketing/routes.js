@@ -22,18 +22,18 @@ const LEGACY = {
  * Returns { page, threadId?, campaignId?, redirect?, context? }.
  * redirect is a full path the shell should Navigate to (replace).
  */
+const safeDecode = (segment) => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment; // malformed % escape: a not-found segment, not a crash
+  }
+};
+
 export function resolveBrandMarketingRoute(pathname, search = "") {
   const params = new URLSearchParams(search || "");
   const rest = (pathname || "").replace(/^\/brand-marketing\/?/, "");
-  const segments = rest.split("/").filter(Boolean).map(decodeURIComponent);
-
-  // Legacy ?tab= deep links (old one-screen workspace).
-  const tab = params.get("tab");
-  if (segments.length === 0 && tab) {
-    const page = LEGACY[tab] || (BM_PAGES.includes(tab) ? tab : null);
-    if (page) return { page, redirect: `/brand-marketing/${page === "chat" ? "chat" : page}` };
-    return { page: "not-found" };
-  }
+  const segments = rest.split("/").filter(Boolean).map(safeDecode);
 
   // Selected-element deep link: open chat with that context chip.
   const kind = params.get("selected_kind");
@@ -41,12 +41,39 @@ export function resolveBrandMarketingRoute(pathname, search = "") {
   const context = kind && id
     ? { kind, id, label: params.get("selected_label") || null }
     : null;
+  // Legacy redirects keep the selected context instead of dropping it.
+  const contextQuery = context
+    ? `?${new URLSearchParams({
+        selected_kind: kind,
+        selected_id: id,
+        ...(params.get("selected_label")
+          ? { selected_label: params.get("selected_label") }
+          : {}),
+      })}`
+    : "";
+
+  // Legacy ?tab= deep links (old one-screen workspace).
+  const tab = params.get("tab");
+  if (segments.length === 0 && tab) {
+    const page = LEGACY[tab] || (BM_PAGES.includes(tab) ? tab : null);
+    if (page)
+      return {
+        page,
+        context,
+        redirect: `/brand-marketing/${page === "chat" ? "chat" : page}${contextQuery}`,
+      };
+    return { page: "not-found" };
+  }
 
   if (segments.length === 0) return { page: "chat", threadId: null, context };
 
   const [head, tail] = segments;
   if (LEGACY[head]) {
-    return { page: LEGACY[head], redirect: `/brand-marketing/${LEGACY[head]}` };
+    return {
+      page: LEGACY[head],
+      context,
+      redirect: `/brand-marketing/${LEGACY[head]}${contextQuery}`,
+    };
   }
   if (head === "chat") {
     if (segments.length === 1) return { page: "chat", threadId: null, context };

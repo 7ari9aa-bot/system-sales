@@ -53,7 +53,14 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
     act(() =>
       api(`/marketing/workspace/posts/${post.spec_id}/decision`, {
         method: "POST",
-        body: { decision, reason: reasons[post.spec_id] || null },
+        body: {
+          decision,
+          reason: reasons[post.spec_id] || null,
+          // Bound to the preview on screen; a post edited since this
+          // page loaded refuses instead of deciding unseen bytes.
+          expected_revision: post.revision,
+          expected_spec_hash: post.spec_hash,
+        },
       }),
     );
   };

@@ -71,16 +71,16 @@ export default function ChannelsPage({ enabled }) {
             <Section title="الأدوات">
               <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
                 {(data.tools || []).map((tool) => (
-                  <li key={tool.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm">
-                    <span className="min-w-0 flex-1">
-                      <span className="font-medium text-foreground">{tool.label_ar}</span>
-                      {tool.reason_ar ? (
-                        <span className="block text-muted-foreground">{tool.reason_ar}</span>
+                  <li key={tool.id} className="space-y-1 px-3 py-2.5 text-sm">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 flex-1 font-medium text-foreground">{tool.label_ar}</span>
+                      <Pill tone={tool.available ? "ok" : "muted"}>{ar(tool.state)}</Pill>
+                      {tool.route ? (
+                        <Link className="shrink-0 underline" to={tool.route}>افتح</Link>
                       ) : null}
-                    </span>
-                    <Pill tone={tool.available ? "ok" : "muted"}>{ar(tool.state)}</Pill>
-                    {tool.route ? (
-                      <Link className="underline" to={tool.route}>افتح</Link>
+                    </div>
+                    {tool.reason_ar ? (
+                      <p className="leading-6 text-muted-foreground">{tool.reason_ar}</p>
                     ) : null}
                   </li>
                 ))}

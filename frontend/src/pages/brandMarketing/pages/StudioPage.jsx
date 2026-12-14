@@ -29,14 +29,16 @@ export default function StudioPage({ workspace, enabled }) {
         emptyText="لسه مفيش صور مصيّرة من الاستوديو. أول ما يتجهز بوست هتظهر صوره هنا."
         emptyCta={<Link className={btnGhost} to="/brand-marketing/chat">اطلب بوست من الشات</Link>}
       >
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {rendered.map((a) => (
             <article key={a.id} className={cardCls}>
               {a.storage_ref && /^https?:/.test(a.storage_ref) ? (
                 <img src={a.storage_ref} alt={a.title || "صورة مصيّرة"}
-                  className="h-48 w-full rounded-xl border border-border object-contain" />
+                  className="h-32 w-full rounded-xl border border-border object-cover" />
               ) : (
-                <p className="text-sm text-muted-foreground">الصورة لسه من غير مرجع تخزين</p>
+                <p className="grid h-32 place-items-center rounded-xl border border-dashed border-border text-sm text-muted-foreground">
+                  الصورة لسه من غير مرجع تخزين
+                </p>
               )}
               <p className="text-sm text-foreground" dir="auto">{a.title || "صورة مصيّرة"}</p>
               <p className="text-xs text-muted-foreground">

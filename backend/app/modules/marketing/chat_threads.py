@@ -152,14 +152,22 @@ async def list_threads(
     user_id: uuid.UUID,
     search: str | None = None,
     include_archived: bool = False,
+    status: str | None = None,
     limit: int = 50,
     before: datetime | None = None,
 ) -> list[MarketingChatThread]:
     """Recents, newest activity first. Search matches title or any
     message body in the thread (tenant+owner scoped, escaped LIKE)."""
     limit = max(1, min(limit, 100))
+    if status is not None and status not in ("active", "archived"):
+        raise ChatThreadError("unknown thread status")
     stmt = _owned(tenant_id, user_id)
-    if not include_archived:
+    if status is not None:
+        # Exact server-side status filter: the archived view must not
+        # depend on archived rows surviving a newest-first page of
+        # mostly-active threads (the old include+client-filter bug).
+        stmt = stmt.where(MarketingChatThread.status == status)
+    elif not include_archived:
         stmt = stmt.where(MarketingChatThread.status == "active")
     if before is not None:
         stmt = stmt.where(
@@ -283,7 +291,9 @@ async def _history(
             MarketingChatMessage.role.in_(("merchant", "assistant")),
         )
         .order_by(MarketingChatMessage.sequence_no.desc())
-        .limit(HISTORY_MAX_TURNS)
+        # Fetch wider than the turn cap: failed/notice rows are filtered
+        # below and must not starve real history out of the window.
+        .limit(HISTORY_MAX_TURNS * 3)
     )
     rows = list((await session.execute(stmt)).scalars().all())
     rows.reverse()
@@ -292,9 +302,23 @@ async def _history(
     failed_keys = {
         row.idempotency_key for row in rows if row.role == "assistant" and row.status != "completed"
     }
+    # System notices (brain-off / clarification / structured-intent card
+    # titles) are persisted and labelled, but they are NOT model speech:
+    # replaying them as assistant turns would teach the brain it said
+    # things it never said. The merchant's own words stay — they are
+    # still unanswered context. Provenance is the label, not the copy.
+    notice_reasons = {"brain_not_configured", "element_ambiguous", "structured_intent"}
     rows = [
-        row for row in rows if row.status == "completed" and row.idempotency_key not in failed_keys
+        row
+        for row in rows
+        if row.status == "completed"
+        and row.idempotency_key not in failed_keys
+        and not (
+            row.role == "assistant"
+            and (row.provenance or {}).get("reason") in notice_reasons
+        )
     ]
+    rows = rows[-HISTORY_MAX_TURNS:]
     history: list[dict] = []
     total = 0
     for row in reversed(rows):
@@ -366,6 +390,7 @@ async def send_message(
     context: dict | None = None,
     external_content: list[dict] | None = None,
     brain=None,
+    currency: str = "EGP",
     now: datetime | None = None,
     secret: str | None = None,
 ) -> dict:
@@ -416,6 +441,7 @@ async def send_message(
         idempotency_key=idempotency_key,
         sequence_base=sequence_base,
         history=history,
+        currency=currency,
     )
     thread.message_count = sequence_base + 1
     thread.last_message_at = now

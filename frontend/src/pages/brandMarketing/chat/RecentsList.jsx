@@ -145,7 +145,9 @@ export default function RecentsList({
       </div>
       ) : null}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      {/* Bottom padding clears the floating voice orb so recents and
+          the archive toggle can scroll fully above it. */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-28">
         {loading ? (
           <p className="px-2 py-6 text-center text-sm text-muted-foreground">بنحمّل محادثاتك…</p>
         ) : groups.length === 0 ? (

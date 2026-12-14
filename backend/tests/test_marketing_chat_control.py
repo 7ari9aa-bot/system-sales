@@ -626,6 +626,15 @@ async def test_arabic_chat_intents_without_brain_read_records(session):
     assert card["queue_count"] == 1
 
 
+def test_screens_cover_independent_pages_and_legacy_names():
+    for page in (
+        "chat", "review", "scheduling", "studio", "library", "brand",
+        "insights", "accounts", "settings", "campaigns", "channels",
+        "overview", "approval", "week",
+    ):
+        assert page in cc.SCREENS
+
+
 def test_main_assistant_tool_flag_and_schema_boundaries():
     from pydantic import ValidationError
 

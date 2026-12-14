@@ -36,11 +36,11 @@ const workspace = {
   week_plan: null,
 };
 
-function mockBackend({ plan = "business", queueCount = 2, flagOff = false } = {}) {
+function mockBackend({ plan = "business", queueCount = 2, flagOff = false, library = null, weekPlan = null } = {}) {
   mockApi.mockImplementation(async (path, options = {}) => {
     if (path === "/billing/subscription") return subscriptionFor(plan);
     if (flagOff) throw Object.assign(new Error("not found"), { status: 404 });
-    if (path === "/marketing/workspace") return { ...workspace, queue_count: queueCount };
+    if (path === "/marketing/workspace") return { ...workspace, queue_count: queueCount, week_plan: weekPlan };
     if (path.startsWith("/marketing/workspace/chat/threads")) {
       if (options.method === "PATCH") return { id: "t1", title: "اسم جديد", status: "active" };
       return {
@@ -52,8 +52,10 @@ function mockBackend({ plan = "business", queueCount = 2, flagOff = false } = {}
       };
     }
     if (path.startsWith("/marketing/workspace/queue")) return { items: [] };
-    if (path.startsWith("/marketing/workspace/library"))
+    if (path.startsWith("/marketing/workspace/library")) {
+      if (library) return library(path);
       return { assets: [], templates: [], counts: {}, empty: true };
+    }
     if (path.startsWith("/marketing/workspace/scheduling"))
       return {
         mode: "shadow", can_schedule_real: false,
@@ -243,6 +245,73 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     expect(await screen.findByText(/لسه ما اتفعّلتش هنا/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /ارجع للوحة التحكم/ })).toBeTruthy();
     expect(screen.queryByTestId("bm-shell")).toBeNull();
+  });
+
+  it("library renders templates once, shows total/truncated, loads more", async () => {
+    const template = {
+      id: "tpl@1", kind: "template", title: "قالب الشتا", version: 1,
+      usage_count: 3, rights_status: "owned", check_status: "ok", source: "studio_specs",
+    };
+    mockBackend({
+      library: (path) => {
+        const offset = Number(new URLSearchParams(path.split("?")[1] || "").get("offset") || 0);
+        if (offset === 0)
+          return {
+            assets: [template], items: [template], templates: [template],
+            counts: { template: 1 }, total: 2, has_more: true, truncated: true,
+            empty: false,
+          };
+        return {
+          assets: [{
+            id: "a2", kind: "original", title: "صورة الجاكيت", usage_count: 1,
+            rights_status: "owned", check_status: "ok", source: "product_images",
+          }],
+          items: [], templates: [], counts: {}, total: 2, has_more: false,
+          truncated: true, empty: false,
+        };
+      },
+    });
+    render(page("/brand-marketing/library"));
+    expect(await screen.findByText("قالب الشتا")).toBeTruthy();
+    // Exactly once: assets already carry the template.
+    expect(screen.getAllByText("قالب الشتا")).toHaveLength(1);
+    expect(screen.getByTestId("bm-library-total").textContent).toContain("2");
+    expect(screen.getByTestId("bm-library-truncated")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("bm-library-more"));
+    expect(await screen.findByText("صورة الجاكيت")).toBeTruthy();
+    expect(screen.queryByTestId("bm-library-more")).toBeNull();
+    const libraryCalls = mockApi.mock.calls
+      .map(([path]) => String(path))
+      .filter((path) => path.startsWith("/marketing/workspace/library"));
+    expect(libraryCalls.some((path) => path.includes("offset=1"))).toBe(true);
+  });
+
+  it("week-plan item approval shows the product preview, never blind", async () => {
+    mockBackend({
+      weekPlan: {
+        id: "plan-1", week_start: new Date().toISOString(), status: "in_review",
+        items: [{
+          id: "item-1", spec_id: null, product_id: "p1", channel: "facebook",
+          account_id: "page-1", scheduled_at: new Date().toISOString(),
+          status: "planned", note: null,
+          preview: {
+            product_title: "جاكيت شتوي", price: "450", currency: "EGP",
+            stock_count: 35, image_url: "https://cdn.example/jacket.jpg",
+          },
+        }, {
+          id: "item-2", spec_id: null, product_id: "p2", channel: "facebook",
+          account_id: "page-1", scheduled_at: new Date().toISOString(),
+          status: "planned", note: null, preview: {},
+        }],
+      },
+    });
+    render(page("/brand-marketing/scheduling"));
+    expect(await screen.findByText("جاكيت شتوي")).toBeTruthy();
+    expect(screen.getByText(/450/)).toBeTruthy();
+    // Only the previewed item can be approved; the blind one routes
+    // to review instead.
+    expect(screen.getAllByRole("button", { name: "أوافق على العنصر" })).toHaveLength(1);
+    expect(screen.getByText(/معاينة العنصر مش متاحة/)).toBeTruthy();
   });
 
   it("403 on load is not blamed on edit permission", async () => {

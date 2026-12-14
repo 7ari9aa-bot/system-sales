@@ -297,7 +297,7 @@ for (const [device, viewport] of [
       await boot(page, { theme });
       for (const [segment, name, heading] of PAGES) {
         await page.goto(`/brand-marketing/${segment}`, { waitUntil: "domcontentloaded" });
-        await expect(page.getByText(heading).first()).toBeVisible();
+        await expect(page.getByText(heading).filter({ visible: true }).first()).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
         await page.waitForTimeout(250);

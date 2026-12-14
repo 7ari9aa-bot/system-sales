@@ -5,7 +5,7 @@ import {
   cardCls, errorAr, fmtDate, inputCls, useMarketingData,
 } from "../shared";
 
-/** عقل البراند — constitution versions, unconfirmed inferences the
+/** هوية البراند — constitution versions, unconfirmed inferences the
  * merchant must confirm, golden set, and the feedback ledger. */
 export default function BrandPage({ enabled }) {
   const brain = useMarketingData("/marketing/workspace/brand-brain", { enabled });
@@ -31,7 +31,7 @@ export default function BrandPage({ enabled }) {
   };
 
   return (
-    <Page title="عقل البراند" subtitle="قواعد البراند اللي الشغل بيتبني عليها — كل حفظ نسخة جديدة.">
+    <Page title="هوية البراند" subtitle="قواعد البراند اللي الشغل بيتبني عليها — كل حفظ نسخة جديدة.">
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       <DataState state={brain.state} error={brain.error} onRetry={brain.reload}
         emptyText="لسه مفيش دستور براند. اكتب أول قاعدة تحت وهتبقى النسخة الأولى.">

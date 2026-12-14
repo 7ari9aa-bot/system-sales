@@ -56,6 +56,9 @@ export default function BrandMarketingChat({
   const [error, setError] = React.useState("");
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [focusSignal, setFocusSignal] = React.useState(0);
+  const [brainConfigured, setBrainConfigured] = React.useState(null);
+  const [decidedCards, setDecidedCards] = React.useState(() => new Set());
+  const [confirmedCards, setConfirmedCards] = React.useState(() => new Set());
   const [context, setContext] = React.useState(contextProp || null);
 
   const draftsRef = React.useRef({});
@@ -64,6 +67,9 @@ export default function BrandMarketingChat({
   const notifiedIdRef = React.useRef(initialThreadId);
   const activeIdRef = React.useRef(initialThreadId);
   activeIdRef.current = activeId;
+  // Stable client_key per create attempt: a retried first send (lost
+  // response) replays the same thread instead of piling up duplicates.
+  const pendingCreateRef = React.useRef(null);
 
   // A new selection handed in by the shell (e.g. «اتكلم عن البوست ده»)
   // replaces the chip; clearing/selecting inside the chat updates local
@@ -90,8 +96,11 @@ export default function BrandMarketingChat({
   const loadThreads = React.useCallback(
     async (q = "") => {
       const payload = await client.listThreads({ q });
-      setThreads(payload);
-      return payload;
+      const rows = Array.isArray(payload) ? payload : payload?.threads || [];
+      if (!Array.isArray(payload) && payload?.brainConfigured != null)
+        setBrainConfigured(payload.brainConfigured);
+      setThreads(rows);
+      return rows;
     },
     [client],
   );
@@ -189,7 +198,8 @@ export default function BrandMarketingChat({
     setShowArchived(next);
     if (next) {
       try {
-        setArchivedThreads(await client.listThreads({ archived: true }));
+        const payload = await client.listThreads({ archived: true });
+        setArchivedThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       } catch (e) {
         setError(errorAr(e, "مش قادرين نحمّل المؤرشفة، جرّب تاني."));
       }
@@ -242,11 +252,13 @@ export default function BrandMarketingChat({
 
   const loadOlder = async () => {
     if (!activeId || loadingOlder || messages.length === 0) return;
+    const threadId = activeId;
     setLoadingOlder(true);
     try {
-      const { messages: rows, hasMore: more } = await client.listMessages(activeId, {
+      const { messages: rows, hasMore: more } = await client.listMessages(threadId, {
         beforeSeq: messages[0].sequence_no ?? undefined,
       });
+      if (activeIdRef.current !== threadId) return;
       setMessages((current) => {
         const known = new Set(current.map((m) => m.id));
         return [...rows.filter((m) => !known.has(m.id)), ...current];
@@ -272,6 +284,9 @@ export default function BrandMarketingChat({
     sendingRef.current = true;
     setSending(true);
     setError("");
+    // Captured at send time: a thread switch mid-flight must never
+    // merge this turn (or its failure) into the newly opened thread.
+    const capturedThreadId = activeIdRef.current;
     const optimistic = {
       id: `local-${idempotencyKey}`,
       role: "merchant",
@@ -290,26 +305,41 @@ export default function BrandMarketingChat({
         : [...current, optimistic],
     );
     try {
-      let threadId = activeIdRef.current;
+      let threadId = capturedThreadId;
       if (!threadId) {
         // The thread is born on the server at first send — «محادثة
         // جديدة» alone never creates an empty thread in recents.
-        const created = await client.createThread({});
+        // clientKey is stable for this attempt (same idempotency key
+        // on retry ⇒ same client_key ⇒ same server thread).
+        if (pendingCreateRef.current?.idempotencyKey !== idempotencyKey) {
+          pendingCreateRef.current = {
+            idempotencyKey,
+            clientKey: newIdempotencyKey(),
+          };
+        }
+        const created = await client.createThread({
+          clientKey: pendingCreateRef.current.clientKey,
+        });
         threadId = created.id;
-        setActiveId(threadId);
-        activeIdRef.current = threadId;
-        notifyThread(threadId);
+        pendingCreateRef.current = null;
         bumpThread(created, text);
         draftsRef.current[threadId] = "";
+        if (activeIdRef.current === capturedThreadId) {
+          setActiveId(threadId);
+          activeIdRef.current = threadId;
+          notifyThread(threadId);
+        }
       }
       const result = await client.sendMessage(threadId, {
         message: text,
         context,
         idempotencyKey,
       });
-      setMessages((current) =>
-        mergeMessages(current, [result.userMessage, result.assistantMessage]),
-      );
+      if (activeIdRef.current === threadId) {
+        setMessages((current) =>
+          mergeMessages(current, [result.userMessage, result.assistantMessage]),
+        );
+      }
       if (result.thread) bumpThread(result.thread, text);
       else
         setThreads((rows) =>
@@ -319,13 +349,15 @@ export default function BrandMarketingChat({
         );
       onActivity?.();
     } catch (e) {
-      if (isThreadsUnavailable(e)) setUnavailable(true);
-      setMessages((current) =>
-        current.map((m) =>
-          m.idempotency_key === idempotencyKey ? { ...m, status: "failed" } : m,
-        ),
-      );
-      setError(errorAr(e, "الرسالة ما اتبعتتش، جرّب تاني."));
+      if (activeIdRef.current === capturedThreadId || capturedThreadId === null) {
+        if (isThreadsUnavailable(e)) setUnavailable(true);
+        setMessages((current) =>
+          current.map((m) =>
+            m.idempotency_key === idempotencyKey ? { ...m, status: "failed" } : m,
+          ),
+        );
+        setError(errorAr(e, "الرسالة ما اتبعتتش، جرّب تاني."));
+      }
     } finally {
       sendingRef.current = false;
       setSending(false);
@@ -341,7 +373,22 @@ export default function BrandMarketingChat({
   };
 
   const retry = (message) => {
-    if (!message?.idempotency_key) return;
+    if (!message) return;
+    if (message.role === "assistant") {
+      // Server-stored failed turn: replaying its key would only return
+      // the stored failure. Re-run the merchant's words as a new turn
+      // with a fresh key.
+      const index = messages.findIndex((m) => m.id === message.id);
+      const merchant = [...messages.slice(0, index < 0 ? messages.length : index)]
+        .reverse()
+        .find((m) => m.role === "merchant");
+      if (!merchant?.body) return;
+      doSend({ text: merchant.body, idempotencyKey: newIdempotencyKey() });
+      return;
+    }
+    if (!message.idempotency_key) return;
+    // Local send failure: same key, so a turn the server did store
+    // replays instead of double-posting.
     doSend({ text: message.body, idempotencyKey: message.idempotency_key });
   };
 
@@ -363,26 +410,36 @@ export default function BrandMarketingChat({
 
   const decide = async (card, decision, reason = null) => {
     if (cardBusy) return;
+    const threadId = activeIdRef.current;
     setCardBusy(true);
     setError("");
     try {
-      await client.decidePost(card.spec_id, decision, reason);
+      await client.decidePost(card.spec_id, decision, reason, {
+        revision: card.revision,
+        spec_hash: card.spec_hash,
+      });
+      setDecidedCards((current) =>
+        new Set(current).add(`${card.spec_id}:${card.revision}:${card.spec_hash}`),
+      );
       const titles = {
         approved: "اتعتمد البوست",
         rejected: "اترفض البوست واتوقف",
         changes_requested: "اتسجل طلب التعديل",
       };
-      appendSystemCard({
-        kind: "result",
-        title: titles[decision] || "اتسجل قرارك",
-        note:
-          decision === "approved" && mode === "shadow"
-            ? "الاعتماد اتسجل، والجدولة الفعلية لسه مش مفعّلة في الوضع التجريبي."
-            : null,
-      });
+      if (activeIdRef.current === threadId) {
+        appendSystemCard({
+          kind: "result",
+          title: titles[decision] || "اتسجل قرارك",
+          note:
+            decision === "approved" && mode === "shadow"
+              ? "الاعتماد اتسجل، والجدولة الفعلية لسه مش مفعّلة في الوضع التجريبي."
+              : null,
+        });
+      }
       onActivity?.();
     } catch (e) {
-      setError(errorAr(e, "القرار ما اتسجلش، جرّب تاني."));
+      if (activeIdRef.current === threadId)
+        setError(errorAr(e, "القرار ما اتسجلش، جرّب تاني."));
     } finally {
       setCardBusy(false);
     }
@@ -390,14 +447,18 @@ export default function BrandMarketingChat({
 
   const confirm = async (card) => {
     if (cardBusy || !card.confirmation_token) return;
+    const threadId = activeIdRef.current;
     setCardBusy(true);
     setError("");
     try {
       const result = await client.confirmAction(card.confirmation_token);
-      if (result) setMessages((current) => mergeMessages(current, [result]));
+      setConfirmedCards((current) => new Set(current).add(card.confirmation_token));
+      if (result && activeIdRef.current === threadId)
+        setMessages((current) => mergeMessages(current, [result]));
       onActivity?.();
     } catch (e) {
-      setError(errorAr(e, "التأكيد ما كملش — ممكن يكون انتهى وقته، اطلب الإجراء من جديد."));
+      if (activeIdRef.current === threadId)
+        setError(errorAr(e, "التأكيد ما كملش — ممكن يكون انتهى وقته، اطلب الإجراء من جديد."));
     } finally {
       setCardBusy(false);
     }
@@ -567,6 +628,9 @@ export default function BrandMarketingChat({
             onLoadOlder={loadOlder}
             onRetry={retry}
             cardBusy={cardBusy}
+            brainConfigured={brainConfigured}
+            decidedCards={decidedCards}
+            confirmedCards={confirmedCards}
             onDecide={decide}
             onConfirm={confirm}
             onSelectCandidate={selectCandidate}
@@ -590,6 +654,7 @@ export default function BrandMarketingChat({
           context={context}
           onClearContext={clearContext}
           mode={mode}
+          brainConfigured={brainConfigured}
           focusSignal={focusSignal}
         />
       </div>

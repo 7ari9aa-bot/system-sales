@@ -38,7 +38,7 @@ landed contract; `chatApi.js` is aligned to it exactly:
 | Call | Request | Response |
 |---|---|---|
 | `POST /threads` | `{title?, client_key?}` | thread |
-| `GET /threads?search=&include_archived=&limit=` | — | `{threads, mode, brain_configured}` newest first; archived view = include_archived + client filter |
+| `GET /threads?search=&status=&limit=` | — | `{threads, mode, brain_configured}` newest first; archived view = server-side `status=archived` filter; `brain_configured` drives the honest brain-off composer/empty state |
 | `GET /threads/{id}` | — | thread |
 | `PATCH /threads/{id}` | `{title?}` rename / `{status:"archived"|"active"}` archive/restore | thread |
 | `GET /threads/{id}/messages?before_seq=&limit=` | — | `{thread, messages}` oldest→newest; full page ⇒ maybe more |
@@ -50,7 +50,13 @@ existing vocabulary from `chat_control`. Idempotency: same key in the same
 thread replays the stored turn. Brain off ⇒ assistant message persisted
 with `provenance.reason = "brain_not_configured"`. Free text is never an
 approval. Card execution reuses `POST /marketing/workspace/posts/{spec_id}/decision`
-and `POST /marketing/control/confirm`. No fallback to the one-shot
+(with `expected_revision` + `expected_spec_hash` from the card's full
+preview; the server refuses a stale card and the card disables after a
+decision) and `POST /marketing/control/confirm`. A server-failed turn
+stays failed and retries as a new turn with a fresh idempotency key;
+brain-off/clarification notices are labelled system notices, never
+model speech, and never enter later brain history as assistant turns.
+No fallback to the one-shot
 endpoint, no fake/local recents.
 
 ## Integration props (for the shell slice)

@@ -92,6 +92,29 @@ async def session():
     ]
     async with engine.begin() as conn:
         await conn.run_sync(lambda sync: Base.metadata.create_all(sync, tables=tables))
+        # approval_preview (decision card) reads public catalog tables.
+        await conn.execute(sa.text("ATTACH DATABASE ':memory:' AS public"))
+        await conn.execute(
+            sa.text(
+                "CREATE TABLE public.tenants (id TEXT PRIMARY KEY, name TEXT, timezone TEXT)"
+            )
+        )
+        await conn.execute(
+            sa.text(
+                "INSERT INTO public.tenants VALUES (:id, 'Funny Baby', 'Africa/Cairo')"
+            ),
+            {"id": str(TENANT)},
+        )
+        for ddl in (
+            "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
+            "CREATE TABLE public.product_variants (id TEXT, tenant_id TEXT, "
+            "product_id TEXT, price NUMERIC, compare_at_price NUMERIC, is_active INT)",
+            "CREATE TABLE public.inventory_balances (tenant_id TEXT, variant_id TEXT, "
+            "on_hand INT, quarantined INT, reserved INT)",
+            "CREATE TABLE public.integrations (tenant_id TEXT, provider TEXT, kind TEXT, "
+            "status TEXT, config JSON, credentials JSON)",
+        ):
+            await conn.execute(sa.text(ddl))
     maker = async_sessionmaker(engine, expire_on_commit=False)
     async with maker() as sess:
         yield sess
@@ -211,6 +234,16 @@ async def test_create_replay_recents_search_rename_archive(session):
         session, tenant_id=TENANT, user_id=USER, include_archived=True
     )
     assert first.id in {t.id for t in with_archived}
+    # Server-side archived filter: exact status, not crowded out by a
+    # newest-first page of active threads.
+    archived_only = await threads.list_threads(
+        session, tenant_id=TENANT, user_id=USER, status="archived", limit=1
+    )
+    assert [t.id for t in archived_only] == [first.id]
+    with pytest.raises(threads.ChatThreadError):
+        await threads.list_threads(
+            session, tenant_id=TENANT, user_id=USER, status="bogus"
+        )
     with pytest.raises(threads.ChatThreadError):
         await _send(session, first, "لسه هنا؟", "k4")
     # Restore makes it sendable again.
@@ -282,12 +315,38 @@ async def test_brain_off_and_brain_error_are_honest_persisted(session):
     assert failed["assistant_message"]["status"] == "failed"
     assert failed["assistant_message"]["provenance"]["reason"] == "brain_error"
     # Both turns persisted; failed turn is excluded from later history.
+    # The brain-off notice is persisted+labelled but is not model
+    # speech, so it never enters history as an assistant turn; the
+    # merchant's unanswered words stay as context.
     brain = FakeBrain()
     await _send(session, thread, "تمام كمّل", "k3", brain=brain)
-    texts = [t.text for t in brain.requests[0].history]
+    history = [(t.role, t.text) for t in brain.requests[0].history]
+    texts = [text for _role, text in history]
     assert "حاول تاني" not in texts
+    assert not any("مش مفعّل" in text for text in texts)
+    assert ("merchant", "اعملي بوست") in history
+    assert all(role == "merchant" for role, _text in history)
     rows = await threads.list_messages(session, tenant_id=TENANT, user_id=USER, thread_id=thread.id)
     assert [r.sequence_no for r in rows] == [1, 2, 3, 4, 5, 6]
+
+
+@pytest.mark.asyncio
+async def test_clarification_notice_not_replayed_as_model_speech(session):
+    thread = await _thread(session)
+    result = await _send(
+        session,
+        thread,
+        "عدّل البوست ده",
+        "k1",
+        brain=FakeBrain(),
+        context={"screen": "review", "selected": {"kind": "spec", "id": "missing"}},
+    )
+    assert result["assistant_message"]["provenance"]["reason"] == "element_ambiguous"
+    brain = FakeBrain()
+    await _send(session, thread, "تمام، البوست الأحمر", "k2", brain=brain)
+    history = [(t.role, t.text) for t in brain.requests[0].history]
+    assert ("merchant", "عدّل البوست ده") in history
+    assert all(role == "merchant" for role, _text in history)
 
 
 @pytest.mark.asyncio
@@ -320,6 +379,7 @@ def _spec():
             TextLayer(layer_id="h", z=1, copy_key="headline", role="headline"),
         ),
         copy={"headline": "تشكيلة شتوية", "body": "خامة تقيلة", "cta": "اطلبي"},
+        caption_copy_keys=("headline", "body", "cta"),
         facts_bindings=(FactBinding(fact_key="store_name"),),
         targets=(Target(channel="facebook", format="post_square", width=1080, height=1080),),
         valid_until=NOW + timedelta(days=7),
@@ -354,6 +414,14 @@ async def test_cards_persisted_and_chat_cannot_approve_publish_schedule(session)
         )
         kinds = [c["kind"] for c in result["cards"]]
         assert "decision" in kinds and "refusal" in kinds, action
+        # The card carries the full preview, not a blind headline.
+        card = next(c for c in result["cards"] if c["kind"] == "decision")
+        assert card["caption"] == "تشكيلة شتوية\nخامة تقيلة\nاطلبي"
+        assert card["cta"] == "اطلبي"
+        assert card["channel"] == "facebook"
+        assert card["preview"]["targets"][0]["channel"] == "facebook"
+        assert "image" in card["missing"] and "account" in card["missing"]
+        assert card["revision"] == 1 and card["spec_hash"]
     row = await StudioStore(session).get_spec(tenant_id=TENANT, spec_id="spec-1")
     assert row.status == "in_review"  # nothing approved/published/scheduled
     # Cards survive reopening the thread exactly as returned.
