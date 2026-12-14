@@ -665,6 +665,8 @@ export default {
   "common.manageBilling": "Manage billing",
 
   // Home
+  "home.apparelDashboard.title": "Apparel store dashboard",
+  "home.apparelDashboard.period": "Last 30 days",
   "home.businessPulse.title": "Business pulse",
   "home.netSales": "Net sales (last 30 days)",
   "home.orders": "Orders (last 30 days)",
@@ -3395,6 +3397,8 @@ export default {
   "rd.account.privacy.pendingRequests": "Open data requests",
   "rd.account.privacy.note": "Deletion or export requests are opened from the customer's own profile, so they can't be run on the wrong customer.",
   // rd.shop — shop settings i18n (live-review round 2)
+  "rd.shop.setupChecklist": "Shop setup checklist",
+  "rd.shop.setupChecklistDesc": "Go back to the first setup steps and finish what is missing.",
   "rd.shop.branchAdd": "Add branch",
   "rd.shop.branchAddNote": "Adding a branch is just a name and code. The rest (hours) you complete on the branch's own page.",
   "rd.shop.multiBranchHint": "Adding a branch turns this on automatically if it was off.",

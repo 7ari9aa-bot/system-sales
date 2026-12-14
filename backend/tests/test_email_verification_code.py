@@ -579,3 +579,52 @@ def test_wrong_and_expired_codes_carry_different_error_codes() -> None:
     assert VerificationCodeInvalidError.code == "verification_code_invalid"
     assert VerificationTokenInvalidError.code == "verification_token_invalid"
     assert VerificationCodeLockedError.code == "verification_code_locked"
+
+
+# ── verification signs you in (design elevation phase 1) ────────────────────
+
+
+async def test_verification_opens_a_session_straight_to_setup(db) -> None:
+    """The typed code proved the inbox: the fresh signup gets the same
+    token pair a password login returns instead of the login door."""
+    from app.modules.identity.models import RefreshToken
+
+    email = _email()
+    user, tenant = await _register(db, email=email)
+    code = _raw_code(await _live_code_row(db, user.id))
+
+    verified = await AuthService.verify_email(db, email=email, code=code)
+    pair, tenant_id = await AuthService.issue_session_after_email_verification(
+        db, user=verified, user_agent="pytest", ip="127.0.0.1"
+    )
+    assert pair is not None
+    assert pair.access_token and pair.refresh_token
+    assert tenant_id == tenant.id
+    rows = (
+        (await db.execute(select(RefreshToken).where(RefreshToken.user_id == user.id)))
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert rows[0].tenant_id == tenant.id
+
+
+async def test_verification_never_bypasses_mfa(db) -> None:
+    """A code proves the inbox, not the authenticator: with MFA enrolled
+    the session is withheld (sign_in_required) and verification stands."""
+    from app.core import mfa
+
+    email = _email()
+    user, _tenant = await _register(db, email=email)
+    enrolled = await mfa.enroll_mfa(db, user_id=user.id)
+    await mfa.confirm_mfa(db, user_id=user.id, code=mfa._totp(enrolled.secret))
+    code = _raw_code(await _live_code_row(db, user.id))
+
+    verified = await AuthService.verify_email(db, email=email, code=code)
+    await db.refresh(user)
+    assert user.email_verified is True
+    pair, tenant_id = await AuthService.issue_session_after_email_verification(
+        db, user=verified, user_agent="pytest", ip="127.0.0.1"
+    )
+    assert pair is None
+    assert tenant_id is None

@@ -124,6 +124,24 @@ export function AuthProvider({ children }) {
     void checkUserAuth();
   }, [checkUserAuth]);
 
+  /** Adopt a proven token pair as THE session (login, MFA, and now
+   *  email verification): forget the previous account's stored scope,
+   *  store the pair, read the canonical /auth/me context. One path, so
+   *  every sign-in door behaves identically. */
+  const adoptSession = useCallback(async (pair) => {
+    if (!pair?.access_token || !pair?.refresh_token) {
+      throw new ApiError("The server returned an incomplete login response.", { code: "invalid_token_pair" });
+    }
+    clearStoredScope();
+    setTokens({ access_token: pair.access_token, refresh_token: pair.refresh_token });
+    const me = await api("/auth/me");
+    setUser(me);
+    setAuthError(null);
+    noteActiveApp(me);
+    prefetchDashboard();
+    return me;
+  }, []);
+
   const login = useCallback(async (email, password, captchaToken) => {
     // A scope stored in this browser belonged to whoever signed in last: a
     // new account that inherits it is refused on every dashboard card with
@@ -150,18 +168,8 @@ export function AuthProvider({ children }) {
       }
       throw error;
     }
-    if (!data?.access_token || !data?.refresh_token) {
-      throw new ApiError("The server returned an incomplete login response.", { code: "invalid_token_pair" });
-    }
-    clearStoredScope();
-    setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
-    const me = await api("/auth/me");
-    setUser(me);
-    setAuthError(null);
-    noteActiveApp(me);
-    prefetchDashboard(); // بعد الدخول: البيانات بتتحمل قبل ما الداشبورد يفتح
-    return me;
-  }, []);
+    return adoptSession(data);
+  }, [adoptSession]);
 
   const verifyMfa = useCallback(async (challengeId, code) => {
     // Same rule as login: only a proven sign-in forgets the stored scope —
@@ -170,18 +178,8 @@ export function AuthProvider({ children }) {
       method: "POST",
       body: { challenge_id: challengeId, code },
     });
-    if (!data?.access_token || !data?.refresh_token) {
-      throw new ApiError("The server returned an incomplete login response.", { code: "invalid_token_pair" });
-    }
-    clearStoredScope();
-    setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
-    const me = await api("/auth/me");
-    setUser(me);
-    setAuthError(null);
-    noteActiveApp(me);
-    prefetchDashboard();
-    return me;
-  }, []);
+    return adoptSession(data);
+  }, [adoptSession]);
 
   const register = useCallback(async (payload) => {
     // Attribution: tell the server which tracked visitor is signing up. Omitted when this
@@ -196,16 +194,10 @@ export function AuthProvider({ children }) {
       // wiped the previous account's scope on a 422 / duplicate email /
       // network failure (round 5, UX-M1 — the exact M10 pattern fixed
       // for login and verifyMfa).
-      clearStoredScope();
-      setTokens({ access_token: data.access_token, refresh_token: data.refresh_token });
-      const me = await api("/auth/me");
-      setUser(me);
-      setAuthError(null);
-      noteActiveApp(me);
-      return me;
+      return adoptSession(data);
     }
     return null;
-  }, []);
+  }, [adoptSession]);
 
   /** Re-read the signed-in account after a write to it (a profile picture, for
    * instance) so the UI shows the server's value rather than a local guess. */
@@ -250,6 +242,7 @@ export function AuthProvider({ children }) {
     activeApp: activeApp(user),
     switchApp,
     checkUserAuth,
+    adoptSession,
     login,
     verifyMfa,
     register,

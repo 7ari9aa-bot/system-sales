@@ -2019,6 +2019,91 @@ class AuthService:
         return user
 
     @staticmethod
+    async def issue_session_after_email_verification(
+        session,
+        *,
+        user: User,
+        user_agent: str | None = None,
+        ip: str | None = None,
+    ) -> tuple[TokenPair | None, uuid.UUID | None]:
+        """Sign the just-verified person in, or explain why not with None.
+
+        The typed code proved inbox control (single-use, 10 minutes, the
+        account's 5-try budget), which is the same proof a magic link
+        carries — so a fresh signup goes straight to setup instead of
+        re-typing the password it created a minute earlier. A code alone
+        is NEVER enough when a stronger factor or policy stands in the
+        way: MFA enrolled, a tenant ``team.require_2fa`` policy the
+        account has not met, or a workspace lifecycle that refuses
+        sign-in all return ``(None, None)`` and the caller answers
+        ``sign_in_required`` — verification itself already succeeded and
+        is not rolled back. Tenant resolution mirrors password login,
+        including the lifecycle fallback to another of the person's apps.
+        """
+        if not user.is_active:
+            return None, None
+        await session.execute(
+            sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
+        )
+        from app.modules.identity.deps import default_tenant_for_user, tenant_ids_for_user
+
+        tenant_id = await default_tenant_for_user(session, user_id=user.id)
+        try:
+            if tenant_id is not None:
+                try:
+                    await AuthService._assert_tenant_allows_login(
+                        session, tenant_id, user_id=user.id, ip=ip
+                    )
+                except PermissionDeniedError:
+                    candidates = [
+                        tid
+                        for tid in await tenant_ids_for_user(session, user_id=user.id)
+                        if tid != tenant_id
+                    ]
+                    tenant_id = None
+                    for candidate in candidates:
+                        try:
+                            await AuthService._assert_tenant_allows_login(
+                                session, candidate, user_id=user.id, ip=ip
+                            )
+                        except PermissionDeniedError:
+                            continue
+                        tenant_id = candidate
+                        break
+                    if tenant_id is None:
+                        raise
+            else:
+                await AuthService._assert_tenant_allows_login(session, None, user_id=user.id, ip=ip)
+            from app.core.mfa import is_mfa_enabled
+
+            if await is_mfa_enabled(session, user_id=user.id):
+                # The code proved the inbox, not the authenticator: the
+                # second factor still gets its say at sign-in.
+                return None, None
+            await AuthService._assert_2fa_policy(session, user_id=user.id, tenant_id=tenant_id)
+        except PermissionDeniedError:
+            return None, None
+        known_device = await AuthService._user_agent_is_known(
+            session, user_id=user.id, user_agent=user_agent
+        )
+        pair = AuthService._issue_pair(
+            session,
+            user,
+            tenant_id,
+            user_agent=user_agent,
+            ip=ip,
+            access_ttl_seconds=await AuthService._resolve_access_ttl(session, tenant_id),
+        )
+        await AuthService._queue_new_device_notice(
+            session,
+            user=user,
+            tenant_id=tenant_id,
+            user_agent=user_agent,
+            known_device=known_device,
+        )
+        return pair, tenant_id
+
+    @staticmethod
     async def switch_tenant(
         session, *, user: User, tenant_id: uuid.UUID, refresh_token: str
     ) -> TokenPair:
