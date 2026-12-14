@@ -649,3 +649,53 @@ jobs:
           path: frontend/bm-shots/
           retention-days: 7
           if-no-files-found: error
+
+  # Design baseline (elevation phase 0): literal colours outside tokens,
+  # token contrast, touch-target and small-text counts, plus public/auth
+  # screenshots light/dark x desktop/mobile. REPORTING ONLY — the job is
+  # continue-on-error and the script exits 0 on findings, so it publishes
+  # the trend without gating merges on a baseline not yet fixed. It
+  # becomes a gate (--strict) only after the token system lands.
+  design-baseline:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Cache the Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/*microsoft*
+          npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Design baseline report + screenshots
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:4173/ > /dev/null && break
+            sleep 1
+          done
+          node scripts/design-baseline.mjs --screenshots --out design-baseline-report \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: design-baseline
+          path: frontend/design-baseline-report/
+          retention-days: 14
+          if-no-files-found: ignore

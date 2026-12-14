@@ -65,7 +65,7 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(css()).toMatch(/\.rs-adv-items\s*\{[^}]*padding-inline-start:\s*14px/);
     expect(css()).toMatch(/\.rs-adv-item\s*\{[^}]*font-size:\s*13\.5px;[^}]*min-height:\s*34px/);
     expect(css()).toMatch(/\.rs-page-head h1[^{]*\{[^}]*font-size:\s*22px;[^}]*font-weight:\s*700/);
-    expect(css()).toMatch(/\.rs-section-rail\s*\{[^}]*gap:\s*16px;[^}]*grid-template-columns:\s*150px minmax\(0, 1fr\)/);
+    expect(css()).toMatch(/\.rs-section-rail\s*\{[^}]*gap:\s*16px;[^}]*grid-template-columns:\s*180px minmax\(0, 1fr\)/);
     expect(css()).toMatch(/\.rs-section-rail-title\s*\{[^}]*font-size:\s*15px;[^}]*font-weight:\s*600/);
     expect(css()).toMatch(/\.rs-section-card, \.rs-group\s*\{[^}]*border-radius:\s*12px;[^}]*box-shadow:\s*var\(--st-shadow-card\)/);
     expect(css()).toMatch(/\.rs-row, \.rs-dense-row\s*\{[^}]*padding:\s*9px 16px;[^}]*min-height:\s*46px/);
