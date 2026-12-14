@@ -19,6 +19,9 @@ vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
 
 const { default: BrandMarketing } = await import("./BrandMarketing.jsx");
+const { clearApplicationPlanGateCache } = await import(
+  "@/hooks/useApplicationPlanGate"
+);
 
 describe("brand marketing screens", () => {
   it("has library/brand/insights/accounts tabs in the same workspace", () => {
@@ -119,6 +122,11 @@ describe("brand marketing apparel-only gate", () => {
     expect(sidebar).toContain('activeApp?.vertical === "apparel"');
     expect(sidebar).toContain('to: "/brand-marketing"');
     expect(sidebar).toContain("تسويق البراند");
+    // Plan gate: locked apparel goes to the plans page with lock + plan name.
+    expect(sidebar).toContain("marketingGate.locked");
+    expect(sidebar).toContain("marketingGate.billingUrl");
+    expect(sidebar).toContain("planLabel: marketingGate.label");
+    expect(sidebar).toContain('data-testid="sidebar-brand-marketing-plan"');
   });
 });
 
@@ -140,13 +148,28 @@ describe("brand marketing apparel gate (rendered, mocked API)", () => {
     </MemoryRouter>
   );
 
-  beforeEach(() => {
-    vi.clearAllMocks();
+  const subscriptionFor = (code) => ({
+    plan: { code },
+    entitled_applications:
+      code === "business" || code === "enterprise"
+        ? ["retail.core", "growth.marketing"]
+        : ["retail.core"],
+    application_plans: {
+      "growth.marketing": { code: "business", name: "Business" },
+    },
+  });
+  const mockSubscription = (code) =>
     mockApi.mockImplementation(async (path) => {
+      if (path === "/billing/subscription") return subscriptionFor(code);
       if (path === "/marketing/workspace") return workspace;
       if (path.startsWith("/marketing/workspace/queue")) return { items: [] };
       return { assets: [], templates: [], counts: {}, empty: true };
     });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearApplicationPlanGateCache();
+    mockSubscription("business");
   });
   afterEach(() => cleanup());
 
@@ -192,9 +215,52 @@ describe("brand marketing apparel gate (rendered, mocked API)", () => {
       expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/insights"));
   });
 
+  it.each(["starter", "pro"])(
+    "%s apparel deep link is plan-locked: business named, plans link, no marketing API",
+    async (code) => {
+      mockSubscription(code);
+      authAs({ id: "a1", vertical: "apparel" });
+      render(page("/brand-marketing/chat"));
+      expect(await screen.findByText(/مش داخل خطتك الحالية/)).toBeTruthy();
+      expect(screen.getByTestId("brand-marketing-required-plan").textContent)
+        .toBe("الأعمال");
+      expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
+        .toBe("/settings/plans");
+      const marketingCalls = mockApi.mock.calls.filter(([path]) =>
+        String(path).startsWith("/marketing/"),
+      );
+      expect(marketingCalls).toEqual([]);
+      expect(mockApi).toHaveBeenCalledWith("/billing/subscription");
+    },
+  );
+
+  it("enterprise apparel deep link opens normally", async () => {
+    mockSubscription("enterprise");
+    authAs({ id: "a1", vertical: "apparel" });
+    render(page("/brand-marketing/chat"));
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenCalledWith("/marketing/workspace"));
+    expect(screen.queryByText(/مش داخل خطتك الحالية/)).toBeNull();
+  });
+
+  it("unknown subscription fires no marketing API and claims no plan", async () => {
+    mockApi.mockRejectedValue(new Error("network"));
+    authAs({ id: "a1", vertical: "apparel" });
+    render(page("/brand-marketing/chat"));
+    expect(await screen.findByText(/مش قادرين نتأكد من خطة محلك/)).toBeTruthy();
+    expect(screen.queryByText(/الأعمال/)).toBeNull();
+    const marketingCalls = mockApi.mock.calls.filter(([path]) =>
+      String(path).startsWith("/marketing/"),
+    );
+    expect(marketingCalls).toEqual([]);
+  });
+
   it("403 on load is not blamed on edit permission: plan or permission, with plans link", async () => {
     authAs({ id: "a1", vertical: "apparel" });
-    mockApi.mockRejectedValue(Object.assign(new Error("forbidden"), { status: 403 }));
+    mockApi.mockImplementation(async (path) => {
+      if (path === "/billing/subscription") return subscriptionFor("business");
+      throw Object.assign(new Error("forbidden"), { status: 403 });
+    });
     render(page("/brand-marketing"));
     expect(await screen.findByText(/مش داخل خطتك أو صلاحيتك/)).toBeTruthy();
     expect(screen.queryByText(/صلاحيتك للعرض بس/)).toBeNull();

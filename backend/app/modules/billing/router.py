@@ -18,6 +18,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from app.core.application_entitlements import entitled_applications
 from app.modules.billing.service import BillingService, BillingSnapshotService, EntitlementService
 from app.modules.errors import ValidationError
 from app.modules.identity.deps import TenantContext, TenantCtxDep, require_permission
@@ -210,9 +211,25 @@ async def get_subscription(ctx: TenantCtxDep):
     for. Money is returned as a string, like every other amount in the API: a float would
     round a Numeric(12,2) price on the way to JSON.
     """
+    # Through core's provider registry: applications owns the query and
+    # registers it, so billing does not import applications (which reads
+    # billing models and would close a cycle). Same entitlement set the
+    # workspace gate reads, including add-ons and workspace scoping.
+    entitled_keys = sorted(
+        await entitled_applications(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+        )
+    )
+    application_plans = await EntitlementService.application_plans(ctx.session)
     subscription = await BillingService.get_subscription(ctx.session, ctx.tenant_id)
     if subscription is None:
-        return {"status": "none"}
+        return {
+            "status": "none",
+            "entitled_applications": entitled_keys,
+            "application_plans": application_plans,
+        }
     plan = await BillingService.plan_for(ctx.session, subscription)
     return {
         "id": str(subscription.id),
@@ -233,6 +250,11 @@ async def get_subscription(ctx: TenantCtxDep):
         # Lowest plan opening each channel, so the channels page can lock
         # an excluded channel with that plan's name instead of an error.
         "channel_plans": await EntitlementService.channel_plans(ctx.session),
+        # Actual application entitlement for this workspace plus the lowest
+        # plan opening each application, so plan-gated navigation can show
+        # a lock + required plan instead of sending the merchant to a 403.
+        "entitled_applications": entitled_keys,
+        "application_plans": application_plans,
         "plan": (
             {
                 "code": plan.code,

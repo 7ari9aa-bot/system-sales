@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { Lock } from "lucide-react";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
+import useApplicationPlanGate from "@/hooks/useApplicationPlanGate";
+import { BRAND_MARKETING_APPLICATION } from "@/lib/planGate";
 
 /**
  * Brand Marketing workspace: approval, week plan, studio, library,
@@ -242,11 +245,24 @@ export default function BrandMarketing() {
   // (activeApp null: auth still loading, or no app chosen yet) waits /
   // asks for a choice instead of probing the API and eating a 404/403.
   // Every api() in this page funnels through load / loadScreen / act /
-  // sendChat, and each of those re-checks apparelProven, so a deep link
+  // sendChat, and each of those re-checks marketingAllowed, so a deep link
   // straight to a screen tab — or an app switch mid-session — cannot
   // slip a call past the gate.
   const apparelProven = activeApp?.vertical === "apparel";
   const apparelOnlyBlocked = Boolean(activeApp) && !apparelProven;
+  // Plan gate (HAMED): an apparel shop whose plan does not include
+  // growth.marketing gets the locked screen naming the lowest plan that
+  // opens it, and NO marketing API call fires. Unknown entitlement data
+  // (subscription read failed) also fires no marketing API and claims no
+  // plan — it offers a retry instead of accusing a paying owner.
+  const marketingGate = useApplicationPlanGate({
+    enabled: apparelProven,
+    cacheKey: activeApp?.workspace_id || activeApp?.tenant_id || activeApp?.id,
+    applicationKey: BRAND_MARKETING_APPLICATION,
+    locale: "ar",
+  });
+  const marketingAllowed =
+    apparelProven && marketingGate.known && !marketingGate.locked;
   const [data, setData] = useState(null);
   const [queue, setQueue] = useState([]);
   const [approved, setApproved] = useState([]);
@@ -268,7 +284,7 @@ export default function BrandMarketing() {
   const sendingRef = useRef(false);
 
   const load = useCallback(async () => {
-    if (!apparelProven) return;
+    if (!marketingAllowed) return;
     try {
       const workspace = await api("/marketing/workspace");
       setData(workspace);
@@ -284,10 +300,10 @@ export default function BrandMarketing() {
       setErrorStatus(e?.status ?? null);
       setError(errorAr(e, "حصلت مشكلة واحنا بنحمّل مساحة التسويق، جرّب تاني."));
     }
-  }, [apparelProven]);
+  }, [marketingAllowed]);
 
   const loadScreen = useCallback(async (name) => {
-    if (!apparelProven) return;
+    if (!marketingAllowed) return;
     const paths = {
       library: "/marketing/workspace/library",
       brand: "/marketing/workspace/brand-brain",
@@ -305,7 +321,7 @@ export default function BrandMarketing() {
       setScreenState((s) => ({ ...s, [name]: "error" }));
       setError(errorAr(e));
     }
-  }, [apparelProven]);
+  }, [marketingAllowed]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -313,18 +329,18 @@ export default function BrandMarketing() {
     const kind = params.get("selected_kind");
     const id = params.get("selected_id");
     if (kind && id) setSelected({ kind, id });
-    if (apparelProven) load();
-  }, [load, location.pathname, location.search, apparelProven]);
+    if (marketingAllowed) load();
+  }, [load, location.pathname, location.search, marketingAllowed]);
 
   useEffect(() => {
-    if (!apparelProven) return;
+    if (!marketingAllowed) return;
     if (["library", "brand", "insights", "accounts", "studio"].includes(tab)) {
       loadScreen(tab);
     }
-  }, [tab, loadScreen, apparelProven]);
+  }, [tab, loadScreen, marketingAllowed]);
 
   const act = async (fn, reloadScreen = null) => {
-    if (!apparelProven) return null;
+    if (!marketingAllowed) return null;
     setBusy(true);
     try {
       const result = await fn();
@@ -404,7 +420,7 @@ export default function BrandMarketing() {
   };
 
   const sendChat = async (intent = null, textOverride = null) => {
-    if (!apparelProven) return;
+    if (!marketingAllowed) return;
     // One in-flight send only: double-tap/Enter must not duplicate.
     if (sendingRef.current) return;
     const text = (textOverride ?? message).trim();
@@ -472,6 +488,72 @@ export default function BrandMarketing() {
             اختار المحل
           </Link>
           <Link className={btnGhost} to="/dashboard">ارجع للوحة التحكم</Link>
+        </div>
+      </main>
+    );
+  }
+  if (apparelProven && marketingGate.loading) {
+    return (
+      <main dir="rtl" className="mx-auto max-w-3xl p-6">
+        <p aria-live="polite">بنجهز مساحة التسويق…</p>
+      </main>
+    );
+  }
+  if (apparelProven && marketingGate.locked) {
+    return (
+      <main dir="rtl" className="mx-auto max-w-3xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">تسويق البراند</h1>
+        <div className="space-y-3 rounded-xl border p-4" role="alert">
+          <p className="flex flex-wrap items-center gap-2 font-semibold">
+            <Lock
+              className="h-5 w-5 shrink-0"
+              style={{ color: marketingGate.color.fg }}
+              aria-hidden="true"
+            />
+            تسويق البراند مش داخل خطتك الحالية.
+          </p>
+          <p className="text-sm opacity-80">
+            الميزة دي متاحة من خطة{" "}
+            <span
+              data-testid="brand-marketing-required-plan"
+              className="inline-block rounded-md border px-1.5 py-0.5 font-semibold"
+              style={{
+                backgroundColor: marketingGate.color.bg,
+                color: marketingGate.color.fg,
+                borderColor: marketingGate.color.border,
+              }}
+            >
+              {marketingGate.label}
+            </span>{" "}
+            وطالع. رقّي الخطة من صفحة الخطط وهتفتح مساحة التسويق من نفس
+            الرابط ده، من غير ما بيانات محلك تتأثر.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Link className={btnPrimary} to={marketingGate.billingUrl}>
+              شوف الخطط
+            </Link>
+            <Link className={btnGhost} to="/dashboard">ارجع للوحة التحكم</Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+  if (apparelProven && !marketingGate.known) {
+    return (
+      <main dir="rtl" className="mx-auto max-w-3xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">تسويق البراند</h1>
+        <div className="space-y-3 rounded-xl border p-4" role="alert">
+          <p className="font-semibold">مش قادرين نتأكد من خطة محلك دلوقتي.</p>
+          <p className="text-sm opacity-80">
+            ما فتحناش مساحة التسويق ولا طلبنا بياناتها لحد ما نتأكد، عشان
+            ما نقولكش معلومة غلط عن خطتك.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button className={btnPrimary} onClick={marketingGate.retry}>
+              جرّب تاني
+            </button>
+            <Link className={btnGhost} to="/dashboard">ارجع للوحة التحكم</Link>
+          </div>
         </div>
       </main>
     );

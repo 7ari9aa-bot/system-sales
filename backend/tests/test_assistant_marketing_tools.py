@@ -53,10 +53,15 @@ USER = "user-1"
 
 
 @pytest.fixture(autouse=True)
-def _wire_executor():
+def _wire_executor(monkeypatch):
     """Composition root for the test: inject marketing's Control executor
     into the assistant tools (ai never imports marketing itself)."""
     mt.set_marketing_control_executor(svc.assistant_control_executor)
+
+    async def _entitled(session, *, tenant_id, workspace_id=None):
+        return True
+
+    monkeypatch.setattr(svc.AssistantControlExecutor, "entitled", staticmethod(_entitled))
     yield
     mt.set_marketing_control_executor(None)
 
@@ -420,6 +425,29 @@ async def test_tools_flag_off_permissions_and_parity(session, monkeypatch):
         with asking_with({"marketing:read"}, user_id=USER, channel=channel):
             results[channel] = await mt._si_marketing(session, TENANT, view="status")
     assert results["chat"]["status"] == results["voice"]["status"] == "active"
+
+
+@pytest.mark.asyncio
+async def test_tools_plan_gate_refuses_unentitled_apparel(session, monkeypatch):
+    """Starter/pro apparel is plan-locked on the screens; the assistant
+    (chat and voice, one system) must not bypass that lock."""
+    monkeypatch.setattr(mt, "_mode", lambda: "shadow")
+
+    async def _not_entitled(session, *, tenant_id, workspace_id=None):
+        return False
+
+    monkeypatch.setattr(svc.AssistantControlExecutor, "entitled", staticmethod(_not_entitled))
+    for channel in ("chat", "voice"):
+        with asking_with({"marketing:read", "marketing:write"}, user_id=USER, channel=channel):
+            out = await mt._si_marketing(session, TENANT, view="status")
+            assert out["status"] == "unavailable"
+            assert out["code"] == "NOT_ENTITLED"
+            assert out["executed"] is False
+            out = await mt._si_marketing_control(
+                session, TENANT, action="request_content", goal="x"
+            )
+            assert out["code"] == "NOT_ENTITLED"
+            assert out["executed"] is False
 
 
 @pytest.mark.asyncio

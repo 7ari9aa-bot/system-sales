@@ -20,6 +20,8 @@ import { useAuth } from "@/lib/AuthContext";
 import Logo from "@/components/dashboard/Logo";
 import ProfileCard from "@/components/dashboard/ProfileCard";
 import useSidebarBadges from "@/hooks/useSidebarBadges";
+import useApplicationPlanGate from "@/hooks/useApplicationPlanGate";
+import { BRAND_MARKETING_APPLICATION } from "@/lib/planGate";
 
 /** Sidebar scroll after navigation (Luna live finding 8, speed round 2).
  *  The shell stays mounted across dashboard routes, so a scroll made to
@@ -100,6 +102,37 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
   // full dashboard analytics + previous window onto every page.
   const { unread, stockIssues } = useSidebarBadges();
 
+  // Brand Marketing plan gate (HAMED): apparel shops below the plan that
+  // includes growth.marketing see the entry locked with that plan's name
+  // and colour, and clicking it goes to the plans page — never to a 403.
+  // Non-apparel shops never see the entry and never trigger this read.
+  const apparel = activeApp?.vertical === "apparel";
+  const marketingGate = useApplicationPlanGate({
+    enabled: apparel,
+    cacheKey: activeApp?.workspace_id || activeApp?.tenant_id || activeApp?.id,
+    applicationKey: BRAND_MARKETING_APPLICATION,
+    locale: lang,
+  });
+  const marketingItem = marketingGate.locked
+    ? {
+        to: marketingGate.billingUrl,
+        also: ["/brand-marketing"],
+        end: true,
+        label: t("nav.brandMarketing", "تسويق البراند"),
+        icon: Megaphone,
+        locked: true,
+        planLabel: marketingGate.label,
+        planColor: marketingGate.color,
+        planCode: marketingGate.requiredPlan?.code,
+        testId: "sidebar-brand-marketing-locked",
+      }
+    : {
+        to: "/brand-marketing",
+        label: t("nav.brandMarketing", "تسويق البراند"),
+        icon: Megaphone,
+        testId: "sidebar-brand-marketing",
+      };
+
   const NAV = [
     { section: t("nav.workspace"), items: [{ to: "/dashboard", label: t("nav.home"), icon: LayoutDashboard, end: true }] },
     {
@@ -133,9 +166,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         { to: "/sales-assistant", label: t("nav.salesAssistant"), icon: Sparkles },
         // Brand Marketing is apparel-only in this rollout (HAMED):
         // non-apparel shops never see the entry; the API 404s for them too.
-        ...(activeApp?.vertical === "apparel"
-          ? [{ to: "/brand-marketing", label: t("nav.brandMarketing", "تسويق البراند"), icon: Megaphone }]
-          : []),
+        ...(apparel ? [marketingItem] : []),
         { to: "/analytics", label: t("nav.analytics"), icon: BarChart3 },
         ...(user?.is_platform_admin
           ? [{ to: "/owner", label: t("nav.ownerConsole"), icon: ShieldCheck }]
@@ -209,16 +240,23 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
               </div>
               <div className="space-y-0.5">
                 {group.items.map((item) => {
-                  const active = isNavItemActive(item, pathname, allTopLevelItems);
+                  // A plan-locked entry links to /settings/plans but is
+                  // "current" only on its own (locked) deep link.
+                  const active = item.planLabel
+                    ? pathname === "/brand-marketing" ||
+                      pathname.startsWith("/brand-marketing/")
+                    : isNavItemActive(item, pathname, allTopLevelItems);
                   const Icon = item.icon;
                   return (
-                    <React.Fragment key={item.to}>
+                    <React.Fragment key={item.testId || item.to}>
                       <Link
                         to={item.to}
                         {...prefetchHandlers(item.to)}
                         onClick={onClose}
-                        title={collapsed ? item.label : undefined}
-                        aria-label={item.badge ? `${item.label} (${item.badge})` : item.label}
+                        data-testid={item.testId}
+                        data-plan-locked={item.locked && item.planCode ? item.planCode : undefined}
+                        title={collapsed ? (item.planLabel ? `${item.label} — ${item.planLabel}` : item.label) : undefined}
+                        aria-label={item.planLabel ? `${item.label} — ${t("channels.planLocked", "متاح في خطة {plan}").replace("{plan}", item.planLabel)}` : item.badge ? `${item.label} (${item.badge})` : item.label}
                         aria-current={active ? "page" : undefined}
                         className={cn(
                           "group flex items-center rounded-lg text-[13.5px] font-medium transition-colors",
@@ -230,8 +268,21 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
                       >
                         <Icon className={cn("h-[17px] w-[17px] shrink-0", active ? "text-primary" : "text-muted-foreground group-hover:text-foreground")} />
                         <span title={item.label} className={cn("flex-1 min-w-0 truncate text-start", collapsed && "lg:hidden")}>{item.label}</span>
+                        {item.planLabel ? (
+                          <span
+                            data-testid="sidebar-brand-marketing-plan"
+                            className={cn("shrink-0 whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[11px] font-semibold", collapsed && "lg:hidden")}
+                            style={item.planColor ? { backgroundColor: item.planColor.bg, color: item.planColor.fg, borderColor: item.planColor.border } : undefined}
+                          >
+                            {item.planLabel}
+                          </span>
+                        ) : null}
                         {item.locked ? (
-                          <Lock className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", collapsed && "lg:absolute lg:top-1 lg:right-1 lg:h-2.5 lg:w-2.5")} aria-label={t("website.locked")} />
+                          <Lock
+                            className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground", collapsed && "lg:absolute lg:top-1 lg:right-1 lg:h-2.5 lg:w-2.5")}
+                            style={item.planColor ? { color: item.planColor.fg } : undefined}
+                            aria-label={item.planLabel ? t("channels.planLocked", "متاح في خطة {plan}").replace("{plan}", item.planLabel) : t("website.locked")}
+                          />
                         ) : null}
                         {item.badge ? (
                           <>

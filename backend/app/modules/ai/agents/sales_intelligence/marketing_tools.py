@@ -32,7 +32,10 @@ contract above; publishing/scheduling stay merchant + Publish Gate in
 every mode, so the assistant surface cannot publish even when on.
 Brand Marketing is apparel-only in this rollout: ``_call_control``
 re-checks the tenant vertical server-side and refuses non-apparel
-shops even though the flag is deployment-wide.
+shops even though the flag is deployment-wide. It also re-checks the
+``growth.marketing`` plan entitlement (workspace-scoped, add-ons
+included) through the injected executor, so the assistant cannot
+bypass the plan lock the screens show.
 
 Timeout/UNKNOWN: a write whose outcome is not proven is never blindly
 retried. The handler resolves by idempotency key through the Control
@@ -140,6 +143,19 @@ def _unavailable() -> dict:
     }
 
 
+def _plan_unavailable() -> dict:
+    return {
+        "status": "unavailable",
+        "executed": False,
+        "code": "NOT_ENTITLED",
+        "reason": "growth.marketing is not included in the current plan",
+        "note": (
+            "تسويق البراند مش داخل خطة المحل الحالية، فمش هقدر أقرأ أو "
+            "أتحكم فيه. الترقية من صفحة الخطط."
+        ),
+    }
+
+
 # Dependency inversion (module-boundary ratchet + import cycle): the
 # executor is marketing's Control API adapter, injected by the
 # composition root (app.main). It exposes ``control_action``,
@@ -196,6 +212,19 @@ async def _call_control(
     vertical = await resolve_setting(session, tenant_id, "business.vertical")
     if str(vertical or "").strip().lower() != "apparel":
         return _unavailable()
+
+    # Plan gate: the same growth.marketing entitlement (plan inclusions +
+    # add-ons, workspace-scoped) the workspace router enforces. Without
+    # this, a starter/pro apparel shop locked out of the screens could
+    # still read/request marketing through the assistant.
+    from app.core.tenancy import current_scope
+
+    workspace_id, _location_id = current_scope()
+    entitled_check = getattr(svc, "entitled", None)
+    if entitled_check is None or not await entitled_check(
+        session, tenant_id=tenant_id, workspace_id=workspace_id
+    ):
+        return _plan_unavailable()
 
     asker = permissions.asker_user_id()
     via = permissions.channel()

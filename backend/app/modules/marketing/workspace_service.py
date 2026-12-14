@@ -31,6 +31,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.application_entitlements import entitled_applications
 from app.modules.marketing.fact_provider import fetch_snapshot, load_channel_account
 from app.modules.marketing.studio.compiler import compile_spec
 from app.modules.marketing.studio.facts import FactsBlocked, FactsHoldAndAsk
@@ -1270,6 +1271,14 @@ class AssistantControlExecutor:
     cycle). Exposes exactly the Control contract the tools call."""
 
     WorkspaceError = WorkspaceError
+
+    @staticmethod
+    async def entitled(session, *, tenant_id, workspace_id=None) -> bool:
+        """Same growth.marketing entitlement the workspace router gate
+        reads (plan inclusions + add-ons, workspace-scoped), so the
+        assistant surface cannot bypass the plan lock."""
+        keys = await entitled_applications(session, tenant_id=tenant_id, workspace_id=workspace_id)
+        return "growth.marketing" in keys
 
     @staticmethod
     async def control_action(session, **kwargs) -> dict:

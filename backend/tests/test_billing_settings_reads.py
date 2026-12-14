@@ -115,6 +115,11 @@ async def test_the_subscription_carries_its_plan(db: AsyncSession, tenant_ctx) -
     # exactly that tenant, so the API saying True here was the lie the
     # billing page's "trial ends — no auto-charge" row was papering over.
     assert body["auto_renew"] is False
+    # Plan-gated navigation reads the same entitlement set as the backend
+    # gate: starter does not include Brand Marketing, and the lowest plan
+    # that opens it is named for the lock badge.
+    assert "growth.marketing" not in body["entitled_applications"]
+    assert body["application_plans"]["growth.marketing"]["code"] == "business"
 
 
 async def test_an_explicit_auto_renew_choice_is_what_the_subscription_reports(
@@ -157,7 +162,10 @@ async def test_no_subscription_is_still_an_answer_not_an_error(
     response = await _get(_app_for(db, tenant_ctx.tenant_id), "/api/v1/billing/subscription")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "none"}
+    body = response.json()
+    assert body["status"] == "none"
+    assert body["entitled_applications"] == []
+    assert body["application_plans"]["growth.marketing"]["code"] == "business"
 
 
 # --------------------------------------------------------------- the meters --

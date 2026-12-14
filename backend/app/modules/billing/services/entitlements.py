@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import RateLimitExceededError
+from app.core.plan_applications import PLAN_APPLICATIONS
 from app.modules.billing.models import Plan
 
 from ._common import _CAPABILITY_FEATURE
@@ -143,6 +144,33 @@ class EntitlementService:
             (await session.execute(select(Plan).where(Plan.is_active.is_(True)))).scalars().all()
         )
         return EntitlementService.channel_required_plans(plans)
+
+    @staticmethod
+    def application_required_plans(plans) -> dict:
+        """Lowest active plan that includes each application.
+
+        ``PLAN_APPLICATIONS`` is the plan promise materialised into the
+        per-account inclusion rows the application gate reads. The sidebar
+        and deep-link screens use this map only to name the upgrade; the
+        backend gate remains the authority on actual entitlement.
+        """
+        ladder = {"starter": 0, "basic": 1, "pro": 2, "business": 3, "enterprise": 4}
+        ordered = sorted(
+            plans,
+            key=lambda p: (ladder.get(p.code, 99), float(p.price or 0), p.code),
+        )
+        required: dict[str, dict] = {}
+        for plan in ordered:
+            for application_key in PLAN_APPLICATIONS.get(plan.code, frozenset()):
+                required.setdefault(application_key, {"code": plan.code, "name": plan.name})
+        return required
+
+    @staticmethod
+    async def application_plans(session: AsyncSession) -> dict:
+        plans = (
+            (await session.execute(select(Plan).where(Plan.is_active.is_(True)))).scalars().all()
+        )
+        return EntitlementService.application_required_plans(plans)
 
     @staticmethod
     async def can(session: AsyncSession, tenant_id: uuid.UUID, capability: str) -> bool:
