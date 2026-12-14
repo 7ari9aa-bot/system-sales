@@ -66,7 +66,7 @@ function mockData({ plan = "business", flagOff = false } = {}) {
         week_plan: {
           id: "plan1", week_start: iso(DAY), status: "in_review",
           items: [
-            { id: "i1", spec_id: "spec-in_review", channel: "facebook", account_id: "acc-1", scheduled_at: iso(-DAY), status: "planned", note: null },
+            { id: "i1", spec_id: "spec-in_review", channel: "facebook", account_id: "acc-1", scheduled_at: iso(-DAY), status: "planned", note: null, preview: post("in_review").preview },
             { id: "i2", spec_id: null, channel: "instagram", account_id: null, scheduled_at: iso(-2 * DAY), status: "planned", note: null },
           ],
         },
@@ -90,7 +90,8 @@ function mockData({ plan = "business", flagOff = false } = {}) {
             body: "جهزت **مسودة** الحملة:\n\n- بوست الجواكت\n- بوست البلوفرات\n\nراجعها من كارت القرار.",
             cards: [{
               kind: "decision", title: "بوست مستني موافقتك", headline: "جواكت شتا بخصم",
-              spec_id: "spec-in_review", revision: 2, channel: "facebook",
+              spec_id: "spec-in_review", revision: 2, spec_hash: "hash", channel: "facebook",
+              preview: post("in_review").preview,
               note: "الأسعار والمخزون اتحسبوا لحظة التجهيز.",
               actions: [
                 { id: "approved", label: "اعتماد" },
