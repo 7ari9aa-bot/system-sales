@@ -34,6 +34,7 @@ next-env.d.ts
 test-results/
 test-results.*/
 playwright-report/
+design-baseline-report/
 blob-report/
 .playwright/
 # Variants created by the `mv` workarounds for the sandbox blocking Next's and
