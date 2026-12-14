@@ -515,6 +515,12 @@ class AuthService:
             name=tenant_name,
             signup_visitor_id=visitor_id,
             workspace_id=workspace.id,
+            # Born-in vertical on the tenant row too, so the legacy
+            # fallback (core.verticals) can never call a general shop
+            # 'apparel' from the column default. No vertical chosen
+            # means the plain general shop, fail-closed for
+            # apparel-only surfaces.
+            application_key=effective_vertical or "general",
         )
         if country_code is not None:
             tenant.country_code = country_code
@@ -1035,16 +1041,18 @@ class AuthService:
             # vertical and the workspace row are only visible under their
             # own tenant's binding.
             await bind_tenant(session, tenant.id)
-            vertical = (
-                await session.execute(
-                    sa.text(
-                        "SELECT value->>'v' FROM tenant_settings "
-                        "WHERE key = 'business.vertical' AND scope = 'tenant' "
-                        "AND tenant_id = :tid"
-                    ),
-                    {"tid": tenant.id},
-                )
-            ).scalar_one_or_none()
+            # One vertical source order (core.verticals): workspace /
+            # tenant business.vertical, then sector, then the tenant
+            # row's application_key. Reading only the tenant setting
+            # made legacy apparel tenants (born before the setting,
+            # application_key='apparel') resolve to general in the
+            # frontend, hiding apparel-only surfaces like Brand
+            # Marketing while the backend plan gate said entitled.
+            from app.core.verticals import resolve_tenant_vertical
+
+            vertical = await resolve_tenant_vertical(
+                session, tenant.id, workspace_id=tenant.workspace_id
+            )
             ws_row = (
                 await session.execute(
                     sa.text("SELECT id, name, slug, tenant_id FROM workspaces WHERE id = :wid"),

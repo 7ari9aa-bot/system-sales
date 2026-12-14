@@ -158,6 +158,13 @@ describe('vercel rewrites (no soft 404)', () => {
     for (const path of ['/choose-app', '/apps/new', '/setup', '/confirm-email-change', '/dashboard', '/cashier/pos', '/settings/shop', '/login', '/verify-email']) {
       expect(matchesSpa(path), path).toBe(true);
     }
+    // Brand Marketing + plans (live 2026-12-14): routed in App.jsx but
+    // missing from APP_PATH_PREFIXES, so cold /brand-marketing/* and
+    // /plans answered the host's generic 404. Hardcoded for the same
+    // reason as above.
+    for (const path of ['/brand-marketing', '/brand-marketing/chat', '/brand-marketing/library', '/plans']) {
+      expect(matchesSpa(path), path).toBe(true);
+    }
     expect(matchesSpa('/apps')).toBe(false); // marketing hub, prerendered/redirected
     expect(matchesSpa('/apps/apparel')).toBe(false);
   });

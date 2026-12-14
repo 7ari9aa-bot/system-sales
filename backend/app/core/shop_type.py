@@ -98,6 +98,10 @@ async def choose_vertical(
             {"k": f"choose_vertical:{tenant_id}"},
         )
         await _settings(session, tenant_id).set("business.vertical", vertical, user_id=user_id)
+        await session.execute(
+            text("UPDATE tenants SET application_key = :v WHERE id = :tid"),
+            {"v": vertical, "tid": tenant_id},
+        )
         # Derive the broad business segment from the vertical so segment-
         # specific settings show or hide without a second manual step.
         segment = VERTICAL_TO_SEGMENT.get(vertical, "retail")
@@ -118,9 +122,16 @@ async def choose_vertical(
 async def current_vertical(session: AsyncSession, tenant_id: UUID) -> dict[str, Any]:
     """The vertical and business segment the shop runs now, and the vertical choices."""
     resolved_v = await _settings(session, tenant_id).resolve("business.vertical")
+    current = resolved_v.value
+    if resolved_v.is_default:
+        # Legacy tenant: no setting row, so the registry default is not
+        # a choice — sector / application_key answer instead.
+        from app.core.verticals import resolve_tenant_vertical
+
+        current = await resolve_tenant_vertical(session, tenant_id) or current
     resolved_t = await _settings(session, tenant_id).resolve("business.type")
     return {
-        "current": resolved_v.value,
+        "current": current,
         "business_type": resolved_t.value,
         "choices": list(CHOOSABLE_VERTICALS),
     }

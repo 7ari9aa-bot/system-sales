@@ -207,10 +207,11 @@ async def _call_control(
             "trace_id": uuid.uuid4().hex,
         }
 
-    from app.core.settings_read import resolve_setting
+    from app.core.tenancy import current_scope as _scope
+    from app.core.verticals import resolve_tenant_vertical
 
-    vertical = await resolve_setting(session, tenant_id, "business.vertical")
-    if str(vertical or "").strip().lower() != "apparel":
+    vertical = await resolve_tenant_vertical(session, tenant_id, _scope()[0])
+    if vertical != "apparel":
         return _unavailable()
 
     # Plan gate: the same growth.marketing entitlement (plan inclusions +

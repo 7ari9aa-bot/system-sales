@@ -286,6 +286,11 @@ export const APP_PATH_PREFIXES = [
   'apparel',
   'dashboard', 'inbox', 'instagram', 'facebook', 'customers', 'notifications', 'products', 'inventory', 'pos', 'cashier', 'sales',
   'sales-assistant', 'marketing', 'ai', 'analytics', 'owner', 'usage', 'website', 'settings',
+  // Brand Marketing's canonical route + the plans redirect: both were
+  // routed in App.jsx but missing here, so a cold /brand-marketing/*
+  // (or /plans) answered the host's generic 404 while in-app
+  // navigation worked (live 2026-12-14).
+  'brand-marketing', 'plans',
   'orders', 'login', 'register', 'forgot-password', 'reset-password', 'verify-email',
   'accept-invitation',
   // Multi-app sign-in screens (2026-12-07) + email-change confirmation: they

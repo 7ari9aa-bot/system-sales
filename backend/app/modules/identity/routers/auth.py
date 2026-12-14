@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import uuid
 
-import sqlalchemy as sa
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field
 
@@ -282,18 +281,15 @@ async def me(user: CurrentUserDep, session: DbSession):
     for t, _ in tenants:
         try:
             await bind_tenant(session, t.id)
-            res = (
-                await session.execute(
-                    sa.text("""
-                        SELECT value->>'v' FROM tenant_settings
-                        WHERE tenant_id = :tid AND key IN ('business.sector', 'business.vertical')
-                        ORDER BY (key = 'business.sector') DESC LIMIT 1
-                    """),
-                    {"tid": t.id},
-                )
-            ).scalar_one_or_none()
+            # The one vertical resolver (setting > sector >
+            # application_key): the old query preferred sector over
+            # vertical and knew nothing of legacy tenants, so /auth/me
+            # could call an apparel shop general (or vice versa).
+            from app.core.verticals import resolve_tenant_vertical
+
+            res = await resolve_tenant_vertical(session, t.id, t.workspace_id)
             if res:
-                tenant_sectors[t.id] = str(res)
+                tenant_sectors[t.id] = res
         except Exception:
             pass
     if user.tenant_id:
