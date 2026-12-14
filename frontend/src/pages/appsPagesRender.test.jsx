@@ -252,6 +252,43 @@ describe("VerifyEmail — code entry, not a link", () => {
     expect(publicApi).toHaveBeenCalledWith("/auth/verify-email", { body: { email: "a@b.c", code: "123456" } });
   });
 
+  it("a correct code with a session signs in straight to setup — no manual re-login", async () => {
+    publicApi.mockImplementation(async (path, { body } = {}) => {
+      if (path === "/auth/verify-email") {
+        if (body?.code === "123456") {
+          return {
+            verified: true,
+            sign_in_required: false,
+            session: { access_token: "a", refresh_token: "r", token_type: "bearer", expires_in: 3600 },
+          };
+        }
+        throw Object.assign(new Error("bad"), { code: "verification_code_invalid" });
+      }
+      return null;
+    });
+    api.mockImplementation(async (path) => {
+      if (path === "/auth/me") return { id: "u1", email: "a@b.c", tenants: [] };
+      return null;
+    });
+    render(
+      <ThemeProvider><MemoryRouter initialEntries={["/verify-email?email=a%40b.c&sent=1&returnTo=%2Fsetup"]}>
+        <LanguageProvider>
+          <AuthProvider>
+            <Routes>
+              <Route path="/verify-email" element={<VerifyEmail />} />
+              <Route path="/setup" element={<div>setup checklist page</div>} />
+              <Route path="/login" element={<div>login page</div>} />
+            </Routes>
+          </AuthProvider>
+        </LanguageProvider>
+      </MemoryRouter></ThemeProvider>,
+    );
+    fireEvent.change(await screen.findByLabelText(/الرقم 1 من 6/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByText("تأكيد الكود"));
+    expect(await screen.findByText("setup checklist page")).toBeTruthy();
+    expect(screen.queryByText("login page")).toBeNull();
+  });
+
   it("a wrong code shows a plain-Arabic error and stays on the form", async () => {
     publicApi.mockImplementation(async (path) => {
       if (path === "/auth/verify-email") throw Object.assign(new Error("bad"), { code: "verification_code_invalid" });

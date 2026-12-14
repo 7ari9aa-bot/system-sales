@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Loader2, MailCheck, MailWarning } from "lucide-react";
 import AuthLayout from "@/components/AuthLayout";
 import Turnstile, { turnstileEnabled } from "@/components/Turnstile";
@@ -19,6 +19,7 @@ import {
   verifyEmailCode,
 } from "@/lib/emailVerification";
 import { useI18n } from "@/lib/marketing-i18n";
+import { useOptionalAuth } from "@/lib/AuthContext";
 
 const c = (ar, en) => ({ ar, en });
 const tx = (copy, locale) => copy[locale];
@@ -31,11 +32,16 @@ const tx = (copy, locale) => copy[locale];
  * Entry points: signup (Register sends the code and lands here with
  * ?sent=1), and the profile/security "verify your email" links
  * (?email=… — no code sent yet, so one is requested on arrival).
- * On success the owner goes to sign in; the returnTo they came with
- * survives (usually /setup, the post-signup checklist).
+ * On success the code has proven the inbox, so the server opens the
+ * session and the owner lands straight on returnTo (usually /setup) —
+ * no manual re-login. Only when MFA / a 2FA policy / the workspace
+ * lifecycle refuses a code-only sign-in does the server answer
+ * sign_in_required, and this screen says so honestly with the login door.
  */
 export default function VerifyEmail() {
   const { locale } = useI18n();
+  const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const [searchParams] = useSearchParams();
   const emailParam = searchParams.get("email") || "";
   const alreadySent = searchParams.get("sent") === "1";
@@ -106,7 +112,18 @@ export default function VerifyEmail() {
     setError("");
     setVerifying(true);
     try {
-      await verifyEmailCode({ email, code });
+      const result = await verifyEmailCode({ email, code });
+      if (result?.session && auth?.adoptSession) {
+        try {
+          await auth.adoptSession(result.session);
+          navigate(returnTo, { replace: true });
+          return;
+        } catch {
+          // Verified, but the session could not be adopted here (the
+          // /auth/me read failed): fall through to the honest complete
+          // state with the sign-in door instead of stranding the owner.
+        }
+      }
       setState("complete");
     } catch (err) {
       const kind = classifyVerificationError(err);
@@ -146,7 +163,7 @@ export default function VerifyEmail() {
       {state === "complete" ? (
         <div className="auth-note" role="status" aria-live="polite">
           <p className="text-[13.5px] leading-[1.8]">
-            {tx(c("تم تأكيد بريدك. سجّل دخولك عشان تدخل تطبيقك وتكمّل تجهيز محلك.", "Your email is confirmed. Sign in to enter your app and finish setting up your shop."), locale)}
+            {tx(c("تم تأكيد بريدك. سجّل دخولك عشان تكمّل — حسابك بيطلب خطوة تحقق إضافية عند الدخول.", "Your email is confirmed. Sign in to continue — your account asks for an extra verification step at sign-in."), locale)}
           </p>
           <Link to={loginHref} className="auth-link inline-flex mt-3">
             {tx(c("الانتقال لتسجيل الدخول", "Continue to sign in"), locale)}

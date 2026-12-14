@@ -133,18 +133,34 @@ async def register(
     return {"message": "تحقق من بريدك لتأكيد حسابك قبل تسجيل الدخول."}
 
 
-@router.post("/auth/verify-email", status_code=204)
-async def verify_email(body: schemas.VerifyEmailRequest, session: DbSession, response: Response):
-    """Consume a verification code and mark the account's email proven.
+@router.post("/auth/verify-email", response_model=schemas.VerifyEmailOut)
+async def verify_email(
+    body: schemas.VerifyEmailRequest, request: Request, session: DbSession, response: Response
+):
+    """Consume a verification code, mark the email proven, and sign in.
 
     Verification is what accept_invitation requires of an existing account
     before it will bind a membership to it — the fact that closes the
     account pre-hijack attack. The code is 6 digits, single-use, valid
     10 minutes; 5 wrong tries lock the account's guess budget for 15.
+
+    Proving the inbox also opens the session (same pair + cookies as
+    login) so a fresh signup lands in setup instead of re-typing its new
+    password at the login door. When MFA, a tenant 2FA policy, or the
+    workspace lifecycle refuses a code-only sign-in, the answer is
+    ``sign_in_required`` with no session — verification still stands.
     """
-    await service.AuthService.verify_email(session, email=str(body.email), code=body.code)
+    user = await service.AuthService.verify_email(session, email=str(body.email), code=body.code)
+    user_agent, ip = _client_meta(request)
+    pair, _tenant_id = await service.AuthService.issue_session_after_email_verification(
+        session, user=user, user_agent=user_agent, ip=ip
+    )
     response.headers["Cache-Control"] = "no-store"
-    return Response(status_code=204, headers={"Cache-Control": "no-store"})
+    if pair is None:
+        return schemas.VerifyEmailOut(verified=True, session=None, sign_in_required=True)
+    await _attach_apps(session, pair, user.id)
+    cookies.set_auth_cookies(response, pair.access_token, pair.refresh_token)
+    return schemas.VerifyEmailOut(verified=True, session=pair, sign_in_required=False)
 
 
 @router.post("/auth/resend-verification", status_code=202)
