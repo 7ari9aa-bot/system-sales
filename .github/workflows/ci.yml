@@ -699,3 +699,49 @@ jobs:
           path: frontend/design-baseline-report/
           retention-days: 14
           if-no-files-found: ignore
+
+  # Design elevation phase 1 screenshot matrix: the surfaces phase 1
+  # changed (verify-email, setup checklist, apparel dashboard EN, apparel
+  # catalogue prices), fully mocked API. The full e2e suite can time out
+  # on unrelated specs, so this focused job publishes the shots as one
+  # artifact for the phase gate review — same pattern as
+  # brand-marketing-screenshots above. Baseline public/auth shots stay
+  # with the design-baseline job.
+  design-elev-p1-screenshots:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Cache the Playwright browser
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: pw-chromium-${{ runner.os }}-${{ hashFiles('frontend/package-lock.json') }}
+      - name: Install Chromium
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/*microsoft*
+          npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Design elevation P1 screenshot matrix
+        env:
+          P1_SHOT_DIR: ${{ github.workspace }}/frontend/p1-shots
+        run: npx playwright test e2e/design-elev-p1-screenshots.spec.js --workers=2
+        timeout-minutes: 8
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: design-elev-p1-screenshots
+          path: frontend/p1-shots/
+          retention-days: 14
+          if-no-files-found: error
