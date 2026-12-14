@@ -10,6 +10,7 @@ import uuid
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.application_entitlements import register_application_entitlements_provider
 from app.modules.applications.access import AccessFacts
 from app.modules.applications.models import (
     PlanApplicationInclusion,
@@ -179,3 +180,8 @@ async def gather_facts(
         industry=industry,
         enabled_capabilities=capabilities,
     )
+
+
+# Billing/marketing read this through core's registry instead of importing
+# applications directly (dependency inversion; no new cross-module edges).
+register_application_entitlements_provider(entitled)
