@@ -436,13 +436,9 @@ async def test_tools_plan_gate_refuses_unentitled_apparel(session, monkeypatch):
     async def _not_entitled(session, *, tenant_id, workspace_id=None):
         return False
 
-    monkeypatch.setattr(
-        svc.AssistantControlExecutor, "entitled", staticmethod(_not_entitled)
-    )
+    monkeypatch.setattr(svc.AssistantControlExecutor, "entitled", staticmethod(_not_entitled))
     for channel in ("chat", "voice"):
-        with asking_with(
-            {"marketing:read", "marketing:write"}, user_id=USER, channel=channel
-        ):
+        with asking_with({"marketing:read", "marketing:write"}, user_id=USER, channel=channel):
             out = await mt._si_marketing(session, TENANT, view="status")
             assert out["status"] == "unavailable"
             assert out["code"] == "NOT_ENTITLED"

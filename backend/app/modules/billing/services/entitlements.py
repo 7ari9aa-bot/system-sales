@@ -162,9 +162,7 @@ class EntitlementService:
         required: dict[str, dict] = {}
         for plan in ordered:
             for application_key in PLAN_APPLICATIONS.get(plan.code, frozenset()):
-                required.setdefault(
-                    application_key, {"code": plan.code, "name": plan.name}
-                )
+                required.setdefault(application_key, {"code": plan.code, "name": plan.name})
         return required
 
     @staticmethod
