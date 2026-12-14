@@ -547,6 +547,8 @@ async def campaigns(
     The legacy ads/attribution campaigns are a different product and
     are not read here."""
     limit, offset = _page(limit, offset)
+    if limit > 50:  # per-plan summary queries; keep the page bounded
+        raise ScreensError("limit must be between 1 and 50")
     channel = _channel(channel)
     if status is not None and status not in PLAN_STATUSES:
         raise ScreensError(f"unknown week plan status {status!r}")
