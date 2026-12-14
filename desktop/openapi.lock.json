@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 840,
-    "sha256": "43539c01acc87b0e83325e940baeb4dcb44bdb93e2e6af697cb4886cb799718e",
-    "typed_operations": 491
+    "operations": 845,
+    "sha256": "b35220eea19ef2456f7d79a3970af773764a7901dabf6c6c38f421a464ff0703",
+    "typed_operations": 496
   },
   "spec": {
     "components": {
@@ -4294,6 +4294,58 @@
           "title": "CampaignCreatedOut",
           "type": "object"
         },
+        "CampaignDetailOut": {
+          "additionalProperties": true,
+          "properties": {
+            "campaign": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Campaign",
+              "type": "object"
+            },
+            "content": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Content",
+              "type": "array"
+            },
+            "items": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "mode": {
+              "title": "Mode",
+              "type": "string"
+            },
+            "publish_records": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Publish Records",
+              "type": "array"
+            },
+            "timezone": {
+              "title": "Timezone",
+              "type": "string"
+            }
+          },
+          "required": [
+            "mode",
+            "timezone"
+          ],
+          "title": "CampaignDetailOut",
+          "type": "object"
+        },
         "CampaignListOut": {
           "description": "``{items, next_cursor}`` — see the envelope note above.",
           "properties": {
@@ -4614,6 +4666,76 @@
             "campaign_id"
           ],
           "title": "CampaignStartRequest",
+          "type": "object"
+        },
+        "CampaignsOut": {
+          "additionalProperties": true,
+          "properties": {
+            "campaigns": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Campaigns",
+              "type": "array"
+            },
+            "empty": {
+              "default": false,
+              "title": "Empty",
+              "type": "boolean"
+            },
+            "filters": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Filters",
+              "type": "object"
+            },
+            "has_more": {
+              "default": false,
+              "title": "Has More",
+              "type": "boolean"
+            },
+            "limit": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "mode": {
+              "title": "Mode",
+              "type": "string"
+            },
+            "offset": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "read_only": {
+              "default": true,
+              "title": "Read Only",
+              "type": "boolean"
+            },
+            "timezone": {
+              "title": "Timezone",
+              "type": "string"
+            },
+            "total": {
+              "default": 0,
+              "title": "Total",
+              "type": "integer"
+            },
+            "ungrouped_content": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Ungrouped Content",
+              "type": "object"
+            }
+          },
+          "required": [
+            "mode",
+            "timezone"
+          ],
+          "title": "CampaignsOut",
           "type": "object"
         },
         "CapabilityGrantCreate": {
@@ -5488,6 +5610,73 @@
           ],
           "title": "ChannelType",
           "type": "string"
+        },
+        "ChannelsToolsOut": {
+          "additionalProperties": true,
+          "properties": {
+            "assistant_can_link": {
+              "default": false,
+              "title": "Assistant Can Link",
+              "type": "boolean"
+            },
+            "assistant_can_publish": {
+              "default": false,
+              "title": "Assistant Can Publish",
+              "type": "boolean"
+            },
+            "assistant_can_schedule": {
+              "default": false,
+              "title": "Assistant Can Schedule",
+              "type": "boolean"
+            },
+            "channels": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Channels",
+              "type": "array"
+            },
+            "excluded_channels": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Excluded Channels",
+              "type": "array"
+            },
+            "flags": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Flags",
+              "type": "object"
+            },
+            "link_route": {
+              "title": "Link Route",
+              "type": "string"
+            },
+            "mode": {
+              "title": "Mode",
+              "type": "string"
+            },
+            "tools": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Tools",
+              "type": "array"
+            }
+          },
+          "required": [
+            "mode",
+            "link_route"
+          ],
+          "title": "ChannelsToolsOut",
+          "type": "object"
         },
         "ChartBlock": {
           "description": "The canonical chart block the frontend renders (ChartCard spec).\n\nFlat by contract with the frontend worker: chart_type picks the\ngeometry, headline/n/coverage/basis_label/warnings ride beside the\npoints so the card never has to guess what basis a number is on.",
@@ -15349,9 +15538,16 @@
               "type": "array"
             },
             "refused_actions": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
               "default": 0,
-              "title": "Refused Actions",
-              "type": "integer"
+              "title": "Refused Actions"
             },
             "scheduled": {
               "default": 0,
@@ -16963,6 +17159,41 @@
               "title": "Empty",
               "type": "boolean"
             },
+            "filters": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Filters",
+              "type": "object"
+            },
+            "has_any": {
+              "default": false,
+              "title": "Has Any",
+              "type": "boolean"
+            },
+            "has_more": {
+              "default": false,
+              "title": "Has More",
+              "type": "boolean"
+            },
+            "items": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "limit": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "offset": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
             "templates": {
               "default": [],
               "items": {
@@ -16971,6 +17202,16 @@
               },
               "title": "Templates",
               "type": "array"
+            },
+            "total": {
+              "default": 0,
+              "title": "Total",
+              "type": "integer"
+            },
+            "truncated": {
+              "default": false,
+              "title": "Truncated",
+              "type": "boolean"
             }
           },
           "title": "LibraryOut",
@@ -27124,6 +27365,148 @@
           "title": "ScheduledJobStatusResult",
           "type": "object"
         },
+        "SchedulingOut": {
+          "additionalProperties": true,
+          "properties": {
+            "awaiting_schedule": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Awaiting Schedule",
+              "type": "object"
+            },
+            "can_schedule_real": {
+              "default": false,
+              "title": "Can Schedule Real",
+              "type": "boolean"
+            },
+            "channel_counts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "default": {},
+              "title": "Channel Counts",
+              "type": "object"
+            },
+            "conflicts": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Conflicts",
+              "type": "array"
+            },
+            "empty": {
+              "default": false,
+              "title": "Empty",
+              "type": "boolean"
+            },
+            "filters": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Filters",
+              "type": "object"
+            },
+            "has_more": {
+              "default": false,
+              "title": "Has More",
+              "type": "boolean"
+            },
+            "items": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Items",
+              "type": "array"
+            },
+            "limit": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "mode": {
+              "title": "Mode",
+              "type": "string"
+            },
+            "offset": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "publish_gate": {
+              "title": "Publish Gate",
+              "type": "string"
+            },
+            "publish_records": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Publish Records",
+              "type": "array"
+            },
+            "publish_records_total": {
+              "default": 0,
+              "title": "Publish Records Total",
+              "type": "integer"
+            },
+            "range": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Range",
+              "type": "object"
+            },
+            "schedule_blockers": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Schedule Blockers",
+              "type": "array"
+            },
+            "schedule_note": {
+              "default": "",
+              "title": "Schedule Note",
+              "type": "string"
+            },
+            "status_counts": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "default": {},
+              "title": "Status Counts",
+              "type": "object"
+            },
+            "timezone": {
+              "title": "Timezone",
+              "type": "string"
+            },
+            "total": {
+              "default": 0,
+              "title": "Total",
+              "type": "integer"
+            },
+            "week_plans": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Week Plans",
+              "type": "array"
+            }
+          },
+          "required": [
+            "mode",
+            "publish_gate",
+            "timezone"
+          ],
+          "title": "SchedulingOut",
+          "type": "object"
+        },
         "SearchHit": {
           "properties": {
             "entity_id": {
@@ -28507,6 +28890,117 @@
             "action"
           ],
           "title": "SettingPreviewEntryOut",
+          "type": "object"
+        },
+        "SettingsOut": {
+          "additionalProperties": true,
+          "properties": {
+            "assistant_allowed": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Assistant Allowed",
+              "type": "array"
+            },
+            "assistant_forbidden": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Assistant Forbidden",
+              "type": "array"
+            },
+            "assistant_grants": {
+              "additionalProperties": {
+                "type": "boolean"
+              },
+              "default": {},
+              "title": "Assistant Grants",
+              "type": "object"
+            },
+            "autonomy": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Autonomy",
+              "type": "object"
+            },
+            "channels": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Channels",
+              "type": "array"
+            },
+            "flags": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Flags",
+              "type": "object"
+            },
+            "grantable_capabilities": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Grantable Capabilities",
+              "type": "array"
+            },
+            "grants": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Grants",
+              "type": "array"
+            },
+            "grants_write_route": {
+              "default": "",
+              "title": "Grants Write Route",
+              "type": "string"
+            },
+            "linking": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Linking",
+              "type": "object"
+            },
+            "merchant_screen_only": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Merchant Screen Only",
+              "type": "array"
+            },
+            "mode": {
+              "title": "Mode",
+              "type": "string"
+            },
+            "profile_status": {
+              "title": "Profile Status",
+              "type": "string"
+            },
+            "store_name": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Store Name"
+            }
+          },
+          "required": [
+            "mode",
+            "profile_status"
+          ],
+          "title": "SettingsOut",
           "type": "object"
         },
         "SettingsPreviewOut": {
@@ -36153,8 +36647,15 @@
           "additionalProperties": true,
           "properties": {
             "accepted_posts": {
-              "title": "Accepted Posts",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Accepted Posts"
             },
             "cost_per_accepted_post_usd": {
               "anyOf": [
@@ -36168,8 +36669,15 @@
               "title": "Cost Per Accepted Post Usd"
             },
             "model_calls": {
-              "title": "Model Calls",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Model Calls"
             },
             "note": {
               "anyOf": [
@@ -36183,8 +36691,15 @@
               "title": "Note"
             },
             "priced_calls": {
-              "title": "Priced Calls",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Priced Calls"
             },
             "total_cost_usd": {
               "anyOf": [
@@ -36198,16 +36713,17 @@
               "title": "Total Cost Usd"
             },
             "unpriced_calls": {
-              "title": "Unpriced Calls",
-              "type": "integer"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unpriced Calls"
             }
           },
-          "required": [
-            "accepted_posts",
-            "model_calls",
-            "priced_calls",
-            "unpriced_calls"
-          ],
           "title": "CostOut",
           "type": "object"
         },
@@ -81772,6 +82288,393 @@
           ]
         }
       },
+      "/api/v1/marketing/workspace/campaigns": {
+        "get": {
+          "operationId": "get_campaigns_api_v1_marketing_workspace_campaigns_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "channel",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Channel"
+              }
+            },
+            {
+              "in": "query",
+              "name": "from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CampaignsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Campaigns",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/campaigns/{campaign_id}": {
+        "get": {
+          "operationId": "get_campaign_api_v1_marketing_workspace_campaigns__campaign_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "campaign_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Campaign Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/CampaignDetailOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Campaign",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/channels-tools": {
+        "get": {
+          "operationId": "get_channels_tools_api_v1_marketing_workspace_channels_tools_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChannelsToolsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Channels Tools",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
       "/api/v1/marketing/workspace/chat": {
         "post": {
           "operationId": "marketing_chat_api_v1_marketing_workspace_chat_post",
@@ -82613,6 +83516,73 @@
           "operationId": "get_insights_api_v1_marketing_workspace_insights_get",
           "parameters": [
             {
+              "in": "query",
+              "name": "from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "channel",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Channel"
+              }
+            },
+            {
+              "in": "query",
+              "name": "campaign_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Campaign Id"
+              }
+            },
+            {
               "in": "header",
               "name": "x-tenant-id",
               "required": false,
@@ -82933,6 +83903,138 @@
         "get": {
           "operationId": "get_library_api_v1_marketing_workspace_library_get",
           "parameters": [
+            {
+              "in": "query",
+              "name": "q",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Q"
+              }
+            },
+            {
+              "in": "query",
+              "name": "kind",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Kind"
+              }
+            },
+            {
+              "in": "query",
+              "name": "rights_status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Rights Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "check_status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Check Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "product_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Product Id"
+              }
+            },
+            {
+              "in": "query",
+              "name": "channel",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Channel"
+              }
+            },
+            {
+              "in": "query",
+              "name": "sort",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Sort"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
             {
               "in": "header",
               "name": "x-tenant-id",
@@ -84136,6 +85238,302 @@
             }
           },
           "summary": "Resume",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/scheduling": {
+        "get": {
+          "operationId": "get_scheduling_api_v1_marketing_workspace_scheduling_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "from",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "From"
+              }
+            },
+            {
+              "in": "query",
+              "name": "to",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "To"
+              }
+            },
+            {
+              "in": "query",
+              "name": "channel",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Channel"
+              }
+            },
+            {
+              "in": "query",
+              "name": "status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "publish_status",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Publish Status"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 100,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "offset",
+              "required": false,
+              "schema": {
+                "default": 0,
+                "title": "Offset",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SchedulingOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Scheduling",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/settings": {
+        "get": {
+          "operationId": "get_settings_api_v1_marketing_workspace_settings_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/SettingsOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Settings",
           "tags": [
             "marketing"
           ]

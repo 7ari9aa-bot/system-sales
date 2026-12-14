@@ -50,6 +50,25 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.capabilities import (
+    ASSISTANT_FORBIDDEN,  # noqa: F401  (re-exported: canonical forbidden set)
+    CHAT_PROPOSAL_ALLOWED,
+    FIHRIST_DATA_EDITS,
+    R4_SCREEN_ONLY,  # noqa: F401  (re-exported historical name)
+    SCREEN_ONLY_ACTIONS,
+)
+from app.modules.marketing.capabilities import (
+    CHAT_ASSISTANT_ALLOWED as ASSISTANT_ALLOWED,
+)
+from app.modules.marketing.capabilities import (
+    CHAT_PROPOSE_ACTIONS as PROPOSE_ACTIONS,  # noqa: F401  (re-exported)
+)
+from app.modules.marketing.capabilities import (
+    CHAT_READ_ACTIONS as READ_ACTIONS,  # noqa: F401  (re-exported)
+)
+from app.modules.marketing.capabilities import (
+    CHAT_REQUEST_ACTIONS as REQUEST_ACTIONS,
+)
 from app.modules.marketing.publishing.models import MarketingPublishRecord
 from app.modules.marketing.studio.canonical import canonical_json, hash_canonical
 from app.modules.marketing.studio.models import (
@@ -69,31 +88,13 @@ from app.modules.marketing.workspace_models import (
 )
 
 # --- capability matrix -------------------------------------------------------
-
-READ_ACTIONS = frozenset({"view_status", "view_performance", "open_screen", "explain_provenance"})
-REQUEST_ACTIONS = frozenset({"request_post", "request_campaign", "request_week", "request_content"})
-PROPOSE_ACTIONS = frozenset({"pause", "cancel_item", "postpone_item", "spec_patch"})
-# R4: screen-only for every non-merchant actor, and never executable from
-# chat text either. The merchant does these on the screen, by tapping.
-R4_SCREEN_ONLY = frozenset(
-    {"approve", "publish", "schedule", "upgrade_autonomy", "link_account", "reject"}
-)
-# Editing FIHRIST business data is not a marketing-chat capability at all.
-FIHRIST_DATA_EDITS = frozenset(
-    {
-        "edit_product",
-        "update_product",
-        "update_price",
-        "update_stock",
-        "edit_inventory",
-        "edit_order",
-        "edit_customer",
-        "edit_settings",
-    }
-)
-ASSISTANT_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | {"pause", "cancel_item", "postpone_item"}
-ASSISTANT_FORBIDDEN = R4_SCREEN_ONLY | FIHRIST_DATA_EDITS | {"spec_patch", "confirm"}
-CHAT_PROPOSAL_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | PROPOSE_ACTIONS
+# Imported from capabilities.py, the one source shared with the Control
+# API (workspace_service) and the grants screen. The chat subsets and
+# the forbidden set keep their historical names/values here; the
+# forbidden set is now the full canonical one, so names the Control API
+# always refused explicitly (approve_content, connect_account,
+# edit_constitution, takedown, resume) are refused explicitly here too
+# instead of only by omission from the allowlist.
 
 SCREENS = frozenset(
     {"approval", "week", "studio", "chat", "overview", "library", "brand", "insights", "accounts"}
@@ -957,9 +958,9 @@ async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=N
         action=action,
         allowed=False,
         target_ref=str(target_ref) if target_ref else None,
-        detail={"r4_screen_only": action in R4_SCREEN_ONLY},
+        detail={"r4_screen_only": action in SCREEN_ONLY_ACTIONS},
     )
-    if action in R4_SCREEN_ONLY:
+    if action in SCREEN_ONLY_ACTIONS:
         tab = "approval" if action in ("approve", "reject", "publish", "schedule") else "overview"
         raise ChatControlError(
             f"{action} is screen-only; the assistant/chat cannot do it",

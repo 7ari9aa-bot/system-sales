@@ -175,8 +175,16 @@ class AssetOut(_Out):
 
 class LibraryOut(_Out):
     assets: list[dict[str, Any]] = []
+    items: list[dict[str, Any]] = []
     templates: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
+    total: int = 0
+    limit: int = 100
+    offset: int = 0
+    has_more: bool = False
+    has_any: bool = False
+    truncated: bool = False
+    filters: dict[str, Any] = {}
     empty: bool = False
 
 
@@ -209,10 +217,11 @@ class FeedbackOut(_Out):
 
 
 class CostOut(_Out):
-    accepted_posts: int
-    model_calls: int
-    priced_calls: int
-    unpriced_calls: int
+    # Null when a filter (channel) cannot honestly attribute cost.
+    accepted_posts: int | None = None
+    model_calls: int | None = None
+    priced_calls: int | None = None
+    unpriced_calls: int | None = None
     total_cost_usd: str | None = None
     cost_per_accepted_post_usd: str | None = None
     note: str | None = None
@@ -227,7 +236,7 @@ class InsightsOut(_Out):
     plan_item_counts: dict[str, int] = {}
     experiments: list[dict[str, Any]] = []
     trust_ledger: list[dict[str, Any]] = []
-    refused_actions: int = 0
+    refused_actions: int | None = 0
     cost: CostOut
     scope_note: str
     empty: bool = False
@@ -261,3 +270,79 @@ class AutonomyOut(_Out):
     level: int
     code: str
     label_ar: str
+
+
+class SchedulingOut(_Out):
+    mode: str
+    publish_gate: str
+    timezone: str
+    range: dict[str, Any] = {}
+    filters: dict[str, Any] = {}
+    can_schedule_real: bool = False
+    schedule_blockers: list[str] = []
+    schedule_note: str = ""
+    items: list[dict[str, Any]] = []
+    total: int = 0
+    limit: int = 100
+    offset: int = 0
+    has_more: bool = False
+    status_counts: dict[str, int] = {}
+    channel_counts: dict[str, int] = {}
+    conflicts: list[dict[str, Any]] = []
+    publish_records: list[dict[str, Any]] = []
+    publish_records_total: int = 0
+    awaiting_schedule: dict[str, Any] = {}
+    week_plans: list[dict[str, Any]] = []
+    empty: bool = False
+
+
+class CampaignsOut(_Out):
+    mode: str
+    timezone: str
+    filters: dict[str, Any] = {}
+    campaigns: list[dict[str, Any]] = []
+    total: int = 0
+    limit: int = 50
+    offset: int = 0
+    has_more: bool = False
+    ungrouped_content: dict[str, Any] = {}
+    read_only: bool = True
+    empty: bool = False
+
+
+class CampaignDetailOut(_Out):
+    mode: str
+    timezone: str
+    campaign: dict[str, Any] = {}
+    items: list[dict[str, Any]] = []
+    content: list[dict[str, Any]] = []
+    publish_records: list[dict[str, Any]] = []
+
+
+class ChannelsToolsOut(_Out):
+    mode: str
+    flags: dict[str, Any] = {}
+    channels: list[dict[str, Any]] = []
+    excluded_channels: list[dict[str, Any]] = []
+    tools: list[dict[str, Any]] = []
+    link_route: str
+    assistant_can_link: bool = False
+    assistant_can_publish: bool = False
+    assistant_can_schedule: bool = False
+
+
+class SettingsOut(_Out):
+    mode: str
+    flags: dict[str, Any] = {}
+    profile_status: str
+    store_name: str | None = None
+    autonomy: dict[str, Any] = {}
+    assistant_grants: dict[str, bool] = {}
+    grants: list[dict[str, Any]] = []
+    grantable_capabilities: list[str] = []
+    assistant_allowed: list[str] = []
+    assistant_forbidden: list[str] = []
+    grants_write_route: str = ""
+    channels: list[dict[str, Any]] = []
+    linking: dict[str, Any] = {}
+    merchant_screen_only: list[str] = []

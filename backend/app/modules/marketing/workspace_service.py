@@ -32,6 +32,16 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.application_entitlements import entitled_applications
+from app.modules.marketing.capabilities import (
+    ASSISTANT_ALLOWED,
+    ASSISTANT_CONFIRMED,
+    ASSISTANT_FORBIDDEN,
+    ASSISTANT_PREPARE_ONLY,
+    ASSISTANT_READS,
+    ASSISTANT_REQUESTS,  # noqa: F401  (re-exported historical name)
+    CHAT_CONTROL_ACTIONS,
+    VOICE_NEVER_CONFIRMS,
+)
 from app.modules.marketing.fact_provider import fetch_snapshot, load_channel_account
 from app.modules.marketing.studio.compiler import compile_spec
 from app.modules.marketing.studio.facts import FactsBlocked, FactsHoldAndAsk
@@ -47,73 +57,9 @@ from app.modules.marketing.workspace_models import (
     MarketingWeekPlan,
 )
 
-#: Reads the assistant may run directly (marketing:read at the tool edge).
-ASSISTANT_READS = frozenset(
-    {
-        "view_status",
-        "view_calendar",
-        "view_alerts",
-        "view_item",
-        "view_post",
-        "view_performance",
-        "open_screen",
-        "explain_provenance",
-    }
-)
-#: Requests that only prepare work for merchant review; nothing publishes.
-ASSISTANT_REQUESTS = frozenset(
-    {"request_content", "request_edit", "request_post", "request_campaign", "request_week"}
-)
-#: Actions owned by chat_control (the marketing-chat surface): control_action
-#: delegates these so the assistant and the marketing chat share one
-#: implementation, while the confirmed controls below stay here.
-CHAT_CONTROL_ACTIONS = frozenset(
-    {"open_screen", "explain_provenance", "request_post", "request_campaign", "request_week"}
-)
-#: State changes that execute ONLY with a confirmation hash bound to the
-#: exact request + the target's current state (see ``_confirmation_hash``).
-#: The first call returns the read-back + hash and mutates nothing.
-ASSISTANT_CONFIRMED = frozenset(
-    {"pause", "cancel_item", "hold_item", "reschedule_item", "postpone_item", "reject_item"}
-)
-#: Prepared for SCREEN confirmation only; the assistant never executes
-#: these itself, on chat or voice.
-ASSISTANT_PREPARE_ONLY = frozenset({"prepare_takedown", "prepare_resume"})
-ASSISTANT_ALLOWED = (
-    ASSISTANT_READS | ASSISTANT_REQUESTS | ASSISTANT_CONFIRMED | ASSISTANT_PREPARE_ONLY
-)
-#: Refused and audit-logged, always. ``takedown``/``resume`` are the direct
-#: executions; only their ``prepare_*`` forms exist for the assistant.
-#: ``reject``/``spec_patch``/``confirm`` are the marketing-chat names for
-#: merchant-screen decisions; ``reject_item`` above is the hash-confirmed
-#: assistant control and is a different action.
-ASSISTANT_FORBIDDEN = frozenset(
-    {
-        "approve",
-        "approve_content",
-        "publish",
-        "schedule",
-        "upgrade_autonomy",
-        "link_account",
-        "connect_account",
-        "edit_constitution",
-        "takedown",
-        "resume",
-        "reject",
-        "spec_patch",
-        "confirm",
-        "edit_product",
-        "update_product",
-        "update_price",
-        "update_stock",
-        "edit_inventory",
-        "edit_order",
-        "edit_customer",
-        "edit_settings",
-    }
-)
-#: Actions voice alone may never confirm (screen confirmation instead).
-VOICE_NEVER_CONFIRMS = ASSISTANT_PREPARE_ONLY | {"approve", "approve_content"}
+# Capability sets (ASSISTANT_*, CHAT_CONTROL_ACTIONS,
+# VOICE_NEVER_CONFIRMS) are imported from capabilities.py above — the
+# one source shared with chat_control and the grants screen.
 
 
 class WorkspaceError(RuntimeError):

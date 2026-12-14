@@ -18,7 +18,9 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.capabilities import GRANTABLE
 from app.modules.marketing.fact_provider import fetch_snapshot, load_channel_account
+from app.modules.marketing.publishing.flags import publish_gate_mode
 from app.modules.marketing.publishing.models import MarketingPublishRecord
 from app.modules.marketing.screens_models import (
     ASSET_KINDS,
@@ -50,21 +52,6 @@ AUTONOMY_LEVELS = {
     2: {"code": "A2", "label_ar": "جدولة داخل حدود وافقت عليها، مع إيقاف فوري"},
     3: {"code": "A3", "label_ar": "تشغيل واسع داخل الدستور، ومراجعة دورية منك"},
 }
-# Capabilities the merchant can grant/revoke for the assistant. R4
-# (approve/publish/schedule/autonomy/link) is never grantable.
-GRANTABLE = (
-    "view_status",
-    "view_performance",
-    "open_screen",
-    "explain_provenance",
-    "request_post",
-    "request_campaign",
-    "request_week",
-    "request_content",
-    "pause",
-    "cancel_item",
-    "postpone_item",
-)
 
 
 class ScreensError(svc.WorkspaceError):
@@ -74,10 +61,52 @@ class ScreensError(svc.WorkspaceError):
 # --- Library ---------------------------------------------------------------
 
 
-async def library(session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 100) -> dict:
+LIBRARY_SCAN_CAP = 2000
+LIBRARY_SORTS = ("title", "kind", "usage_count")
+
+
+async def library(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    limit: int = 100,
+    offset: int = 0,
+    q: str | None = None,
+    kind: str | None = None,
+    rights_status: str | None = None,
+    check_status: str | None = None,
+    product_id: str | None = None,
+    channel: str | None = None,
+    sort: str | None = None,
+) -> dict:
     """Originals (product photos + measured metadata), rendered studio
     artifacts, merchant-registered generated/template assets, and the
-    templates specs actually use. Rights/check/usage per asset."""
+    templates specs actually use. Rights/check/usage per asset.
+
+    Search/filter/pagination run over the unified item set (templates
+    included as items, and still mirrored in ``templates`` for the
+    existing screen). Each source scan is bounded; ``truncated`` says
+    honestly when a source hit the cap instead of pretending the page
+    is the whole library. ``empty`` keeps its old meaning (the library
+    itself is empty); a filter with no hits is ``total == 0`` with
+    ``has_any`` true.
+    """
+    if limit < 1 or limit > 200:
+        raise ScreensError("limit must be between 1 and 200")
+    if offset < 0:
+        raise ScreensError("offset must not be negative")
+    if kind is not None and kind not in ASSET_KINDS:
+        raise ScreensError(f"unknown asset kind {kind!r}")
+    if rights_status is not None and rights_status not in RIGHTS_STATUSES:
+        raise ScreensError(f"unknown rights status {rights_status!r}")
+    if check_status is not None and check_status not in CHECK_STATUSES:
+        raise ScreensError(f"unknown check status {check_status!r}")
+    if channel is not None and channel not in ("facebook", "instagram"):
+        raise ScreensError(f"unknown channel {channel!r}")
+    if sort is not None and sort not in LIBRARY_SORTS:
+        raise ScreensError(f"unknown library sort {sort!r}")
+    scan = LIBRARY_SCAN_CAP + 1
+    truncated = False
     originals = (
         (
             await session.execute(
@@ -98,22 +127,28 @@ async def library(session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 1
                     LIMIT :limit
                     """
                 ),
-                {"t": str(tenant_id), "limit": limit},
+                {"t": str(tenant_id), "limit": scan},
             )
         )
         .mappings()
         .all()
     )
+    truncated = truncated or len(originals) > LIBRARY_SCAN_CAP
+    originals = originals[:LIBRARY_SCAN_CAP]
     # Usage of an original = specs whose product layer pins its hash.
     specs = list(
         (
             await session.execute(
-                select(MarketingStudioSpec).where(MarketingStudioSpec.tenant_id == tenant_id)
+                select(MarketingStudioSpec)
+                .where(MarketingStudioSpec.tenant_id == tenant_id)
+                .limit(scan)
             )
         )
         .scalars()
         .all()
     )
+    truncated = truncated or len(specs) > LIBRARY_SCAN_CAP
+    specs = specs[:LIBRARY_SCAN_CAP]
     hash_use: dict[str, int] = {}
     template_use: dict[str, dict] = {}
     for row in specs:
@@ -176,10 +211,12 @@ async def library(session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 1
                 )
                 .where(MarketingStudioArtifact.tenant_id == tenant_id)
                 .order_by(MarketingStudioArtifact.created_at.desc())
-                .limit(limit)
+                .limit(scan)
             )
         ).all()
     )
+    truncated = truncated or len(rendered) > LIBRARY_SCAN_CAP
+    rendered = rendered[:LIBRARY_SCAN_CAP]
     for artifact, spec_id in rendered:
         assets.append(
             {
@@ -204,23 +241,73 @@ async def library(session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 1
                 select(MarketingLibraryAsset)
                 .where(MarketingLibraryAsset.tenant_id == tenant_id)
                 .order_by(MarketingLibraryAsset.created_at.desc())
-                .limit(limit)
+                .limit(scan)
             )
         )
         .scalars()
         .all()
     )
+    truncated = truncated or len(registered) > LIBRARY_SCAN_CAP
+    registered = registered[:LIBRARY_SCAN_CAP]
     for asset in registered:
         assets.append(_asset_out(asset))
-    counts = {kind: 0 for kind in ASSET_KINDS}
-    for asset in assets:
+    assets.extend(sorted(template_use.values(), key=lambda t: t["title"]))
+    has_any = bool(assets)
+
+    needle = q.strip().casefold() if q and q.strip() else None
+
+    def matches(asset: dict) -> bool:
+        if kind and asset["kind"] != kind:
+            return False
+        if rights_status and asset.get("rights_status") != rights_status:
+            return False
+        if check_status and asset.get("check_status") != check_status:
+            return False
+        if product_id and str(asset.get("product_id") or "") != product_id:
+            return False
+        if channel and asset.get("channel") != channel:
+            return False
+        if needle:
+            haystack = " ".join(
+                str(asset.get(field) or "")
+                for field in ("title", "product_title", "spec_id", "id", "kind")
+            ).casefold()
+            if needle not in haystack:
+                return False
+        return True
+
+    filtered = [asset for asset in assets if matches(asset)]
+    if sort == "title":
+        filtered.sort(key=lambda a: str(a.get("title") or "").casefold())
+    elif sort == "kind":
+        filtered.sort(key=lambda a: (a["kind"], str(a.get("title") or "").casefold()))
+    elif sort == "usage_count":
+        filtered.sort(key=lambda a: (-int(a.get("usage_count") or 0), str(a.get("title") or "")))
+    counts = {asset_kind: 0 for asset_kind in ASSET_KINDS}
+    for asset in filtered:
         counts[asset["kind"]] = counts.get(asset["kind"], 0) + 1
-    counts["template"] += len(template_use)
+    page = filtered[offset : offset + limit]
     return {
-        "assets": assets,
-        "templates": sorted(template_use.values(), key=lambda t: t["title"]),
+        "assets": page,
+        "items": page,
+        "templates": [asset for asset in page if asset["kind"] == "template"],
         "counts": counts,
-        "empty": not assets and not template_use,
+        "total": len(filtered),
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(page) < len(filtered),
+        "has_any": has_any,
+        "truncated": truncated,
+        "filters": {
+            "q": q,
+            "kind": kind,
+            "rights_status": rights_status,
+            "check_status": check_status,
+            "product_id": product_id,
+            "channel": channel,
+            "sort": sort,
+        },
+        "empty": not has_any,
     }
 
 
@@ -647,15 +734,84 @@ def _publish_out(record: MarketingPublishRecord) -> dict:
     }
 
 
-async def insights(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
+async def insights(
+    session: AsyncSession,
+    tenant_id: uuid.UUID,
+    *,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    channel: str | None = None,
+    campaign_id: uuid.UUID | None = None,
+) -> dict:
     """Performance + experiments + Trust Ledger + cost per accepted
-    post. Every number names its source; absent data is stated."""
+    post. Every number names its source; absent data is stated.
+
+    Filters: date range (publish/plan by scheduled time, the rest by
+    creation), channel (facebook/instagram — publish/plan only), and
+    campaign (a week-plan id — its items and their linked publish
+    records/content). Sections a filter cannot honestly attribute
+    (experiments/trust under channel/campaign, cost under channel)
+    answer null/empty with a note instead of an invented zero.
+    Platform performance (reach/engagement) is not measured yet and
+    stays null — never estimated.
+    """
+    from app.modules.marketing.workspace_models import MarketingWeekPlan
+
+    def aware(value):
+        if value is None:
+            return None
+        return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+    start, end = aware(date_from), aware(date_to)
+    if start and end and end <= start:
+        raise ScreensError("date range end must be after its start")
+    if channel is not None and channel not in ("facebook", "instagram"):
+        raise ScreensError(f"unknown channel {channel!r}")
+    notes: list[str] = []
+
+    campaign_spec_ids: list[str] | None = None
+    campaign_record_ids: list[uuid.UUID] | None = None
+    if campaign_id is not None:
+        plan = (
+            await session.execute(
+                select(MarketingWeekPlan).where(
+                    MarketingWeekPlan.tenant_id == tenant_id,
+                    MarketingWeekPlan.id == campaign_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if plan is None:
+            raise ScreensError("campaign not found")
+        campaign_items = list(
+            (
+                await session.execute(
+                    select(MarketingPlanItem).where(
+                        MarketingPlanItem.tenant_id == tenant_id,
+                        MarketingPlanItem.plan_id == campaign_id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        campaign_spec_ids = sorted({i.spec_id for i in campaign_items if i.spec_id})
+        campaign_record_ids = [i.publish_record_id for i in campaign_items if i.publish_record_id]
+
+    record_where = [MarketingPublishRecord.tenant_id == tenant_id]
+    if start:
+        record_where.append(MarketingPublishRecord.scheduled_at >= start)
+    if end:
+        record_where.append(MarketingPublishRecord.scheduled_at < end)
+    if channel:
+        record_where.append(MarketingPublishRecord.platform == channel)
+    if campaign_record_ids is not None:
+        record_where.append(MarketingPublishRecord.id.in_(campaign_record_ids or [uuid.uuid4()]))
     counts = {
         status: int(n)
         for status, n in (
             await session.execute(
                 select(MarketingPublishRecord.status, func.count())
-                .where(MarketingPublishRecord.tenant_id == tenant_id)
+                .where(*record_where)
                 .group_by(MarketingPublishRecord.status)
             )
         ).all()
@@ -664,7 +820,7 @@ async def insights(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
         (
             await session.execute(
                 select(MarketingPublishRecord)
-                .where(MarketingPublishRecord.tenant_id == tenant_id)
+                .where(*record_where)
                 .order_by(MarketingPublishRecord.scheduled_at.desc())
                 .limit(30)
             )
@@ -672,86 +828,161 @@ async def insights(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
         .scalars()
         .all()
     )
+    item_where = [MarketingPlanItem.tenant_id == tenant_id]
+    if start:
+        item_where.append(MarketingPlanItem.scheduled_at >= start)
+    if end:
+        item_where.append(MarketingPlanItem.scheduled_at < end)
+    if channel:
+        item_where.append(MarketingPlanItem.channel == channel)
+    if campaign_id is not None:
+        item_where.append(MarketingPlanItem.plan_id == campaign_id)
     item_counts = {
         status: int(n)
         for status, n in (
             await session.execute(
                 select(MarketingPlanItem.status, func.count())
-                .where(MarketingPlanItem.tenant_id == tenant_id)
+                .where(*item_where)
                 .group_by(MarketingPlanItem.status)
             )
         ).all()
     }
-    # Trust Ledger: who did what, allowed or refused, from the
-    # append-only control log — merchant vs assistant identity kept.
-    trust = list(
-        (
-            await session.execute(
-                select(MarketingControlEvent)
-                .where(MarketingControlEvent.tenant_id == tenant_id)
-                .order_by(MarketingControlEvent.created_at.desc())
-                .limit(50)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    refused = int(
-        (
-            await session.execute(
-                select(func.count())
-                .select_from(MarketingControlEvent)
-                .where(
-                    MarketingControlEvent.tenant_id == tenant_id,
-                    MarketingControlEvent.allowed.is_(False),
+
+    attributable = channel is None and campaign_id is None
+    if attributable:
+        trust_where = [MarketingControlEvent.tenant_id == tenant_id]
+        if start:
+            trust_where.append(MarketingControlEvent.created_at >= start)
+        if end:
+            trust_where.append(MarketingControlEvent.created_at < end)
+        trust = list(
+            (
+                await session.execute(
+                    select(MarketingControlEvent)
+                    .where(*trust_where)
+                    .order_by(MarketingControlEvent.created_at.desc())
+                    .limit(50)
                 )
             )
-        ).scalar_one()
-    )
-    experiments = list(
-        (
-            await session.execute(
-                select(MarketingExperiment)
-                .where(MarketingExperiment.tenant_id == tenant_id)
-                .order_by(MarketingExperiment.created_at.desc())
-                .limit(50)
-            )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
-    accepted = int(
-        (
-            await session.execute(
-                select(func.count(func.distinct(MarketingStudioApproval.spec_row_id))).where(
-                    MarketingStudioApproval.tenant_id == tenant_id,
-                    MarketingStudioApproval.decision == "approved",
+        refused: int | None = int(
+            (
+                await session.execute(
+                    select(func.count())
+                    .select_from(MarketingControlEvent)
+                    .where(*trust_where, MarketingControlEvent.allowed.is_(False))
+                )
+            ).scalar_one()
+        )
+        experiment_where = [MarketingExperiment.tenant_id == tenant_id]
+        if start:
+            experiment_where.append(MarketingExperiment.created_at >= start)
+        if end:
+            experiment_where.append(MarketingExperiment.created_at < end)
+        experiments = list(
+            (
+                await session.execute(
+                    select(MarketingExperiment)
+                    .where(*experiment_where)
+                    .order_by(MarketingExperiment.created_at.desc())
+                    .limit(50)
                 )
             )
-        ).scalar_one()
-    )
-    cost_row = (
-        await session.execute(
-            select(
-                func.coalesce(func.sum(MarketingCostEvent.cost_usd), 0),
-                func.count(MarketingCostEvent.id),
-                func.count(MarketingCostEvent.cost_usd),
-            ).where(MarketingCostEvent.tenant_id == tenant_id)
+            .scalars()
+            .all()
         )
-    ).one()
-    total_cost, cost_calls, priced_calls = (
-        Decimal(str(cost_row[0] or 0)),
-        int(cost_row[1]),
-        int(cost_row[2]),
-    )
-    unpriced = cost_calls - priced_calls
-    if accepted and priced_calls:
-        cost_per_accepted = str((total_cost / accepted).quantize(Decimal("0.0001")))
-        cost_note = None
     else:
-        cost_per_accepted = None
-        cost_note = "لسه مفيش بوستات مقبولة أو تكلفة موديل مسجلة بسعر معروف، فمش هنعرض رقم مخترع."
+        trust = []
+        refused = None
+        experiments = []
+        notes.append("سجل الثقة والتجارب مش مربوطين بقناة أو حملة، فمش معروضين تحت الفلتر ده.")
+
+    if channel is not None:
+        cost = {
+            "accepted_posts": None,
+            "model_calls": None,
+            "priced_calls": None,
+            "unpriced_calls": None,
+            "total_cost_usd": None,
+            "cost_per_accepted_post_usd": None,
+            "note": "تكلفة الموديل مش مربوطة بقناة، فمش هنعرض رقم منسوب بالغلط.",
+        }
+    else:
+        approval_where = [
+            MarketingStudioApproval.tenant_id == tenant_id,
+            MarketingStudioApproval.decision == "approved",
+        ]
+        if start:
+            approval_where.append(MarketingStudioApproval.created_at >= start)
+        if end:
+            approval_where.append(MarketingStudioApproval.created_at < end)
+        if campaign_spec_ids is not None:
+            approval_where.append(
+                MarketingStudioApproval.spec_row_id.in_(
+                    select(MarketingStudioSpec.id).where(
+                        MarketingStudioSpec.tenant_id == tenant_id,
+                        MarketingStudioSpec.spec_id.in_(campaign_spec_ids or [""]),
+                    )
+                )
+            )
+        accepted = int(
+            (
+                await session.execute(
+                    select(func.count(func.distinct(MarketingStudioApproval.spec_row_id))).where(
+                        *approval_where
+                    )
+                )
+            ).scalar_one()
+        )
+        cost_where = [MarketingCostEvent.tenant_id == tenant_id]
+        if start:
+            cost_where.append(MarketingCostEvent.created_at >= start)
+        if end:
+            cost_where.append(MarketingCostEvent.created_at < end)
+        if campaign_spec_ids is not None:
+            cost_where.append(MarketingCostEvent.spec_id.in_(campaign_spec_ids or [""]))
+        cost_row = (
+            await session.execute(
+                select(
+                    func.coalesce(func.sum(MarketingCostEvent.cost_usd), 0),
+                    func.count(MarketingCostEvent.id),
+                    func.count(MarketingCostEvent.cost_usd),
+                ).where(*cost_where)
+            )
+        ).one()
+        total_cost, cost_calls, priced_calls = (
+            Decimal(str(cost_row[0] or 0)),
+            int(cost_row[1]),
+            int(cost_row[2]),
+        )
+        unpriced = cost_calls - priced_calls
+        if accepted and priced_calls:
+            cost_per_accepted = str((total_cost / accepted).quantize(Decimal("0.0001")))
+            cost_note = None
+        else:
+            cost_per_accepted = None
+            cost_note = (
+                "لسه مفيش بوستات مقبولة أو تكلفة موديل مسجلة بسعر معروف، فمش هنعرض رقم مخترع."
+            )
+        cost = {
+            "accepted_posts": accepted,
+            "model_calls": cost_calls,
+            "priced_calls": priced_calls,
+            "unpriced_calls": unpriced,
+            "total_cost_usd": str(total_cost) if priced_calls else None,
+            "cost_per_accepted_post_usd": cost_per_accepted,
+            "note": cost_note,
+        }
     return {
+        "filters": {
+            "from": start.isoformat() if start else None,
+            "to": end.isoformat() if end else None,
+            "channel": channel,
+            "campaign_id": str(campaign_id) if campaign_id else None,
+        },
+        "filter_notes": notes,
         "publish_counts": counts,
         "published_or_verified": counts.get("published", 0) + counts.get("verified", 0),
         "scheduled": counts.get("scheduled", 0),
@@ -771,20 +1002,20 @@ async def insights(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             for e in trust
         ],
         "refused_actions": refused,
-        "cost": {
-            "accepted_posts": accepted,
-            "model_calls": cost_calls,
-            "priced_calls": priced_calls,
-            "unpriced_calls": unpriced,
-            "total_cost_usd": str(total_cost) if priced_calls else None,
-            "cost_per_accepted_post_usd": cost_per_accepted,
-            "note": cost_note,
+        "cost": cost,
+        "platform_metrics": {
+            "measured": False,
+            "reach": None,
+            "impressions": None,
+            "engagement": None,
+            "clicks": None,
+            "note": "أداء المنصة لسه ما اتقاسش؛ مفيش أرقام وصول أو تفاعل معروضة.",
         },
         "scope_note": (
             "أرقام النشر والخطة والتكلفة من سجلات التسويق نفسها، "
             "مش مبيعات منسوبة ولا أداء منصة لسه ما اتقاسش."
         ),
-        "empty": not counts and not experiments and not trust,
+        "empty": not counts and not item_counts and not experiments and not trust,
     }
 
 
@@ -950,12 +1181,34 @@ async def set_grant(
 
 async def accounts(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
     profile = await svc.get_profile(session, tenant_id)
+    mode = svc.control_mode()
+    gate = publish_gate_mode().value
     channels = []
     for platform in ("facebook", "instagram"):
         channel = await load_channel_account(session, tenant_id=tenant_id, platform=platform)
         connected = bool(
             channel and channel["status"] in ("active", "connected") and channel["account_id"]
         )
+        # Publish capability is factored through every gate, never the
+        # connection alone: in shadow (or with the publish gate off) a
+        # connected account still cannot publish, and the payload must
+        # say so with named blockers instead of overpromising.
+        blockers: list[str] = []
+        if not connected:
+            blockers.append("not_connected")
+        if profile is None or profile.status == "inactive":
+            blockers.append("not_activated")
+        elif profile.status == "paused":
+            blockers.append("paused")
+        if mode == "shadow":
+            blockers.append("workspace_shadow")
+        elif mode != "on":
+            blockers.append("workspace_off")
+        if gate == "shadow":
+            blockers.append("publish_gate_shadow")
+        elif gate != "on":
+            blockers.append("publish_gate_off")
+        can_publish_now = not blockers
         channels.append(
             {
                 "platform": platform,
@@ -963,19 +1216,24 @@ async def accounts(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
                 "status": channel["status"] if channel else "not_connected",
                 "account_id": channel["account_id"] if channel else None,
                 "display_name": channel["display_name"] if channel else None,
-                # Capability is stated from the connection, never promised:
-                # publish still needs gate flag + merchant approval.
                 "can_prepare": True,
-                "can_publish": connected,
+                "can_publish": can_publish_now,
+                "can_publish_now": can_publish_now,
+                "publish_blockers": blockers,
+                "link_route": "/settings/channels",
+                "assistant_can_link": False,
                 "publish_note": (
                     "النشر بيعدي على موافقتك وبوابة النشر قبل أي إرسال."
-                    if connected
-                    else "اربط الحساب من إعدادات القنوات عشان النشر يبقى ممكن."
+                    if can_publish_now
+                    else "النشر مش متاح دلوقتي؛ التحضير والمراجعة شغالين، "
+                    "والربط من إعدادات القنوات."
                 ),
             }
         )
     level = profile.autonomy_level if profile else 0
     return {
+        "mode": mode,
+        "publish_gate": gate,
         "channels": channels,
         "profile_status": profile.status if profile else "inactive",
         "store_name": profile.store_name if profile else None,
@@ -983,6 +1241,10 @@ async def accounts(session: AsyncSession, tenant_id: uuid.UUID) -> dict:
             "level": level,
             **AUTONOMY_LEVELS.get(level, AUTONOMY_LEVELS[0]),
             "levels": [{"level": n, **AUTONOMY_LEVELS[n]} for n in sorted(AUTONOMY_LEVELS)],
+            "effective": False,
+            "inert_reason_ar": (
+                "المستوى ده محفوظ كتفضيل ولسه مالوش تنفيذ فعلي؛ كل بوست بيعدي على موافقتك."
+            ),
             "upgrade_rule": (
                 "الترقية من الشاشة دي بس، خطوة واحدة في المرة وبتأكيد صريح. "
                 "المساعد ما يقدرش يرقّي نفسه أبدا."
