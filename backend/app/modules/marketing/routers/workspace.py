@@ -498,7 +498,7 @@ async def list_chat_threads(
     search: str | None = None,
     include_archived: bool = False,
     status: str | None = None,
-    limit: int = Query(default=50, ge=1, le=100),
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
     before: datetime | None = None,
 ):
     mode = await _require_surface(ctx)
@@ -561,7 +561,7 @@ async def update_chat_thread(ctx: WriteCtx, thread_id: uuid.UUID, body: ChatThre
 async def list_chat_messages(
     ctx: TenantCtxDep,
     thread_id: uuid.UUID,
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
     before_seq: int | None = None,
 ):
     await _require_surface(ctx)
