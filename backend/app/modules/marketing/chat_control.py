@@ -29,9 +29,10 @@ Capability boundaries are enforced here, in the service, never in a prompt:
   cancelled/postponed around: the surface answers with status and asks
   for the probe result first.
 
-No new tables: proposals/confirmations/refusals are append-only
-``marketing_control_events``; chat turns keep cards in the message
-provenance JSON. Flags stay off by default at the router.
+Proposals/confirmations/refusals are append-only
+``marketing_control_events``; chat turns live in
+``marketing_chat_threads``/``marketing_chat_messages`` (cards persisted on
+the message row). Flags stay off by default at the router.
 """
 
 from __future__ import annotations
@@ -1216,32 +1217,44 @@ async def chat_turn(
     brain=None,
     now: datetime | None = None,
     secret: str | None = None,
+    thread_id: uuid.UUID | None = None,
+    idempotency_key: str | None = None,
+    sequence_base: int | None = None,
+    history: list[dict] | None = None,
 ) -> dict:
     """One marketing-chat turn. Returns {body, cards, provenance, context}.
 
-    Structured ``intent`` (quick-action buttons) and brain ``proposal``
-    objects are the only ways an action starts — free text is a goal for
-    the brain, never a parsed command, and never an approval.
+    Structured ``intent`` (legacy one-shot quick actions) and brain
+    ``proposal`` objects are the only ways an action starts — free text is
+    a goal for the brain, never a parsed command, and never an approval.
+    Thread turns pass ``thread_id``/``sequence_base`` (allocated by the
+    thread service under the thread row lock) and bounded ``history`` of
+    prior turns, which reaches the brain as conversation context only.
     """
     now = now or datetime.now(UTC)
     actor_id = str(user_id)
     resolved = await resolve_context(session, tenant_id=tenant_id, context=context)
-    session.add(
-        MarketingChatMessage(
-            tenant_id=tenant_id,
-            role="merchant",
-            body=message,
-            provenance={
-                "screen": resolved["screen"],
-                "selected": resolved["selected"],
-                "intent": intent,
-                "external_sources": [
-                    {"source": str(e.get("source") or "external")[:63]}
-                    for e in (external_content or [])
-                ],
-            },
-        )
+    turn_context = {"screen": resolved["screen"], "selected": resolved["selected"]}
+    merchant_row = MarketingChatMessage(
+        tenant_id=tenant_id,
+        thread_id=thread_id,
+        user_id=user_id,
+        sequence_no=sequence_base,
+        idempotency_key=idempotency_key,
+        role="merchant",
+        body=message,
+        context=turn_context,
+        provenance={
+            "screen": resolved["screen"],
+            "selected": resolved["selected"],
+            "intent": intent,
+            "external_sources": [
+                {"source": str(e.get("source") or "external")[:63]}
+                for e in (external_content or [])
+            ],
+        },
     )
+    session.add(merchant_row)
     await session.flush()
     cards: list[dict] = []
     if resolved["selected"]:
@@ -1250,21 +1263,33 @@ async def chat_turn(
     if decision:
         cards.append(decision)
 
-    async def _finish(body: str, provenance: dict) -> dict:
+    async def _finish(body: str, provenance: dict, *, status: str = "completed") -> dict:
         reply = MarketingChatMessage(
             tenant_id=tenant_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            sequence_no=(sequence_base + 1) if sequence_base is not None else None,
+            idempotency_key=idempotency_key,
             role="assistant",
             body=body,
+            status=status,
+            cards=list(cards),
+            context=turn_context,
             provenance={**provenance, "cards": cards},
         )
         session.add(reply)
         await session.flush()
         return {
+            "id": str(reply.id),
+            "thread_id": str(thread_id) if thread_id else None,
+            "merchant_message_id": str(merchant_row.id),
+            "sequence_no": reply.sequence_no,
             "role": "assistant",
             "body": body,
+            "status": status,
             "cards": cards,
             "provenance": reply.provenance,
-            "context": {"screen": resolved["screen"], "selected": resolved["selected"]},
+            "context": turn_context,
         }
 
     if resolved["clarification"]:
@@ -1291,16 +1316,21 @@ async def chat_turn(
         return await _finish(card["title"], {"model": None, "reason": "structured_intent"})
 
     if brain is None:
+        # Honest brain-off state (model flag off / unconfigured): the turn
+        # is persisted, no copy is invented, and nothing is queued behind
+        # the merchant's back. This is a state notice, not a reply.
         return await _finish(
             "عقل التسويق مش مفعّل لسه في البيئة دي، فمش هقدر أجهز محتوى "
-            "دلوقتي. الحالة والأداء ومصدر أي بوست أقدر أوريهم لك من "
-            "الأزرار، والنشر دايما بعد موافقتك من كارت القرار.",
+            "دلوقتي. رسالتك اتحفظت في المحادثة، والنشر دايما بعد موافقتك "
+            "من كارت القرار.",
             {"model": None, "reason": "brain_not_configured"},
         )
 
     from app.modules.marketing.models.contracts import (
+        AdapterError,
         BrainRequest,
         CallContext,
+        ConversationTurn,
         UntrustedContent,
         VerifiedFact,
     )
@@ -1330,18 +1360,36 @@ async def chat_turn(
                 text=str(entry.get("text") or "")[:8000],
             )
         )
-    draft = await brain.draft(
-        BrainRequest(
-            context=CallContext(
-                tenant_id=tenant_id,
-                workspace_id=workspace_id or tenant_id,
-                user_id=user_id,
-            ),
-            goal=message,
-            facts=tuple(facts),
-            untrusted=tuple(untrusted),
+    try:
+        draft = await brain.draft(
+            BrainRequest(
+                context=CallContext(
+                    tenant_id=tenant_id,
+                    workspace_id=workspace_id or tenant_id,
+                    user_id=user_id,
+                ),
+                goal=message,
+                facts=tuple(facts),
+                untrusted=tuple(untrusted),
+                history=tuple(
+                    ConversationTurn(
+                        role=str(turn.get("role") or "merchant"),
+                        text=str(turn.get("body") or turn.get("text") or ""),
+                    )
+                    for turn in (history or [])
+                    if str(turn.get("body") or turn.get("text") or "").strip()
+                ),
+            )
         )
-    )
+    except AdapterError as exc:
+        # Model failure is a failed turn, never a fabricated reply: the
+        # merchant message stays, the failure is labelled, retry is a new
+        # send with a new key (same key replays this stored outcome).
+        return await _finish(
+            "حصلت مشكلة في عقل التسويق ومقدرتش أكمل الرد ده. رسالتك محفوظة، جرّب تبعت تاني.",
+            {"model": None, "reason": "brain_error", "error": type(exc).__name__},
+            status="failed",
+        )
     # Cost ledger: settled model cost, or honest unknown (NULL).
     from app.modules.marketing.screens_service import record_cost_event
 

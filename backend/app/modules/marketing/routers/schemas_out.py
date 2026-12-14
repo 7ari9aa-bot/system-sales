@@ -93,6 +93,55 @@ class ChatOut(_Out):
     cards: list[dict[str, Any]] = []
 
 
+class ChatThreadOut(_Out):
+    id: str
+    title: str = ""
+    title_source: str = "auto"
+    status: str = "active"
+    context: dict[str, Any] = {}
+    message_count: int = 0
+    last_message_at: str | None = None
+    last_message_preview: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+
+
+class ChatThreadListOut(_Out):
+    threads: list[ChatThreadOut] = []
+    mode: str = "shadow"
+    brain_configured: bool = False
+
+
+class ChatMessageOut(_Out):
+    id: str
+    thread_id: str | None = None
+    sequence_no: int | None = None
+    role: str
+    body: str
+    status: str = "completed"
+    cards: list[dict[str, Any]] = []
+    context: dict[str, Any] = {}
+    provenance: dict[str, Any] = {}
+    created_at: str | None = None
+
+
+class ChatMessageListOut(_Out):
+    thread: ChatThreadOut
+    messages: list[ChatMessageOut] = []
+
+
+class ChatSendOut(_Out):
+    thread: ChatThreadOut
+    thread_id: str
+    merchant_message: ChatMessageOut
+    assistant_message: ChatMessageOut
+    body: str
+    cards: list[dict[str, Any]] = []
+    provenance: dict[str, Any] = {}
+    context: dict[str, Any] = {}
+    replayed: bool = False
+
+
 class ControlStatusOut(_Out):
     mode: str = "off"
     status: str
