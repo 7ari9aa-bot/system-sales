@@ -9,21 +9,30 @@ detail for the merchant UI to echo.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
+from typing import Annotated
 
+from fastapi import Query
 from pydantic import BaseModel, Field
 
+from app.modules.marketing import page_read_models as pages
 from app.modules.marketing import screens_service as screens
 from app.modules.marketing.routers.schemas_out import (
     AccountsOut,
     AssetOut,
     AutonomyOut,
     BrandBrainOut,
+    CampaignDetailOut,
+    CampaignsOut,
+    ChannelsToolsOut,
     ConstitutionOut,
     ExperimentOut,
     FeedbackOut,
     GrantOut,
     InsightsOut,
     LibraryOut,
+    SchedulingOut,
+    SettingsOut,
 )
 from app.modules.marketing.routers.workspace import _err, _require_surface
 
@@ -91,9 +100,35 @@ class AutonomyIn(BaseModel):
 
 
 @router.get("/marketing/workspace/library", response_model=LibraryOut)
-async def get_library(ctx: TenantCtxDep):
+async def get_library(
+    ctx: TenantCtxDep,
+    q: str | None = None,
+    kind: str | None = None,
+    rights_status: str | None = None,
+    check_status: str | None = None,
+    product_id: str | None = None,
+    channel: str | None = None,
+    sort: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+):
     await _require_surface(ctx)
-    return await screens.library(ctx.session, ctx.tenant_id)
+    try:
+        return await screens.library(
+            ctx.session,
+            ctx.tenant_id,
+            limit=limit,
+            offset=offset,
+            q=q,
+            kind=kind,
+            rights_status=rights_status,
+            check_status=check_status,
+            product_id=product_id,
+            channel=channel,
+            sort=sort,
+        )
+    except screens.ScreensError as exc:
+        raise _err(exc) from exc
 
 
 @router.post("/marketing/workspace/library/assets", response_model=AssetOut)
@@ -196,9 +231,25 @@ async def add_feedback(ctx: WriteCtx, body: FeedbackIn):
 
 
 @router.get("/marketing/workspace/insights", response_model=InsightsOut)
-async def get_insights(ctx: TenantCtxDep):
+async def get_insights(
+    ctx: TenantCtxDep,
+    date_from: Annotated[datetime | None, Query(alias="from")] = None,
+    date_to: Annotated[datetime | None, Query(alias="to")] = None,
+    channel: str | None = None,
+    campaign_id: uuid.UUID | None = None,
+):
     await _require_surface(ctx)
-    return await screens.insights(ctx.session, ctx.tenant_id)
+    try:
+        return await screens.insights(
+            ctx.session,
+            ctx.tenant_id,
+            date_from=date_from,
+            date_to=date_to,
+            channel=channel,
+            campaign_id=campaign_id,
+        )
+    except screens.ScreensError as exc:
+        raise _err(exc) from exc
 
 
 @router.post("/marketing/workspace/insights/experiments", response_model=ExperimentOut)
@@ -269,3 +320,87 @@ async def set_autonomy(ctx: WriteCtx, body: AutonomyIn):
         )
     except screens.ScreensError as exc:
         raise _err(exc) from exc
+
+
+# --- Independent page read models (slice D) ---------------------------------
+# Scheduling, campaigns, channels/tools, settings. Reads only, same
+# apparel/plan/flag surface as every route above; nothing here
+# schedules, publishes, links, or changes autonomy/grants.
+
+
+@router.get("/marketing/workspace/scheduling", response_model=SchedulingOut)
+async def get_scheduling(
+    ctx: TenantCtxDep,
+    date_from: Annotated[datetime | None, Query(alias="from")] = None,
+    date_to: Annotated[datetime | None, Query(alias="to")] = None,
+    channel: str | None = None,
+    status: str | None = None,
+    publish_status: str | None = None,
+    limit: int = 100,
+    offset: int = 0,
+):
+    await _require_surface(ctx)
+    try:
+        return await pages.scheduling(
+            ctx.session,
+            ctx.tenant_id,
+            date_from=date_from,
+            date_to=date_to,
+            channel=channel,
+            status=status,
+            publish_status=publish_status,
+            limit=limit,
+            offset=offset,
+        )
+    except screens.ScreensError as exc:
+        raise _err(exc) from exc
+
+
+@router.get("/marketing/workspace/campaigns", response_model=CampaignsOut)
+async def get_campaigns(
+    ctx: TenantCtxDep,
+    status: str | None = None,
+    channel: str | None = None,
+    date_from: Annotated[datetime | None, Query(alias="from")] = None,
+    date_to: Annotated[datetime | None, Query(alias="to")] = None,
+    limit: int = 50,
+    offset: int = 0,
+):
+    await _require_surface(ctx)
+    try:
+        return await pages.campaigns(
+            ctx.session,
+            ctx.tenant_id,
+            status=status,
+            channel=channel,
+            date_from=date_from,
+            date_to=date_to,
+            limit=limit,
+            offset=offset,
+        )
+    except screens.ScreensError as exc:
+        raise _err(exc) from exc
+
+
+@router.get(
+    "/marketing/workspace/campaigns/{campaign_id}",
+    response_model=CampaignDetailOut,
+)
+async def get_campaign(ctx: TenantCtxDep, campaign_id: uuid.UUID):
+    await _require_surface(ctx)
+    try:
+        return await pages.campaign_detail(ctx.session, ctx.tenant_id, campaign_id)
+    except screens.ScreensError as exc:
+        raise _err(exc) from exc
+
+
+@router.get("/marketing/workspace/channels-tools", response_model=ChannelsToolsOut)
+async def get_channels_tools(ctx: TenantCtxDep):
+    await _require_surface(ctx)
+    return await pages.channels_tools(ctx.session, ctx.tenant_id)
+
+
+@router.get("/marketing/workspace/settings", response_model=SettingsOut)
+async def get_settings(ctx: TenantCtxDep):
+    await _require_surface(ctx)
+    return await pages.settings_read(ctx.session, ctx.tenant_id)

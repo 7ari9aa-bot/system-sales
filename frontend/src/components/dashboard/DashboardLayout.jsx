@@ -20,6 +20,9 @@ export default function DashboardLayout() {
   // The assistant is a full-screen chat workspace (like ChatGPT): the page never scrolls, the thread
   // sidebar and the conversation each scroll on their own, edge to edge.
   const isAssistant = pathname === "/sales-assistant";
+  // Brand Marketing is the same full-height workspace shape: internal
+  // sidebar + chat/pages scroll on their own, edge to edge.
+  const isBrandMarketing = pathname === "/brand-marketing" || pathname.startsWith("/brand-marketing/");
   // The till screen (sell) is a fixed-height work surface: the page itself
   // never scrolls, only the tables inside it do. They get the same full-viewport shell as the inbox.
   // Returns and exchanges are deliberately NOT one: its two tables are one fixed size with all 10 rows
@@ -27,7 +30,7 @@ export default function DashboardLayout() {
   // scrolls rather than a table shrinking and hiding rows in its own scroll.
   const isCashierWorkSurface = /^\/cashier\/(pos)\/?$/.test(pathname);
   const isReturns = /^\/cashier\/(returns|exchanges)\/?$/.test(pathname);
-  const isFullHeight = isInbox || isAssistant || isCashierWorkSurface;
+  const isFullHeight = isInbox || isAssistant || isBrandMarketing || isCashierWorkSurface;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Mobile drawer: Esc closes + focus trap, like the settings drawer.
   useEffect(() => {
@@ -96,7 +99,7 @@ export default function DashboardLayout() {
         <ActivitySetupGate />
         <main className={cn(
           "w-full min-w-0",
-          (isInbox || isAssistant) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
+          (isInbox || isAssistant || isBrandMarketing) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
           isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5",
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
           // padding around separated cards; bottom padding clears the

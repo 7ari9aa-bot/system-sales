@@ -1,0 +1,229 @@
+import React from "react";
+import { api } from "@/lib/api";
+import {
+  DataState, Page, Pill, ar, btnGhost, btnPrimary, cardCls, errorAr,
+  inputCls, KIND_AR, useMarketingData,
+} from "../shared";
+
+/** المكتبة — real assets with rights/check state; search + kind filter
+ * go to the server (slice D filters), never a local fake list. */
+export default function LibraryPage({ enabled }) {
+  const [q, setQ] = React.useState("");
+  const [kind, setKind] = React.useState("");
+  const [debouncedQ, setDebouncedQ] = React.useState("");
+  React.useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q.trim()), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+  const PAGE_SIZE = 50;
+  const params = new URLSearchParams();
+  if (debouncedQ) params.set("q", debouncedQ);
+  if (kind) params.set("kind", kind);
+  params.set("limit", String(PAGE_SIZE));
+  params.set("offset", "0");
+  const lib = useMarketingData(`/marketing/workspace/library?${params}`, { enabled });
+  // Extra pages appended by «شوف أكتر»; reset whenever the filter (and
+  // therefore the first page) changes.
+  const [extra, setExtra] = React.useState({ assets: [], hasMore: false, total: null, truncated: false });
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const filterKey = `${debouncedQ}|${kind}`;
+  const lastFilterRef = React.useRef(filterKey);
+  React.useEffect(() => {
+    if (lastFilterRef.current !== filterKey) {
+      lastFilterRef.current = filterKey;
+      setExtra({ assets: [], hasMore: false, total: null, truncated: false });
+    }
+  }, [filterKey]);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [form, setForm] = React.useState({ kind: "generated", title: "", storage_ref: "", rights_status: "unknown" });
+
+  const act = async (fn) => {
+    if (!enabled || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      await lib.reload();
+    } catch (e) {
+      setError(errorAr(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // One source only: templates already ride inside assets/items as
+  // kind="template"; rendering data.templates too duplicated every one.
+  const firstPage = lib.data?.assets || lib.data?.items || [];
+  const seen = new Set(firstPage.map((a) => `${a.source || "asset"}-${a.id}`));
+  const assets = [
+    ...firstPage,
+    ...extra.assets.filter((a) => !seen.has(`${a.source || "asset"}-${a.id}`)),
+  ];
+  const total = extra.total ?? lib.data?.total ?? assets.length;
+  const hasMore = extra.assets.length > 0 || extra.total != null
+    ? extra.hasMore
+    : Boolean(lib.data?.has_more);
+  const truncated = Boolean(lib.data?.truncated || extra.truncated);
+  const filtering = Boolean(debouncedQ || kind);
+
+  const loadMore = async () => {
+    if (!enabled || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const next = new URLSearchParams();
+      if (debouncedQ) next.set("q", debouncedQ);
+      if (kind) next.set("kind", kind);
+      next.set("limit", String(PAGE_SIZE));
+      next.set("offset", String(assets.length));
+      const data = await api(`/marketing/workspace/library?${next}`);
+      setExtra((current) => ({
+        assets: [...current.assets, ...(data?.assets || data?.items || [])],
+        hasMore: Boolean(data?.has_more),
+        total: data?.total ?? current.total,
+        truncated: Boolean(data?.truncated),
+      }));
+    } catch (e) {
+      setError(errorAr(e));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  return (
+    <Page
+      title="المكتبة"
+      subtitle="أصول أصلية ومولّدة ومُصيّرة وقوالب — بحالة فحص وحقوق واستخدام لكل أصل."
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <input className={`${inputCls} w-52`} dir="auto" value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="دوّر في المكتبة…" aria-label="بحث في المكتبة" />
+          <select className={`${inputCls} w-36`} value={kind}
+            onChange={(e) => setKind(e.target.value)} aria-label="نوع الأصل">
+            <option value="">كل الأنواع</option>
+            {Object.entries(KIND_AR).map(([id, label]) => (
+              <option key={id} value={id}>{label}</option>
+            ))}
+          </select>
+        </div>
+      }
+    >
+      {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
+      {lib.data?.counts && Object.keys(lib.data.counts).length > 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {Object.entries(lib.data.counts).map(([k, v]) => `${KIND_AR[k] || "أصول"}: ${v}`).join(" — ")}
+        </p>
+      ) : null}
+
+      <DataState
+        state={lib.state === "ready" && assets.length === 0 ? "empty" : lib.state}
+        error={lib.error}
+        onRetry={lib.reload}
+        emptyText={filtering
+          ? "مفيش أصول مطابقة لبحثك."
+          : "المكتبة فاضية لسه. ضيف صور منتجات أو سجّل أصل من تحت."}
+      >
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {assets.map((a) => (
+            <article key={`${a.source || "asset"}-${a.id}`} className={cardCls}>
+              {a.storage_ref && /^https?:/.test(a.storage_ref) ? (
+                <img src={a.storage_ref} alt={a.title || "أصل تسويقي"}
+                  className="h-28 w-full rounded-xl border border-border object-cover" />
+              ) : (
+                <p className="grid h-28 place-items-center rounded-xl border border-dashed border-border text-xs text-muted-foreground">
+                  مفيش صورة معاينة
+                </p>
+              )}
+              <p className="font-medium text-foreground" dir="auto">{a.title || "أصل من غير عنوان"}</p>
+              <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                <Pill>{KIND_AR[a.kind] || "أصل"}</Pill>
+                <span>فحص: {ar(a.check_status)}</span>
+                <span>— حقوق: {ar(a.rights_status)}</span>
+                <span>— استخدام: <bdi>{a.usage_count ?? 0}</bdi></span>
+                {a.width ? <span>— <bdi>{a.width}×{a.height}</bdi></span> : null}
+                {a.version != null ? <span>— إصدار <bdi>{a.version}</bdi></span> : null}
+              </p>
+              {a.source === "library_assets" ? (
+                <div className="flex flex-wrap gap-1">
+                  {["owned", "licensed", "restricted"].map((r) => (
+                    <button key={r} type="button" className={btnGhost} disabled={busy}
+                      aria-pressed={a.rights_status === r}
+                      onClick={() => act(() => api(
+                        `/marketing/workspace/library/assets/${a.id}/rights`,
+                        { method: "POST", body: { rights_status: r } }))}>
+                      حقوق: {ar(r)}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </article>
+          ))}
+        </div>
+      </DataState>
+
+      {assets.length > 0 ? (
+        <div className="space-y-2 text-center">
+          <p className="text-sm text-muted-foreground" data-testid="bm-library-total">
+            عرض <bdi>{assets.length}</bdi> من <bdi>{total}</bdi> أصل
+            {hasMore ? " — لسه فيه أكتر" : ""}
+          </p>
+          {truncated ? (
+            <p
+              className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+              role="note"
+              data-testid="bm-library-truncated"
+            >
+              المكتبة كبيرة، والنتايج دي من أول جزء اتفحص بس — دوّر أو صفّي بالنوع عشان توصل لباقي الأصول.
+            </p>
+          ) : null}
+          {hasMore ? (
+            <button type="button" className={btnGhost} disabled={loadingMore}
+              onClick={loadMore} data-testid="bm-library-more">
+              {loadingMore ? "بنحمّل…" : "شوف أكتر"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
+      <details className={cardCls}>
+        <summary className="min-h-11 cursor-pointer font-semibold text-foreground">سجّل أصل</summary>
+        <div className="space-y-3 pt-2">
+          <label className="block text-sm">النوع
+            <select className={inputCls} value={form.kind}
+              onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+              <option value="generated">مولّدة</option>
+              <option value="template">قالب</option>
+              <option value="original">أصلية</option>
+            </select>
+          </label>
+          <label className="block text-sm">العنوان
+            <input className={inputCls} dir="auto" value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })} />
+          </label>
+          <label className="block text-sm">مرجع التخزين
+            <input className={inputCls} dir="ltr" value={form.storage_ref}
+              onChange={(e) => setForm({ ...form, storage_ref: e.target.value })} />
+          </label>
+          <label className="block text-sm">الحقوق
+            <select className={inputCls} value={form.rights_status}
+              onChange={(e) => setForm({ ...form, rights_status: e.target.value })}>
+              <option value="unknown">مش مؤكدة</option>
+              <option value="owned">ملكي</option>
+              <option value="licensed">مرخّص</option>
+              <option value="restricted">مقيد</option>
+            </select>
+          </label>
+          <button type="button" className={btnPrimary}
+            disabled={busy || !form.title || !form.storage_ref}
+            onClick={() => act(() => api("/marketing/workspace/library/assets",
+              { method: "POST", body: form }))}>
+            سجّل الأصل
+          </button>
+          <p className="text-xs text-muted-foreground">التسجيل مش فحص: الأصل بيبدأ «لسه ما اتفحصش» لحد ما يتقاس فعليا.</p>
+        </div>
+      </details>
+    </Page>
+  );
+}

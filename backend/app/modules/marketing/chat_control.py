@@ -29,9 +29,10 @@ Capability boundaries are enforced here, in the service, never in a prompt:
   cancelled/postponed around: the surface answers with status and asks
   for the probe result first.
 
-No new tables: proposals/confirmations/refusals are append-only
-``marketing_control_events``; chat turns keep cards in the message
-provenance JSON. Flags stay off by default at the router.
+Proposals/confirmations/refusals are append-only
+``marketing_control_events``; chat turns live in
+``marketing_chat_threads``/``marketing_chat_messages`` (cards persisted on
+the message row). Flags stay off by default at the router.
 """
 
 from __future__ import annotations
@@ -49,6 +50,25 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.marketing import workspace_service as svc
+from app.modules.marketing.capabilities import (
+    ASSISTANT_FORBIDDEN,  # noqa: F401  (re-exported: canonical forbidden set)
+    CHAT_PROPOSAL_ALLOWED,
+    FIHRIST_DATA_EDITS,
+    R4_SCREEN_ONLY,  # noqa: F401  (re-exported historical name)
+    SCREEN_ONLY_ACTIONS,
+)
+from app.modules.marketing.capabilities import (
+    CHAT_ASSISTANT_ALLOWED as ASSISTANT_ALLOWED,
+)
+from app.modules.marketing.capabilities import (
+    CHAT_PROPOSE_ACTIONS as PROPOSE_ACTIONS,  # noqa: F401  (re-exported)
+)
+from app.modules.marketing.capabilities import (
+    CHAT_READ_ACTIONS as READ_ACTIONS,  # noqa: F401  (re-exported)
+)
+from app.modules.marketing.capabilities import (
+    CHAT_REQUEST_ACTIONS as REQUEST_ACTIONS,
+)
 from app.modules.marketing.publishing.models import MarketingPublishRecord
 from app.modules.marketing.studio.canonical import canonical_json, hash_canonical
 from app.modules.marketing.studio.models import (
@@ -68,34 +88,33 @@ from app.modules.marketing.workspace_models import (
 )
 
 # --- capability matrix -------------------------------------------------------
-
-READ_ACTIONS = frozenset({"view_status", "view_performance", "open_screen", "explain_provenance"})
-REQUEST_ACTIONS = frozenset({"request_post", "request_campaign", "request_week", "request_content"})
-PROPOSE_ACTIONS = frozenset({"pause", "cancel_item", "postpone_item", "spec_patch"})
-# R4: screen-only for every non-merchant actor, and never executable from
-# chat text either. The merchant does these on the screen, by tapping.
-R4_SCREEN_ONLY = frozenset(
-    {"approve", "publish", "schedule", "upgrade_autonomy", "link_account", "reject"}
-)
-# Editing FIHRIST business data is not a marketing-chat capability at all.
-FIHRIST_DATA_EDITS = frozenset(
-    {
-        "edit_product",
-        "update_product",
-        "update_price",
-        "update_stock",
-        "edit_inventory",
-        "edit_order",
-        "edit_customer",
-        "edit_settings",
-    }
-)
-ASSISTANT_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | {"pause", "cancel_item", "postpone_item"}
-ASSISTANT_FORBIDDEN = R4_SCREEN_ONLY | FIHRIST_DATA_EDITS | {"spec_patch", "confirm"}
-CHAT_PROPOSAL_ALLOWED = READ_ACTIONS | REQUEST_ACTIONS | PROPOSE_ACTIONS
+# Imported from capabilities.py, the one source shared with the Control
+# API (workspace_service) and the grants screen. The chat subsets and
+# the forbidden set keep their historical names/values here; the
+# forbidden set is now the full canonical one, so names the Control API
+# always refused explicitly (approve_content, connect_account,
+# edit_constitution, takedown, resume) are refused explicitly here too
+# instead of only by omission from the allowlist.
 
 SCREENS = frozenset(
-    {"approval", "week", "studio", "chat", "overview", "library", "brand", "insights", "accounts"}
+    {
+        # Independent page names (approved workspace) …
+        "chat",
+        "review",
+        "scheduling",
+        "studio",
+        "library",
+        "brand",
+        "insights",
+        "accounts",
+        "settings",
+        "campaigns",
+        "channels",
+        "overview",
+        # … plus the legacy tab names old deep links still carry.
+        "approval",
+        "week",
+    }
 )
 ELEMENT_KINDS = frozenset({"spec", "plan_item", "week_plan", "product"})
 CONFIRM_TTL = timedelta(minutes=10)
@@ -131,7 +150,15 @@ def _nav_card(tab: str, selected: dict | None = None, reason: str = "") -> dict:
 
 
 async def _log(
-    session, *, tenant_id, actor_kind, actor_id, action, allowed, target_ref=None, detail=None
+    session,
+    *,
+    tenant_id,
+    actor_kind,
+    actor_id,
+    action,
+    allowed,
+    target_ref=None,
+    detail=None,
 ):
     await svc._log(
         session,
@@ -221,6 +248,10 @@ async def _candidates(session, tenant_id) -> list[dict]:
 def _spec_summary(row: MarketingStudioSpec) -> dict:
     canonical = row.spec_canonical or {}
     copy_block = canonical.get("copy") or {}
+    caption_keys = canonical.get("caption_copy_keys") or [
+        key for key in ("headline", "body", "cta") if key in copy_block
+    ]
+    targets = canonical.get("targets") or []
     return {
         "kind": "spec",
         "id": row.spec_id,
@@ -229,6 +260,13 @@ def _spec_summary(row: MarketingStudioSpec) -> dict:
         "spec_hash": row.spec_hash,
         "product_id": row.product_id,
         "headline": copy_block.get("headline"),
+        "body": copy_block.get("body"),
+        "cta": copy_block.get("cta"),
+        "caption": "\n".join(
+            str(copy_block[key]) for key in caption_keys if copy_block.get(key)
+        ).strip()
+        or None,
+        "channels": [t.get("channel") for t in targets if isinstance(t, dict) and t.get("channel")],
         "valid_until": row.valid_until.isoformat() if row.valid_until else None,
     }
 
@@ -956,9 +994,9 @@ async def _refuse(session, tenant_id, actor_kind, actor_id, action, target_ref=N
         action=action,
         allowed=False,
         target_ref=str(target_ref) if target_ref else None,
-        detail={"r4_screen_only": action in R4_SCREEN_ONLY},
+        detail={"r4_screen_only": action in SCREEN_ONLY_ACTIONS},
     )
-    if action in R4_SCREEN_ONLY:
+    if action in SCREEN_ONLY_ACTIONS:
         tab = "approval" if action in ("approve", "reject", "publish", "schedule") else "overview"
         raise ChatControlError(
             f"{action} is screen-only; the assistant/chat cannot do it",
@@ -1182,18 +1220,41 @@ async def assistant_action(
 # --- marketing chat turn --------------------------------------------------------
 
 
-def _decision_card(selected: dict | None) -> dict | None:
+def _decision_card(selected: dict | None, preview: dict | None = None) -> dict | None:
+    """Decision card carrying the FULL preview the merchant is deciding
+    on (caption/price/stock/channel/account/scheduled/image/missing —
+    the same approval_preview the review page shows), bound to the exact
+    revision+hash. A headline-only card would be a blind approval."""
     if not selected or selected.get("kind") != "spec":
         return None
     if selected.get("status") not in ("in_review", "changes_requested", "draft"):
         return None
+    preview = preview or {}
+    targets = preview.get("targets") or []
     return _card(
         "decision",
         "قرارك على البوست ده",
         spec_id=selected["id"],
+        status=selected.get("status"),
         revision=selected["revision"],
         spec_hash=selected["spec_hash"],
-        headline=selected.get("headline"),
+        headline=preview.get("headline") or selected.get("headline"),
+        body=preview.get("body") or selected.get("body"),
+        cta=preview.get("cta") or selected.get("cta"),
+        caption=preview.get("caption") or selected.get("caption"),
+        product_title=preview.get("product_title"),
+        price=preview.get("price"),
+        compare_at_price=preview.get("compare_at_price"),
+        currency=preview.get("currency"),
+        availability=preview.get("availability"),
+        stock_count=preview.get("stock_count"),
+        channel=(targets[0].get("channel") if targets else None)
+        or (selected.get("channels") or [None])[0],
+        targets=targets,
+        scheduled_at=preview.get("scheduled_at"),
+        missing=preview.get("missing") or [],
+        backdrop_generated=preview.get("backdrop_generated"),
+        preview=preview or None,
         actions=[
             {"id": "approved", "label": "أوافق على النسخة دي"},
             {"id": "changes_requested", "label": "عدّل وارجع لي"},
@@ -1216,55 +1277,103 @@ async def chat_turn(
     brain=None,
     now: datetime | None = None,
     secret: str | None = None,
+    thread_id: uuid.UUID | None = None,
+    idempotency_key: str | None = None,
+    sequence_base: int | None = None,
+    history: list[dict] | None = None,
+    currency: str = "EGP",
 ) -> dict:
     """One marketing-chat turn. Returns {body, cards, provenance, context}.
 
-    Structured ``intent`` (quick-action buttons) and brain ``proposal``
-    objects are the only ways an action starts — free text is a goal for
-    the brain, never a parsed command, and never an approval.
+    Structured ``intent`` (legacy one-shot quick actions) and brain
+    ``proposal`` objects are the only ways an action starts — free text is
+    a goal for the brain, never a parsed command, and never an approval.
+    Thread turns pass ``thread_id``/``sequence_base`` (allocated by the
+    thread service under the thread row lock) and bounded ``history`` of
+    prior turns, which reaches the brain as conversation context only.
     """
     now = now or datetime.now(UTC)
     actor_id = str(user_id)
     resolved = await resolve_context(session, tenant_id=tenant_id, context=context)
-    session.add(
-        MarketingChatMessage(
-            tenant_id=tenant_id,
-            role="merchant",
-            body=message,
-            provenance={
-                "screen": resolved["screen"],
-                "selected": resolved["selected"],
-                "intent": intent,
-                "external_sources": [
-                    {"source": str(e.get("source") or "external")[:63]}
-                    for e in (external_content or [])
-                ],
-            },
-        )
+    turn_context = {"screen": resolved["screen"], "selected": resolved["selected"]}
+    merchant_row = MarketingChatMessage(
+        tenant_id=tenant_id,
+        thread_id=thread_id,
+        user_id=user_id,
+        sequence_no=sequence_base,
+        idempotency_key=idempotency_key,
+        role="merchant",
+        body=message,
+        status="completed",
+        cards=[],
+        context=turn_context,
+        provenance={
+            "screen": resolved["screen"],
+            "selected": resolved["selected"],
+            "intent": intent,
+            "external_sources": [
+                {"source": str(e.get("source") or "external")[:63]}
+                for e in (external_content or [])
+            ],
+        },
     )
+    session.add(merchant_row)
     await session.flush()
     cards: list[dict] = []
     if resolved["selected"]:
         cards.append(_card("element", "العنصر المحدد", element=resolved["selected"]))
-    decision = _decision_card(resolved["selected"])
+    decision = None
+    if resolved["selected"] and resolved["selected"].get("kind") == "spec":
+        # Same full preview as the review page, resolved fresh and
+        # tenant-scoped at card time; the decision endpoint re-checks
+        # revision+hash, so a later edit cannot ride this card.
+        from app.modules.marketing.screens_service import approval_preview
+
+        spec_row = await StudioStore(session).get_spec(
+            tenant_id=tenant_id, spec_id=resolved["selected"]["id"]
+        )
+        preview = (
+            await approval_preview(
+                session,
+                tenant_id=tenant_id,
+                spec_row=spec_row,
+                currency=currency,
+                now=now,
+            )
+            if spec_row is not None
+            else None
+        )
+        decision = _decision_card(resolved["selected"], preview)
     if decision:
         cards.append(decision)
 
-    async def _finish(body: str, provenance: dict) -> dict:
+    async def _finish(body: str, provenance: dict, *, status: str = "completed") -> dict:
         reply = MarketingChatMessage(
             tenant_id=tenant_id,
+            thread_id=thread_id,
+            user_id=user_id,
+            sequence_no=(sequence_base + 1) if sequence_base is not None else None,
+            idempotency_key=idempotency_key,
             role="assistant",
             body=body,
+            status=status,
+            cards=list(cards),
+            context=turn_context,
             provenance={**provenance, "cards": cards},
         )
         session.add(reply)
         await session.flush()
         return {
+            "id": str(reply.id),
+            "thread_id": str(thread_id) if thread_id else None,
+            "merchant_message_id": str(merchant_row.id),
+            "sequence_no": reply.sequence_no,
             "role": "assistant",
             "body": body,
+            "status": status,
             "cards": cards,
             "provenance": reply.provenance,
-            "context": {"screen": resolved["screen"], "selected": resolved["selected"]},
+            "context": turn_context,
         }
 
     if resolved["clarification"]:
@@ -1291,16 +1400,21 @@ async def chat_turn(
         return await _finish(card["title"], {"model": None, "reason": "structured_intent"})
 
     if brain is None:
+        # Honest brain-off state (model flag off / unconfigured): the turn
+        # is persisted, no copy is invented, and nothing is queued behind
+        # the merchant's back. This is a state notice, not a reply.
         return await _finish(
             "عقل التسويق مش مفعّل لسه في البيئة دي، فمش هقدر أجهز محتوى "
-            "دلوقتي. الحالة والأداء ومصدر أي بوست أقدر أوريهم لك من "
-            "الأزرار، والنشر دايما بعد موافقتك من كارت القرار.",
+            "دلوقتي. رسالتك اتحفظت في المحادثة، والنشر دايما بعد موافقتك "
+            "من كارت القرار.",
             {"model": None, "reason": "brain_not_configured"},
         )
 
     from app.modules.marketing.models.contracts import (
+        AdapterError,
         BrainRequest,
         CallContext,
+        ConversationTurn,
         UntrustedContent,
         VerifiedFact,
     )
@@ -1330,18 +1444,36 @@ async def chat_turn(
                 text=str(entry.get("text") or "")[:8000],
             )
         )
-    draft = await brain.draft(
-        BrainRequest(
-            context=CallContext(
-                tenant_id=tenant_id,
-                workspace_id=workspace_id or tenant_id,
-                user_id=user_id,
-            ),
-            goal=message,
-            facts=tuple(facts),
-            untrusted=tuple(untrusted),
+    try:
+        draft = await brain.draft(
+            BrainRequest(
+                context=CallContext(
+                    tenant_id=tenant_id,
+                    workspace_id=workspace_id or tenant_id,
+                    user_id=user_id,
+                ),
+                goal=message,
+                facts=tuple(facts),
+                untrusted=tuple(untrusted),
+                history=tuple(
+                    ConversationTurn(
+                        role=str(turn.get("role") or "merchant"),
+                        text=str(turn.get("body") or turn.get("text") or ""),
+                    )
+                    for turn in (history or [])
+                    if str(turn.get("body") or turn.get("text") or "").strip()
+                ),
+            )
         )
-    )
+    except AdapterError as exc:
+        # Model failure is a failed turn, never a fabricated reply: the
+        # merchant message stays, the failure is labelled, retry is a new
+        # send with a new key (same key replays this stored outcome).
+        return await _finish(
+            "حصلت مشكلة في عقل التسويق ومقدرتش أكمل الرد ده. رسالتك محفوظة، جرّب تبعت تاني.",
+            {"model": None, "reason": "brain_error", "error": type(exc).__name__},
+            status="failed",
+        )
     # Cost ledger: settled model cost, or honest unknown (NULL).
     from app.modules.marketing.screens_service import record_cost_event
 

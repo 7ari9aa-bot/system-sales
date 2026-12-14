@@ -1,269 +1,326 @@
 // @vitest-environment jsdom
-// Brand Marketing screens + eval fixes: four new tabs inside the one
-// workspace, full approval preview, per-item week decisions, Arabic
-// statuses/errors, chat single-send, tab aria, 48px touch targets.
-// The apparel-gate suite below renders the real page with a mocked API:
-// source assertions alone let a deep link fire marketing calls for a
-// non-apparel (or not-yet-known) shop, so the gate is proven by calls.
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+/**
+ * Rendered Brand Marketing shell tests (approved prototype): sidebar
+ * order/count, chat home, independent pages, legacy redirects,
+ * not-found, and the apparel/plan/flag gates proven by API calls —
+ * no marketing request fires before the gates pass.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-
-const src = readFileSync(path.resolve(__dirname, "./BrandMarketing.jsx"), "utf8");
 
 const mockApi = vi.fn();
 const mockUseAuth = vi.fn();
 vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
 
-const { default: BrandMarketing } = await import("./BrandMarketing.jsx");
-const { clearApplicationPlanGateCache } = await import(
-  "@/hooks/useApplicationPlanGate"
+const { default: BrandMarketingShell } = await import(
+  "./brandMarketing/BrandMarketingShell.jsx"
 );
+const { clearApplicationPlanGateCache } = await import("@/hooks/useApplicationPlanGate");
 
-describe("brand marketing screens", () => {
-  it("has library/brand/insights/accounts tabs in the same workspace", () => {
-    for (const tab of ["library", "brand", "insights", "accounts"]) {
-      expect(src).toContain(`["${tab}"`);
-    }
-    for (const path of [
-      "/marketing/workspace/library",
-      "/marketing/workspace/brand-brain",
-      "/marketing/workspace/insights",
-      "/marketing/workspace/accounts",
-    ]) {
-      expect(src).toContain(path);
-    }
-    expect(src).toContain('role="tablist"');
-    expect(src).toContain('role="tab"');
-    expect(src).toContain("aria-selected");
-  });
-
-  it("approval preview shows image/price/stock/channel/account/time/CTA", () => {
-    for (const needle of [
-      "p.caption", "p.price", "p.stock_count", "channelAr(t.channel)",
-      "t.account_name", "p.scheduled_at", "p.cta", "t.images",
-    ]) {
-      expect(src).toContain(needle);
-    }
-    expect(src).toContain("سبب التعديل");
-    expect(src).toContain("متأكد إنك هترفض البوست ده");
-  });
-
-  it("week decisions are per item and empty plans say why", () => {
-    expect(src).toContain("item_decisions: itemDecisions");
-    expect(src).toContain("أوافق على العنصر");
-    expect(src).toContain("مش هنوافق على خطة فاضية");
-  });
-
-  it("studio is real, statuses Arabic, ambiguous warned", () => {
-    expect(src).toContain('a.kind === "rendered"');
-    expect(src).toContain("النتيجة مش مؤكدة");
-    expect(src).toContain("ما تعيدش النشر");
-    expect(src).toContain("متجدول");
-    expect(src).toContain("اتنشر");
-  });
-
-  it("accounts: revocable grants + A0-A3 step-up, assistant never upgrades", () => {
-    expect(src).toContain("assistant-grants");
-    expect(src).toContain("step_up_confirmed: true");
-    expect(src).toContain("مش قابلة للمنح");
-  });
-
-  it("chat single-send, aria-live, dir auto, honest draft promise", () => {
-    expect(src).toContain("sendingRef");
-    expect(src).toContain('aria-live="polite"');
-    expect(src).toContain('dir="auto"');
-    expect(src).toContain("طابور موافقتك");
-    expect(src).toContain("اتسجل بس");
-  });
-
-  it("errors Arabic only, empty states have CTAs, touch targets 48px", () => {
-    expect(src).toContain("errorAr");
-    expect(src).toContain("/cashier/products/new");
-    expect(src).not.toContain('href="/products/new"');
-    expect(src).toContain("/settings/channels");
-    expect(src).toContain("min-h-12");
-    expect(src).toContain("min-w-12");
-    expect(src).not.toContain("�");
-  });
-
-  it("approved posts have a scheduling path (no dead end after approval)", () => {
-    expect(src).toContain("queue?status=approved");
-    expect(src).toContain("/schedule`");
-    expect(src).toContain("جدول البوست");
-    expect(src).toContain("معتمدة ومستنية الجدولة");
-    expect(src).toContain('data.mode !== "on"');
-    expect(src).toContain("datetime-local");
-  });
+const subscriptionFor = (code) => ({
+  plan: { code },
+  entitled_applications:
+    code === "business" || code === "enterprise"
+      ? ["retail.core", "growth.marketing"]
+      : ["retail.core"],
+  application_plans: { "growth.marketing": { code: "business", name: "Business" } },
 });
 
-describe("brand marketing routing / flag-off", () => {
-  it("deep-link tab comes from subpath or ?tab=, unknown falls back not 404", () => {
-    expect(src).toContain("tabFromPath");
-    expect(src).toContain('"brand-brain": "brand"');
-  });
-  it("flag-off is one clear screen with modern links, not a generic 404", () => {
-    expect(src).toContain("errorStatus === 404");
-    expect(src).toContain("لسه ما اتفعّلتش هنا");
-    expect(src).toContain('to="/website"');
-    expect(src).toContain('to="/dashboard"');
-  });
-});
+const workspace = {
+  mode: "shadow",
+  profile: { status: "active", store_name: "متجر الشتا", profile: {}, autonomy_level: 0 },
+  readiness: {},
+  queue_count: 2,
+  week_plan: null,
+};
 
-describe("brand marketing apparel-only gate", () => {
-  it("sidebar entry exists only for apparel", () => {
-    const sidebar = readFileSync(
-      path.resolve(__dirname, "../components/dashboard/Sidebar.jsx"),
-      "utf8",
-    );
-    expect(sidebar).toContain('activeApp?.vertical === "apparel"');
-    expect(sidebar).toContain('to: "/brand-marketing"');
-    expect(sidebar).toContain("تسويق البراند");
-    // Plan gate: locked apparel goes to the plans page with lock + plan name.
-    expect(sidebar).toContain("marketingGate.locked");
-    expect(sidebar).toContain("marketingGate.billingUrl");
-    expect(sidebar).toContain("planLabel: marketingGate.label");
-    expect(sidebar).toContain('data-testid="sidebar-brand-marketing-plan"');
-  });
-});
-
-describe("brand marketing apparel gate (rendered, mocked API)", () => {
-  const SCREEN_TABS = ["library", "brand", "insights", "accounts", "studio"];
-  const workspace = {
-    profile: null, queue_count: 0, week_plan: null, readiness: {}, mode: "shadow",
-  };
-
-  const authAs = (activeApp) =>
-    mockUseAuth.mockReturnValue({ activeApp, isLoadingAuth: false });
-
-  const page = (entry) => (
-    <MemoryRouter initialEntries={[entry]}>
-      <Routes>
-        <Route path="/brand-marketing/*" element={<BrandMarketing />} />
-        <Route path="/brand-marketing" element={<BrandMarketing />} />
-      </Routes>
-    </MemoryRouter>
-  );
-
-  const subscriptionFor = (code) => ({
-    plan: { code },
-    entitled_applications:
-      code === "business" || code === "enterprise"
-        ? ["retail.core", "growth.marketing"]
-        : ["retail.core"],
-    application_plans: {
-      "growth.marketing": { code: "business", name: "Business" },
-    },
-  });
-  const mockSubscription = (code) =>
-    mockApi.mockImplementation(async (path) => {
-      if (path === "/billing/subscription") return subscriptionFor(code);
-      if (path === "/marketing/workspace") return workspace;
-      if (path.startsWith("/marketing/workspace/queue")) return { items: [] };
+function mockBackend({ plan = "business", queueCount = 2, flagOff = false, library = null, weekPlan = null } = {}) {
+  mockApi.mockImplementation(async (path, options = {}) => {
+    if (path === "/billing/subscription") return subscriptionFor(plan);
+    if (flagOff) throw Object.assign(new Error("not found"), { status: 404 });
+    if (path === "/marketing/workspace") return { ...workspace, queue_count: queueCount, week_plan: weekPlan };
+    if (path.startsWith("/marketing/workspace/chat/threads")) {
+      if (options.method === "PATCH") return { id: "t1", title: "اسم جديد", status: "active" };
+      return {
+        threads: [
+          { id: "t1", title: "حملة تشكيلة الشتا", status: "active", updated_at: new Date().toISOString() },
+        ],
+        mode: "shadow",
+        brain_configured: false,
+      };
+    }
+    if (path.startsWith("/marketing/workspace/queue")) return { items: [] };
+    if (path.startsWith("/marketing/workspace/library")) {
+      if (library) return library(path);
       return { assets: [], templates: [], counts: {}, empty: true };
-    });
+    }
+    if (path.startsWith("/marketing/workspace/scheduling"))
+      return {
+        mode: "shadow", can_schedule_real: false,
+        schedule_blockers: ["workspace_shadow", "publish_gate_off"],
+        schedule_note: "المواعيد خطة معدة.", items: [], conflicts: [],
+        publish_records: [], awaiting_schedule: {}, empty: true,
+      };
+    if (path.startsWith("/marketing/workspace/campaigns"))
+      return { mode: "shadow", campaigns: [], ungrouped_content: { total: 0 }, read_only: true, empty: true };
+    if (path.startsWith("/marketing/workspace/channels-tools"))
+      return {
+        mode: "shadow", flags: {}, link_route: "/settings/channels",
+        channels: [
+          { platform: "facebook", connected: true, display_name: "صفحة المتجر", can_publish_now: false, supported_formats: [{ media_format: "post" }], unsupported_formats: [] },
+          { platform: "instagram", connected: false, can_publish_now: false, supported_formats: [], unsupported_formats: [] },
+        ],
+        excluded_channels: [
+          { platform: "whatsapp", reason_ar: "مش ضمن تسويق البراند حاليا؛ فيسبوك وإنستجرام بس." },
+          { platform: "tiktok", reason_ar: "مش ضمن تسويق البراند حاليا؛ فيسبوك وإنستجرام بس." },
+        ],
+        tools: [
+          { id: "publish", label_ar: "النشر", available: false, state: "unavailable", reason_ar: "النشر بيعدي على موافقة التاجر." },
+        ],
+      };
+    if (path.startsWith("/marketing/workspace/settings"))
+      return {
+        mode: "shadow", flags: { workspace_mode: "shadow", publish_gate: "off" },
+        profile_status: "active", store_name: "متجر الشتا",
+        autonomy: {
+          level: 0, code: "A0", label_ar: "موافقة على كل بوست", effective: false,
+          inert_reason_ar: "المستوى ده محفوظ كتفضيل ولسه مالوش تنفيذ فعلي.",
+          levels: [{ level: 0, code: "A0", label_ar: "موافقة على كل بوست" }],
+        },
+        grants: [{ capability: "view_status", granted: true, grantable: true }],
+        channels: [{ platform: "facebook", connected: true, can_publish_now: false }],
+        linking: { route: "/settings/channels", note_ar: "ربط الحسابات من إعدادات القنوات العامة بس." },
+        merchant_screen_only: ["approve", "publish", "schedule"],
+      };
+    if (path.startsWith("/marketing/workspace/brand-brain"))
+      return { constitution: null, versions: [], unconfirmed_inferred: [], feedback_ledger: [], empty: true };
+    if (path.startsWith("/marketing/workspace/insights"))
+      return {
+        publish_counts: {}, published_or_verified: 0, scheduled: 0, ambiguous: 0,
+        recent_publishes: [], experiments: [], trust_ledger: [], refused_actions: 0,
+        cost: { note: "لسه مفيش بيانات تكلفة كافية." }, scope_note: "من سجلات التسويق.", empty: true,
+      };
+    if (path.startsWith("/marketing/workspace/accounts"))
+      return {
+        channels: [
+          { platform: "facebook", connected: true, display_name: "صفحة المتجر", publish_note: "النشر مقفول في الوضع التجريبي." },
+          { platform: "instagram", connected: false, publish_note: "اربط الحساب الأول." },
+        ],
+        profile_status: "active", store_name: "متجر الشتا",
+        autonomy: {}, assistant_grants: {}, assistant_forbidden: [],
+      };
+    return {};
+  });
+}
 
+const page = (entry) => (
+  <MemoryRouter initialEntries={[entry]}>
+    <Routes>
+      <Route path="/brand-marketing/*" element={<BrandMarketingShell />} />
+      <Route path="/brand-marketing" element={<BrandMarketingShell />} />
+    </Routes>
+  </MemoryRouter>
+);
+const authAs = (activeApp) =>
+  mockUseAuth.mockReturnValue({ activeApp, isLoadingAuth: false });
+const marketingCalls = () =>
+  mockApi.mock.calls.filter(([path]) => String(path).startsWith("/marketing/"));
+
+describe("brand marketing shell (rendered, mocked API)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     clearApplicationPlanGateCache();
-    mockSubscription("business");
+    mockBackend();
+    authAs({ id: "a1", vertical: "apparel" });
   });
   afterEach(() => cleanup());
 
-  it.each(SCREEN_TABS)(
+  it("chat is home with the internal sidebar in approved order + review count", async () => {
+    render(page("/brand-marketing"));
+    expect(await screen.findByTestId("bm-shell")).toBeTruthy();
+    expect(await screen.findByTestId("bm-chat")).toBeTruthy();
+    const sidebar = screen.getByTestId("bm-sidebar");
+    const labels = [...sidebar.querySelectorAll("button")].map((b) => b.textContent.trim());
+    const order = ["محادثة جديدة", "مراجعة المحتوى", "المكتبة", "الحملات", "الجدولة", "القنوات والأدوات", "المزيد"];
+    let last = -1;
+    for (const label of order) {
+      const index = labels.findIndex((text) => text.includes(label));
+      expect(index, label).toBeGreaterThan(last);
+      last = index;
+    }
+    expect(screen.getByTestId("bm-review-count").textContent).toContain("2");
+    expect(screen.getByPlaceholderText(/بحث في المحادثات/)).toBeTruthy();
+    expect(await screen.findByText("حملة تشكيلة الشتا")).toBeTruthy();
+    expect(screen.getByText("الأخيرة")).toBeTruthy();
+    // No intent chips anywhere.
+    expect(screen.queryByText("جهّز بوست")).toBeNull();
+  });
+
+  it("review count hides at zero", async () => {
+    mockBackend({ queueCount: 0 });
+    render(page("/brand-marketing"));
+    await screen.findByTestId("bm-shell");
+    expect(screen.queryByTestId("bm-review-count")).toBeNull();
+  });
+
+  it("independent pages render from their read models", async () => {
+    render(page("/brand-marketing/channels"));
+    expect(await screen.findByRole("heading", { name: "القنوات والأدوات" })).toBeTruthy();
+    expect(await screen.findByText(/مش ضمن تسويق البراند حاليا: واتساب وتيك توك/)).toBeTruthy();
+    expect(screen.getByText("فيسبوك")).toBeTruthy();
+    expect(screen.getByText("إنستجرام")).toBeTruthy();
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/channels-tools"));
+  });
+
+  it("settings: grants toggle, autonomy honestly locked in shadow", async () => {
+    render(page("/brand-marketing/settings"));
+    expect(await screen.findByRole("heading", { name: "إعدادات التسويق" })).toBeTruthy();
+    expect(await screen.findByText(/تغيير الاستقلالية مقفول دلوقتي/)).toBeTruthy();
+    expect(screen.queryByText(/رقّي الاستقلالية/)).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: /مسموحة — اسحبها/ }));
+    await waitFor(() =>
+      expect(mockApi).toHaveBeenCalledWith(
+        "/marketing/workspace/accounts/assistant-grants",
+        { method: "POST", body: { capability: "view_status", granted: false } },
+      ));
+  });
+
+  it("scheduling says planned is not scheduled, campaigns read-only", async () => {
+    const { unmount } = render(page("/brand-marketing/scheduling"));
+    expect(await screen.findByRole("heading", { name: "الجدولة" })).toBeTruthy();
+    unmount();
+    render(page("/brand-marketing/campaigns"));
+    expect(await screen.findByRole("heading", { name: "الحملات" })).toBeTruthy();
+    expect(await screen.findByText(/لسه مفيش حملات/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /ابدأ|وقّف الحملة|انشر/ })).toBeNull();
+  });
+
+  it("legacy approval link redirects to review; unknown is not-found", async () => {
+    const { unmount } = render(page("/brand-marketing/approval"));
+    expect(await screen.findByRole("heading", { name: "مراجعة المحتوى" })).toBeTruthy();
+    unmount();
+    render(page("/brand-marketing/nope"));
+    expect(await screen.findByTestId("bm-not-found")).toBeTruthy();
+    expect(screen.getByText("الصفحة دي مش موجودة")).toBeTruthy();
+  });
+
+  it.each(["library", "brand", "insights", "accounts", "studio", "review", "settings", "campaigns", "channels", "scheduling", "overview", "chat"])(
     "non-apparel deep link /brand-marketing/%s fires no marketing API call",
-    async (tab) => {
+    async (segment) => {
       authAs({ id: "a2", vertical: "retail" });
-      render(page(`/brand-marketing/${tab}`));
+      render(page(`/brand-marketing/${segment}`));
       expect(await screen.findByText(/الصفحة غير موجودة/)).toBeTruthy();
       expect(mockApi).not.toHaveBeenCalled();
     },
   );
 
-  it.each(SCREEN_TABS)(
-    "activeApp null deep link /brand-marketing/%s fires no marketing API call",
-    async (tab) => {
-      authAs(null);
-      render(page(`/brand-marketing/${tab}`));
-      expect(await screen.findByText(/اختار المحل الأول/)).toBeTruthy();
-      expect(screen.getByRole("link", { name: /اختار المحل/ }).getAttribute("href"))
-        .toBe(`/choose-app?returnTo=${encodeURIComponent(`/brand-marketing/${tab}`)}`);
-      expect(mockApi).not.toHaveBeenCalled();
-    },
-  );
-
-  it("apparel deep link loads the workspace and its screen", async () => {
-    authAs({ id: "a1", vertical: "apparel" });
-    render(page("/brand-marketing/library"));
-    await waitFor(() =>
-      expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/library"));
-    expect(mockApi).toHaveBeenCalledWith("/marketing/workspace");
-    expect(await screen.findByRole("tab", { name: "المكتبة" })).toBeTruthy();
-  });
-
-  it("calls start only once apparel is proven (null -> apparel)", async () => {
+  it("activeApp null fires no marketing API call and offers shop choice", async () => {
     authAs(null);
-    const { rerender } = render(page("/brand-marketing/insights"));
+    render(page("/brand-marketing/library"));
     expect(await screen.findByText(/اختار المحل الأول/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /اختار المحل/ }).getAttribute("href"))
+      .toBe(`/choose-app?returnTo=${encodeURIComponent("/brand-marketing/library")}`);
     expect(mockApi).not.toHaveBeenCalled();
-    authAs({ id: "a1", vertical: "apparel" });
-    rerender(page("/brand-marketing/insights"));
-    await waitFor(() =>
-      expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/insights"));
   });
 
   it.each(["starter", "pro"])(
-    "%s apparel deep link is plan-locked: business named, plans link, no marketing API",
-    async (code) => {
-      mockSubscription(code);
-      authAs({ id: "a1", vertical: "apparel" });
+    "%s apparel is plan-locked: business named, plans link, no marketing API",
+    async (plan) => {
+      mockBackend({ plan });
       render(page("/brand-marketing/chat"));
       expect(await screen.findByText(/مش داخل خطتك الحالية/)).toBeTruthy();
-      expect(screen.getByTestId("brand-marketing-required-plan").textContent)
-        .toBe("الأعمال");
+      expect(screen.getByTestId("brand-marketing-required-plan").textContent).toBe("الأعمال");
       expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
         .toBe("/settings/plans");
-      const marketingCalls = mockApi.mock.calls.filter(([path]) =>
-        String(path).startsWith("/marketing/"),
-      );
-      expect(marketingCalls).toEqual([]);
-      expect(mockApi).toHaveBeenCalledWith("/billing/subscription");
+      expect(marketingCalls()).toEqual([]);
     },
   );
 
-  it("enterprise apparel deep link opens normally", async () => {
-    mockSubscription("enterprise");
-    authAs({ id: "a1", vertical: "apparel" });
-    render(page("/brand-marketing/chat"));
-    await waitFor(() =>
-      expect(mockApi).toHaveBeenCalledWith("/marketing/workspace"));
-    expect(screen.queryByText(/مش داخل خطتك الحالية/)).toBeNull();
+  it("flag off is one honest screen on every subpath", async () => {
+    mockBackend({ flagOff: true });
+    render(page("/brand-marketing/library"));
+    expect(await screen.findByText(/لسه ما اتفعّلتش هنا/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /ارجع للوحة التحكم/ })).toBeTruthy();
+    expect(screen.queryByTestId("bm-shell")).toBeNull();
   });
 
-  it("unknown subscription fires no marketing API and claims no plan", async () => {
-    mockApi.mockRejectedValue(new Error("network"));
-    authAs({ id: "a1", vertical: "apparel" });
-    render(page("/brand-marketing/chat"));
-    expect(await screen.findByText(/مش قادرين نتأكد من خطة محلك/)).toBeTruthy();
-    expect(screen.queryByText(/الأعمال/)).toBeNull();
-    const marketingCalls = mockApi.mock.calls.filter(([path]) =>
-      String(path).startsWith("/marketing/"),
-    );
-    expect(marketingCalls).toEqual([]);
+  it("library renders templates once, shows total/truncated, loads more", async () => {
+    const template = {
+      id: "tpl@1", kind: "template", title: "قالب الشتا", version: 1,
+      usage_count: 3, rights_status: "owned", check_status: "ok", source: "studio_specs",
+    };
+    mockBackend({
+      library: (path) => {
+        const offset = Number(new URLSearchParams(path.split("?")[1] || "").get("offset") || 0);
+        if (offset === 0)
+          return {
+            assets: [template], items: [template], templates: [template],
+            counts: { template: 1 }, total: 2, has_more: true, truncated: true,
+            empty: false,
+          };
+        return {
+          assets: [{
+            id: "a2", kind: "original", title: "صورة الجاكيت", usage_count: 1,
+            rights_status: "owned", check_status: "ok", source: "product_images",
+          }],
+          items: [], templates: [], counts: {}, total: 2, has_more: false,
+          truncated: true, empty: false,
+        };
+      },
+    });
+    render(page("/brand-marketing/library"));
+    expect(await screen.findByText("قالب الشتا")).toBeTruthy();
+    // Exactly once: assets already carry the template.
+    expect(screen.getAllByText("قالب الشتا")).toHaveLength(1);
+    expect(screen.getByTestId("bm-library-total").textContent).toContain("2");
+    expect(screen.getByTestId("bm-library-truncated")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("bm-library-more"));
+    expect(await screen.findByText("صورة الجاكيت")).toBeTruthy();
+    expect(screen.queryByTestId("bm-library-more")).toBeNull();
+    const libraryCalls = mockApi.mock.calls
+      .map(([path]) => String(path))
+      .filter((path) => path.startsWith("/marketing/workspace/library"));
+    expect(libraryCalls.some((path) => path.includes("offset=1"))).toBe(true);
   });
 
-  it("403 on load is not blamed on edit permission: plan or permission, with plans link", async () => {
-    authAs({ id: "a1", vertical: "apparel" });
+  it("week-plan item approval shows the product preview, never blind", async () => {
+    mockBackend({
+      weekPlan: {
+        id: "plan-1", week_start: new Date().toISOString(), status: "in_review",
+        items: [{
+          id: "item-1", spec_id: null, product_id: "p1", channel: "facebook",
+          account_id: "page-1", scheduled_at: new Date().toISOString(),
+          status: "planned", note: null,
+          preview: {
+            product_title: "جاكيت شتوي", price: "450", currency: "EGP",
+            stock_count: 35, image_url: "https://cdn.example/jacket.jpg",
+          },
+        }, {
+          id: "item-2", spec_id: null, product_id: "p2", channel: "facebook",
+          account_id: "page-1", scheduled_at: new Date().toISOString(),
+          status: "planned", note: null, preview: {},
+        }],
+      },
+    });
+    render(page("/brand-marketing/scheduling"));
+    expect(await screen.findByText("جاكيت شتوي")).toBeTruthy();
+    expect(screen.getByText(/450/)).toBeTruthy();
+    // Only the previewed item can be approved; the blind one routes
+    // to review instead.
+    expect(screen.getAllByRole("button", { name: "أوافق على العنصر" })).toHaveLength(1);
+    expect(screen.getByText(/معاينة العنصر مش متاحة/)).toBeTruthy();
+  });
+
+  it("403 on load is not blamed on edit permission", async () => {
     mockApi.mockImplementation(async (path) => {
       if (path === "/billing/subscription") return subscriptionFor("business");
       throw Object.assign(new Error("forbidden"), { status: 403 });
     });
     render(page("/brand-marketing"));
     expect(await screen.findByText(/مش داخل خطتك أو صلاحيتك/)).toBeTruthy();
-    expect(screen.queryByText(/صلاحيتك للعرض بس/)).toBeNull();
     expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
       .toBe("/settings/plans");
   });

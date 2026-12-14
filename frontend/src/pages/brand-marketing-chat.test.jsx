@@ -1,41 +1,63 @@
-// Deep marketing chat surface: structured context, decision/confirmation
-// cards, provenance/status cards. Source assertions in the house style of
-// marketing-ux-pass.test.jsx (the page itself needs the API to render).
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { resolveBrandMarketingRoute } from "./brandMarketing/routes";
 
-const src = readFileSync(new URL("./BrandMarketing.jsx", import.meta.url), "utf8");
-
-describe("brand marketing deep chat", () => {
-  it("sends screen + selected element context with every chat turn", () => {
-    expect(src).toContain("context: { screen: tab, selected }");
-    expect(src).toContain("اتكلم عن البوست ده");
-    expect(src).toContain("selected_kind");
+describe("brand marketing workspace routing", () => {
+  it("chat is home, with optional thread id", () => {
+    expect(resolveBrandMarketingRoute("/brand-marketing")).toMatchObject({ page: "chat", threadId: null });
+    expect(resolveBrandMarketingRoute("/brand-marketing/chat")).toMatchObject({ page: "chat" });
+    expect(resolveBrandMarketingRoute("/brand-marketing/chat/t-1")).toMatchObject({ page: "chat", threadId: "t-1" });
   });
 
-  it("decisions and confirmations execute only from cards", () => {
-    expect(src).toContain('card.kind === "decision"');
-    expect(src).toContain('card.kind === "confirmation"');
-    expect(src).toContain("/marketing/control/confirm");
-    expect(src).toContain("confirmation_token");
-    expect(src).toContain("الموافقة من كارت القرار بس");
-  });
-
-  it("renders provenance, status, clarification and navigation cards", () => {
-    for (const kind of ["provenance", "status", "performance", "clarification", "navigation"]) {
-      expect(src).toContain(`card.kind === "${kind}"`);
+  it("every surface is an independent page", () => {
+    for (const page of ["review", "scheduling", "studio", "library", "brand",
+      "insights", "accounts", "settings", "campaigns", "channels", "overview"]) {
+      expect(resolveBrandMarketingRoute(`/brand-marketing/${page}`)).toEqual({ page });
     }
-    expect(src).toContain("الخلفية مولّدة بالذكاء الاصطناعي");
-    expect(src).toContain("unknown_note");
+    expect(resolveBrandMarketingRoute("/brand-marketing/campaigns/c-1"))
+      .toEqual({ page: "campaigns", campaignId: "c-1" });
   });
 
-  it("quick actions are structured intents, Arabic-first, touch-sized", () => {
-    for (const intent of ["view_status", "view_performance", "explain_provenance",
-                          "request_post", "request_campaign", "request_week"]) {
-      expect(src).toContain(intent);
-    }
-    expect(src).toContain("min-h-12");
-    expect(src).toContain('aria-live="polite"');
-    expect(src).not.toContain("��");
+  it("legacy tab addresses redirect to their page", () => {
+    expect(resolveBrandMarketingRoute("/brand-marketing/approval").redirect).toBe("/brand-marketing/review");
+    expect(resolveBrandMarketingRoute("/brand-marketing/week").redirect).toBe("/brand-marketing/scheduling");
+    expect(resolveBrandMarketingRoute("/brand-marketing/week-plan").redirect).toBe("/brand-marketing/scheduling");
+    expect(resolveBrandMarketingRoute("/brand-marketing/brand-brain").redirect).toBe("/brand-marketing/brand");
+    expect(resolveBrandMarketingRoute("/brand-marketing", "?tab=library").redirect).toBe("/brand-marketing/library");
+    expect(resolveBrandMarketingRoute("/brand-marketing", "?tab=approval").redirect).toBe("/brand-marketing/review");
+  });
+
+  it("unknown segments are not-found, never a fallback tab", () => {
+    expect(resolveBrandMarketingRoute("/brand-marketing/nope").page).toBe("not-found");
+    expect(resolveBrandMarketingRoute("/brand-marketing/review/extra").page).toBe("not-found");
+    expect(resolveBrandMarketingRoute("/brand-marketing/chat/a/b").page).toBe("not-found");
+  });
+
+  it("malformed % segment is not-found, not a crash", () => {
+    expect(resolveBrandMarketingRoute("/brand-marketing/%").page).toBe("not-found");
+    expect(resolveBrandMarketingRoute("/brand-marketing/chat/%zz").page).toBe("chat");
+  });
+
+  it("legacy redirect preserves the selected context", () => {
+    const route = resolveBrandMarketingRoute(
+      "/brand-marketing/approval",
+      "?selected_kind=spec&selected_id=s1&selected_label=" + encodeURIComponent("بوست الشتا"),
+    );
+    expect(route.redirect).toContain("/brand-marketing/review?");
+    expect(route.redirect).toContain("selected_kind=spec");
+    expect(route.redirect).toContain("selected_id=s1");
+    expect(route.context).toMatchObject({ kind: "spec", id: "s1" });
+    const tab = resolveBrandMarketingRoute(
+      "/brand-marketing",
+      "?tab=approval&selected_kind=spec&selected_id=s2",
+    );
+    expect(tab.redirect).toContain("selected_id=s2");
+  });
+
+  it("selected-element deep link carries a human context, not an overlay", () => {
+    const route = resolveBrandMarketingRoute(
+      "/brand-marketing/chat",
+      "?selected_kind=spec&selected_id=s1&selected_label=" + encodeURIComponent("بوست الشتا"),
+    );
+    expect(route.context).toEqual({ kind: "spec", id: "s1", label: "بوست الشتا" });
   });
 });

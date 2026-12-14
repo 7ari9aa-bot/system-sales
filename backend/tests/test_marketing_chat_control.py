@@ -209,7 +209,12 @@ async def test_context_knows_screen_element_and_stale_or_foreign_is_ambiguous(se
         tenant_id=TENANT,
         context={
             "screen": "approval",
-            "selected": {"kind": "spec", "id": "spec-1", "revision": 1, "spec_hash": row.spec_hash},
+            "selected": {
+                "kind": "spec",
+                "id": "spec-1",
+                "revision": 1,
+                "spec_hash": row.spec_hash,
+            },
         },
     )
     assert ok["selected"]["headline"] == "تشكيلة شتوية جديدة"
@@ -503,7 +508,13 @@ async def test_unknown_outcome_asks_status_and_blocks_cancel(session):
 @pytest.mark.asyncio
 async def test_assistant_matrix_r4_screen_only_and_data_edits_refused(session):
     await _seed(session)
-    for action in ("approve", "publish", "schedule", "upgrade_autonomy", "link_account"):
+    for action in (
+        "approve",
+        "publish",
+        "schedule",
+        "upgrade_autonomy",
+        "link_account",
+    ):
         with pytest.raises(cc.ChatControlError) as exc:
             await cc.assistant_action(
                 session,
@@ -624,6 +635,26 @@ async def test_arabic_chat_intents_without_brain_read_records(session):
     )
     card = next(c for c in status["cards"] if c["kind"] == "status")
     assert card["queue_count"] == 1
+
+
+def test_screens_cover_independent_pages_and_legacy_names():
+    for page in (
+        "chat",
+        "review",
+        "scheduling",
+        "studio",
+        "library",
+        "brand",
+        "insights",
+        "accounts",
+        "settings",
+        "campaigns",
+        "channels",
+        "overview",
+        "approval",
+        "week",
+    ):
+        assert page in cc.SCREENS
 
 
 def test_main_assistant_tool_flag_and_schema_boundaries():

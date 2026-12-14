@@ -140,7 +140,7 @@ async def session():
         for ddl in (
             "CREATE TABLE public.products (id TEXT, tenant_id TEXT, title TEXT, status TEXT)",
             "CREATE TABLE public.product_images "
-            "(id TEXT, tenant_id TEXT, product_id TEXT, position INT)",
+            "(id TEXT, tenant_id TEXT, product_id TEXT, url TEXT, position INT)",
             "CREATE TABLE public.product_variants "
             "(id TEXT, tenant_id TEXT, product_id TEXT, price NUMERIC, "
             "compare_at_price NUMERIC, is_active INT)",
@@ -197,7 +197,13 @@ async def test_activation_empty_catalog_and_no_page_is_honest(session):
 @pytest.mark.asyncio
 async def test_assistant_control_boundaries(session):
     await svc.activate(session, tenant_id=TENANT, workspace_id=None, actor_id="u1", now=NOW)
-    for forbidden in ("approve", "publish", "schedule", "upgrade_autonomy", "link_account"):
+    for forbidden in (
+        "approve",
+        "publish",
+        "schedule",
+        "upgrade_autonomy",
+        "link_account",
+    ):
         with pytest.raises(svc.WorkspaceError):
             await svc.control_action(
                 session,
@@ -258,6 +264,8 @@ async def test_decision_edit_reject_and_tenant_isolation(session):
             spec_id="spec-1",
             decision="rejected",
             actor_id="u2",
+            expected_revision=1,
+            expected_spec_hash="x",
             now=NOW,
         )
     # Edit returns to review with a new revision.
@@ -271,6 +279,41 @@ async def test_decision_edit_reject_and_tenant_isolation(session):
         now=NOW,
     )
     assert row.status == "in_review" and row.current_revision == 2
+    # A decision without the preview binding, or against a stale
+    # revision/hash (card rendered before the edit), refuses and
+    # records nothing.
+    with pytest.raises(svc.WorkspaceError, match="stale decision"):
+        await svc.decide_spec(
+            session,
+            tenant_id=TENANT,
+            spec_id="spec-1",
+            decision="approved",
+            actor_id="u1",
+            now=NOW,
+        )
+    with pytest.raises(svc.WorkspaceError, match="stale decision"):
+        await svc.decide_spec(
+            session,
+            tenant_id=TENANT,
+            spec_id="spec-1",
+            decision="approved",
+            actor_id="u1",
+            expected_revision=1,
+            expected_spec_hash=row.spec_hash,
+            now=NOW,
+        )
+    with pytest.raises(svc.WorkspaceError, match="stale decision"):
+        await svc.decide_spec(
+            session,
+            tenant_id=TENANT,
+            spec_id="spec-1",
+            decision="rejected",
+            actor_id="u1",
+            expected_revision=row.current_revision,
+            expected_spec_hash="0" * 64,
+            now=NOW,
+        )
+    assert row.status == "in_review"
     # Reject stops it; further decisions are refused.
     row = await svc.decide_spec(
         session,
@@ -278,6 +321,8 @@ async def test_decision_edit_reject_and_tenant_isolation(session):
         spec_id="spec-1",
         decision="rejected",
         actor_id="u1",
+        expected_revision=row.current_revision,
+        expected_spec_hash=row.spec_hash,
         now=NOW,
     )
     assert row.status == "rejected"
@@ -288,6 +333,8 @@ async def test_decision_edit_reject_and_tenant_isolation(session):
             spec_id="spec-1",
             decision="approved",
             actor_id="u1",
+            expected_revision=row.current_revision,
+            expected_spec_hash=row.spec_hash,
             now=NOW,
         )
     # Scheduling an unapproved post is refused before any gate call.
@@ -352,6 +399,12 @@ async def test_week_plan_store_timezone_idempotent_and_per_item_decision(session
     data = await svc.overview(session, TENANT)
     assert len(data["items"]) == 1
     item = data["items"][0]
+    # Item decision preview: product facts, never date/channel only.
+    previews = await svc.plan_item_previews(session, tenant_id=TENANT, items=data["items"])
+    preview = previews[str(item.id)]
+    assert preview["product_title"] == "فستان"
+    assert preview["price"] == "450"
+    assert preview["stock_count"] == "10"
     # Eval P1: approving a week with no connected account is refused.
     with pytest.raises(svc.WorkspaceError, match="no connected account"):
         await svc.decide_week_plan(

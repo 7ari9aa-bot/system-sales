@@ -18,10 +18,15 @@ from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.modules.marketing import chat_control as cc
+from app.modules.marketing import chat_threads as threads_svc
 from app.modules.marketing import workspace_service as svc
 from app.modules.marketing.routers.schemas_out import (
     CardOut,
+    ChatMessageListOut,
     ChatOut,
+    ChatSendOut,
+    ChatThreadListOut,
+    ChatThreadOut,
     ControlActionOut,
     ControlLookupOut,
     ControlStatusOut,
@@ -72,6 +77,7 @@ _AR_ERRORS = (
     ("facts block", "حقائق المنتج مانعة الخطوة دي دلوقتي، راجع المنتج."),
     ("no rendered artifact", "البوست لسه ما اتصيّرش، جهّز الصورة الأول."),
     ("decision no longer open", "القرار على البوست ده اتقفل خلاص."),
+    ("stale decision", "البوست اتغيّر من آخر مرة شفته، راجع النسخة الحالية ووافق عليها من جديد."),
     ("unknown", "قيمة مش معروفة، راجع الاختيار."),
 )
 
@@ -93,6 +99,11 @@ def _err(exc: Exception) -> HTTPException:
 class DecisionIn(BaseModel):
     decision: str
     reason: str | None = None
+    # Spec decisions are bound to the exact preview shown (chat card /
+    # review page): both are required there and a mismatch refuses.
+    # Week-plan decisions do not use them.
+    expected_revision: int | None = None
+    expected_spec_hash: str | None = None
     # Per-item week decisions: item_id -> approved|rejected. The router
     # must forward these; dropping them forced blind all-or-nothing.
     item_decisions: dict[str, str] | None = None
@@ -146,6 +157,26 @@ class ChatIn(BaseModel):
     external_content: list[ExternalIn] = Field(default_factory=list, max_length=5)
 
 
+class ChatThreadCreateIn(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    # Retry key for "new conversation": same key returns the same thread.
+    client_key: str | None = Field(default=None, max_length=128)
+
+
+class ChatThreadUpdateIn(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    status: str | None = None  # active | archived
+
+
+class ChatSendIn(BaseModel):
+    message: str = Field(min_length=1, max_length=4000)
+    # Required: a retried send replays the stored turn, never re-runs
+    # the brain. Free text only — no intent field on the thread path.
+    idempotency_key: str = Field(min_length=1, max_length=128)
+    context: ChatContextIn | None = None
+    external_content: list[ExternalIn] = Field(default_factory=list, max_length=5)
+
+
 class ConfirmIn(BaseModel):
     confirmation_token: str = Field(min_length=10, max_length=8000)
 
@@ -172,7 +203,7 @@ def _profile_out(profile) -> dict | None:
     }
 
 
-def _item_out(item) -> dict:
+def _item_out(item, preview: dict | None = None) -> dict:
     return {
         "id": str(item.id),
         "spec_id": item.spec_id,
@@ -182,7 +213,17 @@ def _item_out(item) -> dict:
         "scheduled_at": item.scheduled_at.isoformat(),
         "status": item.status,
         "note": item.note,
+        # Full item preview: deciding on date/channel/status alone
+        # would be a blind approval.
+        "preview": preview or {},
     }
+
+
+async def _items_out(ctx, items) -> list[dict]:
+    previews = await svc.plan_item_previews(
+        ctx.session, tenant_id=ctx.tenant_id, items=items, currency=ctx.currency
+    )
+    return [_item_out(i, previews.get(str(i.id))) for i in items]
 
 
 def _spec_out(row) -> dict:
@@ -214,7 +255,7 @@ async def get_workspace(ctx: TenantCtxDep):
                 "id": str(plan.id),
                 "week_start": plan.week_start.isoformat(),
                 "status": plan.status,
-                "items": [_item_out(i) for i in data["items"]],
+                "items": await _items_out(ctx, data["items"]),
             }
             if plan
             else None
@@ -285,7 +326,7 @@ async def build_week_plan(ctx: WriteCtx, channel: str = "facebook"):
             "id": str(plan.id),
             "week_start": plan.week_start.isoformat(),
             "status": plan.status,
-            "items": [_item_out(i) for i in data["items"]],
+            "items": await _items_out(ctx, data["items"]),
         }
     }
 
@@ -345,6 +386,8 @@ async def decide_post(ctx: WriteCtx, spec_id: str, body: DecisionIn):
             decision=body.decision,
             actor_id=str(ctx.user.id),
             reason=body.reason,
+            expected_revision=body.expected_revision,
+            expected_spec_hash=body.expected_spec_hash,
             currency=ctx.currency,
         )
     except svc.WorkspaceError as exc:
@@ -414,7 +457,159 @@ async def marketing_chat(ctx: WriteCtx, body: ChatIn):
             intent=body.intent,
             external_content=[e.model_dump() for e in body.external_content],
             brain=build_brain(),
+            currency=ctx.currency,
         )
+    except cc.ChatControlError as exc:
+        raise HTTPException(
+            status_code=422, detail={"message": str(exc), "card": exc.card}
+        ) from exc
+
+
+# --- marketing chat threads (conversations / recents) ----------------------
+# Same surface gate as the rest of the workspace: plan entitlement on the
+# router, MARKETING_BRAND_WORKSPACE mode + apparel vertical in
+# _require_surface. Reads for any tenant member, writes need
+# marketing:write; threads themselves are private to their creator.
+
+
+def _thread_err(exc: Exception) -> HTTPException:
+    if isinstance(exc, threads_svc.ChatThreadError) and "not found" in str(exc):
+        return HTTPException(status_code=404, detail="Not found")
+    return _err(exc)
+
+
+@router.post("/marketing/workspace/chat/threads", status_code=201, response_model=ChatThreadOut)
+async def create_chat_thread(ctx: WriteCtx, body: ChatThreadCreateIn):
+    await _require_surface(ctx, write=True)
+    thread, _created = await threads_svc.create_thread(
+        ctx.session,
+        tenant_id=ctx.tenant_id,
+        workspace_id=ctx.workspace_id,
+        user_id=ctx.user.id,
+        title=body.title,
+        client_key=body.client_key,
+    )
+    return threads_svc.thread_out(thread)
+
+
+@router.get("/marketing/workspace/chat/threads", response_model=ChatThreadListOut)
+async def list_chat_threads(
+    ctx: TenantCtxDep,
+    search: str | None = None,
+    include_archived: bool = False,
+    status: str | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    before: datetime | None = None,
+):
+    mode = await _require_surface(ctx)
+    if status is not None and status not in ("active", "archived"):
+        raise HTTPException(status_code=422, detail="unknown thread status")
+    from app.modules.marketing.models.transport import build_brain
+
+    rows = await threads_svc.list_threads(
+        ctx.session,
+        tenant_id=ctx.tenant_id,
+        user_id=ctx.user.id,
+        search=search,
+        include_archived=include_archived,
+        status=status,
+        limit=limit,
+        before=before,
+    )
+    return {
+        "threads": [threads_svc.thread_out(row) for row in rows],
+        "mode": mode,
+        # Honest brain state for the composer; building the adapter makes
+        # no model call, it only proves flag+key configuration.
+        "brain_configured": build_brain() is not None,
+    }
+
+
+@router.get("/marketing/workspace/chat/threads/{thread_id}", response_model=ChatThreadOut)
+async def get_chat_thread(ctx: TenantCtxDep, thread_id: uuid.UUID):
+    await _require_surface(ctx)
+    try:
+        thread = await threads_svc.get_thread(
+            ctx.session, tenant_id=ctx.tenant_id, user_id=ctx.user.id, thread_id=thread_id
+        )
+    except threads_svc.ChatThreadError as exc:
+        raise _thread_err(exc) from exc
+    return threads_svc.thread_out(thread)
+
+
+@router.patch("/marketing/workspace/chat/threads/{thread_id}", response_model=ChatThreadOut)
+async def update_chat_thread(ctx: WriteCtx, thread_id: uuid.UUID, body: ChatThreadUpdateIn):
+    await _require_surface(ctx, write=True)
+    try:
+        thread = await threads_svc.update_thread(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user.id,
+            thread_id=thread_id,
+            title=body.title,
+            status=body.status,
+        )
+    except threads_svc.ChatThreadError as exc:
+        raise _thread_err(exc) from exc
+    return threads_svc.thread_out(thread)
+
+
+@router.get(
+    "/marketing/workspace/chat/threads/{thread_id}/messages",
+    response_model=ChatMessageListOut,
+)
+async def list_chat_messages(
+    ctx: TenantCtxDep,
+    thread_id: uuid.UUID,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    before_seq: int | None = None,
+):
+    await _require_surface(ctx)
+    try:
+        thread = await threads_svc.get_thread(
+            ctx.session, tenant_id=ctx.tenant_id, user_id=ctx.user.id, thread_id=thread_id
+        )
+        rows = await threads_svc.list_messages(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user.id,
+            thread_id=thread_id,
+            limit=limit,
+            before_seq=before_seq,
+        )
+    except threads_svc.ChatThreadError as exc:
+        raise _thread_err(exc) from exc
+    return {
+        "thread": threads_svc.thread_out(thread),
+        "messages": [threads_svc.message_out(row) for row in rows],
+    }
+
+
+@router.post(
+    "/marketing/workspace/chat/threads/{thread_id}/messages",
+    status_code=201,
+    response_model=ChatSendOut,
+)
+async def send_chat_message(ctx: WriteCtx, thread_id: uuid.UUID, body: ChatSendIn):
+    await _require_surface(ctx, write=True)
+    from app.modules.marketing.models.transport import build_brain
+
+    try:
+        return await threads_svc.send_message(
+            ctx.session,
+            tenant_id=ctx.tenant_id,
+            workspace_id=ctx.workspace_id,
+            user_id=ctx.user.id,
+            thread_id=thread_id,
+            message=body.message,
+            idempotency_key=body.idempotency_key,
+            context=body.context.model_dump() if body.context else None,
+            external_content=[e.model_dump() for e in body.external_content],
+            brain=build_brain(),
+            currency=ctx.currency,
+        )
+    except threads_svc.ChatThreadError as exc:
+        raise _thread_err(exc) from exc
     except cc.ChatControlError as exc:
         raise HTTPException(
             status_code=422, detail={"message": str(exc), "card": exc.card}

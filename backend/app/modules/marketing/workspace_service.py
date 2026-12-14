@@ -32,6 +32,16 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.application_entitlements import entitled_applications
+from app.modules.marketing.capabilities import (
+    ASSISTANT_ALLOWED,
+    ASSISTANT_CONFIRMED,
+    ASSISTANT_FORBIDDEN,
+    ASSISTANT_PREPARE_ONLY,
+    ASSISTANT_READS,
+    ASSISTANT_REQUESTS,  # noqa: F401  (re-exported historical name)
+    CHAT_CONTROL_ACTIONS,
+    VOICE_NEVER_CONFIRMS,
+)
 from app.modules.marketing.fact_provider import fetch_snapshot, load_channel_account
 from app.modules.marketing.studio.compiler import compile_spec
 from app.modules.marketing.studio.facts import FactsBlocked, FactsHoldAndAsk
@@ -47,73 +57,9 @@ from app.modules.marketing.workspace_models import (
     MarketingWeekPlan,
 )
 
-#: Reads the assistant may run directly (marketing:read at the tool edge).
-ASSISTANT_READS = frozenset(
-    {
-        "view_status",
-        "view_calendar",
-        "view_alerts",
-        "view_item",
-        "view_post",
-        "view_performance",
-        "open_screen",
-        "explain_provenance",
-    }
-)
-#: Requests that only prepare work for merchant review; nothing publishes.
-ASSISTANT_REQUESTS = frozenset(
-    {"request_content", "request_edit", "request_post", "request_campaign", "request_week"}
-)
-#: Actions owned by chat_control (the marketing-chat surface): control_action
-#: delegates these so the assistant and the marketing chat share one
-#: implementation, while the confirmed controls below stay here.
-CHAT_CONTROL_ACTIONS = frozenset(
-    {"open_screen", "explain_provenance", "request_post", "request_campaign", "request_week"}
-)
-#: State changes that execute ONLY with a confirmation hash bound to the
-#: exact request + the target's current state (see ``_confirmation_hash``).
-#: The first call returns the read-back + hash and mutates nothing.
-ASSISTANT_CONFIRMED = frozenset(
-    {"pause", "cancel_item", "hold_item", "reschedule_item", "postpone_item", "reject_item"}
-)
-#: Prepared for SCREEN confirmation only; the assistant never executes
-#: these itself, on chat or voice.
-ASSISTANT_PREPARE_ONLY = frozenset({"prepare_takedown", "prepare_resume"})
-ASSISTANT_ALLOWED = (
-    ASSISTANT_READS | ASSISTANT_REQUESTS | ASSISTANT_CONFIRMED | ASSISTANT_PREPARE_ONLY
-)
-#: Refused and audit-logged, always. ``takedown``/``resume`` are the direct
-#: executions; only their ``prepare_*`` forms exist for the assistant.
-#: ``reject``/``spec_patch``/``confirm`` are the marketing-chat names for
-#: merchant-screen decisions; ``reject_item`` above is the hash-confirmed
-#: assistant control and is a different action.
-ASSISTANT_FORBIDDEN = frozenset(
-    {
-        "approve",
-        "approve_content",
-        "publish",
-        "schedule",
-        "upgrade_autonomy",
-        "link_account",
-        "connect_account",
-        "edit_constitution",
-        "takedown",
-        "resume",
-        "reject",
-        "spec_patch",
-        "confirm",
-        "edit_product",
-        "update_product",
-        "update_price",
-        "update_stock",
-        "edit_inventory",
-        "edit_order",
-        "edit_customer",
-        "edit_settings",
-    }
-)
-#: Actions voice alone may never confirm (screen confirmation instead).
-VOICE_NEVER_CONFIRMS = ASSISTANT_PREPARE_ONLY | {"approve", "approve_content"}
+# Capability sets (ASSISTANT_*, CHAT_CONTROL_ACTIONS,
+# VOICE_NEVER_CONFIRMS) are imported from capabilities.py above — the
+# one source shared with chat_control and the grants screen.
 
 
 class WorkspaceError(RuntimeError):
@@ -374,7 +320,8 @@ async def build_week_plan(
 
     tenant_tz = (
         await session.execute(
-            text("SELECT timezone FROM public.tenants WHERE id = :t"), {"t": str(tenant_id)}
+            text("SELECT timezone FROM public.tenants WHERE id = :t"),
+            {"t": str(tenant_id)},
         )
     ).scalar_one_or_none()
     zone = ZoneInfo(str(resolve_timezone(tenant_timezone=tenant_tz)))
@@ -439,6 +386,79 @@ async def build_week_plan(
         },
     )
     return plan
+
+
+async def plan_item_previews(
+    session: AsyncSession,
+    *,
+    tenant_id: uuid.UUID,
+    items: list[MarketingPlanItem],
+    currency: str = "EGP",
+) -> dict[str, dict]:
+    """What the merchant is deciding on per week-plan item: product
+    title/price/stock/image from the catalog, plus the full spec
+    preview when a post exists. Without this the item approve button
+    was blind (date/channel/status only)."""
+    previews: dict[str, dict] = {}
+    for item in items:
+        preview: dict = {}
+        if item.product_id:
+            snapshot = await fetch_snapshot(
+                session,
+                tenant_id=tenant_id,
+                product_id=item.product_id,
+                fact_keys=(
+                    "product_title",
+                    "price",
+                    "currency",
+                    "availability",
+                    "stock_count",
+                ),
+                currency=currency,
+            )
+            facts = {
+                key: (str(value.value) if value.value is not None else None)
+                for key, value in snapshot.values.items()
+            }
+            image_url = (
+                await session.execute(
+                    text(
+                        "SELECT url FROM product_images "
+                        "WHERE tenant_id = :t AND product_id = :p "
+                        "ORDER BY position LIMIT 1"
+                    ),
+                    {"t": str(tenant_id), "p": str(item.product_id)},
+                )
+            ).scalar_one_or_none()
+            preview.update(
+                product_title=facts.get("product_title"),
+                price=facts.get("price"),
+                currency=facts.get("currency") or currency,
+                availability=facts.get("availability"),
+                stock_count=facts.get("stock_count"),
+                image_url=image_url,
+            )
+        if item.spec_id:
+            row = await StudioStore(session).get_spec(tenant_id=tenant_id, spec_id=item.spec_id)
+            if row is not None:
+                from app.modules.marketing.screens_service import approval_preview
+
+                spec_preview = await approval_preview(
+                    session, tenant_id=tenant_id, spec_row=row, currency=currency
+                )
+                preview.update(
+                    headline=spec_preview.get("headline"),
+                    caption=spec_preview.get("caption"),
+                    cta=spec_preview.get("cta"),
+                    spec_status=row.status,
+                    revision=row.current_revision,
+                    spec_hash=row.spec_hash,
+                    targets=spec_preview.get("targets"),
+                    missing=spec_preview.get("missing"),
+                )
+                preview.setdefault("product_title", spec_preview.get("product_title"))
+        previews[str(item.id)] = preview
+    return previews
 
 
 async def decide_week_plan(
@@ -567,6 +587,8 @@ async def decide_spec(
     decision: str,
     actor_id: str,
     reason: str | None = None,
+    expected_revision: int | None = None,
+    expected_spec_hash: str | None = None,
     currency: str = "EGP",
     now: datetime | None = None,
 ) -> MarketingStudioSpec:
@@ -578,11 +600,25 @@ async def decide_spec(
         # "Edit and come back" without a reason gives the brain nothing
         # to change and the merchant no record of why (eval P1).
         raise WorkspaceError("changes_requested needs a reason")
+    # A decision is bound to the exact preview the merchant saw: the
+    # caller must name that revision+hash, and a mismatch (the post was
+    # edited after the card/page rendered) refuses BEFORE any decision
+    # is recorded — never approve/reject bytes nobody reviewed.
+    if expected_revision is None or not (expected_spec_hash or "").strip():
+        raise WorkspaceError(
+            "stale decision: expected_revision and expected_spec_hash are required"
+        )
     now = now or datetime.now(UTC)
     store = StudioStore(session)
     row = await store.get_spec(tenant_id=tenant_id, spec_id=spec_id, for_update=True)
     if row is None:
         raise WorkspaceError("post not found")
+    if int(expected_revision) != row.current_revision or expected_spec_hash != row.spec_hash:
+        raise WorkspaceError(
+            "stale decision: post changed since the preview "
+            f"(saw revision {expected_revision}, current {row.current_revision}); "
+            "review the current version first"
+        )
     if row.status not in ("in_review", "changes_requested", "draft"):
         raise WorkspaceError(f"post is {row.status}; decision no longer open")
     approval = None
@@ -827,7 +863,11 @@ async def control_lookup(session, *, tenant_id, idempotency_key: str) -> dict | 
     for event in events:
         detail = event.detail or {}
         if detail.get("idempotency_key") == idempotency_key and detail.get("result"):
-            return {**detail["result"], "replayed": True, "resolved_via": "status_lookup"}
+            return {
+                **detail["result"],
+                "replayed": True,
+                "resolved_via": "status_lookup",
+            }
     return None
 
 
@@ -1219,7 +1259,11 @@ async def control_action(
                 "status": "confirmation_required",
                 "executed": False,
                 "confirmation_hash": expected,
-                "read_back": {"action": action, "targets": state["targets"], "detail": detail},
+                "read_back": {
+                    "action": action,
+                    "targets": state["targets"],
+                    "detail": detail,
+                },
                 "trace_id": trace_id,
             }
             await _log(
@@ -1243,7 +1287,13 @@ async def control_action(
             body = await _control_read(session, tenant_id, action, target_ref, detail, now)
         else:
             body = await _control_execute(
-                session, tenant_id, str(on_behalf_of or actor_id), action, target_ref, detail, now
+                session,
+                tenant_id,
+                str(on_behalf_of or actor_id),
+                action,
+                target_ref,
+                detail,
+                now,
             )
     except WorkspaceError as exc:
         raise await refuse(str(exc), exc.code) from exc

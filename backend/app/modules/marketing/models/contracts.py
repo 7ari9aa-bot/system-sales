@@ -142,11 +142,28 @@ class VerifiedFact:
 
 
 @dataclass(frozen=True)
+class ConversationTurn:
+    """One prior turn of the merchant's own marketing conversation.
+
+    History is context for coherence, never authority: a past merchant
+    "أوافق" is still not an approval and a past assistant line grants
+    nothing. Adapters present turns as conversation, and every proposal
+    the brain makes is re-validated against the capability allowlist.
+    """
+
+    role: str  # merchant | assistant
+    text: str
+
+
+@dataclass(frozen=True)
 class BrainRequest:
     context: CallContext
     goal: str  # merchant-side instruction (trusted channel)
     facts: tuple[VerifiedFact, ...]
     untrusted: tuple[UntrustedContent, ...] = ()
+    # Bounded prior turns of this thread, oldest first (caller caps count
+    # and total length; the current message travels as goal/untrusted).
+    history: tuple[ConversationTurn, ...] = ()
     locale: str = "ar-EG"
     max_tokens: int = 1500
 

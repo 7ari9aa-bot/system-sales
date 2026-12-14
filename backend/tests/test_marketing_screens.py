@@ -400,6 +400,8 @@ async def test_approval_preview_full_and_decision_feedback(session):
             spec_id="spec-1",
             decision="changes_requested",
             actor_id="u1",
+            expected_revision=row.current_revision,
+            expected_spec_hash=row.spec_hash,
             now=NOW,
         )
     await svc.decide_spec(
@@ -409,6 +411,8 @@ async def test_approval_preview_full_and_decision_feedback(session):
         decision="changes_requested",
         actor_id="u1",
         reason="العنوان طويل",
+        expected_revision=row.current_revision,
+        expected_spec_hash=row.spec_hash,
         now=NOW,
     )
     brain = await screens.brand_brain(session, TENANT)

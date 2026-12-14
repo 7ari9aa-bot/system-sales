@@ -427,6 +427,7 @@ DELETION_MANIFEST: tuple[tuple[str, str], ...] = (
     ("public.marketing_brand_constitutions", "delete"),
     ("public.marketing_library_assets", "delete"),
     ("public.marketing_chat_messages", "delete"),
+    ("public.marketing_chat_threads", "delete"),
     ("public.marketing_control_events", "delete"),
     ("public.marketing_plan_items", "delete"),
     ("public.marketing_week_plans", "delete"),
