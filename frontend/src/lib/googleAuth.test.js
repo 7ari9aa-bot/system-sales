@@ -180,13 +180,20 @@ describe("Google sign-in clears the stored workspace scope only after it is prov
 
   it("AuthContext register clears the scope only after a proven sign-in", () => {
     const source = squash(readFileSync(pages.AuthContext, "utf8"));
-    const register = source.match(/const register = useCallback\(async \(payload\) => \{.*?\}, \[\]\);/);
+    const register = source.match(/const register = useCallback\(async \(payload\) => \{.*?\}, \[adoptSession\]\);/);
     expect(register, "no register callback found").not.toBeNull();
-    // The clear sits AFTER the access_token check, not before the request.
-    const clearAt = register[0].indexOf("clearStoredScope()");
+    // The session is adopted (which clears the scope) only AFTER the
+    // access_token check, not before the request; register itself never
+    // clears directly (design elevation phase 1: one adoptSession path
+    // for login/MFA/register/verify-email).
+    const adoptAt = register[0].indexOf("adoptSession(data)");
     const tokenAt = register[0].indexOf("data?.access_token");
-    expect(clearAt).toBeGreaterThan(-1);
+    expect(adoptAt).toBeGreaterThan(-1);
     expect(tokenAt).toBeGreaterThan(-1);
-    expect(clearAt).toBeGreaterThan(tokenAt);
+    expect(adoptAt).toBeGreaterThan(tokenAt);
+    expect(register[0]).not.toContain("clearStoredScope()");
+    const adopt = source.match(/const adoptSession = useCallback\(async \(pair\) => \{.*?\}, \[\]\);/);
+    expect(adopt, "no adoptSession callback found").not.toBeNull();
+    expect(adopt[0]).toContain("clearStoredScope()");
   });
 });
