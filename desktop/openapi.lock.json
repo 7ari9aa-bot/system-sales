@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 834,
-    "sha256": "777c89ece9c043534797e34c22610eecd71bcd969b9ad5abcf828af72add77b6",
-    "typed_operations": 485
+    "operations": 840,
+    "sha256": "43539c01acc87b0e83325e940baeb4dcb44bdb93e2e6af697cb4886cb799718e",
+    "typed_operations": 491
   },
   "spec": {
     "components": {
@@ -5712,6 +5712,110 @@
           "title": "ChatIn",
           "type": "object"
         },
+        "ChatMessageListOut": {
+          "additionalProperties": true,
+          "properties": {
+            "messages": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/ChatMessageOut"
+              },
+              "title": "Messages",
+              "type": "array"
+            },
+            "thread": {
+              "$ref": "#/components/schemas/ChatThreadOut"
+            }
+          },
+          "required": [
+            "thread"
+          ],
+          "title": "ChatMessageListOut",
+          "type": "object"
+        },
+        "ChatMessageOut": {
+          "additionalProperties": true,
+          "properties": {
+            "body": {
+              "title": "Body",
+              "type": "string"
+            },
+            "cards": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Cards",
+              "type": "array"
+            },
+            "context": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Context",
+              "type": "object"
+            },
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "provenance": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Provenance",
+              "type": "object"
+            },
+            "role": {
+              "title": "Role",
+              "type": "string"
+            },
+            "sequence_no": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sequence No"
+            },
+            "status": {
+              "default": "completed",
+              "title": "Status",
+              "type": "string"
+            },
+            "thread_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thread Id"
+            }
+          },
+          "required": [
+            "id",
+            "role",
+            "body"
+          ],
+          "title": "ChatMessageOut",
+          "type": "object"
+        },
         "ChatOut": {
           "additionalProperties": true,
           "properties": {
@@ -5733,6 +5837,271 @@
             "body"
           ],
           "title": "ChatOut",
+          "type": "object"
+        },
+        "ChatSendIn": {
+          "properties": {
+            "context": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ChatContextIn"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "external_content": {
+              "items": {
+                "$ref": "#/components/schemas/ExternalIn"
+              },
+              "maxItems": 5,
+              "title": "External Content",
+              "type": "array"
+            },
+            "idempotency_key": {
+              "maxLength": 128,
+              "minLength": 1,
+              "title": "Idempotency Key",
+              "type": "string"
+            },
+            "message": {
+              "maxLength": 4000,
+              "minLength": 1,
+              "title": "Message",
+              "type": "string"
+            }
+          },
+          "required": [
+            "message",
+            "idempotency_key"
+          ],
+          "title": "ChatSendIn",
+          "type": "object"
+        },
+        "ChatSendOut": {
+          "additionalProperties": true,
+          "properties": {
+            "assistant_message": {
+              "$ref": "#/components/schemas/ChatMessageOut"
+            },
+            "body": {
+              "title": "Body",
+              "type": "string"
+            },
+            "cards": {
+              "default": [],
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Cards",
+              "type": "array"
+            },
+            "context": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Context",
+              "type": "object"
+            },
+            "merchant_message": {
+              "$ref": "#/components/schemas/ChatMessageOut"
+            },
+            "provenance": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Provenance",
+              "type": "object"
+            },
+            "replayed": {
+              "default": false,
+              "title": "Replayed",
+              "type": "boolean"
+            },
+            "thread": {
+              "$ref": "#/components/schemas/ChatThreadOut"
+            },
+            "thread_id": {
+              "title": "Thread Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "thread",
+            "thread_id",
+            "merchant_message",
+            "assistant_message",
+            "body"
+          ],
+          "title": "ChatSendOut",
+          "type": "object"
+        },
+        "ChatThreadCreateIn": {
+          "properties": {
+            "client_key": {
+              "anyOf": [
+                {
+                  "maxLength": 128,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Client Key"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Title"
+            }
+          },
+          "title": "ChatThreadCreateIn",
+          "type": "object"
+        },
+        "ChatThreadListOut": {
+          "additionalProperties": true,
+          "properties": {
+            "brain_configured": {
+              "default": false,
+              "title": "Brain Configured",
+              "type": "boolean"
+            },
+            "mode": {
+              "default": "shadow",
+              "title": "Mode",
+              "type": "string"
+            },
+            "threads": {
+              "default": [],
+              "items": {
+                "$ref": "#/components/schemas/ChatThreadOut"
+              },
+              "title": "Threads",
+              "type": "array"
+            }
+          },
+          "title": "ChatThreadListOut",
+          "type": "object"
+        },
+        "ChatThreadOut": {
+          "additionalProperties": true,
+          "properties": {
+            "context": {
+              "additionalProperties": true,
+              "default": {},
+              "title": "Context",
+              "type": "object"
+            },
+            "created_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Created At"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "last_message_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Message At"
+            },
+            "last_message_preview": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Message Preview"
+            },
+            "message_count": {
+              "default": 0,
+              "title": "Message Count",
+              "type": "integer"
+            },
+            "status": {
+              "default": "active",
+              "title": "Status",
+              "type": "string"
+            },
+            "title": {
+              "default": "",
+              "title": "Title",
+              "type": "string"
+            },
+            "title_source": {
+              "default": "auto",
+              "title": "Title Source",
+              "type": "string"
+            },
+            "updated_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Updated At"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "ChatThreadOut",
+          "type": "object"
+        },
+        "ChatThreadUpdateIn": {
+          "properties": {
+            "status": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            },
+            "title": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Title"
+            }
+          },
+          "title": "ChatThreadUpdateIn",
           "type": "object"
         },
         "ChosenRetentionPolicyOut": {
@@ -81505,6 +81874,735 @@
             }
           },
           "summary": "Marketing Chat",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/chat/threads": {
+        "get": {
+          "operationId": "list_chat_threads_api_v1_marketing_workspace_chat_threads_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "search",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Search"
+              }
+            },
+            {
+              "in": "query",
+              "name": "include_archived",
+              "required": false,
+              "schema": {
+                "default": false,
+                "title": "Include Archived",
+                "type": "boolean"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 100,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "before",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Before"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChatThreadListOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Chat Threads",
+          "tags": [
+            "marketing"
+          ]
+        },
+        "post": {
+          "operationId": "create_chat_thread_api_v1_marketing_workspace_chat_threads_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatThreadCreateIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChatThreadOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Create Chat Thread",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/chat/threads/{thread_id}": {
+        "get": {
+          "operationId": "get_chat_thread_api_v1_marketing_workspace_chat_threads__thread_id__get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "thread_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChatThreadOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Get Chat Thread",
+          "tags": [
+            "marketing"
+          ]
+        },
+        "patch": {
+          "operationId": "update_chat_thread_api_v1_marketing_workspace_chat_threads__thread_id__patch",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "thread_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatThreadUpdateIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChatThreadOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Update Chat Thread",
+          "tags": [
+            "marketing"
+          ]
+        }
+      },
+      "/api/v1/marketing/workspace/chat/threads/{thread_id}/messages": {
+        "get": {
+          "operationId": "list_chat_messages_api_v1_marketing_workspace_chat_threads__thread_id__messages_get",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "thread_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "limit",
+              "required": false,
+              "schema": {
+                "default": 50,
+                "maximum": 200,
+                "minimum": 1,
+                "title": "Limit",
+                "type": "integer"
+              }
+            },
+            {
+              "in": "query",
+              "name": "before_seq",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Before Seq"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChatMessageListOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "List Chat Messages",
+          "tags": [
+            "marketing"
+          ]
+        },
+        "post": {
+          "operationId": "send_chat_message_api_v1_marketing_workspace_chat_threads__thread_id__messages_post",
+          "parameters": [
+            {
+              "in": "path",
+              "name": "thread_id",
+              "required": true,
+              "schema": {
+                "format": "uuid",
+                "title": "Thread Id",
+                "type": "string"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSendIn"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/ChatSendOut"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Send Chat Message",
           "tags": [
             "marketing"
           ]

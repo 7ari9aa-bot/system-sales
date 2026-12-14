@@ -121,6 +121,8 @@ async def create_thread(
         client_key=client_key or None,
         message_count=0,
         last_message_at=None,
+        last_message_preview=None,
+        location_id=None,
         created_at=now,
         updated_at=now,
     )
@@ -137,7 +139,9 @@ async def create_thread(
         ).scalar_one_or_none()
         if existing is None:
             raise
+        await session.refresh(existing)
         return existing, False
+    await session.refresh(thread)
     return thread, True
 
 
@@ -179,10 +183,16 @@ async def list_threads(
                 MarketingChatThread.id.in_(body_match),
             )
         )
-    stmt = stmt.order_by(
-        func.coalesce(MarketingChatThread.last_message_at, MarketingChatThread.created_at).desc(),
-        MarketingChatThread.created_at.desc(),
-    ).limit(limit)
+    stmt = (
+        stmt.execution_options(populate_existing=True)
+        .order_by(
+            func.coalesce(
+                MarketingChatThread.last_message_at, MarketingChatThread.created_at
+            ).desc(),
+            MarketingChatThread.created_at.desc(),
+        )
+        .limit(limit)
+    )
     return list((await session.execute(stmt)).scalars().all())
 
 
@@ -228,6 +238,7 @@ async def update_thread(
         thread.status = status
     thread.updated_at = now
     await session.flush()
+    await session.refresh(thread)
     return thread
 
 
@@ -250,7 +261,11 @@ async def list_messages(
     )
     if before_seq is not None:
         stmt = stmt.where(MarketingChatMessage.sequence_no < before_seq)
-    stmt = stmt.order_by(MarketingChatMessage.sequence_no.desc()).limit(limit)
+    stmt = (
+        stmt.execution_options(populate_existing=True)
+        .order_by(MarketingChatMessage.sequence_no.desc())
+        .limit(limit)
+    )
     rows = list((await session.execute(stmt)).scalars().all())
     rows.reverse()
     return rows
@@ -266,13 +281,20 @@ async def _history(
             MarketingChatMessage.tenant_id == tenant_id,
             MarketingChatMessage.thread_id == thread_id,
             MarketingChatMessage.role.in_(("merchant", "assistant")),
-            MarketingChatMessage.status == "completed",
         )
         .order_by(MarketingChatMessage.sequence_no.desc())
         .limit(HISTORY_MAX_TURNS)
     )
     rows = list((await session.execute(stmt)).scalars().all())
     rows.reverse()
+    # A failed assistant turn drops its merchant pair too: the brain never
+    # answered it, so replaying it as context would invent continuity.
+    failed_keys = {
+        row.idempotency_key for row in rows if row.role == "assistant" and row.status != "completed"
+    }
+    rows = [
+        row for row in rows if row.status == "completed" and row.idempotency_key not in failed_keys
+    ]
     history: list[dict] = []
     total = 0
     for row in reversed(rows):
@@ -310,6 +332,10 @@ async def _stored_pair(
         return None
     merchant = next((r for r in rows if r.role == "merchant"), None)
     assistant = next((r for r in rows if r.role == "assistant"), None)
+    if merchant is not None:
+        await session.refresh(merchant)
+    if assistant is not None:
+        await session.refresh(assistant)
     if merchant is None or assistant is None:
         # A half-written pair cannot exist in one transaction; if it ever
         # reads that way, refuse rather than guess or double-run.
@@ -367,6 +393,7 @@ async def send_message(
         idempotency_key=idempotency_key,
     )
     if replay is not None:
+        await session.refresh(thread)
         replay["thread"] = thread_out(thread)
         return replay
     if thread.status == "archived":
@@ -416,6 +443,9 @@ async def send_message(
     )
     merchant = next(r for r in rows if r.role == "merchant")
     assistant = next(r for r in rows if r.role == "assistant")
+    await session.refresh(thread)
+    await session.refresh(merchant)
+    await session.refresh(assistant)
     return {
         "thread": thread_out(thread),
         "thread_id": str(thread_id),

@@ -1243,6 +1243,8 @@ async def chat_turn(
         idempotency_key=idempotency_key,
         role="merchant",
         body=message,
+        status="completed",
+        cards=[],
         context=turn_context,
         provenance={
             "screen": resolved["screen"],
