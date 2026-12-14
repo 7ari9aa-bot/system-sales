@@ -2073,9 +2073,7 @@ class AuthService:
                     if tenant_id is None:
                         raise
             else:
-                await AuthService._assert_tenant_allows_login(
-                    session, None, user_id=user.id, ip=ip
-                )
+                await AuthService._assert_tenant_allows_login(session, None, user_id=user.id, ip=ip)
             from app.core.mfa import is_mfa_enabled
 
             if await is_mfa_enabled(session, user_id=user.id):
