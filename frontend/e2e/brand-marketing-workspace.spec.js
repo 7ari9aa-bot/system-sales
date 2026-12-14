@@ -269,7 +269,7 @@ test("desktop light RTL: chat home, sidebar order/count, every page", async ({ p
   await expect(page.getByTestId("bm-shell")).toBeVisible();
   await expect(page.getByTestId("bm-chat")).toBeVisible();
   await expect(page.getByTestId("bm-review-count")).toHaveText("1");
-  const sidebarText = await page.getByTestId("bm-sidebar").innerText();
+  const sidebarText = await page.getByTestId("bm-sidebar").filter({ visible: true }).first().innerText();
   const order = ["محادثة جديدة", "مراجعة المحتوى", "المكتبة", "الحملات", "الجدولة", "القنوات والأدوات", "المزيد", "الأخيرة"];
   let last = -1;
   for (const label of order) {
@@ -307,7 +307,7 @@ for (const [device, viewport] of [
       if (device === "mobile") {
         await page.goto("/brand-marketing/chat/t1", { waitUntil: "domcontentloaded" });
         await page.getByTestId("bm-sidebar-open").click();
-        await expect(page.getByTestId("bm-sidebar")).toBeVisible();
+        await expect(page.getByTestId("bm-sidebar").filter({ visible: true }).first()).toBeVisible();
         await shot(page, testInfo, `mobile-${theme}-sidebar`);
       }
     });
