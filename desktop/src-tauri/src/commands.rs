@@ -255,10 +255,7 @@ pub fn open_cash_drawer(printer_name: Option<String>) -> Result<(), String> {
 /// either the old queue or the new one, never a torn half-sale.
 const LOCAL_DOCUMENTS: &[&str] = &["outbox.json"];
 
-fn local_document_path(
-    app: &AppHandle,
-    name: &str,
-) -> Result<std::path::PathBuf, String> {
+fn local_document_path(app: &AppHandle, name: &str) -> Result<std::path::PathBuf, String> {
     use tauri::Manager;
     if !LOCAL_DOCUMENTS.contains(&name) {
         return Err(format!("local_document_not_allowed: {name}"));
@@ -287,8 +284,8 @@ pub fn write_local_document(app: AppHandle, name: String, value: String) -> Resu
     let path = local_document_path(&app, &name)?;
     let tmp = path.with_extension("json.tmp");
     {
-        let mut file = std::fs::File::create(&tmp)
-            .map_err(|e| format!("local_document_write_failed: {e}"))?;
+        let mut file =
+            std::fs::File::create(&tmp).map_err(|e| format!("local_document_write_failed: {e}"))?;
         file.write_all(value.as_bytes())
             .map_err(|e| format!("local_document_write_failed: {e}"))?;
         file.sync_all()
