@@ -19,10 +19,12 @@ export type {
   PrinterPort,
   RuntimePort,
   ShellPort,
+  StoragePort,
   UpdateCheckResult,
   UpdaterPort,
 } from './port'
 export { createNoopPlatform }
+export { HttpRequestError } from './port'
 
 interface TauriInternals {
   invoke?: unknown

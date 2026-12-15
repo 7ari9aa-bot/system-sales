@@ -30,6 +30,7 @@ describe('resolvePlatform', () => {
       'printer',
       'runtime',
       'shell',
+      'storage',
       'updater',
     ])
   })

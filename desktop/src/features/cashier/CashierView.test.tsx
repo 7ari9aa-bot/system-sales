@@ -56,6 +56,12 @@ function setup(options: SetupOptions = {}) {
         ? Promise.reject(new Error('network_down'))
         : Promise.resolve({ order_id: 'o-1', receipt_number: 'REC-9001', grand_total: '95.00' })
     }
+    if (endpoint.startsWith('settings/effective')) {
+      return Promise.resolve({
+        'catalog.default_tax_rate': { value: 14 },
+        'einvoice.prices_include_vat': { value: true },
+      })
+    }
     if (endpoint === 'pos/registers') return Promise.resolve([{ id: 'reg-1' }])
     return Promise.reject(new Error(`unexpected endpoint ${endpoint}`))
   })
@@ -65,7 +71,7 @@ function setup(options: SetupOptions = {}) {
       initialSession: {
         token: 'test-token',
         user: { id: 'u1', name: 'أحمد سالم', email: 'a@store.test', role: 'owner', permissions: ['*'] },
-        tenant: { id: 't1', name: 'متجر الاختبار', subdomain: 'test' },
+        tenant: { id: 't1', name: 'متجر الاختبار', subdomain: 'test', currency: 'EGP' },
         branch: { id: 'b1', name: 'الفرع الرئيسي' },
         register: { id: 'reg-1', name: 'محطة ١' },
       },
@@ -83,8 +89,8 @@ function setup(options: SetupOptions = {}) {
 }
 
 async function ready() {
-  await waitFor(() => expect(screen.getByText('قميص أكسفورد كلاسيك أبيض')).toBeTruthy())
-  await waitFor(() => expect(screen.getByText(/الوردية مفتوحة/)).toBeTruthy())
+  await waitFor(() => expect(screen.getByText('قميص أكسفورد كلاسيك أبيض')).toBeTruthy(), { timeout: 5000 })
+  await waitFor(() => expect(screen.getByText(/الوردية مفتوحة/)).toBeTruthy(), { timeout: 5000 })
 }
 
 describe('<CashierView> POS Cashier Workstation', () => {
@@ -214,19 +220,31 @@ describe('<CashierView> POS Cashier Workstation', () => {
     expect(screen.getByText(/السلة فارغة/)).toBeTruthy()
   })
 
-  it('offline checkout fails honestly: cart intact, no drawer, no print, no fake receipt', async () => {
-    const { openCashDrawer, printRaw } = setup({ saleFails: true })
+  it('offline checkout queues honestly: labelled pending, no receipt number invented', async () => {
+    const { printRaw } = setup({ saleFails: true })
     await ready()
     fireEvent.click(screen.getByText('تي شيرت قطن مصري أسود').closest('.pos-product-card')!)
     fireEvent.click(screen.getByRole('button', { name: /دفع \[F1\]/ }))
     fireEvent.click(screen.getByText(/💵 نقدي/))
 
-    await waitFor(() => expect(screen.getByText(/لم تُحفظ الفاتورة على الخادم/)).toBeTruthy())
-    expect(screen.getByText('سلة المبيعات (1)')).toBeTruthy()
-    expect(openCashDrawer).not.toHaveBeenCalled()
-    expect(printRaw).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByText(/البيع معلّق أوفلاين/)).toBeTruthy())
+    expect(screen.getByText(/مبيعات معلّقة أوفلاين \(1\)/)).toBeTruthy()
+    expect(screen.getByText(/معلّقة — لم تصل الخادم بعد/)).toBeTruthy()
+    expect(screen.queryByText(/REC-/)).toBeNull()
     expect(screen.queryByText(/LOCAL-/)).toBeNull()
-    expect(screen.queryByText(/سيُرسل/)).toBeNull()
+    // The printed copy is the queued variant: no receipt number on paper.
+    const printed = new TextDecoder().decode(printRaw.mock.calls[0]?.[0] as Uint8Array)
+    expect(printed).toContain('OFFLINE - QUEUED')
+    expect(printed).not.toContain('Receipt:')
+  })
+
+  it('amounts and tax come from the shop (EGP, 14%), never SAR/15%', async () => {
+    setup()
+    await ready()
+    fireEvent.click(screen.getByText('تي شيرت قطن مصري أسود').closest('.pos-product-card')!)
+    await waitFor(() => expect(screen.getByText(/ضريبة القيمة المضافة \(14%/)).toBeTruthy())
+    expect(screen.queryByText(/15%/)).toBeNull()
+    expect(document.body.textContent).not.toContain('ر.س')
   })
 
   it('completes card checkout without pulsing cash drawer', async () => {

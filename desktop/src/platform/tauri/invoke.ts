@@ -23,7 +23,7 @@ export interface CommandArgs {
   readonly app_info: undefined
   readonly log_write: { readonly record: LogRecordPayload }
   readonly list_printers: undefined
-  readonly print_raw: { readonly data: number[] }
+  readonly print_raw: { readonly data: number[]; readonly printerName?: string }
   readonly open_cash_drawer: { readonly printerName?: string }
   readonly check_update: undefined
   readonly install_update: undefined
@@ -33,6 +33,8 @@ export interface CommandArgs {
   readonly read_auth_session: undefined
   readonly write_auth_session: { readonly sessionJson: string }
   readonly clear_auth_session: undefined
+  readonly read_local_document: { readonly name: string }
+  readonly write_local_document: { readonly name: string; readonly value: string }
 }
 
 export interface CommandResults {
@@ -49,6 +51,8 @@ export interface CommandResults {
   readonly read_auth_session: string | null
   readonly write_auth_session: null
   readonly clear_auth_session: null
+  readonly read_local_document: string | null
+  readonly write_local_document: null
 }
 
 export type CommandName = keyof CommandArgs

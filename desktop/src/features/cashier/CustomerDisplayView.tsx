@@ -4,24 +4,26 @@ export interface CustomerCartItem {
   readonly id: string
   readonly name: string
   readonly quantity: number
-  readonly priceSar: string
-  readonly totalSar: string
+  readonly price: string
+  readonly total: string
 }
 
 export interface CustomerDisplayState {
   readonly items: readonly CustomerCartItem[]
-  readonly subtotalSar: string
-  readonly vatSar: string
-  readonly totalSar: string
+  readonly subtotal: string
+  readonly vat: string | null
+  readonly vatRatePercent: string | null
+  readonly total: string
   readonly storeName: string
 }
 
 const DEFAULT_STATE: CustomerDisplayState = {
   items: [],
-  subtotalSar: '0.00',
-  vatSar: '0.00',
-  totalSar: '0.00',
-  storeName: 'فهرست للأعمال التجارية',
+  subtotal: '0.00',
+  vat: null,
+  vatRatePercent: null,
+  total: '0.00',
+  storeName: 'FIHRIST',
 }
 
 export const CustomerDisplayView: FC = () => {
@@ -102,9 +104,9 @@ export const CustomerDisplayView: FC = () => {
                     <tr key={item.id} className="text-slate-200 animate-fadeIn">
                       <td className="py-3.5 pr-2 font-medium">{item.name}</td>
                       <td className="py-3.5 text-center text-slate-400 font-mono text-base">{item.quantity}</td>
-                      <td className="py-3.5 text-center font-mono text-slate-300">{item.priceSar} ر.س</td>
+                      <td className="py-3.5 text-center font-mono text-slate-300">{item.price}</td>
                       <td className="py-3.5 pl-2 text-left font-mono font-bold text-white text-base">
-                        {item.totalSar} ر.س
+                        {item.total}
                       </td>
                     </tr>
                   ))}
@@ -131,20 +133,22 @@ export const CustomerDisplayView: FC = () => {
             <div className="space-y-2.5 rounded-xl bg-slate-950/60 p-4 border border-slate-800/80">
               <div className="flex justify-between text-sm text-slate-400">
                 <span>المجموع الفرعي:</span>
-                <span className="font-mono text-slate-200">{data.subtotalSar} ر.س</span>
+                <span className="font-mono text-slate-200">{data.subtotal}</span>
               </div>
-              <div className="flex justify-between text-sm text-slate-400">
-                <span>ضريبة القيمة المضافة (15%):</span>
-                <span className="font-mono text-slate-200">{data.vatSar} ر.س</span>
-              </div>
+              {data.vat !== null && (
+                <div className="flex justify-between text-sm text-slate-400">
+                  <span>ضريبة القيمة المضافة{data.vatRatePercent ? ` (${data.vatRatePercent}%)` : ''}:</span>
+                  <span className="font-mono text-slate-200">{data.vat}</span>
+                </div>
+              )}
               <div className="my-2 border-t border-slate-800" />
               <div className="flex items-baseline justify-between">
                 <span className="text-base font-semibold text-white">المبلغ المطلوب:</span>
                 <div className="text-left">
                   <span className="text-3xl font-extrabold font-mono text-emerald-400 tracking-tight">
-                    {data.totalSar}
+                    {data.total}
                   </span>
-                  <span className="mr-1 text-sm text-emerald-500 font-medium">ر.س</span>
+                  
                 </div>
               </div>
             </div>

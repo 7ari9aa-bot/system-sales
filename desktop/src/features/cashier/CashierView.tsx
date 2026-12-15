@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useRef, useState, type FC } from 'react'
-import type { Platform } from '@/platform'
-import { formatSar } from '@/shared/money'
+import { useCallback, useEffect, useMemo, useRef, useState, type FC } from 'react'
+import { HttpRequestError, type Platform } from '@/platform'
+import { buildReceipt } from './escpos'
+import { OUTBOX_STATUS_AR, OutboxStore, type OutboxEntry } from './outbox'
+import {
+  UNKNOWN_SHOP_MONEY,
+  centsToDecimal,
+  formatShopCents,
+  formatShopPrice,
+  loadShopMoney,
+  taxSplit,
+  type ShopMoney,
+} from './shopMoney'
 
 export interface PosProduct {
   readonly id: string
@@ -9,6 +19,8 @@ export interface PosProduct {
   readonly barcode: string
   readonly price: string
   readonly category: string
+  /** Sellable units the server last reported; null when it did not say. */
+  readonly available?: number | null
 }
 
 export interface PosCartLine {
@@ -39,13 +51,9 @@ export interface CashierNotice {
   readonly text: string
 }
 
-function formatCents(cents: bigint): string {
-  const sign = cents < 0n ? '-' : ''
-  const abs = cents < 0n ? -cents : cents
-  const intPart = (abs / 100n).toString()
-  const fracPart = (abs % 100n).toString().padStart(2, '0')
-  return `${sign}${formatSar(`${intPart}.${fracPart}`)}`
-}
+// Amounts speak the shop's currency (tenant + settings), loaded at mount.
+// Until they load — or if the shop never configured them — amounts are bare
+// numbers: this till used to hardwire SAR/15% for every shop.
 
 export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) => {
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -66,6 +74,13 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   // replays safely on the server instead of double-selling, while a changed
   // cart or a completed sale starts a fresh key.
   const checkoutAttemptRef = useRef<{ signature: string; key: string } | null>(null)
+  const [shop, setShop] = useState<ShopMoney>(UNKNOWN_SHOP_MONEY)
+  const [storeName, setStoreName] = useState('')
+  const [tenantId, setTenantId] = useState('')
+  const outbox = useMemo(() => new OutboxStore(platform), [platform])
+  const [outboxEntries, setOutboxEntries] = useState<readonly OutboxEntry[]>([])
+  const [outboxError, setOutboxError] = useState<string | null>(null)
+  const formatCents = useCallback((cents: bigint): string => formatShopCents(cents, shop), [shop])
 
   // Shift state starts closed and unknown. The server's working-session is
   // the only thing allowed to open it; there is no invented shift #42 with
@@ -102,6 +117,13 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         if (mounted && session?.user?.name) {
           setShift((prev) => ({ ...prev, cashierName: session.user.name }))
         }
+        if (mounted && session?.tenant) {
+          setStoreName(session.tenant.name)
+          setTenantId(session.tenant.id)
+        }
+        void loadShopMoney(platform).then((money) => {
+          if (mounted) setShop(money)
+        })
         let regId = session?.register?.id
         if (!regId) {
           const regs = await platform.http.request<Array<{ id: string }>>('pos/registers')
@@ -149,7 +171,43 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     return () => {
       mounted = false
     }
-  }, [platform.auth, platform.http])
+  }, [platform])
+
+  // The offline outbox: load what a previous session queued, replay it now
+  // and whenever the network returns. Confirmed sales are announced with
+  // their real server receipt numbers; conflicts stay visible in the panel.
+  useEffect(() => {
+    let mounted = true
+    const unsubscribe = outbox.subscribe((entries) => {
+      if (mounted) setOutboxEntries(entries)
+    })
+    const runSync = (): void => {
+      void outbox
+        .sync()
+        .then((confirmed) => {
+          if (!mounted || confirmed.length === 0) return
+          setNotice({
+            kind: 'success',
+            text: `تمت مزامنة ${confirmed.length} بيع معلّق — أرقام الفواتير: ${confirmed.map((c) => c.receiptNumber).join('، ')}.`,
+          })
+        })
+        .catch(() => {
+          if (mounted) setOutboxError('تعذرت قراءة/كتابة قائمة المبيعات المعلّقة على هذا الجهاز — لا تبع أوفلاين حتى تُصلح.')
+        })
+    }
+    void outbox
+      .load()
+      .then(runSync)
+      .catch(() => {
+        if (mounted) setOutboxError('قائمة المبيعات المعلّقة على هذا الجهاز تالفة أو غير قابلة للقراءة — لم تُحذف، وتحتاج مراجعة قبل أي بيع أوفلاين.')
+      })
+    window.addEventListener('online', runSync)
+    return () => {
+      mounted = false
+      unsubscribe()
+      window.removeEventListener('online', runSync)
+    }
+  }, [outbox])
 
   // Live Product Search from Backend Stock API. An empty answer is an empty
   // catalog; a failed answer is an error state. Neither becomes demo stock.
@@ -169,6 +227,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             barcode?: string
             price: string
             category?: string
+            available?: number
           }>>(stockEndpoint)
 
           if (!mounted) return
@@ -184,6 +243,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             barcode: r.barcode || '',
             price: r.price || '0.00',
             category: r.category || 'عام',
+            available: typeof r.available === 'number' ? r.available : null,
           })))
           setCatalogStatus('ready')
         } catch {
@@ -206,6 +266,25 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       setIsShiftModalOpen(true)
       return
     }
+    // Negative stock is never created: the ledger invariant is on-hand >= 0
+    // and there is deliberately no allow-negative switch. When the server
+    // told us the sellable count, the cart cannot exceed it (queued offline
+    // sales of the same variant count against it too). When it did not say,
+    // the sale may queue offline and the server decides at sync — a refusal
+    // becomes a visible conflict, never a negative balance.
+    if (typeof product.available === 'number') {
+      const inCart = cart.find((l) => l.product.id === product.id)?.quantity ?? 0
+      const queued = outboxEntries
+        .filter((e) => e.status !== 'conflict')
+        .reduce((sum, e) => sum + e.lines.filter((l) => l.variantId === product.id).reduce((a, l) => a + l.quantity, 0), 0)
+      if (inCart + queued + 1 > product.available) {
+        setNotice({
+          kind: 'error',
+          text: `المتاح من «${product.name}» هو ${product.available} فقط (في السلة ${inCart}، معلّق أوفلاين ${queued}) — لا بيع بمخزون سالب.`,
+        })
+        return
+      }
+    }
     setCart((prev) => {
       const idx = prev.findIndex((item) => item.product.id === product.id)
       const existing = prev[idx]
@@ -216,7 +295,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       }
       return [...prev, { product, quantity: 1 }]
     })
-  }, [shift.isOpen])
+  }, [shift.isOpen, cart, outboxEntries])
 
   // Hardware barcode scanner bridge. The injected bridge
   // (src/platform/scanner/scan_bridge.js) dispatches `fihrist:scan` with
@@ -341,8 +420,9 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     return acc + priceCents * BigInt(line.quantity)
   }, 0n)
 
-  const vatCents = (totalCents * 15n) / 115n // 15% VAT inclusive
-  const subtotalCents = totalCents - vatCents
+  const tax = taxSplit(totalCents, shop)
+  const vatCents = tax?.taxCents ?? 0n
+  const subtotalCents = tax?.netCents ?? totalCents
 
   const handleCheckout = useCallback(async (method: 'cash' | 'card'): Promise<void> => {
     if (isCheckingOut || cart.length === 0) return
@@ -382,7 +462,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           })),
           payments: [{
             method,
-            amount: formatCents(totalCents).replace(/[^\d.]/g, ''),
+            amount: centsToDecimal(totalCents),
           }],
         },
       })
@@ -390,15 +470,80 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         throw new Error('sale_response_missing_receipt_number')
       }
       serverReceipt = saleRes.receipt_number
-    } catch {
-      // The sale was NOT saved. There is no offline queue in this build, so
-      // the only honest outcome is failure with the cart intact — never a
-      // LOCAL- receipt, never "will send when connected", never a cleared
-      // cart. Drawer and printer are not touched for an unsaved sale.
+    } catch (err) {
+      // Definitive refusal (the server looked and said no — stock, shift,
+      // tender rules): the sale did not happen, the cart stays, nothing is
+      // queued. Transport failure (offline / lost response): the sale is
+      // queued durably with the SAME idempotency key and labelled queued —
+      // no receipt number, no claim it reached the server. If the queue
+      // write itself fails, the cart stays and the failure is the message.
+      const definitive =
+        err instanceof HttpRequestError &&
+        err.status >= 400 && err.status < 500 &&
+        err.status !== 401 && err.status !== 408 && err.status !== 429
+      if (definitive) {
+        setIsCheckingOut(false)
+        setNotice({
+          kind: 'error',
+          text: 'رفض الخادم هذا البيع — لم يُحفظ ولم يُعلّق. السلة محفوظة كما هي؛ راجع السبب ثم أعد المحاولة.',
+        })
+        return
+      }
+      try {
+        await outbox.enqueue({
+          id: checkoutAttemptRef.current.key,
+          idempotencyKey: checkoutAttemptRef.current.key,
+          registerId: activeRegisterId,
+          tenantId,
+          method,
+          lines: cart.map((line) => ({
+            variantId: line.product.id,
+            name: line.product.name,
+            quantity: line.quantity,
+            unitPrice: line.product.price,
+          })),
+          amount: centsToDecimal(totalCents),
+          currency: shop.currency,
+          createdAt: new Date().toISOString(),
+        })
+      } catch {
+        setIsCheckingOut(false)
+        setNotice({
+          kind: 'error',
+          text: 'تعذر الوصول للخادم وتعذر حفظ البيع معلّقًا على الجهاز — البيع لم يتم والسلة محفوظة. لا تسلّم البضاعة على هذا البيع.',
+        })
+        return
+      }
+      checkoutAttemptRef.current = null
+      const hardwareProblems: string[] = []
+      if (isCash) {
+        try {
+          await platform.printer.openCashDrawer()
+        } catch {
+          hardwareProblems.push('تعذر فتح درج النقدية')
+        }
+      }
+      try {
+        await platform.printer.printRaw(buildReceipt({
+          storeName: storeName || 'FIHRIST',
+          receiptNumber: null,
+          queued: true,
+          cashierName: shift.cashierName,
+          methodLabel,
+          lines: cart.map((line) => ({ name: line.product.name, quantity: line.quantity, unitPrice: line.product.price })),
+          total: centsToDecimal(totalCents),
+          currency: shop.currency,
+          tax: tax ? { ratePercent: tax.ratePercent, amount: centsToDecimal(tax.taxCents), included: tax.included } : null,
+        }))
+      } catch {
+        hardwareProblems.push('تعذرت طباعة إيصال البيع المعلّق')
+      }
+      setCart([])
+      setIsPaymentOpen(false)
       setIsCheckingOut(false)
       setNotice({
         kind: 'error',
-        text: 'لم تُحفظ الفاتورة على الخادم — البيع لم يتم. السلة محفوظة كما هي؛ تحقق من الاتصال ثم أعد المحاولة.',
+        text: `البيع معلّق أوفلاين على هذا الجهاز ولم يصل الخادم بعد — لا رقم فاتورة حتى تتم المزامنة.${hardwareProblems.length > 0 ? ` لكن: ${hardwareProblems.join('، ')}.` : ''}`,
       })
       return
     }
@@ -417,18 +562,17 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       }
     }
     try {
-      const receiptText = `\x1B\x40\x1B\x61\x01FIHRIST SALES OS\n` +
-        `Simplified Tax Invoice\n` +
-        `--------------------------------\n` +
-        `Cashier: ${shift.cashierName}\n` +
-        `Receipt: ${serverReceipt}\n` +
-        `Method: ${methodLabel}\n` +
-        `Total: ${formatCents(totalCents)} SAR\n` +
-        `VAT (15%): ${formatCents(vatCents)} SAR\n` +
-        `--------------------------------\n` +
-        `Thank you for shopping!\n\x1D\x56\x00`
-      const encoder = new TextEncoder()
-      await platform.printer.printRaw(encoder.encode(receiptText))
+      await platform.printer.printRaw(buildReceipt({
+        storeName: storeName || 'FIHRIST',
+        receiptNumber: serverReceipt,
+        queued: false,
+        cashierName: shift.cashierName,
+        methodLabel,
+        lines: cart.map((line) => ({ name: line.product.name, quantity: line.quantity, unitPrice: line.product.price })),
+        total: centsToDecimal(totalCents),
+        currency: shop.currency,
+        tax: tax ? { ratePercent: tax.ratePercent, amount: centsToDecimal(tax.taxCents), included: tax.included } : null,
+      }))
     } catch {
       hardwareProblems.push('تعذرت طباعة الإيصال')
     }
@@ -444,12 +588,12 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       kind: hardwareProblems.length > 0 ? 'error' : 'success',
       text: hardwareProblems.length > 0
         ? `حُفظت الفاتورة ${serverReceipt} على الخادم، لكن: ${hardwareProblems.join('، ')}.`
-        : `حُفظت الفاتورة ${serverReceipt} بنجاح ودُفع ${formatCents(totalCents)} ر.س عبر ${methodLabel}.`,
+        : `حُفظت الفاتورة ${serverReceipt} بنجاح ودُفع ${formatCents(totalCents)} عبر ${methodLabel}.`,
     })
     setCart([])
     setIsPaymentOpen(false)
     setIsCheckingOut(false)
-  }, [platform.printer, platform.http, activeRegisterId, shift.isOpen, shift.cashierName, cart, totalCents, vatCents, isCheckingOut])
+  }, [platform.printer, platform.http, activeRegisterId, shift.isOpen, shift.cashierName, cart, totalCents, tax, isCheckingOut, outbox, tenantId, shop.currency, storeName, formatCents])
 
   // Hold current cart
   const handleHoldCart = useCallback((): void => {
@@ -607,10 +751,10 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         `Opened: ${shift.openedAt}\n` +
         `Closed: ${new Date().toLocaleTimeString('ar-SA')}\n` +
         `--------------------------------\n` +
-        `Opening Float: ${shift.openingFloatSar} SAR\n` +
-        `Cash Sales (this station): ${formatCents(shift.cashSalesCents)} SAR\n` +
-        `Card Sales (this station): ${formatCents(shift.cardSalesCents)} SAR\n` +
-        `Counted Cash: ${countedCashInput} SAR\n` +
+        `Opening Float: ${shift.openingFloatSar}${shop.currency ? ` ${shop.currency}` : ''}\n` +
+        `Cash Sales (this station): ${formatCents(shift.cashSalesCents)}\n` +
+        `Card Sales (this station): ${formatCents(shift.cardSalesCents)}\n` +
+        `Counted Cash: ${countedCashInput}${shop.currency ? ` ${shop.currency}` : ''}\n` +
         `--------------------------------\n` +
         `Shift closed on server.\n\x1D\x56\x00`
       const encoder = new TextEncoder()
@@ -665,7 +809,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       setIsShiftModalOpen(false)
       setNotice({
         kind: 'success',
-        text: `فُتحت الوردية على الخادم بعهدة نقدية ${floatVal.toFixed(2)} ر.س.`,
+        text: `فُتحت الوردية على الخادم بعهدة نقدية ${floatVal.toFixed(2)}.`,
       })
     } catch {
       // No local-only shift: selling against a shift the server never opened
@@ -687,15 +831,19 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         id: line.product.id,
         name: line.product.name,
         quantity: line.quantity,
-        priceSar: line.product.price,
-        totalSar: (Number(line.product.price) * line.quantity).toFixed(2),
+        price: formatShopPrice(line.product.price, shop),
+        total: formatShopCents(
+          BigInt(Math.round(Number(line.product.price) * 100)) * BigInt(line.quantity),
+          shop,
+        ),
       }))
       channel.postMessage({
         items,
-        subtotalSar: formatCents(subtotalCents),
-        vatSar: formatCents(vatCents),
-        totalSar: formatCents(totalCents),
-        storeName: 'فهرست للأعمال التجارية',
+        subtotal: formatCents(subtotalCents),
+        vat: tax ? formatCents(vatCents) : null,
+        vatRatePercent: tax?.ratePercent ?? null,
+        total: formatCents(totalCents),
+        storeName: storeName || 'FIHRIST',
       })
     }
 
@@ -710,7 +858,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     return () => {
       channel.close()
     }
-  }, [cart, subtotalCents, vatCents, totalCents])
+  }, [cart, subtotalCents, vatCents, totalCents, shop, tax, storeName, formatCents])
 
   return (
     <div className="pos-layout">
@@ -802,6 +950,59 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           </div>
         )}
 
+        {outboxError && (
+          <div role="alert" style={{ padding: '0.75rem 1rem', background: '#f9e8e4', color: '#9b2c2c', borderRadius: 'var(--fh-radius)', fontWeight: 600 }}>
+            {outboxError}
+          </div>
+        )}
+        {outboxEntries.length > 0 && (
+          <div aria-label="المبيعات المعلّقة أوفلاين" style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', padding: '0.75rem 1rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <strong>مبيعات معلّقة أوفلاين ({outboxEntries.length}) — لم تصل الخادم بعد</strong>
+              <button
+                type="button"
+                className="boot__button"
+                style={{ padding: '0.35rem 0.8rem', fontSize: '0.85rem' }}
+                onClick={() => {
+                  void outbox.sync().then((confirmed) => {
+                    if (confirmed.length > 0) {
+                      setNotice({ kind: 'success', text: `تمت مزامنة ${confirmed.length} بيع معلّق — أرقام الفواتير: ${confirmed.map((c) => c.receiptNumber).join('، ')}.` })
+                    }
+                  })
+                }}
+              >
+                مزامنة الآن
+              </button>
+            </div>
+            {outboxEntries.map((entry) => (
+              <div key={entry.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', fontSize: '0.88rem', flexWrap: 'wrap' }}>
+                <span>
+                  {entry.lines.map((l) => `${l.name} ×${l.quantity}`).join('، ')} — {entry.amount}{entry.currency ? ` ${entry.currency}` : ''} ({entry.method === 'cash' ? 'نقدي' : 'بطاقة'})
+                </span>
+                <span style={{ fontWeight: 700, color: entry.status === 'conflict' ? '#9b2c2c' : '#92580a' }}>
+                  {OUTBOX_STATUS_AR[entry.status]}
+                  {entry.attempts > 0 ? ` (محاولات: ${entry.attempts})` : ''}
+                  {entry.lastError ? ` — ${entry.lastError}` : ''}
+                </span>
+                {(entry.status === 'conflict' || entry.status === 'failed') && (
+                  <button
+                    type="button"
+                    className="boot__button"
+                    style={{ padding: '0.2rem 0.6rem', fontSize: '0.8rem', background: '#64748b' }}
+                    onClick={() => {
+                      void outbox.discard(entry.id).catch(() => {
+                        setNotice({ kind: 'error', text: 'تعذر حذف هذا البيع المعلّق من الجهاز.' })
+                      })
+                    }}
+                  >
+                    حذف بعد المراجعة اليدوية
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
         {catalogStatus === 'loading' && (
           <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--fh-ink-muted)' }}>
             جارٍ تحميل منتجات المتجر من الخادم…
@@ -835,7 +1036,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                 <div style={{ fontSize: '0.75rem', direction: 'ltr', textAlign: 'right', color: 'var(--fh-ink-muted)' }}>{p.barcode}</div>
               </div>
               <div className="pos-product-card__price">
-                {formatSar(p.price)}
+                {formatShopPrice(p.price, shop)}
               </div>
             </div>
           ))}
@@ -882,7 +1083,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                     {line.product.name}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)' }}>
-                    {formatSar(line.product.price)} × {line.quantity}
+                    {formatShopPrice(line.product.price, shop)} × {line.quantity}
                   </div>
                 </div>
 
@@ -909,17 +1110,26 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         </div>
 
         <div className="pos-cart__totals">
-          <div className="pos-cart__row">
-            <span>المجموع الفرعي (غير شامل الضريبة)</span>
-            <span>{formatCents(subtotalCents)} ر.س</span>
-          </div>
-          <div className="pos-cart__row">
-            <span>ضريبة القيمة المضافة (15%)</span>
-            <span>{formatCents(vatCents)} ر.س</span>
-          </div>
+          {tax ? (
+            <>
+              <div className="pos-cart__row">
+                <span>{tax.included ? 'المجموع الفرعي (قبل الضريبة)' : 'المجموع الفرعي'}</span>
+                <span>{formatCents(subtotalCents)}</span>
+              </div>
+              <div className="pos-cart__row">
+                <span>ضريبة القيمة المضافة ({tax.ratePercent}%{tax.included ? ' — شاملة الأسعار' : ''})</span>
+                <span>{formatCents(vatCents)}</span>
+              </div>
+            </>
+          ) : (
+            <div className="pos-cart__row">
+              <span>الضريبة</span>
+              <span>من إعدادات المتجر على الخادم — غير معروفة على هذه المحطة بعد</span>
+            </div>
+          )}
           <div className="pos-cart__row pos-cart__row--total">
             <span>الإجمالي النهائي</span>
-            <span>{formatCents(totalCents)} ر.س</span>
+            <span>{formatCents(totalCents)}</span>
           </div>
 
           <button
@@ -930,7 +1140,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             onClick={() => setIsPaymentOpen(true)}
             title="إتمام الدفع واختيار الطريقة (F1)"
           >
-            {shift.isOpen ? `دفع [F1] (${formatCents(totalCents)} ر.س)` : 'الوردية مغلقة - افتح الوردية أولاً'}
+            {shift.isOpen ? `دفع [F1] (${formatCents(totalCents)})` : 'الوردية مغلقة - افتح الوردية أولاً'}
           </button>
         </div>
       </div>
@@ -953,7 +1163,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
               <div style={{ textAlign: 'center', marginBottom: '1.5rem' }}>
                 <div style={{ fontSize: '0.9rem', color: 'var(--fh-ink-muted)' }}>المبلغ المستحق</div>
                 <div style={{ fontSize: '2rem', fontWeight: 800, color: 'var(--fh-accent)' }}>
-                  {formatCents(totalCents)} ر.س
+                  {formatCents(totalCents)}
                 </div>
               </div>
 
@@ -1035,17 +1245,17 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                   <div style={{ background: 'rgba(0,0,0,0.03)', padding: '1rem', borderRadius: 'var(--fh-radius)', fontSize: '0.9rem' }}>
                     <div><strong>الكاشير: </strong> {shift.cashierName}</div>
                     <div><strong>وقت الفتح: </strong> {shift.openedAt}</div>
-                    <div><strong>العهدة الافتتاحية: </strong> {shift.openingFloatSar} ر.س</div>
-                    <div><strong>مبيعات نقدية: </strong> {formatCents(shift.cashSalesCents)} ر.س</div>
-                    <div><strong>مبيعات بطاقة وشبكة: </strong> {formatCents(shift.cardSalesCents)} ر.س</div>
+                    <div><strong>العهدة الافتتاحية: </strong> {shift.openingFloatSar}</div>
+                    <div><strong>مبيعات نقدية: </strong> {formatCents(shift.cashSalesCents)}</div>
+                    <div><strong>مبيعات بطاقة وشبكة: </strong> {formatCents(shift.cardSalesCents)}</div>
                     <div style={{ marginTop: '0.5rem', borderTop: '1px solid var(--fh-line)', paddingTop: '0.5rem', fontWeight: 700, color: 'var(--fh-accent)' }}>
-                      النقد المفترض وجوده في الدرج: {formatCents(BigInt(Math.round(parseFloat(shift.openingFloatSar) * 100)) + shift.cashSalesCents)} ر.س
+                      النقد المفترض وجوده في الدرج: {formatCents(BigInt(Math.round(parseFloat(shift.openingFloatSar) * 100)) + shift.cashSalesCents)}
                     </div>
                   </div>
 
                   <div>
                     <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                      أدخل النقد الفعلي بعد العد في الدرج (ر.س)
+                      أدخل النقد الفعلي بعد العد في الدرج{shop.currency ? ` (${shop.currency})` : ''}
                     </label>
                     <input
                       type="text"
@@ -1063,7 +1273,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                   </p>
                   <div>
                     <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                      العهدة النقدية الافتتاحية (ر.س)
+                      العهدة النقدية الافتتاحية{shop.currency ? ` (${shop.currency})` : ''}
                     </label>
                     <input
                       type="text"
@@ -1147,7 +1357,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                           {h.timestamp} • {h.cart.reduce((s, i) => s + i.quantity, 0)} أصناف
                         </div>
                         <div style={{ fontWeight: 600, color: 'var(--fh-accent)', marginTop: '0.25rem' }}>
-                          {formatCents(h.totalCents)} ر.س
+                          {formatCents(h.totalCents)}
                         </div>
                       </div>
                       <button
