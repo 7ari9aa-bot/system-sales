@@ -20,15 +20,18 @@ export function createNoopPlatform(options: NoopPlatformOptions = {}): Platform 
     options.onLog?.(record)
   }
 
+  // No printer, drawer, or updater exists in a browser tab. Resolving as if
+  // the hardware obeyed would let Settings report a successful test print
+  // that never happened, so these fail loudly instead.
   const printer: PrinterPort = {
     listPrinters: () => Promise.resolve([]),
-    printRaw: () => Promise.resolve(),
-    openCashDrawer: () => Promise.resolve(),
+    printRaw: () => Promise.reject(new Error('printer_not_available_outside_desktop_app')),
+    openCashDrawer: () => Promise.reject(new Error('cash_drawer_not_available_outside_desktop_app')),
   }
 
   const updater: UpdaterPort = {
-    check: () => Promise.resolve({ available: false }),
-    downloadAndInstall: () => Promise.resolve(),
+    check: () => Promise.resolve({ available: false, status: 'not_configured' }),
+    downloadAndInstall: () => Promise.reject(new Error('updater_not_configured')),
   }
 
   let currentSession: AuthSession | null =

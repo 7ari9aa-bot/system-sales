@@ -1,4 +1,5 @@
 import { useState, type FC } from 'react'
+import { DemoDataNotice } from '@/components/DemoDataNotice'
 
 export interface StaffMember {
   readonly id: string
@@ -85,6 +86,7 @@ export const TeamView: FC = () => {
 
   return (
     <div className="workstation__content" dir="rtl" style={{ padding: '1.5rem', overflowY: 'auto' }}>
+      <DemoDataNotice />
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>

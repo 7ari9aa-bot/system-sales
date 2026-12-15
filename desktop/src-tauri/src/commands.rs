@@ -6,15 +6,18 @@ use crate::redaction;
 
 /// Whatever the platform can say about the machine it is running on.
 ///
-/// `product_name` comes from the Cargo package name, which is not the brand — it
-/// is confirmed against `tauri.conf.json` when the window manager lands in
-/// Phase 2. Nothing renders this field today, and it is not asserted anywhere in
-/// the UI for that reason.
+/// Every field comes from the resolved Tauri config (`tauri.conf.json`), not
+/// from Cargo: the Cargo package name is `fihrist-desktop`, which is not the
+/// brand, and the config is also where `identifier` lives. The TypeScript
+/// side validates this shape with zod and requires `identifier` — omitting it
+/// (as this struct once did) made every `app_info` call fail validation, so
+/// Settings silently fell back to an invented version and OS.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AppInfo {
     product_name: String,
     version: String,
+    identifier: String,
     os: &'static str,
 }
 
@@ -30,11 +33,19 @@ const OS: &str = if cfg!(target_os = "windows") {
 
 #[tauri::command]
 pub fn app_info(app: AppHandle) -> AppInfo {
+    let config = app.config();
     let package = app.package_info();
 
     AppInfo {
-        product_name: package.name.clone(),
-        version: package.version.to_string(),
+        product_name: config
+            .product_name
+            .clone()
+            .unwrap_or_else(|| package.name.clone()),
+        version: config
+            .version
+            .clone()
+            .unwrap_or_else(|| package.version.to_string()),
+        identifier: config.identifier.clone(),
         os: OS,
     }
 }
@@ -107,89 +118,101 @@ pub fn list_printers() -> Vec<PrinterDevice> {
     vec![]
 }
 
+/// Printing must never report success it did not achieve: a cashier who is
+/// told the receipt printed will hand over goods against a sale whose only
+/// paper copy does not exist. Every failure path below is an `Err` the UI
+/// surfaces; non-Windows builds have no printer path at all yet and say so.
 #[tauri::command]
 pub fn print_raw(data: Vec<u8>) -> Result<(), String> {
     if data.is_empty() {
-        return Ok(());
+        return Err("print_job_empty".to_string());
     }
 
     #[cfg(target_os = "windows")]
-    {
+    let result = {
         let temp_dir = std::env::temp_dir();
         let file_path = temp_dir.join("fihrist_print_job.bin");
-        if std::fs::write(&file_path, &data).is_ok() {
-            let cmd = format!("Get-Content -Path '{}' | Out-Printer", file_path.display());
-            let _ = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &cmd])
-                .output();
-            let _ = std::fs::remove_file(&file_path);
+        std::fs::write(&file_path, &data).map_err(|e| format!("print_spool_write_failed: {e}"))?;
+        let cmd = format!("Get-Content -Path '{}' | Out-Printer", file_path.display());
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &cmd])
+            .output();
+        let _ = std::fs::remove_file(&file_path);
+        match output {
+            Ok(out) if out.status.success() => Ok(()),
+            Ok(out) => Err(format!(
+                "print_failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            )),
+            Err(e) => Err(format!("print_failed: {e}")),
         }
-    }
+    };
 
     #[cfg(not(target_os = "windows"))]
-    {
+    let result = {
         let _ = data;
-    }
+        Err("printing_not_supported_on_this_platform".to_string())
+    };
 
-    Ok(())
+    result
 }
 
 #[tauri::command]
 pub fn open_cash_drawer(printer_name: Option<String>) -> Result<(), String> {
     #[cfg(target_os = "windows")]
-    {
+    let result = {
         // Standard ESC/POS kick pulse: ESC p m t1 t2
         let kick_pulse: [u8; 5] = [0x1B, 0x70, 0x00, 0x19, 0xFA];
         let temp_dir = std::env::temp_dir();
         let file_path = temp_dir.join("fihrist_cash_drawer.bin");
-        if std::fs::write(&file_path, kick_pulse).is_ok() {
-            let cmd = match printer_name {
-                Some(name) if !name.is_empty() => {
-                    format!(
-                        "Get-Content -Path '{}' | Out-Printer -Name '{}'",
-                        file_path.display(),
-                        name.replace('\'', "''")
-                    )
-                }
-                _ => format!("Get-Content -Path '{}' | Out-Printer", file_path.display()),
-            };
-            let _ = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &cmd])
-                .output();
-            let _ = std::fs::remove_file(&file_path);
+        std::fs::write(&file_path, kick_pulse)
+            .map_err(|e| format!("cash_drawer_spool_write_failed: {e}"))?;
+        let cmd = match printer_name {
+            Some(name) if !name.is_empty() => {
+                format!(
+                    "Get-Content -Path '{}' | Out-Printer -Name '{}'",
+                    file_path.display(),
+                    name.replace('\'', "''")
+                )
+            }
+            _ => format!("Get-Content -Path '{}' | Out-Printer", file_path.display()),
+        };
+        let output = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &cmd])
+            .output();
+        let _ = std::fs::remove_file(&file_path);
+        match output {
+            Ok(out) if out.status.success() => Ok(()),
+            Ok(out) => Err(format!(
+                "cash_drawer_failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            )),
+            Err(e) => Err(format!("cash_drawer_failed: {e}")),
         }
-    }
+    };
 
     #[cfg(not(target_os = "windows"))]
-    {
+    let result = {
         let _ = printer_name;
-    }
+        Err("cash_drawer_not_supported_on_this_platform".to_string())
+    };
 
-    Ok(())
+    result
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateCheckResult {
-    pub available: bool,
-    pub version: Option<String>,
-    pub date: Option<String>,
-    pub body: Option<String>,
-}
-
+/// There is no updater in this build: no plugin, no endpoint, no signing
+/// key. The previous stub always answered "no update", which Settings
+/// rendered as "you are on the latest approved version" — a claim nobody
+/// had checked — and `install_update` reported success while doing nothing.
+/// Until a real signed updater lands, both commands say exactly that.
 #[tauri::command]
-pub fn check_update() -> UpdateCheckResult {
-    UpdateCheckResult {
-        available: false,
-        version: None,
-        date: None,
-        body: None,
-    }
+pub fn check_update() -> Result<(), String> {
+    Err("updater_not_configured".to_string())
 }
 
 #[tauri::command]
 pub fn install_update() -> Result<(), String> {
-    Ok(())
+    Err("updater_not_configured".to_string())
 }
 
 #[tauri::command]
