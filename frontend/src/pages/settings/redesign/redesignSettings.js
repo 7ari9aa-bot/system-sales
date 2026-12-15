@@ -154,6 +154,10 @@ export function useBulkSettings(keys, defaults = {}) {
   const [loaded, setLoaded] = React.useState(false);
   const seqRef = React.useRef({});
   const timer = React.useRef(null);
+  const originalRef = React.useRef({});
+  React.useEffect(() => {
+    originalRef.current = original;
+  }, [original]);
 
   React.useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
@@ -213,6 +217,11 @@ export function useBulkSettings(keys, defaults = {}) {
         flashSaved();
         return true;
       } catch (e) {
+        // A refused save must not leave the new value on screen as if it were
+        // in force: a permission toggle/text that failed server-side kept
+        // showing the unsaved state until reload. Revert to the last value
+        // the server actually holds.
+        setValues((prev) => ({ ...prev, [key]: originalRef.current[key] }));
         setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
         return false;
       } finally {
@@ -237,6 +246,11 @@ export function useBulkSettings(keys, defaults = {}) {
         flashSaved();
         return true;
       } catch (e) {
+        setValues((prev) => {
+          const next = { ...prev };
+          for (const key of Object.keys(changes)) next[key] = originalRef.current[key];
+          return next;
+        });
         setError(e?.message || t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
         return false;
       } finally {

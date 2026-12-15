@@ -31,10 +31,22 @@ describe("splitting the opening balance over warehouses", () => {
     expect(plan.movements).toEqual([]);
   });
 
-  it("never asks the primary warehouse for a negative balance", () => {
-    const plan = planOpeningDistribution([row({ alloc: { "w-store": 60 } })], shops, "w-shop");
-    expect(plan.primaryStock.r1).toBe(0);
-    expect(plan.movements).toHaveLength(1);
+  it("refuses a split bigger than the balance instead of inventing pieces", () => {
+    // The old clamp sent 60 to the store from a balance of 40: stock created
+    // from nothing, silently. Over-allocation is a named refusal now.
+    expect(() => planOpeningDistribution([row({ alloc: { "w-store": 60 } })], shops, "w-shop")).toThrow(
+      /أكبر من الرصيد \(60 من 40\)/,
+    );
+  });
+
+  it("carries the full atomic allocation, primary share included", () => {
+    const plan = planOpeningDistribution([row({ alloc: { "w-store": 30 } })], shops, "w-shop");
+    expect(plan.allocations.r1).toEqual([
+      { warehouseId: "w-shop", quantity: 10 },
+      { warehouseId: "w-store", quantity: 30 },
+    ]);
+    const undistributed = planOpeningDistribution([row()], shops, "w-shop");
+    expect(undistributed.allocations.r1).toEqual([]);
   });
 
   it("ignores inactive warehouses", () => {

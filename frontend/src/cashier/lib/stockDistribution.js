@@ -58,21 +58,38 @@ export function planOpeningDistribution(rows = [], warehouses = [], primaryId) {
   const secondary = secondaryWarehouses(warehouses, primaryId);
   const primaryStock = {};
   const movements = [];
+  const allocations = {};
   for (const row of rows) {
     const key = row.id ?? row.sku;
     const total = whole(row.stock);
     let taken = 0;
+    const rowMovements = [];
     for (const w of secondary) {
       const qty = allocatedQuantity(row, w.id);
       if (!qty) continue;
       taken += qty;
-      movements.push({ rowId: key, sku: row.sku, warehouseId: w.id, warehouseName: w.name, quantity: qty });
+      rowMovements.push({ rowId: key, sku: row.sku, warehouseId: w.id, warehouseName: w.name, quantity: qty });
     }
-    // لو التوزيع زاد (شاشة قديمة أو بيانات محفوظة) بنحترم الإجمالي: الأساسي بياخد صفر والباقي اتقص.
-    const rest = total - taken;
-    primaryStock[key] = rest > 0 ? rest : 0;
+    // توزيع أكبر من الرصيد (شاشة قديمة أو مسودة محفوظة) كان بيعدي بصمت:
+    // الأساسي صفر والمخازن التانية تاخد أكتر من الإجمالي، فتتخلق قطع من
+    // العدم. الرفض الصريح هنا هو نفس رفض الخادم لمجموع لا يساوي الرصيد.
+    if (taken > total) {
+      const name = row.color && row.size ? `${row.color} / ${row.size}` : row.sku ?? "";
+      throw new RangeError(`التوزيع في ${name} أكبر من الرصيد (${taken} من ${total}). قلّل الكمية في المخازن التانية.`);
+    }
+    movements.push(...rowMovements);
+    primaryStock[key] = total - taken;
+    // التوزيع الكامل كما سيصل الخادم في طلب الإدخال الواحد (ذري): نصيب
+    // الأساسي + كل مخزن تاني، ومجموعه يساوي الإجمالي بالظبط. بلا توزيع
+    // مفيش allocations والخادم بيحط الكل في المخزن الأساسي كالمعتاد.
+    allocations[key] = rowMovements.length
+      ? [
+          ...(primaryStock[key] > 0 ? [{ warehouseId: primaryId, quantity: primaryStock[key] }] : []),
+          ...rowMovements.map((m) => ({ warehouseId: m.warehouseId, quantity: m.quantity })),
+        ]
+      : [];
   }
-  return { primaryStock, movements, secondary };
+  return { primaryStock, movements, allocations, secondary };
 }
 
 /**

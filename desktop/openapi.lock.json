@@ -1,7 +1,7 @@
 {
   "measured": {
     "operations": 845,
-    "sha256": "5e6e824492c72775a0a780938a329102e92184fe46dcff35d8a9755d5c28b614",
+    "sha256": "376910bb1863078241fe7a7f4353ef728b90cc0c4b3cdf75f783f0f0f6b79871",
     "typed_operations": 497
   },
   "spec": {
@@ -15709,6 +15709,27 @@
           "title": "InspectionResultRequest",
           "type": "object"
         },
+        "IntakeStockAllocation": {
+          "properties": {
+            "quantity": {
+              "exclusiveMinimum": 0.0,
+              "maximum": 1000000.0,
+              "title": "Quantity",
+              "type": "integer"
+            },
+            "warehouse_id": {
+              "format": "uuid",
+              "title": "Warehouse Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "warehouse_id",
+            "quantity"
+          ],
+          "title": "IntakeStockAllocation",
+          "type": "object"
+        },
         "IntakeVariant": {
           "properties": {
             "auto_barcode": {
@@ -15772,6 +15793,14 @@
               "minimum": 0.0,
               "title": "Stock",
               "type": "integer"
+            },
+            "stock_allocations": {
+              "items": {
+                "$ref": "#/components/schemas/IntakeStockAllocation"
+              },
+              "maxItems": 50,
+              "title": "Stock Allocations",
+              "type": "array"
             },
             "unit_cost": {
               "anyOf": [

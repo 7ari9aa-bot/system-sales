@@ -338,7 +338,9 @@ function unitCost(value) {
   const raw = String(value ?? "").trim();
   if (!raw) return null;
   const n = Number(raw);
-  if (!Number.isFinite(n) || n < 0) return null;
+  // صفر مكتوب في خانة التكلفة معناه «مش مكتوبة» مش «مجانية» (INV-17):
+  // إرساله كان يسعّر التركيبة كرصيد مجاني ويسمم المتوسط المتحرك.
+  if (!Number.isFinite(n) || n <= 0) return null;
   return n.toFixed(4);
 }
 
@@ -367,6 +369,11 @@ async function createProductInOneRequest(input, { warehouseId, slugToken, idempo
       option_values: optionValues(v),
       barcode: String(v.barcode ?? "").trim() || null,
       stock: Number(v.stock ?? 0) || 0,
+      // توزيع الرصيد على المخازن داخل نفس المعاملة (ذري) — انظر useCatalogWrite.
+      stock_allocations: (v.allocations ?? []).map((a) => ({
+        warehouse_id: a.warehouseId,
+        quantity: a.quantity,
+      })),
       auto_barcode: !!v.autoBarcode,
       // حد التنبيه اللي التاجر كتبه في النموذج — كان بيتبعت في السلسلة القديمة ومبيتبعتش هنا.
       reorder_level: reorderLevel(input.threshold),

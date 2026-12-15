@@ -134,9 +134,20 @@ class ChannelAllocationService:
         *,
         allocation_id: UUID,
     ) -> None:
-        alloc = await ChannelAllocationService.get_allocation(
-            session, tenant_id, allocation_id=allocation_id
-        )
+        # Lock the row before judging it: an unlocked read raced
+        # reserve_in_channel — the delete saw reserved=0, the reservation
+        # landed, and the row vanished under a live hold, so the channel's
+        # quota silently stopped existing while units stayed promised.
+        alloc = (
+            await session.execute(
+                select(InventoryChannelAllocation)
+                .where(
+                    InventoryChannelAllocation.tenant_id == tenant_id,
+                    InventoryChannelAllocation.id == allocation_id,
+                )
+                .with_for_update()
+            )
+        ).scalar_one_or_none()
         if alloc is None:
             raise NotFoundError(f"channel allocation {allocation_id} not found")
         if alloc.reserved_in_channel > 0:

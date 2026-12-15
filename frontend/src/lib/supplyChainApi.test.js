@@ -46,11 +46,15 @@ describe("supplyChainApi client", () => {
     expect(api).toHaveBeenCalledWith("/purchase-orders/po1/receipts", {
       method: "POST",
       body: { note: "test" },
+      headers: { "Idempotency-Key": expect.stringMatching(/^pos-/) },
     });
 
     vi.mocked(api).mockResolvedValueOnce({ id: "gr1", status: "posted" });
     await supplyChainApi.postReceipt("gr1");
-    expect(api).toHaveBeenCalledWith("/goods-receipts/gr1/post", { method: "POST" });
+    expect(api).toHaveBeenCalledWith("/goods-receipts/gr1/post", {
+      method: "POST",
+      headers: { "Idempotency-Key": expect.stringMatching(/^pos-/) },
+    });
   });
 
   it("calls quality inspection endpoints", async () => {

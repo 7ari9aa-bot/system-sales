@@ -61,7 +61,7 @@ function PosScreen({ user, session }) {
   // tap or a retry after a lost response replays the same key instead of
   // posting the movement twice. Changed content is a new intention.
   const intentsRef = useRef(null);
-  intentsRef.current ??= createIntentStore();
+  intentsRef.current ??= createIntentStore(undefined, { namespace: "pos" });
   const catalogQuery = useSessionCatalog(session.id); // this till's items, price and warehouse stock
   const catalog = useMemo(() => catalogQuery.data ?? [], [catalogQuery.data]);
   const [receipt, setReceipt] = useState(null);
