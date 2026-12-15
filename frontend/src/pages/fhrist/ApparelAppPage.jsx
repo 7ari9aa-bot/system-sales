@@ -1,12 +1,39 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import {
   Shirt, CheckCircle2, ArrowRight, Barcode, Boxes,
   Store, Truck, MessageCircle, Layers, HelpCircle
 } from 'lucide-react'
 import { c, tx, Reveal, SectionIntro } from '@/components/fihrist/Shared'
+import { useCountry } from '@/lib/CountryContext'
+import {
+  fetchPlanCatalogue, monthlyPrice, planLimitBullets, planNameFor,
+  planPriceLabel, pricingUrl,
+} from '@/lib/planCatalogue'
 
+// Trust-prices (design elevation P1): the plans section renders ONLY the
+// backend catalogue (GET /public/markets/{country} via fetchPlanCatalogue —
+// the same source as the pricing page and the signup wizard). This page
+// used to hardcode three invented apparel tiers with invented prices and
+// limits that matched no sellable plan. There is no price fallback: while
+// loading it shows a skeleton, on failure it says so with a retry, and in a
+// waitlist market it shows no prices at all.
 export default function ApparelAppPage({ locale }) {
   const isAr = locale === 'ar'
+  const { country, isWaitlist } = useCountry()
+  const [plans, setPlans] = useState(null)
+  const [loadError, setLoadError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    if (isWaitlist) return undefined
+    let active = true
+    setPlans(null)
+    setLoadError(false)
+    fetchPlanCatalogue(country)
+      .then((catalogue) => { if (active) setPlans(catalogue) })
+      .catch(() => { if (active) setLoadError(true) })
+    return () => { active = false }
+  }, [country, isWaitlist, reloadKey])
 
   const features = [
     {
@@ -56,53 +83,6 @@ export default function ApparelAppPage({ locale }) {
         'اربط متجرك بواتساب وإنستجرام وفيسبوك. يستطيع مساعد المبيعات الذكي الرد على استفسار العميل: «هل لديكم هذا المقاس باللون الأسود في فرع المهندسين؟» وحجز القطعة وتأكيد الطلب فوراً.',
         'Connect WhatsApp and Instagram. The AI agent answers real-time stock questions ("Do you have black size L in our Downtown branch?") and confirms sales directly.'
       ),
-    },
-  ]
-
-  const plans = [
-    {
-      name: c('المتجر والبراند الناشئ', 'Starter Store'),
-      target: c('لمحل ملابس فردي أو براند أزياء ناشئ', 'For single apparel boutique or emerging fashion brand'),
-      price: c('٤٩٩ ج.م / شهرياً', '499 EGP / mo'),
-      features: [
-        c('نقطة بيع كاشير ملابس (POS) واحدة', '1 Fashion POS cashier terminal'),
-        c('مصفوفة المقاسات والألوان حتى 5,000 قطعة', 'Size & Color matrix up to 5,000 variants'),
-        c('توليد وطباعة باركود المقاسات', 'Barcode label generator & printing'),
-        c('إدارة الورديات وتقفيل الخزنة اليومي', 'Cashier shift & drawer reconciliation'),
-        c('جرد المخزون وتنبيهات الأرصدة', 'Stocktake & low-stock alerts'),
-      ],
-      ctaText: c('ابدأ مع خطة المتجر', 'Start with Starter'),
-      badge: null,
-    },
-    {
-      name: c('النمو والفروع المتعددة', 'Growth Multi-Branch'),
-      target: c('لسلاسل المحلات وبراندات الفاشن النشطة', 'For active fashion brands & multi-branch retailers'),
-      price: c('٩٩٩ ج.م / شهرياً', '999 EGP / mo'),
-      features: [
-        c('كاشير غير محدود لعدة فروع ومخازن', 'Unlimited POS terminals across branches'),
-        c('مصفوفة مقاسات وألوان غير محدودة', 'Unlimited styles, sizes & color variants'),
-        c('تحويلات المخزون بين الفروع والمستودعات', 'Inter-branch stock transfers & balancing'),
-        c('ربط قنوات البيع (واتساب، إنستجرام، فيسبوك)', 'Full social commerce (WhatsApp & Instagram)'),
-        c('مساعد الذكاء الاصطناعي للرد على المقاسات والطلبات', 'AI sales agent for automated size availability'),
-        c('أوامر الشراء ومتابعة حسابات الموردين', 'Purchase orders & supplier ledger tracking'),
-      ],
-      ctaText: c('اختيار خطة النمو (الأكثر طلباً)', 'Choose Growth (Popular)'),
-      badge: c('الأكثر اختياراً', 'Most Popular'),
-      featured: true,
-    },
-    {
-      name: c('المؤسسات والمصانع', 'Enterprise & Chains'),
-      target: c('لسلاسل متاجر الملابس الكبرى والمصانع', 'For large retail chains and garment manufacturers'),
-      price: c('تواصل معنا للتعاقد', 'Custom Pricing'),
-      features: [
-        c('جميع مزايا خطة النمو لعدد لا نهائي من الفروع', 'All Growth features for unlimited locations'),
-        c('إدارة طلبيات التصنيع وتوريدات الخامات', 'Manufacturing orders & raw fabric tracking'),
-        c('تكامل مخصص مع أنظمة ERP والشحن والمستودعات', 'Custom API integration with 3PL & ERP'),
-        c('لوحة تحكم إدارية مركزية ورقابة الصلاحيات', 'Centralized governance & granular permissions'),
-        c('مدير حساب مخصص وتدريب شامل للفريق', 'Dedicated account manager & staff training'),
-      ],
-      ctaText: c('طلب عرض للمؤسسات', 'Contact Enterprise Sales'),
-      badge: null,
     },
   ]
 
@@ -213,62 +193,111 @@ export default function ApparelAppPage({ locale }) {
       <section className="section py-16 bg-muted/30 border-y border-border">
         <div className="container max-w-6xl mx-auto px-4">
           <SectionIntro
-            kicker={tx(c('الخطط المقترحة', 'Tailored Plans'), locale)}
+            kicker={tx(c('الخطط والأسعار', 'Plans & Pricing'), locale)}
             title={tx(c('خطط مرنة تناسب حجم متجر ملابسك', 'Plans Built for Your Store Stage'), locale)}
             body={tx(
               c(
-                'اختر الخطة المناسبة الآن مع إمكانية الترقية أو التخصيص في أي وقت مع نمو فروعك ومبيعاتك.',
-                'Choose the right plan today and upgrade seamlessly as your store and branch network expands.'
+                'نفس خطط وأسعار صفحة الأسعار لسوقك، بلا أسعار خاصة مخترعة لتطبيق الملابس. اختر خطتك وطوّرها مع نمو فروعك ومبيعاتك.',
+                'The same plans and prices as the pricing page for your market — no invented apparel-only prices. Choose your plan and upgrade as your store expands.'
               ),
               locale
             )}
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8 mt-12">
-            {plans.map((plan, i) => (
-              <Reveal key={i}>
-                <div className={`rounded-2xl border p-8 flex flex-col h-full bg-card relative ${
-                  plan.featured ? 'border-primary shadow-xl ring-2 ring-primary/20' : 'border-border'
-                }`}>
-                  {plan.badge && (
-                    <span className="absolute -top-3.5 right-6 px-3 py-1 rounded-full bg-primary text-primary-foreground text-xs font-bold shadow-sm">
-                      {tx(plan.badge, locale)}
-                    </span>
-                  )}
-                  <h3 className="text-xl font-bold text-foreground mb-1">
-                    {tx(plan.name, locale)}
-                  </h3>
-                  <p className="text-xs text-muted-foreground mb-4">
-                    {tx(plan.target, locale)}
-                  </p>
-                  <div className="text-2xl font-black text-foreground mb-6">
-                    <bdi>{tx(plan.price, locale)}</bdi>
-                  </div>
+          {isWaitlist && (
+            <div className="mt-12 rounded-2xl border border-border bg-card p-8 text-center" role="status">
+              <p className="text-sm text-muted-foreground mb-6">
+                {tx(c('الأسعار غير معروضة في سوقك بعد — انضم لقائمة الانتظار وسنعلمك عند الإطلاق.', 'Pricing is not shown in your market yet — join the waitlist and we will tell you at launch.'), locale)}
+              </p>
+              <a href={pricingUrl(country, locale)} className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition">
+                <span>{tx(c('انضم لقائمة الانتظار', 'Join the waitlist'), locale)}</span>
+                <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+              </a>
+            </div>
+          )}
 
-                  <ul className="space-y-3 mb-8 flex-1">
-                    {plan.features.map((feat, j) => (
-                      <li key={j} className="flex items-start gap-2.5 text-xs text-foreground/90">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                        <span>{tx(feat, locale)}</span>
-                      </li>
-                    ))}
-                  </ul>
+          {!isWaitlist && loadError && (
+            <div className="mt-12 rounded-2xl border border-border bg-card p-8 text-center" role="alert">
+              <p className="text-sm text-muted-foreground mb-6">
+                {tx(c('تعذّر تحميل الأسعار الآن. حاول مرة أخرى، أو شوف صفحة الأسعار.', 'Prices could not be loaded right now. Try again, or see the pricing page.'), locale)}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3">
+                <button type="button" onClick={() => setReloadKey((n) => n + 1)} className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:opacity-90 transition">
+                  {tx(c('إعادة المحاولة', 'Retry'), locale)}
+                </button>
+                <a href={pricingUrl(country, locale)} className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl border border-border bg-background text-foreground font-bold text-sm hover:bg-accent transition">
+                  {tx(c('صفحة الأسعار', 'Pricing page'), locale)}
+                </a>
+              </div>
+            </div>
+          )}
 
-                  <a
-                    href="/register?sector=apparel"
-                    className={`inline-flex items-center justify-center gap-2 w-full py-3 rounded-xl font-bold text-sm transition ${
-                      plan.featured
-                        ? 'bg-primary text-primary-foreground hover:opacity-90 shadow-sm'
-                        : 'border border-border bg-background text-foreground hover:bg-accent'
-                    }`}
-                  >
-                    <span>{tx(plan.ctaText, locale)}</span>
-                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
-                  </a>
+          {!isWaitlist && !loadError && !plans && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mt-12" aria-busy="true">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="rounded-2xl border border-border bg-card p-8" aria-label={tx(c('جارٍ تحميل الأسعار…', 'Loading prices…'), locale)}>
+                  <div className="text-xl font-bold text-foreground mb-1">…</div>
+                  <div className="text-sm text-muted-foreground">{tx(c('جارٍ تحميل الأسعار…', 'Loading prices…'), locale)}</div>
                 </div>
-              </Reveal>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
+
+          {!isWaitlist && !loadError && plans && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mt-12">
+              {plans.map((plan) => {
+                const featured = plan.code === 'pro'
+                const description = isAr ? plan.description_ar : plan.description_en
+                const bullets = planLimitBullets(plan.features, locale)
+                const priceKnown = !plan.custom_price && monthlyPrice(plan) != null
+                const href = plan.custom_price
+                  ? '/contact-sales'
+                  : priceKnown
+                    ? `/register?country=${country}&plan=${plan.code}&billing=month&sector=apparel`
+                    : pricingUrl(country, locale)
+                return (
+                  <Reveal key={plan.code}>
+                    <div className={`rounded-2xl border p-8 flex flex-col h-full bg-card relative ${
+                      featured ? 'border-primary shadow-xl ring-2 ring-primary/20' : 'border-border'
+                    }`}>
+                      <h3 className="text-xl font-bold text-foreground mb-1">
+                        {planNameFor(plan, locale)}
+                      </h3>
+                      {description && (
+                        <p className="text-xs text-muted-foreground mb-4">{description}</p>
+                      )}
+                      <div className="text-2xl font-black text-foreground mb-6">
+                        <bdi>{planPriceLabel(plan, { locale, country })}</bdi>
+                      </div>
+
+                      {bullets.length > 0 && (
+                        <ul className="space-y-3 mb-8 flex-1">
+                          {bullets.map((feat, j) => (
+                            <li key={j} className="flex items-start gap-2.5 text-xs text-foreground/90">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                              <span>{feat}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+
+                      <a
+                        href={href}
+                        className={`inline-flex items-center justify-center gap-2 w-full py-3 rounded-xl font-bold text-sm transition mt-auto ${
+                          featured
+                            ? 'bg-primary text-primary-foreground hover:opacity-90 shadow-sm'
+                            : 'border border-border bg-background text-foreground hover:bg-accent'
+                        }`}
+                      >
+                        <span>{tx(plan.custom_price ? c('تواصل مع المبيعات', 'Contact sales') : c('اختر هذه الخطة', 'Choose this plan'), locale)}</span>
+                        <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                      </a>
+                    </div>
+                  </Reveal>
+                )
+              })}
+            </div>
+          )}
         </div>
       </section>
 
