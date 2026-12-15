@@ -1,5 +1,6 @@
 import { useEffect, useState, type FC } from 'react'
 import type { AppInfo, Platform, PrinterDevice, UpdateCheckResult } from '@/platform'
+import { buildTestPage } from '@/features/cashier/escpos'
 
 export const SettingsView: FC<{
   readonly platform: Platform
@@ -19,12 +20,18 @@ export const SettingsView: FC<{
 
   useEffect(() => {
     void platform.shell.appInfo().then(setAppInfo).catch(() => {})
-    void platform.printer.listPrinters().then((list) => {
-      setPrinters(list)
-      if (list.length > 0 && !selectedPrinter) {
-        setSelectedPrinter(list[0]?.name ?? '')
-      }
-    })
+    void platform.printer
+      .listPrinters()
+      .then((list) => {
+        setPrinters(list)
+        if (list.length > 0 && !selectedPrinter) {
+          setSelectedPrinter(list[0]?.name ?? '')
+        }
+      })
+      .catch((e: unknown) => {
+        // An enumeration failure is not "no printers": say which it is.
+        setHardwareStatus(`تعذر قراءة طابعات النظام: ${e instanceof Error ? e.message : String(e)}`)
+      })
   }, [platform, selectedPrinter])
 
   const handleTestDrawer = async (): Promise<void> => {
@@ -38,14 +45,10 @@ export const SettingsView: FC<{
 
   const handleTestPrint = async (): Promise<void> => {
     try {
-      const testText = `\x1B\x40\x1B\x61\x01FIHRIST PRINTER TEST\n` +
-        `--------------------------------\n` +
-        `Printer: ${selectedPrinter || 'Default'}\n` +
-        `Workstation: Windows PC POS\n` +
-        `Hardware connection: OK\n` +
-        `--------------------------------\n\x1D\x56\x00`
-      const encoder = new TextEncoder()
-      await platform.printer.printRaw(encoder.encode(testText))
+      await platform.printer.printRaw(
+        buildTestPage(selectedPrinter),
+        selectedPrinter || undefined,
+      )
       setHardwareStatus('تم إرسال أمر طباعة الإيصال التجريبي بنجاح.')
     } catch (e: unknown) {
       setHardwareStatus(`تعذر إرسال أمر الطباعة: ${String(e)}`)
@@ -92,7 +95,16 @@ export const SettingsView: FC<{
       <h2 style={{ margin: '0 0 1rem 0', fontSize: '1.25rem' }}>إعدادات المنظومة ومحطة العمل</h2>
 
       {hardwareStatus && (
-        <div style={{ padding: '0.75rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: 'var(--fh-radius)', fontWeight: 600 }}>
+        <div
+          role={hardwareStatus.startsWith('تعذر') ? 'alert' : 'status'}
+          style={{
+            padding: '0.75rem 1rem',
+            background: hardwareStatus.startsWith('تعذر') ? '#f9e8e4' : '#dcfce7',
+            color: hardwareStatus.startsWith('تعذر') ? '#9b2c2c' : '#166534',
+            borderRadius: 'var(--fh-radius)',
+            fontWeight: 600,
+          }}
+        >
           {hardwareStatus}
         </div>
       )}

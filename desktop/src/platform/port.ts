@@ -42,8 +42,19 @@ export interface PrinterDevice {
 
 export interface PrinterPort {
   listPrinters(): Promise<PrinterDevice[]>
-  printRaw(data: Uint8Array): Promise<void>
+  printRaw(data: Uint8Array, printerName?: string): Promise<void>
   openCashDrawer(printerName?: string): Promise<void>
+}
+
+/**
+ * Durable local documents (the offline outbox). The native adapter writes an
+ * atomic file in the app config dir; the noop adapter is in-memory and says
+ * so — a browser tab must never pretend a queued sale survives a restart.
+ * Names are an allowlist on the native side, never arbitrary paths.
+ */
+export interface StoragePort {
+  read(name: string): Promise<string | null>
+  write(name: string, value: string): Promise<void>
 }
 
 export interface UpdateCheckResult {
@@ -122,12 +133,31 @@ export interface HttpPort {
   request<T = unknown>(endpoint: string, options?: HttpRequestOptions): Promise<T>
 }
 
+/**
+ * A server answer that was not ok. Carries the status so callers can tell a
+ * retryable transport failure (no status at all — the request may never have
+ * arrived) from a definitive refusal (409/422: the server looked and said
+ * no). The outbox's conflict state depends on that distinction.
+ */
+export class HttpRequestError extends Error {
+  readonly status: number
+  readonly body: string
+
+  constructor(status: number, body: string) {
+    super(`HTTP Error ${status}: ${body}`)
+    this.name = 'HttpRequestError'
+    this.status = status
+    this.body = body
+  }
+}
+
 export interface Platform {
   readonly kind: PlatformKind
   readonly shell: ShellPort
   readonly log: LogPort
   readonly runtime: RuntimePort
   readonly printer: PrinterPort
+  readonly storage: StoragePort
   readonly updater: UpdaterPort
   readonly auth: AuthPort
   readonly http: HttpPort
@@ -137,4 +167,6 @@ export interface NoopPlatformOptions {
   readonly onLog?: (record: LogRecord) => void
   readonly apiBaseUrl?: string | null
   readonly initialSession?: AuthSession | null
+  /** Shared backing map so a test can simulate a restart over the same disk. */
+  readonly storageBacking?: Map<string, string>
 }
