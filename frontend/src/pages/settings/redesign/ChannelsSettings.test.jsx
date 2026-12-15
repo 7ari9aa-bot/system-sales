@@ -25,7 +25,7 @@ import ChannelsSettings, {
   saveMessengerGreeting,
 } from "./ChannelsSettings";
 
-const CHANNELS = [
+let CHANNELS = [
   { id: "whatsapp", connected: true, status: "connected", integrationId: "i-wa", credentialsVerified: true, displayName: "WhatsApp" },
   { id: "messenger", connected: true, status: "connected", integrationId: "i-ms", credentialsVerified: true, displayName: "Messenger" },
   { id: "instagram", connected: false, status: "disconnected", integrationId: null, displayName: "Instagram" },
@@ -55,6 +55,8 @@ function baseConnectState(overrides = {}) {
     metaConnecting: "",
     instagramMethod: "login",
     setInstagramMethod: vi.fn(),
+    whatsappMethod: "coexistence",
+    setWhatsappMethod: vi.fn(),
     connectingMs: 0,
     whatsappSdkLoading: false,
     pageChoice: null,
@@ -91,6 +93,31 @@ describe("ChannelsSettings (redesign)", () => {
       expect(html).toContain(`data-testid="rd-channel-${channel.id}"`);
     }
     expect(html).toMatch(/متصل|connected/i);
+  });
+
+  test("unconnected WhatsApp offers both journeys: existing Business app number and standard Cloud API", () => {
+    const original = CHANNELS;
+    CHANNELS = CHANNELS.map((channel) =>
+      channel.id === "whatsapp"
+        ? { ...channel, connected: false, status: "not_connected", integrationId: null }
+        : channel
+    );
+    try {
+      const html = render();
+      expect(html).toContain('data-testid="whatsapp-method"');
+      expect(html).toContain('value="coexistence"');
+      expect(html).toContain('value="cloud_api"');
+      expect(html).toContain("My current WhatsApp Business app number");
+      expect(html).toContain("A new number, or one not registered on WhatsApp");
+      expect(html).toContain('data-testid="whatsapp-coexistence-note"');
+      // Choosing the standard path swaps the note for that path's warning.
+      connectState = baseConnectState({ whatsappMethod: "cloud_api" });
+      const standardHtml = render();
+      expect(standardHtml).toContain('data-testid="whatsapp-cloud-api-note"');
+      expect(standardHtml).toContain("cannot use this path");
+    } finally {
+      CHANNELS = original;
+    }
   });
 
   test("connected channels offer إدارة (disconnect folded inside), unconnected ones offer Connect", () => {

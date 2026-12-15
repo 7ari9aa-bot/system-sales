@@ -169,6 +169,8 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
     metaConnecting,
     instagramMethod,
     setInstagramMethod,
+    whatsappMethod,
+    setWhatsappMethod,
     connectingMs,
     whatsappSdkLoading,
     pageChoice,
@@ -746,10 +748,23 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
                   {channel.id === "whatsapp" && !isConnected && !planLocked && (
                     <fieldset className="rs-channel-panel flex flex-col gap-1 text-[12px] text-[var(--st-text-muted)]" data-testid="whatsapp-method">
                       <legend className="sr-only">{t("channels.whatsapp.method")}</legend>
-                      <p className="font-medium">{t("channels.whatsapp.methodCoexistence")}</p>
-                      <p className="leading-5" data-testid="whatsapp-coexistence-note">
-                        {t("channels.whatsapp.coexistence")}
-                      </p>
+                      <label className="flex items-center gap-1.5">
+                        <input type="radio" name="whatsapp-method" value="coexistence" checked={whatsappMethod === "coexistence"} onChange={() => setWhatsappMethod("coexistence")} />
+                        <span className="font-medium">{t("channels.whatsapp.methodCoexistence")}</span>
+                      </label>
+                      <label className="flex items-center gap-1.5">
+                        <input type="radio" name="whatsapp-method" value="cloud_api" checked={whatsappMethod === "cloud_api"} onChange={() => setWhatsappMethod("cloud_api")} />
+                        <span className="font-medium">{t("channels.whatsapp.methodCloudApi")}</span>
+                      </label>
+                      {whatsappMethod === "cloud_api" ? (
+                        <p className="leading-5" data-testid="whatsapp-cloud-api-note">
+                          {t("channels.whatsapp.cloudApi")}
+                        </p>
+                      ) : (
+                        <p className="leading-5" data-testid="whatsapp-coexistence-note">
+                          {t("channels.whatsapp.coexistence")}
+                        </p>
+                      )}
                     </fieldset>
                   )}
                   {channel.id === "instagram" && !isConnected && !planLocked && (
