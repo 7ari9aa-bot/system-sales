@@ -51,7 +51,7 @@ export default function StockAgeSection({ buckets = [], rows = [], rowsTruncated
     <div className="space-y-4">
       {warning && (
         <p
-          className="border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-[11.5px] font-medium text-amber-800"
+          className="border border-[var(--ds-warning)] bg-[var(--ds-warning-soft)] px-3.5 py-2.5 text-[11.5px] font-medium text-[var(--ds-warning)]"
           role="alert"
         >
           {warning}
