@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { posApi } from "./posApi";
-import { profitQuery, profitRows, profitTotals } from "./profitReport";
+import { profitQuery, profitRollups, profitRows, profitTotals } from "./profitReport";
 
 export const PROFIT_KEY = ["cashier", "profit-report"];
 
@@ -39,5 +39,22 @@ export function useProfitReport({ period = "7d", brandId = "", season = "", mate
     // The SAME query string that is the cache key goes to the server: asking again at midnight
     // must not fetch a different window than the one the key names.
     queryFn: async () => shapeProfit(await posApi.profitByVariant(query)),
+  });
+}
+
+export const PROFIT_ROLLUPS_KEY = ["cashier", "profit-rollups"];
+
+/**
+ * نفس الربح مقطوع منتج/مقاس/لون/فرع، بنفس فترة وفلاتر تاب الربح. طلب لوحده عشان جدول
+ * الأصناف ما يستناش التجميعات، ونفس قاعدة الـ403.
+ */
+export function useProfitRollups({ period = "7d", brandId = "", season = "", material = "", enabled = true } = {}) {
+  const query = profitQuery({ period, brandId, season, material });
+  return useQuery({
+    queryKey: [...PROFIT_ROLLUPS_KEY, query],
+    enabled,
+    staleTime: 0,
+    retry: shouldRetryProfit,
+    queryFn: async () => profitRollups(await posApi.profitRollups(query)),
   });
 }

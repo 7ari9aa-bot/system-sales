@@ -51,6 +51,8 @@ SCOPE_MODULES: frozenset[str] = frozenset(
         "core.profit_report",
         "core.sell_through_report",
         "core.dead_stock_report",
+        "core.stock_age_report",
+        "core.reorder_report",
         "core.season_markdown",
         "core.shop_type",
         "core.activity_setup",
@@ -78,8 +80,13 @@ GROUPS: dict[str, Group] = {
     "activity": Group("activity", note="the audit trail the cashier reads"),
     "reports": Group(
         "core.profit_report",
-        note="profit and sell-through by model / colour / size",
-        also=("core.sell_through_report", "core.dead_stock_report"),
+        note="profit, sell-through, dead stock, stock age and reorder by model / colour / size",
+        also=(
+            "core.sell_through_report",
+            "core.dead_stock_report",
+            "core.stock_age_report",
+            "core.reorder_report",
+        ),
     ),
     "shop-type": Group(
         "core.shop_type", note="the owner picks the vertical (apparel, pharmacy, ...)"

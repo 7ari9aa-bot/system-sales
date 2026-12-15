@@ -51,11 +51,13 @@ from app.core.observability import (
     get_logger,
 )
 from app.core.profit_report import router as profit_report_router
+from app.core.reorder_report import router as reorder_router
 from app.core.redis import close_redis, get_redis
 from app.core.routing import CommitBeforeResponseMiddleware, CommitBeforeResponseRoute
 from app.core.season_markdown import router as season_markdown_router
 from app.core.sell_through_report import router as sell_through_router
 from app.core.shop_type import router as shop_type_router
+from app.core.stock_age_report import router as stock_age_router
 from app.modules.activity.router import router as activity_router
 from app.modules.ai.marketing_control_tool import set_marketing_control_executor
 from app.modules.ai.router import router as ai_router
@@ -716,6 +718,8 @@ def create_app() -> FastAPI:
         profit_report_router,
         sell_through_router,
         dead_stock_router,
+        stock_age_router,
+        reorder_router,
         season_markdown_router,
         voice_sessions_router,
         voice_visual_router,

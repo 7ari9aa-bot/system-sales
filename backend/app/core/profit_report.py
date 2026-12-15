@@ -15,6 +15,13 @@ Each source table is summed on its own, by (order, variant), before anything is 
 that appears twice in an order, or a return of part of it, can never multiply another figure.
 It lives in ``app/core`` because it reads orders, stock, returns, expenses and the catalog, and
 placing it in any one of those modules would add an edge to each of the others.
+
+The same figures roll up by product, size, colour and branch (``rollups``): the first three are
+exact sums of the variant rows, and a branch is the warehouse the sale movement left, with an
+order's money shared across branches by the units each branch actually shipped. A sale with no
+stock movement lands in a named "unknown branch" row instead of being dropped or guessed. A row
+built on fewer than ``MIN_SAMPLE_UNITS`` costed pieces is flagged ``small_sample``: its margin is
+real arithmetic on too little evidence to steer by, and the screen says so.
 """
 
 from __future__ import annotations
@@ -34,7 +41,7 @@ from app.modules.catalog.models import Product, ProductVariant
 from app.modules.errors import ValidationError
 from app.modules.expenses.models import Expense
 from app.modules.identity.deps import TenantContext, require_permission
-from app.modules.inventory.models import InventoryMovement
+from app.modules.inventory.models import InventoryMovement, Warehouse
 from app.modules.orders.models import Order, OrderItem
 from app.modules.pos.models import PosReturnLine
 from app.modules.purchasing.models import VariantCost
@@ -43,6 +50,17 @@ _CENT = Decimal("0.01")
 _ZERO = Decimal("0")
 #: An order in one of these states is not a sale.
 _NOT_A_SALE = ("cancelled", "draft")
+#: Fewer costed pieces than this and a margin is arithmetic on too little evidence: the row is
+#: flagged ``small_sample`` instead of reading like a settled rate. One number, shared by the
+#: sell-through and reorder reports so "too little to judge" means the same thing everywhere.
+MIN_SAMPLE_UNITS = 5
+#: The cost basis, declared in every answer so no reader has to guess what "cost" means here.
+COST_BASIS = (
+    "COGS is the cost_value the stock ledger booked on each sale movement (the moving-average "
+    "purchase cost at the time of sale); a movement booked with no cost is priced from the "
+    "variant's current average cost and counted in units_cost_estimated; a unit with no cost "
+    "anywhere is counted in units_without_cost and its revenue is kept out of the margin"
+)
 
 
 def _q(value: Decimal) -> Decimal:
@@ -67,11 +85,251 @@ def _bounds(start: date | datetime, end: date | datetime) -> tuple[datetime, dat
     return lo, hi
 
 
+def _sale_parts(tenant_id: UUID, lo: datetime, hi: datetime, channel: str | None) -> dict[str, Any]:
+    """The summed sources every profit cut reads, built once so the variant rows and the branch
+    rows can never be two different answers to "what did this order earn"."""
+    order_ok = [
+        Order.tenant_id == tenant_id,
+        Order.status.not_in(_NOT_A_SALE),
+        Order.placed_at >= lo,
+        Order.placed_at < hi,
+    ]
+    if channel is not None:
+        order_ok.append(Order.channel == channel)
+
+    # 1. Net line revenue and units, per (order, variant).
+    lines = (
+        select(
+            OrderItem.order_id.label("order_id"),
+            OrderItem.variant_id.label("variant_id"),
+            func.sum(OrderItem.quantity).label("units"),
+            func.sum(OrderItem.total).label("net"),
+        )
+        .join(Order, Order.id == OrderItem.order_id)
+        .where(OrderItem.tenant_id == tenant_id, *order_ok)
+        .group_by(OrderItem.order_id, OrderItem.variant_id)
+        .subquery()
+    )
+    # 2. The order's net lines and its invoice-level discount, to share the discount out.
+    order_net = (
+        select(
+            lines.c.order_id.label("order_id"),
+            func.sum(lines.c.net).label("net_all"),
+        )
+        .group_by(lines.c.order_id)
+        .subquery()
+    )
+    # 3. Cost booked on the sale movements, per (order, variant). A movement booked before
+    # the variant had a cost carries no cost of its own; the cost the shop knows for that
+    # variant today is the best evidence there is, so it is used and COUNTED AS AN ESTIMATE.
+    # Only a variant with no cost at all leaves its units uncosted, and those are named.
+    # A group whose movements all booked no cost sums to NULL, so the booked part is
+    # coalesced on its own: otherwise NULL + the estimate would wipe the estimate out.
+    booked = func.coalesce(func.sum(InventoryMovement.cost_value), 0)
+    estimated = func.sum(
+        case(
+            (
+                and_(
+                    InventoryMovement.cost_value.is_(None),
+                    VariantCost.avg_cost.is_not(None),
+                ),
+                VariantCost.avg_cost * InventoryMovement.quantity,
+            ),
+            else_=0,
+        )
+    )
+    costs = (
+        select(
+            InventoryMovement.reference_id.label("order_id"),
+            InventoryMovement.variant_id.label("variant_id"),
+            (booked + estimated).label("cost"),
+            func.sum(
+                case(
+                    (
+                        and_(
+                            InventoryMovement.cost_value.is_(None),
+                            VariantCost.avg_cost.is_(None),
+                        ),
+                        InventoryMovement.quantity,
+                    ),
+                    else_=0,
+                )
+            ).label("units_without_cost"),
+            func.sum(
+                case(
+                    (
+                        and_(
+                            InventoryMovement.cost_value.is_(None),
+                            VariantCost.avg_cost.is_not(None),
+                        ),
+                        InventoryMovement.quantity,
+                    ),
+                    else_=0,
+                )
+            ).label("units_cost_estimated"),
+        )
+        .select_from(InventoryMovement)
+        .outerjoin(
+            VariantCost,
+            and_(
+                VariantCost.tenant_id == InventoryMovement.tenant_id,
+                VariantCost.variant_id == InventoryMovement.variant_id,
+            ),
+        )
+        .where(
+            InventoryMovement.tenant_id == tenant_id,
+            InventoryMovement.reason == "sale",
+            InventoryMovement.direction == "out",
+            InventoryMovement.reference_type == "order",
+        )
+        .group_by(InventoryMovement.reference_id, InventoryMovement.variant_id)
+        .subquery()
+    )
+    # 4. What came back: refund and units from the return lines...
+    returns = (
+        select(
+            PosReturnLine.order_id.label("order_id"),
+            PosReturnLine.variant_id.label("variant_id"),
+            func.sum(PosReturnLine.quantity).label("units_returned"),
+            func.sum(PosReturnLine.refund_total).label("refund"),
+        )
+        .where(PosReturnLine.tenant_id == tenant_id)
+        .group_by(PosReturnLine.order_id, PosReturnLine.variant_id)
+        .subquery()
+    )
+    # ...and how many of those units went back on the shelf (a return movement in).
+    shelved = (
+        select(
+            InventoryMovement.reference_id.label("order_id"),
+            InventoryMovement.variant_id.label("variant_id"),
+            func.sum(InventoryMovement.quantity).label("units_shelved"),
+        )
+        .where(
+            InventoryMovement.tenant_id == tenant_id,
+            InventoryMovement.reason == "return",
+            InventoryMovement.direction == "in",
+            InventoryMovement.reference_type == "order",
+        )
+        .group_by(InventoryMovement.reference_id, InventoryMovement.variant_id)
+        .subquery()
+    )
+
+    share = case(
+        (
+            order_net.c.net_all > 0,
+            lines.c.net
+            * func.least(Order.discount_total, order_net.c.net_all)
+            / order_net.c.net_all,
+        ),
+        else_=0,
+    )
+    return {
+        "order_ok": order_ok,
+        "lines": lines,
+        "order_net": order_net,
+        "costs": costs,
+        "returns": returns,
+        "shelved": shelved,
+        "share": share,
+    }
+
+
+def _product_ok(season: str | None, material: str | None, brand_id: UUID | None) -> list[Any]:
+    """The season / fabric / brand narrowing, one rule for every profit cut."""
+    product_ok: list[Any] = []
+    if season is not None:
+        # Same rule as the product list: SS26, ss26 and ' SS26' are one season.
+        product_ok.append(func.lower(Product.season) == season.strip().lower())
+    wanted_material = (material or "").strip()
+    if wanted_material:
+        # Same rule again: قطن,  قطن and ' COTTON ' are one fabric. A box left empty is no
+        # filter at all, not a filter for products with an empty fabric.
+        product_ok.append(func.lower(Product.material) == wanted_material.lower())
+    if brand_id is not None:
+        product_ok.append(Product.brand_id == brand_id)
+    return product_ok
+
+
+def _units_out(value: Decimal) -> int | str:
+    """Whole pieces as an int; a branch-shared fraction keeps its decimals instead of rounding
+    a returned piece into a whole one nobody returned."""
+    if value == value.to_integral_value():
+        return int(value)
+    return str(value.quantize(_CENT, rounding=ROUND_HALF_UP))
+
+
+def _finish_rollup(slots: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rollup slots (Decimal internals) as answer rows, most profitable first."""
+    rows: list[dict[str, Any]] = []
+    for slot in slots:
+        revenue, cost = slot["_revenue"], slot["_cost"]
+        revenue_costed = slot["_revenue_costed"]
+        profit = revenue - cost
+        costed_units = slot["_units"] - slot["_without_cost"]
+        rows.append(
+            {
+                "key": slot["key"],
+                "label": slot["label"],
+                "units_sold": _units_out(slot["_units"]),
+                "units_returned": _units_out(slot["_returned"]),
+                "revenue": _s(revenue),
+                "cost": _s(cost),
+                "gross_profit": _s(profit),
+                "margin_pct": (
+                    _s((revenue_costed - cost) / revenue_costed * 100)
+                    if revenue_costed > 0
+                    else None
+                ),
+                "margin_pct_basis": "known_cost_revenue",
+                "small_sample": costed_units < MIN_SAMPLE_UNITS,
+                "units_without_cost": _units_out(slot["_without_cost"]),
+                "units_cost_estimated": _units_out(slot["_estimated"]),
+                "revenue_with_known_cost": _s(revenue_costed),
+                "revenue_without_cost": _s(revenue - revenue_costed),
+                "_profit": profit,
+            }
+        )
+    rows.sort(key=lambda r: (-r["_profit"], r["label"] or ""))
+    for r in rows:
+        r.pop("_profit")
+    return rows
+
+
+def _rollup(rows: list[dict[str, Any]], key_of: Any) -> list[dict[str, Any]]:
+    """Exact sums of the variant rows under one cut (product / size / colour). A missing size or
+    colour is its own named-by-emptiness row (label ""), never folded into another size."""
+    buckets: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        key, label = key_of(r)
+        slot = buckets.setdefault(
+            key,
+            {
+                "key": key or None,
+                "label": label,
+                "_units": _ZERO,
+                "_returned": _ZERO,
+                "_revenue": _ZERO,
+                "_cost": _ZERO,
+                "_revenue_costed": _ZERO,
+                "_without_cost": _ZERO,
+                "_estimated": _ZERO,
+            },
+        )
+        slot["_units"] += Decimal(r["units_sold"])
+        slot["_returned"] += Decimal(r["units_returned"])
+        slot["_revenue"] += r["_revenue"]
+        slot["_cost"] += r["_cost"]
+        slot["_revenue_costed"] += r["_revenue_costed"]
+        slot["_without_cost"] += Decimal(r["units_without_cost"])
+        slot["_estimated"] += Decimal(r["units_cost_estimated"])
+    return _finish_rollup(list(buckets.values()))
+
+
 class ProfitReportService:
     """Read-only profit figures. Writes nothing."""
 
     @staticmethod
-    async def by_variant(
+    async def _by_variant(
         session: AsyncSession,
         tenant_id: UUID,
         *,
@@ -87,153 +345,12 @@ class ProfitReportService:
         labels: case and outer spaces do not matter. Left out, every sale is in, exactly as
         before."""
         lo, hi = _bounds(start, end)
+        parts = _sale_parts(tenant_id, lo, hi, channel)
+        order_ok = parts["order_ok"]
+        lines, order_net, costs = parts["lines"], parts["order_net"], parts["costs"]
+        returns, shelved, share = parts["returns"], parts["shelved"], parts["share"]
 
-        order_ok = [
-            Order.tenant_id == tenant_id,
-            Order.status.not_in(_NOT_A_SALE),
-            Order.placed_at >= lo,
-            Order.placed_at < hi,
-        ]
-        if channel is not None:
-            order_ok.append(Order.channel == channel)
-
-        # 1. Net line revenue and units, per (order, variant).
-        lines = (
-            select(
-                OrderItem.order_id.label("order_id"),
-                OrderItem.variant_id.label("variant_id"),
-                func.sum(OrderItem.quantity).label("units"),
-                func.sum(OrderItem.total).label("net"),
-            )
-            .join(Order, Order.id == OrderItem.order_id)
-            .where(OrderItem.tenant_id == tenant_id, *order_ok)
-            .group_by(OrderItem.order_id, OrderItem.variant_id)
-            .subquery()
-        )
-        # 2. The order's net lines and its invoice-level discount, to share the discount out.
-        order_net = (
-            select(
-                lines.c.order_id.label("order_id"),
-                func.sum(lines.c.net).label("net_all"),
-            )
-            .group_by(lines.c.order_id)
-            .subquery()
-        )
-        # 3. Cost booked on the sale movements, per (order, variant). A movement booked before
-        # the variant had a cost carries no cost of its own; the cost the shop knows for that
-        # variant today is the best evidence there is, so it is used and COUNTED AS AN ESTIMATE.
-        # Only a variant with no cost at all leaves its units uncosted, and those are named.
-        # A group whose movements all booked no cost sums to NULL, so the booked part is
-        # coalesced on its own: otherwise NULL + the estimate would wipe the estimate out.
-        booked = func.coalesce(func.sum(InventoryMovement.cost_value), 0)
-        estimated = func.sum(
-            case(
-                (
-                    and_(
-                        InventoryMovement.cost_value.is_(None),
-                        VariantCost.avg_cost.is_not(None),
-                    ),
-                    VariantCost.avg_cost * InventoryMovement.quantity,
-                ),
-                else_=0,
-            )
-        )
-        costs = (
-            select(
-                InventoryMovement.reference_id.label("order_id"),
-                InventoryMovement.variant_id.label("variant_id"),
-                (booked + estimated).label("cost"),
-                func.sum(
-                    case(
-                        (
-                            and_(
-                                InventoryMovement.cost_value.is_(None),
-                                VariantCost.avg_cost.is_(None),
-                            ),
-                            InventoryMovement.quantity,
-                        ),
-                        else_=0,
-                    )
-                ).label("units_without_cost"),
-                func.sum(
-                    case(
-                        (
-                            and_(
-                                InventoryMovement.cost_value.is_(None),
-                                VariantCost.avg_cost.is_not(None),
-                            ),
-                            InventoryMovement.quantity,
-                        ),
-                        else_=0,
-                    )
-                ).label("units_cost_estimated"),
-            )
-            .select_from(InventoryMovement)
-            .outerjoin(
-                VariantCost,
-                and_(
-                    VariantCost.tenant_id == InventoryMovement.tenant_id,
-                    VariantCost.variant_id == InventoryMovement.variant_id,
-                ),
-            )
-            .where(
-                InventoryMovement.tenant_id == tenant_id,
-                InventoryMovement.reason == "sale",
-                InventoryMovement.direction == "out",
-                InventoryMovement.reference_type == "order",
-            )
-            .group_by(InventoryMovement.reference_id, InventoryMovement.variant_id)
-            .subquery()
-        )
-        # 4. What came back: refund and units from the return lines...
-        returns = (
-            select(
-                PosReturnLine.order_id.label("order_id"),
-                PosReturnLine.variant_id.label("variant_id"),
-                func.sum(PosReturnLine.quantity).label("units_returned"),
-                func.sum(PosReturnLine.refund_total).label("refund"),
-            )
-            .where(PosReturnLine.tenant_id == tenant_id)
-            .group_by(PosReturnLine.order_id, PosReturnLine.variant_id)
-            .subquery()
-        )
-        # ...and how many of those units went back on the shelf (a return movement in).
-        shelved = (
-            select(
-                InventoryMovement.reference_id.label("order_id"),
-                InventoryMovement.variant_id.label("variant_id"),
-                func.sum(InventoryMovement.quantity).label("units_shelved"),
-            )
-            .where(
-                InventoryMovement.tenant_id == tenant_id,
-                InventoryMovement.reason == "return",
-                InventoryMovement.direction == "in",
-                InventoryMovement.reference_type == "order",
-            )
-            .group_by(InventoryMovement.reference_id, InventoryMovement.variant_id)
-            .subquery()
-        )
-
-        share = case(
-            (
-                order_net.c.net_all > 0,
-                lines.c.net
-                * func.least(Order.discount_total, order_net.c.net_all)
-                / order_net.c.net_all,
-            ),
-            else_=0,
-        )
-        product_ok = []
-        if season is not None:
-            # Same rule as the product list: SS26, ss26 and ' SS26' are one season.
-            product_ok.append(func.lower(Product.season) == season.strip().lower())
-        wanted_material = (material or "").strip()
-        if wanted_material:
-            # Same rule again: قطن,  قطن and ' COTTON ' are one fabric. A box left empty is no
-            # filter at all, not a filter for products with an empty fabric.
-            product_ok.append(func.lower(Product.material) == wanted_material.lower())
-        if brand_id is not None:
-            product_ok.append(Product.brand_id == brand_id)
+        product_ok = _product_ok(season, material, brand_id)
         # Discount already inside the line nets (a per-line percentage) is not taken off twice:
         # only the invoice-level part, the discount beyond what the line nets already reflect.
         # What came back, split by the STATE the garment came back in, aggregated per variant so
@@ -262,6 +379,7 @@ class ProfitReportService:
         stmt = (
             select(
                 ProductVariant.id.label("variant_id"),
+                Product.id.label("product_id"),
                 Product.title.label("model"),
                 Product.season.label("season"),
                 Product.material.label("material"),
@@ -313,6 +431,7 @@ class ProfitReportService:
             .where(*product_ok)
             .group_by(
                 ProductVariant.id,
+                Product.id,
                 Product.title,
                 Product.season,
                 Product.material,
@@ -368,6 +487,7 @@ class ProfitReportService:
             rows.append(
                 {
                     "variant_id": str(r.variant_id),
+                    "product_id": str(r.product_id),
                     "model": r.model,
                     "season": r.season,
                     "material": r.material,
@@ -379,7 +499,19 @@ class ProfitReportService:
                     "revenue": _s(revenue),
                     "cost": _s(cost),
                     "gross_profit": _s(profit),
-                    "margin_pct": _s(profit / revenue * 100) if revenue > 0 else None,
+                    # The row margin follows the totals rule: profit over the revenue whose
+                    # cost is known only. Dividing the whole profit by the whole revenue
+                    # counted every uncosted piece as pure profit on this row while the
+                    # totals below refused to -- two margins for one sale.
+                    "margin_pct": (
+                        _s((revenue_costed - cost) / revenue_costed * 100)
+                        if revenue_costed > 0
+                        else None
+                    ),
+                    "margin_pct_basis": "known_cost_revenue",
+                    # Too few costed pieces to steer by: the margin is shown, and named as
+                    # a small sample instead of reading like a settled rate.
+                    "small_sample": costed_units < MIN_SAMPLE_UNITS,
                     "units_without_cost": without_cost,
                     # Costed from the variant's own cost, not from what the movement booked:
                     # a real number, but an estimate of what this sale cost that day.
@@ -416,9 +548,6 @@ class ProfitReportService:
         for r in rows:
             for state, units in r["returned_by_condition"].items():
                 tot_conditions[state] = tot_conditions.get(state, 0) + units
-        for r in rows:
-            for k in ("_profit", "_revenue", "_cost", "_revenue_costed", "_profit_costed"):
-                r.pop(k)
         return {
             "period": {"start": lo.isoformat(), "end": hi.isoformat()},
             "rows": rows,
@@ -432,6 +561,9 @@ class ProfitReportService:
                 # The margin is profit over the revenue whose cost is known. The rest is named
                 # here so nobody reads it as profit.
                 "margin_pct_basis": "known_cost_revenue",
+                "cost_basis": COST_BASIS,
+                "min_sample_units": MIN_SAMPLE_UNITS,
+                "source": "orders, stock-ledger sale movements and POS return lines",
                 "revenue_with_known_cost": _s(tot_rev_costed),
                 "revenue_without_cost": _s(tot_rev - tot_rev_costed),
                 "units_without_cost": no_cost,
@@ -448,6 +580,234 @@ class ProfitReportService:
                 ),
             },
         }
+
+    @staticmethod
+    async def by_variant(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        start: date | datetime,
+        end: date | datetime,
+        channel: str | None = None,
+        season: str | None = None,
+        material: str | None = None,
+        brand_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """One row per model, colour and size (see ``_by_variant`` for the rules)."""
+        report = await ProfitReportService._by_variant(
+            session,
+            tenant_id,
+            start=start,
+            end=end,
+            channel=channel,
+            season=season,
+            material=material,
+            brand_id=brand_id,
+        )
+        for r in report["rows"]:
+            for k in ("_profit", "_revenue", "_cost", "_revenue_costed", "_profit_costed"):
+                r.pop(k, None)
+        return report
+
+    @staticmethod
+    async def rollups(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        start: date | datetime,
+        end: date | datetime,
+        channel: str | None = None,
+        season: str | None = None,
+        material: str | None = None,
+        brand_id: UUID | None = None,
+    ) -> dict[str, Any]:
+        """The same profit, cut by product, size, colour and branch.
+
+        Product / size / colour are exact sums of the variant rows above, so they reconcile to
+        the totals to the cent. A branch is the warehouse the sale movement left: an order's
+        revenue, refund and cost are shared across branches by the units each branch shipped,
+        and a sale the ledger never moved stock for is named "unknown branch" rather than
+        dropped. Every cut carries the known-cost margin rule and the small-sample flag.
+        """
+        report = await ProfitReportService._by_variant(
+            session,
+            tenant_id,
+            start=start,
+            end=end,
+            channel=channel,
+            season=season,
+            material=material,
+            brand_id=brand_id,
+        )
+        rows = report["rows"]
+        branch = await ProfitReportService._by_branch(
+            session,
+            tenant_id,
+            start=start,
+            end=end,
+            channel=channel,
+            season=season,
+            material=material,
+            brand_id=brand_id,
+        )
+        return {
+            "period": report["period"],
+            "by_product": _rollup(rows, lambda r: (r["product_id"], r["model"] or "")),
+            "by_size": _rollup(rows, lambda r: (r["size"] or "", r["size"] or "")),
+            "by_colour": _rollup(rows, lambda r: (r["colour"] or "", r["colour"] or "")),
+            "by_branch": branch,
+            "totals": report["totals"],
+            "branch_basis": (
+                "branch is the warehouse the sale movement left; an order's revenue, refund "
+                "and cost are shared across branches by the units each branch shipped; a sale "
+                "with no stock movement is shown as unknown branch"
+            ),
+        }
+
+    @staticmethod
+    async def _by_branch(
+        session: AsyncSession,
+        tenant_id: UUID,
+        *,
+        start: date | datetime,
+        end: date | datetime,
+        channel: str | None = None,
+        season: str | None = None,
+        material: str | None = None,
+        brand_id: UUID | None = None,
+    ) -> list[dict[str, Any]]:
+        lo, hi = _bounds(start, end)
+        parts = _sale_parts(tenant_id, lo, hi, channel)
+        lines, order_net, costs = parts["lines"], parts["order_net"], parts["costs"]
+        returns, shelved, share = parts["returns"], parts["shelved"], parts["share"]
+        # Which warehouse shipped how many of this (order, variant).
+        shipped = (
+            select(
+                InventoryMovement.reference_id.label("order_id"),
+                InventoryMovement.variant_id.label("variant_id"),
+                InventoryMovement.warehouse_id.label("warehouse_id"),
+                func.sum(InventoryMovement.quantity).label("units"),
+            )
+            .where(
+                InventoryMovement.tenant_id == tenant_id,
+                InventoryMovement.reason == "sale",
+                InventoryMovement.direction == "out",
+                InventoryMovement.reference_type == "order",
+            )
+            .group_by(
+                InventoryMovement.reference_id,
+                InventoryMovement.variant_id,
+                InventoryMovement.warehouse_id,
+            )
+            .subquery()
+        )
+        stmt = (
+            select(
+                lines.c.order_id.label("order_id"),
+                lines.c.variant_id.label("variant_id"),
+                shipped.c.warehouse_id.label("warehouse_id"),
+                Warehouse.name.label("branch"),
+                lines.c.units.label("units"),
+                (lines.c.net - share).label("sales_net"),
+                func.coalesce(costs.c.cost, 0).label("cost"),
+                func.coalesce(costs.c.units_without_cost, 0).label("units_without_cost"),
+                func.coalesce(costs.c.units_cost_estimated, 0).label("units_cost_estimated"),
+                func.coalesce(returns.c.units_returned, 0).label("units_returned"),
+                func.coalesce(returns.c.refund, 0).label("refund"),
+                func.coalesce(shelved.c.units_shelved, 0).label("units_shelved"),
+                shipped.c.units.label("shipped_units"),
+            )
+            .select_from(lines)
+            .join(Order, Order.id == lines.c.order_id)
+            .join(order_net, order_net.c.order_id == lines.c.order_id)
+            .join(ProductVariant, ProductVariant.id == lines.c.variant_id)
+            .join(Product, Product.id == ProductVariant.product_id)
+            .outerjoin(
+                costs,
+                and_(
+                    costs.c.order_id == lines.c.order_id, costs.c.variant_id == lines.c.variant_id
+                ),
+            )
+            .outerjoin(
+                returns,
+                and_(
+                    returns.c.order_id == lines.c.order_id,
+                    returns.c.variant_id == lines.c.variant_id,
+                ),
+            )
+            .outerjoin(
+                shelved,
+                and_(
+                    shelved.c.order_id == lines.c.order_id,
+                    shelved.c.variant_id == lines.c.variant_id,
+                ),
+            )
+            .outerjoin(
+                shipped,
+                and_(
+                    shipped.c.order_id == lines.c.order_id,
+                    shipped.c.variant_id == lines.c.variant_id,
+                ),
+            )
+            .outerjoin(Warehouse, Warehouse.id == shipped.c.warehouse_id)
+            .where(*_product_ok(season, material, brand_id))
+        )
+        found = (await session.execute(stmt)).all()
+        # Total shipped per (order, variant), so each branch takes its unit share of the money.
+        shipped_total: dict[tuple[Any, Any], int] = {}
+        for r in found:
+            if r.warehouse_id is not None:
+                key = (r.order_id, r.variant_id)
+                shipped_total[key] = shipped_total.get(key, 0) + int(r.shipped_units or 0)
+        buckets: dict[str, dict[str, Any]] = {}
+        for r in found:
+            units = int(r.units or 0)
+            returned = int(r.units_returned or 0)
+            shelved_units = min(int(r.units_shelved or 0), returned)
+            booked_cost = Decimal(r.cost or 0)
+            without_cost = int(r.units_without_cost or 0)
+            costed_units = units - without_cost
+            unit_cost = booked_cost / costed_units if costed_units > 0 else _ZERO
+            revenue = Decimal(r.sales_net or 0) - Decimal(r.refund or 0)
+            cost = booked_cost - unit_cost * shelved_units
+            revenue_costed = (
+                revenue * Decimal(costed_units) / Decimal(units) if units > 0 else revenue
+            )
+            if r.warehouse_id is None:
+                factor = Decimal(1)
+                branch_key, branch_name = "", None
+                share_units = units
+            else:
+                total_shipped = shipped_total.get((r.order_id, r.variant_id), 0)
+                share_units = int(r.shipped_units or 0)
+                factor = (
+                    Decimal(share_units) / Decimal(total_shipped)
+                    if total_shipped > 0
+                    else Decimal(0)
+                )
+                branch_key, branch_name = str(r.warehouse_id), r.branch
+            slot = buckets.setdefault(
+                branch_key,
+                {
+                    "key": branch_key or None,
+                    "label": branch_name,
+                    "_units": _ZERO,
+                    "_returned": _ZERO,
+                    "_revenue": _ZERO,
+                    "_cost": _ZERO,
+                    "_revenue_costed": _ZERO,
+                    "_without_cost": _ZERO,
+                    "_estimated": _ZERO,
+                },
+            )
+            slot["_units"] += Decimal(share_units) if r.warehouse_id is not None else Decimal(units)
+            slot["_returned"] += Decimal(returned) * factor
+            slot["_revenue"] += revenue * factor
+            slot["_cost"] += cost * factor
+            slot["_revenue_costed"] += revenue_costed * factor
+            slot["_without_cost"] += Decimal(without_cost) * factor
+            slot["_estimated"] += Decimal(int(r.units_cost_estimated or 0)) * factor
+        return _finish_rollup(list(buckets.values()))
 
     @staticmethod
     async def summary(
@@ -580,6 +940,29 @@ async def profit_by_variant(
     """One row per model, colour and size, most profitable first; optionally one season, fabric or
     brand."""
     return await ProfitReportService.by_variant(
+        ctx.session,
+        ctx.tenant_id,
+        start=_parse(start, "start"),
+        end=_parse_end(end),
+        channel=channel,
+        season=season,
+        material=material,
+        brand_id=brand_id,
+    )
+
+
+@router.get("/rollups")
+async def profit_rollups(
+    ctx: ProfitCtx,
+    start: str,
+    end: str,
+    channel: str | None = None,
+    season: str | None = None,
+    material: str | None = None,
+    brand_id: UUID | None = None,
+) -> dict[str, Any]:
+    """The same profit cut by product, size, colour and branch, reconciling to the variant rows."""
+    return await ProfitReportService.rollups(
         ctx.session,
         ctx.tenant_id,
         start=_parse(start, "start"),

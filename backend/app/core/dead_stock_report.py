@@ -135,6 +135,7 @@ class DeadStockReportService:
                 color_column(ProductVariant.option_values).label("colour"),
                 sellable.label("on_hand"),
                 last_sale.c.last_sold_at.label("last_sold_at"),
+                on_shelf_since.label("on_shelf_since"),
                 _VariantCost.c.avg_cost.label("avg_cost"),
             )
             .select_from(ProductVariant)
@@ -177,6 +178,13 @@ class DeadStockReportService:
                     "units_on_hand": units,
                     "last_sold_at": sold_at.isoformat() if sold_at else None,
                     "days_since_last_sale": (now - sold_at).days if sold_at else None,
+                    # How long the size has sat on the shelf, sold or never sold: a
+                    # never-sold size used to show no age at all, which hid exactly the
+                    # oldest money. Same first-in rule the dead test itself uses.
+                    "on_shelf_since": (r.on_shelf_since.isoformat() if r.on_shelf_since else None),
+                    "days_on_shelf": (
+                        max(0, (now - r.on_shelf_since).days) if r.on_shelf_since else None
+                    ),
                     "cost_known": cost is not None,
                     "unit_cost": None if cost is None else _money(cost),
                     "stock_value_at_cost": None if value is None else _money(value),
