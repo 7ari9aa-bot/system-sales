@@ -90,7 +90,7 @@ pub struct PrinterDevice {
 #[tauri::command]
 pub fn list_printers() -> Result<Vec<PrinterDevice>, String> {
     #[cfg(target_os = "windows")]
-    {
+    let result = {
         let output = std::process::Command::new("powershell")
             .args([
                 "-NoProfile",
@@ -106,7 +106,7 @@ pub fn list_printers() -> Result<Vec<PrinterDevice>, String> {
             ));
         }
         let text = String::from_utf8_lossy(&output.stdout);
-        return Ok(text
+        Ok(text
             .lines()
             .map(|l| l.trim())
             .filter(|l| !l.is_empty())
@@ -115,10 +115,13 @@ pub fn list_printers() -> Result<Vec<PrinterDevice>, String> {
                 vendor_id: None,
                 product_id: None,
             })
-            .collect());
-    }
+            .collect())
+    };
+
     #[cfg(not(target_os = "windows"))]
-    Err("printing_not_supported_on_this_platform".to_string())
+    let result = Err("printing_not_supported_on_this_platform".to_string());
+
+    result
 }
 
 /// Send ESC/POS bytes to a Windows printer as a RAW spool job.
