@@ -10,6 +10,7 @@ import { getTokens, prefetchAnalytics, prefetchDashboard, primeSessionCheck } fr
 import { isMarketingPath } from '@/lib/routeKind'
 import '@/index.css'
 import '@/design/tokens.css'
+import '@/components/ds/ds.css'
 import '@/components/inbox/whatsapp/whatsapp-theme.css'
 import '@/components/inbox/channel-theme.css'
 

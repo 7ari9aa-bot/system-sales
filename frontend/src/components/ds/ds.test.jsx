@@ -1,0 +1,57 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import {
+  DataTable, DsButton, MoneyBar, Notice, PageState, SaveState, SmartCard, StatusBadge,
+} from "./index.jsx";
+import DesignSystem from "@/pages/DesignSystem";
+
+const html = (node) => renderToStaticMarkup(node);
+
+describe("shared design components", () => {
+  it("smart card carries value, comparison, period, source and action", () => {
+    const out = html(<SmartCard title="مبيعات" value="100" period="اليوم" source="من الكاشير"
+      comparison={{ direction: "up", label: "+5%" }} action={{ label: "افتح", onClick() {} }} />);
+    for (const s of ["مبيعات", "100", "+5%", "اليوم", "من الكاشير", "افتح"]) expect(out).toContain(s);
+  });
+  it("smart card refuses to invent a number on insufficient data", () => {
+    const out = html(<SmartCard title="هامش" value="999" insufficient="بيانات قليلة" />);
+    expect(out).toContain("بيانات قليلة");
+    expect(out).not.toContain("999");
+  });
+  it("status badge is icon + text, never colour alone", () => {
+    const out = html(<StatusBadge tone="danger">نافد</StatusBadge>);
+    expect(out).toContain("نافد");
+    expect(out).toContain("<svg");
+  });
+  it("data table renders honest footer, limit disclosure and totals", () => {
+    const out = html(<DataTable ariaLabel="t"
+      columns={[{ key: "name", label: "الاسم" }, { key: "qty", label: "الكمية", numeric: true, sortable: true }]}
+      rows={[{ id: 1, name: "قميص", qty: 3 }]} rowKey={(r) => r.id}
+      sort={{ key: "qty", dir: "desc" }} onSort={() => {}}
+      totals={["الإجمالي", 3]}
+      footer={{ range: "عرض 1–1 من 40", limitNote: "محمّل أول 40 بس" }} />);
+    for (const s of ["عرض 1–1 من 40", "محمّل أول 40 بس", "الإجمالي", "aria-sort"]) expect(out).toContain(s);
+  });
+  it("page states cover loading, empties and error with actions", () => {
+    expect(html(<PageState kind="loading" title="بيتحمل" />)).toContain("ds-skeleton");
+    expect(html(<PageState kind="empty-filtered" title="فاضي" action={{ label: "امسح", onClick() {} }} />)).toContain("امسح");
+    expect(html(<PageState kind="error" title="خطأ" />)).toContain('role="alert"');
+  });
+  it("notice, save state, money bar and disabled reason announce themselves", () => {
+    expect(html(<Notice tone="danger" title="فشل">جرب تاني</Notice>)).toContain('role="alert"');
+    expect(html(<SaveState state="saving" labels={{ saving: "بيتحفظ" }} />)).toContain("aria-live");
+    const bar = html(<MoneyBar label="الفرق" value="50" difference="العميل يدفع زيادة"
+      confirmLabel="اعتمد" onConfirm={() => {}} note="تقدير" />);
+    for (const s of ["الفرق", "50", "العميل يدفع زيادة", "اعتمد", "تقدير"]) expect(bar).toContain(s);
+    const btn = html(<DsButton disabledReason="اختار منتج">اطبع</DsButton>);
+    expect(btn).toContain("disabled");
+    expect(btn).toContain("اختار منتج");
+  });
+  it("gallery renders every component family on sample data", () => {
+    const out = html(<DesignSystem />);
+    for (const s of ["نظام تصميم FIHRIST", "كثافة عمل", "جدول بيانات", "اعتمد الاستبدال", "محفوظ"]) {
+      expect(out).toContain(s);
+    }
+  });
+});

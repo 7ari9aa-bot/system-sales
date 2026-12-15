@@ -8,7 +8,7 @@ export const DASHBOARD_ROUTE_PREFIXES = [
   '/dashboard', '/inbox', '/instagram', '/facebook', '/customers', '/notifications', '/products',
   '/inventory', '/pos', '/cashier', '/sales-assistant', '/marketing', '/brand-marketing',
   '/analytics', '/owner', '/usage', '/website', '/settings', '/choose-app',
-  '/apps/new', '/setup', '/orders', '/plans',
+  '/apps/new', '/setup', '/orders', '/plans', '/design-system',
 ];
 export const AUTH_ROUTE_PREFIXES = [
   '/login', '/register', '/forgot-password', '/reset-password',
