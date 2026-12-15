@@ -21,12 +21,19 @@ import ProfitReportSection from "@/cashier/components/reports/ProfitReportSectio
 import ProfitFilters from "@/cashier/components/reports/ProfitFilters";
 import SellThroughSection from "@/cashier/components/reports/SellThroughSection";
 import DeadStockSection from "@/cashier/components/reports/DeadStockSection";
+import StockAgeSection from "@/cashier/components/reports/StockAgeSection";
+import ReorderSection from "@/cashier/components/reports/ReorderSection";
+import ProfitRollupsSection from "@/cashier/components/reports/ProfitRollupsSection";
 import { useSellThrough } from "@/cashier/api/useSellThrough";
 import { useDeadStock } from "@/cashier/api/useDeadStock";
 import { errorKind } from "@/cashier/components/reports/profitView";
 import { sellThroughErrorNotice } from "@/cashier/components/reports/sellThroughView";
 import { deadStockErrorNotice } from "@/cashier/components/reports/deadStockView";
-import { useProfitReport } from "@/cashier/api/useProfitReport";
+import { useProfitReport, useProfitRollups } from "@/cashier/api/useProfitReport";
+import { useStockAge } from "@/cashier/api/useStockAge";
+import { useReorder } from "@/cashier/api/useReorder";
+import { stockAgeErrorNotice } from "@/cashier/components/reports/stockAgeView";
+import { reorderErrorNotice } from "@/cashier/components/reports/reorderView";
 import { profitErrorNotice } from "@/cashier/components/reports/profitView";
 import { useBrands } from "@/cashier/api/useCatalogWrite";
 import { summarizeSales } from "@/cashier/api/salesReport";
@@ -44,6 +51,8 @@ const REPORTS = [
   { key: "profit", label: "الربح" },
   { key: "sellthrough", label: "التصريف" },
   { key: "deadstock", label: "راكد" },
+  { key: "stockage", label: "عمر المخزون" },
+  { key: "reorder", label: "إعادة الطلب" },
   { key: "zreport", label: "إغلاق اليوم (Z)" },
 ];
 
@@ -108,6 +117,17 @@ export default function ReportsPage() {
     enabled: tab === "sellthrough",
   });
   const deadStockResult = useDeadStock({ enabled: tab === "deadstock" });
+  // عمر المخزون وإعادة الطلب عن الرف دلوقتي، مش عن فترة: بيطلبوا لما تابهم يفتح بس.
+  const stockAgeResult = useStockAge({ enabled: tab === "stockage" });
+  const reorderResult = useReorder({ enabled: tab === "reorder" });
+  // تجميعات الربح بنفس فترة وفلاتر تاب الربح، طلب لوحده عشان جدول الأصناف ما يستناهاش.
+  const profitRollupsResult = useProfitRollups({
+    period,
+    brandId: profitFilters.brand,
+    season: profitFilters.season,
+    material: profitFilters.material,
+    enabled: tab === "profit",
+  });
   const filterListsEnabled = tab === "profit" || tab === "sellthrough";
   const brandsQuery = useBrands(filterListsEnabled);
   const seasonsQuery = useStockSeasons(filterListsEnabled);
@@ -118,6 +138,12 @@ export default function ReportsPage() {
     : null;
   const deadStockNotice = deadStockResult.isError
     ? deadStockErrorNotice(deadStockResult.error, errorKind(deadStockResult.error), t)
+    : null;
+  const stockAgeNotice = stockAgeResult.isError
+    ? stockAgeErrorNotice(stockAgeResult.error, errorKind(stockAgeResult.error), t)
+    : null;
+  const reorderNotice = reorderResult.isError
+    ? reorderErrorNotice(reorderResult.error, errorKind(reorderResult.error), t)
     : null;
 
   // ورديات نفس الفترة المختارة من الخادم (تقرير Z يتبع فلتر الفترة مثل باقي التقارير).
@@ -131,7 +157,7 @@ export default function ReportsPage() {
   const periodLabel = localize(t, `cashier.reports.period.${period}`,
     PERIODS.find((p) => p.key === period)?.label ?? "");
   const totals = summarizeSales(daily);
-  const periodApplies = tab !== "inventory" && tab !== "deadstock";
+  const periodApplies = tab !== "inventory" && tab !== "deadstock" && tab !== "stockage" && tab !== "reorder";
   const retryLabel = L("retry", "إعادة المحاولة");
   const loading = (key, ar) => (
     <p className="p-4 text-center text-sm text-muted-foreground" role="status">{L(key, ar)}</p>
@@ -247,10 +273,15 @@ export default function ReportsPage() {
             {profitQueryResult.isPending ? loading("loadingProfit", "جارٍ تحميل تقرير الربح…")
               : profitNotice ? notice(profitNotice, () => profitQueryResult.refetch())
               : (
-                <ProfitReportSection
-                  rows={profitQueryResult.data?.rows ?? []}
-                  totals={profitQueryResult.data?.totals ?? null}
-                />
+                <div className="space-y-4">
+                  <ProfitReportSection
+                    rows={profitQueryResult.data?.rows ?? []}
+                    totals={profitQueryResult.data?.totals ?? null}
+                  />
+                  {profitRollupsResult.data ? (
+                    <ProfitRollupsSection rollups={profitRollupsResult.data} />
+                  ) : null}
+                </div>
               )}
           </div>
         </TabsContent>
@@ -282,6 +313,29 @@ export default function ReportsPage() {
                 days={deadStockResult.data?.days ?? null}
                 rows={deadStockResult.data?.rows ?? []}
                 totals={deadStockResult.data?.totals ?? null}
+              />
+            )}
+        </TabsContent>
+        <TabsContent value="stockage" className="mt-0">
+          {stockAgeResult.isPending ? loading("loadingAge", "جارٍ تحميل عمر المخزون…")
+            : stockAgeNotice ? notice(stockAgeNotice, () => stockAgeResult.refetch())
+            : (
+              <StockAgeSection
+                buckets={stockAgeResult.data?.buckets ?? []}
+                rows={stockAgeResult.data?.rows ?? []}
+                rowsTruncated={stockAgeResult.data?.rowsTruncated ?? 0}
+                totals={stockAgeResult.data?.totals ?? null}
+              />
+            )}
+        </TabsContent>
+        <TabsContent value="reorder" className="mt-0">
+          {reorderResult.isPending ? loading("loadingReorder", "جارٍ تحميل إعادة الطلب…")
+            : reorderNotice ? notice(reorderNotice, () => reorderResult.refetch())
+            : (
+              <ReorderSection
+                windowDays={reorderResult.data?.windowDays ?? null}
+                rows={reorderResult.data?.rows ?? []}
+                totals={reorderResult.data?.totals ?? null}
               />
             )}
         </TabsContent>

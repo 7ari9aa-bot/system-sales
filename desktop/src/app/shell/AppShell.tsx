@@ -1,4 +1,4 @@
-import { useState, type FC } from 'react'
+import { useEffect, useState, type FC } from 'react'
 import type { AuthSession, Platform } from '@/platform'
 import { DashboardView } from '@/features/dashboard/DashboardView'
 import { CashierView } from '@/features/cashier/CashierView'
@@ -19,6 +19,23 @@ export const AppShell: FC<{
   readonly onSaveUrl: (url: string) => void
 }> = ({ platform, session, onLogout, apiBaseUrl, onSaveUrl }) => {
   const [activeTab, setActiveTab] = useState<WorkstationTab>('cashier')
+
+  // The badge reports the machine's network state and nothing more. It used
+  // to render a permanent green "متصل: <raw API URL>" — claiming a live
+  // server connection nobody had checked, offline included.
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  )
+  useEffect(() => {
+    const goOnline = (): void => setIsOnline(true)
+    const goOffline = (): void => setIsOnline(false)
+    window.addEventListener('online', goOnline)
+    window.addEventListener('offline', goOffline)
+    return () => {
+      window.removeEventListener('online', goOnline)
+      window.removeEventListener('offline', goOffline)
+    }
+  }, [])
 
   const permissions = session?.user?.permissions ?? ['*']
   const isOwnerOrAdmin = session?.user?.role === 'owner' || session?.user?.role === 'admin'
@@ -51,6 +68,7 @@ export const AppShell: FC<{
             >
               <span>📊</span>
               <span>لوحة التحكم</span>
+              <span className="workstation__nav-demo">تجريبي</span>
             </button>
           )}
 
@@ -73,6 +91,7 @@ export const AppShell: FC<{
             >
               <span>🚚</span>
               <span>المشتريات والموردون</span>
+              <span className="workstation__nav-demo">تجريبي</span>
             </button>
           )}
 
@@ -84,6 +103,7 @@ export const AppShell: FC<{
             >
               <span>📈</span>
               <span>التقارير والتحليلات</span>
+              <span className="workstation__nav-demo">تجريبي</span>
             </button>
           )}
 
@@ -95,6 +115,7 @@ export const AppShell: FC<{
             >
               <span>👥</span>
               <span>الموظفون والصلاحيات</span>
+              <span className="workstation__nav-demo">تجريبي</span>
             </button>
           )}
 
@@ -106,6 +127,7 @@ export const AppShell: FC<{
             >
               <span>💬</span>
               <span>صندوق الوارد (Omnichannel)</span>
+              <span className="workstation__nav-demo">تجريبي</span>
             </button>
           )}
 
@@ -138,16 +160,19 @@ export const AppShell: FC<{
               {activeTab === 'settings' && 'إعدادات المنظومة والمحطة'}
             </h1>
             <div style={{ fontSize: '0.75rem', color: 'var(--fh-ink-muted)' }}>
-              المتجر: <strong>{session?.tenant?.name ?? 'متجر فهرس التجريبي'}</strong> | الفرع: <strong>{session?.branch?.name ?? 'الفرع الرئيسي'}</strong> | الكاشير: <strong>{session?.user?.name ?? 'أحمد سالم'}</strong>
+              المتجر: <strong>{session?.tenant?.name ?? '—'}</strong> | الفرع: <strong>{session?.branch?.name ?? '—'}</strong> | الكاشير: <strong>{session?.user?.name ?? '—'}</strong>
             </div>
           </div>
 
           <div className="workstation__topbar-actions">
-            <span className="workstation__badge workstation__badge--shift">
-              الوردية: #42 مفتوحة
-            </span>
-            <span className="workstation__badge workstation__badge--online">
-              ● متصل: {apiBaseUrl}
+            {/* Shift state lives in the cashier screen, which reads it from
+                the server; the shell used to invent "الوردية: #42 مفتوحة". */}
+            <span
+              className={`workstation__badge ${isOnline ? 'workstation__badge--online' : 'workstation__badge--offline'}`}
+              title={apiBaseUrl}
+              role="status"
+            >
+              {isOnline ? '● متصل بالشبكة' : '● غير متصل بالشبكة'}
             </span>
             {onLogout && (
               <button

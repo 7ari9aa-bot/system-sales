@@ -16,9 +16,11 @@ import type {
   PrinterPort,
   RuntimePort,
   ShellPort,
+  StoragePort,
   UpdateCheckResult,
   UpdaterPort,
 } from '../port'
+import { HttpRequestError } from '../port'
 import type { LogRecord } from '@/shared/log'
 
 const appInfoSchema = z.object({
@@ -93,15 +95,14 @@ const runtime: RuntimePort = {
 
 const printer: PrinterPort = {
   async listPrinters(): Promise<PrinterDevice[]> {
-    try {
-      const res = await call('list_printers')
-      return Array.isArray(res) ? (res as PrinterDevice[]) : []
-    } catch {
-      return []
-    }
+    // A failed enumeration is an error the Settings screen shows, not an
+    // empty list that reads as "no printers exist".
+    const res = await call('list_printers')
+    if (!Array.isArray(res)) throw new Error('printer_list_malformed_response')
+    return res as PrinterDevice[]
   },
-  async printRaw(data: Uint8Array): Promise<void> {
-    await call('print_raw', { data: Array.from(data) })
+  async printRaw(data: Uint8Array, printerName?: string): Promise<void> {
+    await call('print_raw', { data: Array.from(data), printerName })
   },
   async openCashDrawer(printerName?: string): Promise<void> {
     await call('open_cash_drawer', { printerName })
@@ -112,9 +113,16 @@ const updater: UpdaterPort = {
   async check(): Promise<UpdateCheckResult> {
     try {
       const res = (await call('check_update')) as UpdateCheckResult | undefined
-      return res?.available !== undefined ? res : { available: false }
-    } catch {
-      return { available: false }
+      if (res && typeof res.available === 'boolean' && typeof res.status === 'string') return res
+      throw new Error('updater_check_malformed_response')
+    } catch (err) {
+      // The native stub answers `updater_not_configured`: that is a fact
+      // about this build, reported as such. Any other failure propagates —
+      // swallowing it into `available: false` would read as "up to date".
+      if (String(err).includes('updater_not_configured')) {
+        return { available: false, status: 'not_configured' }
+      }
+      throw err
     }
   },
   async downloadAndInstall(): Promise<void> {
@@ -154,7 +162,7 @@ const authSessionSchema = z.object({
     id: z.string(),
     name: z.string(),
     subdomain: z.string(),
-    currency: z.string().default('SAR'),
+    currency: z.string().optional(),
   }),
   branch: z
     .object({
@@ -332,7 +340,7 @@ const auth: AuthPort = {
         id: chosenTenant.id,
         name: chosenTenant.name,
         subdomain: chosenTenant.slug,
-        currency: chosenTenant.currency || 'SAR',
+        currency: chosenTenant.currency || undefined,
       },
       branch: { id: 'br_main', name: 'الفرع الرئيسي' },
       register: activeRegister,
@@ -418,13 +426,23 @@ const http: HttpPort = {
         await auth.logout()
       }
       const errorText = await res.text()
-      throw new Error(`HTTP Error ${res.status}: ${errorText}`)
+      throw new HttpRequestError(res.status, errorText)
     }
 
     return (await res.json()) as T
   },
 }
 
+const storage: StoragePort = {
+  async read(name: string): Promise<string | null> {
+    const res = await call('read_local_document', { name })
+    return typeof res === 'string' ? res : null
+  },
+  async write(name: string, value: string): Promise<void> {
+    await call('write_local_document', { name, value })
+  },
+}
+
 export function createTauriPlatform(): Platform {
-  return { kind: 'tauri', shell, log, runtime, printer, updater, auth, http }
+  return { kind: 'tauri', shell, log, runtime, printer, storage, updater, auth, http }
 }

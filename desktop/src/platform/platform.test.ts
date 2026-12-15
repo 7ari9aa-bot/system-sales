@@ -30,6 +30,7 @@ describe('resolvePlatform', () => {
       'printer',
       'runtime',
       'shell',
+      'storage',
       'updater',
     ])
   })
@@ -69,5 +70,23 @@ describe('the noop log port', () => {
     const platform = createNoopPlatform({})
 
     expect(await platform.shell.appInfo()).toMatchObject({ productName: 'Fihrist', os: 'unknown' })
+  })
+
+  it('reports the updater as not configured, never as up to date', async () => {
+    const platform = createNoopPlatform({})
+
+    expect(await platform.updater.check()).toEqual({ available: false, status: 'not_configured' })
+    await expect(platform.updater.downloadAndInstall()).rejects.toThrow('updater_not_configured')
+  })
+
+  it('fails printer and drawer loudly instead of faking hardware success', async () => {
+    const platform = createNoopPlatform({})
+
+    await expect(platform.printer.printRaw(new Uint8Array([1]))).rejects.toThrow(
+      'printer_not_available_outside_desktop_app',
+    )
+    await expect(platform.printer.openCashDrawer()).rejects.toThrow(
+      'cash_drawer_not_available_outside_desktop_app',
+    )
   })
 })

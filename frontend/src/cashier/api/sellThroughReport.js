@@ -31,6 +31,8 @@ export function sellThroughRows(apiRows = []) {
     unitsSold: Number(r.units_sold ?? 0),
     unitsOnHand: Number(r.units_on_hand ?? 0),
     share: shareValue(r.sold_share),
+    // 1 of 1 reads 100% like 100 of 100; the server names the small sample.
+    smallSample: r.small_sample === true,
   }));
 }
 

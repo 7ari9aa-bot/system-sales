@@ -58,6 +58,33 @@ describe('tauri.conf.json', () => {
     expect(lib).toContain('initialization_script')
   })
 
+  it('keeps one version across package.json, tauri.conf.json, and Cargo.toml', () => {
+    const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as Record<string, any>
+    const cargo = readFileSync(join(root, 'src-tauri', 'Cargo.toml'), 'utf8')
+    const cargoVersion = cargo.match(/^version = "([^"]+)"/m)?.[1]
+
+    expect(pkg['version']).toBe(conf['version'])
+    expect(cargoVersion).toBe(conf['version'])
+  })
+
+  it('app_info carries the identifier the TypeScript schema requires', () => {
+    // The Rust struct once omitted `identifier`, so zod rejected every
+    // app_info payload and Settings invented a version and OS instead.
+    const commands = readFileSync(join(root, 'src-tauri', 'src', 'commands.rs'), 'utf8')
+
+    expect(commands).toContain('identifier: String')
+    expect(commands).toContain('config.identifier.clone()')
+  })
+
+  it('updater and printer commands fail honestly instead of faking success', () => {
+    const commands = readFileSync(join(root, 'src-tauri', 'src', 'commands.rs'), 'utf8')
+
+    expect(commands).toContain('Err("updater_not_configured".to_string())')
+    expect(commands).toContain('printing_not_supported_on_this_platform')
+    expect(commands).toContain('cash_drawer_not_supported_on_this_platform')
+    expect(commands).not.toContain('available: false')
+  })
+
   it('names icons that exist on disk', () => {
     for (const icon of conf['bundle']['icon'] as string[]) {
       expect(existsSync(join(root, 'src-tauri', icon)), icon).toBe(true)

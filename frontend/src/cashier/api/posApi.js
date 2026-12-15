@@ -135,6 +135,8 @@ export const posApi = {
   topProducts: (since, until, limit = 20) => api(`/pos/reports/top-products?since=${since}&until=${until}&limit=${limit}`),
   /** Profit by model, colour and size over the server's half-open [start, end); `query` comes from profitQuery(). */
   profitByVariant: (query = "") => api(`/reports/profit/by-variant${query ? `?${query}` : ""}`),
+  /** The same profit cut by product, size, colour and branch; `query` comes from profitQuery(). */
+  profitRollups: (query = "") => api(`/reports/profit/rollups${query ? `?${query}` : ""}`),
 
   /** What sold against what is left, per model, colour and size, over [start, end); `query` comes from profitQuery(). */
   sellThrough: (query = "") => api(`/reports/sell-through${query ? `?${query}` : ""}`),
@@ -144,6 +146,10 @@ export const posApi = {
   seasonMarkdownApply: (body) => post("/catalog/season-markdown/apply", body),
   /** Sizes with stock and no sale for N days; `days` (7..730) overrides the shop's own setting for one look. */
   deadStock: (days) => api(`/reports/dead-stock${days ? `?days=${encodeURIComponent(String(days))}` : ""}`),
+  /** Age buckets of the shelf with value at cost, and the oldest sizes. As of now, no period. */
+  stockAge: () => api("/reports/stock-age"),
+  /** Sizes at or under the shop's reorder level, with selling rate and days of cover. */
+  reorder: () => api("/reports/reorder"),
 
   /** Has today been started on this register? Read-only: { started, session|null }. It never opens a day. */
   workingSession: async (registerId) => post(`/pos/registers/${seg(registerId)}/working-session`, {}),
