@@ -47,6 +47,8 @@ export default function ChannelsView({ s }) {
     verifyingId,
     instagramMethod,
     setInstagramMethod,
+    whatsappMethod,
+    setWhatsappMethod,
     statusFor,
     webhookStatusFor,
     hasOneClickConnect,
@@ -211,19 +213,45 @@ export default function ChannelsView({ s }) {
                           </SettingsButton>
                         )}
 
-                        {/* Not a choice: the journey IS the merchant's existing WhatsApp Business
-                            app number, so the popup always asks Meta for that flow. What the line
-                            warns about is what Meta does to the devices around that number. */}
+                        {/* Two journeys, the merchant's number decides: the existing WhatsApp
+                            Business app number in coexistence, or a new/API-only number on the
+                            standard Cloud API path. The note under the choice says what Meta
+                            does on that path, so the difference is clear before the popup. */}
                         {channel.id === "whatsapp" && !isConnected && (
                           <fieldset
                             className="flex max-w-md flex-col gap-1 text-[11px] text-[var(--st-text-muted)]"
                             data-testid="whatsapp-method"
                           >
                             <legend className="sr-only">{t("channels.whatsapp.method")}</legend>
-                            <p className="font-medium">{t("channels.whatsapp.methodCoexistence")}</p>
-                            <p className="leading-5" data-testid="whatsapp-coexistence-note">
-                              {t("channels.whatsapp.coexistence")}
-                            </p>
+                            <label className="flex items-center gap-1.5">
+                              <input
+                                type="radio"
+                                name="whatsapp-method"
+                                value="coexistence"
+                                checked={whatsappMethod === "coexistence"}
+                                onChange={() => setWhatsappMethod("coexistence")}
+                              />
+                              <span className="font-medium">{t("channels.whatsapp.methodCoexistence")}</span>
+                            </label>
+                            <label className="flex items-center gap-1.5">
+                              <input
+                                type="radio"
+                                name="whatsapp-method"
+                                value="cloud_api"
+                                checked={whatsappMethod === "cloud_api"}
+                                onChange={() => setWhatsappMethod("cloud_api")}
+                              />
+                              <span className="font-medium">{t("channels.whatsapp.methodCloudApi")}</span>
+                            </label>
+                            {whatsappMethod === "cloud_api" ? (
+                              <p className="leading-5" data-testid="whatsapp-cloud-api-note">
+                                {t("channels.whatsapp.cloudApi")}
+                              </p>
+                            ) : (
+                              <p className="leading-5" data-testid="whatsapp-coexistence-note">
+                                {t("channels.whatsapp.coexistence")}
+                              </p>
+                            )}
                           </fieldset>
                         )}
 
