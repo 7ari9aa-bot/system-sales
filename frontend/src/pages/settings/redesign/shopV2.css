@@ -1,6 +1,6 @@
 /**
  * Shop/staff/receipt/returns page-local helpers. The shared system
- * (rail 150 + card, rows, fields, folded) lives in redesign.css —
+ * (rail 180 + card, rows, fields, folded) lives in redesign.css —
  * this file must not redefine it.
  */
 .v2-main { min-width: 0; }

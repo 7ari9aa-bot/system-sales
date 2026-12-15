@@ -12,7 +12,8 @@
     "test:e2e": "playwright test",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check:bundle": "node scripts/check-bundle-budget.mjs"
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
+    "design:baseline": "node scripts/design-baseline.mjs"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.3",

@@ -34,6 +34,8 @@ describe("live20-a data truth roots stay fixed", () => {
     const obs = readBackend("app/modules/ai/routers/observability.py");
     expect(obs).toContain("today.replace(day=1)");
     expect(obs).not.toContain("days: Annotated[int, Query(ge=1, le=365)] = 30");
-    expect(read("./pages/Usage.jsx")).toContain("Month to date");
+    // The old pages/Usage.jsx label check is gone with the page itself: it was
+    // unrouted (/usage redirects to /settings/agents), so the label it pinned
+    // rendered nowhere. The backend window above is the live behaviour.
   });
 });
