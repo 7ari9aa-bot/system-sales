@@ -51,8 +51,8 @@ from app.core.observability import (
     get_logger,
 )
 from app.core.profit_report import router as profit_report_router
-from app.core.reorder_report import router as reorder_router
 from app.core.redis import close_redis, get_redis
+from app.core.reorder_report import router as reorder_router
 from app.core.routing import CommitBeforeResponseMiddleware, CommitBeforeResponseRoute
 from app.core.season_markdown import router as season_markdown_router
 from app.core.sell_through_report import router as sell_through_router
