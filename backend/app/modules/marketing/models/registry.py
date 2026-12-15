@@ -48,6 +48,18 @@ ON = "on"
 
 GLOBAL_KILL_ENV = "MARKETING_MODELS_KILL_SWITCH"
 
+# Trial image provider (HAMED, 2026-12-16): Cloudflare Workers AI FLUX
+# while Nano Banana 3 remains the intended production provider. The
+# provider is selected explicitly; an unknown value fails closed in the
+# transport builder instead of silently swapping models.
+IMAGE_PROVIDER_ENV = "MARKETING_IMAGE_PROVIDER"
+IMAGE_PROVIDER_CLOUDFLARE_FLUX = "cloudflare-flux"
+IMAGE_PROVIDER_NANO_BANANA = "nano-banana"
+CLOUDFLARE_ACCOUNT_ID_ENV = "CLOUDFLARE_ACCOUNT_ID"
+CLOUDFLARE_WORKERS_AI_API_TOKEN_ENV = "CLOUDFLARE_WORKERS_AI_API_TOKEN"
+FLUX_PRIMARY_MODEL_ID = "@cf/black-forest-labs/flux-2-klein-4b"
+FLUX_BACKGROUND_MODEL_ID = "@cf/black-forest-labs/flux-1-schnell"
+
 
 @dataclass(frozen=True)
 class PriceSpec:
@@ -166,7 +178,10 @@ SPECS: dict[ModelRole, ModelSpec] = {
         quota=QuotaPolicy(max_calls_per_day=100, max_cost_usd_per_day=Decimal("5")),
         flag_env="MARKETING_MODEL_BACKGROUND_IMAGE",
         kill_env="MARKETING_MODEL_KILL_BACKGROUND_IMAGE",
-        alternates=("gemini-nano-banana-3 (exists 2026-12-08; API id/price unverified)",),
+        alternates=(
+            "gemini-nano-banana-3 (intended production; API id/price unverified)",
+            "cloudflare-flux trial: flux-2-klein-4b primary, flux-1-schnell backgrounds",
+        ),
     ),
     ModelRole.PRODUCT_CUTOUT: ModelSpec(
         role=ModelRole.PRODUCT_CUTOUT,

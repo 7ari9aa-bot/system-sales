@@ -2,7 +2,9 @@
 
 Brain (Sonnet 5.5) and critic (GPT Luna 6, different family) go through
 the Vercel AI Gateway the system already uses, OpenAI-compatible chat.
-Background (Nano Banana) goes to the Gemini API. Cutout/OCR go to a
+Background goes to Nano Banana in production, or explicitly to the
+Cloudflare Workers AI FLUX trial (Klein primary, Schnell backgrounds).
+Cutout/OCR go to a
 configured hosted endpoint only — unconfigured means fail-closed.
 
 Every builder returns None when its flag is off or its credential is
@@ -12,6 +14,7 @@ reply. No model is ever swapped: ids come from the pinned registry.
 
 from __future__ import annotations
 
+import base64
 import os
 
 import httpx
@@ -26,7 +29,16 @@ from app.modules.marketing.models.adapters import (
     QuotaTracker,
 )
 from app.modules.marketing.models.contracts import ModelRole, Usage
-from app.modules.marketing.models.registry import role_enabled
+from app.modules.marketing.models.registry import (
+    CLOUDFLARE_ACCOUNT_ID_ENV,
+    CLOUDFLARE_WORKERS_AI_API_TOKEN_ENV,
+    FLUX_BACKGROUND_MODEL_ID,
+    FLUX_PRIMARY_MODEL_ID,
+    IMAGE_PROVIDER_CLOUDFLARE_FLUX,
+    IMAGE_PROVIDER_ENV,
+    IMAGE_PROVIDER_NANO_BANANA,
+    role_enabled,
+)
 
 _GATEWAY_BASE = "https://ai-gateway.vercel.sh/v1"
 
@@ -81,6 +93,81 @@ class GeminiMediaTransport:
             return response.json()
 
 
+def _flux_dimensions(aspect_ratio: str, resolution: str) -> tuple[int, int]:
+    base = {"1K": 1024, "2K": 1536, "4K": 2048}.get(resolution, 1024)
+    ratios = {"1:1": (1, 1), "4:5": (4, 5), "3:4": (3, 4), "9:16": (9, 16), "16:9": (16, 9)}
+    rw, rh = ratios.get(aspect_ratio, (4, 5))
+    if rw >= rh:
+        return base, max(256, round(base * rh / rw / 16) * 16)
+    return max(256, round(base * rw / rh / 16) * 16), base
+
+
+def _extract_cloudflare_image(payload: object, content_type: str, raw: bytes) -> dict:
+    """Normalize Workers AI image replies to the adapter contract."""
+    if content_type.startswith("image/"):
+        return {"image_base64": base64.b64encode(raw).decode(), "media_type": content_type}
+    if isinstance(payload, dict):
+        result = payload.get("result") if isinstance(payload.get("result"), dict) else payload
+        image = result.get("image") if isinstance(result, dict) else None
+        if isinstance(image, str) and image:
+            return {"image_base64": image, "media_type": "image/png"}
+    raise ValueError("cloudflare flux: provider returned no image")
+
+
+class CloudflareFluxTransport:
+    """Cloudflare Workers AI FLUX trial transport.
+
+    Klein 4B is the primary image model and requires multipart form
+    data. Schnell is the fast background model and accepts JSON.
+    Credentials are injected from secrets; absent credentials are
+    handled by the builder as fail-closed ``None``.
+    """
+
+    primary_model_id = FLUX_PRIMARY_MODEL_ID
+    background_model_id = FLUX_BACKGROUND_MODEL_ID
+
+    def __init__(self, *, account_id: str, api_token: str, timeout: float = 120.0):
+        self._account_id = account_id
+        self._api_token = api_token
+        self._timeout = timeout
+
+    async def post_json(self, *, model_id: str, payload: dict) -> dict:
+        if model_id not in (self.primary_model_id, self.background_model_id):
+            raise ValueError(f"cloudflare flux: unpinned model {model_id!r}")
+        prompt = str(payload.get("prompt") or "").strip()
+        if not prompt:
+            raise ValueError("cloudflare flux: prompt is required")
+        width, height = _flux_dimensions(
+            str(payload.get("aspect_ratio") or "4:5"),
+            str(payload.get("resolution") or "1K"),
+        )
+        url = f"https://api.cloudflare.com/client/v4/accounts/{self._account_id}/ai/run/{model_id}"
+        headers = {"Authorization": f"Bearer {self._api_token}"}
+        async with httpx.AsyncClient(timeout=self._timeout, trust_env=False) as client:
+            if model_id == self.primary_model_id:
+                response = await client.post(
+                    url,
+                    headers=headers,
+                    files={
+                        "prompt": (None, prompt),
+                        "width": (None, str(width)),
+                        "height": (None, str(height)),
+                    },
+                )
+            else:
+                response = await client.post(
+                    url,
+                    headers=headers,
+                    json={"prompt": prompt, "steps": 4, "width": width, "height": height},
+                )
+            response.raise_for_status()
+        content_type = response.headers.get("content-type", "").split(";")[0].strip()
+        parsed = None
+        if content_type == "application/json":
+            parsed = response.json()
+        return _extract_cloudflare_image(parsed, content_type, response.content)
+
+
 class HostedEndpointTransport:
     """Cutout/OCR hosted endpoint (serverless), configured by env."""
 
@@ -128,8 +215,46 @@ def build_critic() -> CriticAdapter | None:
     return CriticAdapter(GatewayChatTransport(api_key=key), quota=_QUOTAS[ModelRole.CRITIC])
 
 
+def _cloudflare_flux_transport() -> CloudflareFluxTransport | None:
+    account_id = os.environ.get(CLOUDFLARE_ACCOUNT_ID_ENV, "").strip()
+    api_token = os.environ.get(CLOUDFLARE_WORKERS_AI_API_TOKEN_ENV, "").strip()
+    if not account_id or not api_token:
+        return None
+    return CloudflareFluxTransport(account_id=account_id, api_token=api_token)
+
+
+def build_flux_primary() -> BackgroundImageAdapter | None:
+    """Primary trial image adapter: FLUX.2 Klein 4B, flag/shadow gated."""
+    if not role_enabled(ModelRole.BACKGROUND_IMAGE):
+        return None
+    if os.environ.get(IMAGE_PROVIDER_ENV, "").strip().lower() != IMAGE_PROVIDER_CLOUDFLARE_FLUX:
+        return None
+    transport = _cloudflare_flux_transport()
+    if transport is None:
+        return None
+    return BackgroundImageAdapter(
+        transport,
+        provider_override="cloudflare-workers-ai",
+        model_id_override=FLUX_PRIMARY_MODEL_ID,
+        quota=_QUOTAS[ModelRole.BACKGROUND_IMAGE],
+    )
+
+
 def build_background() -> BackgroundImageAdapter | None:
     if not role_enabled(ModelRole.BACKGROUND_IMAGE):
+        return None
+    provider = os.environ.get(IMAGE_PROVIDER_ENV, IMAGE_PROVIDER_NANO_BANANA).strip().lower()
+    if provider == IMAGE_PROVIDER_CLOUDFLARE_FLUX:
+        transport = _cloudflare_flux_transport()
+        if transport is None:
+            return None
+        return BackgroundImageAdapter(
+            transport,
+            provider_override="cloudflare-workers-ai",
+            model_id_override=FLUX_BACKGROUND_MODEL_ID,
+            quota=_QUOTAS[ModelRole.BACKGROUND_IMAGE],
+        )
+    if provider != IMAGE_PROVIDER_NANO_BANANA:
         return None
     key = os.environ.get("MARKETING_GEMINI_API_KEY", "")
     if not key:

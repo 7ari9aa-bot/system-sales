@@ -207,6 +207,82 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(ocr.provenance.cost_usd)
 
 
+class CloudflareFluxTests(unittest.IsolatedAsyncioTestCase):
+    async def test_flux_background_provenance_and_model(self) -> None:
+        fake = FakeTransport(media_replies=[{"image_base64": PNG_B64}])
+        adapter = BackgroundImageAdapter(
+            fake,
+            env=ALL_ON,
+            provider_override="cloudflare-workers-ai",
+            model_id_override=registry.FLUX_BACKGROUND_MODEL_ID,
+        )
+        image = await adapter.generate(
+            BackgroundRequest(context=CTX, scene_prompt="محل ملابس فاضي")
+        )
+        self.assertEqual(fake.media_calls[0]["model_id"], registry.FLUX_BACKGROUND_MODEL_ID)
+        self.assertEqual(image.provenance.provider, "cloudflare-workers-ai")
+        self.assertIsNone(image.provenance.cost_usd)
+
+    async def test_flux_transport_klein_multipart_and_schnell_json(self) -> None:
+        import httpx
+
+        from app.modules.marketing.models.transport import CloudflareFluxTransport
+
+        seen = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return httpx.Response(200, json={"result": {"image": PNG_B64}})
+
+        transport = CloudflareFluxTransport(account_id="acct", api_token="test-token")
+        original = httpx.AsyncClient
+        httpx.AsyncClient = lambda **kwargs: original(
+            transport=httpx.MockTransport(handler), **kwargs
+        )
+        try:
+            await transport.post_json(
+                model_id=registry.FLUX_PRIMARY_MODEL_ID,
+                payload={"prompt": "scene", "aspect_ratio": "4:5", "resolution": "1K"},
+            )
+            await transport.post_json(
+                model_id=registry.FLUX_BACKGROUND_MODEL_ID,
+                payload={"prompt": "scene", "aspect_ratio": "4:5", "resolution": "1K"},
+            )
+        finally:
+            httpx.AsyncClient = original
+        self.assertIn("multipart/form-data", seen[0].headers["content-type"])
+        self.assertIn(b'name="prompt"', seen[0].content)
+        self.assertEqual(seen[1].headers["content-type"], "application/json")
+        self.assertIn(b'"steps":4', seen[1].content.replace(b" ", b""))
+
+    def test_flux_builder_fail_closed_without_secrets(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        from app.modules.marketing.models.transport import build_background, build_flux_primary
+
+        env = {
+            "MARKETING_MODEL_BACKGROUND_IMAGE": "on",
+            "MARKETING_IMAGE_PROVIDER": "cloudflare-flux",
+        }
+        with patch.dict(os.environ, env, clear=True):
+            self.assertIsNone(build_background())
+            self.assertIsNone(build_flux_primary())
+        env.update(
+            {
+                "CLOUDFLARE_ACCOUNT_ID": "acct",
+                "CLOUDFLARE_WORKERS_AI_API_TOKEN": "test-token",
+            }
+        )
+        with patch.dict(os.environ, env, clear=True):
+            self.assertEqual(
+                build_background().effective_model_id, registry.FLUX_BACKGROUND_MODEL_ID
+            )
+            self.assertEqual(
+                build_flux_primary().effective_model_id, registry.FLUX_PRIMARY_MODEL_ID
+            )
+
+
 class QuotaTests(unittest.IsolatedAsyncioTestCase):
     async def test_call_quota_enforced_before_transport(self) -> None:
         quota = QuotaTracker()
