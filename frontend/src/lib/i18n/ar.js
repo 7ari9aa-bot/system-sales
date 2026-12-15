@@ -665,6 +665,8 @@ export default {
   "common.manageBilling": "إدارة الفوترة",
 
   // Home
+  "home.apparelDashboard.title": "لوحة تحكم متجر الملابس",
+  "home.apparelDashboard.period": "آخر 30 يوماً",
   "home.businessPulse.title": "نبض الأعمال",
   "home.netSales": "صافي المبيعات (آخر 30 يوم)",
   "home.orders": "الطلبات (آخر 30 يوم)",
@@ -3395,6 +3397,8 @@ export default {
   "rd.account.privacy.pendingRequests": "طلبات بيانات لسه شغالة",
   "rd.account.privacy.note": "فتح طلب حذف أو تصدير لعميل بيتم من ملف العميل نفسه، عشان ما يتنفذش على عميل غلط.",
   // rd.shop — shop settings i18n (live-review round 2)
+  "rd.shop.setupChecklist": "قائمة تجهيز المحل",
+  "rd.shop.setupChecklistDesc": "ارجع لخطوات التجهيز الأولى وكمّل اللي ناقص.",
   "rd.shop.branchAdd": "إضافة فرع",
   "rd.shop.branchAddNote": "إضافة فرع = اسم وكود بس. باقي البيانات (الساعات) بتكملها من صفحة الفرع نفسه.",
   "rd.shop.multiBranchHint": "إضافة فرع تفعّلها تلقائياً لو كانت مقفولة.",

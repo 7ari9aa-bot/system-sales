@@ -30,7 +30,7 @@ import { defaultWeek, formatHoursText, parseHoursText, validateWeek } from "./wo
 import { CATALOG_POLICY, INVENTORY_ORDERS, PURCHASING, clusterDefaults, clusterKeys } from "./registryClusters";
 import { FoldedSection, PolicyTextRow, RegistryRows, V2Layout } from "./V2Sections";
 import { LabeledField, PairedFields } from "@/components/settings/redesign/SettingsPrimitives";
-import { PendingApprovalsSection, SettingsHomeFolds } from "./SettingsHomeSections";
+import { PendingApprovalsSection, SettingsHomeFolds, SetupChecklistLink } from "./SettingsHomeSections";
 import {
   DenseGroup,
   RedesignPage,
@@ -292,6 +292,7 @@ export function ShopSettings() {
         { id: "shop-advanced", label: t("rd.shop.advanced", "متقدم") },
       ]}>
       <PendingApprovalsSection />
+      <SetupChecklistLink />
       <SavedLine saved={s.saved} error={s.error} />
       {missingProfile.length ? (
         <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">

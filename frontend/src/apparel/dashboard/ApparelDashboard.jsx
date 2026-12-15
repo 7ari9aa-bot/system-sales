@@ -5,7 +5,7 @@ import ApparelSalesPerformance from "./components/ApparelSalesPerformance";
 import ApparelInventorySnapshot from "./components/ApparelInventorySnapshot";
 import WorkspaceUnavailableNotice from "@/components/dashboard/WorkspaceUnavailableNotice";
 import useSalesStats from "@/hooks/useSalesStats";
-import { useI18n } from "@/lib/i18n";
+import { useI18n, useT } from "@/lib/i18n";
 
 /**
  * لوحة تحكم تطبيق قطاع الملابس والأزياء المستقلة والشاملة.
@@ -13,6 +13,7 @@ import { useI18n } from "@/lib/i18n";
  */
 export default function ApparelDashboard() {
   const live = useSalesStats();
+  const t = useT();
   const { lang } = useI18n();
   const isRtl = lang !== "en";
 
@@ -28,7 +29,7 @@ export default function ApparelDashboard() {
     // in the UI language, so KPI order/titles/rows start at the right in
     // Arabic instead of two directions on one page (live 2026-12-11).
     <div dir={isRtl ? "rtl" : "ltr"} className="animate-fade-in flex h-full flex-col gap-5 text-start" data-testid="apparel-dashboard">
-      <h1 className="text-xl font-bold">لوحة تحكم متجر الملابس <span className="text-sm font-normal text-muted-foreground">— آخر 30 يوماً</span></h1>
+      <h1 className="text-xl font-bold">{t("home.apparelDashboard.title")} <span className="text-sm font-normal text-muted-foreground">— {t("home.apparelDashboard.period")}</span></h1>
       {/* Apparel KPIs (Pulse) */}
       <ApparelPulse />
 

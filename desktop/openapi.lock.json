@@ -1,8 +1,8 @@
 {
   "measured": {
     "operations": 845,
-    "sha256": "ac6c66a37c9f121543f024fb516e1718f57c336f55bb09fdd33f7c9344469755",
-    "typed_operations": 496
+    "sha256": "5e6e824492c72775a0a780938a329102e92184fe46dcff35d8a9755d5c28b614",
+    "typed_operations": 497
   },
   "spec": {
     "components": {
@@ -34224,6 +34224,33 @@
           "title": "ValidationError",
           "type": "object"
         },
+        "VerifyEmailOut": {
+          "description": "Answer for POST /auth/verify-email.\n\nProving inbox control with the single-use code also signs the person\nin (design elevation phase 1): ``session`` carries the same token pair\n(with apps context) a password login returns, so a fresh signup lands\nin setup instead of being sent back to the login door. The session is\nwithheld — ``sign_in_required`` — whenever a code alone must not be\nenough: MFA enrolled, a tenant 2FA policy the account has not met, or\na workspace lifecycle that refuses sign-in. Verification itself has\nstill succeeded in that case; only the session waits for sign-in.",
+          "properties": {
+            "session": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TokenPair"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sign_in_required": {
+              "default": false,
+              "title": "Sign In Required",
+              "type": "boolean"
+            },
+            "verified": {
+              "default": true,
+              "title": "Verified",
+              "type": "boolean"
+            }
+          },
+          "title": "VerifyEmailOut",
+          "type": "object"
+        },
         "VerifyEmailRequest": {
           "description": "Body for POST /auth/verify-email — the 6-digit code from the email.\n\nThe link system is cancelled: the address identifies the account (a code\nalone is not unique across accounts — a million values shared by every\nsignup), and the code proves inbox control. A 32-char link token is not\na code and is refused by the shape itself.",
           "properties": {
@@ -50856,7 +50883,7 @@
       },
       "/api/v1/auth/verify-email": {
         "post": {
-          "description": "Consume a verification code and mark the account's email proven.\n\nVerification is what accept_invitation requires of an existing account\nbefore it will bind a membership to it — the fact that closes the\naccount pre-hijack attack. The code is 6 digits, single-use, valid\n10 minutes; 5 wrong tries lock the account's guess budget for 15.",
+          "description": "Consume a verification code, mark the email proven, and sign in.\n\nVerification is what accept_invitation requires of an existing account\nbefore it will bind a membership to it — the fact that closes the\naccount pre-hijack attack. The code is 6 digits, single-use, valid\n10 minutes; 5 wrong tries lock the account's guess budget for 15.\n\nProving the inbox also opens the session (same pair + cookies as\nlogin) so a fresh signup lands in setup instead of re-typing its new\npassword at the login door. When MFA, a tenant 2FA policy, or the\nworkspace lifecycle refuses a code-only sign-in, the answer is\n``sign_in_required`` with no session — verification still stands.",
           "operationId": "verify_email_api_v1_auth_verify_email_post",
           "requestBody": {
             "content": {
@@ -50869,7 +50896,14 @@
             "required": true
           },
           "responses": {
-            "204": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/VerifyEmailOut"
+                  }
+                }
+              },
               "description": "Successful Response"
             },
             "422": {

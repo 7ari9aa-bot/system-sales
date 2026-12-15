@@ -39,22 +39,21 @@ from app.modules.identity.services.verification_codes import (
 
 @pytest.fixture(autouse=True)
 async def _code_redis(monkeypatch):
-    """One Redis client per test, on the test's own loop.
+    """One fakeredis per test, pointed at the service like production's.
 
-    The process-wide client in app.core.redis is bound to whichever loop
-    created it, and pytest-asyncio gives every test a fresh loop — the same
-    harness artifact tests/conftest.py documents for the DB engine. So the
-    service is pointed at a fresh client here, exactly like
-    test_auth_lockout's service_redis fixture does for the login lockout.
-    (In production there is one loop, so this is purely a harness artifact.)
+    The code-guess budget runs through the same auth_lockout ops
+    test_auth_lockout already proves against fakeredis, so the fake is the
+    established harness — and it is hermetic: the CI backend shards run a
+    Redis service but export no REDIS_URL, so reading os.environ here
+    errored every test in this file at setup (KeyError: 'REDIS_URL'), and a
+    real shared Redis would leak lockout keys between tests and runs.
+    Exactly test_auth_lockout's service_redis fixture, for the code budget.
     """
-    import os
-
-    import redis.asyncio as aioredis
+    from fakeredis.aioredis import FakeRedis
 
     from app.modules.identity import service as identity_service
 
-    client = aioredis.from_url(os.environ["REDIS_URL"], decode_responses=True)
+    client = FakeRedis(decode_responses=True)
     monkeypatch.setattr(identity_service, "get_redis_or_none", lambda: client)
     yield client
     await client.aclose()
@@ -95,16 +94,11 @@ def _raw_code(row) -> str:
     return get_envelope_store().decrypt(row.encrypted_token).value
 
 
-async def _clear_lockout(email: str) -> None:
-    import os
-
-    import redis.asyncio as aioredis
-
-    client = aioredis.from_url(os.environ["REDIS_URL"], decode_responses=True)
-    try:
-        await client.delete(lockout_key_for_email(email))
-    finally:
-        await client.aclose()
+async def _clear_lockout(email: str, client) -> None:
+    """Drop the account's code-guess budget from the test's own fakeredis —
+    the same client _code_redis pointed the service at, so the delete lands
+    where the lockout was recorded."""
+    await client.delete(lockout_key_for_email(email))
 
 
 # ── the policy numbers ───────────────────────────────────────────────────────
@@ -194,7 +188,7 @@ async def test_an_expired_code_fails(db) -> None:
         await AuthService.verify_email(db, email=email, code=code)
 
 
-async def test_five_wrong_codes_lock_the_account(db) -> None:
+async def test_five_wrong_codes_lock_the_account(db, _code_redis) -> None:
     email = _email()
     user, _tenant = await _register(db, email=email)
     row = await _live_code_row(db, user.id)
@@ -211,7 +205,7 @@ async def test_five_wrong_codes_lock_the_account(db) -> None:
     await db.refresh(user)
     assert user.email_verified is False
     # After the lockout lapses, a fresh code verifies.
-    await _clear_lockout(email)
+    await _clear_lockout(email, _code_redis)
     # The 60-second resend cooldown still applies: age the row past it.
     row.requested_at = datetime.now(UTC) - timedelta(seconds=61)
     await db.flush()
@@ -220,7 +214,7 @@ async def test_five_wrong_codes_lock_the_account(db) -> None:
     await AuthService.verify_email(db, email=email, code=_raw_code(row))
 
 
-async def test_a_resend_does_not_reset_the_attempt_budget(db) -> None:
+async def test_a_resend_does_not_reset_the_attempt_budget(db, _code_redis) -> None:
     """The counter belongs to the ACCOUNT, not to the code (NIST): asking for
     a new code must not buy five fresh guesses."""
     email = _email()
@@ -243,7 +237,7 @@ async def test_a_resend_does_not_reset_the_attempt_budget(db) -> None:
         await AuthService.verify_email(db, email=email, code=wrong)
     with pytest.raises(VerificationCodeLockedError):
         await AuthService.verify_email(db, email=email, code=wrong)
-    await _clear_lockout(email)
+    await _clear_lockout(email, _code_redis)
 
 
 async def test_resend_is_throttled_for_sixty_seconds(db) -> None:
@@ -252,7 +246,7 @@ async def test_resend_is_throttled_for_sixty_seconds(db) -> None:
     assert await AuthService.queue_email_verification(db, user=user) is False
 
 
-async def test_no_new_code_is_issued_while_locked(db) -> None:
+async def test_no_new_code_is_issued_while_locked(db, _code_redis) -> None:
     """A 10-minute code issued into a 15-minute lockout would expire before
     it could be used, so the queue refuses while the account is locked."""
     email = _email()
@@ -272,7 +266,7 @@ async def test_no_new_code_is_issued_while_locked(db) -> None:
     row.requested_at = datetime.now(UTC) - timedelta(seconds=61)
     await db.flush()
     assert await AuthService.queue_email_verification(db, user=user) is False
-    await _clear_lockout(email)
+    await _clear_lockout(email, _code_redis)
 
 
 async def test_the_old_link_token_is_refused(db) -> None:
@@ -579,3 +573,52 @@ def test_wrong_and_expired_codes_carry_different_error_codes() -> None:
     assert VerificationCodeInvalidError.code == "verification_code_invalid"
     assert VerificationTokenInvalidError.code == "verification_token_invalid"
     assert VerificationCodeLockedError.code == "verification_code_locked"
+
+
+# ── verification signs you in (design elevation phase 1) ────────────────────
+
+
+async def test_verification_opens_a_session_straight_to_setup(db) -> None:
+    """The typed code proved the inbox: the fresh signup gets the same
+    token pair a password login returns instead of the login door."""
+    from app.modules.identity.models import RefreshToken
+
+    email = _email()
+    user, tenant = await _register(db, email=email)
+    code = _raw_code(await _live_code_row(db, user.id))
+
+    verified = await AuthService.verify_email(db, email=email, code=code)
+    pair, tenant_id = await AuthService.issue_session_after_email_verification(
+        db, user=verified, user_agent="pytest", ip="127.0.0.1"
+    )
+    assert pair is not None
+    assert pair.access_token and pair.refresh_token
+    assert tenant_id == tenant.id
+    rows = (
+        (await db.execute(select(RefreshToken).where(RefreshToken.user_id == user.id)))
+        .scalars()
+        .all()
+    )
+    assert len(rows) == 1
+    assert rows[0].tenant_id == tenant.id
+
+
+async def test_verification_never_bypasses_mfa(db) -> None:
+    """A code proves the inbox, not the authenticator: with MFA enrolled
+    the session is withheld (sign_in_required) and verification stands."""
+    from app.core import mfa
+
+    email = _email()
+    user, _tenant = await _register(db, email=email)
+    enrolled = await mfa.enroll_mfa(db, user_id=user.id)
+    await mfa.confirm_mfa(db, user_id=user.id, code=mfa._totp(enrolled.secret))
+    code = _raw_code(await _live_code_row(db, user.id))
+
+    verified = await AuthService.verify_email(db, email=email, code=code)
+    await db.refresh(user)
+    assert user.email_verified is True
+    pair, tenant_id = await AuthService.issue_session_after_email_verification(
+        db, user=verified, user_agent="pytest", ip="127.0.0.1"
+    )
+    assert pair is None
+    assert tenant_id is None

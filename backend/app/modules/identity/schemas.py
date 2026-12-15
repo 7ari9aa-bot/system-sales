@@ -302,6 +302,24 @@ class TokenPair(BaseModel):
     last_used_app_id: uuid.UUID | None = None
 
 
+class VerifyEmailOut(BaseModel):
+    """Answer for POST /auth/verify-email.
+
+    Proving inbox control with the single-use code also signs the person
+    in (design elevation phase 1): ``session`` carries the same token pair
+    (with apps context) a password login returns, so a fresh signup lands
+    in setup instead of being sent back to the login door. The session is
+    withheld — ``sign_in_required`` — whenever a code alone must not be
+    enough: MFA enrolled, a tenant 2FA policy the account has not met, or
+    a workspace lifecycle that refuses sign-in. Verification itself has
+    still succeeded in that case; only the session waits for sign-in.
+    """
+
+    verified: bool = True
+    session: TokenPair | None = None
+    sign_in_required: bool = False
+
+
 class RefreshRequest(BaseModel):
     # Optional since the cookie wave: the refresh cookie (path=/api/v1/auth)
     # supplies the token when the body omits it — the browser flow's shape.

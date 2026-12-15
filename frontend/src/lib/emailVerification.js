@@ -9,6 +9,10 @@ import { publicApi } from "@/lib/api";
  * backend worker owns the code endpoints and documents any shape change
  * here, so the UI never hard-codes a second copy):
  *   POST /auth/verify-email        {email, code}        (was: {token})
+ *     -> {verified, session: TokenPair|null, sign_in_required}: proving
+ *        the inbox opens the session (straight to setup); session is
+ *        null + sign_in_required when MFA / a 2FA policy / the workspace
+ *        lifecycle refuses a code-only sign-in.
  *   POST /auth/resend-verification  {email, captcha_token?}
  *   POST /auth/email-change/confirm {code, email}       (was: {token})
  *   POST /auth/email-change/resend  {email}
