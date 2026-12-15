@@ -46,6 +46,12 @@ const STATUS_AR = {
   active: "شغال",
   paused: "واقف مؤقتا",
   inactive: "مش مفعّل",
+  ambiguous: "النتيجة مش مؤكدة",
+  gate_pending: "بيتفحص قبل النشر",
+  publishing: "بيتنشر دلوقتي",
+  failed: "فشل",
+  expired: "انتهى وقته",
+  superseded: "نسخة قديمة",
 };
 
 export const statusAr = (value) => STATUS_AR[value] || null;
@@ -55,6 +61,7 @@ const CHANNEL_AR = {
   instagram: "إنستجرام",
   messenger: "ماسنجر",
   whatsapp: "واتساب",
+  tiktok: "تيك توك",
   web: "الموقع",
 };
 

@@ -14,6 +14,10 @@ import { cn } from "@/cashier/lib/utils";
 // and no browser list can ever shadow the palette again.
 const CUSTOM_COLORS_STORAGE_KEY = "fihrist_custom_colors";
 
+// «أحمر» و« أحمر » و«Red»/«red» لون واحد: التكرار كان بيولّد شريحة تانية
+// وتركيبات مكررة لنفس اللون. المفتاح للمقارنة بس، والاسم المعروض زي ما هو.
+const colourKey = (name) => String(name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+
 function loadStoredCustomColors() {
   try {
     const raw = localStorage.getItem(CUSTOM_COLORS_STORAGE_KEY);
@@ -60,15 +64,17 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
     const seen = new Set();
     const result = [];
     for (const c of options.colours) {
-      if (c?.name && !seen.has(c.name)) {
-        seen.add(c.name);
+      const key = colourKey(c?.name);
+      if (key && !seen.has(key)) {
+        seen.add(key);
         result.push(c);
       }
     }
     for (const name of colors) {
-      if (name && !seen.has(name)) {
-        seen.add(name);
-        result.push({ name, hex: "#A1A1AA" });
+      const key = colourKey(name);
+      if (key && !seen.has(key)) {
+        seen.add(key);
+        result.push({ name: String(name).trim(), hex: "#A1A1AA" });
       }
     }
     return result;
@@ -77,13 +83,25 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
   // Quick swatches come from the backend palette, not a hardcoded list:
   // the old list carried a stale beige (#E8DCB8) the backend had already
   // corrected to #D6C3A5, and a third list is how the three drifted apart.
-  const quickSwatches = useMemo(() => options.colours.slice(0, 9), [options.colours]);
+  const quickSwatches = useMemo(() => {
+    const seen = new Set();
+    return options.colours
+      .filter((c) => {
+        const key = colourKey(c?.name);
+        if (!key || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .slice(0, 9);
+  }, [options.colours]);
 
   async function handleSaveCustomColor() {
-    const trimmed = newColorName.trim();
+    const trimmed = newColorName.trim().replace(/\s+/g, " ");
     if (!trimmed) return;
-    const exists = allColours.some((c) => c.name.toLowerCase() === trimmed.toLowerCase());
-    if (!exists) {
+    // لون موجود أصلاً (ولو بمسافات/حالة أحرف مختلفة) بيُستخدم باسمه الأصلي،
+    // مش بيتنسخ لون تاني شبهه في التركيبات.
+    const existing = allColours.find((c) => colourKey(c.name) === colourKey(trimmed));
+    if (!existing) {
       // Merge one colour into the shop palette; the endpoint is a no-op
       // for a colour that is already there and never replaces the list.
       try {
@@ -91,8 +109,9 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
         queryClient.invalidateQueries({ queryKey: SHOP_OPTIONS_KEY });
       } catch {}
     }
-    if (!colors.includes(trimmed)) {
-      onToggleColor(trimmed);
+    const chosen = existing?.name ?? trimmed;
+    if (!colors.some((c) => colourKey(c) === colourKey(chosen))) {
+      onToggleColor(chosen);
     }
     setNewColorName("");
     setIsAddingColor(false);
@@ -122,18 +141,21 @@ export default function ProductVariantsPicker({ colors, onToggleColor, sizes, on
 
       <FormField label="الألوان المتاحة (يمكنك اختيار لون جاهز أو إضافة أي لون خاص بك)">
         <div className={CHIPS}>
-          {allColours.map((c) => (
+          {allColours.map((c) => {
+            const selected = colors.some((name) => colourKey(name) === colourKey(c.name));
+            return (
             <button
               key={c.name}
               type="button"
-              aria-pressed={colors.includes(c.name)}
+              aria-pressed={selected}
               onClick={() => onToggleColor(c.name)}
-              className={cn(CHIP, "group", colors.includes(c.name) && CHIP_ON)}
+              className={cn(CHIP, "group", selected && CHIP_ON)}
             >
               <span className={SWATCH_DOT} style={{ backgroundColor: c.hex ?? "#A1A1AA" }} />
               {c.name}
             </button>
-          ))}
+            );
+          })}
 
           <button
             type="button"

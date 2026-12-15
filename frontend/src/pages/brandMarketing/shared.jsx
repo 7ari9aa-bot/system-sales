@@ -52,6 +52,13 @@ export const GRANT_AR = {
 
 export const ar = (v) => STATUS_AR[v] || "—";
 export const channelAr = (v) => CHANNEL_AR[v] || "قناة";
+/** Media formats the backend actually emits (platform_specs
+ * MEDIA_FORMATS: feed/carousel/story); post/reel kept for older rows.
+ * Null for unknown values so callers say so instead of guessing. */
+export const FORMAT_AR = {
+  feed: "بوست", post: "بوست", carousel: "كاروسيل", story: "ستوري", reel: "ريل",
+};
+export const formatAr = (v) => FORMAT_AR[v] || null;
 export const fmtDate = (v) =>
   v ? new Date(v).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }) : "مش متحدد";
 export const fmtDay = (v) =>
@@ -123,11 +130,17 @@ export function Pill({ children, tone = "muted" }) {
   );
 }
 
+/** The one shadow warning per screen. Unknown mode (data not loaded
+ * yet) shows nothing instead of guessing, and "off" is not labelled
+ * as the trial mode. Pages must not repeat this warning in footers
+ * or section notes. */
 export function ShadowNote({ mode }) {
-  if (mode === "on") return null;
+  if (mode !== "shadow" && mode !== "off") return null;
   return (
     <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground" role="note">
-      وضع تجريبي — تجهيز ومراجعة بس، مفيش نشر ولا جدولة فعلية.
+      {mode === "shadow"
+        ? "وضع تجريبي — تجهيز ومراجعة بس، مفيش نشر ولا جدولة فعلية."
+        : "تسويق البراند مقفول دلوقتي — مفيش نشر ولا جدولة فعلية."}
     </p>
   );
 }
@@ -141,11 +154,18 @@ export function useMarketingData(path, { enabled = true } = {}) {
   const [data, setData] = React.useState(null);
   const [error, setError] = React.useState("");
   const seqRef = React.useRef(0);
+  const pathRef = React.useRef(null);
 
   const reload = React.useCallback(async () => {
     if (!enabled || !path) return null;
     const seq = ++seqRef.current;
-    setState((s) => (s === "ready" ? s : "loading"));
+    // A new path (filter/search change) is a new question: show the
+    // loading state instead of presenting the previous answer as if
+    // it matched the new filter. A same-path reload after a mutation
+    // keeps the ready data on screen (no flicker).
+    const pathChanged = pathRef.current !== path;
+    pathRef.current = path;
+    setState((s) => (pathChanged || s !== "ready" ? "loading" : s));
     try {
       const result = await api(path);
       if (seqRef.current !== seq) return null;

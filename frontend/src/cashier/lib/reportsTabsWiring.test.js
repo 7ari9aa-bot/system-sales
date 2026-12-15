@@ -9,7 +9,7 @@ const page = read("routes/_authed/reports.jsx");
 
 describe("the sell-through tab", () => {
   it("is registered, labelled in Arabic, and has its content", () => {
-    expect(page).toMatch(/\{ key: "sellthrough", label: "التصريف" \}/);
+    expect(page).toMatch(/\{ key: "sellthrough", label: "نسبة البيع" \}/);
     expect(page).toMatch(/<TabsContent value="sellthrough"/);
   });
   it("asks the server only while its tab is open, so a cashier never triggers a refused request", () => {
@@ -22,10 +22,14 @@ describe("the sell-through tab", () => {
     expect(call).toMatch(/season: profitFilters\.season,/);
     expect(call).toMatch(/material: profitFilters\.material,/);
   });
-  it("shares the profit tab's filter box and gives it the shop's own lists", () => {
+  it("shares the profit tab's filter fields, in the page's one filter panel", () => {
+    // One panel for the whole page: period + brand/season/material, shown for the two
+    // tabs those fields apply to -- not a second panel inside each tab.
+    expect(page).toMatch(/<ReportsFilters[\s\S]*?<ProfitFilters\s+values=\{profitFilters\}\s+onChange=\{setProfitFilters\}/);
+    expect(page).toMatch(/tab === "profit" \|\| tab === "sellthrough"/);
+    expect(page).toMatch(/materials=\{materialsQuery\.data \?\? \[\]\}/);
     const tab = page.split('<TabsContent value="sellthrough"')[1]?.split("</TabsContent>")[0] ?? "";
-    expect(tab).toMatch(/<ProfitFilters\s+values=\{profitFilters\}\s+onChange=\{setProfitFilters\}/);
-    expect(tab).toMatch(/materials=\{materialsQuery\.data \?\? \[\]\}/);
+    expect(tab).not.toMatch(/<ProfitFilters/);
   });
   it("a refused or failed request shows its notice instead of a table, and the table gets rows and totals", () => {
     expect(page).toMatch(/sellThroughErrorNotice\(sellThroughResult\.error, errorKind\(sellThroughResult\.error\), t\)/);
@@ -36,7 +40,7 @@ describe("the sell-through tab", () => {
 
 describe("the dead-stock tab", () => {
   it("is registered, labelled in Arabic, and has its content", () => {
-    expect(page).toMatch(/\{ key: "deadstock", label: "راكد" \}/);
+    expect(page).toMatch(/\{ key: "deadstock", label: "المخزون الراكد" \}/);
     expect(page).toMatch(/<TabsContent value="deadstock"/);
   });
   it("asks the server only while its tab is open", () => {

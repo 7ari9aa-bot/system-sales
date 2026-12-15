@@ -3,8 +3,11 @@ import { stockAgeBuckets, stockAgeRows, stockAgeTotals } from "@/cashier/api/sto
 import { reorderRows, reorderTotals } from "@/cashier/api/reorderReport";
 import { profitRollups } from "@/cashier/api/profitReport";
 import { bucketLabel, stockAgeCostWarning } from "./stockAgeView";
-import { coverLabel, reorderSummary, velocityLabel } from "./reorderView";
+import { coverLabel, reorderColumns, reorderSummary, velocityLabel } from "./reorderView";
 import { profitRollupColumns, rollupLabel } from "./profitView";
+import ProfitRollupsSection from "./ProfitRollupsSection";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 describe("stock age shaping", () => {
   it("keeps an unknown cost null, never zero", () => {
@@ -40,7 +43,7 @@ describe("reorder shaping and refusal", () => {
     expect(row.daysOfCover).toBeNull();
     expect(row.velocityPerDay).toBeNull();
     expect(coverLabel(row)).toBe("عيّنة صغيرة");
-    expect(velocityLabel(row)).toContain("مش هنخمّن");
+    expect(velocityLabel(row)).toContain("مبيعات قليلة للحكم");
   });
   it("a judged row shows cover days and rate", () => {
     const [row] = reorderRows([
@@ -75,5 +78,47 @@ describe("profit rollups shaping", () => {
     const cols = profitRollupColumns("branch");
     expect(cols[0].text(rollups.byBranch[0])).toBe("فرع غير معروف");
     expect(cols[0].sub(rollups.byBranch[0])).toBe("عيّنة صغيرة");
+  });
+});
+
+describe("the factory branch name in reports", () => {
+  it("reads as the main branch in Arabic, never untranslated Main", () => {
+    expect(rollupLabel({ label: "Main" }, "branch")).toBe("الفرع الرئيسي");
+    expect(rollupLabel({ label: " main branch " }, "branch")).toBe("الفرع الرئيسي");
+    const cols = profitRollupColumns("branch");
+    expect(cols[0].text({ label: "Main" })).toBe("الفرع الرئيسي");
+  });
+  it("leaves a branch name the owner chose exactly as given", () => {
+    expect(rollupLabel({ label: "فرع مدينة نصر" }, "branch")).toBe("فرع مدينة نصر");
+    expect(rollupLabel({ label: "Main Street" }, "branch")).toBe("Main Street");
+    expect(rollupLabel({ label: "Main" }, "product")).toBe("Main");
+  });
+  it("translates it in the reorder sub line too", () => {
+    const variant = reorderColumns().find((c) => c.key === "variant");
+    expect(variant.sub({ model: "جينز", colour: "أزرق", size: "32", branch: "Main" })).toBe("أزرق / 32 • الفرع الرئيسي");
+  });
+});
+
+describe("profit rollup cuts", () => {
+  const cut = (label) => ({
+    id: label, label, unitsSold: 1, unitsReturned: 0, revenue: 100, cost: 50,
+    profit: 50, margin: 50, unitsWithoutCost: 0, smallSample: false,
+  });
+  const totals = { unitsSold: 2, revenue: 200, cost: 100, profit: 100, margin: 50 };
+  it("does not draw a one-row cut that only repeats the totals", () => {
+    const html = renderToStaticMarkup(createElement(ProfitRollupsSection, {
+      rollups: { byProduct: [cut("جينز")], bySize: [], byColour: [], byBranch: [cut("Main")], totals },
+    }));
+    expect(html).not.toContain("الربح حسب الفرع");
+    expect(html).not.toContain("الربح حسب المنتج");
+    expect(html).not.toContain("Main");
+  });
+  it("draws a cut once it compares two or more rows", () => {
+    const html = renderToStaticMarkup(createElement(ProfitRollupsSection, {
+      rollups: { byProduct: [], bySize: [], byColour: [], byBranch: [cut("Main"), cut("فرع تاني")], totals },
+    }));
+    expect(html).toContain("الربح حسب الفرع");
+    expect(html).toContain("الفرع الرئيسي");
+    expect(html).not.toContain(">Main<");
   });
 });

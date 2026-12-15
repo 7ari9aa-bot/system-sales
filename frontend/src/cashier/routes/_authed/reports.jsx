@@ -49,8 +49,8 @@ const REPORTS = [
   { key: "products", label: "الأصناف" },
   { key: "inventory", label: "تقييم المخزون" },
   { key: "profit", label: "الربح" },
-  { key: "sellthrough", label: "التصريف" },
-  { key: "deadstock", label: "راكد" },
+  { key: "sellthrough", label: "نسبة البيع" },
+  { key: "deadstock", label: "المخزون الراكد" },
   { key: "stockage", label: "عمر المخزون" },
   { key: "reorder", label: "إعادة الطلب" },
   { key: "zreport", label: "إغلاق اليوم (Z)" },
@@ -192,22 +192,46 @@ export default function ReportsPage() {
           image={HERO_IMAGE}
           imageAlt={HERO_ALT}
           title={L("pageTitle", "تقارير المحل")}
-          description={L("pageDesc", "مبيعات كل يوم من الفواتير الفعلية، وتقرير إغلاق كل وردية")}
+          description={L("pageDesc", "مبيعات وربح ومخزون المحل من الفواتير ودفاتر المخزون الفعلية")}
         />
       }
     >
       <div className="print:hidden">
-        <ReportsFilters
-          period={period}
-          onPeriod={setPeriod}
-          onReset={() => setPeriod("7d")}
-          disabled={!periodApplies}
-        />
-        {!periodApplies ? (
+        {periodApplies ? (
+          <ReportsFilters
+            period={period}
+            onPeriod={setPeriod}
+            onReset={() => {
+              setPeriod("7d");
+              if (tab === "profit" || tab === "sellthrough") {
+                setProfitFilters({ brand: "", season: "", material: "" });
+              }
+            }}
+            extraActiveCount={
+              tab === "profit" || tab === "sellthrough"
+                ? [profitFilters.brand, profitFilters.season, profitFilters.material].filter(Boolean).length
+                : 0
+            }
+          >
+            {tab === "profit" || tab === "sellthrough" ? (
+              <ProfitFilters
+                values={profitFilters}
+                onChange={setProfitFilters}
+                brands={brandsQuery.data ?? []}
+                seasons={seasonsQuery.data ?? []}
+                materials={materialsQuery.data ?? []}
+                t={t}
+              />
+            ) : null}
+          </ReportsFilters>
+        ) : (
+          // No disabled period box pretending to filter a shelf-as-of-now report: the
+          // sentence says why there is no period here, and the period stays in the URL
+          // for the tabs it does apply to.
           <p className="mb-4 text-[11.5px] text-muted-foreground" role="note">
-            {L("periodNotApplied", "فلتر الفترة لا ينطبق على هذا التقرير.")}
+            {L("periodNotApplied", "هذا التقرير عن الوضع الحالي، فلا يتبع فلتر الفترة.")}
           </p>
-        ) : null}
+        )}
       </div>
 
       <Tabs value={tab} onValueChange={setTab} dir={lang === "ar" ? "rtl" : "ltr"}>
@@ -262,14 +286,6 @@ export default function ReportsPage() {
         </TabsContent>
         <TabsContent value="profit" className="mt-0">
           <div>
-            <ProfitFilters
-              values={profitFilters}
-              onChange={setProfitFilters}
-              brands={brandsQuery.data ?? []}
-              seasons={seasonsQuery.data ?? []}
-              materials={materialsQuery.data ?? []}
-              t={t}
-            />
             {profitQueryResult.isPending ? loading("loadingProfit", "جارٍ تحميل تقرير الربح…")
               : profitNotice ? notice(profitNotice, () => profitQueryResult.refetch())
               : (
@@ -287,15 +303,7 @@ export default function ReportsPage() {
         </TabsContent>
         <TabsContent value="sellthrough" className="mt-0">
           <div>
-            <ProfitFilters
-              values={profitFilters}
-              onChange={setProfitFilters}
-              brands={brandsQuery.data ?? []}
-              seasons={seasonsQuery.data ?? []}
-              materials={materialsQuery.data ?? []}
-              t={t}
-            />
-            {sellThroughResult.isPending ? loading("loadingSell", "جارٍ تحميل تقرير التصريف…")
+            {sellThroughResult.isPending ? loading("loadingSell", "جارٍ تحميل تقرير نسبة البيع…")
               : sellThroughNotice ? notice(sellThroughNotice, () => sellThroughResult.refetch())
               : (
                 <SellThroughSection

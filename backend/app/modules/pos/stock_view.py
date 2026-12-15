@@ -484,18 +484,41 @@ class StockViewService:
     @staticmethod
     async def names_for(
         session: AsyncSession, tenant_id: UUID, variant_ids: list[UUID]
-    ) -> dict[UUID, tuple[str | None, str | None]]:
-        """``{variant_id: (product title, sku)}``: the labels a report row shows."""
+    ) -> dict[UUID, tuple[str | None, str | None, str, str]]:
+        """``{variant_id: (product title, sku, colour, size)}``: the labels a report row shows.
+
+        Colour and size ride along because the report ranks VARIANTS: three sizes of one
+        jeans model are three rows, and the product title alone made them read as the same
+        row repeated three times (live review). The axis spellings are the ones the stock
+        screen already accepts (``_COLOR_KEYS`` / ``_SIZE_KEYS``).
+        """
         if not variant_ids:
             return {}
         found = (
             await session.execute(
-                select(ProductVariant.id, Product.title, ProductVariant.sku)
+                select(
+                    ProductVariant.id,
+                    Product.title,
+                    ProductVariant.sku,
+                    ProductVariant.option_values,
+                )
                 .join(Product, Product.id == ProductVariant.product_id)
                 .where(ProductVariant.tenant_id == tenant_id, ProductVariant.id.in_(variant_ids))
             )
         ).all()
-        return {vid: (title, sku) for vid, title, sku in found}
+
+        def axis(option_values, keys) -> str:
+            values = option_values if isinstance(option_values, dict) else {}
+            for key in keys:
+                text = str(values.get(key) or "").strip()
+                if text:
+                    return text
+            return ""
+
+        return {
+            vid: (title, sku, axis(options, _COLOR_KEYS), axis(options, _SIZE_KEYS))
+            for vid, title, sku, options in found
+        }
 
     @staticmethod
     async def _barcodes(session: AsyncSession, tenant_id: UUID, ids: list[UUID]) -> dict:

@@ -2,6 +2,7 @@ import { LEDGER, TD, TH } from "@/cashier/components/ui-kit/ledgerStyles";
 import { cn } from "@/cashier/lib/utils";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
+import { fmtInt } from "@/cashier/lib/format";
 
 // Reports are not drawn tables: normal rows only, no 10-row filler
 // (HAMED 10-row scope correction).
@@ -37,7 +38,7 @@ export default function ReportTable({ title, description, columns, rows, totals,
           <tbody>
             {rows.map((row, index) => (
               <tr key={row.id ?? index}>
-                <td className={cn(TD, "num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground")}>{index + 1}</td>
+                <td className={cn(TD, "num h-[34px] px-2.5 py-0 text-center text-xs text-muted-foreground")}>{fmtInt(index + 1)}</td>
                 {columns.map((c) => (
                   <td key={c.key} className={cn(TD, "h-[34px] whitespace-nowrap px-2.5 py-0", align(c.align), c.className)}>
                     {c.render ? c.render(row) : row[c.key]}
@@ -65,7 +66,11 @@ export default function ReportTable({ title, description, columns, rows, totals,
         <p className="num text-[11px] text-muted-foreground">
           {rows.length === 0
             ? localize(t, "cashier.reports.noDataPeriod", "لا توجد بيانات في هذه الفترة.")
-            : `عرض ${1}–${rows.length} من ${rows.length} نتيجة`}
+            : localize(t, "cashier.reports.showingRange", "عرض {from}–{to} من {total} نتيجة", {
+                from: fmtInt(1),
+                to: fmtInt(rows.length),
+                total: fmtInt(rows.length),
+              })}
         </p>
         {footnote && <p className="num text-[11px] text-muted-foreground">{footnote}</p>}
       </div>

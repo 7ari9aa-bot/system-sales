@@ -103,6 +103,8 @@ function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, 
         </div>
       ) : null}
 
+      {message.created_at || message.status === "pending" || noticeLabel
+        || message.status === "failed" ? (
       <div className="flex flex-wrap items-center gap-2 px-1 pt-1 text-[11px] leading-4 text-muted-foreground">
         {message.created_at ? <span>{formatTime(message.created_at)}</span> : null}
         {message.status === "pending" ? <span>بيتبعت…</span> : null}
@@ -131,6 +133,7 @@ function MessageRow({ message, cardBusy, onRetry, decidedCards, confirmedCards, 
           </>
         ) : null}
       </div>
+      ) : null}
     </div>
   );
 }

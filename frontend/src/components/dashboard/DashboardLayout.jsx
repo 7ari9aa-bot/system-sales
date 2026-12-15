@@ -99,12 +99,19 @@ export default function DashboardLayout() {
         <ActivitySetupGate />
         <main className={cn(
           "w-full min-w-0",
-          (isInbox || isAssistant || isBrandMarketing) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh",
-          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5",
+          // Voice-circle gutter (live review 2026-12-15): the fixed circle
+          // docks in the physical-right SAFE_GUTTER strip (96px, see
+          // FloatingVoiceCall) at lg, so every surface reserves that strip
+          // — content ends clear of the circle at any scroll position.
+          // Bottom padding alone only cleared the end of a page; at every
+          // other scroll position the circle sat over cards/tables (and
+          // over the assistant/inbox side columns on full-height pages).
+          (isInbox || isAssistant || isBrandMarketing) && "h-[calc(100dvh-48px)] overflow-hidden p-0 lg:h-dvh lg:pr-24",
+          isCashierWorkSurface && "h-[calc(100dvh-48px)] overflow-hidden p-4 lg:h-dvh lg:p-5 lg:pr-24",
           // Cards with comfortable spacing (HAMED 2026-12-10): normal page
-          // padding around separated cards; bottom padding clears the
-          // floating voice circle instead of a side gutter.
-          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 lg:py-8 lg:pl-8 lg:pr-8 lg:pb-28"
+          // padding around separated cards; below lg the circle is a
+          // dismissible FAB and the bottom padding clears the page end.
+          !isFullHeight && "flex flex-1 flex-col p-4 pb-28 sm:p-6 sm:pb-28 md:pr-24 lg:py-8 lg:pl-8 lg:pr-24 lg:pb-28"
         )}>
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code

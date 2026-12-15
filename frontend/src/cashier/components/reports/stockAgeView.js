@@ -10,16 +10,16 @@ import { localize } from "@/cashier/lib/reportText";
 
 export { errorKind } from "@/cashier/components/reports/profitView";
 
-/** A bucket's shop-language name: "من ٣١ لـ٦٠ يوم" as the server bounded it. */
+/** A bucket's shop-language name: "من 31 إلى 60 يوم" as the server bounded it. */
 export function bucketLabel(bucket, t) {
   if (!bucket) return "—";
   if (bucket.toDays === null || bucket.toDays === undefined) {
-    return localize(t, "cashier.reports.bucketOver", "أكتر من {n} يوم", { n: fmtInt(bucket.fromDays - 1) });
+    return localize(t, "cashier.reports.bucketOver", "أكثر من {n} يوم", { n: fmtInt(bucket.fromDays - 1) });
   }
   if (bucket.fromDays === 0) {
-    return localize(t, "cashier.reports.bucketUpTo", "لحد {n} يوم", { n: fmtInt(bucket.toDays) });
+    return localize(t, "cashier.reports.bucketUpTo", "حتى {n} يوم", { n: fmtInt(bucket.toDays) });
   }
-  return localize(t, "cashier.reports.bucketRange", "من {a} لـ{b} يوم", {
+  return localize(t, "cashier.reports.bucketRange", "من {a} إلى {b} يوم", {
     a: fmtInt(bucket.fromDays),
     b: fmtInt(bucket.toDays),
   });

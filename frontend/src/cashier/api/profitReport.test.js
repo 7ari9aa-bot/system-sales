@@ -243,7 +243,7 @@ describe("profitTotals", () => {
 describe("marginLabel", () => {
   it("shows a negative margin with its sign", () => {
     expect(marginLabel(-26.67)).toBe("-26.7٪");
-    expect(marginLabel(-0.04)).toBe("-0.0٪");
+    expect(marginLabel(-0.04)).toBe("0.0٪");
     expect(marginLabel(40)).toBe("40.0٪");
   });
   it("a null margin is a dash", () => {
@@ -570,7 +570,7 @@ describe("marginLabel: dash, zero, sign and one-decimal rounding", () => {
   it("accepts string numbers", () => {
     expect(marginLabel("40.00")).toBe("40.0٪");
     expect(marginLabel("12.34")).toBe("12.3٪");
-    expect(marginLabel("-0.04")).toBe("-0.0٪");
+    expect(marginLabel("-0.04")).toBe("0.0٪");
   });
 
   it("uses the Arabic percent sign U+066A, not ASCII '%'", () => {

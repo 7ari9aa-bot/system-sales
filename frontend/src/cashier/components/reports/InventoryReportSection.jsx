@@ -1,12 +1,14 @@
 import ReportTable from "@/cashier/components/reports/ReportTable";
 import { CELL_MAIN, CELL_NUM } from "@/cashier/components/ui-kit/ledgerStyles";
 import { summarizeValuation } from "@/cashier/api/inventoryValuation";
+import { marginLabel } from "@/cashier/api/profitReport";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
 
-const margin = (m) => (m === null || m === undefined ? "—" : `${m}%`);
+// One margin format across reports: one decimal and the Arabic ٪, as in the profit report.
+const margin = (m) => marginLabel(m);
 
 // تقرير تقييم المخزون: قيمة الأرصدة الحالية بتكلفتها (متوسط متحرك) وبسعر بيعها، من نفس صفوف شاشة المخزون.
 // التكلفة المجهولة لا تُحسب صفرًا: تظهر كعدد أصناف ناقصة، ويُحسب الهامش على الأصناف المعروفة التكلفة فقط.
@@ -43,7 +45,7 @@ export default function InventoryReportSection({ rows }) {
   return (
     <ReportTable
       title={localize(t, "cashier.reports.inventoryTitle", "تقييم المخزون")}
-      description={localize(t, "cashier.reports.inventoryDesc", "قيمة الأرصدة المتوفرة حاليًا بالتكلفة وبسعر البيع (لحظة فتح التقرير، لا تتبع فلتر الفترة)")}
+      description={localize(t, "cashier.reports.inventoryDesc", "قيمة المخزون الحالي بالتكلفة وبسعر البيع، لحظة فتح التقرير")}
       columns={columns}
       rows={rows}
       totals={totals}

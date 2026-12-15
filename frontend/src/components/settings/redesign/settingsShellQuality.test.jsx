@@ -109,7 +109,7 @@ describe("skeleton + shell survives navigation (finding 4)", () => {
 });
 
 describe("voice circle safe area (finding 2)", () => {
-  test("settings content uses prototype padding, no voice gutter (round 4)", () => {
+  test("settings content uses prototype padding + lg voice gutter (live review 2026-12-15)", () => {
     const html = renderBody({});
     expect(html).toContain("rs-settings-main");
     const css = fs.readFileSync(
@@ -117,7 +117,9 @@ describe("voice circle safe area (finding 2)", () => {
       "utf-8",
     );
     expect(css).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*20px/);
-    expect(css).not.toContain("padding-right: 96px");
+    // HAMED approved reserving the circle's SAFE_GUTTER strip at lg:
+    // bottom padding alone left the fixed circle over content on scroll.
+    expect(css).toContain("padding-right: 96px");
     expect(css).not.toContain("padding-bottom: 144px");
   });
 });

@@ -35,12 +35,15 @@ export function summarizeSales(rows) {
   };
 }
 
-/** Best sellers. The server ranks by NET revenue (returns taken off); the order is kept as received. */
+/** Best sellers. The server ranks VARIANTS by NET revenue (returns taken off); the order is
+ *  kept as received. Colour/size ride along so three sizes of one model do not read as the
+ *  same row repeated (live review: «جينز» three times with nothing telling them apart). */
 export function topProductRows(apiRows = []) {
   return apiRows.map((r, i) => ({
     id: r.variant_id,
     rank: i + 1,
     name: r.product_title || "صنف محذوف",
+    detail: [r.colour, r.size].map((v) => String(v ?? "").trim()).filter(Boolean).join(" / "),
     sku: r.sku ?? "",
     sold: Number(r.sold_qty ?? 0),
     returned: Number(r.returned_qty ?? 0),

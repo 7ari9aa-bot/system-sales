@@ -44,6 +44,23 @@ export function resolveSidebarScrollTop({ scrollTop, clientHeight, itemTop, item
   return Math.max(0, itemBottom - clientHeight + 16);
 }
 
+/** Which nav edges hide more items (live review 2026-12-15: the nav is
+ *  ~1178px of items in a ~627px slice at 1366x768, an item sat cut in
+ *  half at the bottom edge, and the thin border-coloured scrollbar said
+ *  nothing — the sidebar read as clipped). A fade at an edge means more
+ *  nav is hidden past it; no fade means that edge is the real end.
+ *  Pure, so the geometry is testable without a DOM. The 1px tolerance
+ *  absorbs fractional scroll heights at scaled displays. */
+export function resolveSidebarScrollAffordance({ scrollTop, clientHeight, scrollHeight }) {
+  if (!clientHeight || !scrollHeight || scrollHeight <= clientHeight + 1) {
+    return { up: false, down: false };
+  }
+  return {
+    up: scrollTop > 1,
+    down: scrollTop + clientHeight < scrollHeight - 1,
+  };
+}
+
 /** The nav scroll the owner left, kept across a shell remount (e.g. back
  *  from /settings) for this page load only — a position, never state. */
 let savedNavScrollTop = 0;
@@ -57,6 +74,23 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
 
   const navRef = React.useRef(null);
   const navRestoredRef = React.useRef(false);
+  // Edge fades for the clipped-looking nav (see
+  // resolveSidebarScrollAffordance): refreshed on scroll, on route
+  // change (the effect below), on resize and on collapse toggling.
+  const [navFade, setNavFade] = React.useState({ up: false, down: false });
+  const refreshNavFade = React.useCallback(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    setNavFade((prev) => {
+      const next = resolveSidebarScrollAffordance(nav);
+      return prev.up === next.up && prev.down === next.down ? prev : next;
+    });
+  }, []);
+  React.useEffect(() => {
+    refreshNavFade();
+    window.addEventListener("resize", refreshNavFade);
+    return () => window.removeEventListener("resize", refreshNavFade);
+  }, [refreshNavFade, collapsed]);
 
   // Reconcile the nav scroll with the active item on mount and on every
   // route change (see resolveSidebarScrollTop). Runs after render, so an
@@ -72,7 +106,7 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     }
     const activeLinks = nav.querySelectorAll('[aria-current="page"]');
     const active = activeLinks[activeLinks.length - 1];
-    if (!active) return;
+    if (!active) { refreshNavFade(); return; }
     const navRect = nav.getBoundingClientRect();
     const itemRect = active.getBoundingClientRect();
     const target = resolveSidebarScrollTop({
@@ -83,7 +117,8 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
     });
     if (target != null) nav.scrollTop = target;
     savedNavScrollTop = nav.scrollTop;
-  }, [pathname]);
+    refreshNavFade();
+  }, [pathname, refreshNavFade]);
 
   // Shortcut Ctrl+, to open Settings
   React.useEffect(() => {
@@ -226,12 +261,13 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
         {/* overflow-anchor-none: expanding the active item's children (or a
             late badge) must not let the browser's scroll anchoring shift
             the nav and hide the top items — the effect above owns scroll. */}
+        <div className="relative flex min-h-0 flex-1 flex-col">
         <nav
           ref={navRef}
           data-testid="sidebar-nav"
           dir={lang === "ar" ? "rtl" : "ltr"}
-          onScroll={(event) => { savedNavScrollTop = event.currentTarget.scrollTop; }}
-          className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden [overflow-anchor:none] [scrollbar-gutter:stable] scrollbar-thin py-3 pb-4 space-y-3", collapsed ? "px-3 lg:px-2" : "px-3")}
+          onScroll={(event) => { savedNavScrollTop = event.currentTarget.scrollTop; refreshNavFade(); }}
+          className={cn("min-h-0 flex-1 overflow-y-auto overflow-x-hidden [overflow-anchor:none] [scrollbar-gutter:stable] scrollbar-thin [scrollbar-color:hsl(var(--muted-foreground)/0.45)_transparent] py-3 pb-4 space-y-3", collapsed ? "px-3 lg:px-2" : "px-3")}
         >
           {NAV.map((group) => (
             <div key={group.section} className={collapsed ? "space-y-1" : undefined}>
@@ -326,6 +362,17 @@ export default function Sidebar({ open, onClose, collapsed = false, onToggleColl
             </div>
           ))}
         </nav>
+        {/* Edge fades: more nav hidden past an edge fades into the
+            sidebar surface instead of ending in a hard half-cut item
+            (the clipped look, live review 2026-12-15). Pointer-events
+            none, so they never block a link under them. */}
+        {navFade.up ? (
+          <div aria-hidden="true" data-testid="sidebar-nav-fade-up" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-7 bg-gradient-to-b from-sidebar to-transparent" />
+        ) : null}
+        {navFade.down ? (
+          <div aria-hidden="true" data-testid="sidebar-nav-fade-down" className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-7 bg-gradient-to-t from-sidebar to-transparent" />
+        ) : null}
+        </div>
 
         {/* Account menu — the profile card (prototype fidelity,
             no-scroll): identity, app switching, daily shortcuts,

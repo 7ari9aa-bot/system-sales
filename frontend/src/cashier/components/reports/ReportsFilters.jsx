@@ -8,13 +8,14 @@ import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
 
 
-// فلاتر التقارير: الفترة الزمنية. (فلتر التصنيف يعود مع تقارير الأصناف والأرباح والمخزون حين تُربط بالخادم.)
-export default function ReportsFilters({ period, onPeriod, onReset, disabled = false }) {
+// لوحة فلاتر التقارير الواحدة: الفترة، وجنبها حقول التقرير المفتوح إن كان له فلاتر
+// (العلامة والموسم والخامة للربح ونسبة البيع) — لوحة واحدة بعنوان واحد ومسح واحد.
+export default function ReportsFilters({ period, onPeriod, onReset, children = null, extraActiveCount = 0 }) {
   const t = useOptionalT();
   const id = useId();
   // Period is the default view, not an active filter: counting it always
   // showed a reset for a state the owner never changed (E-37).
-  const activeCount = period !== "7d" ? 1 : 0;
+  const activeCount = (period !== "7d" ? 1 : 0) + extraActiveCount;
 
   return (
     <FilterPanel
@@ -24,10 +25,10 @@ export default function ReportsFilters({ period, onPeriod, onReset, disabled = f
       activeCount={activeCount}
       onReset={onReset}
     >
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className={children ? "grid gap-3 sm:grid-cols-2 lg:grid-cols-4" : "grid gap-3 sm:grid-cols-3"}>
         <div>
           <Label htmlFor={id} className={FIELD_LABEL}>{localize(t, "cashier.reports.filter.period", "الفترة")}</Label>
-          <Select value={period} onValueChange={onPeriod} disabled={disabled}>
+          <Select value={period} onValueChange={onPeriod}>
             <SelectTrigger id={id} className={FIELD_SELECT}>
               <SelectValue />
             </SelectTrigger>
@@ -40,6 +41,7 @@ export default function ReportsFilters({ period, onPeriod, onReset, disabled = f
             </SelectContent>
           </Select>
         </div>
+        {children}
       </div>
     </FilterPanel>
   );

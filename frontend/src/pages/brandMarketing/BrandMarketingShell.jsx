@@ -403,8 +403,9 @@ export default function BrandMarketingShell() {
         <button
           type="button"
           onClick={newChat}
+          disabled={threadsLoading}
           data-testid="bm-sidebar-new-chat"
-          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-surface focus-visible:outline-2"
+          className="flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-border bg-card px-3 py-2.5 text-sm font-semibold text-foreground shadow-sm transition-colors hover:bg-surface focus-visible:outline-2 disabled:opacity-50"
         >
           <MessageSquarePlus className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
           محادثة جديدة
@@ -417,11 +418,12 @@ export default function BrandMarketingShell() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            disabled={threadsLoading}
             placeholder="بحث في المحادثات…"
             aria-label="بحث في محادثات التسويق"
             data-testid="bm-sidebar-search"
             dir="auto"
-            className="min-h-11 w-full rounded-xl border border-border bg-card py-2 pe-10 ps-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40"
+            className="min-h-11 w-full rounded-xl border border-border bg-card py-2 pe-10 ps-9 text-sm text-foreground outline-none placeholder:text-muted-foreground focus:border-foreground/40 disabled:opacity-60"
           />
           {search ? (
             <button

@@ -47,5 +47,23 @@ describe("topProductRows", () => {
   it("totals add exactly", () => {
     expect(summarizeTopProducts(topProductRows(api))).toEqual({ sold: 6, returned: 2, qty: 4, revenue: 150.3 });
   });
+  it("three sizes of one model are three distinct rows, and the total is their sum", () => {
+    // Live review: «جينز» repeated 3 times with nothing telling the rows apart.
+    const jeans = [30, 32, 34].map((size, i) => ({
+      variant_id: `j${size}`,
+      product_title: "جينز سليم",
+      colour: "أزرق",
+      size: String(size),
+      sku: `J-${size}`,
+      sold_qty: i + 1,
+      returned_qty: i === 0 ? 1 : 0,
+      net_qty: i === 0 ? 0 : i + 1,
+      net_revenue: ["0.00", "200.00", "360.00"][i],
+    }));
+    const rows = topProductRows(jeans);
+    expect(rows.map((r) => r.detail)).toEqual(["أزرق / 30", "أزرق / 32", "أزرق / 34"]);
+    expect(new Set(rows.map((r) => `${r.name} ${r.detail}`)).size).toBe(3);
+    expect(summarizeTopProducts(rows)).toEqual({ sold: 6, returned: 1, qty: 5, revenue: 560 });
+  });
   it("empty is empty", () => expect(topProductRows()).toEqual([]));
 });

@@ -154,3 +154,55 @@ async def test_an_invoice_level_discount_is_shared_over_the_lines_and_the_total_
     assert Decimal(day["net"]) == Decimal("90.00")
     assert sum(Decimal(r["net_revenue"]) for r in top) == Decimal("90.00")  # not 100.00
     assert all(Decimal(r["net_revenue"]) < Decimal("34.00") for r in top)
+
+
+async def test_three_sizes_of_one_model_are_distinct_rows_and_the_total_matches(db, tenant_ctx):
+    """Live review: one jeans model in three sizes read as the same row repeated 3 times.
+
+    The report ranks variants, so the rows stay three -- but each must carry its colour
+    and size, and their revenue must add up to the day report's net exactly.
+    """
+    import uuid
+
+    from app.modules.catalog.service import CatalogService
+    from app.modules.inventory.service import InventoryService
+    from tests.test_pos_exchange import _warehouse
+
+    PosService, pos_session, customer = await _till(db, tenant_ctx)
+    warehouse = await _warehouse(db, tenant_ctx)
+    product = await CatalogService.create_product(
+        db, tenant_ctx.tenant_id, title="جينز سليم", slug=f"jeans-{uuid.uuid4().hex[:10]}"
+    )
+    product = await CatalogService.update_product(
+        db, tenant_ctx.tenant_id, product.id, status="active"
+    )
+    variants = []
+    for size, price in (("30", "100.00"), ("32", "100.00"), ("34", "120.00")):
+        variant = await CatalogService.add_variant(
+            db,
+            tenant_ctx.tenant_id,
+            product.id,
+            title="وحدة",
+            price=price,
+            option_values={"colour": "أزرق", "size": size},
+        )
+        await InventoryService.move(
+            db,
+            tenant_ctx.tenant_id,
+            variant.id,
+            warehouse.id,
+            direction="in",
+            quantity=10,
+            reason="purchase",
+        )
+        variants.append((variant, price))
+    for variant, price in variants:
+        await _sell(db, tenant_ctx, PosService, pos_session, customer, variant, 1, price)
+
+    rows = await PosService.top_products(db, tenant_ctx.tenant_id, **WIDE)
+    assert [r["product_title"] for r in rows] == ["جينز سليم"] * 3
+    assert sorted(r["size"] for r in rows) == ["30", "32", "34"]
+    assert {r["colour"] for r in rows} == {"أزرق"}
+    day = (await PosService.sales_by_day(db, tenant_ctx.tenant_id, **WIDE))[0]
+    assert sum(Decimal(r["net_revenue"]) for r in rows) == Decimal(day["net"]) == Decimal("320.00")
+    assert sum(r["net_qty"] for r in rows) == 3

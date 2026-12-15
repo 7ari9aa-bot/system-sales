@@ -42,7 +42,7 @@ export default function SalesReportSection({ rows }) {
       columns={columns}
       rows={rows}
       totals={totals}
-      footnote={localize(t, "cashier.reports.salesFootnote", "عدد الأيام: {days} • متوسط قيمة الفاتورة: {avg} • الإجمالي قبل الخصم − الخصومات = ما دُفع عند الكاشير قبل المرتجعات، وهو نفس رقم «إجمالي الفواتير (بعد الخصم)» في تقرير Z لنفس الفترة والورديات المغلقة، وقبل الشحن والضريبة إن وُجدا", { days: rows.length, avg: fmtMoney(sum.invoices ? sum.net / sum.invoices : 0) })}
+      footnote={localize(t, "cashier.reports.salesFootnote", "عدد الأيام: {days} • متوسط قيمة الفاتورة: {avg} • الإجمالي قبل الخصم − الخصومات = ما دُفع عند الكاشير قبل المرتجعات، وهو نفس رقم «إجمالي الفواتير (بعد الخصم)» في تقرير Z لنفس الفترة والورديات المغلقة، وقبل الشحن والضريبة إن وُجدا", { days: fmtInt(rows.length), avg: fmtMoney(sum.invoices ? sum.net / sum.invoices : 0) })}
     />
   );
 }

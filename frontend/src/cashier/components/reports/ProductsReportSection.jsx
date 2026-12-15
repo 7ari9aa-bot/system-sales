@@ -12,15 +12,18 @@ export default function ProductsReportSection({ rows }) {
   const t = useOptionalT();
   const sum = summarizeTopProducts(rows);
 
+  // No rank column of its own: ReportTable already numbers the rows, and the rows arrive
+  // ranked, so a second "#" column only repeated the same number (live review).
   const columns = [
-    { key: "rank", header: "#", align: "center", render: (r) => <span className={CELL_SUB}>{fmtInt(r.rank)}</span> },
     {
       key: "name",
       header: localize(t, "cashier.reports.col.item", "الصنف"),
       render: (r) => (
         <span>
           <span className={`block ${CELL_MAIN} font-semibold`}>{r.name}</span>
-          <span className={`mt-0.5 block num ${CELL_SUB}`}>{r.sku}</span>
+          {[r.detail, r.sku].filter(Boolean).length > 0 && (
+            <span className={`mt-0.5 block num ${CELL_SUB}`}>{[r.detail, r.sku].filter(Boolean).join(" • ")}</span>
+          )}
         </span>
       ),
     },
@@ -31,8 +34,7 @@ export default function ProductsReportSection({ rows }) {
   ];
 
   const totals = {
-    rank: "",
-    name: localize(t, "cashier.reports.productsTotal", "إجمالي المعروض (أعلى ٢٠)"),
+    name: localize(t, "cashier.reports.productsTotal", "إجمالي المعروض (أعلى 20)"),
     sold: fmtInt(sum.sold),
     returned: sum.returned ? fmtInt(sum.returned) : "—",
     qty: fmtInt(sum.qty),
@@ -42,7 +44,7 @@ export default function ProductsReportSection({ rows }) {
   return (
     <ReportTable
       title={localize(t, "cashier.reports.productsTitle", "الأصناف الأكثر مبيعًا")}
-      description={localize(t, "cashier.reports.productsDesc", "الأعلى إيرادًا في الفترة بعد خصم ما رجع منها. أعلى ٢٠ صنفًا.")}
+      description={localize(t, "cashier.reports.productsDesc", "مرتبة بصافي الإيراد بعد المرتجعات، وكل صف لون ومقاس. أعلى 20 صفًا.")}
       columns={columns}
       rows={rows}
       totals={totals}

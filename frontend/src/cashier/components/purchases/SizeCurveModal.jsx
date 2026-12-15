@@ -6,11 +6,12 @@ import { Input } from "@/cashier/components/ui/input";
 import { Label } from "@/cashier/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/cashier/components/ui/select";
 import { modelsFromCatalog, sizeRank } from "@/cashier/lib/variantPicker";
+import { parseCost } from "@/cashier/api/purchasingAdapter";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 
 /**
  * نافذة إدخال سيريا / دستة مقاسات لموديل كامل.
- * تفيد تجار الملابس عند استلام أو شراء "سيريا" أو "دستة" مقاسات لتتوزع الكميات تلقائياً على المقاسات.
+ * تفيد تجار الملابس عند استلام أو شراء «سيريا» أو «دستة» مقاسات، فتتوزع الكميات على المقاسات.
  */
 export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAddLines }) {
   const [term, setTerm] = useState("");
@@ -79,20 +80,22 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
 
   const packs = Math.max(1, parseInt(packCount, 10) || 1);
   const totalPieces = singlePackPieces * packs;
-  const cost = parseFloat(unitCost) || 0;
+  // صفر تكلفة مسموح (بضاعة مجانية) زي باقي «وصلت بضاعة»؛ الفاضي بس هو المرفوض.
+  const costWire = parseCost(unitCost);
+  const cost = costWire ? Number(costWire) : 0;
   const totalCost = totalPieces * cost;
 
   function handleApply() {
     if (!activeModel) {
-      setError("يرجى اختيار الموديل أولاً");
+      setError("اختر الموديل أولًا");
       return;
     }
     if (singlePackPieces <= 0) {
-      setError("يرجى تحديد كمية المقاسات في السيريا");
+      setError("اكتب كمية مقاس واحد على الأقل في السيريا");
       return;
     }
-    if (cost <= 0) {
-      setError("يرجى تحديد سعر شراء القطعة");
+    if (!costWire) {
+      setError("اكتب سعر شراء القطعة (الصفر مسموح لو البضاعة مجانية)");
       return;
     }
 
@@ -119,7 +122,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
     }
 
     if (linesToAdd.length === 0) {
-      setError("لم يتم العثور على تركيبات صالحة للإضافة");
+      setError("مفيش تركيبات مطابقة للون والمقاسات دي عشان تتضاف");
       return;
     }
 
@@ -136,7 +139,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
             <span>إدخال سيريا / دستة مقاسات للموديل</span>
           </DialogTitle>
           <DialogDescription>
-            حدد توزيعة المقاسات للسيريا وعدد الدست/السيريات وسيقوم النظام بتوزيع الكميات آلياً على بنود الفاتورة.
+            حدّد توزيعة المقاسات في السيريا الواحدة وعدد السيريات، والكميات هتتوزع على بنود الفاتورة.
           </DialogDescription>
         </DialogHeader>
 
@@ -146,7 +149,8 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
             <Label className="mb-1.5 block text-xs font-semibold">اختر الموديل</Label>
             <div className="relative">
               <Input
-                placeholder="ابحث باسم الموديل أو الكود..."
+                placeholder="ابحث باسم الموديل أو الكود…"
+                aria-label="بحث عن موديل للسيريا"
                 value={activeModel ? activeModel.name : term}
                 onChange={(e) => {
                   setSelectedModelId("");
@@ -179,7 +183,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
                 <div>
                   <Label className="mb-1.5 block text-xs font-semibold">اللون المطلوب</Label>
                   <Select value={selectedColor} onValueChange={setSelectedColor}>
-                    <SelectTrigger>
+                    <SelectTrigger aria-label="اللون المطلوب">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -200,6 +204,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
                     min="1"
                     className="num"
                     value={packCount}
+                    aria-label="عدد السيريات أو الدست"
                     onChange={(e) => setPackCount(e.target.value)}
                     placeholder="1"
                   />
@@ -219,7 +224,9 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
                         type="number"
                         min="0"
                         className="num text-center text-sm font-semibold"
-                        value={curveCounts[size] ?? "0"}
+                        value={curveCounts[size] ?? ""}
+                        placeholder="0"
+                        aria-label={`كمية مقاس ${size} في السيريا الواحدة`}
                         onChange={(e) =>
                           setCurveCounts((prev) => ({
                             ...prev,
@@ -243,7 +250,8 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
                   step="any"
                   min="0"
                   className="num"
-                  placeholder="سعر التكلفة للقطعة"
+                  placeholder="سعر شراء القطعة"
+                  aria-label="سعر شراء القطعة الواحدة"
                   value={unitCost}
                   onChange={(e) => setUnitCost(e.target.value)}
                 />
@@ -271,7 +279,12 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
             <Button variant="outline" type="button" onClick={() => onOpenChange(false)}>
               إلغاء
             </Button>
-            <Button type="button" disabled={!activeModel || totalPieces <= 0} onClick={handleApply}>
+            <Button
+              type="button"
+              disabled={!activeModel || totalPieces <= 0}
+              title={!activeModel ? "اختر الموديل أولًا" : totalPieces <= 0 ? "اكتب كمية مقاس واحد على الأقل" : undefined}
+              onClick={handleApply}
+            >
               <Plus className="h-4 w-4" />
               إضافة السيريا للفاتورة
             </Button>

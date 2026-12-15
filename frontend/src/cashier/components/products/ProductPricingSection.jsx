@@ -11,7 +11,7 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
     <div className={SECTION}>
       <div className={SECTION_HEAD}>
         <span className={DOT} />
-        <h2 className={SECTION_TITLE}>الأسعار والكمية الإجمالية (عدد القطع)</h2>
+        <h2 className={SECTION_TITLE}>{quantityReadOnly ? "الأسعار" : "الأسعار والرصيد الافتتاحي"}</h2>
       </div>
 
       <div className={GRID3}>
@@ -22,19 +22,21 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
             min={0}
             step="0.01"
             placeholder="مثال: 450"
+            aria-label="سعر البيع بالجنيه"
             onChange={(e) => onPatch({ sellPrice: e.target.value })}
             className={`${INPUT} num font-semibold`}
           />
         </FormField>
 
-        <FormField label="تكلفة الوحدة / الشراء (ج.م)">
+        <FormField label="سعر شراء القطعة (ج.م)">
           <Input
             type="number"
             value={form.unitCost ?? ""}
             min={0}
             step="0.01"
             disabled={Boolean(form.costLocked)}
-            placeholder="تسيبها فاضية = تكلفة مجهولة"
+            placeholder="سيبها فاضية لو التكلفة مش معروفة"
+            aria-label="سعر شراء القطعة بالجنيه"
             onChange={(e) => onPatch({ unitCost: e.target.value })}
             className={`${INPUT} num`}
           />
@@ -53,25 +55,15 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
               value={form.totalQuantity ?? ""}
               min={0}
               step="1"
-              placeholder={quantityReadOnly ? "غير معروف الآن" : "0 = تعريف المنتج بس"}
-              readOnly={quantityReadOnly}
-              aria-readonly={quantityReadOnly || undefined}
+              placeholder="0 = تعريف المنتج بس"
+              aria-label="الرصيد الافتتاحي بالقطعة"
               onChange={(e) => onPatch({ totalQuantity: e.target.value })}
               className={`${INPUT} num font-bold text-primary`}
             />
-            {quantityReadOnly && (
-              <p className="text-[11px] text-muted-foreground">
-                ده الرصيد الحالي من المخزون. يتغيّر من الجرد أو حركات المخزون في{" "}
-                <a href="/cashier/inventory" className="font-bold text-primary hover:underline">شاشة المخزون</a>
-                ، مش من تعديل المنتج.
-              </p>
-            )}
-            {!quantityReadOnly && (
-              <p className="text-[11px] text-muted-foreground">
-                سيبها صفر واحفظ المنتج تعريف بس، وبعدين سجّل الكميات من المشتريات «وصلت بضاعة» بمصفوفة لون × مقاس. أي كمية هنا بتتسجل حركة رصيد افتتاحي في المخزن المختار تحت.
-              </p>
-            )}
-            {!quantityReadOnly && rowsCount > 1 && qty > 0 && onDistributeQuantity && (
+            <p className="text-[11px] text-muted-foreground">
+              سيبها صفر واحفظ المنتج تعريف بس، وبعدين سجّل الكميات من المشتريات «وصلت بضاعة» بمصفوفة لون × مقاس. أي كمية هنا بتتسجل حركة رصيد افتتاحي في المخزن المختار تحت.
+            </p>
+            {rowsCount > 1 && qty > 0 && onDistributeQuantity && (
               <button
                 type="button"
                 onClick={() => onDistributeQuantity(qty)}
@@ -99,6 +91,7 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
             min={0}
             step="1"
             placeholder="مثال: 5"
+            aria-label="حد التنبيه عند انخفاض المخزون بالقطعة"
             onChange={(e) => onPatch({ threshold: e.target.value })}
             className={`${INPUT} num`}
           />

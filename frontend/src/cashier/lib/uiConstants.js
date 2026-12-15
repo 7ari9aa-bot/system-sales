@@ -38,6 +38,6 @@ export function stockStatus(qty, threshold) {
 /** The report period choices. Labels only: the period itself is applied by the backend. */
 export const PERIODS = [
   { key: "today", label: "اليوم" },
-  { key: "7d", label: "آخر ٧ أيام" },
-  { key: "30d", label: "آخر ٣٠ يومًا" },
+  { key: "7d", label: "آخر 7 أيام" },
+  { key: "30d", label: "آخر 30 يومًا" },
 ];

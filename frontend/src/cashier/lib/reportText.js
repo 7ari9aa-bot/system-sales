@@ -9,3 +9,16 @@ export function localize(t, key, arabic, vars) {
   }
   return vars ? t(key, { ...vars, _fallback: arabic }) : t(key, arabic);
 }
+
+/** The factory warehouse name the system itself creates ("Main", bootstrapped in
+ *  inventory balances) is not a name the owner chose, so in Arabic it reads as what it
+ *  is -- the main branch -- instead of untranslated English in the middle of a report
+ *  (live review). A name the owner actually gave a branch is shown as given. */
+const FACTORY_BRANCH_NAMES = new Set(["main", "main branch", "main warehouse"]);
+export function branchLabel(name, t) {
+  const text = String(name ?? "").trim();
+  if (!text) return "";
+  return FACTORY_BRANCH_NAMES.has(text.toLowerCase())
+    ? localize(t, "cashier.reports.mainBranch", "الفرع الرئيسي")
+    : text;
+}

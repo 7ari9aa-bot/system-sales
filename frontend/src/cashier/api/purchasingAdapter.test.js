@@ -381,6 +381,24 @@ describe("receiving matrix: colour x size at one piece cost", () => {
     expect(r.lines).toHaveLength(1);
     expect(r.lines[0]).toMatchObject({ variantId: "a", qty: 12, unitCost: "210.00", total: "2520.00" });
   });
+  it("the same colour in another spelling is one matrix row, not a duplicate", () => {
+    const dup = [
+      { id: "a", productName: "تيشيرت", color: "أحمر", size: "M" },
+      { id: "b", productName: "تيشيرت", color: " أحمر ", size: "L" },
+      { id: "c", productName: "تيشيرت", color: "Red", size: "M" },
+      { id: "d", productName: "تيشيرت", color: "red", size: "L" },
+    ];
+    const m = receivingMatrix(dup);
+    expect(m.colours).toEqual(["أحمر", "Red"]);
+    expect(m.cell("أحمر", "L").id).toBe("b");
+    expect(m.cell("Red", "L").id).toBe("d");
+  });
+  it("zero cells in any spelling simply do not arrive", () => {
+    const r = matrixLines(variants, { a: "3", b: "0.0", c: "٠٠" }, "210");
+    expect(r.ok).toBe(true);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0].variantId).toBe("a");
+  });
   it("a bad quantity or missing cost is refused, never rounded or dropped", () => {
     expect(matrixLines(variants, { a: "2.5" }, "210").ok).toBe(false);
     expect(matrixLines(variants, { a: "2" }, "").ok).toBe(false);

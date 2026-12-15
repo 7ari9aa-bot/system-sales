@@ -35,12 +35,15 @@ describe("settings fidelity round 4 (prototype exact)", () => {
     expect(layout).not.toContain("data-dashboard-theme-scope");
   });
 
-  test("shell: 248 white sidebar left, search inside it, no header/drawer/gutter", () => {
+  test("shell: 248 white sidebar left, search inside it, no header/drawer; voice gutter at lg", () => {
     expect(css()).toMatch(/\.rs-settings-sidebar\s*\{[^}]*order:\s*1;[^}]*width:\s*248px;[^}]*flex:\s*0 0 248px/);
     expect(css()).toMatch(/\.rs-sidebar-inner\s*\{[^}]*padding:\s*16px 12px 18px;[^}]*gap:\s*2px/);
     expect(css()).toMatch(/\.rs-search-wrap \.rs-search-input\s*\{[^}]*height:\s*38px;[^}]*background:\s*var\(--st-bg/);
     expect(css()).toMatch(/\.rs-settings-mainwrap\s*\{[^}]*padding:\s*20px/);
-    expect(css()).not.toContain("padding-right: 96px");
+    // Live review 2026-12-15 (HAMED approved): the fixed voice circle
+    // covered content while scrolling, so the physical-right SAFE_GUTTER
+    // strip is reserved at lg again — round 4's no-gutter rule is retired.
+    expect(css()).toContain("padding-right: 96px");
     expect(css()).not.toContain("padding-bottom: 144px");
     // Search results (420px) float over content: the sidebar must not be
     // the scroll container or overflow clipping cuts Arabic titles.

@@ -2,8 +2,8 @@ import React from "react";
 import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import {
-  DataState, GRANT_AR, Page, Pill, Section, ShadowNote, ar, btnGhost,
-  btnPrimary, cardCls, channelAr, errorAr, useMarketingData,
+  DataState, EmptyLine, GRANT_AR, Page, Pill, Section, ShadowNote, ar,
+  btnGhost, btnPrimary, cardCls, channelAr, errorAr, useMarketingData,
 } from "../shared";
 
 const FLAG_AR = {
@@ -65,6 +65,9 @@ export default function SettingsPage({ workspace, enabled }) {
                   اسحب أي صلاحية والمساعد هيترفض فورا ويتسجل الرفض. الموافقة
                   والنشر والجدولة وترقية الاستقلالية مش قابلة للمنح أصلا.
                 </p>
+                {(data.grants || []).length === 0 ? (
+                  <EmptyLine>لسه مفيش صلاحيات مساعد مسجلة.</EmptyLine>
+                ) : null}
                 {(data.grants || []).map(({ capability, granted }) => (
                   <div key={capability} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
                     <span className="text-foreground">{GRANT_AR[capability] || "صلاحية مسجلة"}</span>
@@ -85,12 +88,16 @@ export default function SettingsPage({ workspace, enabled }) {
                 <h3 className="font-semibold text-foreground">
                   المستوى الحالي: {autonomy.label_ar || ar(autonomy.code)}
                 </h3>
-                {autonomy.inert_reason_ar ? (
+                {/* When locked, the locked note below already says
+                    this verbatim; showing both was a repeated
+                    warning under the page's ShadowNote. */}
+                {!autonomyLocked && autonomy.inert_reason_ar ? (
                   <p className="text-sm text-muted-foreground">{autonomy.inert_reason_ar}</p>
                 ) : null}
                 {autonomy.upgrade_rule ? (
                   <p className="text-sm text-muted-foreground">{autonomy.upgrade_rule}</p>
                 ) : null}
+                {(autonomy.levels || []).length > 0 ? (
                 <div
                   className="flex flex-wrap gap-2"
                   role="radiogroup"
@@ -117,6 +124,7 @@ export default function SettingsPage({ workspace, enabled }) {
                     );
                   })}
                 </div>
+                ) : null}
                 {autonomyLocked ? (
                   <p className="text-sm text-muted-foreground" role="note">
                     تغيير الاستقلالية مقفول دلوقتي — المستوى محفوظ كتفضيل ولسه
@@ -158,6 +166,9 @@ export default function SettingsPage({ workspace, enabled }) {
 
             <Section title="القنوات والربط">
               <div className={cardCls}>
+                {(data.channels || []).length === 0 ? (
+                  <EmptyLine>لسه مفيش قنوات مسجلة.</EmptyLine>
+                ) : null}
                 {(data.channels || []).map((c) => (
                   <p key={c.platform} className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-medium text-foreground">{channelAr(c.platform)}</span>
@@ -178,16 +189,20 @@ export default function SettingsPage({ workspace, enabled }) {
             </Section>
 
             <Section title="حالة التفعيل">
-              <ul className="space-y-1 text-sm text-foreground">
-                {Object.entries(data.flags || {})
-                  .filter(([key]) => FLAG_AR[key])
-                  .map(([key, value]) => (
-                    <li key={key} className="flex flex-wrap items-center gap-2">
-                      <span>{FLAG_AR[key]}</span>
-                      <Pill>{FLAG_VALUE_AR[String(value)] || "حالة مسجلة"}</Pill>
-                    </li>
-                  ))}
-              </ul>
+              {Object.entries(data.flags || {}).filter(([key]) => FLAG_AR[key]).length === 0 ? (
+                <EmptyLine>لسه مفيش حالة تفعيل مسجلة.</EmptyLine>
+              ) : (
+                <ul className="space-y-1 text-sm text-foreground">
+                  {Object.entries(data.flags || {})
+                    .filter(([key]) => FLAG_AR[key])
+                    .map(([key, value]) => (
+                      <li key={key} className="flex flex-wrap items-center gap-2">
+                        <span>{FLAG_AR[key]}</span>
+                        <Pill>{FLAG_VALUE_AR[String(value)] || "حالة مسجلة"}</Pill>
+                      </li>
+                    ))}
+                </ul>
+              )}
               {(data.merchant_screen_only || []).length > 0 ? (
                 <p className="text-sm text-muted-foreground">
                   من شاشة التاجر بس:{" "}

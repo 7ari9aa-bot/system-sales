@@ -23,7 +23,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
     const campaign = detail.data?.campaign || {};
     return (
       <Page
-        title={campaign.title_ar || "حملة"}
+        title={campaign.title_ar || (detail.state === "loading" ? "بنحمّل الحملة…" : "حملة")}
         subtitle="قراءة بس — القرارات من مراجعة المحتوى والجدولة."
         actions={<Link className={btnGhost} to="/brand-marketing/campaigns">كل الحملات</Link>}
       >
@@ -107,6 +107,7 @@ export default function CampaignsPage({ enabled, campaignId }) {
         <div className="flex gap-1" role="group" aria-label="فلتر القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
             <button key={value || "all"} type="button" aria-pressed={channel === value}
+              disabled={list.state === "loading"}
               onClick={() => setChannel(value)}
               className={channel === value
                 ? "inline-flex min-h-11 items-center rounded-xl bg-foreground px-4 py-2 text-sm font-medium text-background"

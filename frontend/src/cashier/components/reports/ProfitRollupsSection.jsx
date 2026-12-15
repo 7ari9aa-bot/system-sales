@@ -36,7 +36,9 @@ export default function ProfitRollupsSection({ rollups = null }) {
 
   return (
     <div className="space-y-4">
-      {CUTS.filter((cut) => (rollups[cut.rowsKey] ?? []).length > 0).map((cut) => (
+      {/* A cut with a single row only repeats the totals row under a new title (one
+          branch, one size): it adds no comparison, so it is not drawn. */}
+      {CUTS.filter((cut) => (rollups[cut.rowsKey] ?? []).length > 1).map((cut) => (
         <ReportTable
           key={cut.key}
           title={localize(t, cut.titleKey, cut.title)}
