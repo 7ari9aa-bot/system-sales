@@ -347,13 +347,31 @@ class CriticAdapter(_BaseAdapter):
 
 
 class BackgroundImageAdapter(_BaseAdapter):
-    """Nano Banana backgrounds only. The product image never enters."""
+    """Backgrounds only. The product image never enters.
+
+    Nano Banana is the production provider; the explicit Cloudflare
+    FLUX trial overrides provider/model provenance without weakening
+    the locked-product contract.
+    """
 
     role = ModelRole.BACKGROUND_IMAGE
 
-    def __init__(self, transport: MediaTransport, **kwargs) -> None:
+    def __init__(
+        self,
+        transport: MediaTransport,
+        *,
+        provider_override: str | None = None,
+        model_id_override: str | None = None,
+        **kwargs,
+    ) -> None:
         super().__init__(**kwargs)
         self._transport = transport
+        self._provider_override = provider_override
+        self._model_id_override = model_id_override
+
+    @property
+    def effective_model_id(self) -> str:
+        return self._model_id_override or self.spec.model_id
 
     async def generate(self, request: BackgroundRequest) -> BackgroundImage:
         self._gate(request.context)
@@ -361,7 +379,7 @@ class BackgroundImageAdapter(_BaseAdapter):
             raise ContractViolationError(f"background: bad resolution {request.resolution!r}")
         started = utcnow()
         payload = {
-            "model": self.spec.model_id,
+            "model": self.effective_model_id,
             "prompt": (f"Background scene only, empty of any product: {request.scene_prompt}"),
             "aspect_ratio": request.aspect_ratio,
             "resolution": request.resolution,
@@ -372,7 +390,7 @@ class BackgroundImageAdapter(_BaseAdapter):
                 for item in request.untrusted
             ],
         }
-        result = await self._transport.post_json(model_id=self.spec.model_id, payload=payload)
+        result = await self._transport.post_json(model_id=self.effective_model_id, payload=payload)
         encoded = result.get("image_base64")
         if not encoded:
             raise AdapterError("background: provider returned no image")
@@ -383,6 +401,19 @@ class BackgroundImageAdapter(_BaseAdapter):
             synthetic=True,
             started=started,
         )
+        if self._provider_override or self._model_id_override:
+            from dataclasses import replace
+
+            provenance = replace(
+                provenance,
+                provider=self._provider_override or provenance.provider,
+                model_id=self.effective_model_id,
+                model_pin=self.effective_model_id,
+                # Cloudflare free-tier trial cost is not billed per image
+                # inside the daily allowance; do not invent a USD cost.
+                cost_usd=None,
+                price_verification="cloudflare-free-tier-trial",
+            )
         return BackgroundImage(
             image_bytes=base64.b64decode(encoded),
             media_type=str(result.get("media_type", "image/png")),
