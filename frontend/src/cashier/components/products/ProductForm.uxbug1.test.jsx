@@ -133,7 +133,7 @@ function fillBarcodes() {
 }
 
 function saveButton() {
-  return screen.getByRole("button", { name: /حفظ الموديل/ });
+  return screen.getByRole("button", { name: /حفظ (الموديل|تعريف المنتج)/ });
 }
 
 beforeEach(() => {

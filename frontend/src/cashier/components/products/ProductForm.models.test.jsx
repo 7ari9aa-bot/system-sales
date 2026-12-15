@@ -53,7 +53,7 @@ describe("ProductForm unified single and multi-model intake", () => {
     expect(html).toContain("5 موديلات");
     expect(html).toContain("10 موديلات");
     expect(html).toContain("20 موديل");
-    expect(html).toContain("حفظ الموديل (0 قطعة رصيد افتتاحي)");
+    expect(html).toContain("حفظ تعريف المنتج (من غير كمية)");
   });
 
   it("does not render duplicate separate mode buttons in the form", () => {
