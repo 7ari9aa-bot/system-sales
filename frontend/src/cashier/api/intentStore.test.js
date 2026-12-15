@@ -60,3 +60,51 @@ describe("intent store", () => {
     expect(s.take("receive:1", undefined)).toBe(a);
   });
 });
+
+describe("intent store across a page reload", () => {
+  const fakeStorage = () => {
+    const map = new Map();
+    return {
+      get length() {
+        return map.size;
+      },
+      key: (i) => [...map.keys()][i] ?? null,
+      getItem: (k) => map.get(k) ?? null,
+      setItem: (k, v) => map.set(k, String(v)),
+      removeItem: (k) => map.delete(k),
+    };
+  };
+
+  it("the same purchase re-sent after a reload reuses the key (no duplicate order)", () => {
+    const storage = fakeStorage();
+    const make = counter();
+    const before = createIntentStore(make, storage);
+    const a = before.take("create", { payload: { supplier_id: "s1", total: "100.00" } });
+    // Reload: a brand-new store, same tab storage.
+    const after = createIntentStore(make, storage);
+    const b = after.take("create", { payload: { supplier_id: "s1", total: "100.00" } });
+    expect(b.key).toBe(a.key);
+  });
+
+  it("changed content after a reload is a new intention, and the old key is gone", () => {
+    const storage = fakeStorage();
+    const make = counter();
+    const before = createIntentStore(make, storage);
+    const a = before.take("create", { n: 1 });
+    const after = createIntentStore(make, storage);
+    const b = after.take("create", { n: 2 });
+    expect(b.key).not.toBe(a.key);
+    // Going back to the original content must not resurrect the superseded key.
+    expect(after.take("create", { n: 1 }).key).not.toBe(a.key);
+  });
+
+  it("a success forgets the persisted key too", () => {
+    const storage = fakeStorage();
+    const make = counter();
+    const before = createIntentStore(make, storage);
+    const a = before.take("create", { n: 1 });
+    before.done("create");
+    const after = createIntentStore(make, storage);
+    expect(after.take("create", { n: 1 }).key).not.toBe(a.key);
+  });
+});

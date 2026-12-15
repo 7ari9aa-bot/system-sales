@@ -448,10 +448,35 @@ class CostService:
         it once here. It never overwrites a computed average, and it is appended to
         ``variant_cost_history`` with ``received_quantity = 0`` and no purchase order, so a typed
         cost can always be told apart from a delivered one.
+
+        A typed ZERO is not a cost: it is the product form's untouched default,
+        i.e. UNKNOWN. Recording it as a known-zero average poisoned every
+        profit number (100% margin) and, because the average was then "set",
+        blocked the real cost typed later. A genuinely free delivery is a
+        different fact and still records its known zero through apply_receipt.
         """
+        if unit_cost <= 0:
+            return None
         row = await CostService._locked(session, tenant_id, variant_id)
         if row.avg_cost is not None:
-            return None
+            # Heal a legacy poisoned zero: an average of exactly 0 that no
+            # receipt ever produced was born from a typed opening default.
+            # A zero a receipt DID produce is a known free delivery and stays.
+            if Decimal(row.avg_cost) != 0:
+                return None
+            receipt_born = (
+                await session.execute(
+                    select(func.count())
+                    .select_from(VariantCostHistory)
+                    .where(
+                        VariantCostHistory.tenant_id == tenant_id,
+                        VariantCostHistory.variant_id == variant_id,
+                        VariantCostHistory.purchase_order_id.is_not(None),
+                    )
+                )
+            ).scalar_one()
+            if receipt_born:
+                return None
         on_hand = await CostService.total_on_hand(session, tenant_id, variant_id)
         row.avg_cost = unit_cost
         session.add(

@@ -198,6 +198,35 @@ async def record_movement(
     }
 
 
+class MovementBatchRequest(BaseModel):
+    movements: list[MovementRequest] = Field(min_length=1, max_length=500)
+
+
+@router.post("/movements/batch", status_code=201)
+async def record_movement_batch(
+    body: MovementBatchRequest,
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """A batch of movements in ONE transaction (warehouse distribution).
+
+    The browser used to fan distribution out into one request per warehouse:
+    a failure halfway left half the stock distributed and a retry doubled
+    the legs that had landed. All-or-nothing here, lock-ordered in the
+    service, and the path is idempotency-guarded so a lost response replays
+    instead of distributing twice.
+    """
+    for move in body.movements:
+        if move.quantity == 0 and move.direction != "adjust":
+            raise ValidationError("quantity must be greater than zero")
+    made = await InventoryService.move_many(
+        ctx.session,
+        ctx.tenant_id,
+        [move.model_dump() for move in body.movements],
+        actor_user_id=ctx.user.id,
+    )
+    return {"movements": [{"id": str(m.id), "balance_after": m.balance_after} for m in made]}
+
+
 def _finding_out(f) -> dict:
     return {
         "id": str(f.id),
