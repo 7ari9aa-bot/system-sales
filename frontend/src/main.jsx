@@ -9,6 +9,7 @@ import { startErrorTelemetry } from '@/lib/errorTelemetry'
 import { getTokens, prefetchAnalytics, prefetchDashboard, primeSessionCheck } from '@/lib/api'
 import { isMarketingPath } from '@/lib/routeKind'
 import '@/index.css'
+import '@/design/tokens.css'
 import '@/components/inbox/whatsapp/whatsapp-theme.css'
 import '@/components/inbox/channel-theme.css'
 
