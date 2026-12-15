@@ -1,0 +1,270 @@
+import * as React from "react";
+import * as Dialog from "@radix-ui/react-dialog";
+import {
+  AlertTriangle, CheckCircle2, CircleAlert, Clock3, Inbox, Info,
+  Loader2, PencilLine, SearchX, TrendingDown, TrendingUp, X,
+} from "lucide-react";
+
+/**
+ * Shared critical components — elevation phase 1 (plan §3.2). One contract
+ * each: shape, states, light/dark from tokens, RTL via logical CSS,
+ * keyboard + screen-reader announcements. Labels come from the caller
+ * (i18n stays with the page); status is icon + text, never colour alone.
+ */
+
+export function DsButton({ variant = "primary", disabledReason, children, ...props }) {
+  const disabled = props.disabled || Boolean(disabledReason);
+  const btn = (
+    <button type="button" {...props} disabled={disabled}
+      className={`ds-btn ds-btn--${variant} ${props.className || ""}`}>
+      {children}
+    </button>
+  );
+  if (!disabledReason) return btn;
+  return <span>{btn}<span className="ds-btn-reason">{disabledReason}</span></span>;
+}
+
+export function DsField({ label, hint, error, htmlFor, children }) {
+  return (
+    <div className="ds-field">
+      {label && <label className="ds-field-label" htmlFor={htmlFor}>{label}</label>}
+      {children}
+      {hint && !error && <span className="ds-field-hint">{hint}</span>}
+      {error && <span className="ds-field-error" role="alert">{error}</span>}
+    </div>
+  );
+}
+export const DsInput = React.forwardRef(function DsInput(props, ref) {
+  return <input ref={ref} {...props} className={`ds-input ${props.className || ""}`} />;
+});
+export const DsSelect = React.forwardRef(function DsSelect(props, ref) {
+  return <select ref={ref} {...props} className={`ds-input ${props.className || ""}`} />;
+});
+export const DsTextarea = React.forwardRef(function DsTextarea(props, ref) {
+  return <textarea ref={ref} {...props} className={`ds-input ${props.className || ""}`} />;
+});
+
+const BADGE_ICONS = {
+  success: CheckCircle2, warning: AlertTriangle, danger: CircleAlert,
+  info: Info, neutral: Clock3, action: Info,
+};
+export function StatusBadge({ tone = "neutral", children }) {
+  const Icon = BADGE_ICONS[tone] || Info;
+  return <span className={`ds-badge ds-badge--${tone}`}><Icon aria-hidden />{children}</span>;
+}
+
+/** Value + comparison + period/scope + source + action (plan §3.2).
+ *  Without enough data it says so instead of inventing a number. */
+export function SmartCard({ title, value, comparison, period, source, action, trend, insufficient }) {
+  const points = Array.isArray(trend) && trend.length > 1
+    ? trend.map((v, i) => {
+        const max = Math.max(...trend), min = Math.min(...trend), span = max - min || 1;
+        return `${(i / (trend.length - 1)) * 96},${30 - ((v - min) / span) * 26}`;
+      }).join(" ")
+    : null;
+  return (
+    <section className="ds-card ds-smart" aria-label={title}>
+      <div className="ds-smart-head">
+        <div>
+          <h3 className="ds-smart-title">{title}</h3>
+          {!insufficient && <div className="ds-smart-value">{value}</div>}
+        </div>
+        {points && !insufficient && (
+          <svg className="ds-smart-spark" viewBox="0 0 96 32" aria-hidden>
+            <polyline points={points} fill="none" stroke="currentColor" strokeWidth="2" />
+          </svg>
+        )}
+      </div>
+      {insufficient
+        ? <p className="ds-smart-insufficient">{insufficient}</p>
+        : (
+          <div className="ds-smart-meta">
+            {comparison && (
+              <span className={`ds-smart-delta ds-smart-delta--${comparison.direction === "down" ? "down" : "up"}`}>
+                {comparison.direction === "down"
+                  ? <TrendingDown size={14} aria-hidden /> : <TrendingUp size={14} aria-hidden />}
+                {" "}{comparison.label}
+              </span>
+            )}
+            {period && <span>{period}</span>}
+            {source && <span>{source}</span>}
+          </div>
+        )}
+      {action && (
+        <div><DsButton variant="ghost" onClick={action.onClick}>{action.label}</DsButton></div>
+      )}
+    </section>
+  );
+}
+
+/** Data table as a product: server sort/pagination stay with the caller;
+ *  this owns the honest footer, load-limit disclosure, sticky totals,
+ *  selection, skeleton and keyboard row navigation. */
+export function DataTable({
+  columns, rows, rowKey, sort, onSort, footer, totals, loading, empty,
+  selection, ariaLabel,
+}) {
+  const bodyRef = React.useRef(null);
+  const onKeyDown = (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...(bodyRef.current?.querySelectorAll("tbody tr[tabindex]") || [])];
+    const idx = items.indexOf(document.activeElement);
+    if (idx < 0) return;
+    e.preventDefault();
+    items[e.key === "ArrowDown" ? Math.min(idx + 1, items.length - 1) : Math.max(idx - 1, 0)]?.focus();
+  };
+  return (
+    <div className="ds-table-wrap">
+      <table className="ds-table" aria-label={ariaLabel} onKeyDown={onKeyDown} ref={bodyRef}>
+        <thead>
+          <tr>
+            {selection && <th scope="col"><span className="sr-only">{selection.label}</span></th>}
+            {columns.map((c) => (
+              <th key={c.key} scope="col" className={c.numeric ? "ds-num" : undefined}
+                aria-sort={sort?.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}>
+                {c.sortable && onSort
+                  ? <button type="button" onClick={() => onSort(c.key)}>{c.label}
+                      {sort?.key === c.key ? (sort.dir === "asc" ? " ↑" : " ↓") : ""}</button>
+                  : c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {loading && Array.from({ length: 5 }).map((_, i) => (
+            <tr key={i} aria-hidden>{columns.map((c) => (
+              <td key={c.key}><div className="ds-skeleton" /></td>))}</tr>
+          ))}
+          {!loading && rows.map((row) => {
+            const key = rowKey(row);
+            return (
+              <tr key={key} tabIndex={0}>
+                {selection && (
+                  <td><input type="checkbox" aria-label={selection.rowLabel?.(row) || selection.label}
+                    checked={selection.selected.has(key)}
+                    onChange={() => selection.onToggle(key)} /></td>
+                )}
+                {columns.map((c) => (
+                  <td key={c.key} className={c.numeric ? "ds-num" : undefined}>
+                    {c.render ? c.render(row) : row[c.key]}
+                  </td>
+                ))}
+              </tr>
+            );
+          })}
+        </tbody>
+        {totals && <tfoot><tr>{totals.map((t, i) => (
+          <td key={i} className={columns[i]?.numeric ? "ds-num" : undefined}>{t}</td>))}</tr></tfoot>}
+      </table>
+      {!loading && rows.length === 0 && empty}
+      {footer && (
+        <div className="ds-table-foot">
+          <span>{footer.range}</span>
+          {footer.limitNote && <span>{footer.limitNote}</span>}
+          {footer.actions}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const STATE_ICONS = { "empty-first": Inbox, "empty-filtered": SearchX, error: CircleAlert, insufficient: Info };
+/** One page-state contract: loading skeleton, first-empty with a start
+ *  action, filtered-empty with clear-filters, error with retry, and an
+ *  explicit insufficient-data state. */
+export function PageState({ kind = "empty-first", title, body, action, secondaryAction }) {
+  if (kind === "loading") {
+    return (
+      <div className="ds-state-skeleton" role="status" aria-label={title}>
+        {[72, 48, 60, 40].map((w, i) => <div key={i} className="ds-skeleton" style={{ width: `${w}%` }} />)}
+      </div>
+    );
+  }
+  const Icon = STATE_ICONS[kind] || Inbox;
+  return (
+    <div className={`ds-state ds-state--${kind}`} role={kind === "error" ? "alert" : undefined}>
+      <span className="ds-state-icon"><Icon aria-hidden /></span>
+      <h3>{title}</h3>
+      {body && <p>{body}</p>}
+      {(action || secondaryAction) && (
+        <div className="ds-state-actions">
+          {action && <DsButton onClick={action.onClick}>{action.label}</DsButton>}
+          {secondaryAction && <DsButton variant="secondary" onClick={secondaryAction.onClick}>{secondaryAction.label}</DsButton>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Product dialog replacing window.confirm — a designed trust decision,
+ *  not a browser alert (plan §3.2). */
+export function ProductDialog({ open, title, body, confirmLabel, cancelLabel, danger, busy, onConfirm, onCancel }) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onCancel?.(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="ds-dialog-overlay" />
+        <Dialog.Content className="ds-dialog" aria-describedby={undefined}>
+          <Dialog.Title asChild><h2>{title}</h2></Dialog.Title>
+          {body && <div className="ds-dialog-body">{body}</div>}
+          <div className="ds-dialog-actions">
+            <DsButton variant="secondary" onClick={onCancel} disabled={busy}>{cancelLabel}</DsButton>
+            <DsButton variant={danger ? "danger" : "primary"} onClick={onConfirm} disabled={busy}>
+              {busy ? <Loader2 size={16} className="ds-spin" aria-hidden /> : null}{confirmLabel}
+            </DsButton>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+const NOTICE_ICONS = { success: CheckCircle2, warning: AlertTriangle, danger: CircleAlert, info: Info };
+export function Notice({ tone = "info", title, children, action, onDismiss, dismissLabel }) {
+  const Icon = NOTICE_ICONS[tone] || Info;
+  return (
+    <div className={`ds-notice ds-notice--${tone}`} role={tone === "danger" ? "alert" : "status"}>
+      <Icon aria-hidden />
+      <div className="ds-notice-body">
+        {title && <div className="ds-notice-title">{title}</div>}
+        {children}
+        {action && <div><DsButton variant="ghost" onClick={action.onClick}>{action.label}</DsButton></div>}
+      </div>
+      {onDismiss && (
+        <DsButton variant="ghost" onClick={onDismiss} aria-label={dismissLabel}>
+          <X size={16} aria-hidden />
+        </DsButton>
+      )}
+    </div>
+  );
+}
+
+const SAVE_ICONS = { saved: CheckCircle2, saving: Loader2, error: CircleAlert, dirty: PencilLine };
+/** One visible save state, fixed place, announced to screen readers. */
+export function SaveState({ state, labels }) {
+  const Icon = SAVE_ICONS[state] || CheckCircle2;
+  return (
+    <span className={`ds-save ds-save--${state}`} role="status" aria-live="polite">
+      <Icon aria-hidden className={state === "saving" ? "ds-spin" : undefined} />
+      {labels[state]}
+    </span>
+  );
+}
+
+/** Sticky money bar for financial-decision screens: value, difference
+ *  with direction in words, and the approve action in one place. */
+export function MoneyBar({ label, value, difference, note, confirmLabel, onConfirm, disabledReason, secondary }) {
+  return (
+    <div className="ds-moneybar">
+      <div className="ds-moneybar-main">
+        <span className="ds-moneybar-label">{label}</span>
+        <span className="ds-moneybar-value">{value}</span>
+      </div>
+      {difference && <span className="ds-moneybar-diff">{difference}</span>}
+      <span className="ds-moneybar-action">
+        {secondary}
+        <DsButton onClick={onConfirm} disabledReason={disabledReason}>{confirmLabel}</DsButton>
+      </span>
+      {note && <span className="ds-moneybar-note">{note}</span>}
+    </div>
+  );
+}

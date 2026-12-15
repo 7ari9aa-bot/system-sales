@@ -20,6 +20,7 @@ const ResetPassword = lazy(() => import('@/pages/ResetPassword'));
 const VerifyEmail = lazy(() => import('@/pages/VerifyEmail'));
 const AcceptInvitation = lazy(() => import('@/pages/AcceptInvitation'));
 const Home = lazy(() => import('@/pages/Home'));
+const DesignSystem = lazy(() => import('@/pages/DesignSystem'));
 const Inbox = lazy(() => import('@/pages/Inbox'));
 const InstagramLayout = lazy(() => import('@/pages/instagram/InstagramLayout'));
 const InstagramDirectPage = lazy(() => import('@/pages/instagram/InstagramDirectPage'));
@@ -133,6 +134,8 @@ const DashboardRoutes = () => (
         <Route path="/dashboard" element={<Home />} />
         {/* The post-signup setup checklist (step 5) is a dashboard page. */}
         <Route path="/setup" element={<SetupChecklist />} />
+        {/* Design-system gallery: protected, no nav entry (phase 1). */}
+        <Route path="/design-system" element={<DesignSystem />} />
         <Route path="/inbox" element={<Inbox />} />
         {/* Instagram: one real page per section, so links, back and refresh keep your place. */}
         <Route path="/instagram" element={<InstagramLayout />}>
