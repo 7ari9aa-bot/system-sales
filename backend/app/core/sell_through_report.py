@@ -27,7 +27,13 @@ from fastapi import APIRouter
 from sqlalchemy import column, func, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.profit_report import ProfitCtx, ProfitReportService, _parse, _parse_end
+from app.core.profit_report import (
+    MIN_SAMPLE_UNITS,
+    ProfitCtx,
+    ProfitReportService,
+    _parse,
+    _parse_end,
+)
 from app.modules.catalog.apparel.matrix import color_column, size_column
 from app.modules.catalog.models import Product, ProductVariant
 
@@ -172,6 +178,8 @@ class SellThroughReportService:
                 "units_sold": total_sold,
                 "units_on_hand": total_left,
                 "sold_share": share_of(total_sold, total_left),
+                "min_sample_units": MIN_SAMPLE_UNITS,
+                "source": "profit report units sold (net of returns) and sellable shelf stock",
             },
         }
 
@@ -198,6 +206,9 @@ def _row(
         "units_sold": units_sold,
         "units_on_hand": units_on_hand,
         "sold_share": share_of(units_sold, units_on_hand),
+        # 1 of 1 sold reads 100% like 100 of 100; under the shared minimum the share is
+        # shown and named a small sample instead of steering a reorder on one piece.
+        "small_sample": units_sold + units_on_hand < MIN_SAMPLE_UNITS,
     }
 
 

@@ -37,6 +37,10 @@ export function deadStockColumns(t) {
       align: "center",
       tone: (r) => (r.daysSinceSale === null ? "loss" : "muted"),
       text: (r) => sinceLabel(r, t),
+      sub: (r) =>
+        r.daysOnShelf === null || r.daysOnShelf === undefined
+          ? ""
+          : localize(t, "cashier.reports.onShelfSub", "على الرف من {n} يوم", { n: fmtInt(r.daysOnShelf) }),
     },
     {
       key: "value",

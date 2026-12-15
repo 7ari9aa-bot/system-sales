@@ -210,7 +210,10 @@ async def test_a_sold_variant_that_was_deactivated_still_shows_its_sales(db, ten
 async def test_an_empty_shop_is_an_empty_report(db, tenant_ctx) -> None:
     rep = await _report(db, tenant_ctx.tenant_id)
     assert rep["rows"] == []
-    assert rep["totals"] == {"units_sold": 0, "units_on_hand": 0, "sold_share": None}
+    assert rep["totals"]["units_sold"] == 0
+    assert rep["totals"]["units_on_hand"] == 0
+    assert rep["totals"]["sold_share"] is None
+    assert rep["totals"]["min_sample_units"] == 5
 
 
 async def test_one_unit_sold_and_none_left_is_a_hundred_percent_not_nothing(db, tenant_ctx) -> None:
