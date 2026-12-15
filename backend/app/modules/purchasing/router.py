@@ -177,7 +177,11 @@ class PoLineIn(BaseModel):
 
 
 class PoIn(BaseModel):
-    supplier_id: uuid.UUID
+    # «وصلت بضاعة» may name nobody, an existing supplier, or a quick name
+    # typed at receiving time (found-or-created server-side in the same
+    # transaction). Both an id and a name is refused by the service.
+    supplier_id: uuid.UUID | None = None
+    supplier_name: str | None = Field(default=None, max_length=255)
     lines: list[PoLineIn] = Field(min_length=1, max_length=200)
     order_date: date | None = None
     warehouse_id: uuid.UUID | None = None
@@ -190,6 +194,10 @@ class PoLineOut(BaseModel):
     id: str | None = None
     variant_id: str
     quantity: int
+    # What has ARRIVED so far (posted receipts + direct receive). The gap to
+    # `quantity` is what a partial receipt may still bring in — the screen
+    # must not guess it.
+    quantity_received: int = 0
     unit_cost: str
     line_total: str
     # What the line is, read from the catalog by the server: the screens used to resolve
@@ -202,7 +210,8 @@ class PoLineOut(BaseModel):
 class PoOut(BaseModel):
     id: str
     number: str
-    supplier_id: str
+    # None: goods arrived with no supplier named — no payable exists.
+    supplier_id: str | None
     warehouse_id: str
     order_date: str
     status: str  # draft | approved | partially_received | received | cancelled
@@ -223,19 +232,21 @@ async def _po_out(ctx, order) -> PoOut:
     total = Decimal(order.total)
     received_value = await SupplierService.received_value(ctx.session, ctx.tenant_id, order)
     labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
+    # No supplier named: nothing is owed to anybody, whatever arrived.
+    owed = received_value if order.supplier_id is not None else Decimal("0")
     return PoOut(
         id=str(order.id),
         number=order.number,
-        supplier_id=str(order.supplier_id),
+        supplier_id=_id(order.supplier_id),
         warehouse_id=str(order.warehouse_id),
         order_date=order.order_date.isoformat(),
         status=order.status,
         total=_m(total),
         paid=_m(paid),
-        payment_status=PurchaseService.payment_state(received_value, paid)
-        if order.status in ("received", "partially_received")
+        payment_status=PurchaseService.payment_state(owed, paid)
+        if order.status in ("received", "partially_received") and order.supplier_id is not None
         else "unpaid",
-        balance=_m(received_value - paid)
+        balance=_m(owed - paid)
         if order.status in ("received", "partially_received")
         else _m(Decimal("0")),
         note=order.note,
@@ -246,6 +257,7 @@ async def _po_out(ctx, order) -> PoOut:
                 id=str(ln.id),
                 variant_id=str(ln.variant_id),
                 quantity=ln.quantity,
+                quantity_received=ln.quantity_received or 0,
                 unit_cost=_m(ln.unit_cost),
                 line_total=_m(ln.line_total),
                 product_name=labels.get(str(ln.variant_id), {}).get("product_name"),
@@ -262,7 +274,8 @@ async def list_purchase_orders(
     ctx: ReadCtx,
     supplier_id: uuid.UUID | None = None,
     status: Annotated[
-        str | None, Query(pattern="^(draft|received|partially_received|cancelled)$")
+        str | None,
+        Query(pattern="^(draft|approved|sent|received|partially_received|cancelled)$"),
     ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
@@ -284,6 +297,7 @@ async def create_purchase_order(body: PoIn, ctx: WriteCtx):
         ctx.session,
         ctx.tenant_id,
         supplier_id=body.supplier_id,
+        supplier_name=body.supplier_name,
         lines=[ln.model_dump(mode="json") for ln in body.lines],
         order_date=body.order_date,
         warehouse_id=body.warehouse_id,

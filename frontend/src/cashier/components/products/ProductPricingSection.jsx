@@ -38,20 +38,22 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
             onChange={(e) => onPatch({ unitCost: e.target.value })}
             className={`${INPUT} num`}
           />
-          {form.costLocked && (
-            <p className="text-[11px] text-muted-foreground">التكلفة المسجلة بتتحدث من فواتير الشراء، مش من هنا.</p>
-          )}
+          <p className="text-[11px] text-muted-foreground">
+            {form.costLocked
+              ? "متوسط التكلفة للقراءة فقط: بيتحسب من الاستلامات في المشتريات، مش من هنا."
+              : "دي تكلفة الرصيد الافتتاحي بس لو كتبت كمية. بعد كده متوسط التكلفة بيتحسب من «وصلت بضاعة» في المشتريات."}
+          </p>
         </FormField>
 
         {!quantityReadOnly && (
-        <FormField label="عدد القطع (الكمية الإجمالية للموديل) *">
+        <FormField label="رصيد افتتاحي (اختياري — صفر مسموح)">
           <div className="flex flex-col gap-3">
             <Input
               type="number"
               value={form.totalQuantity ?? ""}
               min={0}
               step="1"
-              placeholder={quantityReadOnly ? "غير معروف الآن" : "مثال: 100"}
+              placeholder={quantityReadOnly ? "غير معروف الآن" : "0 = تعريف المنتج بس"}
               readOnly={quantityReadOnly}
               aria-readonly={quantityReadOnly || undefined}
               onChange={(e) => onPatch({ totalQuantity: e.target.value })}
@@ -62,6 +64,11 @@ export default function ProductPricingSection({ form, onPatch, rowsCount = 0, on
                 ده الرصيد الحالي من المخزون. يتغيّر من الجرد أو حركات المخزون في{" "}
                 <a href="/cashier/inventory" className="font-bold text-primary hover:underline">شاشة المخزون</a>
                 ، مش من تعديل المنتج.
+              </p>
+            )}
+            {!quantityReadOnly && (
+              <p className="text-[11px] text-muted-foreground">
+                سيبها صفر واحفظ المنتج تعريف بس، وبعدين سجّل الكميات من المشتريات «وصلت بضاعة» بمصفوفة لون × مقاس. أي كمية هنا بتتسجل حركة رصيد افتتاحي في المخزن المختار تحت.
               </p>
             )}
             {!quantityReadOnly && rowsCount > 1 && qty > 0 && onDistributeQuantity && (

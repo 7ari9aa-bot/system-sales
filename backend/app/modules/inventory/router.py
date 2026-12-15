@@ -198,6 +198,54 @@ async def record_movement(
     }
 
 
+class OpeningStockRequest(BaseModel):
+    variant_id: uuid.UUID
+    warehouse_id: uuid.UUID
+    quantity: int = Field(gt=0, le=1_000_000)
+    # What the shop says a piece cost, when it knows. NULL = unknown, never
+    # zero: an unknown cost must not price the stock as free.
+    unit_cost: Decimal | None = Field(default=None, ge=0)
+
+
+@router.post("/opening-stock", status_code=201)
+async def record_opening_stock(
+    body: OpeningStockRequest,
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """The starting position, as its own recorded movement.
+
+    Opening stock written through the manual movements route had to call
+    itself `adjustment` (`opening_stock` is service-only, so nobody can fake
+    a starting position), which polluted every correction report with the
+    day the shop moved to FIHRIST. This route is the service writing it:
+    reason `opening_stock`, the stated cost on the movement, and the
+    moving average seeded only when none exists yet — never overwritten.
+    """
+    if body.unit_cost is not None:
+        _require_cost(ctx)
+        from app.modules.purchasing.service import CostService
+
+        await CostService.set_opening(
+            ctx.session, ctx.tenant_id, body.variant_id, unit_cost=body.unit_cost
+        )
+    movement = await InventoryService.move(
+        ctx.session,
+        ctx.tenant_id,
+        body.variant_id,
+        body.warehouse_id,
+        direction="in",
+        quantity=body.quantity,
+        reason="opening_stock",
+        actor_user_id=ctx.user.id,
+        cost_value=body.unit_cost,
+    )
+    return {
+        "id": str(movement.id),
+        "balance_after": movement.balance_after,
+        "reason": movement.reason,
+    }
+
+
 def _finding_out(f) -> dict:
     return {
         "id": str(f.id),

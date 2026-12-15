@@ -193,9 +193,11 @@ describe("createProduct builds a SELLABLE product in the right order", () => {
   it("sends the barcode only when present, and stock only when > 0", async () => {
     await catalogApi.createProduct(good, { warehouseId: "w1", slugToken: "t" });
     expect(calls.filter((c) => /identifiers$/.test(c.path))).toHaveLength(1);
-    const moves = calls.filter((c) => c.path === "/inventory/movements");
+    // Opening stock is its own recorded movement, never an "adjustment".
+    const moves = calls.filter((c) => c.path === "/inventory/opening-stock");
     expect(moves).toHaveLength(1);
-    expect(moves[0].body).toMatchObject({ direction: "in", quantity: 5, warehouse_id: "w1", reason: "adjustment" });
+    expect(moves[0].body).toMatchObject({ quantity: 5, warehouse_id: "w1" });
+    expect(calls.some((c) => c.path === "/inventory/movements")).toBe(false);
   });
 
   it("refuses opening stock when there is no warehouse (instead of dropping it silently)", async () => {
@@ -580,8 +582,8 @@ describe("applyProductEdit: variants that change identity or leave the matrix", 
       },
       { warehouseId: "w1" },
     );
-    const movement = calls.find((c) => c.path === "/inventory/movements");
-    expect(movement.body).toMatchObject({ warehouse_id: "w1", direction: "in", quantity: 4 });
+    const movement = calls.find((c) => c.path === "/inventory/opening-stock");
+    expect(movement.body).toMatchObject({ warehouse_id: "w1", quantity: 4 });
     expect(movement.body.variant_id).toBeTruthy();
   });
 

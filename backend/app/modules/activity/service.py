@@ -116,7 +116,7 @@ _SOURCES: dict[str, str] = {
         SELECT COALESCE(p.received_at, p.created_at), 'purchase', p.id, p.number, p.total,
                p.created_by_user_id, sup.name
           FROM purchase_orders p
-          JOIN suppliers sup ON sup.id = p.supplier_id AND sup.tenant_id = p.tenant_id
+          LEFT JOIN suppliers sup ON sup.id = p.supplier_id AND sup.tenant_id = p.tenant_id
          WHERE p.tenant_id = :tenant AND p.status = 'received'
     """,
     "supplier_return": """

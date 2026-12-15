@@ -57,7 +57,15 @@ export async function saveProductWithDistribution(input, warehouseId, { idempote
       continue;
     }
     try {
-      await catalogApi.moveStock({ variantId, warehouseId: move.warehouseId, direction: "in", quantity: move.quantity, reason: "adjustment" });
+      // Each warehouse's share is an opening balance movement of its own,
+      // keyed to this product creation so a retry replays it.
+      await catalogApi.openingStock({
+        variantId,
+        warehouseId: move.warehouseId,
+        quantity: move.quantity,
+        unitCost: input.unitCost,
+        idempotencyKey: `opening-${key ?? created?.product?.id ?? move.sku}-${move.sku}-${move.warehouseId}-${move.quantity}`,
+      });
     } catch (e) {
       failed.push({ ...move, message: e?.message ?? String(e) });
     }

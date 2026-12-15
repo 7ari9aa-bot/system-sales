@@ -67,7 +67,7 @@ function useRefresh() {
   // Receiving changes stock and a payment/refund changes the drawer, so everything derived from them is re-read.
   return () =>
     Promise.all(
-      [SUPPLIERS_KEY, ORDERS_KEY, RETURNS_KEY, PAYMENTS_KEY, CATALOG_KEY, SHIFTS_KEY, SHIFT_STATE_KEY].map((queryKey) =>
+      [SUPPLIERS_KEY, ORDERS_KEY, RETURNS_KEY, PAYMENTS_KEY, CATALOG_KEY, SHIFTS_KEY, SHIFT_STATE_KEY, ["cashier", "goods-receipts"]].map((queryKey) =>
         qc.invalidateQueries({ queryKey }),
       ),
     );
@@ -94,10 +94,7 @@ function useIntentMutation(call) {
   });
 }
 
-export function useCreateSupplier() {
-  const refresh = useRefresh();
-  return useMutation({ mutationFn: (body) => posApi.createSupplier(body), onSuccess: refresh });
-}
+export const useCreateSupplier = () => useIntentMutation(({ payload }, intent) => posApi.createSupplier(payload, intent));
 
 export function useUpdateSupplier() {
   const refresh = useRefresh();
@@ -105,6 +102,34 @@ export function useUpdateSupplier() {
 }
 
 export const useCreatePurchaseOrder = () => useIntentMutation(({ payload }, intent) => posApi.createPurchaseOrder(payload, intent));
+
+/** Draft goods receipts against one order (partial receiving documents). */
+export function useGoodsReceipts(orderId, { enabled = true } = {}) {
+  return useQuery({
+    queryKey: ["cashier", "goods-receipts", orderId],
+    queryFn: async () => (await posApi.listGoodsReceipts(orderId)) ?? [],
+    enabled: enabled && Boolean(orderId),
+  });
+}
+
+export const useCreateGoodsReceipt = () =>
+  useIntentMutation(({ orderId, payload }, intent) => posApi.createGoodsReceipt(orderId, payload, intent));
+export const usePostGoodsReceipt = () =>
+  useIntentMutation(({ receiptId }, intent) => posApi.postGoodsReceipt(receiptId, intent));
+export const useCancelGoodsReceipt = () =>
+  useIntentMutation(({ receiptId }, intent) => posApi.cancelGoodsReceipt(receiptId, intent));
+
+/**
+ * «تأكيد الاستلام» as ONE intention: draft the receipt, then post it.
+ * Both calls derive their keys from the one intent, so a retry after a
+ * lost response replays the same receipt and the same posting instead of
+ * drafting a second receipt for the same goods.
+ */
+export const useConfirmGoodsReceipt = () =>
+  useIntentMutation(async ({ orderId, payload }, intent) => {
+    const receipt = await posApi.createGoodsReceipt(orderId, payload, intent);
+    return posApi.postGoodsReceipt(receipt.id, { key: `${intent.key}-post` });
+  });
 export const useCancelPurchaseOrder = () => useIntentMutation(({ id }, intent) => posApi.cancelPurchaseOrder(id, intent));
 export const useReceivePurchaseOrder = () => useIntentMutation(({ id }, intent) => posApi.receivePurchaseOrder(id, intent));
 export const usePaySupplier = () => useIntentMutation(({ payload }, intent) => posApi.createSupplierPayment(payload, intent));

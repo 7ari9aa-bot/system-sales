@@ -131,8 +131,18 @@ IDEMPOTENT_PATHS: tuple[str, ...] = (
     # Receiving stock, paying a supplier and deciding a return each move stock and/or cash exactly
     # once.
     "/api/v1/purchase-orders",
+    # Posting a goods receipt is the moment stock, cost layers and the
+    # moving average move; its create rides the purchase-orders prefix
+    # above, but post/cancel live under their own prefix and were unguarded.
+    "/api/v1/goods-receipts",
+    # A quick supplier typed at receiving time: a double tap must replay the
+    # one supplier, not mint a near-duplicate the statement then splits over.
+    "/api/v1/suppliers",
     "/api/v1/supplier-payments",
     "/api/v1/supplier-returns",
+    # An opening balance is written once per variant/warehouse; a retry must
+    # replay the movement, not double the starting position.
+    "/api/v1/inventory/opening-stock",
     # Single and batch product creation / intake: a network retry must replay the product ID
     # and generated barcodes rather than creating duplicate products or extra opening stock.
     "/api/v1/products",

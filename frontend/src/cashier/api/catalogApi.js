@@ -238,7 +238,13 @@ export const catalogApi = {
       if (Number.isInteger(opening) && opening > 0) {
         const store = warehouseId || (await ensureWarehouseId());
         await step(`تسجيل رصيد ${v.sku}`, () =>
-          catalogApi.moveStock({ variantId: made.id, warehouseId: store, direction: "in", quantity: opening, reason: "adjustment" }),
+          catalogApi.openingStock({
+            variantId: made.id,
+            warehouseId: store,
+            quantity: opening,
+            unitCost: v.unitCost,
+            idempotencyKey: `opening-${made.id}-${store}-${opening}`,
+          }),
         );
       }
     }
@@ -301,6 +307,23 @@ export const catalogApi = {
     return post("/inventory/movements", { variant_id: variantId, warehouse_id: warehouseId, direction, quantity, reason });
   },
   movements: () => api("/inventory/movements?limit=500"),
+
+  /**
+   * The starting position as its own recorded movement (reason
+   * `opening_stock`, written by the server — the manual movements route
+   * refuses that reason, so this used to masquerade as an `adjustment`
+   * and pollute correction reports). One idempotency key per opening
+   * intention: a retry replays instead of doubling the balance.
+   */
+  openingStock: ({ variantId, warehouseId, quantity, unitCost: costInput, idempotencyKey }) => {
+    if (!Number.isInteger(quantity) || quantity < 1) throw new RangeError("catalogApi: opening quantity must be a whole number >= 1");
+    const cost = unitCost(costInput);
+    return post(
+      "/inventory/opening-stock",
+      { variant_id: variantId, warehouse_id: warehouseId, quantity, ...(cost ? { unit_cost: cost } : {}) },
+      idempotencyKey ? { headers: { "Idempotency-Key": String(idempotencyKey) } } : undefined,
+    );
+  },
 };
 
 /**
@@ -436,7 +459,13 @@ async function createProductStepByStep(input, { warehouseId, slugToken }) {
       if (qty > 0) {
         if (!warehouseId) throw new Error("لا يوجد مخزن افتراضي لاستلام الكمية الافتتاحية");
         await step(`إدخال كمية ${v.sku}`, () =>
-          post("/inventory/movements", { variant_id: variant.id, warehouse_id: warehouseId, direction: "in", quantity: qty, reason: "adjustment" }),
+          catalogApi.openingStock({
+            variantId: variant.id,
+            warehouseId,
+            quantity: qty,
+            unitCost: v.unitCost ?? input.unitCost,
+            idempotencyKey: `opening-${variant.id}-${warehouseId}-${qty}`,
+          }),
         );
       }
       if (v.autoBarcode && !String(v.barcode ?? "").trim()) wantsAuto.push(variant.id);

@@ -8,6 +8,9 @@ import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
 const RECEIPT_TONE = {
   received: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  partially_received: "bg-sky-50 text-sky-700 border-sky-200",
+  approved: "bg-amber-50 text-amber-700 border-amber-200",
+  sent: "bg-amber-50 text-amber-700 border-amber-200",
   draft: "bg-amber-50 text-amber-700 border-amber-200",
   cancelled: "bg-stone-100 text-stone-500 border-stone-200",
 };
@@ -78,7 +81,7 @@ export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f ===
       sortValue: (r) => toMinor(r.paid),
       // A draft/cancelled invoice has no real paid/balance yet (D-12).
       render: (r) =>
-        r.receipt === "received" ? (
+        (r.receipt === "received" || r.receipt === "partially_received") && r.supplierId ? (
           <span className={`${CELL_NUM} text-emerald-600`}>{fmtMoney(r.paid)}</span>
         ) : (
           <span className={CELL_EMPTY}>—</span>
@@ -92,7 +95,7 @@ export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f ===
       align: "end",
       sortValue: (r) => toMinor(r.balance),
       render: (r) =>
-        r.receipt === "received" ? (
+        (r.receipt === "received" || r.receipt === "partially_received") && r.supplierId ? (
           <span className={toMinor(r.balance) > 0 ? CELL_ACCENT : CELL_EMPTY}>{fmtMoney(r.balance)}</span>
         ) : (
           <span className={CELL_EMPTY}>—</span>
@@ -113,7 +116,7 @@ export default function purchaseColumns({ onDetails, t = (k, f) => (typeof f ===
       className: TD,
       align: "center",
       // A draft or cancelled invoice has nothing to pay yet.
-      render: (r) => (r.receipt === "received" ? <Pill tone={PAYMENT_TONE[r.payment]}>{PAYMENT_LABEL[r.payment]}</Pill> : <span className={CELL_EMPTY}>—</span>),
+      render: (r) => ((r.receipt === "received" || r.receipt === "partially_received") && r.supplierId ? <Pill tone={PAYMENT_TONE[r.payment]}>{PAYMENT_LABEL[r.payment]}</Pill> : <span className={CELL_EMPTY}>—</span>),
     },
     {
       key: "actions",

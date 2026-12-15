@@ -25,7 +25,10 @@ describe("write gates match the server", () => {
     const page = read("cashier/routes/_authed/purchases.jsx");
     expect(page).toMatch(/mayWrite\(access, INVENTORY_WRITE\)/);
     expect(page).toContain("purchase-create-readonly");
-    expect(page.match(/if \(!canWrite\) return refuseWrite\(\);/g)).toHaveLength(4);
+    // create / receive / cancel / pay + partial draft / partial confirm /
+    // post draft receipt / cancel draft receipt: every stock-or-money
+    // action on the page refuses before it fires.
+    expect(page.match(/if \(!canWrite\) return refuseWrite\(\);/g)).toHaveLength(8);
   });
 
   it("supplier returns gate create and accept/reject on inventory:write", () => {

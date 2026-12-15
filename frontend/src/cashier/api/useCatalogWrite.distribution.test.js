@@ -2,10 +2,12 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const createProduct = vi.fn();
 const moveStock = vi.fn();
+const openingStock = vi.fn();
 vi.mock("./catalogApi", () => ({
   catalogApi: {
     createProduct: (...args) => createProduct(...args),
     moveStock: (...args) => moveStock(...args),
+    openingStock: (...args) => openingStock(...args),
   },
 }));
 
@@ -25,23 +27,25 @@ describe("creating a product with the balance split over warehouses", () => {
   beforeEach(() => {
     createProduct.mockReset();
     moveStock.mockReset();
+    openingStock.mockReset();
   });
 
   it("sends the shop's share to intake and one movement for the warehouse share", async () => {
     createProduct.mockResolvedValue({ product: { id: "p-1" }, variants: [{ id: "v-1", sku: "SKU-1" }] });
-    moveStock.mockResolvedValue({ id: "mv-1" });
+    openingStock.mockResolvedValue({ id: "mv-1" });
 
     await saveProductWithDistribution(base, "w-shop");
 
     const [payload, opts] = createProduct.mock.calls[0];
     expect(opts.warehouseId).toBe("w-shop");
     expect(payload.variants[0].stock).toBe(10);
-    expect(moveStock).toHaveBeenCalledWith({ variantId: "v-1", warehouseId: "w-store", direction: "in", quantity: 30, reason: "adjustment" });
+    expect(openingStock).toHaveBeenCalledWith(expect.objectContaining({ variantId: "v-1", warehouseId: "w-store", quantity: 30 }));
+    expect(moveStock).not.toHaveBeenCalled();
   });
 
   it("keeps the product saved and reports the warehouse that failed", async () => {
     createProduct.mockResolvedValue({ product: { id: "p-1" }, variants: [{ id: "v-1", sku: "SKU-1" }] });
-    moveStock.mockRejectedValue(new Error("المخزن مقفول"));
+    openingStock.mockRejectedValue(new Error("المخزن مقفول"));
 
     const created = await saveProductWithDistribution(base, "w-shop");
 
@@ -57,5 +61,6 @@ describe("creating a product with the balance split over warehouses", () => {
 
     expect(createProduct.mock.calls[0][0].variants[0].stock).toBe(40);
     expect(moveStock).not.toHaveBeenCalled();
+    expect(openingStock).not.toHaveBeenCalled();
   });
 });
