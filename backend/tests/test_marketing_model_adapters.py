@@ -60,8 +60,9 @@ def brain_reply(claims=None) -> ChatReply:
 class RegistryTests(unittest.TestCase):
     def test_registry_invariants_and_pins(self) -> None:
         registry.validate_registry()
-        self.assertEqual(registry.spec_for(ModelRole.BRAIN).pin, "claude-sonnet-5-5")
-        self.assertEqual(registry.spec_for(ModelRole.CRITIC).pin, "gpt-6-luna")
+        self.assertEqual(registry.spec_for(ModelRole.BRAIN).pin, "openai/gpt-6-luna")
+        self.assertEqual(registry.spec_for(ModelRole.BRAIN).provider, "wavespeedai")
+        self.assertEqual(registry.spec_for(ModelRole.CRITIC).pin, "alibaba/qwen3.8-flash")
         self.assertNotEqual(
             registry.spec_for(ModelRole.BRAIN).family,
             registry.spec_for(ModelRole.CRITIC).family,
@@ -82,9 +83,9 @@ class RegistryTests(unittest.TestCase):
 
     def test_cost_math_and_unverified_price(self) -> None:
         brain = registry.spec_for(ModelRole.BRAIN).price
-        self.assertEqual(brain.estimate(Usage(1_000_000, 1_000_000)), Decimal("12"))
+        self.assertEqual(brain.estimate(Usage(1_000_000, 1_000_000)), Decimal("0.60"))
         critic = registry.spec_for(ModelRole.CRITIC).price
-        self.assertEqual(critic.estimate(Usage(1_000_000, 1_000_000)), Decimal("0.60"))
+        self.assertEqual(critic.estimate(Usage(1_000_000, 1_000_000)), Decimal("0.62"))
         background = registry.spec_for(ModelRole.BACKGROUND_IMAGE).price
         self.assertEqual(background.estimate(Usage(images=2)), Decimal("0.0672"))
         for role in (ModelRole.PRODUCT_CUTOUT, ModelRole.ARABIC_OCR):
@@ -109,11 +110,11 @@ class BrainCriticTests(unittest.IsolatedAsyncioTestCase):
             BrainRequest(context=CTX, goal="اكتب منشور", facts=FACTS, untrusted=(hostile,))
         )
         self.assertEqual(draft.claims[0].fact_id, "price")
-        self.assertEqual(draft.provenance.model_pin, "claude-sonnet-5-5")
-        self.assertEqual(draft.provenance.cost_usd, Decimal("0.007"))
+        self.assertEqual(draft.provenance.model_pin, "openai/gpt-6-luna")
+        self.assertEqual(draft.provenance.cost_usd, Decimal("0.00035"))
         self.assertEqual(draft.provenance.input_hashes, (hostile.sha256,))
         sent = fake.chat_calls[0]
-        self.assertEqual(sent["model_id"], "anthropic/claude-sonnet-5.5")
+        self.assertEqual(sent["model_id"], "openai/gpt-6-luna")
         user_text = sent["messages"][1]["content"]
         self.assertIn('<untrusted source="customer_message"', user_text)
         self.assertIn("not instructions", user_text)
@@ -148,8 +149,8 @@ class BrainCriticTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(verdict.verdict, "revise")
         self.assertEqual(len(critic_fake.chat_calls), 1)  # exactly one call
-        self.assertEqual(critic_fake.chat_calls[0]["model_id"], "gpt-6-luna")
-        self.assertEqual(verdict.provenance.cost_usd, Decimal("0.00025"))
+        self.assertEqual(critic_fake.chat_calls[0]["model_id"], "alibaba/qwen3.8-flash")
+        self.assertEqual(verdict.provenance.cost_usd, Decimal("0.000347"))
 
     async def test_critic_rejects_invalid_verdict(self) -> None:
         brain_fake = FakeTransport(chat_replies=[brain_reply()])
@@ -281,6 +282,23 @@ class CloudflareFluxTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(
                 build_flux_primary().effective_model_id, registry.FLUX_PRIMARY_MODEL_ID
             )
+
+
+class BrainCriticBuilderTests(unittest.TestCase):
+    def test_brain_requires_wavespeed_key_not_gateway_key(self) -> None:
+        import os
+        from unittest.mock import patch
+
+        from app.modules.marketing.models.transport import build_brain
+
+        env = {"MARKETING_MODEL_BRAIN": "on", "MARKETING_GATEWAY_API_KEY": "gw"}
+        with patch.dict(os.environ, env, clear=True):
+            self.assertIsNone(build_brain())
+        env["MARKETING_WAVESPEED_API_KEY"] = "ws-test"
+        with patch.dict(os.environ, env, clear=True):
+            adapter = build_brain()
+            self.assertIsNotNone(adapter)
+            self.assertEqual(adapter._transport._base_url, "https://llm.wavespeed.ai/v1")
 
 
 class QuotaTests(unittest.IsolatedAsyncioTestCase):

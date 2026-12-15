@@ -1,7 +1,8 @@
 """Real model transports (APIs/serverless only, no local running).
 
-Brain (Sonnet 5.5) and critic (GPT Luna 6, different family) go through
-the Vercel AI Gateway the system already uses, OpenAI-compatible chat.
+Brain (GPT-6 Luna) goes through WaveSpeedAI OpenAI-compatible chat;
+critic (Qwen 3.8 Flash, different family) goes through the Vercel AI
+Gateway the system already uses.
 Background goes to Nano Banana in production, or explicitly to the
 Cloudflare Workers AI FLUX trial (Klein primary, Schnell backgrounds).
 Cutout/OCR go to a
@@ -41,6 +42,7 @@ from app.modules.marketing.models.registry import (
 )
 
 _GATEWAY_BASE = "https://ai-gateway.vercel.sh/v1"
+_WAVESPEED_BASE = "https://llm.wavespeed.ai/v1"
 
 # One quota tracker per role for the process. Builders run per request
 # (chat route), so a fresh tracker per adapter meant the daily
@@ -200,10 +202,17 @@ def _gateway_key() -> str:
 def build_brain() -> BrainAdapter | None:
     if not role_enabled(ModelRole.BRAIN):
         return None
-    key = _gateway_key()
+    # WaveSpeed key only: never fall back to the gateway key, which
+    # would send the wrong credential to llm.wavespeed.ai.
+    key = os.environ.get("MARKETING_WAVESPEED_API_KEY", "") or os.environ.get(
+        "WAVESPEED_API_KEY", ""
+    )
     if not key:
         return None
-    return BrainAdapter(GatewayChatTransport(api_key=key), quota=_QUOTAS[ModelRole.BRAIN])
+    return BrainAdapter(
+        GatewayChatTransport(api_key=key, base_url=_WAVESPEED_BASE),
+        quota=_QUOTAS[ModelRole.BRAIN],
+    )
 
 
 def build_critic() -> CriticAdapter | None:

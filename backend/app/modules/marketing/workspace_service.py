@@ -16,7 +16,7 @@ Rules (HAMED):
   chat/voice). Voice is the same brain/tools as chat, with one narrowing:
   voice alone never approves content and never confirms takedown, resume,
   or a bulk cancel — those wait for the screen.
-- Copy comes from the brain model (Sonnet 5.5) over verified facts; when
+- Copy comes from the brain model (GPT-6 Luna) over verified facts; when
   the model is off/unconfigured the service says so honestly and prepares
   structure only — no canned/template copy hides a model failure.
 """

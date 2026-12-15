@@ -1,7 +1,7 @@
 """Marketing model-adapter contracts: roles, requests, results, provenance.
 
 One contract per model role HAMED approved for Brand Marketing
-(2026-12-12): a Sonnet 5.5 brain, a different-family structured critic
+(2026-12-16): a GPT-6 Luna brain, a different-family Qwen critic
 (GPT-6 Luna), Nano Banana for backgrounds only (the real product image
 is locked and never regenerated), BiRefNet/FeyNoBg product cutout, and
 Arabic OCR (Qari/Nuqta). No other models; adding a role or swapping a
@@ -129,7 +129,7 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-# --- Brain (Sonnet 5.5): draft from verified product facts only --------
+# --- Brain (GPT-6 Luna): draft from verified product facts only -------
 
 
 @dataclass(frozen=True)

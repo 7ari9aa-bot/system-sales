@@ -194,7 +194,7 @@ class _BaseAdapter:
 
 
 class BrainAdapter(_BaseAdapter):
-    """Sonnet 5.5 brain: draft grounded in verified facts only."""
+    """GPT-6 Luna brain: draft grounded in verified facts only."""
 
     role = ModelRole.BRAIN
 
