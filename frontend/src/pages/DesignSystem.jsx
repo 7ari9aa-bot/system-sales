@@ -26,7 +26,7 @@ export default function DesignSystem() {
     (sort.dir === "asc" ? 1 : -1) * (a[sort.key] > b[sort.key] ? 1 : -1));
 
   return (
-    <main data-density={density} style={{ display: "grid", gap: 24, padding: 24, maxWidth: 1100, marginInline: "auto" }}>
+    <main data-density={density} style={{ display: "grid", gap: 24, padding: 24, paddingBottom: 140, maxWidth: 1100, marginInline: "auto" }}>
       <header style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <h1 style={{ margin: 0 }}>نظام تصميم FIHRIST</h1>
@@ -65,7 +65,7 @@ export default function DesignSystem() {
           onSort={(key) => setSort((s) => ({ key, dir: s.key === key && s.dir === "desc" ? "asc" : "desc" }))}
           selection={{ label: "تحديد", selected, rowLabel: (r) => `حدد ${r.product}`,
             onToggle: (id) => setSelected((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; }) }}
-          totals={["", "الإجمالي", 27, 44, ""]}
+          totals={["", "الإجمالي", "", 27, 44, ""]}
           footer={{ range: "عرض 1–3 من 3", limitNote: "الفرز والتصفح من الخادم في الصفحات الحقيقية" }} />
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <StatusBadge tone="success">مدفوع</StatusBadge>
