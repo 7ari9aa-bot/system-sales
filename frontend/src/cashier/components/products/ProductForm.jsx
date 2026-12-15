@@ -933,7 +933,7 @@ export default function ProductForm({
     <>
       <ProductEditorHero
         title={isEdit ? `تعديل المنتج: ${product.name}` : "إضافة منتج"}
-        subtitle="سجل بيانات الموديلات ومقاساتها وألوانها وسعر البيع والمخزون الافتتاحي. تكلفة الشراء تُحسب من فواتير الشراء."
+        subtitle="منتج جديد = تعريف بس: الاسم والصورة وسعر البيع والألوان × المقاسات، وصفر كمية مسموح. الكميات بتتسجل من المشتريات «وصلت بضاعة»، وأي رصيد افتتاحي هنا بيبقى حركة مسجلة."
         sku={product?.sku}
         canPrint={effectiveRows.length > 0}
         onPrintLabels={() => onPrintLabels?.(effectiveRows)}
@@ -1283,7 +1283,8 @@ export default function ProductForm({
             <span className={SECTION_HINT}>كود صنف وباركود ورصيد افتتاحي لكل تركيبة لون × مقاس{cur.thirdAxis ? ` × ${cur.thirdAxis}` : ""} مع إمكانية تخصيص المقاسات المتوفرة فقط</span>
           </div>
           <fieldset disabled={isCurLocked} className={cn("mt-[18px] space-y-4", isCurLocked ? "opacity-75 pointer-events-none select-none" : "")}>
-            {activeWarehouses.length > 0 && (
+            {/* المخزن يظهر بس لما فيه رصيد افتتاحي فعلًا: تعريف منتج بصفر كمية مش محتاج مخزن. */}
+            {activeWarehouses.length > 0 && (isEdit || totalPiecesActive > 0) && (
               <label className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2">
                 <span className="text-xs font-semibold text-muted-foreground">المخزن الذي سيستلم الرصيد الافتتاحي</span>
                 <select
@@ -1393,7 +1394,9 @@ export default function ProductForm({
                   : isPartialBatch
                     ? `متابعة حفظ باقي الموديلات (${models.length - doneCount} متبقي)`
                     : models.length === 1
-                      ? `حفظ الموديل (${totalPiecesActive} قطعة)`
+                      ? totalPiecesActive > 0
+                        ? `حفظ الموديل (${totalPiecesActive} قطعة رصيد افتتاحي)`
+                        : "حفظ تعريف المنتج (من غير كمية)"
                       : `حفظ كل الموديلات (${models.length} موديل - ${totalPiecesAllModels} قطعة)`}
             </button>
           </div>

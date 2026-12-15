@@ -151,7 +151,24 @@ export default function ProductEditor({ product }) {
         });
         setCreatedProductId(created?.product?.id ?? null);
         const photosOk = await uploadPhotos(created?.product?.id, values.imageFiles);
-        if (photosOk) toast.success("تم حفظ المنتج في النظام وهو متاح الآن في شاشة البيع — وحُفظ الموسم والفئة والماركة للمنتج التالي");
+        if (photosOk) {
+          // جسر ما بعد التعريف: المنتج اتعرّف، والكمية مكانها المشتريات —
+          // الزر يفتح «وصلت بضاعة» على مصفوفة المنتج ده نفسه.
+          const pieces = (values.variants ?? []).reduce((sum, v) => sum + Number(v.stock || 0), 0);
+          toast.success(
+            pieces > 0
+              ? "تم حفظ المنتج ورصيده الافتتاحي في النظام — وحُفظ الموسم والفئة والماركة للمنتج التالي"
+              : "اتعرّف المنتج من غير كمية. سجّل اللي وصل من المشتريات «وصلت بضاعة»",
+            created?.product?.id
+              ? {
+                  action: {
+                    label: "تسجيل وصول بضاعة",
+                    onClick: () => navigate(`/cashier/purchases?product=${encodeURIComponent(created.product.id)}`),
+                  },
+                }
+              : undefined,
+          );
+        }
         // التوزيع على مخازن تانية بيتم بعد الحفظ؛ اللي فشل بيتقال بالاسم بدل ما يضيع في صمت.
         const split = created?.distribution;
         if (split?.planned?.length) {

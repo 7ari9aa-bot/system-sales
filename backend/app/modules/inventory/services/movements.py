@@ -171,6 +171,7 @@ class MovementServiceMixin:
                     quantity=move["quantity"],
                     reason=move["reason"],
                     actor_user_id=actor_user_id,
+                    cost_value=move.get("cost_value"),
                 )
             )
         return made

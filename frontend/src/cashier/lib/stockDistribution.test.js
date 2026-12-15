@@ -56,6 +56,11 @@ describe("refusing a distribution that does not add up", () => {
     expect(allocationProblem([row({ alloc: { "w-store": 40 } })], shops, "w-shop")).toBe("");
   });
 
+  it("a light definition with zero quantity needs no warehouse at all", () => {
+    expect(allocationProblem([row({ stock: 0 })], shops, "")).toBe("");
+    expect(allocationProblem([], shops, "")).toBe("");
+  });
+
   it("asks for a warehouse before talking about distribution", () => {
     expect(allocationProblem([row()], shops, "")).toContain("اختر المخزن");
   });

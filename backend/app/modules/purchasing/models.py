@@ -100,8 +100,12 @@ class PurchaseOrder(TenantMixin, TimestampMixin, WorkspaceScopeMixin, IdMixin, B
     __tablename__ = "purchase_orders"
 
     number: Mapped[str] = mapped_column(String(31))
-    supplier_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("suppliers.id", ondelete="RESTRICT")
+    # NULL = goods arrived with no supplier named («وصلت بضاعة» without one):
+    # the receipt, stock and cost are still recorded, but there is no payable
+    # and nobody to pay or return to. Naming a supplier later is a new fact,
+    # never a rewrite of this document.
+    supplier_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("suppliers.id", ondelete="RESTRICT"), nullable=True
     )
     warehouse_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("warehouses.id", ondelete="RESTRICT")

@@ -19,6 +19,9 @@ import {
   supplierFromApi,
   suppliersSummary,
   buildReturnAcceptance,
+  buildGoodsReceipt,
+  matrixLines,
+  receivingMatrix,
 } from "./purchasingAdapter";
 
 const V1 = "11111111-1111-1111-1111-111111111111";
@@ -99,12 +102,13 @@ describe("addLine", () => {
 
 describe("buildPurchaseOrder", () => {
   const lines = addLine([], { variantId: V1, label: "x", qty: "2", unitCost: "50" }).lines;
-  const form = { supplierId: "s1", date: "2026-10-21", lines, note: "  شحنة  " };
+  const form = { supplierId: "s1", warehouseId: "w1", date: "2026-10-21", lines, note: "  شحنة  " };
   it("builds the wire payload: quantities as text, costs exact, received by default", () => {
     expect(buildPurchaseOrder(form)).toEqual({
       ok: true,
       payload: {
         supplier_id: "s1",
+        warehouse_id: "w1",
         order_date: "2026-10-21",
         receive_now: true,
         note: "شحنة",
@@ -113,8 +117,21 @@ describe("buildPurchaseOrder", () => {
     });
   });
   it("a draft can be requested explicitly", () => expect(buildPurchaseOrder({ ...form, receiveNow: false }).payload.receive_now).toBe(false));
+  it("goods may arrive with NO supplier: no payable is invented", () => {
+    const r = buildPurchaseOrder({ ...form, supplierId: "" });
+    expect(r.ok).toBe(true);
+    expect("supplier_id" in r.payload).toBe(false);
+    expect("supplier_name" in r.payload).toBe(false);
+    expect(r.payload.warehouse_id).toBe("w1");
+  });
+  it("a quick supplier name typed at receiving travels trimmed", () => {
+    const r = buildPurchaseOrder({ ...form, supplierId: "", supplierName: "  مصنع النور  " });
+    expect(r.payload.supplier_name).toBe("مصنع النور");
+    expect("supplier_id" in r.payload).toBe(false);
+  });
   it.each([
-    [{ supplierId: "" }, /المورد/], [{ lines: [] }, /بندًا/], [{ date: "" }, /تاريخ/], [{ date: "21/10/2026" }, /تاريخ/],
+    [{ supplierName: "اسم" }, /مرة واحدة/], [{ warehouseId: "" }, /المخزن/],
+    [{ lines: [] }, /بندًا/], [{ date: "" }, /تاريخ/], [{ date: "21/10/2026" }, /تاريخ/],
     [{ note: "x".repeat(256) }, /255/],
   ])("refuses %j", (patch, msg) => {
     const r = buildPurchaseOrder({ ...form, ...patch });
@@ -342,5 +359,72 @@ describe("accepting a supplier return settles the money where it lands", () => {
     const body = buildReturnAcceptance({ settlement: "cash" }, { sessionId: null });
     expect(body.ok).toBe(false);
     expect(body.error).toContain("درج");
+  });
+});
+
+describe("receiving matrix: colour x size at one piece cost", () => {
+  const variants = [
+    { id: "a", productName: "تيشيرت", color: "أسود", size: "M" },
+    { id: "b", productName: "تيشيرت", color: "أسود", size: "L" },
+    { id: "c", productName: "تيشيرت", color: "أبيض", size: "M" },
+  ];
+  it("rows are colours, columns sizes in shop order, missing combos are null", () => {
+    const m = receivingMatrix(variants);
+    expect(m.colours).toEqual(["أسود", "أبيض"]);
+    expect(m.sizes).toEqual(["M", "L"]);
+    expect(m.cell("أسود", "L").id).toBe("b");
+    expect(m.cell("أبيض", "L")).toBeNull();
+  });
+  it("typed quantities become lines; empty and zero cells do not arrive", () => {
+    const r = matrixLines(variants, { a: "12", b: "0", c: "" }, "210");
+    expect(r.ok).toBe(true);
+    expect(r.lines).toHaveLength(1);
+    expect(r.lines[0]).toMatchObject({ variantId: "a", qty: 12, unitCost: "210.00", total: "2520.00" });
+  });
+  it("a bad quantity or missing cost is refused, never rounded or dropped", () => {
+    expect(matrixLines(variants, { a: "2.5" }, "210").ok).toBe(false);
+    expect(matrixLines(variants, { a: "2" }, "").ok).toBe(false);
+    expect(matrixLines(variants, {}, "210").ok).toBe(false);
+  });
+});
+
+describe("buildGoodsReceipt: partial, short and damaged", () => {
+  const entry = { lineId: "l1", variantId: V1, remaining: 100, unitCost: "10.00" };
+  it("good and damaged ride one receipt; the rest stays open", () => {
+    const r = buildGoodsReceipt([{ ...entry, good: "60", damaged: "10" }]);
+    expect(r.ok).toBe(true);
+    expect(r.payload.lines).toEqual([
+      { purchase_order_line_id: "l1", variant_id: V1, quantity: 60, unit_cost: "10.00", condition: "good" },
+      { purchase_order_line_id: "l1", variant_id: V1, quantity: 10, unit_cost: "10.00", condition: "reject" },
+    ]);
+  });
+  it("refuses more than remains, fractions, and an empty receipt", () => {
+    expect(buildGoodsReceipt([{ ...entry, good: "95", damaged: "10" }]).ok).toBe(false);
+    expect(buildGoodsReceipt([{ ...entry, good: "1.5" }]).ok).toBe(false);
+    expect(buildGoodsReceipt([{ ...entry, good: "", damaged: "0" }]).ok).toBe(false);
+  });
+});
+
+describe("supplierless and partially received orders in mapping and summary", () => {
+  it("no supplier is a fact, not a deleted supplier; remaining is derived", () => {
+    const o = orderFromApi({
+      id: "o1", number: "PO-1", supplier_id: null, warehouse_id: "w1", order_date: "2026-10-21",
+      status: "partially_received", total: "1000.00", paid: "0.00", payment_status: "unpaid", balance: "0.00",
+      lines: [{ id: "l1", variant_id: V1, quantity: 100, quantity_received: 70, unit_cost: "10.00", line_total: "1000.00", product_name: "تيشيرت", color: "أسود", size: "M" }],
+    });
+    expect(o.supplierId).toBeNull();
+    expect(o.supplierName).toBe("بدون مورد");
+    expect(o.items[0]).toMatchObject({ lineId: "l1", quantityReceived: 70, remaining: 30 });
+  });
+  it("summary counts arrived pieces and never calls a supplierless order unpaid", () => {
+    const rows = [
+      { receipt: "partially_received", supplierId: "s1", payment: "partial", total: "1000.00", paid: "200.00", balance: "400.00", pieces: 100, items: [{ quantityReceived: 60 }] },
+      { receipt: "received", supplierId: null, payment: "unpaid", total: "500.00", paid: "0.00", balance: "0.00", pieces: 10, items: [{ quantityReceived: 10 }] },
+      { receipt: "draft", supplierId: "s1", payment: "unpaid", total: "900.00", paid: "0.00", balance: "0.00", pieces: 90, items: [] },
+    ];
+    const sum = purchasesSummary(rows);
+    expect(sum.pieces).toBe(70);
+    expect(sum.balance).toBe("400.00");
+    expect(sum.unpaidCount).toBe(1);
   });
 });

@@ -64,22 +64,23 @@ export async function saveProductWithDistribution(input, warehouseId, { idempote
     legs.push({ move, variantId });
   }
   if (legs.length > 0) {
-    // ONE atomic batch, keyed by the same intention as the product save:
-    // a leg failing midway used to leave half the opening stock distributed
-    // and a retry doubled the legs that had landed. Now either every leg
-    // lands or none does, and re-sending replays instead of re-distributing.
+    // ONE atomic opening-stock batch, keyed by the same intention as the
+    // product save: a leg failing midway used to leave half the opening
+    // stock distributed and a retry doubled the legs that had landed. Now
+    // either every leg lands or none does, each leg is recorded as
+    // `opening_stock` with its stated cost (never an `adjustment`
+    // masquerade), and re-sending replays instead of re-distributing.
     const intent = distributionIntents.take("distribute", {
       product: created?.id ?? slugToken ?? null,
       legs: legs.map(({ move, variantId }) => [variantId, move.warehouseId, move.quantity]),
     });
     try {
-      await catalogApi.moveStockBatch(
+      await catalogApi.openingStockBatch(
         legs.map(({ move, variantId }) => ({
           variantId,
           warehouseId: move.warehouseId,
-          direction: "in",
           quantity: move.quantity,
-          reason: "adjustment",
+          unitCost: input.unitCost,
         })),
         { idempotencyKey: intent.key },
       );

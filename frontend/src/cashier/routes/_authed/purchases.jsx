@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Image } from "@/cashier/components/ui/image";
 import { Download, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -23,14 +24,20 @@ import {
   purchasingErrorMessage,
 } from "@/cashier/api/purchasingAdapter";
 import {
+  useCancelGoodsReceipt,
   useCancelPurchaseOrder,
+  useConfirmGoodsReceipt,
+  useCreateGoodsReceipt,
   useCreatePurchaseOrder,
+  useGoodsReceipts,
   usePaySupplier,
+  usePostGoodsReceipt,
   usePurchaseOrders,
   usePurchasingCatalog,
   useReceivePurchaseOrder,
   useSuppliers,
 } from "@/cashier/api/usePurchasing";
+import { useWarehouses } from "@/cashier/api/useCatalogWrite";
 import { fmtDate, fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { exportCsv } from "@/cashier/lib/exportCsv";
 import { useOptionalT } from "@/lib/i18n";
@@ -48,7 +55,7 @@ const EXPORT_COLUMNS = [
   { header: "المستحق", key: "balance" },
   // Two separate facts: a cancelled or draft invoice must not look like a received one in Excel.
   { header: "الاستلام", value: (r) => RECEIPT_LABEL[r.receipt] ?? "—" },
-  { header: "الدفع", value: (r) => (r.receipt === "received" ? (PAYMENT_LABEL[r.payment] ?? "—") : "—") },
+  { header: "الدفع", value: (r) => (r.supplierId && (r.receipt === "received" || r.receipt === "partially_received") ? (PAYMENT_LABEL[r.payment] ?? "—") : "—") },
 ];
 
 export default function PurchasesPage() {
@@ -59,10 +66,19 @@ export default function PurchasesPage() {
   const variants = useMemo(() => Object.fromEntries((catalog.data ?? []).map((v) => [v.id, v])), [catalog.data]);
   const orders = usePurchaseOrders({ suppliers: names, variants });
 
+  const warehouses = useWarehouses();
   const createOrder = useCreatePurchaseOrder();
   const receiveOrder = useReceivePurchaseOrder();
   const cancelOrder = useCancelPurchaseOrder();
   const paySupplier = usePaySupplier();
+  const createReceipt = useCreateGoodsReceipt();
+  const confirmReceipt = useConfirmGoodsReceipt();
+  const postReceipt = usePostGoodsReceipt();
+  const cancelReceipt = useCancelGoodsReceipt();
+  // Prefill bridge from a just-defined product: /cashier/purchases?product=<id>
+  // opens «وصلت بضاعة» on that product's colour × size matrix.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const prefillProductId = searchParams.get("product") ?? "";
   // The OPEN till, so a cash payment to a supplier can leave its drawer.
   const { data: working } = useWorkingSession();
   const sessionId = working?.status === "open" ? (working.session?.id ?? null) : null;
@@ -77,6 +93,10 @@ export default function PurchasesPage() {
 
   const access = usePermissions();
   const canWrite = mayWrite(access, INVENTORY_WRITE);
+
+  useEffect(() => {
+    if (prefillProductId && canWrite) setFormOpen(true);
+  }, [prefillProductId, canWrite]);
   const writeTitle = canWrite ? undefined : t("pur.needsPermission", "اطلب من صاحب المحل يفتح لك صلاحية تسجيل التوريدات");
   const rows = orders.data ?? [];
   const visible = filterOrders(rows, { term, supplierId, receipt, payment });
@@ -96,9 +116,50 @@ export default function PurchasesPage() {
       {
         onSuccess: (order) => {
           setFormOpen(false);
-          toast.success(`تم تسجيل فاتورة التوريد ${order.number} بقيمة ${fmtMoney(order.total)}`);
+          if (prefillProductId) setSearchParams({}, { replace: true });
+          toast.success(
+            payload.receive_now
+              ? `وصلت البضاعة: فاتورة التوريد ${order.number} بقيمة ${fmtMoney(order.total)} دخلت المخزن`
+              : `اتحفظت مسودة طلب ${order.number} بقيمة ${fmtMoney(order.total)} — مفيش كمية اتحركت لحد ما تأكد الاستلام`,
+          );
         },
       },
+    );
+  }
+
+  const receipts = useGoodsReceipts(detailsId, { enabled: Boolean(detailsId) });
+  const partialBusy = createReceipt.isPending || confirmReceipt.isPending || postReceipt.isPending || cancelReceipt.isPending;
+  const partialError = [createReceipt.error, confirmReceipt.error, postReceipt.error, cancelReceipt.error].find(Boolean);
+
+  function partialDraft(order, payload) {
+    if (!canWrite) return refuseWrite();
+    createReceipt.mutate(
+      { slot: `gr-draft:${order.id}`, orderId: order.id, payload },
+      { onSuccess: (r) => toast.success(`اتحفظت مسودة استلام ${r.number} — الكمية لسه ما دخلتش المخزن`) },
+    );
+  }
+
+  function partialConfirm(order, payload) {
+    if (!canWrite) return refuseWrite();
+    confirmReceipt.mutate(
+      { slot: `gr-confirm:${order.id}`, orderId: order.id, payload },
+      { onSuccess: (r) => toast.success(`تم تأكيد الاستلام ${r.number} ودخلت الكمية السليمة المخزن`) },
+    );
+  }
+
+  function postDraftReceipt(receipt) {
+    if (!canWrite) return refuseWrite();
+    postReceipt.mutate(
+      { slot: `gr-post:${receipt.id}`, receiptId: receipt.id },
+      { onSuccess: () => toast.success(`تم تأكيد الاستلام ${receipt.number}`) },
+    );
+  }
+
+  function cancelDraftReceipt(receipt) {
+    if (!canWrite) return refuseWrite();
+    cancelReceipt.mutate(
+      { slot: `gr-cancel:${receipt.id}`, receiptId: receipt.id },
+      { onSuccess: () => toast.success(`اتلغت مسودة الاستلام ${receipt.number}`) },
     );
   }
 
@@ -255,9 +316,14 @@ export default function PurchasesPage() {
 
       <PurchaseFormDialog
         open={formOpen}
-        onOpenChange={setFormOpen}
+        onOpenChange={(next) => {
+          setFormOpen(next);
+          if (!next && prefillProductId) setSearchParams({}, { replace: true });
+        }}
         suppliers={suppliers.data ?? []}
         catalog={catalog.data ?? []}
+        warehouses={warehouses.data ?? []}
+        prefillProductId={prefillProductId}
         onSubmit={submitOrder}
         pending={createOrder.isPending}
         error={createOrder.error ? purchasingErrorMessage(createOrder.error) : null}
@@ -278,6 +344,13 @@ export default function PurchasesPage() {
         error={actionError ? purchasingErrorMessage(actionError) : null}
         onReceive={receive}
         onCancel={cancel}
+        receipts={receipts.data ?? []}
+        onPartialDraft={partialDraft}
+        onPartialConfirm={partialConfirm}
+        onPostReceipt={postDraftReceipt}
+        onCancelReceipt={cancelDraftReceipt}
+        partialBusy={partialBusy}
+        partialError={partialError ? purchasingErrorMessage(partialError) : null}
         onPay={(order) => {
           paySupplier.reset();
           setPaying({ order });

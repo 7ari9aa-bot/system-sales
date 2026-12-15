@@ -32,6 +32,10 @@ export function allocatedQuantity(row, warehouseId) {
  * (أو يساويه بالظبط)، وممنوع يزيد عنه.
  */
 export function allocationProblem(rows = [], warehouses = [], primaryId) {
+  // A light product definition carries ZERO quantity: no opening balance,
+  // so no warehouse has to be chosen to save it (desktop or mobile web).
+  // Quantity arrives later through «وصلت بضاعة», which names its warehouse.
+  if (totalOpeningStock(rows) === 0) return "";
   const active = (warehouses ?? []).filter((w) => w && w.is_active !== false);
   // محل لسه معندوش أي مخزن معندوش حاجة يختارها: مسار الحفظ نفسه بينشئ المخزن
   // الافتراضي (useCreateProduct → defaultWarehouseId)، فطلب اختيار هنا كان بيقفل

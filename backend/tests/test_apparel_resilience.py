@@ -173,3 +173,47 @@ def test_the_batch_movement_route_is_idempotency_guarded() -> None:
     assert "/api/v1/inventory/movements" in IDEMPOTENT_PATHS
     assert should_guard("POST", "/api/v1/inventory/movements/batch")
     assert should_guard("POST", "/api/v1/inventory/movements")
+
+
+async def test_opening_stock_batch_is_atomic_and_records_opening_reason(db, tenant_ctx) -> None:
+    t = tenant_ctx.tenant_id
+    var = await _variant(db, tenant_ctx)
+    wh1 = await InventoryService.get_default_warehouse(db, t)
+    wh2 = await WarehouseService.create(db, t, name="مخزن تاني", code=f"W-{uuid.uuid4().hex[:6]}")
+
+    # The distribution legs of a new product: opening_stock reason with the
+    # stated cost on each movement, all-or-nothing in one batch.
+    made = await InventoryService.move_many(
+        db,
+        t,
+        [
+            {
+                "variant_id": var.id,
+                "warehouse_id": wh2.id,
+                "direction": "in",
+                "quantity": 3,
+                "reason": "opening_stock",
+                "cost_value": Decimal("120.00"),
+            },
+            {
+                "variant_id": var.id,
+                "warehouse_id": wh1.id,
+                "direction": "in",
+                "quantity": 7,
+                "reason": "opening_stock",
+                "cost_value": Decimal("120.00"),
+            },
+        ],
+    )
+    assert [m.reason for m in made] == ["opening_stock", "opening_stock"]
+    assert all(m.cost_value == Decimal("120.00") for m in made)
+    assert await InventoryService.total_on_hand(db, t, var.id) == 10
+
+
+def test_the_opening_stock_batch_route_is_idempotency_guarded() -> None:
+    from app.core.idempotency import should_guard
+    from app.main import create_app
+
+    paths = set(create_app().openapi()["paths"])
+    assert "/api/v1/inventory/opening-stock/batch" in paths
+    assert should_guard("POST", "/api/v1/inventory/opening-stock/batch")

@@ -15,6 +15,8 @@ PURCHASING domain: suppliers, purchase orders, supplier payments/returns, moving
 
 ## Tables
 
+- `goods_receipt_lines`
+- `goods_receipts`
 - `purchase_order_lines`
 - `purchase_orders`
 - `supplier_payments`
@@ -32,6 +34,12 @@ new cross-module imports without a reason, and never raise that baseline yoursel
 
 ## Rules for working here
 
+- Receiving («وصلت بضاعة») may name no supplier, an existing supplier, or a
+  quick name found-or-created in the same transaction. A supplierless order
+  records stock and cost with no payable: no payment or return can name it.
+  A draft order («طلبت من مورد») moves nothing; a goods receipt may be
+  partial and may carry good + damaged (`reject`) lines for one order line
+  in a single receipt.
 - Business rules live in the service layer. Routers parse and authorise, then call a service.
 - Services `flush()` and never `commit()`; the caller owns the transaction.
 - Every tenant table has row-level security. Bind the tenant before touching data.

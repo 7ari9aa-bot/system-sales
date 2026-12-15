@@ -289,13 +289,21 @@ export const posApi = {
   /* ---- purchasing (backend/app/modules/purchasing) ---- */
   listSuppliers: () => api("/suppliers"),
   getSupplier: (id) => api(`/suppliers/${seg(id)}`),
-  createSupplier: (body) => post("/suppliers", body),
+  createSupplier: async (body, intent) => post("/suppliers", body, needIntent(intent)),
   updateSupplier: (id, body) => api(`/suppliers/${seg(id)}`, { method: "PATCH", body }),
   listPurchaseOrders: (query = "") => paged("/purchase-orders", query),
   // Receiving moves stock AND cost exactly once: a retried Save must replay, not double the shelf.
   createPurchaseOrder: async (payload, intent) => post("/purchase-orders", payload, needIntent(intent)),
   receivePurchaseOrder: async (id, intent) => post(`/purchase-orders/${seg(id)}/receive`, undefined, needIntent(intent)),
   cancelPurchaseOrder: async (id, intent) => post(`/purchase-orders/${seg(id)}/cancel`, undefined, needIntent(intent)),
+  // Partial receiving: a draft goods receipt says what arrived (good /
+  // damaged), posting it is the moment stock and cost move — both guarded
+  // by one intent key per user action, like every other stock write.
+  createGoodsReceipt: async (orderId, payload, intent) =>
+    post(`/purchase-orders/${seg(orderId)}/receipts`, payload, needIntent(intent)),
+  postGoodsReceipt: async (receiptId, intent) => post(`/goods-receipts/${seg(receiptId)}/post`, undefined, needIntent(intent)),
+  cancelGoodsReceipt: async (receiptId, intent) => post(`/goods-receipts/${seg(receiptId)}/cancel`, undefined, needIntent(intent)),
+  listGoodsReceipts: (orderId) => api(`/purchase-orders/${seg(orderId)}/receipts`),
   listSupplierPayments: (query = "") => paged("/supplier-payments", query),
   createSupplierPayment: async (payload, intent) => post("/supplier-payments", payload, needIntent(intent)),
   listSupplierReturns: (query = "") => paged("/supplier-returns", query),

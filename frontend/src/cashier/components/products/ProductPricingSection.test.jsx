@@ -2,13 +2,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import ProductPricingSection from "./ProductPricingSection";
 
-describe("ProductPricingSection with total quantity (عدد القطع)", () => {
+describe("ProductPricingSection: light definition, optional opening balance", () => {
   it("renders a dedicated field for total pieces / quantity", () => {
     const form = { sellPrice: "250", unitCost: "150", threshold: "5", totalQuantity: "100" };
     const html = renderToStaticMarkup(
       <ProductPricingSection form={form} onPatch={() => {}} rowsCount={0} />
     );
-    expect(html).toContain("عدد القطع (الكمية الإجمالية للموديل)");
+    expect(html).toContain("رصيد افتتاحي (اختياري — صفر مسموح)");
+    expect(html).toContain("سيبها صفر واحفظ المنتج تعريف بس");
     expect(html).toContain('value="100"');
     expect(html).toContain("سعر البيع (ج.م)");
     expect(html).toContain("تكلفة الوحدة / الشراء (ج.م)");

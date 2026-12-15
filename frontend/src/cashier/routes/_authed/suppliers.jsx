@@ -112,7 +112,7 @@ export default function SuppliersPage() {
       toast.success(editing ? "تم حفظ بيانات المورد" : `تمت إضافة المورد ${body.name}`);
     };
     if (editing) updateSupplier.mutate({ id: editing.id, body }, { onSuccess: done });
-    else createSupplier.mutate(body, { onSuccess: done });
+    else createSupplier.mutate({ slot: "create-supplier", payload: body }, { onSuccess: done });
   }
 
   function submitPayment(payload) {

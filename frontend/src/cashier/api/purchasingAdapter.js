@@ -13,11 +13,19 @@
  */
 import { isWireMoney, mulMoney, sumMoney, toMinor, toWire } from "./money";
 import { foldedIncludes } from "@/cashier/lib/searchText";
+import { sizeRank } from "@/cashier/lib/variantPicker";
 
 export const PAYMENT_METHODS = ["cash", "card", "wallet", "bank_transfer"];
 export const RETURN_SETTLEMENTS = ["credit", "cash", "replace"];
 
-export const RECEIPT_LABEL = { draft: "مسودة", received: "مستلمة", cancelled: "ملغاة" };
+export const RECEIPT_LABEL = {
+  draft: "مسودة",
+  approved: "طلب من مورد",
+  sent: "طلب من مورد",
+  partially_received: "استلام جزئي",
+  received: "مستلمة",
+  cancelled: "ملغاة",
+};
 export const PAYMENT_LABEL = { unpaid: "غير مدفوعة", partial: "مدفوعة جزئيًا", paid: "مدفوعة بالكامل" };
 export const RETURN_STATUS_LABEL = { review: "بانتظار المورد", accepted: "مقبول", rejected: "مرفوض" };
 export const SETTLEMENT_LABEL = { credit: "خصم من الحساب", cash: "استرداد نقدي", replace: "استبدال" };
@@ -81,9 +89,21 @@ export function addLine(lines, { variantId, label, qty, unitCost }) {
 export const linesTotal = (lines) => sumMoney(lines.map((l) => l.total));
 export const piecesOf = (lines) => lines.reduce((s, l) => s + l.qty, 0);
 
-/** Validate a new purchase order. { ok, payload } | { ok:false, error }. */
+/**
+ * Validate a new purchase order / goods arrival. { ok, payload } | { ok:false, error }.
+ *
+ * «وصلت بضاعة» names a supplier three ways, all optional: an existing one
+ * (`supplierId`), a quick name typed at receiving time (`supplierName`,
+ * found-or-created by the server in the same transaction), or nobody — the
+ * stock and cost are recorded and no payable is invented. The warehouse is
+ * EXPLICIT: goods land somewhere named on the screen, never in a silent
+ * server default the owner cannot see or change.
+ */
 export function buildPurchaseOrder(form) {
-  if (!form.supplierId) return { ok: false, error: "اختر المورد" };
+  const supplierName = String(form.supplierName ?? "").trim();
+  if (form.supplierId && supplierName) return { ok: false, error: "سمِّ المورد مرة واحدة: اختره من القائمة أو اكتب اسمه، مش الاتنين" };
+  if (supplierName.length > 255) return { ok: false, error: "اسم المورد أطول من 255 حرفًا" };
+  if (!form.warehouseId) return { ok: false, error: "اختر المخزن اللي هتدخل فيه البضاعة" };
   if (!form.lines?.length) return { ok: false, error: "أضف بندًا واحدًا على الأقل قبل الحفظ" };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(form.date ?? ""))) return { ok: false, error: "اختر تاريخ الفاتورة" };
   const note = String(form.note ?? "").trim();
@@ -91,15 +111,89 @@ export function buildPurchaseOrder(form) {
   return {
     ok: true,
     payload: {
-      supplier_id: form.supplierId,
+      ...(form.supplierId ? { supplier_id: form.supplierId } : {}),
+      ...(supplierName ? { supplier_name: supplierName } : {}),
       order_date: form.date,
-      // The till records goods that ALREADY arrived. A draft is a separate, later feature.
+      // receive_now=true is «وصلت بضاعة» (stock moves now); false is the
+      // draft / «طلبت من مورد» document that moves nothing until confirmed.
       receive_now: form.receiveNow !== false,
+      warehouse_id: form.warehouseId,
       ...(note ? { note } : {}),
-      ...(form.warehouseId ? { warehouse_id: form.warehouseId } : {}),
       lines: form.lines.map((l) => ({ variant_id: l.variantId, quantity: String(l.qty), unit_cost: l.unitCost })),
     },
   };
+}
+
+/**
+ * The colour × size matrix of one model, for receiving: rows are colours,
+ * columns are sizes in shop order, each cell is the variant (or null where
+ * the model has no such combination — that cell is not orderable).
+ */
+export function receivingMatrix(variants = []) {
+  const colours = [...new Set(variants.map((v) => String(v.color ?? "").trim()))];
+  const sizes = [...new Set(variants.map((v) => String(v.size ?? "").trim()))].sort((a, b) => {
+    const [ra, rb] = [sizeRank(a), sizeRank(b)];
+    return ra[0] - rb[0] || ra[1] - rb[1] || a.localeCompare(b, "ar");
+  });
+  const cell = (colour, size) =>
+    variants.find((v) => String(v.color ?? "").trim() === colour && String(v.size ?? "").trim() === size) ?? null;
+  return { colours, sizes, cell };
+}
+
+/**
+ * Matrix quantities -> purchase lines at ONE unit cost for the piece.
+ * `quantities` maps variantId -> typed quantity; empty/zero cells are
+ * simply not arriving. A typed non-whole or negative quantity is refused
+ * by name, never silently dropped or rounded.
+ */
+export function matrixLines(variants = [], quantities = {}, unitCost) {
+  const cost = parseCost(unitCost);
+  if (!cost) return { ok: false, error: "اكتب تكلفة القطعة (رقم بحد أقصى خانتين عشريتين، والصفر مسموح)" };
+  let lines = [];
+  for (const v of variants) {
+    const raw = String(quantities[v.id] ?? "").trim();
+    if (!raw || raw === "0") continue;
+    const label = [v.productName, v.color, v.size].filter(Boolean).join(" · ");
+    const r = addLine(lines, { variantId: v.id, label, qty: raw, unitCost: cost });
+    if (!r.ok) return { ok: false, error: `${label}: ${r.error}` };
+    lines = r.lines;
+  }
+  if (!lines.length) return { ok: false, error: "اكتب كمية واحدة على الأقل في المصفوفة" };
+  return { ok: true, lines };
+}
+
+/**
+ * A partial receipt against an open order («طلبت من مورد» ثم وصل جزء):
+ * per order line, how many arrived good and how many arrived damaged.
+ * Damaged (`reject`) units close that part of the order without entering
+ * stock or the payable; what is neither stays open for the next delivery.
+ * Entries: [{ lineId, variantId, remaining, good, damaged, unitCost }].
+ */
+export function buildGoodsReceipt(entries = []) {
+  const lines = [];
+  for (const e of entries) {
+    const good = String(e.good ?? "").trim();
+    const damaged = String(e.damaged ?? "").trim();
+    const goodQty = good && good !== "0" ? parseQuantity(good) : 0;
+    const damagedQty = damaged && damaged !== "0" ? parseQuantity(damaged) : 0;
+    if (good && good !== "0" && !goodQty) return { ok: false, error: "الكمية السليمة لازم تكون رقمًا صحيحًا أكبر من صفر" };
+    if (damaged && damaged !== "0" && !damagedQty) return { ok: false, error: "الكمية التالفة لازم تكون رقمًا صحيحًا أكبر من صفر" };
+    if (!goodQty && !damagedQty) continue;
+    const remaining = Number(e.remaining) || 0;
+    if (goodQty + damagedQty > remaining) {
+      return { ok: false, error: `المستلم (${goodQty + damagedQty}) أكبر من المتبقي على البند (${remaining})` };
+    }
+    const cost = parseCost(e.unitCost);
+    if (!cost) return { ok: false, error: "سعر الشراء لازم يكون رقمًا بحد أقصى خانتين عشريتين" };
+    if (goodQty) {
+      lines.push({ purchase_order_line_id: e.lineId, variant_id: e.variantId, quantity: goodQty, unit_cost: cost, condition: "good" });
+    }
+    if (damagedQty) {
+      lines.push({ purchase_order_line_id: e.lineId, variant_id: e.variantId, quantity: damagedQty, unit_cost: cost, condition: "reject" });
+    }
+  }
+  if (!lines.length) return { ok: false, error: "اكتب الكمية اللي وصلت فعلًا (سليم أو تالف) في بند واحد على الأقل" };
+  return { ok: true, payload: { lines } };
 }
 
 /** Validate a payment to a supplier. `owed` is the order's remaining balance (wire text) or null. */
@@ -206,6 +300,7 @@ export function supplierFromApi(s) {
 
 export function orderFromApi(o, { suppliers = {}, variants = {} } = {}) {
   const items = (o.lines ?? []).map((l) => ({
+    lineId: l.id ?? null,
     variantId: l.variant_id,
     // The server names the line now; the sellable catalog is only a fallback for older
     // responses. A line no source can name is a deleted item, not a dash.
@@ -213,6 +308,9 @@ export function orderFromApi(o, { suppliers = {}, variants = {} } = {}) {
     color: l.color ?? variants[l.variant_id]?.color ?? "",
     size: l.size ?? variants[l.variant_id]?.size ?? "",
     qty: l.quantity,
+    // Arrived so far; the gap is what a partial receipt may still bring.
+    quantityReceived: l.quantity_received ?? 0,
+    remaining: Math.max(0, l.quantity - (l.quantity_received ?? 0)),
     unitCost: l.unit_cost,
     total: l.line_total,
   }));
@@ -220,8 +318,9 @@ export function orderFromApi(o, { suppliers = {}, variants = {} } = {}) {
     id: o.id,
     number: o.number,
     date: o.order_date,
-    supplierId: o.supplier_id,
-    supplierName: suppliers[o.supplier_id] ?? "مورّد محذوف",
+    supplierId: o.supplier_id ?? null,
+    // No supplier named at receiving is a fact, not a deleted supplier.
+    supplierName: o.supplier_id ? (suppliers[o.supplier_id] ?? "مورّد محذوف") : "بدون مورد",
     items,
     pieces: items.reduce((s, i) => s + i.qty, 0),
     total: o.total,
@@ -263,17 +362,28 @@ export function returnFromApi(r, { suppliers = {}, variants = {}, orders = {} } 
 
 /* ------------------------------------------------------------- summaries */
 
-/** Orders summary. A cancelled/draft order owes nothing and is not "supplied": only received ones count. */
+/**
+ * Orders summary. A cancelled/draft order owes nothing and is not
+ * "supplied". A PARTIALLY received order already put stock on the shelf and
+ * money on the payable, so it counts — at its received balance, which the
+ * server derives from what arrived, not the full order total. Pieces count
+ * what arrived. An order with no supplier owes nobody and is never
+ * "unpaid".
+ */
 export function purchasesSummary(rows) {
-  const live = rows.filter((r) => r.receipt === "received");
+  const live = rows.filter((r) => r.receipt === "received" || r.receipt === "partially_received");
+  const arrivedPieces = (r) =>
+    r.receipt === "partially_received"
+      ? (r.items ?? []).reduce((s, i) => s + (i.quantityReceived ?? 0), 0)
+      : r.pieces;
   return {
     count: rows.length,
     receivedCount: live.length,
     total: sumMoney(live.map((r) => r.total)),
     paid: sumMoney(live.map((r) => r.paid)),
     balance: sumMoney(live.map((r) => r.balance)),
-    pieces: live.reduce((s, r) => s + r.pieces, 0),
-    unpaidCount: live.filter((r) => r.payment !== "paid").length,
+    pieces: live.reduce((s, r) => s + arrivedPieces(r), 0),
+    unpaidCount: live.filter((r) => r.supplierId && r.payment !== "paid").length,
   };
 }
 

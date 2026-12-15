@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 849,
-    "sha256": "e96fa499d0b563fdaea9939b0bf17d95bbed80680290bf5c6fd6b3460fd4f161",
+    "operations": 851,
+    "sha256": "2e9c21657065bcd290d9b310a282112be672f636455da2d2ea44e3b8fe36d6d6",
     "typed_operations": 500
   },
   "spec": {
@@ -20089,6 +20089,67 @@
           "title": "OpenStocktakeRequest",
           "type": "object"
         },
+        "OpeningStockBatchRequest": {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/OpeningStockRequest"
+              },
+              "maxItems": 500,
+              "minItems": 1,
+              "title": "Items",
+              "type": "array"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "OpeningStockBatchRequest",
+          "type": "object"
+        },
+        "OpeningStockRequest": {
+          "properties": {
+            "quantity": {
+              "exclusiveMinimum": 0.0,
+              "maximum": 1000000.0,
+              "title": "Quantity",
+              "type": "integer"
+            },
+            "unit_cost": {
+              "anyOf": [
+                {
+                  "minimum": 0.0,
+                  "type": "number"
+                },
+                {
+                  "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unit Cost"
+            },
+            "variant_id": {
+              "format": "uuid",
+              "title": "Variant Id",
+              "type": "string"
+            },
+            "warehouse_id": {
+              "format": "uuid",
+              "title": "Warehouse Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "variant_id",
+            "warehouse_id",
+            "quantity"
+          ],
+          "title": "OpeningStockRequest",
+          "type": "object"
+        },
         "OrderItemRequest": {
           "properties": {
             "lot_id": {
@@ -22380,9 +22441,28 @@
               "type": "boolean"
             },
             "supplier_id": {
-              "format": "uuid",
-              "title": "Supplier Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
+            },
+            "supplier_name": {
+              "anyOf": [
+                {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Name"
             },
             "warehouse_id": {
               "anyOf": [
@@ -22398,7 +22478,6 @@
             }
           },
           "required": [
-            "supplier_id",
             "lines"
           ],
           "title": "PoIn",
@@ -22473,6 +22552,11 @@
             },
             "quantity": {
               "title": "Quantity",
+              "type": "integer"
+            },
+            "quantity_received": {
+              "default": 0,
+              "title": "Quantity Received",
               "type": "integer"
             },
             "size": {
@@ -22575,8 +22659,15 @@
               "type": "string"
             },
             "supplier_id": {
-              "title": "Supplier Id",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Supplier Id"
             },
             "total": {
               "title": "Total",
@@ -73741,6 +73832,218 @@
           ]
         }
       },
+      "/api/v1/inventory/opening-stock": {
+        "post": {
+          "description": "The starting position, as its own recorded movement.\n\nOpening stock written through the manual movements route had to call\nitself `adjustment` (`opening_stock` is service-only, so nobody can fake\na starting position), which polluted every correction report with the\nday the shop moved to FIHRIST. This route is the service writing it:\nreason `opening_stock`, the stated cost on the movement, and the\nmoving average seeded only when none exists yet — never overwritten.",
+          "operationId": "record_opening_stock_api_v1_inventory_opening_stock_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningStockRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Record Opening Stock",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/opening-stock/batch": {
+        "post": {
+          "description": "Opening balances for many warehouses in ONE transaction.\n\nWarehouse distribution of a new product's opening balance is both facts\nat once: each leg is an `opening_stock` movement (never an `adjustment`\nmasquerade), and the legs land all-or-nothing — a failure halfway used\nto leave half the starting position distributed and a retry doubled the\nlegs that had landed. The stated cost seeds the moving average once per\nvariant (a typed zero is unknown, never a known-zero cost), and the\nopening-stock idempotency prefix replays a lost response instead of\nre-distributing.",
+          "operationId": "record_opening_stock_batch_api_v1_inventory_opening_stock_batch_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningStockBatchRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Record Opening Stock Batch",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
       "/api/v1/inventory/putaway": {
         "post": {
           "operationId": "putaway_stock_api_v1_inventory_putaway_post",
@@ -109460,7 +109763,7 @@
               "schema": {
                 "anyOf": [
                   {
-                    "pattern": "^(draft|received|partially_received|cancelled)$",
+                    "pattern": "^(draft|approved|sent|received|partially_received|cancelled)$",
                     "type": "string"
                   },
                   {

@@ -552,7 +552,8 @@ class PurchaseService:
         session: AsyncSession,
         tenant_id: UUID,
         *,
-        supplier_id: UUID,
+        supplier_id: UUID | None = None,
+        supplier_name: str | None = None,
         lines: list[dict],
         order_date: date | None = None,
         warehouse_id: UUID | None = None,
@@ -560,9 +561,33 @@ class PurchaseService:
         receive_now: bool = False,
         created_by: UUID | None = None,
     ) -> PurchaseOrder:
-        supplier = await SupplierService.get(session, tenant_id, supplier_id)
-        if supplier.status != "active":
-            raise ConflictError("this supplier is inactive")
+        # «وصلت بضاعة» names a supplier three ways, all optional: an existing
+        # supplier, a quick name typed at receiving time (found or created in
+        # this same transaction, so a retry can never mint a second supplier
+        # with the same name), or nobody at all. Both an id and a name is a
+        # contradiction the caller must resolve, not a merge to guess at.
+        quick_name = SupplierService._clean(supplier_name, "supplier_name", 255)
+        if supplier_id is not None and quick_name:
+            raise ValidationError("name the supplier once: supplier_id or supplier_name, not both")
+        if quick_name:
+            existing = (
+                await session.execute(
+                    select(Supplier).where(
+                        Supplier.tenant_id == tenant_id,
+                        func.lower(Supplier.name) == quick_name.lower(),
+                    )
+                )
+            ).scalar_one_or_none()
+            if existing is not None:
+                if existing.status != "active":
+                    raise ConflictError("this supplier is inactive")
+                supplier_id = existing.id
+            else:
+                supplier_id = (await SupplierService.create(session, tenant_id, name=quick_name)).id
+        elif supplier_id is not None:
+            supplier = await SupplierService.get(session, tenant_id, supplier_id)
+            if supplier.status != "active":
+                raise ConflictError("this supplier is inactive")
         if not lines:
             raise ValidationError("a purchase order needs at least one line")
         if len(lines) > 200:
@@ -975,6 +1000,10 @@ class SupplierPaymentService:
 
         if purchase_order_id is not None:
             order = await PurchaseService.get(session, tenant_id, purchase_order_id)
+            if order.supplier_id is None:
+                raise ValidationError(
+                    "that purchase order names no supplier: there is nobody to pay"
+                )
             if order.supplier_id != supplier_id:
                 raise ValidationError("that purchase order belongs to another supplier")
             if order.status not in ("received", "partially_received"):
@@ -1245,6 +1274,10 @@ class SupplierReturnService:
             ).scalar_one_or_none()
             if order is None:
                 raise NotFoundError("purchase order not found")
+            if order.supplier_id is None:
+                raise ValidationError(
+                    "that purchase order names no supplier: there is nobody to return to"
+                )
             if order.supplier_id != supplier_id:
                 raise ValidationError("that purchase order belongs to another supplier")
             if order.status not in ("received", "partially_received"):
@@ -1552,19 +1585,17 @@ class GoodsReceiptService:
         )
 
         clean: list[dict] = []
-        seen_pol: set[UUID] = set()
+        # One order line may arrive in several conditions in ONE receipt —
+        # 60 good + 10 damaged is a single delivery, not two documents.
+        # The same line in the SAME condition twice is still a duplicate to
+        # merge; the remaining-quantity checks below run on the summed total.
+        seen_pol: set[tuple[UUID, str]] = set()
+        summed_pol: dict[UUID, int] = {}
         for idx, raw in enumerate(lines, start=1):
             try:
                 pol_id = UUID(str(raw.get("purchase_order_line_id")))
             except (ValueError, AttributeError, TypeError) as exc:
                 raise ValidationError(f"line {idx}: purchase_order_line_id is not valid") from exc
-
-            if pol_id in seen_pol:
-                raise ValidationError(
-                    f"line {idx}: duplicate purchase_order_line_id; "
-                    "merge the quantities into one line"
-                )
-            seen_pol.add(pol_id)
 
             if pol_id not in po_line_map:
                 raise NotFoundError(
@@ -1591,21 +1622,15 @@ class GoodsReceiptService:
                     f"line {idx}: condition must be one of {sorted(GOODS_RECEIPT_CONDITIONS)}"
                 )
 
+            if (pol_id, condition) in seen_pol:
+                raise ValidationError(
+                    f"line {idx}: duplicate purchase_order_line_id in condition "
+                    f"'{condition}'; merge the quantities into one line"
+                )
+            seen_pol.add((pol_id, condition))
+            summed_pol[pol_id] = summed_pol.get(pol_id, 0) + qty
+
             lot_code, lot_expires_at = _clean_batch(raw, idx)
-
-            already = po_line.quantity_received or 0
-            remaining = po_line.quantity - already
-            if qty > remaining and not over_receipt_allowed:
-                raise ValidationError(
-                    f"line {idx}: receiving {qty} but only {remaining} remain on the PO line "
-                    f"(ordered {po_line.quantity}, already received {already})"
-                )
-
-            if qty < remaining and not partial_allowed:
-                raise ValidationError(
-                    f"line {idx}: receiving {qty} of the {remaining} still due, but "
-                    "purchasing.allow_partial_receipt is off: receive the full remaining quantity"
-                )
 
             line_total = (unit_cost * qty).quantize(Decimal("0.0001"))
             clean.append(
@@ -1620,6 +1645,24 @@ class GoodsReceiptService:
                     "lot_expires_at": lot_expires_at,
                 }
             )
+
+        # Over/partial are judged on the SUM across conditions for one order
+        # line: 60 good + 40 damaged closes a line of 100, it is not a
+        # partial receipt of 60.
+        for pol_id, qty in summed_pol.items():
+            po_line = po_line_map[pol_id]
+            already = po_line.quantity_received or 0
+            remaining = po_line.quantity - already
+            if qty > remaining and not over_receipt_allowed:
+                raise ValidationError(
+                    f"receiving {qty} but only {remaining} remain on the PO line "
+                    f"(ordered {po_line.quantity}, already received {already})"
+                )
+            if qty < remaining and not partial_allowed:
+                raise ValidationError(
+                    f"receiving {qty} of the {remaining} still due, but "
+                    "purchasing.allow_partial_receipt is off: receive the full remaining quantity"
+                )
 
         note_clean = (note or "").strip()[:255] or None
         receipt = GoodsReceipt(
