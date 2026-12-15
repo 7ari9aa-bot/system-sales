@@ -85,7 +85,7 @@ export default function FbComment({ comment, postId, pageName, pageAvatar, lang,
     run(() => send, () => { setDraft(""); setReplying(false); setPrivateOpen(false); setTagged(true); });
   };
   const toggleLike = () => run(async () => { await actions.like(comment.id, !liked); setPressed(!liked); });
-  const link = "font-semibold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff] disabled:opacity-50";
+  const link = "font-semibold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)] disabled:opacity-50";
   const shownLikes = shownLikeCount(comment, liked);
   const actions_ = commentActions(comment, depth);
   return (
@@ -104,7 +104,7 @@ export default function FbComment({ comment, postId, pageName, pageAvatar, lang,
             <p dir="auto" className="whitespace-pre-wrap break-words">{comment.text}</p>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 px-3 text-[12px]" style={{ color: FB.text2 }}>
-            {commentActions(comment, depth).like && <button type="button" aria-pressed={liked} disabled={busy} onClick={toggleLike} className={cn(link, liked && "text-[#0866ff]")}>{liked ? (ar ? "إزالة أعجبني" : "Remove like") : (ar ? "أعجبني" : "Like")}</button>}
+            {commentActions(comment, depth).like && <button type="button" aria-pressed={liked} disabled={busy} onClick={toggleLike} className={cn(link, liked && "text-[var(--fb-link)]")}>{liked ? (ar ? "إزالة أعجبني" : "Remove like") : (ar ? "أعجبني" : "Like")}</button>}
             {actions_.reply && <button type="button" onClick={() => { setReplying((v) => !v); setPrivateOpen(false); setTagged(true); }} className={link}>{ar ? "رد" : "Reply"}</button>}
             <span data-testid="comment-like-count" className="inline-flex items-center gap-1 font-normal" title={ar ? "الإعجابات" : "Likes"}><span className="grid h-4 w-4 place-items-center rounded-full text-[9px] text-white" style={{ background: FB.blue }} aria-hidden="true">👍</span>{shownLikes}</span>
             {comment.hidden && <span className="font-normal">{ar ? "مخفي" : "Hidden"}</span>}
@@ -114,7 +114,7 @@ export default function FbComment({ comment, postId, pageName, pageAvatar, lang,
             {!comment.isPage && !comment.hidden && !comment.privateRepliedAt && canPrivateReply(comment) && (
               <button type="button" onClick={() => { setPrivateOpen(true); setReplying(true); }} className={link}>{ar ? "رد خاص" : "Message privately"}</button>
             )}
-            <button type="button" disabled={busy} onClick={() => { if (window.confirm(ar ? "حذف هذا التعليق نهائيًا؟" : "Delete this comment for good?")) run(() => actions.removeComment(comment.id, postId)); }} className={cn(link, "hover:text-[#e41e3f]")}>{ar ? "حذف" : "Delete"}</button>
+            <button type="button" disabled={busy} onClick={() => { if (window.confirm(ar ? "حذف هذا التعليق نهائيًا؟" : "Delete this comment for good?")) run(() => actions.removeComment(comment.id, postId)); }} className={cn(link, "hover:text-[var(--ms-danger)]")}>{ar ? "حذف" : "Delete"}</button>
           </div>
           {error && <p role="alert" className="mt-1 px-3 text-[12px]" style={{ color: FB.red }}>{error}</p>}
         </div>
@@ -129,13 +129,13 @@ export default function FbComment({ comment, postId, pageName, pageAvatar, lang,
           <FbAvatar src={pageAvatar} name={pageName} size="h-7 w-7" />
           <div className="flex min-w-0 flex-1 items-center gap-1 rounded-full px-3" style={{ background: FB.bubble }}>
             {!privateOpen && tagged && mentionHandle(comment) && (
-              <span data-testid="fb-mention-chip" className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#e7f3ff] px-1.5 py-0.5 text-[14px] font-medium text-[#0866ff]">
+              <span data-testid="fb-mention-chip" className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--ms-selected)] px-1.5 py-0.5 text-[14px] font-medium text-[var(--fb-link)]">
                 {mentionHandle(comment).label}
                 <button type="button" onClick={() => setTagged(false)} aria-label={ar ? "إزالة الإشارة" : "Remove mention"} className="leading-none hover:text-[#0b57d0]">×</button>
               </span>
             )}
-            <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto" disabled={busy} aria-label={privateOpen ? (ar ? "رد خاص" : "Private reply") : (ar ? "رد" : "Reply")} placeholder={privateOpen ? (ar ? "رسالة خاصة للمعلّق في ماسنجر..." : "Private message in Messenger...") : (ar ? `الرد باسم ${pageName}...` : `Reply as ${pageName}...`)} className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[#65676b]" />
-            <button type="submit" disabled={!draft.trim() || busy} aria-label={ar ? "إرسال" : "Send"} className="px-1 text-[14px] font-semibold text-[#0866ff] disabled:text-[#bcc0c4]">{ar ? "إرسال" : "Send"}</button>
+            <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} dir="auto" disabled={busy} aria-label={privateOpen ? (ar ? "رد خاص" : "Private reply") : (ar ? "رد" : "Reply")} placeholder={privateOpen ? (ar ? "رسالة خاصة للمعلّق في ماسنجر..." : "Private message in Messenger...") : (ar ? `الرد باسم ${pageName}...` : `Reply as ${pageName}...`)} className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[var(--ms-secondary)]" />
+            <button type="submit" disabled={!draft.trim() || busy} aria-label={ar ? "إرسال" : "Send"} className="px-1 text-[14px] font-semibold text-[var(--fb-link)] disabled:text-[var(--fb-icon)]">{ar ? "إرسال" : "Send"}</button>
           </div>
         </form>
       )}

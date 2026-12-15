@@ -46,7 +46,7 @@
   font-variant-numeric:tabular-nums;unicode-bidi:isolate}
 .ds-smart-meta{display:flex;flex-wrap:wrap;align-items:center;gap:var(--ds-space-2) var(--ds-space-3);
   font-size:var(--ds-text-xs);color:var(--ds-ink-muted);line-height:var(--ds-leading-body)}
-.ds-smart-delta{font-weight:var(--ds-weight-semibold);font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+.ds-smart-delta{display:inline-flex;align-items:center;gap:var(--ds-space-1);font-weight:var(--ds-weight-semibold);font-variant-numeric:tabular-nums;unicode-bidi:isolate}
 .ds-smart-delta--up{color:var(--ds-success)} .ds-smart-delta--down{color:var(--ds-danger)}
 .ds-smart-spark{color:var(--ds-action);width:96px;height:32px;flex:none}
 .ds-smart-insufficient{font-size:var(--ds-text-sm);color:var(--ds-ink-muted);line-height:var(--ds-leading-body)}
@@ -116,3 +116,5 @@
 .ds-dialog h2{margin:0;font-size:var(--ds-text-md);font-weight:var(--ds-weight-semibold);line-height:var(--ds-leading-tight)}
 .ds-dialog-body{font-size:var(--ds-text-sm);color:var(--ds-ink-muted);line-height:var(--ds-leading-body)}
 .ds-dialog-actions{display:flex;gap:var(--ds-space-3);justify-content:flex-end;flex-wrap:wrap}
+
+@media (max-width:640px){.ds-table th,.ds-table td{padding-inline:var(--ds-space-3)}.ds-card{padding:var(--ds-space-4)}.ds-moneybar{bottom:var(--ds-space-3)}}

@@ -1,6 +1,6 @@
 // Messenger-only presentation rules, kept as pure functions so the chat can be
 // tested without a browser. Values follow Messenger's own web chat:
-//   - a sent bubble is the blue-to-purple brand gradient, a received one is #F0F0F0;
+//   - a sent bubble is the blue-to-purple brand gradient, a received one is var(--ms-bubble-in);
 //   - bubbles are 18px round, but two bubbles that belong together are squared to
 //     4px on the edge where they meet, on the sender's side only;
 //   - Messenger has no ticks: nothing for sent, and the reader's avatar once seen;
@@ -59,12 +59,12 @@ export function messengerBubbleCorners({ out, first, last }) {
 
 /** A sent bubble wears the chat theme's gradient; a received one is flat grey. */
 export function messengerBubbleBackground(theme, out) {
-  if (!out) return theme?.in || "#F0F0F0";
+  if (!out) return theme?.in || "var(--ms-bubble-in)";
   const gradient = theme?.gradient;
   if (Array.isArray(gradient) && gradient.length >= 2) {
     return `linear-gradient(135deg, ${gradient[0]}, ${gradient[1]})`;
   }
-  return theme?.accent || theme?.out || "#0084FF";
+  return theme?.accent || theme?.out || "var(--ms-accent)";
 }
 
 /**

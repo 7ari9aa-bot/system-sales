@@ -47,7 +47,7 @@ export default function InstagramSettingsPage() {
             : "Common questions a customer can tap to start a chat. Up to 4. They show in Instagram's mobile app, not on desktop."}
         </p>
         {demoAccount ? (
-          <p data-testid="ig-ice-demo" className="mt-4 rounded-xl bg-[#f3f5f7] px-4 py-3 text-[14px]">{ar ? "اربط حساب إنستجرام حقيقيًا لتعديل أسئلة البداية." : "Connect a real Instagram account to edit ice breakers."}</p>
+          <p data-testid="ig-ice-demo" className="mt-4 rounded-xl bg-[var(--ig-hover)] px-4 py-3 text-[14px]">{ar ? "اربط حساب إنستجرام حقيقيًا لتعديل أسئلة البداية." : "Connect a real Instagram account to edit ice breakers."}</p>
         ) : state.loading ? (
           <p role="status" className="mt-4 text-[14px]" style={{ color: IG.secondary }}>{ar ? "جارٍ التحميل..." : "Loading..."}</p>
         ) : (
@@ -57,19 +57,19 @@ export default function InstagramSettingsPage() {
                 <li key={i} className="flex items-center gap-2">
                   <input value={q} onChange={(e) => setItems(items.map((t, n) => (n === i ? e.target.value : t)))} dir="auto" data-testid="ig-ice-input"
                     aria-label={`${ar ? "سؤال" : "Question"} ${i + 1}`} placeholder={ar ? "اكتب سؤالًا" : "Write a question"}
-                    className="h-10 min-w-0 flex-1 rounded-full bg-[#f3f5f7] px-4 text-[14px] outline-none placeholder:text-[#6a717a]" />
-                  <button type="button" onClick={() => setItems(items.filter((_, n) => n !== i))} aria-label={ar ? "حذف السؤال" : "Remove question"} className="shrink-0 rounded-full px-2 text-[18px] leading-none text-[#6a717a] hover:bg-[#f3f5f7]">×</button>
+                    className="h-10 min-w-0 flex-1 rounded-full bg-[var(--ig-hover)] px-4 text-[14px] outline-none placeholder:text-[var(--ig-secondary)]" />
+                  <button type="button" onClick={() => setItems(items.filter((_, n) => n !== i))} aria-label={ar ? "حذف السؤال" : "Remove question"} className="shrink-0 rounded-full px-2 text-[18px] leading-none text-[var(--ig-secondary)] hover:bg-[var(--ig-hover)]">×</button>
                 </li>
               ))}
             </ul>
             {items.length < MAX && (
-              <button type="button" data-testid="ig-ice-add" onClick={() => setItems([...items, ""])} className="mt-3 text-[14px] font-semibold text-[#0095f6] hover:text-[#00376b]">{ar ? "إضافة سؤال" : "Add a question"}</button>
+              <button type="button" data-testid="ig-ice-add" onClick={() => setItems([...items, ""])} className="mt-3 text-[14px] font-semibold text-[var(--ig-accent)] hover:text-[var(--ig-link)]">{ar ? "إضافة سؤال" : "Add a question"}</button>
             )}
             {repeated && <p role="alert" className="mt-2 text-[12px]" style={{ color: IG.error }}>{ar ? "الأسئلة لازم تكون مختلفة عن بعضها." : "Questions must differ from each other."}</p>}
             {state.error && <p role="alert" data-testid="ig-ice-error" className="mt-2 text-[14px]" style={{ color: IG.error }}>{state.error}</p>}
             {state.done && !state.error && <p role="status" data-testid="ig-ice-done" className="mt-2 text-[14px]" style={{ color: IG.secondary }}>{ar ? "تم الحفظ." : "Saved."}</p>}
             <button type="button" data-testid="ig-ice-save" onClick={save} disabled={state.saving || repeated || unchanged}
-              className="mt-4 h-9 rounded-lg bg-[#4a5df9] px-5 text-[14px] font-semibold text-white hover:bg-[#3a4de0] disabled:opacity-40">{state.saving ? (ar ? "جارٍ الحفظ..." : "Saving...") : (ar ? "حفظ" : "Save")}</button>
+              className="mt-4 h-9 rounded-lg bg-[var(--ig-out)] px-5 text-[14px] font-semibold text-white hover:bg-[#3a4de0] disabled:opacity-40">{state.saving ? (ar ? "جارٍ الحفظ..." : "Saving...") : (ar ? "حفظ" : "Save")}</button>
           </>
         )}
       </div>

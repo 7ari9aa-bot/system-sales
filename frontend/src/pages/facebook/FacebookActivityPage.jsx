@@ -73,7 +73,7 @@ export default function FacebookActivityPage() {
     const href = event.parent_id ? `/facebook/posts/${encodeURIComponent(event.parent_id)}` : "/facebook/activity";
     return (
       <li key={event.id}>
-        <Link to={href} className="flex items-center gap-3 rounded-lg p-2 hover:bg-[#f2f2f2]">
+        <Link to={href} className="flex items-center gap-3 rounded-lg p-2 hover:bg-[var(--fb-hover)]">
           <span className="relative shrink-0"><FbAvatar src="" name={event.actor_name || ""} size="h-14 w-14" /><CommentBadge /></span>
           <span className="min-w-0 flex-1 text-[15px] leading-5" style={{ color: event.read ? FB.text2 : FB.text }}>
             <span dir="auto">{line}</span>
@@ -92,7 +92,7 @@ export default function FacebookActivityPage() {
     const mention = !comment.text && !comment.author;
     return (
     <li key={comment.id}>
-      <Link to={`/facebook/posts/${encodeURIComponent(post.id)}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-[#f2f2f2]">
+      <Link to={`/facebook/posts/${encodeURIComponent(post.id)}`} className="flex items-center gap-3 rounded-lg p-2 hover:bg-[var(--fb-hover)]">
         <span className="relative shrink-0"><FbAvatar src="" name={comment.author} size="h-14 w-14" /><CommentBadge /></span>
         <span className="min-w-0 flex-1 text-[15px] leading-5" style={{ color: waiting ? FB.text : FB.text2 }}>
           {mention ? (
@@ -107,19 +107,19 @@ export default function FacebookActivityPage() {
     </li>
     );
   };
-  const tab = (active) => cn("rounded-full px-3 py-1.5 text-[15px] font-semibold", active ? "bg-[#e7f3ff] text-[#0866ff]" : "text-[#050505] hover:bg-[#f2f2f2]");
+  const tab = (active) => cn("rounded-full px-3 py-1.5 text-[15px] font-semibold", active ? "bg-[var(--ms-selected)] text-[var(--fb-link)]" : "text-[var(--ms-text)] hover:bg-[var(--fb-hover)]");
 
   return (
     <div className="h-full overflow-y-auto" data-testid="facebook-activity">
       <div className="mx-auto my-4 w-full max-w-[680px] rounded-lg bg-white p-3 shadow-[0_1px_2px_rgba(0,0,0,0.2)]">
         <div className="relative flex items-center justify-between">
           <h1 className="px-1 text-[24px] font-bold">{ar ? "الإشعارات" : "Notifications"}</h1>
-          <button type="button" aria-label={ar ? "خيارات" : "Options"} aria-haspopup="menu" aria-expanded={menuOpen} data-testid="fb-notif-menu" onClick={() => setMenuOpen((v) => !v)} className="grid h-9 w-9 place-items-center rounded-full text-[20px] font-bold leading-none hover:bg-[#f2f2f2]" style={{ color: FB.text }}>⋯</button>
+          <button type="button" aria-label={ar ? "خيارات" : "Options"} aria-haspopup="menu" aria-expanded={menuOpen} data-testid="fb-notif-menu" onClick={() => setMenuOpen((v) => !v)} className="grid h-9 w-9 place-items-center rounded-full text-[20px] font-bold leading-none hover:bg-[var(--fb-hover)]" style={{ color: FB.text }}>⋯</button>
           {menuOpen && (
             <ul role="menu" className="absolute end-0 top-10 z-10 min-w-[220px] rounded-lg bg-white p-2 shadow-[0_2px_12px_rgba(0,0,0,0.2)]">
               {headerMenuItems(lang).map((m) => (
                 <li key={m.id} role="none">
-                  <button type="button" role="menuitem" className="w-full rounded-md px-3 py-2 text-start text-[15px] font-semibold hover:bg-[#f2f2f2]" onClick={() => {
+                  <button type="button" role="menuitem" className="w-full rounded-md px-3 py-2 text-start text-[15px] font-semibold hover:bg-[var(--fb-hover)]" onClick={() => {
                     setMenuOpen(false);
                     if (m.id === "markAllRead") markRead.mutate(); else navigate(m.to);
                   }}>{m.label}</button>
@@ -147,7 +147,7 @@ export default function FacebookActivityPage() {
         {fresh.length > 0 && (<><h2 className="px-1 pb-1 pt-2 text-[17px] font-semibold">{ar ? "جديدة" : "New"}</h2><ul>{fresh.map(row)}</ul></>)}
         {earlier.length > 0 && (<><h2 className="px-1 pb-1 pt-2 text-[17px] font-semibold">{ar ? "الأقدم" : "Earlier"}</h2><ul>{earlier.map(row)}</ul></>)}
         {hiddenCount > 0 && (
-          <button type="button" onClick={() => setShowAll(true)} className="mt-2 w-full rounded-md bg-[#e4e6eb] py-2 text-[15px] font-semibold hover:bg-[#d8dadf]">
+          <button type="button" onClick={() => setShowAll(true)} className="mt-2 w-full rounded-md bg-[var(--ms-divider)] py-2 text-[15px] font-semibold hover:bg-[var(--fb-hover-2)]">
             {ar ? "عرض الإشعارات السابقة" : "See previous notifications"}
           </button>
         )}

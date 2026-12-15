@@ -1,14 +1,34 @@
 /* Per-channel replica palettes, light + dark (each platform's own dark mode).
-   FB/IG theme objects and lib/channels.js point at these vars, like WhatsApp. */
+   FB/IG/MS/TG theme objects, lib/channels.js and the inbox components point
+   at these vars, like WhatsApp (whatsapp-theme.css) — so dark mode is one
+   block here instead of a rule per component, and no inbox component holds
+   a literal colour. Light values are the platforms' own (replica); dark
+   values are each platform's own dark theme. Brand accents keep identity
+   in both modes. Elevation phase 1: a governed token file for
+   scripts/design-guard.mjs. */
 :root{
-  --fb-bg:#f2f4f7;--fb-card:#ffffff;--fb-text:#050505;--fb-text2:#65676b;--fb-border:#ced0d4;--fb-divider:#e4e6eb;--fb-hover:#f2f2f2;--fb-blue-soft:#e7f3ff;--fb-bubble:#f0f2f5;
-  --ig-bg:#ffffff;--ig-text:#0c1014;--ig-secondary:#6a717a;--ig-border:#dbdfe4;--ig-hover:#f3f5f7;--ig-button:#f0f2f5;--ig-button-hover:#dbdfe4;--ig-bubble-in:#f3f5f7;--ig-link:#00376b;
-  --ms-bg:#ffffff;--ms-text:#050505;--ms-bubble-in:#f0f0f0;--ms-divider:#e4e6eb;--ms-secondary:#65676b;
-  --tg-bg:#a9cf9a;--tg-panel:#ffffff;--tg-text:#111111;--tg-bubble-out:#efffe6;--tg-bubble-in:#ffffff;--tg-divider:#e6e8ea;--tg-secondary:#5b7a99;
+  --ch-on-accent:#ffffff;--ch-hover-overlay:rgba(0,0,0,0.05);--ch-pill:rgba(255,255,255,0.92);
+  --ch-spark:#fcd34d;--ch-shadow:rgba(0,0,0,0.16);--ch-shadow-soft:rgba(11,20,26,0.13);--ch-shadow-ring:rgba(0,0,0,0.08);--ch-shadow-strong:rgba(11,20,26,0.3);--ch-shadow-tg:rgba(45,70,48,0.14);--ch-warn-bg:#fff8e1;--ch-warn-border:#ffe082;--ch-warn-text:#8a6d00;
+  --ch-approve:#16a34a;--ch-generic-border:#e5e7eb;--ch-generic-surface:#ffffff;
+  --fb-bg:#f2f4f7;--fb-card:#ffffff;--fb-text:#050505;--fb-text2:#65676b;--fb-border:#ced0d4;--fb-divider:#e4e6eb;--fb-hover:#f2f2f2;--fb-blue-soft:#e7f3ff;--fb-bubble:#f0f2f5;--fb-accent:#1877f2;--fb-link:#0866ff;--fb-hover-2:#d8dadf;--fb-icon:#bcc0c4;--fb-green:#31a24c;--fb-blue-hover:#0756d8;--fb-reaction:#f7b125;
+  --ig-bg:#ffffff;--ig-text:#0c1014;--ig-ink:#262626;--ig-secondary:#6a717a;--ig-faint:#8e8e8e;--ig-border:#dbdfe4;--ig-separator:#dbdbdb;--ig-hover:#f3f5f7;--ig-hover-2:#f5f5f5;--ig-button:#f0f2f5;--ig-button-hover:#dbdfe4;--ig-fill:#efefef;--ig-bubble-in:#f3f5f7;--ig-link:#00376b;--ig-accent:#0095f6;--ig-pink:#d62976;--ig-danger:#ed4956;--ig-out:#4a5df9;--ig-hover-pink:#fff2f6;--ig-secondary-2:#737373;--ig-red:#ff3040;--ig-blue-disabled:#4cb5f9;
+  --ig-story-1:#feda75;--ig-story-2:#fa7e1e;--ig-story-3:#d62976;--ig-story-4:#962fbf;--ig-story-5:#4f5bd5;
+  --ms-bg:#ffffff;--ms-text:#050505;--ms-bubble-in:#f0f0f0;--ms-divider:#e4e6eb;--ms-secondary:#65676b;--ms-hover:#f0f2f5;--ms-selected:#e7f3ff;--ms-accent:#0084ff;--ms-accent-text:#0866ff;--ms-danger:#e41e3f;--ms-handle:#c4c8ce;--ms-card-hover:#f7f8fa;
+  --ms-theme-blue:#0084ff;--ms-theme-blue-1:#00b2ff;--ms-theme-blue-2:#006aff;
+  --ms-theme-purple:#8b5cf6;--ms-theme-purple-1:#a033ff;--ms-theme-purple-2:#5e5ce6;
+  --ms-theme-pink:#e64980;--ms-theme-pink-1:#ff7ab2;--ms-theme-pink-2:#e64980;
+  --ms-theme-teal:#0f9d8a;--ms-theme-teal-1:#2bd9c2;--ms-theme-teal-2:#0f9d8a;
+  --ms-theme-orange:#f47b20;--ms-theme-orange-1:#ffb13d;--ms-theme-orange-2:#f47b20;
+  --ms-theme-indigo:#5b65d8;--ms-theme-indigo-1:#8c93ff;--ms-theme-indigo-2:#5b65d8;
+  --tg-bg:#a9cf9a;--tg-panel:#ffffff;--tg-text:#111111;--tg-ink:#222222;--tg-bubble-out:#efffe6;--tg-bubble-in:#ffffff;--tg-divider:#e6e8ea;--tg-divider-2:#e4e9ec;--tg-secondary:#5b7a99;--tg-secondary-2:#7f9db8;--tg-muted:#8a9aa8;--tg-accent:#2aabee;--tg-check:#3390ec;--tg-selected:#419fd9;--tg-hover:#eff8fd;--tg-row-hover:#f4f7f9;--tg-search:#f1f1f1;--tg-input-bg:#f5f6f7;
+  --wa-unread:#25d366;--wa-search:#f0f2f5;--wa-attach-doc:#7f66ff;--wa-quote:#06cf9c;
 }
 :root.dark{
-  --fb-bg:#18191a;--fb-card:#242526;--fb-text:#e4e6eb;--fb-text2:#b0b3b8;--fb-border:#3e4042;--fb-divider:#3e4042;--fb-hover:#3a3b3c;--fb-blue-soft:#263951;--fb-bubble:#3a3b3c;
-  --ig-bg:#000000;--ig-text:#f5f5f5;--ig-secondary:#a8a8a8;--ig-border:#262626;--ig-hover:#1a1a1a;--ig-button:#262626;--ig-button-hover:#363636;--ig-bubble-in:#25292e;--ig-link:#e0f1ff;
-  --ms-bg:#1c1c1c;--ms-text:#e4e6eb;--ms-bubble-in:#2e2e2e;--ms-divider:#3e4042;--ms-secondary:#b0b3b8;
-  --tg-bg:#0e1621;--tg-panel:#17212b;--tg-text:#f5f5f5;--tg-bubble-out:#2b5278;--tg-bubble-in:#182533;--tg-divider:#242f3d;--tg-secondary:#7f91a4;
+  --ch-hover-overlay:rgba(255,255,255,0.08);--ch-pill:rgba(36,37,38,0.92);
+  --ch-warn-bg:#3a2f12;--ch-warn-border:#6b5518;--ch-warn-text:#f5d98b;
+  --ch-generic-border:#3e4042;--ch-generic-surface:#242526;
+  --fb-bg:#18191a;--fb-card:#242526;--fb-text:#e4e6eb;--fb-text2:#b0b3b8;--fb-border:#3e4042;--fb-divider:#3e4042;--fb-hover:#3a3b3c;--fb-blue-soft:#263951;--fb-bubble:#3a3b3c;--fb-link:#2d88ff;--fb-hover-2:#4e4f50;--fb-icon:#b0b3b8;
+  --ig-bg:#000000;--ig-text:#f5f5f5;--ig-ink:#f5f5f5;--ig-secondary:#a8a8a8;--ig-faint:#a8a8a8;--ig-border:#262626;--ig-separator:#262626;--ig-hover:#1a1a1a;--ig-hover-2:#1a1a1a;--ig-button:#262626;--ig-button-hover:#363636;--ig-fill:#262626;--ig-bubble-in:#25292e;--ig-link:#e0f1ff;--ig-hover-pink:#2a1a20;--ig-secondary-2:#a8a8a8;
+  --ms-bg:#1c1c1c;--ms-text:#e4e6eb;--ms-bubble-in:#2e2e2e;--ms-divider:#3e4042;--ms-secondary:#b0b3b8;--ms-hover:#3a3b3c;--ms-selected:#263951;--ms-accent-text:#2d88ff;--ms-danger:#ff6b81;--ms-handle:#4e4f50;--ms-card-hover:#2a2b2c;
+  --tg-bg:#0e1621;--tg-panel:#17212b;--tg-text:#f5f5f5;--tg-ink:#f5f5f5;--tg-bubble-out:#2b5278;--tg-bubble-in:#182533;--tg-divider:#242f3d;--tg-divider-2:#242f3d;--tg-secondary:#7f91a4;--tg-secondary-2:#7f91a4;--tg-muted:#7f91a4;--tg-selected:#2b5278;--tg-hover:#17212b;--tg-row-hover:#202b36;--tg-search:#242f3d;--tg-input-bg:#17212b;--wa-search:#202c33;
 }

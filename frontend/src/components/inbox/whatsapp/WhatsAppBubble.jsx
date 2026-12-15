@@ -33,10 +33,10 @@ function QuotedReply({ quote, lang, out }) {
     <div
       data-testid="quoted-reply"
       dir="auto"
-      className={cn("mb-1 flex overflow-hidden rounded-md border-s-4 border-[#06cf9c] px-2 py-1 text-[12.5px] leading-tight", out ? "bg-[var(--wa-bubble-out-inner)]" : "bg-[var(--wa-bg-hover)]")}
+      className={cn("mb-1 flex overflow-hidden rounded-md border-s-4 border-[var(--wa-quote)] px-2 py-1 text-[12.5px] leading-tight", out ? "bg-[var(--wa-bubble-out-inner)]" : "bg-[var(--wa-bg-hover)]")}
     >
       <div className="min-w-0">
-        {author && <div className="mb-0.5 text-[12.5px] font-medium text-[#06cf9c]">{author}</div>}
+        {author && <div className="mb-0.5 text-[12.5px] font-medium text-[var(--wa-quote)]">{author}</div>}
         <div className="flex items-center gap-1 text-[color:var(--wa-text-secondary)]">
           {Icon && <Icon size={14} />}
           <span className="line-clamp-2 break-words">{text}</span>

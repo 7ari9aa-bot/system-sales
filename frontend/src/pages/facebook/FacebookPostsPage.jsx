@@ -50,12 +50,12 @@ export default function FacebookPostsPage() {
               {page?.followers_count != null ? `${page.followers_count.toLocaleString(ar ? "ar-EG" : "en-GB")} ${ar ? "متابع" : "followers"}` : page?.about || ""}
             </p>
           </div>
-          {canAct && <button type="button" onClick={live.refresh} disabled={postsLoading} className="rounded-md bg-[#e4e6eb] px-3 py-1.5 text-[14px] font-semibold hover:bg-[#d8dadf] disabled:opacity-60">{postsLoading ? (ar ? "جارٍ التحديث..." : "Refreshing...") : (ar ? "تحديث" : "Refresh")}</button>}
+          {canAct && <button type="button" onClick={live.refresh} disabled={postsLoading} className="rounded-md bg-[var(--ms-divider)] px-3 py-1.5 text-[14px] font-semibold hover:bg-[var(--fb-hover-2)] disabled:opacity-60">{postsLoading ? (ar ? "جارٍ التحديث..." : "Refreshing...") : (ar ? "تحديث" : "Refresh")}</button>}
         </section>
         {canAct && (
-          <button type="button" data-testid="fb-create-post" onClick={() => setCreating(true)} className="flex w-full items-center gap-3 rounded-lg bg-white p-4 text-start shadow-[0_1px_2px_rgba(0,0,0,0.2)] hover:bg-[#f2f2f2]">
+          <button type="button" data-testid="fb-create-post" onClick={() => setCreating(true)} className="flex w-full items-center gap-3 rounded-lg bg-white p-4 text-start shadow-[0_1px_2px_rgba(0,0,0,0.2)] hover:bg-[var(--fb-hover)]">
             <FbAvatar src={pageAvatar} name={pageName} size="h-10 w-10" />
-            <span className="flex-1 rounded-full bg-[#f0f2f5] px-4 py-2.5 text-[15px]" style={{ color: FB.text2 }}>{ar ? "اكتب منشورًا للصفحة…" : "Write a post for the Page…"}</span>
+            <span className="flex-1 rounded-full bg-[var(--ms-hover)] px-4 py-2.5 text-[15px]" style={{ color: FB.text2 }}>{ar ? "اكتب منشورًا للصفحة…" : "Write a post for the Page…"}</span>
           </button>
         )}
         <Scheduled lang={lang} enabled={canAct} />
@@ -91,7 +91,7 @@ function FbPostInsightsDialog({ post, lang, onClose }) {
   return (
     <div role="dialog" aria-modal="true" aria-label={ar ? "إحصاءات المنشور" : "Post insights"} dir={ar ? "rtl" : "ltr"} className="fixed inset-0 z-50 grid place-items-center bg-white/80 p-3" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="w-full max-w-[420px] rounded-xl bg-white p-4 shadow-[0_12px_28px_rgba(0,0,0,0.2),0_2px_4px_rgba(0,0,0,0.1)]">
-        <div className="mb-3 flex items-center justify-between"><h2 className="text-[18px] font-bold">{ar ? "إحصاءات المنشور" : "Post insights"}</h2><button type="button" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"} className="grid h-8 w-8 place-items-center rounded-full bg-[#e4e6eb] text-[18px] leading-none">×</button></div>
+        <div className="mb-3 flex items-center justify-between"><h2 className="text-[18px] font-bold">{ar ? "إحصاءات المنشور" : "Post insights"}</h2><button type="button" onClick={onClose} aria-label={ar ? "إغلاق" : "Close"} className="grid h-8 w-8 place-items-center rounded-full bg-[var(--ms-divider)] text-[18px] leading-none">×</button></div>
         {q.isLoading && <p role="status" style={{ color: FB.text2 }}>{ar ? "جارٍ التحميل..." : "Loading..."}</p>}
         {q.error && <p role="alert" style={{ color: FB.red }}>{q.error.message || (ar ? "تعذّر تحميل الإحصاءات" : "Could not load insights")}</p>}
         {q.data && rows.length === 0 && <p style={{ color: FB.text2 }}>{ar ? "لا توجد بيانات بعد. قد تتأخر الأرقام حتى 48 ساعة." : "No data yet. Numbers can take up to 48 hours."}</p>}

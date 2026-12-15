@@ -37,7 +37,7 @@ describe("ChatListRow", () => {
     const out = rowOf(row({ unread: 2, mutedUntil: "9999-12-31T00:00:00Z" }));
     expect(out).toContain("bg-[var(--wa-text-faint)]");
     expect(out).toContain("Notifications muted");
-    expect(rowOf(row({ unread: 2 }))).toContain("bg-[#25d366]");
+    expect(rowOf(row({ unread: 2 }))).toContain("bg-[var(--wa-unread)]");
   });
   test("a pinned chat shows the pin mark", () => {
     expect(rowOf(row({ pinnedAt: "2026-11-01T00:00:00Z" }))).toContain("Pinned chat");

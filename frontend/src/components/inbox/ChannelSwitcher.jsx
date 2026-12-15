@@ -38,13 +38,13 @@ export default function ChannelSwitcher({ active, onSelect, channels = CHANNELS,
           >
             {isWhatsAppChannel ? (
               // Active: the tile is already green, so the mark flips to white.
-              <WhatsAppChannelBadge size={22} className={cn(isActive && !locked ? "text-white [&_path:last-child]:fill-[#25d366]" : "text-[#25d366]", locked && "opacity-50")} />
+              <WhatsAppChannelBadge size={22} className={cn(isActive && !locked ? "text-white [&_path:last-child]:fill-[var(--wa-unread)]" : "text-[var(--wa-unread)]", locked && "opacity-50")} />
             ) : (
               <Icon className={cn("h-[18px] w-[18px]", locked && "opacity-50")} />
             )}
             {locked && <Lock aria-hidden="true" className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-background p-px opacity-75" />}
             {unread > 0 && (
-              <span aria-label={`${unread} unread`} className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-[#2aabee] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">
+              <span aria-label={`${unread} unread`} className="absolute -right-0.5 -top-0.5 min-w-[17px] rounded-full bg-[var(--tg-accent)] px-1 text-center text-[9px] font-semibold leading-[17px] tabular-nums text-white shadow-sm">
                 {unread}
               </span>
             )}

@@ -168,7 +168,7 @@ export default function TemplatePicker({ open, onClose, loadTemplates, onSend, l
               </div>
 
               <button type="button" data-testid="template-send" disabled={busy || (touched && !result?.ok)} onClick={() => void submit()}
-                className="flex w-full items-center justify-center gap-3 rounded-full bg-[var(--wa-green,#00a884)] px-4 py-2.5 text-[14.5px] font-medium text-white disabled:opacity-50">
+                className="flex w-full items-center justify-center gap-3 rounded-full bg-[var(--wa-green,var(--wa-green))] px-4 py-2.5 text-[14.5px] font-medium text-white disabled:opacity-50">
                 <SendIcon size={18} className={lang === "ar" ? "-scale-x-100" : undefined} />{busy ? w.sending : w.send}
               </button>
             </div>

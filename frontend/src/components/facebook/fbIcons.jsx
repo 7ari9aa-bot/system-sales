@@ -5,7 +5,7 @@ const base = (size) => ({ width: size, height: size, viewBox: "0 0 24 24", "aria
 
 export const FbLogo = ({ size = 40 }) => (
   <svg {...base(size)} viewBox="0 0 36 36">
-    <path fill="#0866ff" d="M20.181 35.87C29.094 34.791 36 27.202 36 18c0-9.941-8.059-18-18-18S0 8.059 0 18c0 8.442 5.811 15.526 13.652 17.471L14 34h5.5l.681 1.87Z" />
+    <path fill="var(--fb-link)" d="M20.181 35.87C29.094 34.791 36 27.202 36 18c0-9.941-8.059-18-18-18S0 8.059 0 18c0 8.442 5.811 15.526 13.652 17.471L14 34h5.5l.681 1.87Z" />
     <path fill="#fff" d="M13.651 35.471v-11.97H9.936V18h3.715v-2.37c0-6.127 2.772-8.964 8.784-8.964 1.138 0 3.103.223 3.91.446v4.983c-.425-.043-1.167-.065-2.081-.065-2.952 0-4.09 1.116-4.09 4.025V18h5.883l-1.008 5.5h-4.867v12.37a18.183 18.183 0 0 1-6.53-.399Z" />
   </svg>
 );
@@ -69,11 +69,11 @@ export const FbReels = ({ filled, size = 24 }) => (
 // The small round badge for one reaction kind in a post's summary line. Like keeps Facebook's blue
 // thumb; the others are the familiar faces, so a count reads at a glance.
 const BADGE = {
-  LIKE: { bg: "#0866ff", face: null },
+  LIKE: { bg: "var(--fb-link)", face: null },
   LOVE: { bg: "#f33e58", face: "❤" },
-  HAHA: { bg: "#f7b125", face: "😆" },
-  WOW: { bg: "#f7b125", face: "😮" },
-  SAD: { bg: "#f7b125", face: "😢" },
+  HAHA: { bg: "var(--fb-reaction)", face: "😆" },
+  WOW: { bg: "var(--fb-reaction)", face: "😮" },
+  SAD: { bg: "var(--fb-reaction)", face: "😢" },
   ANGRY: { bg: "#e9710f", face: "😡" },
 };
 export const FbReactionBadge = ({ kind, size = 18 }) => {

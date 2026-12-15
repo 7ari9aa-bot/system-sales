@@ -69,7 +69,7 @@ export function DocumentBody({ src, label, lang, out }) {
   return (
     <div data-testid="document" className="w-64 max-w-full">
       <div className={cn("flex items-center gap-3 rounded-lg p-2.5", out ? "bg-[var(--wa-bubble-out-inner)]" : "bg-[var(--wa-bg-hover)]")}>
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[#7f66ff]/15 text-[#7f66ff]"><FileIcon size={22} /></span>
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--wa-attach-doc)]/15 text-[var(--wa-attach-doc)]"><FileIcon size={22} /></span>
         <span className="min-w-0 flex-1">
           <span dir="auto" className="block truncate text-[13.5px] font-medium">{name}</span>
           {ext && <span className="block text-[11.5px] text-[color:var(--wa-text-secondary)]">{ext}</span>}

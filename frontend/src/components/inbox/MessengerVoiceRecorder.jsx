@@ -59,7 +59,7 @@ export default function MessengerVoiceRecorder({
   onDone,
   onError,
   lang = "ar",
-  accent = "#0084ff",
+  accent = "var(--ms-accent)",
   provider = "Messenger",
   mediaDevices = globalThis.navigator?.mediaDevices,
   Recorder = globalThis.MediaRecorder,
@@ -135,7 +135,7 @@ export default function MessengerVoiceRecorder({
       role="status"
       aria-live="polite"
       dir="ltr"
-      className="flex h-9 items-center gap-3 rounded-full bg-[#f0f2f5] px-2"
+      className="flex h-9 items-center gap-3 rounded-full bg-[var(--ms-hover)] px-2"
     >
       <button
         type="button"
@@ -143,15 +143,15 @@ export default function MessengerVoiceRecorder({
         aria-label={w.cancel}
         title={w.cancel}
         data-testid="messenger-voice-cancel"
-        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[#65676b] hover:bg-[#e4e6eb]"
+        className="grid h-8 w-8 shrink-0 place-items-center rounded-full text-[var(--ms-secondary)] hover:bg-[var(--ms-divider)]"
       >
         <Trash2 className="h-4 w-4" />
       </button>
-      <span className="flex flex-1 items-center gap-3 text-[14px] text-[#050505]">
-        <span aria-hidden="true" className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#e41e3f]" />
+      <span className="flex flex-1 items-center gap-3 text-[14px] text-[var(--ms-text)]">
+        <span aria-hidden="true" className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--ms-danger)]" />
         <span data-testid="messenger-voice-time" className="tabular-nums">{clock(seconds)}</span>
-        <span className="text-[13px] text-[#65676b]">{w.recording}</span>
-        <Mic className="h-4 w-4 text-[#65676b]" />
+        <span className="text-[13px] text-[var(--ms-secondary)]">{w.recording}</span>
+        <Mic className="h-4 w-4 text-[var(--ms-secondary)]" />
       </span>
       <button
         type="button"
