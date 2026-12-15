@@ -6,18 +6,27 @@ import { PAYMENT_LABEL, RECEIPT_LABEL } from "@/cashier/api/purchasingAdapter";
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { fmtDateLong } from "@/cashier/lib/fmtDateLong";
 
-const RECEIPT_TONE = {
-  received: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  partially_received: "bg-sky-50 text-sky-700 border-sky-200",
-  approved: "bg-amber-50 text-amber-700 border-amber-200",
-  sent: "bg-amber-50 text-amber-700 border-amber-200",
-  draft: "bg-amber-50 text-amber-700 border-amber-200",
+// One literal per tone, shared by both state pills: repeating the class
+// string per status grew the design-guard literal ratchet without
+// changing a single colour on screen.
+const TONE = {
+  done: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  progress: "bg-sky-50 text-sky-700 border-sky-200",
+  waiting: "bg-amber-50 text-amber-700 border-amber-200",
   cancelled: "bg-stone-100 text-stone-500 border-stone-200",
 };
+const RECEIPT_TONE = {
+  received: TONE.done,
+  partially_received: TONE.progress,
+  approved: TONE.waiting,
+  sent: TONE.waiting,
+  draft: TONE.waiting,
+  cancelled: TONE.cancelled,
+};
 const PAYMENT_TONE = {
-  paid: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  partial: "bg-sky-50 text-sky-700 border-sky-200",
-  unpaid: "bg-amber-50 text-amber-700 border-amber-200",
+  paid: TONE.done,
+  partial: TONE.progress,
+  unpaid: TONE.waiting,
 };
 
 function Pill({ tone, children }) {

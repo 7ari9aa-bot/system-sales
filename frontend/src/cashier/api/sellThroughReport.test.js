@@ -46,6 +46,7 @@ describe("sellThroughRows", () => {
         size: "M",
         colour: "أسود",
         unitsSold: 7,
+        smallSample: false,
         unitsOnHand: 3,
         share: 70,
       },

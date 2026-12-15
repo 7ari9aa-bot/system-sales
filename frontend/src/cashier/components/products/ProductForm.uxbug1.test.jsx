@@ -110,7 +110,7 @@ function fillBasics() {
   fireEvent.change(screen.getByPlaceholderText("تسيبها فاضية = تكلفة مجهولة"), {
     target: { value: "250" },
   });
-  fireEvent.change(screen.getByPlaceholderText("مثال: 100"), { target: { value: "100" } });
+  fireEvent.change(screen.getByPlaceholderText("0 = تعريف المنتج بس"), { target: { value: "100" } });
 }
 
 function pickVariants() {
@@ -133,7 +133,7 @@ function fillBarcodes() {
 }
 
 function saveButton() {
-  return screen.getByRole("button", { name: /حفظ الموديل/ });
+  return screen.getByRole("button", { name: /حفظ (الموديل|تعريف المنتج)/ });
 }
 
 beforeEach(() => {
@@ -167,7 +167,7 @@ describe("UX bug 1: a complete valid product must be saveable", () => {
     fireEvent.change(screen.getByPlaceholderText("مثال: فستان ورد"), {
       target: { value: "تيشيرت اختبار لونا" },
     });
-    fireEvent.change(screen.getByPlaceholderText("مثال: 100"), { target: { value: "100" } });
+    fireEvent.change(screen.getByPlaceholderText("0 = تعريف المنتج بس"), { target: { value: "100" } });
     pickVariants();
     generate();
     // …then the price is entered afterwards.
