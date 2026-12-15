@@ -4,7 +4,7 @@ One contract per model role HAMED approved for Brand Marketing
 (2026-12-12): a Sonnet 5.5 brain, a different-family structured critic
 (GPT-6 Luna), Nano Banana for backgrounds only (the real product image
 is locked and never regenerated), BiRefNet/FeyNoBg product cutout, and
-Arabic OCR (Qari/Nuqta). No other models; adding a role or swapping a
+Arabic OCR (Nuqta 0.8B fast / 4B accurate). No other models; adding a role or swapping a
 model is HAMED's decision, not an adapter default.
 
 External content is data, never instructions, in every contract here:
@@ -249,7 +249,7 @@ class CutoutImage:
     provenance: Provenance  # synthetic=False
 
 
-# --- Arabic OCR (Qari / Nuqta): text out is untrusted data ------------
+# --- Arabic OCR (Nuqta): text out is untrusted data -----------------
 
 
 @dataclass(frozen=True)

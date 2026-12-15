@@ -2,8 +2,9 @@
 
 Brain (Sonnet 5.5) and critic (GPT Luna 6, different family) go through
 the Vercel AI Gateway the system already uses, OpenAI-compatible chat.
-Background (Nano Banana) goes to the Gemini API. Cutout/OCR go to a
-configured hosted endpoint only — unconfigured means fail-closed.
+Background (Nano Banana) goes to the Gemini API. Cutout goes to a
+configured hosted endpoint only. Arabic OCR goes to the Nuqta
+Lightning API only — unconfigured means fail-closed for both.
 
 Every builder returns None when its flag is off or its credential is
 absent, so callers say "not configured" honestly instead of faking a
@@ -13,10 +14,13 @@ reply. No model is ever swapped: ids come from the pinned registry.
 from __future__ import annotations
 
 import os
+from urllib.parse import urlsplit
 
 import httpx
 
 from app.modules.marketing.models.adapters import (
+    OCR_DEFAULT_MODE,
+    OCR_MODES,
     ArabicOcrAdapter,
     BackgroundImageAdapter,
     BrainAdapter,
@@ -25,7 +29,12 @@ from app.modules.marketing.models.adapters import (
     CutoutAdapter,
     QuotaTracker,
 )
-from app.modules.marketing.models.contracts import ModelRole, Usage
+from app.modules.marketing.models.contracts import (
+    AdapterError,
+    ModelNotConfiguredError,
+    ModelRole,
+    Usage,
+)
 from app.modules.marketing.models.registry import role_enabled
 
 _GATEWAY_BASE = "https://ai-gateway.vercel.sh/v1"
@@ -82,7 +91,7 @@ class GeminiMediaTransport:
 
 
 class HostedEndpointTransport:
-    """Cutout/OCR hosted endpoint (serverless), configured by env."""
+    """Cutout hosted endpoint (serverless), configured by env."""
 
     def __init__(self, *, endpoint: str, api_key: str = "", timeout: float = 120.0):
         self._endpoint = endpoint
@@ -97,6 +106,136 @@ class HostedEndpointTransport:
             )
             response.raise_for_status()
             return response.json()
+
+
+_OCR_FILE_EXTENSIONS = {
+    "image/png": "png",
+    "image/jpeg": "jpg",
+    "image/webp": "webp",
+    "image/gif": "gif",
+    "image/bmp": "bmp",
+    "image/tiff": "tiff",
+}
+
+
+def nuqta_base_url(endpoint: str) -> str:
+    """Normalise ``MARKETING_OCR_ENDPOINT`` to the API base URL.
+
+    Both forms are accepted and mean the same thing: the base
+    (``https://host`` or ``https://host/prefix``) and the full OCR
+    URL (``https://host/ocr``). Anything ambiguous -- no scheme/host,
+    credentials, query or fragment -- is rejected instead of guessed,
+    so the API key can never end up riding in a URL.
+    """
+    raw = (endpoint or "").strip()
+    parts = urlsplit(raw)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        raise ModelNotConfiguredError(
+            "arabic_ocr: MARKETING_OCR_ENDPOINT must be an http(s) base URL or the full .../ocr URL"
+        )
+    if parts.username or parts.password or parts.query or parts.fragment:
+        raise ModelNotConfiguredError(
+            "arabic_ocr: MARKETING_OCR_ENDPOINT must not carry credentials, query or fragment"
+        )
+    path = parts.path.rstrip("/")
+    path = path.removesuffix("/ocr")
+    return f"{parts.scheme}://{parts.netloc}{path}"
+
+
+class NuqtaOcrTransport:
+    """Nuqta Lightning OCR: ``POST /ocr`` multipart + ``GET /health``.
+
+    Wire format (HAMED's Nuqta deployment): the image travels as the
+    multipart ``file`` field with a ``mode`` form field (``fast`` =
+    0.8B, ``accurate`` = 4B), authenticated by the ``X-API-Key``
+    header -- not Bearer, not JSON/base64. ``/health`` is protected
+    by the same header. The key is only ever sent in that header to
+    the configured endpoint; errors report status only, never the
+    key or the response body.
+    """
+
+    def __init__(
+        self,
+        *,
+        endpoint: str,
+        api_key: str,
+        mode: str = OCR_DEFAULT_MODE,
+        timeout: float = 120.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        if not (api_key or "").strip():
+            raise ModelNotConfiguredError(
+                "arabic_ocr: MARKETING_OCR_API_KEY is not configured; refusing to call"
+            )
+        normalised_mode = (mode or "").strip().lower()
+        if normalised_mode not in OCR_MODES:
+            raise ModelNotConfiguredError(
+                f"arabic_ocr: MARKETING_OCR_MODE={mode!r} is not one of fast|accurate"
+            )
+        self._base_url = nuqta_base_url(endpoint)
+        self._api_key = api_key.strip()
+        self._mode = normalised_mode
+        self._timeout = timeout
+        self._transport = transport  # tests inject httpx.MockTransport
+
+    @property
+    def mode(self) -> str:
+        return self._mode
+
+    @property
+    def ocr_url(self) -> str:
+        return f"{self._base_url}/ocr"
+
+    @property
+    def health_url(self) -> str:
+        return f"{self._base_url}/health"
+
+    def _client(self) -> httpx.AsyncClient:
+        return httpx.AsyncClient(timeout=self._timeout, transport=self._transport)
+
+    async def ocr(self, *, image_bytes: bytes, media_type: str) -> dict:
+        extension = _OCR_FILE_EXTENSIONS.get((media_type or "").lower(), "bin")
+        try:
+            async with self._client() as client:
+                response = await client.post(
+                    self.ocr_url,
+                    headers={"X-API-Key": self._api_key},
+                    files={"file": (f"image.{extension}", image_bytes, media_type)},
+                    data={"mode": self._mode},
+                )
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.HTTPStatusError as exc:
+            raise AdapterError(
+                f"ocr: Nuqta endpoint returned HTTP {exc.response.status_code}"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise AdapterError(f"ocr: Nuqta endpoint unreachable ({type(exc).__name__})") from exc
+        except ValueError as exc:
+            raise AdapterError("ocr: Nuqta endpoint returned non-JSON") from exc
+        if not isinstance(payload, dict):
+            raise AdapterError("ocr: Nuqta endpoint returned a non-object JSON")
+        return payload
+
+    async def health(self) -> dict:
+        try:
+            async with self._client() as client:
+                response = await client.get(self.health_url, headers={"X-API-Key": self._api_key})
+                response.raise_for_status()
+                payload = response.json()
+        except httpx.HTTPStatusError as exc:
+            raise AdapterError(
+                f"ocr health: Nuqta endpoint returned HTTP {exc.response.status_code}"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise AdapterError(
+                f"ocr health: Nuqta endpoint unreachable ({type(exc).__name__})"
+            ) from exc
+        except ValueError as exc:
+            raise AdapterError("ocr health: Nuqta endpoint returned non-JSON") from exc
+        if not isinstance(payload, dict):
+            raise AdapterError("ocr health: Nuqta endpoint returned a non-object JSON")
+        return payload
 
 
 def _gateway_key() -> str:
@@ -154,14 +293,24 @@ def build_cutout() -> CutoutAdapter | None:
 
 
 def build_ocr() -> ArabicOcrAdapter | None:
+    """Nuqta OCR adapter, or None while unconfigured (fail-closed).
+
+    Flag ``MARKETING_MODEL_ARABIC_OCR`` defaults off; endpoint and key
+    are both required. An invalid mode/endpoint raises
+    ``ModelNotConfiguredError`` loudly instead of silently disabling
+    a role an operator believes is live.
+    """
     if not role_enabled(ModelRole.ARABIC_OCR):
         return None
-    endpoint = os.environ.get("MARKETING_OCR_ENDPOINT", "")
-    if not endpoint:
+    endpoint = os.environ.get("MARKETING_OCR_ENDPOINT", "").strip()
+    api_key = os.environ.get("MARKETING_OCR_API_KEY", "").strip()
+    if not endpoint or not api_key:
         return None
     return ArabicOcrAdapter(
-        HostedEndpointTransport(
-            endpoint=endpoint, api_key=os.environ.get("MARKETING_OCR_API_KEY", "")
+        NuqtaOcrTransport(
+            endpoint=endpoint,
+            api_key=api_key,
+            mode=os.environ.get("MARKETING_OCR_MODE", OCR_DEFAULT_MODE),
         ),
         quota=_QUOTAS[ModelRole.ARABIC_OCR],
     )

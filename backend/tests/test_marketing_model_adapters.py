@@ -198,13 +198,23 @@ class MediaTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(result.provenance.cost_usd)  # price unverified
         self.assertEqual(fake.media_calls[0]["payload"]["model"], "birefnet-general")
 
+        # Nuqta OCR: endpoint + key both required (fail-closed), the
+        # transport boundary is multipart file + mode, not JSON/base64
+        # (wire format itself is covered in test_marketing_nuqta_ocr).
         env = {**ALL_ON, "MARKETING_OCR_ENDPOINT": "https://example.invalid"}
-        fake = FakeTransport(media_replies=[{"text": "خصم ٥٠٪"}])
+        with self.assertRaises(ModelNotConfiguredError):
+            await ArabicOcrAdapter(FakeTransport(), env=env).read(
+                OcrRequest(context=CTX, image_bytes=b"label")
+            )
+        env = {**env, "MARKETING_OCR_API_KEY": "test-key-not-a-secret"}
+        fake = FakeTransport(ocr_replies=[{"text": "خصم ٥٠٪"}])
         ocr = await ArabicOcrAdapter(fake, env=env).read(
             OcrRequest(context=CTX, image_bytes=b"label")
         )
         self.assertEqual(ocr.text.source, "image_ocr")  # returns as untrusted data
+        self.assertEqual(ocr.provenance.provider, "nuqta-lightning")
         self.assertIsNone(ocr.provenance.cost_usd)
+        self.assertEqual(fake.ocr_calls[0]["image_bytes"], b"label")
 
 
 class QuotaTests(unittest.IsolatedAsyncioTestCase):
