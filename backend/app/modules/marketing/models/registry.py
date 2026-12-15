@@ -8,13 +8,12 @@ this branch's ownership is the adapters package only.
 
 Verification status is part of the data, checked 2026-12-12:
 
-- Brain ``claude-sonnet-5-5`` ($2/$10 per MTok) and critic
-  ``gpt-6-luna`` ($0.10/$0.50 per MTok): model ids and prices verified
-  on the providers' official docs (platform.claude.com,
-  developers.openai.com). The brain is also listed on the Vercel AI
-  Gateway the system already uses for voice, as
-  ``anthropic/claude-sonnet-5.5`` at the same rates (vercel.com).
-  Gateway availability of ``openai/gpt-6-luna`` was NOT verified.
+- Brain ``openai/gpt-6-luna`` via WaveSpeedAI ($0.10/$0.50 per MTok,
+  HAMED 2026-12-16; WaveSpeed account trial balance $1) and critic
+  ``alibaba/qwen3.8-flash`` via the existing Vercel AI Gateway
+  ($0.15/$0.47 per MTok, vercel.com listing checked 2026-12-16).
+  Sonnet 5.5 remains the planned later brain/critic upgrade once its
+  key exists; it is not silently substituted.
 - Background ``gemini-nano-banana-2.1``: model id verified on Google's
   official Gemini API image-generation doc, which recommends 2.1 for
   new projects; Nano Banana 3 exists (DeepMind model card, 2026-12-08)
@@ -115,48 +114,54 @@ class ModelSpec:
 SPECS: dict[ModelRole, ModelSpec] = {
     ModelRole.BRAIN: ModelSpec(
         role=ModelRole.BRAIN,
-        family="anthropic",
-        provider="vercel-ai-gateway",
-        model_id="anthropic/claude-sonnet-5.5",
-        pin="claude-sonnet-5-5",
-        licence="proprietary API terms (Anthropic)",
+        family="openai",
+        provider="wavespeedai",
+        model_id="openai/gpt-6-luna",
+        pin="openai/gpt-6-luna",
+        licence="proprietary API terms (OpenAI via WaveSpeedAI)",
         data_policy=(
             "Merchant facts + delimited untrusted data only; no customer "
-            "PII. Gateway ZDR/no-training must be confirmed on the "
-            "account before enabling -- not verified here."
-        ),
-        price=PriceSpec(
-            usd_per_mtok_in=Decimal("2"),
-            usd_per_mtok_out=Decimal("10"),
-            verification="official",
-            source="platform.claude.com model/pricing docs; vercel.com AI Gateway listing",
-        ),
-        quota=QuotaPolicy(max_calls_per_day=200, max_cost_usd_per_day=Decimal("10")),
-        flag_env="MARKETING_MODEL_BRAIN",
-        kill_env="MARKETING_MODEL_KILL_BRAIN",
-    ),
-    ModelRole.CRITIC: ModelSpec(
-        role=ModelRole.CRITIC,
-        family="openai",
-        provider="openai",
-        model_id="gpt-6-luna",
-        pin="gpt-6-luna",
-        licence="proprietary API terms (OpenAI)",
-        data_policy=(
-            "Draft + verified facts + store policy only. Different "
-            "family from the brain by construction; one structured "
-            "call, no debate loop."
+            "PII. WaveSpeed ZDR/no-training must be confirmed on the "
+            "account before enabling beyond shadow -- not verified here."
         ),
         price=PriceSpec(
             usd_per_mtok_in=Decimal("0.10"),
             usd_per_mtok_out=Decimal("0.50"),
             verification="official",
-            source="developers.openai.com GPT-6 Luna model page",
+            source="developers.openai.com GPT-6 Luna; HAMED WaveSpeed pricing 2026-12-16",
+            checked_on="2026-12-16",
         ),
-        quota=QuotaPolicy(max_calls_per_day=200, max_cost_usd_per_day=Decimal("2")),
+        # $1 WaveSpeed trial balance: at Luna prices a typical draft is
+        # well under a cent, so 100 calls / $0.25 per tenant-day is a
+        # real trial without one tenant draining the whole balance.
+        quota=QuotaPolicy(max_calls_per_day=100, max_cost_usd_per_day=Decimal("0.25")),
+        flag_env="MARKETING_MODEL_BRAIN",
+        kill_env="MARKETING_MODEL_KILL_BRAIN",
+        alternates=("anthropic/claude-sonnet-5.5 (planned once its key exists)",),
+    ),
+    ModelRole.CRITIC: ModelSpec(
+        role=ModelRole.CRITIC,
+        family="alibaba",
+        provider="vercel-ai-gateway",
+        model_id="alibaba/qwen3.8-flash",
+        pin="alibaba/qwen3.8-flash",
+        licence="proprietary API terms (Alibaba via Vercel AI Gateway)",
+        data_policy=(
+            "Draft + verified facts + store policy only. Different "
+            "family from the brain by construction; one structured "
+            "call, no debate loop. Temporary critic until Sonnet 5.5."
+        ),
+        price=PriceSpec(
+            usd_per_mtok_in=Decimal("0.15"),
+            usd_per_mtok_out=Decimal("0.47"),
+            verification="official",
+            source="vercel.com AI Gateway Qwen 3.8 Flash listing",
+            checked_on="2026-12-16",
+        ),
+        quota=QuotaPolicy(max_calls_per_day=100, max_cost_usd_per_day=Decimal("0.25")),
         flag_env="MARKETING_MODEL_CRITIC",
         kill_env="MARKETING_MODEL_KILL_CRITIC",
-        alternates=("Muse family (named by HAMED; id/price not verified)",),
+        alternates=("anthropic/claude-sonnet-5.5 (planned once its key exists)",),
     ),
     ModelRole.BACKGROUND_IMAGE: ModelSpec(
         role=ModelRole.BACKGROUND_IMAGE,
