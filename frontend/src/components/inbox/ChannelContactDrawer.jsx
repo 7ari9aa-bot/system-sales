@@ -187,7 +187,7 @@ export default function ChannelContactDrawer({
                   ) : (
                     <div className={cn(row, "flex-wrap gap-y-3")}>
                       <span>{isAr ? "كتم الرسائل" : "Mute messages"}</span>
-                      <span className="flex gap-1 text-[12px] font-semibold text-[#0095f6]">
+                      <span className="flex gap-1 text-[12px] font-semibold text-[var(--ig-accent)]">
                         <button type="button" className="min-h-9 px-2" data-testid="ig-action-mute-8h" onClick={() => onListStateChange(conversation, { mute: "8h" })}>{isAr ? "8 ساعات" : "8 hours"}</button>
                         <button type="button" className="min-h-9 px-2" data-testid="ig-action-mute-1w" onClick={() => onListStateChange(conversation, { mute: "1w" })}>{isAr ? "أسبوع" : "1 week"}</button>
                         <button type="button" className="min-h-9 px-2" data-testid="ig-action-mute-always" onClick={() => onListStateChange(conversation, { mute: "always" })}>{isAr ? "دائمًا" : "Always"}</button>

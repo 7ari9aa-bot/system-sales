@@ -30,7 +30,7 @@ export default function FbReactionSummary({ objectId, total, lang = "ar", kinds:
 
   return (
     <span className="relative inline-flex" onMouseEnter={show} onMouseLeave={() => setOpen(false)}>
-      <button type="button" aria-haspopup="true" aria-expanded={open} onFocus={show} onBlur={() => setOpen(false)} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff]">
+      <button type="button" aria-haspopup="true" aria-expanded={open} onFocus={show} onBlur={() => setOpen(false)} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)]">
         <span className="flex -space-x-1 rtl:space-x-reverse">{badges.map((b) => <FbReactionBadge key={b.kind} kind={b.kind} />)}</span>
         <span>{total}</span>
       </button>

@@ -47,7 +47,7 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
         <div ref={ref} role="menu" aria-label={w.menu} data-testid="attach-menu" dir={lang === "ar" ? "rtl" : "ltr"}
           className="absolute bottom-full start-2 z-30 mb-2 w-60 overflow-hidden rounded-xl bg-[var(--wa-bg-panel)] py-2 shadow-[0_2px_12px_rgba(11,20,26,0.25)]">
           <button type="button" role="menuitem" className={item} data-testid="attach-document" onClick={() => docRef.current?.click()}>
-            <span className="grid h-9 w-9 place-items-center rounded-full bg-[#7f66ff] text-white"><FileIcon size={20} /></span>{w.document}
+            <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--wa-attach-doc)] text-white"><FileIcon size={20} /></span>{w.document}
           </button>
           <button type="button" role="menuitem" className={item} data-testid="attach-media" onClick={() => mediaRef.current?.click()}>
             <span className="grid h-9 w-9 place-items-center rounded-full bg-[#007bfc] text-white"><CameraIcon size={20} /></span>{w.media}
@@ -62,7 +62,7 @@ export default function AttachMenu({ open, onClose, onPick, onOpenTemplates, onO
           )}
           {onOpenTemplates && (
             <button type="button" role="menuitem" className={item} data-testid="attach-template" onClick={() => { onClose?.(); onOpenTemplates(); }}>
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-[#00a884] text-white"><ListIcon size={20} /></span>{w.template}
+              <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--wa-green)] text-white"><ListIcon size={20} /></span>{w.template}
             </button>
           )}
         </div>

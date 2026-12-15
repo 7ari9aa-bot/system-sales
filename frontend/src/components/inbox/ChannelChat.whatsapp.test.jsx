@@ -62,7 +62,7 @@ describe("ChannelChat on WhatsApp", () => {
       { onRetryMessage() {} },
     );
     expect(html).toContain("العميل لم يراسلك منذ أكثر من ٢٤ ساعة — أرسل قالبًا معتمدًا");
-    const visible = html.match(/<span class="break-words text-\[#e41e3f\]"[^>]*>([^<]+)<\/span>/);
+    const visible = html.match(/<span class="break-words text-\[var\(--wa-danger\)\]"[^>]*>([^<]+)<\/span>/);
     expect(visible).not.toBeNull();
     expect(visible[1]).toBe("العميل لم يراسلك منذ أكثر من ٢٤ ساعة — أرسل قالبًا معتمدًا");
     expect(html).toContain("131030"); // kept in the title attribute, for support

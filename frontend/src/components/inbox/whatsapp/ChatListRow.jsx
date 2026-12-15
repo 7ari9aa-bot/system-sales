@@ -68,7 +68,7 @@ export default function ChatListRow({ row, active, lang = "ar", pinnedCount = 0,
                   className={cn(
                     "grid place-items-center rounded-full text-[11.5px] font-semibold tabular-nums text-white",
                     count ? "h-5 min-w-5 px-1.5" : "h-3 w-3",
-                    muted ? "bg-[var(--wa-text-faint)]" : "bg-[#25d366]",
+                    muted ? "bg-[var(--wa-text-faint)]" : "bg-[var(--wa-unread)]",
                   )}
                 >
                   {count ? (count > 99 ? "99+" : count) : null}

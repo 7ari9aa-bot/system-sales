@@ -74,7 +74,7 @@ describe("messengerBubbleBackground", () => {
 
   it("falls back to the accent when a theme carries no gradient", () => {
     expect(messengerBubbleBackground({ accent: "#8B5CF6" }, true)).toBe("#8B5CF6");
-    expect(messengerBubbleBackground(null, true)).toBe("#0084FF");
+    expect(messengerBubbleBackground(null, true)).toBe("var(--ms-accent)");
   });
 });
 

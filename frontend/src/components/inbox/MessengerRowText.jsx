@@ -9,11 +9,11 @@ export default function MessengerRowText({ conversation, lang = "ar" }) {
   const unread = Number(conversation?.unread) > 0;
   return (
     <div data-testid="messenger-row" className="min-w-0 flex-1">
-      <div dir="auto" className={cn("truncate text-[15px] text-[#050505]", unread ? "font-semibold" : "font-medium")}>{conversation.customer}</div>
+      <div dir="auto" className={cn("truncate text-[15px] text-[var(--ms-text)]", unread ? "font-semibold" : "font-medium")}>{conversation.customer}</div>
       <div className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px]">
-        <span dir="auto" className={cn("min-w-0 truncate", unread ? "font-semibold text-[#050505]" : "text-[#65676b]")}>{messengerRowPreview(conversation, lang)}</span>
-        {conversation.time && <span dir="ltr" className="shrink-0 text-[#65676b]">· {conversation.time}</span>}
-        {unread && <span data-testid="messenger-unread-dot" aria-label={lang === "ar" ? "غير مقروءة" : "Unread"} className="ms-auto h-3 w-3 shrink-0 rounded-full bg-[#0084ff]" />}
+        <span dir="auto" className={cn("min-w-0 truncate", unread ? "font-semibold text-[var(--ms-text)]" : "text-[var(--ms-secondary)]")}>{messengerRowPreview(conversation, lang)}</span>
+        {conversation.time && <span dir="ltr" className="shrink-0 text-[var(--ms-secondary)]">· {conversation.time}</span>}
+        {unread && <span data-testid="messenger-unread-dot" aria-label={lang === "ar" ? "غير مقروءة" : "Unread"} className="ms-auto h-3 w-3 shrink-0 rounded-full bg-[var(--ms-accent)]" />}
       </div>
     </div>
   );

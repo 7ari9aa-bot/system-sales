@@ -64,7 +64,7 @@ export default function FbPostCard({ post, pageName, pageAvatar, lang, actions, 
     setMenu(false);
     if (window.confirm(ar ? "حذف هذا المنشور من الصفحة نهائيًا؟" : "Delete this post from the Page for good?")) run(() => actions.removePost(post.id), onDeleted);
   };
-  const item = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-[15px] font-semibold hover:bg-[#f2f2f2]";
+  const item = "flex w-full items-center gap-2 rounded-md px-3 py-2 text-start text-[15px] font-semibold hover:bg-[var(--fb-hover)]";
   const reactionsShown = post.reactions + (liked ? 1 : 0);
   return (
     <article className="rounded-lg bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)]" aria-label={ar ? "منشور" : "Post"}>
@@ -78,52 +78,52 @@ export default function FbPostCard({ post, pageName, pageAvatar, lang, actions, 
           </p>
         </div>
         <div className="relative">
-          <button type="button" onClick={() => setMenu((v) => !v)} aria-haspopup="menu" aria-expanded={menu} aria-label={ar ? "خيارات المنشور" : "Post options"} className="grid h-9 w-9 place-items-center rounded-full text-[#65676b] hover:bg-[#f2f2f2]"><span className="text-[20px] leading-none">⋯</span></button>
+          <button type="button" onClick={() => setMenu((v) => !v)} aria-haspopup="menu" aria-expanded={menu} aria-label={ar ? "خيارات المنشور" : "Post options"} className="grid h-9 w-9 place-items-center rounded-full text-[var(--ms-secondary)] hover:bg-[var(--fb-hover)]"><span className="text-[20px] leading-none">⋯</span></button>
           {menu && (
             <div role="menu" className="absolute end-0 top-10 z-20 w-56 rounded-lg bg-white p-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.2),0_2px_4px_rgba(0,0,0,0.1)]">
               <button role="menuitem" type="button" className={item} onClick={() => { setMenu(false); setEditing(true); setText(post.text); }}>{ar ? "تعديل المنشور" : "Edit post"}</button>
               <button role="menuitem" type="button" className={item} onClick={() => { setMenu(false); onOpenInsights?.(post); }}>{ar ? "عرض الإحصاءات" : "View insights"}</button>
-              <button role="menuitem" type="button" className={cn(item, "text-[#e41e3f]")} onClick={remove}>{ar ? "حذف المنشور" : "Delete post"}</button>
+              <button role="menuitem" type="button" className={cn(item, "text-[var(--ms-danger)]")} onClick={remove}>{ar ? "حذف المنشور" : "Delete post"}</button>
             </div>
           )}
         </div>
       </header>
       {editing ? (
         <form onSubmit={saveEdit} className="px-4 py-3">
-          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={4} dir="auto" aria-label={ar ? "نص المنشور" : "Post text"} className="w-full resize-none rounded-lg border p-3 text-[15px] outline-none focus:border-[#0866ff]" style={{ borderColor: FB.border }} />
+          <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={4} dir="auto" aria-label={ar ? "نص المنشور" : "Post text"} className="w-full resize-none rounded-lg border p-3 text-[15px] outline-none focus:border-[var(--fb-link)]" style={{ borderColor: FB.border }} />
           <p className="mt-1 text-[12px]" style={{ color: FB.text2 }}>{ar ? "فيسبوك يسمح بتعديل المنشورات التي نُشرت من هذا التطبيق فقط." : "Facebook only lets an app edit posts that app published."}</p>
           <div className="mt-2 flex justify-end gap-2">
-            <button type="button" onClick={() => setEditing(false)} className="rounded-md px-4 py-1.5 text-[15px] font-semibold hover:bg-[#f2f2f2]">{ar ? "إلغاء" : "Cancel"}</button>
-            <button type="submit" disabled={!text.trim() || busy} className="rounded-md px-4 py-1.5 text-[15px] font-semibold text-white disabled:bg-[#e4e6eb] disabled:text-[#bcc0c4]" style={{ background: FB.blue }}>{ar ? "حفظ" : "Save"}</button>
+            <button type="button" onClick={() => setEditing(false)} className="rounded-md px-4 py-1.5 text-[15px] font-semibold hover:bg-[var(--fb-hover)]">{ar ? "إلغاء" : "Cancel"}</button>
+            <button type="submit" disabled={!text.trim() || busy} className="rounded-md px-4 py-1.5 text-[15px] font-semibold text-white disabled:bg-[var(--ms-divider)] disabled:text-[var(--fb-icon)]" style={{ background: FB.blue }}>{ar ? "حفظ" : "Save"}</button>
           </div>
         </form>
       ) : post.text ? <p dir="auto" className="whitespace-pre-wrap break-words px-4 pb-3 pt-2 text-[15px] leading-[1.33]">{post.text}</p> : <div className="h-2" />}
       {post.picture && <img src={post.picture} alt="" loading="lazy" className="max-h-[560px] w-full bg-[#f2f4f7] object-cover" />}
       <div data-testid="fb-engagement-row" className="mx-4 flex items-center gap-4 border-b py-2.5 text-[15px]" style={{ borderColor: FB.divider, color: FB.text2 }}>
         {reactionsShown > 0 && <FbReactionSummary objectId={post.id} total={reactionsShown} lang={lang} />}
-        <button type="button" data-testid="fb-comment-action" aria-pressed={commenting} aria-label={commentActionLabel(total, lang)} onClick={() => setCommenting((v) => !v)} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff]"><CommentIcon size={18} />{total > 0 && <span data-testid="fb-comment-count" aria-hidden="true">{total}</span>}</button>
+        <button type="button" data-testid="fb-comment-action" aria-pressed={commenting} aria-label={commentActionLabel(total, lang)} onClick={() => setCommenting((v) => !v)} className="inline-flex items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)]"><CommentIcon size={18} />{total > 0 && <span data-testid="fb-comment-count" aria-hidden="true">{total}</span>}</button>
         <span data-testid="fb-share-mark" aria-hidden={(post.sharesCount || 0) > 0 ? undefined : "true"} className="inline-flex items-center gap-1.5">{(post.sharesCount || 0) > 0 && <span data-testid="fb-share-count">{post.sharesCount}<span className="sr-only">{ar ? (post.sharesCount === 1 ? "مشاركة" : "مشاركات") : post.sharesCount === 1 ? "share" : "shares"}</span></span>}<FbShare size={18} /></span>
-        <button type="button" aria-label={ar ? "أعجبني" : "Like"} aria-pressed={liked} disabled={busy} onClick={like} className={cn("ms-auto grid h-8 w-8 place-items-center rounded-full hover:bg-[#f2f2f2] disabled:opacity-60", liked ? "text-[#0866ff]" : "text-[#65676b]")}><FbLike filled={liked} size={20} /></button>
+        <button type="button" aria-label={ar ? "أعجبني" : "Like"} aria-pressed={liked} disabled={busy} onClick={like} className={cn("ms-auto grid h-8 w-8 place-items-center rounded-full hover:bg-[var(--fb-hover)] disabled:opacity-60", liked ? "text-[var(--fb-link)]" : "text-[var(--ms-secondary)]")}><FbLike filled={liked} size={20} /></button>
       </div>
       {error && <p role="alert" className="px-4 pt-2 text-[13px]" style={{ color: FB.red }}>{error}</p>}
       <div className="space-y-3 px-4 py-3">
         {commentSortShown(post.comments, win.hidden) && (
           <div className="relative">
-            <button type="button" data-testid="fb-comment-sort" aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[15px] font-semibold hover:bg-[#f2f2f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff]">
+            <button type="button" data-testid="fb-comment-sort" aria-haspopup="menu" aria-expanded={sortOpen} onClick={() => setSortOpen((v) => !v)} className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-[15px] font-semibold hover:bg-[var(--fb-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)]">
               {COMMENT_SORTS.find((x) => x.id === sort)[ar ? "ar" : "en"]}
               <span aria-hidden="true" className="text-[11px]">▾</span>
             </button>
             {sortOpen && (
               <div role="menu" className="absolute start-0 top-8 z-20 w-56 rounded-lg bg-white p-1.5 shadow-[0_12px_28px_rgba(0,0,0,0.2),0_2px_4px_rgba(0,0,0,0.1)]">
                 {COMMENT_SORTS.map((x) => (
-                  <button key={x.id} role="menuitemradio" aria-checked={sort === x.id} type="button" onClick={() => { setSort(x.id); setSortOpen(false); setSteps(0); }} className={cn(item, sort === x.id && "bg-[#e7f3ff] text-[#0866ff]")}>{x[ar ? "ar" : "en"]}</button>
+                  <button key={x.id} role="menuitemradio" aria-checked={sort === x.id} type="button" onClick={() => { setSort(x.id); setSortOpen(false); setSteps(0); }} className={cn(item, sort === x.id && "bg-[var(--ms-selected)] text-[var(--fb-link)]")}>{x[ar ? "ar" : "en"]}</button>
                 ))}
               </div>
             )}
           </div>
         )}
         {win.hidden > 0 && (
-          <button type="button" onClick={() => setSteps((n) => n + 1)} className="block text-[15px] font-semibold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff]" style={{ color: FB.text2 }}>
+          <button type="button" onClick={() => setSteps((n) => n + 1)} className="block text-[15px] font-semibold hover:underline focus-visible:rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)]" style={{ color: FB.text2 }}>
             {ar ? "عرض المزيد من التعليقات" : "View more comments"}
           </button>
         )}
@@ -137,9 +137,9 @@ export default function FbPostCard({ post, pageName, pageAvatar, lang, actions, 
         <form onSubmit={sendComment} className="flex items-center gap-2">
           <FbAvatar src={pageAvatar} name={pageName} size="h-8 w-8" />
           <div className="flex min-w-0 flex-1 items-center rounded-full px-3" style={{ background: FB.bubble }}>
-            <input autoFocus={commenting} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={busy} dir="auto" aria-label={ar ? "اكتب تعليقًا" : "Write a comment"} placeholder={ar ? `التعليق باسم ${pageName}...` : `Comment as ${pageName}...`} className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[#65676b]" />
+            <input autoFocus={commenting} value={draft} onChange={(e) => setDraft(e.target.value)} disabled={busy} dir="auto" aria-label={ar ? "اكتب تعليقًا" : "Write a comment"} placeholder={ar ? `التعليق باسم ${pageName}...` : `Comment as ${pageName}...`} className="min-w-0 flex-1 bg-transparent py-2 text-[15px] outline-none placeholder:text-[var(--ms-secondary)]" />
             {commentSubmitShown(draft) && (
-              <button type="submit" data-testid="fb-comment-submit" disabled={busy} className="px-1 text-[14px] font-semibold text-[#0866ff] disabled:text-[#bcc0c4]">{ar ? "نشر" : "Post"}</button>
+              <button type="submit" data-testid="fb-comment-submit" disabled={busy} className="px-1 text-[14px] font-semibold text-[var(--fb-link)] disabled:text-[var(--fb-icon)]">{ar ? "نشر" : "Post"}</button>
             )}
           </div>
         </form>

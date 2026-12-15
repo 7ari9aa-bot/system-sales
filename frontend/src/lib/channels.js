@@ -5,12 +5,12 @@
 // flat accent only for controls: the send button, the theme swatches and focus rings. Colours are
 // read from Messenger's own web chat theme picker.
 export const MESSENGER_CHAT_THEMES = [
-  { id: "blue", name: { ar: "أزرق", en: "Blue" }, accent: "#0084FF", gradient: ["#00B2FF", "#006AFF"] },
-  { id: "purple", name: { ar: "بنفسجي", en: "Purple" }, accent: "#8B5CF6", gradient: ["#A033FF", "#5E5CE6"] },
-  { id: "pink", name: { ar: "وردي", en: "Pink" }, accent: "#E64980", gradient: ["#FF7AB2", "#E64980"] },
-  { id: "teal", name: { ar: "تركواز", en: "Teal" }, accent: "#0F9D8A", gradient: ["#2BD9C2", "#0F9D8A"] },
-  { id: "orange", name: { ar: "برتقالي", en: "Orange" }, accent: "#F47B20", gradient: ["#FFB13D", "#F47B20"] },
-  { id: "indigo", name: { ar: "نيلي", en: "Indigo" }, accent: "#5B65D8", gradient: ["#8C93FF", "#5B65D8"] },
+  { id: "blue", name: { ar: "أزرق", en: "Blue" }, accent: "var(--ms-theme-blue)", gradient: ["var(--ms-theme-blue-1)", "var(--ms-theme-blue-2)"] },
+  { id: "purple", name: { ar: "بنفسجي", en: "Purple" }, accent: "var(--ms-theme-purple)", gradient: ["var(--ms-theme-purple-1)", "var(--ms-theme-purple-2)"] },
+  { id: "pink", name: { ar: "وردي", en: "Pink" }, accent: "var(--ms-theme-pink)", gradient: ["var(--ms-theme-pink-1)", "var(--ms-theme-pink-2)"] },
+  { id: "teal", name: { ar: "تركواز", en: "Teal" }, accent: "var(--ms-theme-teal)", gradient: ["var(--ms-theme-teal-1)", "var(--ms-theme-teal-2)"] },
+  { id: "orange", name: { ar: "برتقالي", en: "Orange" }, accent: "var(--ms-theme-orange)", gradient: ["var(--ms-theme-orange-1)", "var(--ms-theme-orange-2)"] },
+  { id: "indigo", name: { ar: "نيلي", en: "Indigo" }, accent: "var(--ms-theme-indigo)", gradient: ["var(--ms-theme-indigo-1)", "var(--ms-theme-indigo-2)"] },
 ];
 
 export const CHANNELS = [
@@ -18,7 +18,7 @@ export const CHANNELS = [
     id: "whatsapp",
     name: "WhatsApp",
     icon: "MessageCircle",
-    accent: "#25D366",
+    accent: "var(--wa-unread)",
     theme: {
       // CSS variables (whatsapp-theme.css), so the dark mode is one block there.
       headerBg: "var(--wa-bg-panel)",
@@ -40,13 +40,13 @@ export const CHANNELS = [
     id: "instagram",
     name: "Instagram",
     icon: "Instagram",
-    accent: "#E1306C",
+    accent: "var(--ig-pink)",
     theme: {
       headerBg: "var(--ig-bg)",
       headerText: "var(--ig-text)",
       chatBg: "var(--ig-bg)",
-      out: "#4A5DF9",
-      outText: "#ffffff",
+      out: "var(--ig-out)",
+      outText: "var(--ch-on-accent)",
       in: "var(--ig-bubble-in)",
       inText: "var(--ig-text)",
       inputBg: "var(--ig-bg)",
@@ -54,12 +54,12 @@ export const CHANNELS = [
       divider: "var(--ig-border)",
       // Tokens read from Instagram's own production CSS (static.cdninstagram.com):
       // --ig-outgoing-message-bubble 74,93,249 (flat, NOT a gradient), --ig-incoming-message-bubble
-      // 243,245,247, --ig-primary-text #000, --ig-secondary-text #737373, --ig-separator #dbdbdb.
+      // 243,245,247, ig primary/secondary text and separator tokens.
       secondaryText: "var(--ig-secondary)",
-      darkOut: "#4A5DF9",
-      darkIn: "#25292E",
-      darkBg: "#0C1014",
-      darkText: "#F5F5F5",
+      darkOut: "var(--ig-out)",
+      darkIn: "var(--ig-bubble-in)",
+      darkBg: "var(--ig-bg)",
+      darkText: "var(--ig-text)",
       bubbleRadius: 18, // pill-like corner as drawn by Instagram's own web chat (compared live, 2026-11-18)
       checkmarks: false,
       tail: false,
@@ -69,13 +69,13 @@ export const CHANNELS = [
     id: "messenger",
     name: "Messenger",
     icon: "MessagesSquare",
-    accent: "#0084FF",
+    accent: "var(--ms-accent)",
     theme: {
       headerBg: "var(--ms-bg)",
       headerText: "var(--ms-text)",
       chatBg: "var(--ms-bg)",
-      out: "#0084FF",
-      outText: "#ffffff",
+      out: "var(--ms-accent)",
+      outText: "var(--ch-on-accent)",
       in: "var(--ms-bubble-in)",
       inText: "var(--ms-text)",
       inputBg: "var(--ms-bg)",
@@ -99,7 +99,7 @@ export const CHANNELS = [
     id: "telegram",
     name: "Telegram",
     icon: "Send",
-    accent: "#2AABEE",
+    accent: "var(--tg-accent)",
     theme: {
       headerBg: "var(--tg-panel)",
       headerText: "var(--tg-text)",
@@ -112,7 +112,7 @@ export const CHANNELS = [
       inputBorder: "var(--tg-divider)",
       divider: "var(--tg-divider)",
       secondaryText: "var(--tg-secondary)",
-      checkColor: "#3390ec",
+      checkColor: "var(--tg-check)",
       checkmarks: true,
       tail: true,
     },
@@ -121,13 +121,13 @@ export const CHANNELS = [
     id: "facebook",
     name: "Facebook",
     icon: "Facebook",
-    accent: "#1877F2",
+    accent: "var(--fb-accent)",
     theme: {
-      headerBg: "#1877F2",
-      headerText: "#ffffff",
+      headerBg: "var(--fb-accent)",
+      headerText: "var(--ch-on-accent)",
       chatBg: "var(--fb-bg)",
-      out: "#1877F2",
-      outText: "#ffffff",
+      out: "var(--fb-accent)",
+      outText: "var(--ch-on-accent)",
       in: "var(--fb-bubble)",
       inText: "var(--fb-text)",
       inputBg: "var(--fb-card)",

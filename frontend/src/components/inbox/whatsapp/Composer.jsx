@@ -57,7 +57,7 @@ export default function Composer({
         <AlertIcon size={20} className="shrink-0 text-[color:var(--wa-warn)]" />
         <span className="flex-1">{w.closed}</span>
         {onOpenTemplates && (
-          <button type="button" data-testid="composer-send-template" onClick={() => onOpenTemplates()} className="shrink-0 rounded-full bg-[var(--wa-green,#00a884)] px-4 py-2 text-[13.5px] font-medium text-white">{w.sendTemplate}</button>
+          <button type="button" data-testid="composer-send-template" onClick={() => onOpenTemplates()} className="shrink-0 rounded-full bg-[var(--wa-green,var(--wa-green))] px-4 py-2 text-[13.5px] font-medium text-white">{w.sendTemplate}</button>
         )}
       </div>
     );
@@ -67,9 +67,9 @@ export default function Composer({
     <div style={{ fontFamily }} className="relative">
       {replyingTo && (
         <div data-testid="replying-to" dir="auto" className="mx-2 mt-2 flex items-stretch gap-3 overflow-hidden rounded-lg bg-[var(--wa-bg-input)] ring-1 ring-[var(--wa-divider)]">
-          <span aria-hidden="true" className="w-1 shrink-0" style={{ background: replyingTo.side === "out" ? "#06cf9c" : "var(--wa-ticks-read)" }} />
+          <span aria-hidden="true" className="w-1 shrink-0" style={{ background: replyingTo.side === "out" ? "var(--wa-quote)" : "var(--wa-ticks-read)" }} />
           <div className="min-w-0 flex-1 py-1.5">
-            <div className="text-[12.5px] font-medium" style={{ color: replyingTo.side === "out" ? "#06cf9c" : "var(--wa-ticks-read)" }}>{replyingTo.side === "out" ? w.you : (customerName || w.customer)}</div>
+            <div className="text-[12.5px] font-medium" style={{ color: replyingTo.side === "out" ? "var(--wa-quote)" : "var(--wa-ticks-read)" }}>{replyingTo.side === "out" ? w.you : (customerName || w.customer)}</div>
             <div className="truncate text-[13px] text-[color:var(--wa-text-secondary)]">{replyingTo.text || w.attachment}</div>
           </div>
           <button type="button" data-testid="cancel-reply" onClick={onCancelReply} aria-label={w.cancelReply} title={w.cancelReply} className="grid w-9 shrink-0 place-items-center text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--wa-green)]">

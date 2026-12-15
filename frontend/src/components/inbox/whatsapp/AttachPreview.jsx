@@ -42,7 +42,7 @@ export default function AttachPreview({ file, kind, onSend, onCancel, busy = fal
         {kind === "audio" && url && <audio src={url} controls data-testid="preview-audio" className="w-full max-w-sm" />}
         {kind === "document" && (
           <div data-testid="preview-document" className="flex w-72 flex-col items-center gap-3 rounded-xl bg-[var(--wa-bg-panel)] p-8 text-center shadow">
-            <FileIcon size={64} className="text-[#7f66ff]" />
+            <FileIcon size={64} className="text-[var(--wa-attach-doc)]" />
             <div dir="auto" className="w-full break-words text-[15px] text-[color:var(--wa-text)]">{file?.name}</div>
             <div className="text-[13px] text-[color:var(--wa-text-secondary)]">{fileSizeLabel(file?.size || 0)}</div>
           </div>

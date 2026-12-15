@@ -16,8 +16,8 @@ const SECTIONS = (isAr) => [
 
 function Action({ icon: Icon, label, onClick, testId }) {
   return (
-    <button type="button" data-testid={testId} onClick={onClick} className="flex w-[72px] flex-col items-center gap-3 text-[12px] text-[#050505]">
-      <span className="grid h-9 w-9 place-items-center rounded-full bg-[#e4e6eb]"><Icon className="h-[18px] w-[18px]" /></span>
+    <button type="button" data-testid={testId} onClick={onClick} className="flex w-[72px] flex-col items-center gap-3 text-[12px] text-[var(--ms-text)]">
+      <span className="grid h-9 w-9 place-items-center rounded-full bg-[var(--ms-divider)]"><Icon className="h-[18px] w-[18px]" /></span>
       <span className="text-center leading-tight">{label}</span>
     </button>
   );
@@ -27,9 +27,9 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
   const [open, setOpen] = useState(null);
   const shared = messengerSharedItems(conversation?.messages);
   return (
-    <div data-testid="messenger-details" className="flex min-h-0 flex-1 flex-col bg-white text-[#050505]">
+    <div data-testid="messenger-details" className="flex min-h-0 flex-1 flex-col bg-white text-[var(--ms-text)]">
       <div className="flex h-12 shrink-0 items-center justify-end px-3">
-        <button type="button" onClick={onClose} aria-label={isAr ? "إغلاق" : "Close"} className="grid h-8 w-8 place-items-center rounded-full text-[#65676b] hover:bg-[#f0f2f5]"><X className="h-5 w-5" /></button>
+        <button type="button" onClick={onClose} aria-label={isAr ? "إغلاق" : "Close"} className="grid h-8 w-8 place-items-center rounded-full text-[var(--ms-secondary)] hover:bg-[var(--ms-hover)]"><X className="h-5 w-5" /></button>
       </div>
       <div className="flex-1 overflow-y-auto px-4 pb-4">
         <div className="flex flex-col items-center gap-3 pb-4">
@@ -42,21 +42,21 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
         </div>
         {SECTIONS(isAr).map((section) => (
           <div key={section.id}>
-            <button type="button" data-testid={`messenger-section-${section.id}`} aria-expanded={open === section.id} onClick={() => setOpen(open === section.id ? null : section.id)} className="flex h-11 w-full items-center justify-between rounded-lg px-2 text-[15px] font-semibold hover:bg-[#f0f2f5]">
+            <button type="button" data-testid={`messenger-section-${section.id}`} aria-expanded={open === section.id} onClick={() => setOpen(open === section.id ? null : section.id)} className="flex h-11 w-full items-center justify-between rounded-lg px-2 text-[15px] font-semibold hover:bg-[var(--ms-hover)]">
               <span>{section.label}</span>
-              <ChevronDown className={cn("h-4 w-4 text-[#65676b] transition-transform", open === section.id && "rotate-180")} />
+              <ChevronDown className={cn("h-4 w-4 text-[var(--ms-secondary)] transition-transform", open === section.id && "rotate-180")} />
             </button>
             {open === section.id && (
               <div className="px-2 pb-2 text-[14px]">
-                {section.id === "info" && <div className="text-[#65676b]">{isAr ? "قناة" : "Channel"}: Messenger</div>}
+                {section.id === "info" && <div className="text-[var(--ms-secondary)]">{isAr ? "قناة" : "Channel"}: Messenger</div>}
                 {section.id === "customize" && (
-                  <button type="button" data-testid="messenger-action-theme" onClick={() => onTheme?.()} className="flex h-10 w-full items-center gap-3 rounded-lg px-2 hover:bg-[#f0f2f5]">
-                    <Palette className="h-5 w-5 text-[#0084ff]" /><span>{isAr ? "السمة" : "Theme"}</span>
+                  <button type="button" data-testid="messenger-action-theme" onClick={() => onTheme?.()} className="flex h-10 w-full items-center gap-3 rounded-lg px-2 hover:bg-[var(--ms-hover)]">
+                    <Palette className="h-5 w-5 text-[var(--ms-accent)]" /><span>{isAr ? "السمة" : "Theme"}</span>
                   </button>
                 )}
                 {section.id === "media" && (
                   shared.media.length + shared.files.length + shared.links.length === 0 ? (
-                    <div data-testid="messenger-shared-empty" className="py-2 text-[#65676b]">{isAr ? "لا توجد وسائط أو ملفات أو روابط بعد" : "No media, files or links yet"}</div>
+                    <div data-testid="messenger-shared-empty" className="py-2 text-[var(--ms-secondary)]">{isAr ? "لا توجد وسائط أو ملفات أو روابط بعد" : "No media, files or links yet"}</div>
                   ) : (
                     <div className="space-y-4">
                       {shared.media.length > 0 && (
@@ -75,7 +75,7 @@ export default function MessengerDetails({ conversation, customerName, isAr, onC
                         return href ? (
                           <a key={m.id} href={href} target="_blank" rel="noreferrer" className="block truncate text-[#0064d1]">{m.fileName || m.mediaUrl}</a>
                         ) : (
-                          <span key={m.id} className="block truncate text-[#65676b]">{m.fileName || m.mediaUrl}</span>
+                          <span key={m.id} className="block truncate text-[var(--ms-secondary)]">{m.fileName || m.mediaUrl}</span>
                         );
                       })}
                       {shared.links.map((l, i) => <a key={`${l.id}-${i}`} href={l.url} target="_blank" rel="noreferrer" className="block truncate text-[#0064d1]" dir="ltr">{l.url}</a>)}

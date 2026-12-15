@@ -16,7 +16,7 @@ export default function InstagramStoryPerformance({ stories = [], lang = "ar", c
     return (
       <div data-testid="ig-story-performance" className={className}>
         <h3 className="text-[15px] font-semibold">{isAr ? "أداء الستوري" : "Story performance"}</h3>
-        <p className="mt-1 text-[13px] text-[#737373]">
+        <p className="mt-1 text-[13px] text-[var(--ig-secondary-2)]">
           {isAr
             ? "لا توجد ستوري لها أرقام حتى الآن. ميتا ترسل أرقام الستوري بعد انتهاء الـ24 ساعة."
             : "No story has numbers yet. Meta sends a story's metrics after its 24 hours end."}
@@ -36,18 +36,18 @@ export default function InstagramStoryPerformance({ stories = [], lang = "ar", c
               {story.mediaUrl ? (
                 <img src={story.mediaUrl} alt="" className="h-16 w-12 shrink-0 rounded-md object-cover" />
               ) : (
-                <div className="h-16 w-12 shrink-0 rounded-md bg-[#efefef]" aria-hidden="true" />
+                <div className="h-16 w-12 shrink-0 rounded-md bg-[var(--ig-fill)]" aria-hidden="true" />
               )}
               <div className="min-w-0">
-                <div className="text-[12.5px] text-[#737373]">{story.timeLabel || ""}</div>
+                <div className="text-[12.5px] text-[var(--ig-secondary-2)]">{story.timeLabel || ""}</div>
                 {rows.length === 0 ? (
-                  <p className="text-[13px] text-[#737373]">{isAr ? "لم تصلنا أرقامها بعد" : "No numbers delivered yet"}</p>
+                  <p className="text-[13px] text-[var(--ig-secondary-2)]">{isAr ? "لم تصلنا أرقامها بعد" : "No numbers delivered yet"}</p>
                 ) : (
                   <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                     {rows.map((row) => (
                       <div key={row.key} className="text-[13px]">
-                        <dt className="text-[#737373]">{row.label}</dt>
-                        <dd className={`font-semibold ${row.belowThreshold ? "text-[#737373]" : "text-[#262626]"}`}>{row.text}</dd>
+                        <dt className="text-[var(--ig-secondary-2)]">{row.label}</dt>
+                        <dd className={`font-semibold ${row.belowThreshold ? "text-[var(--ig-secondary-2)]" : "text-[var(--ig-ink)]"}`}>{row.text}</dd>
                       </div>
                     ))}
                   </dl>

@@ -33,15 +33,15 @@ export default function IgSharePanel({ threads = [], lang = "ar", onSend, onClos
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-black/60 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose?.(); }}>
       <div role="dialog" aria-modal="true" aria-label={isArabic ? "مشاركة" : "Share"} data-testid="ig-share-panel"
-        className="flex max-h-[min(560px,90vh)] w-full max-w-[400px] flex-col overflow-hidden rounded-xl bg-white text-[#0c1014]">
+        className="flex max-h-[min(560px,90vh)] w-full max-w-[400px] flex-col overflow-hidden rounded-xl bg-white text-[var(--ig-text)]">
         <div className="relative flex h-[43px] shrink-0 items-center justify-center border-b" style={{ borderColor: IG.separator }}>
           <h2 className="text-[16px] font-semibold">{isArabic ? "مشاركة" : "Share"}</h2>
           <button type="button" onClick={onClose} aria-label={isArabic ? "إغلاق" : "Close"} className="absolute end-3 hover:opacity-60"><IgClose /></button>
         </div>
         <label className="m-3 flex h-10 shrink-0 items-center gap-2 rounded-full px-4" style={{ background: IG.hover }}>
-          <IgSearch size={16} className="text-[#6a717a]" />
+          <IgSearch size={16} className="text-[var(--ig-secondary)]" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={isArabic ? "بحث" : "Search"} aria-label={isArabic ? "بحث" : "Search"}
-            className="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[#6a717a]" />
+            className="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-[var(--ig-secondary)]" />
         </label>
         <ul className="min-h-0 flex-1 overflow-y-auto pb-2">
           {rows.length === 0 && <li className="px-6 py-8 text-center text-[14px]" style={{ color: IG.secondary }}>{isArabic ? "لا توجد محادثات." : "No chats."}</li>}
@@ -50,14 +50,14 @@ export default function IgSharePanel({ threads = [], lang = "ar", onSend, onClos
               <IgAvatar src={row.avatarUrl} size={44} />
               <span dir="auto" className="min-w-0 flex-1 truncate text-[14px]">{row.customer}</span>
               <button type="button" data-testid="ig-share-send" disabled={busy === row.id || sentTo[row.id]} onClick={() => send(row)}
-                className={cn("rounded-lg px-4 py-[7px] text-[14px] font-semibold disabled:opacity-60", sentTo[row.id] ? "bg-[#f0f2f5]" : "text-white")}
+                className={cn("rounded-lg px-4 py-[7px] text-[14px] font-semibold disabled:opacity-60", sentTo[row.id] ? "bg-[var(--ms-hover)]" : "text-white")}
                 style={sentTo[row.id] ? undefined : { background: IG.blue }}>
                 {sentTo[row.id] ? (isArabic ? "تم الإرسال" : "Sent") : (isArabic ? "إرسال" : "Send")}
               </button>
             </li>
           ))}
         </ul>
-        {failed && <p role="alert" className="shrink-0 border-t px-4 py-2 text-[12px] text-[#ed4956]" style={{ borderColor: IG.separator }}>{failed}</p>}
+        {failed && <p role="alert" className="shrink-0 border-t px-4 py-2 text-[12px] text-[var(--ig-danger)]" style={{ borderColor: IG.separator }}>{failed}</p>}
       </div>
     </div>
   );

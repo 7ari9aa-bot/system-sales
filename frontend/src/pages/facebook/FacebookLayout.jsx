@@ -26,8 +26,8 @@ function TopBar({ onCreate }) {
   const navigate = useNavigate();
   const ar = lang === "ar";
   const tab = (active) => cn(
-    "relative grid h-12 min-w-0 flex-1 place-items-center sm:min-w-[56px] rounded-lg transition-colors hover:bg-[#f2f2f2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff] sm:max-w-[110px]",
-    active ? "text-[#0866ff] hover:bg-transparent" : "text-[#65676b]",
+    "relative grid h-12 min-w-0 flex-1 place-items-center sm:min-w-[56px] rounded-lg transition-colors hover:bg-[var(--fb-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)] sm:max-w-[110px]",
+    active ? "text-[var(--fb-link)] hover:bg-transparent" : "text-[var(--ms-secondary)]",
   );
   const underline = (active) => active && <span className="absolute inset-x-1 bottom-[-4px] h-[3px] rounded-t-full" style={{ background: FB.blue }} />;
   const onPosts = pathname === "/facebook" || pathname.startsWith("/facebook/posts");
@@ -36,7 +36,7 @@ function TopBar({ onCreate }) {
   const onInsights = pathname.startsWith("/facebook/insights");
   return (
     <header className="z-20 flex shrink-0 flex-wrap items-center gap-x-2 border-b bg-white px-3 shadow-[0_1px_2px_rgba(0,0,0,0.1)] sm:h-14 sm:flex-nowrap" style={{ borderColor: FB.divider }}>
-      <NavLink to="/facebook/posts" aria-label={ar ? "الصفحة الرئيسية" : "Home"} className="my-2 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff] sm:my-0"><FbLogo size={40} /></NavLink>
+      <NavLink to="/facebook/posts" aria-label={ar ? "الصفحة الرئيسية" : "Home"} className="my-2 shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)] sm:my-0"><FbLogo size={40} /></NavLink>
       <nav aria-label={ar ? "تنقل فيسبوك" : "Facebook navigation"} className="order-last flex h-12 w-full min-w-0 items-center justify-between gap-0 border-t sm:order-none sm:mx-auto sm:h-full sm:w-auto sm:flex-none sm:justify-center sm:gap-2 sm:border-t-0" style={{ borderColor: FB.divider }}>
         <NavLink to="/facebook/posts" className={() => tab(onPosts)} aria-label={ar ? "المنشورات" : "Posts"} title={ar ? "المنشورات" : "Posts"}>
           <FbHome filled={onPosts} size={26} />{underline(onPosts)}
@@ -53,17 +53,17 @@ function TopBar({ onCreate }) {
       </nav>
       <div className="ms-auto flex shrink-0 items-center gap-2">
         {onCreate && (
-          <button type="button" onClick={onCreate} aria-label={ar ? "إنشاء منشور" : "Create post"} title={ar ? "إنشاء منشور" : "Create post"} className="grid h-10 w-10 place-items-center rounded-full bg-[#e4e6eb] text-[#050505] transition-colors hover:bg-[#d8dadf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff]">
+          <button type="button" onClick={onCreate} aria-label={ar ? "إنشاء منشور" : "Create post"} title={ar ? "إنشاء منشور" : "Create post"} className="grid h-10 w-10 place-items-center rounded-full bg-[var(--ms-divider)] text-[var(--ms-text)] transition-colors hover:bg-[var(--fb-hover-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)]">
             <FbPlus size={20} />
           </button>
         )}
-        <NavLink to="/inbox" aria-label={ar ? "كل القنوات" : "All channels"} title={ar ? "كل القنوات" : "All channels"} className="grid h-10 w-10 place-items-center rounded-full bg-[#e4e6eb] text-[#050505] transition-colors hover:bg-[#d8dadf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff]">
+        <NavLink to="/inbox" aria-label={ar ? "كل القنوات" : "All channels"} title={ar ? "كل القنوات" : "All channels"} className="grid h-10 w-10 place-items-center rounded-full bg-[var(--ms-divider)] text-[var(--ms-text)] transition-colors hover:bg-[var(--fb-hover-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)]">
           <FbChannels size={20} />
         </NavLink>
-        <button type="button" data-testid="fb-messenger-link" onClick={() => { const target = messengerTarget(channels); if (target.kind === "channel") setActiveChannel(target.id); else navigate(target.path); }} aria-label="Messenger" title={messengerTarget(channels).kind === "channel" ? (ar ? "افتح قناة ماسنجر" : "Open the Messenger channel") : (ar ? "ماسنجر غير متصل، اربطه من القنوات" : "Messenger is not connected, connect it in Channels")} className="relative grid h-10 w-10 place-items-center rounded-full bg-[#e4e6eb] text-[#050505] transition-colors hover:bg-[#d8dadf] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff]">
+        <button type="button" data-testid="fb-messenger-link" onClick={() => { const target = messengerTarget(channels); if (target.kind === "channel") setActiveChannel(target.id); else navigate(target.path); }} aria-label="Messenger" title={messengerTarget(channels).kind === "channel" ? (ar ? "افتح قناة ماسنجر" : "Open the Messenger channel") : (ar ? "ماسنجر غير متصل، اربطه من القنوات" : "Messenger is not connected, connect it in Channels")} className="relative grid h-10 w-10 place-items-center rounded-full bg-[var(--ms-divider)] text-[var(--ms-text)] transition-colors hover:bg-[var(--fb-hover-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)]">
           <FbMessenger size={20} /><Badge count={unreadMessages} />
         </button>
-        <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#e7f3ff] text-[15px] font-bold text-[#0866ff]" title={pageName} aria-label={pageName}>
+        <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[var(--ms-selected)] text-[15px] font-bold text-[var(--fb-link)]" title={pageName} aria-label={pageName}>
           {pageAvatar ? <img src={pageAvatar} alt="" className="h-full w-full object-cover" /> : (pageName || "F").slice(0, 1)}
         </span>
       </div>

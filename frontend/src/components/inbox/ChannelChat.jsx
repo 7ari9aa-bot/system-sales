@@ -202,7 +202,7 @@ export default function ChannelChat({
     backgroundRepeat: "repeat",
     backgroundSize: "160px 176px",
   } : isTelegram ? {
-    backgroundColor: "#a9cf9a",
+    backgroundColor: "var(--tg-bg)",
     backgroundImage: "url('/telegram-chat-wallpaper.png')",
     backgroundPosition: "center",
     backgroundRepeat: "no-repeat",
@@ -365,7 +365,7 @@ export default function ChannelChat({
 
   if (!conversation) {
     return (
-      <div className={cn("flex-1 grid place-items-center border bg-card text-center p-8", isWhatsApp ? "rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0" : isInstagram ? "rounded-none border-0 bg-white" : "rounded-2xl border-border", className, "lg:items-center lg:justify-center")}>
+      <div className={cn("flex-1 grid place-items-center border bg-card text-center p-8", isWhatsApp ? "rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0" : isInstagram ? "rounded-none border-0 bg-[var(--ig-bg)]" : "rounded-2xl border-border", className, "lg:items-center lg:justify-center")}>
         <div>
           <div className="h-12 w-12 rounded-full bg-surface grid place-items-center mx-auto mb-3">
             <MessagesSquare aria-hidden="true" data-testid="chat-empty-icon" className="h-5 w-5 text-muted-foreground" />
@@ -378,7 +378,7 @@ export default function ChannelChat({
 
   return (
     <div
-      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pe-[308px]") : isInstagram ? "rounded-none border-0 border-s border-[#dbdbdb] bg-white" : isMessenger ? "rounded-none border-0 border-s border-[#e4e6eb] bg-white" : "rounded-2xl border-border", className)}
+      className={cn("relative flex-1 flex flex-col min-h-0 overflow-hidden border", isWhatsApp ? cn("wa-scope rounded-xl border-[color:var(--wa-divider)] lg:rounded-none lg:border-y-0 lg:border-r-0 lg:border-l-0", contactDrawerOpen && "lg:pe-[308px]") : isInstagram ? "rounded-none border-0 border-s border-[var(--ig-separator)] bg-[var(--ig-bg)]" : isMessenger ? "rounded-none border-0 border-s border-[var(--ms-divider)] bg-[var(--ms-bg)]" : "rounded-2xl border-border", className)}
       style={isApp ? undefined : { background: th.chatBg }}
     >
       {isWhatsApp ? (
@@ -409,7 +409,7 @@ export default function ChannelChat({
             onClick={onBack}
             aria-label={t("inbox.backToChats", "Back to chats")}
             title={t("inbox.backToChats", "Back to chats")}
-            className={cn("-mx-1 grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-black/5 focus-visible:outline-none focus-visible:ring-2 lg:hidden", isWhatsApp ? "text-[color:var(--wa-text-icon)] focus-visible:ring-[color:var(--wa-green)]" : "text-[#65676b] focus-visible:ring-[#0084ff]")}
+            className={cn("-mx-1 grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-[var(--ch-hover-overlay)] focus-visible:outline-none focus-visible:ring-2 lg:hidden", isWhatsApp ? "text-[color:var(--wa-text-icon)] focus-visible:ring-[color:var(--wa-green)]" : "text-[var(--ms-secondary)] focus-visible:ring-[var(--ms-accent)]")}
           >
             {lang === "ar" ? <ArrowRight className="h-5 w-5" /> : <ArrowLeft className="h-5 w-5" />}
           </button>
@@ -429,22 +429,22 @@ export default function ChannelChat({
           ) : (
             <div
               className={cn("rounded-full grid place-items-center font-semibold shrink-0 shadow-xs", isWhatsApp ? "h-10 w-10 text-[12px]" : "h-9 w-9 text-[13px]")}
-              style={{ background: conversation.color, color: isWhatsApp ? "var(--wa-text-icon)" : isApp ? "hsl(var(--primary-foreground))" : "#fff" }}
+              style={{ background: conversation.color, color: isWhatsApp ? "var(--wa-text-icon)" : isApp ? "hsl(var(--primary-foreground))" : "var(--ch-on-accent)" }}
             >
               {conversation.initials}
             </div>
           )}
           <div className="flex-1 min-w-0 text-start">
-            <div dir={isWhatsApp || isTelegram || isInstagram || isMessenger ? "auto" : undefined} title={conversation.customer} className={cn("truncate", isWhatsApp ? "text-left text-[15px] font-semibold text-[color:var(--wa-text)]" : isTelegram ? "text-left text-[15px] font-medium text-[#222]" : isInstagram ? "text-[14px] font-semibold text-[#262626]" : isMessenger ? "text-[15px] font-semibold text-[#050505]" : "text-[14px] font-semibold", isApp && "text-foreground")}>
+            <div dir={isWhatsApp || isTelegram || isInstagram || isMessenger ? "auto" : undefined} title={conversation.customer} className={cn("truncate", isWhatsApp ? "text-left text-[15px] font-semibold text-[color:var(--wa-text)]" : isTelegram ? "text-left text-[15px] font-medium text-[var(--tg-ink)]" : isInstagram ? "text-[14px] font-semibold text-[var(--ig-ink)]" : isMessenger ? "text-[15px] font-semibold text-[var(--ms-text)]" : "text-[14px] font-semibold", isApp && "text-foreground")}>
               {conversation.customer}
             </div>
             {isMessenger ? (
               // Messenger prints "Active now" while the customer is writing, otherwise the page name.
-              <div data-testid="messenger-presence" className="truncate text-[13px] text-[#65676B]">
+              <div data-testid="messenger-presence" className="truncate text-[13px] text-[var(--ms-secondary)]">
                 {channel.name}
               </div>
             ) : (
-              <div className={cn("truncate text-[11.5px]", isWhatsApp ? "text-left text-[color:var(--wa-text-secondary)]" : isTelegram ? "text-[#7f9db8]" : isInstagram ? "text-[#8e8e8e]" : "text-muted-foreground")}>
+              <div className={cn("truncate text-[11.5px]", isWhatsApp ? "text-left text-[color:var(--wa-text-secondary)]" : isTelegram ? "text-[var(--tg-secondary-2)]" : isInstagram ? "text-[var(--ig-faint)]" : "text-muted-foreground")}>
                 {headerContextLine(conversation, channel, lang, t)}
               </div>
             )}
@@ -459,7 +459,7 @@ export default function ChannelChat({
             aria-expanded={themePickerOpen}
             aria-haspopup="dialog"
             onClick={() => setThemePickerOpen((open) => !open)}
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#65676b] transition-colors hover:bg-[#f0f2f5] focus-visible:outline-none focus-visible:ring-2"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ms-secondary)] transition-colors hover:bg-[var(--ms-hover)] focus-visible:outline-none focus-visible:ring-2"
             style={{ color: messengerTheme.accent, "--tw-ring-color": messengerTheme.accent }}
           >
             <Palette className="h-[18px] w-[18px]" />
@@ -472,7 +472,7 @@ export default function ChannelChat({
             aria-label={t("inbox.searchMessages", "Search messages")}
             aria-expanded={searchOpen}
             onClick={() => { setSearchOpen((open) => !open); setSearchQuery(""); }}
-            className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2", isWhatsApp ? "text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:ring-[color:var(--wa-green)]" : isInstagram ? "text-[#262626] hover:bg-[#f5f5f5] focus-visible:ring-[#3797f0]" : isMessenger ? "hover:bg-[#f0f2f5] focus-visible:ring-[#0084ff]" : "text-[#707e8b] hover:bg-[#f2f5f7] focus-visible:ring-[#3390ec]")}
+            className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2", isWhatsApp ? "text-[color:var(--wa-text-icon)] hover:bg-[var(--wa-bg-hover)] focus-visible:ring-[color:var(--wa-green)]" : isInstagram ? "text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] focus-visible:ring-[var(--ig-accent)]" : isMessenger ? "hover:bg-[var(--ms-hover)] focus-visible:ring-[var(--ms-accent)]" : "text-[var(--tg-muted)] hover:bg-[var(--tg-row-hover)] focus-visible:ring-[var(--tg-check)]")}
             style={isMessenger ? { color: messengerTheme.accent } : undefined}
           >
             <Search className="h-[18px] w-[18px]" />
@@ -484,7 +484,7 @@ export default function ChannelChat({
           onClick={() => setContactDrawerOpen(true)}
           title={isInstagram ? (lang === "ar" ? "معلومات المحادثة" : "Conversation information") : lang === "ar" ? "خيارات المحادثة والملف الشخصي" : "Chat options & Profile"}
           aria-label={isInstagram ? (lang === "ar" ? "معلومات المحادثة" : "Conversation information") : lang === "ar" ? "خيارات المحادثة والملف الشخصي" : "Chat options & Profile"}
-          className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors", isInstagram ? "text-[#0c1014] hover:opacity-60" : "hover:bg-black/5 text-muted-foreground")}
+          className={cn("grid h-9 w-9 shrink-0 place-items-center rounded-full transition-colors", isInstagram ? "text-[var(--ig-text)] hover:opacity-60" : "hover:bg-[var(--ch-hover-overlay)] text-muted-foreground")}
         >
           {isInstagram ? <IgInfo /> : <MoreVertical className="h-[18px] w-[18px]" />}
         </button>
@@ -495,9 +495,9 @@ export default function ChannelChat({
 
       {/* Messenger Theme Dialog */}
       {isMessenger && themePickerOpen && (
-        <div role="dialog" aria-label={lang === "ar" ? "ثيم المحادثة" : "Chat theme"} onKeyDown={(e) => { if (e.key === "Escape") setThemePickerOpen(false); }} className="absolute left-3 top-[60px] z-30 w-[280px] rounded-xl border border-[#e4e6eb] bg-white p-3 shadow-[0_8px_28px_rgba(0,0,0,0.16)]">
-          <div className="mb-1 text-[13px] font-semibold text-[#050505]">{lang === "ar" ? "لون المحادثة" : "Chat color"}</div>
-          <p className="mb-2.5 text-[11px] text-[#65676b]">{lang === "ar" ? "يتغير الشكل في واجهة الرسائل." : "Changes the appearance in this inbox."}</p>
+        <div role="dialog" aria-label={lang === "ar" ? "ثيم المحادثة" : "Chat theme"} onKeyDown={(e) => { if (e.key === "Escape") setThemePickerOpen(false); }} className="absolute left-3 top-[60px] z-30 w-[280px] rounded-xl border border-[var(--ms-divider)] bg-[var(--ms-bg)] p-3 shadow-[0_8px_28px_var(--ch-shadow)]">
+          <div className="mb-1 text-[13px] font-semibold text-[var(--ms-text)]">{lang === "ar" ? "لون المحادثة" : "Chat color"}</div>
+          <p className="mb-2.5 text-[11px] text-[var(--ms-secondary)]">{lang === "ar" ? "يتغير الشكل في واجهة الرسائل." : "Changes the appearance in this inbox."}</p>
           <div className="grid grid-cols-2 gap-1">
             {MESSENGER_CHAT_THEMES.map((theme) => (
               <button
@@ -507,10 +507,10 @@ export default function ChannelChat({
                 aria-pressed={messengerTheme.id === theme.id}
                 title={theme.name[lang === "ar" ? "ar" : "en"]}
                 onClick={() => { onMessengerThemeChange?.(theme.id); setThemePickerOpen(false); }}
-                className={cn("flex min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-[11px] text-[#65676b] hover:bg-[#f0f2f5] focus-visible:outline-none focus-visible:ring-2", messengerTheme.id === theme.id && "bg-[#f0f2f5]")}
+                className={cn("flex min-w-0 items-center gap-3 rounded-lg px-2 py-1.5 text-[11px] text-[var(--ms-secondary)] hover:bg-[var(--ms-hover)] focus-visible:outline-none focus-visible:ring-2", messengerTheme.id === theme.id && "bg-[var(--ms-hover)]")}
                 style={{ "--tw-ring-color": theme.accent }}
               >
-                <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-white shadow-[0_0_0_1px_rgba(0,0,0,0.08)]", messengerTheme.id === theme.id && "ring-2 ring-offset-1")} style={{ background: theme.accent, "--tw-ring-color": theme.accent }}>
+                <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-[var(--ms-bg)] shadow-[0_0_0_1px_var(--ch-shadow-ring)]", messengerTheme.id === theme.id && "ring-2 ring-offset-1")} style={{ background: theme.accent, "--tw-ring-color": theme.accent }}>
                   {messengerTheme.id === theme.id && <Check className="h-4 w-4 text-white" />}
                 </span>
                 <span className="truncate">{theme.name[lang === "ar" ? "ar" : "en"]}</span>
@@ -522,8 +522,8 @@ export default function ChannelChat({
 
       {/* Search Messages in Chat */}
       {searchOpen && (
-        <div className={cn("flex h-12 shrink-0 items-center gap-3 border-b bg-[var(--wa-bg-panel)] px-3", isWhatsApp ? "border-[color:var(--wa-divider)]" : isInstagram ? "border-[#dbdfe4]" : isMessenger ? "border-[#e4e6eb]" : "border-[#e4e9ec]")}>
-          <Search className={cn("h-4 w-4 shrink-0", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : isInstagram ? "text-[#8e8e8e]" : isMessenger ? "text-[#65676b]" : "text-[#82919e]")} />
+        <div className={cn("flex h-12 shrink-0 items-center gap-3 border-b bg-[var(--wa-bg-panel)] px-3", isWhatsApp ? "border-[color:var(--wa-divider)]" : isInstagram ? "border-[var(--ig-border)]" : isMessenger ? "border-[var(--ms-divider)]" : "border-[var(--tg-divider-2)]")}>
+          <Search className={cn("h-4 w-4 shrink-0", isWhatsApp ? "text-[color:var(--wa-text-secondary)]" : isInstagram ? "text-[var(--ig-faint)]" : isMessenger ? "text-[var(--ms-secondary)]" : "text-[var(--tg-muted)]")} />
           <input
             type="search"
             autoFocus
@@ -532,17 +532,17 @@ export default function ChannelChat({
             dir={lang === "ar" ? "rtl" : "ltr"}
             aria-label={t("inbox.searchMessages", "Search messages")}
             placeholder={t("inbox.searchMessages", "Search messages")}
-            className={cn("min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[#8696a0]", isWhatsApp ? "text-[color:var(--wa-text)]" : "text-[#222]", lang === "ar" ? "text-right" : "text-left")}
+            className={cn("min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--wa-text-faint)]", isWhatsApp ? "text-[color:var(--wa-text)]" : "text-[var(--tg-ink)]", lang === "ar" ? "text-right" : "text-left")}
           />
           {searchQuery.trim() && (
-            <span role="status" className="shrink-0 text-[11.5px] tabular-nums text-[#667781]">
+            <span role="status" className="shrink-0 text-[11.5px] tabular-nums text-[var(--wa-text-secondary)]">
               {lang === "ar"
                 ? `${visibleMessages.length} من ${allMessages.length} رسالة محمّلة`
                 : `${visibleMessages.length} of ${allMessages.length} loaded messages`}
             </span>
           )}
           {searchQuery && (
-            <button type="button" onClick={() => setSearchQuery("")} aria-label={t("common.clear", "Clear search")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#667781] hover:bg-[#f0f2f5]">
+            <button type="button" onClick={() => setSearchQuery("")} aria-label={t("common.clear", "Clear search")} className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--wa-text-secondary)] hover:bg-[var(--wa-bg-hover)]">
               <X className="h-4 w-4" />
             </button>
           )}
@@ -572,9 +572,9 @@ export default function ChannelChat({
         {isInstagram && !hasOlderMessages && !loadingMessages && !searchQuery.trim() && (
           <div data-testid="ig-thread-intro" className="flex flex-col items-center px-4 pb-6 pt-8 text-center">
             <IgAvatar src={conversation.avatarUrl} size={96} />
-            <p dir="auto" className="mt-3 flex items-center gap-1 text-[20px] font-semibold text-[#0c1014]">{conversation.customer}{conversation.verified && <IgVerified size={14} />}</p>
-            <p className="text-[14px] text-[#6a717a]"><span dir="ltr">{String(conversation.handle || "").replace(/^@/, "") || "Instagram"}</span> · Instagram</p>
-            {onViewProfile && <button type="button" onClick={onViewProfile} className="ig-fill mt-4 inline-flex h-8 items-center rounded-[8px] px-4 text-[14px] font-semibold leading-[18px] text-[#0c1014] [--ig-fill:#f0f2f5] [--ig-fill-hover:#dbdfe4]">{lang === "ar" ? "عرض الملف الشخصي" : "View profile"}</button>}
+            <p dir="auto" className="mt-3 flex items-center gap-1 text-[20px] font-semibold text-[var(--ig-text)]">{conversation.customer}{conversation.verified && <IgVerified size={14} />}</p>
+            <p className="text-[14px] text-[var(--ig-secondary)]"><span dir="ltr">{String(conversation.handle || "").replace(/^@/, "") || "Instagram"}</span> · Instagram</p>
+            {onViewProfile && <button type="button" onClick={onViewProfile} className="ig-fill mt-4 inline-flex h-8 items-center rounded-[8px] px-4 text-[14px] font-semibold leading-[18px] text-[var(--ig-text)] [--ig-fill:var(--ig-button)] [--ig-fill-hover:var(--ig-button-hover)]">{lang === "ar" ? "عرض الملف الشخصي" : "View profile"}</button>}
           </div>
         )}
         {loadingMessages && (conversation.messages || []).length === 0 && (
@@ -591,7 +591,7 @@ export default function ChannelChat({
         {isMessenger && !loadingMessages && !messagesError && (conversation.messages || []).length === 0 && (
           <div data-testid="messenger-empty" role="status" className="flex flex-col items-center gap-3 py-12">
             <ConversationAvatar conversation={conversation} className="h-[60px] w-[60px] text-[20px]" />
-            <div dir="auto" className="text-[17px] font-bold text-[#050505]">{conversation.customer || conversation.name}</div>
+            <div dir="auto" className="text-[17px] font-bold text-[var(--ms-text)]">{conversation.customer || conversation.name}</div>
           </div>
         )}
         {!isMessenger && !loadingMessages && !messagesError && (conversation.messages || []).length === 0 && (
@@ -600,7 +600,7 @@ export default function ChannelChat({
           </div>
         )}
         {searchQuery.trim() && visibleMessages.length === 0 && (
-          <div className="py-8 text-center text-[12.5px] text-[#667781]">{t("inbox.noMessageMatches", "No matching messages")}</div>
+          <div className="py-8 text-center text-[12.5px] text-[var(--wa-text-secondary)]">{t("inbox.noMessageMatches", "No matching messages")}</div>
         )}
 
         {visibleMessages.map((m, index) => {
@@ -615,7 +615,7 @@ export default function ChannelChat({
               {isMessenger ? (
                 messengerTimeDivider(visibleMessages, index) && (
                   <div data-testid="messenger-time-divider" className="flex justify-center py-3">
-                    <span dir="auto" className="text-[12px] font-medium text-[#65676b]">
+                    <span dir="auto" className="text-[12px] font-medium text-[var(--ms-secondary)]">
                       {dayKey !== previousDayKey ? `${formatWhatsAppDay(m.createdAt, lang, t)} ${messengerClockTime(m.createdAt, lang) || m.time}` : messengerClockTime(m.createdAt, lang) || m.time}
                     </span>
                   </div>
@@ -623,7 +623,7 @@ export default function ChannelChat({
               ) : dayKey && dayKey !== previousDayKey && (
                 <div className={cn("flex justify-center", isInstagram ? "py-3" : "py-1.5")} aria-label={formatWhatsAppDay(m.createdAt, lang, t)}>
                   {/* Instagram prints the day as plain grey text, no pill and no shadow. */}
-                  <span className={cn(isInstagram ? "text-[12px] text-[#6a717a]" : "rounded-lg px-3 py-1.5 text-[12.5px] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]", !isInstagram && (!isTelegram && !isMessenger && isWhatsApp ? "bg-[var(--wa-bg-panel)] text-[color:var(--wa-text-secondary)]" : "bg-white/90 font-medium"), !isInstagram && (isTelegram ? "text-[#527da3]" : isMessenger ? "text-[#65676b]" : !isWhatsApp && "text-[#54656f]"))}>
+                  <span className={cn(isInstagram ? "text-[12px] text-[var(--ig-secondary)]" : "rounded-lg px-3 py-1.5 text-[12.5px] shadow-[0_1px_0.5px_var(--ch-shadow-soft)]", !isInstagram && (!isTelegram && !isMessenger && isWhatsApp ? "bg-[var(--wa-bg-panel)] text-[color:var(--wa-text-secondary)]" : "bg-[var(--ch-pill)] font-medium"), !isInstagram && (isTelegram ? "text-[var(--tg-secondary)]" : isMessenger ? "text-[var(--ms-secondary)]" : !isWhatsApp && "text-[var(--wa-text-icon)]"))}>
                     {formatWhatsAppDay(m.createdAt, lang, t)}
                   </span>
                 </div>
@@ -658,7 +658,7 @@ export default function ChannelChat({
         })}
 
         {messengerStatus && (
-          <div data-testid="messenger-status-line" className="mt-1 px-1 text-end text-[11px] text-[#65676b]" dir="auto">{messengerStatus}</div>
+          <div data-testid="messenger-status-line" className="mt-1 px-1 text-end text-[11px] text-[var(--ms-secondary)]" dir="auto">{messengerStatus}</div>
         )}
 
       </div>
@@ -674,11 +674,11 @@ export default function ChannelChat({
             }}
             aria-label={lang === "ar" ? "الانتقال لآخر الرسائل" : "Jump to latest messages"}
             title={lang === "ar" ? "الانتقال لآخر الرسائل" : "Jump to latest messages"}
-            className="pointer-events-auto absolute -top-14 end-4 grid h-10 w-10 place-items-center rounded-full bg-white text-[#54656f] shadow-[0_1px_4px_rgba(11,20,26,0.3)] transition-colors hover:bg-[#f5f6f6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00a884]"
+            className="pointer-events-auto absolute -top-14 end-4 grid h-10 w-10 place-items-center rounded-full bg-[var(--wa-bg-panel)] text-[var(--wa-text-icon)] shadow-[0_1px_4px_var(--ch-shadow-strong)] transition-colors hover:bg-[var(--wa-bg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wa-green)]"
           >
             <ChevronDownIcon size={24} />
             {unreadSince(conversation.messages, lastSeenId) > 0 && (
-              <span data-testid="jump-unread" className="absolute -top-2 start-1/2 grid h-5 min-w-5 -translate-x-1/2 place-items-center rounded-full bg-[#25d366] px-1 text-[11px] font-semibold leading-none text-white" dir="ltr">
+              <span data-testid="jump-unread" className="absolute -top-2 start-1/2 grid h-5 min-w-5 -translate-x-1/2 place-items-center rounded-full bg-[var(--wa-unread)] px-1 text-[11px] font-semibold leading-none text-white" dir="ltr">
                 {unreadSince(conversation.messages, lastSeenId)}
               </span>
             )}
@@ -762,21 +762,21 @@ export default function ChannelChat({
         />
       )}
       {(isMessenger || isTelegram) && !attachment && attachError && (
-        <div role="alert" data-testid="channel-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[#fde8ec] px-3 py-2 text-[13px] text-[#7a1230]">
+        <div role="alert" data-testid="channel-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[var(--wa-danger-bg)] px-3 py-2 text-[13px] text-[var(--wa-danger-text)]">
           <span className="flex-1">{attachError}</span>
           <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0">×</button>
         </div>
       )}
       {isInstagram && !attachment && attachError && (
-        <div role="alert" data-testid="ig-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[#f3f5f7] px-3 py-2 text-[13px] text-[#ed4956]">
+        <div role="alert" data-testid="ig-attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[var(--ig-hover)] px-3 py-2 text-[13px] text-[var(--ig-danger)]">
           <span className="flex-1">{attachError}</span>
           <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0">×</button>
         </div>
       )}
       {isWhatsApp && !attachment && attachError && (
-        <div role="alert" data-testid="attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[#fde8ec] px-3 py-2 text-[13px] text-[#7a1230]">
+        <div role="alert" data-testid="attach-pick-error" dir={lang === "ar" ? "rtl" : "ltr"} className="mx-3 mb-1 flex items-start gap-3 rounded-lg bg-[var(--wa-danger-bg)] px-3 py-2 text-[13px] text-[var(--wa-danger-text)]">
           <span className="flex-1">{attachError}</span>
-          <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00a884]">×</button>
+          <button type="button" onClick={() => setAttachError("")} aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} className="shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wa-green)]">×</button>
         </div>
       )}
 
@@ -785,7 +785,7 @@ export default function ChannelChat({
             role="alert" className="mx-3 mb-2 shrink-0 rounded-xl px-3.5 py-3 text-[12.5px] shadow-sm"
             style={isApp ?
               { background: "hsl(var(--warning-soft))", border: "1px solid hsl(var(--warning) / 0.3)", color: "hsl(var(--warning))" } :
-              { background: "#FFF8E1", border: "1px solid #FFE082", color: "#8a6d00" }}
+              { background: "var(--ch-warn-bg)", border: "1px solid var(--ch-warn-border)", color: "var(--ch-warn-text)" }}
           >
             <div className="font-medium mb-1">{t("inbox.approval.title")}{approvalCount > 1 ? (lang === "ar" ? ` (${approvalCount} موافقات معلّقة — تُعرض واحدة تلو الأخرى)` : ` (${approvalCount} pending — shown one at a time)`) : ""}</div>
             <p className="opacity-90" title={approval.action}>{approvalActionSentence(approval.action, lang)}</p>
@@ -818,7 +818,7 @@ export default function ChannelChat({
                 disabled={pendingDecision}
                 onClick={() => { if (window.confirm(lang === "ar" ? "اعتماد هذا الإجراء وتنفيذه؟" : "Approve and run this action?")) onApprove?.(conversation.id); }}
                 className="h-8 px-3 rounded-lg text-[12px] font-medium text-white"
-                style={{ background: "#16a34a" }}
+                style={{ background: "var(--ch-approve)" }}
               >
                 {pendingDecision ? (lang === "ar" ? "جارٍ التنفيذ…" : "Working…") : t("inbox.approve")}
               </button>
@@ -827,7 +827,7 @@ export default function ChannelChat({
                 disabled={pendingDecision}
                 onClick={() => { if (window.confirm(lang === "ar" ? "رفض هذا الإجراء؟" : "Reject this action?")) onDecline?.(conversation.id); }}
                 className="h-8 px-3 rounded-lg text-[12px] font-medium"
-                style={{ background: isApp ? "hsl(var(--surface))" : "#fff", border: "1px solid #e5e7eb" }}
+                style={{ background: isApp ? "hsl(var(--surface))" : "var(--ch-generic-surface)", border: "1px solid var(--ch-generic-border)" }}
               >
                 {t("inbox.decline")}
               </button>
@@ -837,14 +837,14 @@ export default function ChannelChat({
       {(actionError || sendError) && (
         <div role="alert" className="mx-3 mb-2 flex shrink-0 items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-[12.5px] text-destructive">
           <span>{actionError || sendError}</span>
-          <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setActionError("")} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-black/5"><X className="h-4 w-4" /></button>
+          <button type="button" aria-label={lang === "ar" ? "إغلاق" : "Dismiss"} onClick={() => setActionError("")} className="grid h-6 w-6 shrink-0 place-items-center rounded-full hover:bg-[var(--ch-hover-overlay)]"><X className="h-4 w-4" /></button>
         </div>
       )}
 
       {/* Input Bar */}
       <div
         className={cn("shrink-0 p-2 relative z-20", isWhatsApp && "px-0 py-0", isInstagram && "px-3 py-2", isMessenger && "px-4 py-3", isTelegram && "px-2 py-1 sm:px-3 sm:py-1.5")}
-        style={isApp ? { background: "hsl(var(--card))", borderTop: "1px solid hsl(var(--border))" } : { background: isWhatsApp ? "transparent" : isTelegram ? "#f5f6f7" : isInstagram ? "#fff" : isMessenger ? "#fff" : th.inputBg, borderTop: isWhatsApp ? "none" : "1px solid " + th.inputBorder }}
+        style={isApp ? { background: "hsl(var(--card))", borderTop: "1px solid hsl(var(--border))" } : { background: isWhatsApp ? "transparent" : isTelegram ? "var(--tg-input-bg)" : isInstagram ? "var(--ig-bg)" : isMessenger ? "var(--ms-bg)" : th.inputBg, borderTop: isWhatsApp ? "none" : "1px solid " + th.inputBorder }}
       >
         {isWhatsApp && isRecordingVoice ? (
           <VoiceRecorder
@@ -872,13 +872,13 @@ export default function ChannelChat({
             onOpenInteractive={() => setInteractiveOpen(true)}
           />
         ) : isTelegram ? (
-          <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-white px-2 py-0.5 sm:min-h-11 sm:gap-3 sm:px-3" style={{ boxShadow: "0 1px 2px rgba(0,0,0,.08)" }}>
+          <div dir="ltr" className="flex min-h-10 items-end gap-1 rounded-md bg-[var(--tg-panel)] px-2 py-0.5 sm:min-h-11 sm:gap-3 sm:px-3" style={{ boxShadow: "0 1px 2px var(--ch-shadow-ring)" }}>
             <button
               type="button"
               onClick={() => setAttachmentMenuOpen((v) => !v)}
               aria-label={lang === "ar" ? "المرفقات" : "Attachments"}
               title={lang === "ar" ? "المرفقات" : "Attachments"}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#8a9aa8] hover:bg-[#eff8fd] hover:text-[#2aabee] transition-colors"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--tg-muted)] hover:bg-[var(--tg-hover)] hover:text-[var(--tg-accent)] transition-colors"
             >
               <Paperclip className="h-[21px] w-[21px]" />
             </button>
@@ -890,14 +890,14 @@ export default function ChannelChat({
               placeholder={t("inbox.typeMessage")}
               ariaLabel={t("inbox.typeMessage")}
               disabled={sending}
-              className={cn("min-w-0 flex-1 bg-transparent px-2 py-2 text-[14px] text-[#222] focus:outline-none placeholder:text-[#8b98a3]", lang === "ar" ? "text-right" : "text-left")}
+              className={cn("min-w-0 flex-1 bg-transparent px-2 py-2 text-[14px] text-[var(--tg-ink)] focus:outline-none placeholder:text-[var(--tg-muted)]", lang === "ar" ? "text-right" : "text-left")}
             />
             <button
               type="button"
               onClick={() => setEmojiPickerOpen((v) => !v)}
               aria-label={lang === "ar" ? "الرموز والاستيكرز" : "Emoji picker"}
               title={lang === "ar" ? "الرموز والاستيكرز" : "Emoji picker"}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#8a9aa8] hover:bg-[#eff8fd] hover:text-[#2aabee] transition-colors"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--tg-muted)] hover:bg-[var(--tg-hover)] hover:text-[var(--tg-accent)] transition-colors"
             >
               <Smile className="h-[21px] w-[21px]" />
             </button>
@@ -908,7 +908,7 @@ export default function ChannelChat({
                 disabled={sending}
                 aria-label={t("inbox.send")}
                 title={t("inbox.send")}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#2aabee] hover:bg-[#eff8fd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2aabee]"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--tg-accent)] hover:bg-[var(--tg-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--tg-accent)]"
               >
                 <ArrowUpRight className="h-[19px] w-[19px]" />
               </button>
@@ -918,7 +918,7 @@ export default function ChannelChat({
           isRecordingVoice ? (
             <MessengerVoiceRecorder
               lang={lang}
-              accent="#0095f6"
+              accent="var(--ig-accent)"
               provider="Instagram"
               onCancel={() => setIsRecordingVoice(false)}
               onError={(message) => setAttachError(message)}
@@ -927,22 +927,22 @@ export default function ChannelChat({
           ) : (
           <>
           {replyingTo && (
-            <div data-testid="ig-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-3 rounded-xl bg-[#f5f5f5] px-3 py-1.5">
-              <div className="min-w-0 flex-1 border-s-2 border-[#dbdfe4] ps-2">
-                <div className="text-[12px] font-semibold text-[#262626]">{lang === "ar" ? `الرد على ${replyingTo.side === "out" ? "نفسك" : conversation.customer}` : `Replying to ${replyingTo.side === "out" ? "yourself" : conversation.customer}`}</div>
-                <div className="truncate text-[12px] text-[#8e8e8e]" dir="auto">{instagramQuoteText(replyingTo, lang)}</div>
+            <div data-testid="ig-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-3 rounded-xl bg-[var(--ig-hover-2)] px-3 py-1.5">
+              <div className="min-w-0 flex-1 border-s-2 border-[var(--ig-border)] ps-2">
+                <div className="text-[12px] font-semibold text-[var(--ig-ink)]">{lang === "ar" ? `الرد على ${replyingTo.side === "out" ? "نفسك" : conversation.customer}` : `Replying to ${replyingTo.side === "out" ? "yourself" : conversation.customer}`}</div>
+                <div className="truncate text-[12px] text-[var(--ig-faint)]" dir="auto">{instagramQuoteText(replyingTo, lang)}</div>
               </div>
-              <button type="button" data-testid="ig-reply-cancel" onClick={() => setReplyingTo(null)} aria-label={lang === "ar" ? "إلغاء الرد" : "Cancel reply"} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[#8e8e8e] hover:bg-[#e4e6eb]"><X className="h-4 w-4" /></button>
+              <button type="button" data-testid="ig-reply-cancel" onClick={() => setReplyingTo(null)} aria-label={lang === "ar" ? "إلغاء الرد" : "Cancel reply"} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--ig-faint)] hover:bg-[var(--ms-divider)]"><X className="h-4 w-4" /></button>
             </div>
           )}
           {quickOpen && <IgQuickReplies items={quickReplies} onChange={setQuickReplies} onClose={() => setQuickOpen(false)} lang={lang} />}
-          <div dir="ltr" className="flex min-h-[46px] items-end gap-1 rounded-[23px] border border-[#dbdfe4] bg-white px-3 py-0.5">
+          <div dir="ltr" className="flex min-h-[46px] items-end gap-1 rounded-[23px] border border-[var(--ig-border)] bg-[var(--ig-bg)] px-3 py-0.5">
             <button
               type="button"
               onClick={() => setEmojiPickerOpen((v) => !v)}
               aria-label={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
               title={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#262626] hover:bg-[#f5f5f5] transition-colors"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] transition-colors"
             >
               <Smile className="h-[21px] w-[21px]" />
             </button>
@@ -954,7 +954,7 @@ export default function ChannelChat({
               placeholder={t("inbox.typeMessage")}
               ariaLabel={t("inbox.typeMessage")}
               disabled={sending}
-              className={cn("min-w-0 flex-1 bg-transparent px-2 py-2.5 text-[13px] text-[#262626] outline-none placeholder:text-[#8e8e8e]", lang === "ar" ? "text-right" : "text-left")}
+              className={cn("min-w-0 flex-1 bg-transparent px-2 py-2.5 text-[13px] text-[var(--ig-ink)] outline-none placeholder:text-[var(--ig-faint)]", lang === "ar" ? "text-right" : "text-left")}
             />
             {!text.trim() ? (
               <div className="flex items-center gap-1">
@@ -966,7 +966,7 @@ export default function ChannelChat({
                   disabled={sending || uploading}
                   aria-label={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
                   title={lang === "ar" ? "إرسال صور أو ملفات" : "Media attachment"}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#262626] hover:bg-[#f5f5f5] transition-colors disabled:opacity-50"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] transition-colors disabled:opacity-50"
                 >
                   <ImageIcon className="h-[19px] w-[19px]" />
                 </button>
@@ -977,7 +977,7 @@ export default function ChannelChat({
                   disabled={sending || uploading}
                   aria-label={lang === "ar" ? "تسجيل رسالة صوتية" : "Record a voice message"}
                   title={lang === "ar" ? "تسجيل رسالة صوتية" : "Record a voice message"}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#262626] hover:bg-[#f5f5f5] transition-colors disabled:opacity-50"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] transition-colors disabled:opacity-50"
                 >
                   <Mic className="h-[19px] w-[19px]" />
                 </button>
@@ -988,7 +988,7 @@ export default function ChannelChat({
                   disabled={sending}
                   aria-label={lang === "ar" ? "إرسال قلب" : "Send a heart"}
                   title={lang === "ar" ? "إرسال قلب" : "Send a heart"}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#262626] hover:bg-[#f5f5f5] transition-colors disabled:opacity-50"
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[var(--ig-ink)] hover:bg-[var(--ig-hover-2)] transition-colors disabled:opacity-50"
                 >
                   <Heart className="h-[19px] w-[19px]" />
                 </button>
@@ -1000,7 +1000,7 @@ export default function ChannelChat({
                   data-testid="ig-quick-toggle"
                   aria-pressed={quickOpen}
                   onClick={() => { if (!quickOpen && !quickReplies.length) setQuickReplies([""]); setQuickOpen((v) => !v); }}
-                  className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold hover:bg-[#f3f5f7]", quickReplies.some((q) => q.trim()) ? "text-[#0095f6]" : "text-[#6a717a]")}
+                  className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--ig-hover)]", quickReplies.some((q) => q.trim()) ? "text-[var(--ig-accent)]" : "text-[var(--ig-secondary)]")}
                 >
                   {lang === "ar" ? "أزرار" : "Buttons"}{quickReplies.filter((q) => q.trim()).length ? ` (${quickReplies.filter((q) => q.trim()).length})` : ""}
                 </button>
@@ -1010,7 +1010,7 @@ export default function ChannelChat({
                   disabled={sending || Boolean(quickReplyProblem(quickReplies, lang))}
                   aria-label={t("inbox.send")}
                   title={quickReplyProblem(quickReplies, lang) || t("inbox.send")}
-                  className="shrink-0 px-2 text-[13px] font-semibold text-[#0095f6] hover:opacity-80 disabled:opacity-50"
+                  className="shrink-0 px-2 text-[13px] font-semibold text-[var(--ig-accent)] hover:opacity-80 disabled:opacity-50"
                 >
                   {lang === "ar" ? "إرسال" : "Send"}
                 </button>
@@ -1022,12 +1022,12 @@ export default function ChannelChat({
         ) : isMessenger ? (
           <>
           {replyingTo && (
-            <div data-testid="messenger-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-3 rounded-xl bg-[#f0f2f5] px-3 py-1.5">
+            <div data-testid="messenger-reply-bar" dir={lang === "ar" ? "rtl" : "ltr"} className="mb-1 flex items-center gap-3 rounded-xl bg-[var(--ms-hover)] px-3 py-1.5">
               <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-semibold text-[#050505]">{lang === "ar" ? `الرد على ${replyingTo.side === "out" ? "نفسك" : conversation.customer}` : `Replying to ${replyingTo.side === "out" ? "yourself" : conversation.customer}`}</div>
-                <div className="truncate text-[12px] text-[#65676b]" dir="auto">{messengerQuoteText({ body: replyingTo.text, content_type: replyingTo.contentType }, lang)}</div>
+                <div className="text-[12px] font-semibold text-[var(--ms-text)]">{lang === "ar" ? `الرد على ${replyingTo.side === "out" ? "نفسك" : conversation.customer}` : `Replying to ${replyingTo.side === "out" ? "yourself" : conversation.customer}`}</div>
+                <div className="truncate text-[12px] text-[var(--ms-secondary)]" dir="auto">{messengerQuoteText({ body: replyingTo.text, content_type: replyingTo.contentType }, lang)}</div>
               </div>
-              <button type="button" data-testid="messenger-reply-cancel" onClick={() => setReplyingTo(null)} aria-label={lang === "ar" ? "إلغاء الرد" : "Cancel reply"} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[#65676b] hover:bg-[#e4e6eb]"><X className="h-4 w-4" /></button>
+              <button type="button" data-testid="messenger-reply-cancel" onClick={() => setReplyingTo(null)} aria-label={lang === "ar" ? "إلغاء الرد" : "Cancel reply"} className="grid h-6 w-6 shrink-0 place-items-center rounded-full text-[var(--ms-secondary)] hover:bg-[var(--ms-divider)]"><X className="h-4 w-4" /></button>
             </div>
           )}
           {isRecordingVoice ? (
@@ -1044,7 +1044,7 @@ export default function ChannelChat({
             <button
               type="button"
               onClick={() => setAttachmentMenuOpen((v) => !v)}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#f0f2f5]"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[var(--ms-hover)]"
               style={{ color: messengerTheme.accent }}
               title={lang === "ar" ? "إرفاق ملف" : "Attach a file"}
               aria-label={lang === "ar" ? "إرفاق ملف" : "Attach a file"}
@@ -1057,7 +1057,7 @@ export default function ChannelChat({
               type="button"
               data-testid="messenger-image-button"
               onClick={() => messengerImageInput.current?.click()}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#f0f2f5]"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[var(--ms-hover)]"
               style={{ color: messengerTheme.accent }}
               title={lang === "ar" ? "إرسال صورة" : "Send a photo"}
               aria-label={lang === "ar" ? "إرسال صورة" : "Send a photo"}
@@ -1076,7 +1076,7 @@ export default function ChannelChat({
               type="button"
               data-testid="messenger-gif-button"
               onClick={() => messengerGifInput.current?.click()}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[11px] font-extrabold leading-none hover:bg-[#f0f2f5]"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[11px] font-extrabold leading-none hover:bg-[var(--ms-hover)]"
               style={{ color: messengerTheme.accent }}
               title={lang === "ar" ? "إرسال GIF" : "Send a GIF"}
               aria-label={lang === "ar" ? "إرسال GIF" : "Send a GIF"}
@@ -1095,14 +1095,14 @@ export default function ChannelChat({
               type="button"
               data-testid="messenger-mic-button"
               onClick={() => { setAttachError(""); setIsRecordingVoice(true); }}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[#f0f2f5]"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full hover:bg-[var(--ms-hover)]"
               style={{ color: messengerTheme.accent }}
               title={lang === "ar" ? "رسالة صوتية" : "Voice message"}
               aria-label={lang === "ar" ? "رسالة صوتية" : "Voice message"}
             >
               <Mic className="h-5 w-5" />
             </button>
-            <div className="mx-1 flex min-h-9 min-w-0 flex-1 items-end rounded-[18px] bg-[#f0f2f5] ps-3 pe-1">
+            <div className="mx-1 flex min-h-9 min-w-0 flex-1 items-end rounded-[18px] bg-[var(--ms-hover)] ps-3 pe-1">
               <AutoTextarea
                 value={text}
                 onChange={setText}
@@ -1111,13 +1111,13 @@ export default function ChannelChat({
                 placeholder={t("inbox.typeMessage")}
                 ariaLabel={t("inbox.typeMessage")}
                 disabled={sending}
-                className={cn("min-w-0 flex-1 bg-transparent py-2 text-[15px] text-[#050505] outline-none placeholder:text-[#65676b]", lang === "ar" ? "text-right" : "text-left")}
+                className={cn("min-w-0 flex-1 bg-transparent py-2 text-[15px] text-[var(--ms-text)] outline-none placeholder:text-[var(--ms-secondary)]", lang === "ar" ? "text-right" : "text-left")}
               />
               <button
                 type="button"
                 data-testid="messenger-emoji-button"
                 onClick={() => setEmojiPickerOpen((v) => !v)}
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-full hover:bg-[#e4e6eb]"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full hover:bg-[var(--ms-divider)]"
                 style={{ color: messengerTheme.accent }}
                 title={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
                 aria-label={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
@@ -1132,7 +1132,7 @@ export default function ChannelChat({
                 disabled={sending}
                 aria-label={t("inbox.send")}
                 title={t("inbox.send")}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full transition-opacity hover:bg-[#f0f2f5] disabled:cursor-not-allowed disabled:opacity-40"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full transition-opacity hover:bg-[var(--ms-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{ color: messengerTheme.accent }}
               >
                 <Send className="h-5 w-5" />
@@ -1145,7 +1145,7 @@ export default function ChannelChat({
                 disabled={sending}
                 aria-label={lang === "ar" ? "إرسال إعجاب" : "Send a like"}
                 title={lang === "ar" ? "إرسال إعجاب" : "Send a like"}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full transition-opacity hover:bg-[#f0f2f5] disabled:cursor-not-allowed disabled:opacity-40"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full transition-opacity hover:bg-[var(--ms-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                 style={{ color: messengerTheme.accent }}
               >
                 <ThumbsUp className="h-5 w-5" fill="currentColor" />
@@ -1157,13 +1157,13 @@ export default function ChannelChat({
         ) : (
           <div
             className="flex items-end gap-3 rounded-[20px] px-3 py-1.5"
-            style={isApp ? { background: "hsl(var(--surface))", border: "1px solid hsl(var(--border))" } : { background: "#fff", border: "1px solid " + th.inputBorder }}
+            style={isApp ? { background: "hsl(var(--surface))", border: "1px solid hsl(var(--border))" } : { background: "var(--ch-generic-surface)", border: "1px solid " + th.inputBorder }}
           >
             <button
               type="button"
               onClick={() => setEmojiPickerOpen((v) => !v)}
               aria-label={lang === "ar" ? "الرموز التعبيرية" : "Emoji picker"}
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-black/5"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-[var(--ch-hover-overlay)]"
             >
               <Smile className="h-[19px] w-[19px]" />
             </button>
@@ -1265,7 +1265,7 @@ function FailedSendRow({ m, lang, t, onRetry }) {
   return (
     <div data-testid="failed-send-row" className="flex justify-end">
       <div className="mt-1 flex max-w-[85%] flex-wrap items-center justify-end gap-3 px-1 text-[11px]" dir="auto">
-        <span className="break-words text-[#e41e3f]" title={rawReason || undefined}>
+        <span className="break-words text-[var(--wa-danger)]" title={rawReason || undefined}>
           {reason || t("inbox.messageFailed", ar ? "فشل الإرسال" : "Failed to send")}
         </span>
         {onRetry && (
@@ -1300,14 +1300,14 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
 
   if (shape === "system") {
     return (
-      <div data-testid="messenger-system" dir="auto" className="my-2 px-6 text-center text-[12px] leading-snug text-[#65676b]">{m.text}</div>
+      <div data-testid="messenger-system" dir="auto" className="my-2 px-6 text-center text-[12px] leading-snug text-[var(--ms-secondary)]">{m.text}</div>
     );
   }
 
   const quote = m.replyTo ? messengerQuoteText(m.replyTo, lang) : "";
   const reactions = messengerReactionSummary(m.reactions);
   const canAct = !m.unsaved && !m.deleted;
-  const hoverButton = "grid h-7 w-7 place-items-center rounded-full text-[#65676b] hover:bg-[#f0f2f5] focus-visible:bg-[#f0f2f5] focus-visible:outline-none";
+  const hoverButton = "grid h-7 w-7 place-items-center rounded-full text-[var(--ms-secondary)] hover:bg-[var(--ms-hover)] focus-visible:bg-[var(--ms-hover)] focus-visible:outline-none";
   const bare = shape === "photo" || shape === "video" || shape === "sticker" || shape === "bigEmoji";
   // F22: a stored media URL is sender-controlled. Only https: (the app's own
   // signed URLs) and blob: (local upload previews) may be rendered; a
@@ -1317,7 +1317,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   const mediaSrc = safeMediaUrl(m.mediaUrl);
   const mediaLinkOk = isSafeMediaLink(m.mediaUrl);
   const mediaUnavailable = (
-    <div data-testid="messenger-media-unavailable" dir="auto" className="rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[13px] text-[#65676b]">
+    <div data-testid="messenger-media-unavailable" dir="auto" className="rounded-[18px] bg-[var(--ms-bubble-in)] px-3 py-2 text-[13px] text-[var(--ms-secondary)]">
       {ar ? "الوسائط غير متاحة" : "Media unavailable"}
     </div>
   );
@@ -1330,7 +1330,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   let body;
   if (shape === "deleted") {
     body = (
-      <div data-testid="messenger-deleted" dir="auto" className="rounded-[18px] border border-[#ced0d4] px-3 py-2 text-[14px] italic text-[#65676b]">
+      <div data-testid="messenger-deleted" dir="auto" className="rounded-[18px] border border-[var(--fb-border)] px-3 py-2 text-[14px] italic text-[var(--ms-secondary)]">
         {ar ? "تم حذف هذه الرسالة" : "This message was removed"}
       </div>
     );
@@ -1339,7 +1339,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   } else if (shape === "photo" || shape === "sticker") {
     const open = onOpenImage && shape === "photo" && mediaSrc ? () => onOpenImage(m.id) : undefined;
     body = mediaSrc ? (
-      <button type="button" data-testid={shape === "photo" ? "messenger-photo" : "messenger-sticker"} onClick={open} disabled={!open} aria-label={ar ? "فتح الصورة" : "Open photo"} className="block max-w-[260px] overflow-hidden rounded-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0084ff]">
+      <button type="button" data-testid={shape === "photo" ? "messenger-photo" : "messenger-sticker"} onClick={open} disabled={!open} aria-label={ar ? "فتح الصورة" : "Open photo"} className="block max-w-[260px] overflow-hidden rounded-[18px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ms-accent)]">
         <img src={mediaSrc} alt="" loading="lazy" className={cn("block h-auto max-h-[320px] w-auto max-w-full object-cover", shape === "sticker" && "max-h-[150px] object-contain")} />
       </button>
     ) : mediaUnavailable;
@@ -1349,13 +1349,13 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
     ) : mediaUnavailable;
   } else if (shape === "file") {
     body = mediaLinkOk ? (
-      <a data-testid="messenger-file" href={m.mediaUrl} target="_blank" rel="noreferrer" className="flex max-w-[260px] items-center gap-3 rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505] hover:bg-[#e4e6eb]">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e4e6eb]"><Paperclip className="h-4 w-4 text-[#65676b]" /></span>
+      <a data-testid="messenger-file" href={m.mediaUrl} target="_blank" rel="noreferrer" className="flex max-w-[260px] items-center gap-3 rounded-[18px] bg-[var(--ms-bubble-in)] px-3 py-2 text-[var(--ms-text)] hover:bg-[var(--ms-divider)]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--ms-divider)]"><Paperclip className="h-4 w-4 text-[var(--ms-secondary)]" /></span>
         <span dir="auto" className="min-w-0 truncate text-[14px] font-medium">{m.fileName || (ar ? "ملف" : "File")}</span>
       </a>
     ) : (
-      <span data-testid="messenger-file" className="flex max-w-[260px] items-center gap-3 rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[#050505]">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[#e4e6eb]"><Paperclip className="h-4 w-4 text-[#65676b]" /></span>
+      <span data-testid="messenger-file" className="flex max-w-[260px] items-center gap-3 rounded-[18px] bg-[var(--ms-bubble-in)] px-3 py-2 text-[var(--ms-text)]">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[var(--ms-divider)]"><Paperclip className="h-4 w-4 text-[var(--ms-secondary)]" /></span>
         <span dir="auto" className="min-w-0 truncate text-[14px] font-medium">{m.fileName || (ar ? "ملف" : "File")}</span>
       </span>
     );
@@ -1368,7 +1368,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
           messengerBubbleCorners({ out, first: group.first, last: group.last }),
           reactions && "mb-3"
         )}
-        style={{ background: messengerBubbleBackground(messengerTheme, out), color: out ? "#FFFFFF" : th?.inText || "#050505" }}
+        style={{ background: messengerBubbleBackground(messengerTheme, out), color: out ? "var(--ch-on-accent)" : th?.inText || "var(--ms-text)" }}
       >
         {shape === "audio" ? (
           <VoiceBubble m={m} out={out} time={m.time} status={m.status} checkmarks={false} />
@@ -1381,7 +1381,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
                 <React.Fragment key={i}>{part.value}</React.Fragment>
               )
             )}
-            {m.ai && <Sparkles className="ms-1 inline h-3 w-3 align-baseline text-amber-300" />}
+            {m.ai && <Sparkles className="ms-1 inline h-3 w-3 align-baseline text-[color:var(--ch-spark)]" />}
           </div>
         )}
       </div>
@@ -1389,16 +1389,16 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
   }
 
   const badge = reactions && (
-    <span data-testid="messenger-reactions" className={cn("absolute -bottom-3 flex items-center gap-0.5 rounded-full border-2 border-white bg-[#f0f2f5] px-1.5 text-[12px] leading-[18px] text-[#050505]", out ? "end-2" : "start-2")}>
+    <span data-testid="messenger-reactions" className={cn("absolute -bottom-3 flex items-center gap-0.5 rounded-full border-2 border-[var(--ms-bg)] bg-[var(--ms-hover)] px-1.5 text-[12px] leading-[18px] text-[var(--ms-text)]", out ? "end-2" : "start-2")}>
       {reactions.emojis.join("")}
-      {reactions.count > 1 && <span className="text-[11px] text-[#65676b]">{reactions.count}</span>}
+      {reactions.count > 1 && <span className="text-[11px] text-[var(--ms-secondary)]">{reactions.count}</span>}
     </span>
   );
 
   return (
     <div className={cn("flex flex-col", out ? "items-end" : "items-start", group.alone ? "mt-2" : "mt-0.5")}>
       {quote && (
-        <div data-testid="messenger-quote" dir="auto" className="mb-0.5 max-w-[76%] truncate rounded-[18px] bg-[#f0f0f0] px-3 py-1.5 text-[13px] text-[#65676b]">{quote}</div>
+        <div data-testid="messenger-quote" dir="auto" className="mb-0.5 max-w-[76%] truncate rounded-[18px] bg-[var(--ms-bubble-in)] px-3 py-1.5 text-[13px] text-[var(--ms-secondary)]">{quote}</div>
       )}
       <div className={cn("group/msg flex max-w-[82%] items-end gap-1 sm:max-w-[76%]", out ? "flex-row-reverse" : "flex-row")}>
         {!out && (
@@ -1409,13 +1409,13 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
         <div className={cn("relative flex min-w-0 flex-col gap-0.5", out ? "items-end" : "items-start")}>
           {body}
           {caption && (shape === "photo" || shape === "video") && (
-            <div dir="auto" className="rounded-[18px] bg-[#f0f0f0] px-3 py-2 text-[15px] text-[#050505]">{caption}</div>
+            <div dir="auto" className="rounded-[18px] bg-[var(--ms-bubble-in)] px-3 py-2 text-[15px] text-[var(--ms-text)]">{caption}</div>
           )}
           {linkOnly && messengerLinkHost(linkOnly) && (
-            <a data-testid="messenger-link-preview" href={linkOnly} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="block w-[240px] max-w-full overflow-hidden rounded-[18px] border border-[#e4e6eb] bg-white hover:bg-[#f7f8fa]">
+            <a data-testid="messenger-link-preview" href={linkOnly} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="block w-[240px] max-w-full overflow-hidden rounded-[18px] border border-[var(--ms-divider)] bg-[var(--ms-bg)] hover:bg-[var(--ms-card-hover)]">
               <div className="px-3 py-2">
-                <div className="text-[11px] uppercase tracking-wide text-[#65676b]" dir="ltr">{messengerLinkHost(linkOnly)}</div>
-                <div className="truncate text-[13.5px] text-[#050505]" dir="ltr">{linkOnly}</div>
+                <div className="text-[11px] uppercase tracking-wide text-[var(--ms-secondary)]" dir="ltr">{messengerLinkHost(linkOnly)}</div>
+                <div className="truncate text-[13.5px] text-[var(--ms-text)]" dir="ltr">{linkOnly}</div>
               </div>
             </a>
           )}
@@ -1423,7 +1423,7 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
           {badge}
         </div>
         {out && m.status === "failed" && (
-          <span data-testid="messenger-failed" title={ar ? "لم يتم الإرسال" : "Not sent"} className="grid h-5 w-5 shrink-0 place-items-center self-center rounded-full bg-[#e41e3f] text-[12px] font-bold leading-none text-white" role="img" aria-label={ar ? "لم يتم الإرسال" : "Not sent"}>!</span>
+          <span data-testid="messenger-failed" title={ar ? "لم يتم الإرسال" : "Not sent"} className="grid h-5 w-5 shrink-0 place-items-center self-center rounded-full bg-[var(--ms-danger)] text-[12px] font-bold leading-none text-white" role="img" aria-label={ar ? "لم يتم الإرسال" : "Not sent"}>!</span>
         )}
         {canAct && (
           <div className="relative flex shrink-0 items-center self-center opacity-0 transition-opacity focus-within:opacity-100 group-hover/msg:opacity-100">
@@ -1434,9 +1434,9 @@ function MessengerBubble({ m, messengerRow, showSeenAvatar, showIncomingAvatar, 
                 </button>
                 {reactOpen && (
                   // Messenger's own six reactions, in its order, in a white rounded card.
-                  <div role="menu" data-testid="messenger-react-picker" dir="ltr" className="absolute bottom-8 z-30 flex items-center gap-0.5 rounded-full border border-[#e4e6eb] bg-white px-1.5 py-1 shadow-[0_2px_12px_rgba(0,0,0,0.15)]">
+                  <div role="menu" data-testid="messenger-react-picker" dir="ltr" className="absolute bottom-8 z-30 flex items-center gap-0.5 rounded-full border border-[var(--ms-divider)] bg-[var(--ms-bg)] px-1.5 py-1 shadow-[0_2px_12px_var(--ch-shadow)]">
                     {MESSENGER_REACTIONS.map((emoji) => (
-                      <button key={emoji} type="button" role="menuitem" data-testid={`messenger-react-${emoji}`} aria-label={emoji} className={cn("grid h-8 w-8 place-items-center rounded-full text-[19px] leading-none hover:scale-125 hover:bg-[#f0f2f5] focus-visible:bg-[#f0f2f5] focus-visible:outline-none", m.myReaction === emoji && "bg-[#e7f3ff]")} onClick={() => { setReactOpen(false); onReact(m.myReaction === emoji ? "" : emoji); }}>
+                      <button key={emoji} type="button" role="menuitem" data-testid={`messenger-react-${emoji}`} aria-label={emoji} className={cn("grid h-8 w-8 place-items-center rounded-full text-[19px] leading-none hover:scale-125 hover:bg-[var(--ms-hover)] focus-visible:bg-[var(--ms-hover)] focus-visible:outline-none", m.myReaction === emoji && "bg-[var(--ms-selected)]")} onClick={() => { setReactOpen(false); onReact(m.myReaction === emoji ? "" : emoji); }}>
                         {emoji}
                       </button>
                     ))}
@@ -1481,9 +1481,9 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
     if (m.senderType === "system") {
       return (
         <div className="flex justify-center py-1">
-          <div className="max-w-[85%] rounded-lg bg-white/95 px-3 py-2 text-center text-[12px] leading-snug text-[#54656f] shadow-[0_1px_0.5px_rgba(11,20,26,0.13)]">
+          <div className="max-w-[85%] rounded-lg bg-[var(--ch-pill)] px-3 py-2 text-center text-[12px] leading-snug text-[var(--wa-text-icon)] shadow-[0_1px_0.5px_var(--ch-shadow-soft)]">
             <span>{m.text}</span>
-            {m.time && <span className="ms-1.5 whitespace-nowrap text-[10px] text-[#8696a0]" dir="ltr">{m.time}</span>}
+            {m.time && <span className="ms-1.5 whitespace-nowrap text-[10px] text-[var(--wa-text-faint)]" dir="ltr">{m.time}</span>}
           </div>
         </div>
       );
@@ -1495,7 +1495,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
     const kind = messageKind(m);
     const caption = displayBody(m);
     const time = (
-      <div className="mt-1 flex items-center justify-end gap-1 text-[11px] text-[#667781]" dir="ltr">
+      <div className="mt-1 flex items-center justify-end gap-1 text-[11px] text-[var(--wa-text-secondary)]" dir="ltr">
         <span>{m.time}</span>
         <MessageSource m={m} lang={_lang} />
         {out && <MessageStatus status={m.status} lang={_lang} error={m.error || null} errorCode={m.errorCode ?? null} />}
@@ -1553,7 +1553,7 @@ function Bubble({ m, showSeen = false, messengerRow = null, instagramRow = null,
   if (isTelegram) {
     return (
       <div className={cn("flex", out ? "justify-end" : "justify-start")}>
-        <div className={cn("relative max-w-[82%] rounded-xl px-3 py-2 text-[14px] leading-[1.38] shadow-[0_1px_2px_rgba(45,70,48,.14)] sm:max-w-[72%]", out ? "rounded-br-[4px]" : "rounded-bl-[4px]")} style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText }}>
+        <div className={cn("relative max-w-[82%] rounded-xl px-3 py-2 text-[14px] leading-[1.38] shadow-[0_1px_2px_var(--ch-shadow-tg)] sm:max-w-[72%]", out ? "rounded-br-[4px]" : "rounded-bl-[4px]")} style={{ background: out ? th.out : th.in, color: out ? th.outText : th.inText }}>
           <GenericBubbleBody m={m} out={out} lang={_lang} mediaUrl={mediaUrl} isAudio={isAudio} checkColor={th.checkColor} onOpenImage={onOpenImage} />
         </div>
       </div>
@@ -1668,7 +1668,7 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
           "h-9 w-9 rounded-full flex items-center justify-center shrink-0 shadow-xs transition-transform hover:scale-105",
           (!src || failed) && "opacity-50",
           isWhatsApp
-            ? "bg-[#00a884] text-white"
+            ? "bg-[var(--wa-green)] text-white"
             : out
             ? "bg-primary-foreground text-primary"
             : "bg-primary text-primary-foreground"
@@ -1704,7 +1704,7 @@ export function VoiceBubble({ m, out, time, status, checkmarks, isWhatsApp = fal
             <span>{time}</span>
             {out && checkmarks && (
               status === "read"
-                ? <CheckCheck className="h-3 w-3 text-[#53bdeb]" />
+                ? <CheckCheck className="h-3 w-3 text-[var(--wa-ticks-read)]" />
                 : <Check className="h-3 w-3" />
             )}
           </span>
@@ -1802,7 +1802,7 @@ function GenericBubbleBody({ m, out, lang, mediaUrl, isAudio, checkColor, onOpen
   const caption = displayBody(m);
   const statusMark = out ? (
     m.status === "failed" ? (
-      <span className="font-semibold text-[#e41e3f]">{ar ? "فشل" : "Failed"}</span>
+      <span className="font-semibold text-[var(--wa-danger)]">{ar ? "فشل" : "Failed"}</span>
     ) : m.status === "queued" || m.status === "sending" ? (
       <span>{ar ? "جارٍ الإرسال…" : "Sending…"}</span>
     ) : m.status === "read" ? (

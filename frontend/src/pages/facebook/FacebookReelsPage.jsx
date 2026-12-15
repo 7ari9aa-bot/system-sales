@@ -30,7 +30,7 @@ export default function FacebookReelsPage() {
   const q = tab === "reels" ? reels : stories;
   const items = q.data || [];
   const tabBtn = (id, label) => (
-    <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`h-10 flex-1 rounded-lg text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff] ${tab === id ? "bg-[#e7f3ff] text-[#0866ff]" : "text-[#65676b] hover:bg-[#f2f2f2]"}`}>{label}</button>
+    <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)} className={`h-10 flex-1 rounded-lg text-[15px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)] ${tab === id ? "bg-[var(--ms-selected)] text-[var(--fb-link)]" : "text-[var(--ms-secondary)] hover:bg-[var(--fb-hover)]"}`}>{label}</button>
   );
   return (
     <div className="h-full overflow-y-auto" data-testid="facebook-reels">
@@ -38,7 +38,7 @@ export default function FacebookReelsPage() {
         <div className="mb-3 flex items-center justify-between gap-2">
           <h1 className="text-[24px] font-bold">{ar ? "الريلز والستوري" : "Reels and Stories"}</h1>
           {canAct && (
-            <button type="button" onClick={() => setCreating(tab === "reels" ? "reel" : "story")} className="h-9 rounded-md px-4 text-[15px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0866ff] focus-visible:ring-offset-2" style={{ background: FB.blue }}>
+            <button type="button" onClick={() => setCreating(tab === "reels" ? "reel" : "story")} className="h-9 rounded-md px-4 text-[15px] font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fb-link)] focus-visible:ring-offset-2" style={{ background: FB.blue }}>
               {tab === "reels" ? (ar ? "ريل جديد" : "New reel") : (ar ? "ستوري جديد" : "New story")}
             </button>
           )}
@@ -58,7 +58,7 @@ export default function FacebookReelsPage() {
               <div className="min-w-0 flex-1">
                 <p className="line-clamp-3 text-[15px]" dir="auto">{r.description || r.title || (ar ? "ريل بلا وصف" : "Reel without a description")}</p>
                 <p className="mt-1 text-[12px]" style={{ color: FB.text2 }}>{ageOf(r.updated_at, lang)}{r.length ? ` · ${Math.round(r.length)} ${ar ? "ث" : "s"}` : ""}</p>
-                {r.permalink && <a href={r.permalink.startsWith("http") ? r.permalink : `https://www.facebook.com${r.permalink}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[13px] font-semibold text-[#0866ff] hover:underline">{ar ? "فتح على فيسبوك" : "Open on Facebook"}</a>}
+                {r.permalink && <a href={r.permalink.startsWith("http") ? r.permalink : `https://www.facebook.com${r.permalink}`} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[13px] font-semibold text-[var(--fb-link)] hover:underline">{ar ? "فتح على فيسبوك" : "Open on Facebook"}</a>}
               </div>
             </li>
           ))}
@@ -68,7 +68,7 @@ export default function FacebookReelsPage() {
                 <p className="text-[15px] font-semibold">{s.type === "video" ? (ar ? "ستوري فيديو" : "Video story") : (ar ? "ستوري صورة" : "Photo story")}</p>
                 <p className="text-[12px]" style={{ color: FB.text2 }}>{ageOf(s.created_at, lang)} · {s.status === "ARCHIVED" ? (ar ? "في الأرشيف" : "Archived") : (ar ? "منشور" : "Live")}</p>
               </div>
-              {s.url && <a href={s.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[13px] font-semibold text-[#0866ff] hover:underline">{ar ? "فتح" : "Open"}</a>}
+              {s.url && <a href={s.url} target="_blank" rel="noopener noreferrer" className="shrink-0 text-[13px] font-semibold text-[var(--fb-link)] hover:underline">{ar ? "فتح" : "Open"}</a>}
             </li>
           ))}
         </ul>
