@@ -58,13 +58,17 @@ export const SettingsView: FC<{
     try {
       const res = await platform.updater.check()
       setUpdateResult(res)
-      if (res.available) {
+      if (res.status === 'not_configured') {
+        // No updater is wired in this build. Saying "latest version" here
+        // would be inventing a check that never ran.
+        setUpdateMessage('التحديث التلقائي غير مفعّل في هذا الإصدار بعد — لم يتم التحقق من وجود إصدار أحدث.')
+      } else if (res.available) {
         setUpdateMessage(`يتوفر إصدار جديد: v${res.version ?? 'أحدث'}!`)
       } else {
         setUpdateMessage('أنت تستخدم أحدث إصدار معتمد من تطبيق فهرست.')
       }
     } catch {
-      setUpdateMessage('تعذر التحقق من التحديثات في وضع عدم الاتصال.')
+      setUpdateMessage('تعذر التحقق من التحديثات — تحقق من الاتصال ثم أعد المحاولة.')
     } finally {
       setIsCheckingUpdate(false)
     }
@@ -74,8 +78,12 @@ export const SettingsView: FC<{
     try {
       setUpdateMessage('جارٍ تنزيل وتثبيت التحديث...')
       await platform.updater.downloadAndInstall()
-    } catch {
-      setUpdateMessage('حدث خطأ أثناء تثبيت التحديث.')
+    } catch (e: unknown) {
+      setUpdateMessage(
+        String(e).includes('updater_not_configured')
+          ? 'التحديث التلقائي غير مفعّل في هذا الإصدار بعد.'
+          : 'حدث خطأ أثناء تثبيت التحديث.',
+      )
     }
   }
 
@@ -156,7 +164,9 @@ export const SettingsView: FC<{
           <div>
             <div style={{ fontWeight: 700 }}>{appInfo?.productName ?? 'Fihrist Desktop'}</div>
             <div style={{ fontSize: '0.85rem', color: 'var(--fh-ink-muted)' }}>
-              الإصدار الحالي: v{appInfo?.version ?? '0.1.0'} ({appInfo?.os ?? 'windows'})
+              {appInfo
+                ? `الإصدار الحالي: v${appInfo.version} (${appInfo.os}) — ${appInfo.identifier}`
+                : 'تعذر قراءة معلومات التطبيق من النظام.'}
             </div>
           </div>
           <button

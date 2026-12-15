@@ -1,4 +1,5 @@
 import { useState, type FC } from 'react'
+import { DemoDataNotice } from '@/components/DemoDataNotice'
 
 export interface Conversation {
   readonly id: string
@@ -75,7 +76,9 @@ export const InboxView: FC = () => {
   }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', height: '100%', minHeight: 0, gap: '1rem', padding: '1rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, gap: '1rem', padding: '1rem' }}>
+      <DemoDataNotice />
+      <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', flex: 1, minHeight: 0, gap: '1rem' }}>
       {/* Conversations List */}
       <div style={{ border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
         <div style={{ padding: '0.85rem 1rem', borderBottom: '1px solid var(--fh-line)', fontWeight: 600 }}>
@@ -200,6 +203,7 @@ export const InboxView: FC = () => {
           اختر محادثة لعرض التفاصيل
         </div>
       )}
+      </div>
     </div>
   )
 }

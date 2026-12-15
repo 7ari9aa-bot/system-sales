@@ -112,9 +112,16 @@ const updater: UpdaterPort = {
   async check(): Promise<UpdateCheckResult> {
     try {
       const res = (await call('check_update')) as UpdateCheckResult | undefined
-      return res?.available !== undefined ? res : { available: false }
-    } catch {
-      return { available: false }
+      if (res && typeof res.available === 'boolean' && typeof res.status === 'string') return res
+      throw new Error('updater_check_malformed_response')
+    } catch (err) {
+      // The native stub answers `updater_not_configured`: that is a fact
+      // about this build, reported as such. Any other failure propagates —
+      // swallowing it into `available: false` would read as "up to date".
+      if (String(err).includes('updater_not_configured')) {
+        return { available: false, status: 'not_configured' }
+      }
+      throw err
     }
   },
   async downloadAndInstall(): Promise<void> {

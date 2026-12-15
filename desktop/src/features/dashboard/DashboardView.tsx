@@ -1,9 +1,11 @@
 import type { FC } from 'react'
 import { formatSar } from '@/shared/money'
+import { DemoDataNotice } from '@/components/DemoDataNotice'
 
 export const DashboardView: FC = () => {
   return (
     <div className="workstation__content">
+      <DemoDataNotice />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
         <div style={{ padding: '1.25rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)' }}>
           <div style={{ color: 'var(--fh-ink-muted)', fontSize: '0.875rem' }}>مبيعات اليوم</div>

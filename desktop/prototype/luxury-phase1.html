@@ -1,0 +1,652 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>فهرست — سطح المكتب | نموذج تصميم</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fbf9f5; --panel:#ffffff; --panel2:#f5f1e8; --line:#e3dccb; --line2:#d2c9b2;
+  --ink:#1d1b17; --muted:#6b655c; --faint:#9a927f;
+  --teal:#0f6b5c; --teal-deep:#0a4f43; --teal-soft:#e4efe9; --on-teal:#ffffff;
+  --amber:#92580a; --amber-soft:#f7ecd4; --red:#9b2c2c; --red-soft:#f9e8e4;
+  --green:#1e7a46; --green-soft:#e2f0e6;
+  --shadow:0 18px 50px rgba(29,27,23,.16),0 2px 8px rgba(29,27,23,.08);
+  --r:12px; --r-sm:8px;
+}
+[data-theme="dark"]{
+  --bg:#121613; --panel:#1a1f1c; --panel2:#212722; --line:#2c332d; --line2:#3a423a;
+  --ink:#f0ead9; --muted:#a8a294; --faint:#7c7768;
+  --teal:#2ea883; --teal-deep:#2ea883; --teal-soft:#173128; --on-teal:#06231b;
+  --amber:#e0a458; --amber-soft:#33270f; --red:#f08a7d; --red-soft:#331b18;
+  --green:#5cc98a; --green-soft:#14301f;
+  --shadow:0 18px 50px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"IBM Plex Sans Arabic","Noto Sans Arabic",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.55;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input{font:inherit;color:inherit}
+.num{font-variant-numeric:tabular-nums}
+svg.ic{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+kbd{font-family:inherit;font-size:11px;background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;color:var(--muted)}
+:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+/* ===== integrated titlebar ===== */
+.titlebar{height:42px;display:flex;align-items:center;gap:14px;padding:0 14px;background:var(--panel);border-bottom:1px solid var(--line);-webkit-app-region:drag;user-select:none}
+.win-controls{display:flex;gap:2px;-webkit-app-region:no-drag}
+.win-controls button{width:38px;height:28px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.win-controls button:hover{background:var(--panel2);color:var(--ink)}
+.win-controls button.close:hover{background:var(--red);color:#fff}
+.win-controls svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.4}
+.titlebar .app-name{font-weight:700;font-size:13px;display:flex;align-items:center;gap:8px}
+.titlebar .store{color:var(--muted);font-size:12.5px}
+.titlebar .spacer{flex:1}
+.proto-chip{font-size:11px;font-weight:600;color:var(--amber);background:var(--amber-soft);border:1px solid var(--line);padding:2px 9px;border-radius:999px}
+
+/* ===== shell ===== */
+.shell{display:flex;height:calc(100dvh - 42px)}
+.sidebar{width:232px;flex:none;background:var(--panel);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px 12px}
+.brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.brand .mark{width:38px;height:38px;border-radius:10px;background:var(--teal-soft);display:grid;place-items:center;color:var(--teal)}
+.brand .mark svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.brand b{font-size:17px;display:block;line-height:1.2}
+.brand span{font-size:11px;color:var(--faint);letter-spacing:.14em}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:9px;color:var(--muted);font-weight:500;text-align:start;width:100%}
+.nav button:hover{background:var(--panel2);color:var(--ink)}
+.nav button.active{background:var(--teal-soft);color:var(--teal-deep);font-weight:700}
+[data-theme="dark"] .nav button.active{color:var(--teal)}
+.badge{margin-inline-start:auto;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--amber-soft);color:var(--amber);border:1px solid var(--line)}
+.badge.real{background:var(--green-soft);color:var(--green)}
+.sidebar .foot{margin-top:auto;border-top:1px solid var(--line);padding-top:12px}
+.cashier-card{display:flex;align-items:center;gap:10px;padding:8px;border-radius:10px}
+.cashier-card:hover{background:var(--panel2)}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--teal);color:var(--on-teal);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.cashier-card b{font-size:13px;display:block;line-height:1.25}
+.cashier-card span{font-size:11.5px;color:var(--muted)}
+.cashier-card .ic{margin-inline-start:auto;color:var(--faint);width:16px;height:16px}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:60px;flex:none;display:flex;align-items:center;gap:14px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--bg)}
+.topbar h1{font-size:17px;font-weight:700}
+.topbar .sub{font-size:12px;color:var(--muted)}
+.cmdk{margin-inline-start:auto;display:flex;align-items:center;gap:9px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:7px 12px;color:var(--faint);min-width:250px}
+.cmdk:hover{border-color:var(--line2);color:var(--muted)}
+.cmdk .ic{width:15px;height:15px}
+.cmdk kbd{margin-inline-start:auto}
+.pill{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel)}
+.pill .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.pill.off{color:var(--red);background:var(--red-soft)}
+.pill.off .dot{background:var(--red)}
+.pill.shift{color:var(--teal-deep);background:var(--teal-soft)}
+[data-theme="dark"] .pill.shift{color:var(--teal)}
+.icon-btn{width:36px;height:36px;border-radius:9px;display:grid;place-items:center;color:var(--muted);border:1px solid var(--line);background:var(--panel)}
+.icon-btn:hover{color:var(--ink);border-color:var(--line2)}
+
+.view{display:none;flex:1;min-height:0;min-width:0}
+.view.active{display:flex}
+.scroll{overflow-y:auto;flex:1;padding:22px}
+.wrap{max-width:1060px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+
+/* ===== cashier ===== */
+.pos{flex:1;display:flex;min-height:0;min-width:0;width:100%}
+.catalog{flex:1;min-width:0;display:flex;flex-direction:column;padding:18px 20px;gap:14px;overflow:hidden}
+.scan-row{display:flex;gap:10px;align-items:center;min-width:0}
+.scan-box{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:var(--panel);border:1.5px solid var(--teal);border-radius:11px;padding:0 14px;height:48px}
+.scan-box .ic{color:var(--teal)}
+.scan-box input{flex:1;min-width:0;border:0;background:none;outline:none;font-size:15px}
+.scan-box input::placeholder{color:var(--faint)}
+.scan-ready{display:flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;color:var(--green);white-space:nowrap}
+.scan-ready .dot{width:8px;height:8px;border-radius:50%;background:var(--green)}
+.tool-btn{white-space:nowrap;display:flex;align-items:center;gap:7px;background:var(--panel);border:1px solid var(--line);border-radius:11px;height:48px;padding:0 14px;font-weight:600;color:var(--muted)}
+.tool-btn:hover{color:var(--ink);border-color:var(--line2)}
+.tool-btn .ic{width:16px;height:16px}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:5px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);font-weight:500}
+.chip.active{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;overflow-y:auto;padding-bottom:6px}
+.product{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;text-align:start;display:flex;flex-direction:column;gap:8px;min-height:132px}
+.product:hover{border-color:var(--teal)}
+.product .thumb{height:44px;border-radius:8px;background:var(--panel2);display:grid;place-items:center;color:var(--faint)}
+.product .thumb svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.product b{font-size:13.5px;line-height:1.4}
+.product .meta{font-size:11.5px;color:var(--faint)}
+.product .price{margin-top:auto;font-weight:700;color:var(--teal-deep);font-size:15px}
+[data-theme="dark"] .product .price{color:var(--teal)}
+.product .stock{font-size:11px;font-weight:600;color:var(--green)}
+.product .stock.low{color:var(--amber)}
+.alert{display:none;align-items:center;gap:10px;border-radius:11px;padding:12px 16px;font-weight:600;border:1px solid var(--line)}
+.alert.show{display:flex}
+.alert.err{background:var(--red-soft);color:var(--red)}
+.alert.ok{background:var(--green-soft);color:var(--green)}
+.alert button{margin-inline-start:auto;font-weight:700;text-decoration:underline}
+
+.cart{width:384px;flex:none;background:var(--panel);border-inline-start:1px solid var(--line);display:flex;flex-direction:column}
+.cart-head{padding:16px 18px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+.cart-head b{font-size:15px}
+.cart-head .count{background:var(--teal-soft);color:var(--teal-deep);font-weight:700;font-size:12px;border-radius:999px;padding:1px 9px}
+[data-theme="dark"] .cart-head .count{color:var(--teal)}
+.cart-head button{margin-inline-start:auto;color:var(--muted);font-size:12.5px;font-weight:600}
+.cart-head button:hover{color:var(--red)}
+.cart-items{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:8px}
+.line{display:flex;gap:10px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.line .info{flex:1;min-width:0}
+.line b{font-size:13px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.line span{font-size:12px;color:var(--muted)}
+.qty{display:flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.qty button{width:28px;height:28px;display:grid;place-items:center;color:var(--muted);font-size:16px}
+.qty button:hover{background:var(--panel2);color:var(--ink)}
+.qty b{min-width:24px;text-align:center;font-size:13px}
+.line .total{font-weight:700;min-width:74px;text-align:end}
+.cart-foot{border-top:1px solid var(--line);padding:16px 18px;display:flex;flex-direction:column;gap:7px;background:var(--panel)}
+.trow{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}
+.trow.grand{font-size:19px;font-weight:700;color:var(--ink);border-top:1px dashed var(--line2);padding-top:10px;margin-top:4px}
+.pay-btn{margin-top:10px;height:56px;border-radius:12px;background:var(--teal);color:var(--on-teal);font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px}
+.pay-btn:hover{background:var(--teal-deep)}
+.pay-btn kbd{background:transparent;border-color:currentColor;color:inherit;opacity:.75}
+.pay-methods{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:2px}
+.pay-methods button{height:44px;border:1px solid var(--line);border-radius:10px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:7px;background:var(--panel)}
+.pay-methods button:hover{border-color:var(--teal);color:var(--teal-deep)}
+[data-theme="dark"] .pay-methods button:hover{color:var(--teal)}
+.pay-methods button:disabled{opacity:.45;cursor:not-allowed}
+.pay-methods button:disabled:hover{border-color:var(--line);color:inherit}
+.pay-methods .ic{width:16px;height:16px}
+.pay-methods small{font-size:10.5px;color:var(--amber);font-weight:700}
+
+/* ===== generic pages ===== */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.card h2{font-size:15px;margin-bottom:4px}
+.card p{color:var(--muted);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.kpi span{font-size:12.5px;color:var(--muted);font-weight:600}
+.kpi b{font-size:26px;display:block;margin:4px 0 2px}
+.kpi small{color:var(--faint)}
+.empty{border:1.5px dashed var(--line2);border-radius:var(--r);padding:44px 24px;text-align:center;color:var(--muted);background:var(--panel)}
+.empty .ic{width:34px;height:34px;margin:0 auto 10px;color:var(--faint)}
+.empty b{color:var(--ink);display:block;font-size:15px;margin-bottom:4px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{text-align:start;color:var(--muted);font-size:12px;font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:11px 12px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:var(--panel2)}
+.stock-pill{font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--green-soft);color:var(--green)}
+.stock-pill.low{background:var(--amber-soft);color:var(--amber)}
+.set-row{display:flex;align-items:center;gap:14px;padding:15px 0;border-bottom:1px solid var(--line)}
+.set-row:last-child{border-bottom:0}
+.set-row .ic{color:var(--teal)}
+.set-row b{display:block;font-size:14px}
+.set-row span{font-size:12.5px;color:var(--muted)}
+.set-row .end{margin-inline-start:auto;display:flex;align-items:center;gap:10px}
+.btn{height:38px;padding:0 16px;border-radius:9px;border:1px solid var(--line);background:var(--panel);font-weight:600}
+.btn:hover{border-color:var(--line2)}
+.btn.primary{background:var(--teal);border-color:var(--teal);color:var(--on-teal)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.dot-ok{width:9px;height:9px;border-radius:50%;background:var(--green)}
+.dot-off{width:9px;height:9px;border-radius:50%;background:var(--faint)}
+
+/* ===== login / splash ===== */
+.center-stage{flex:1;display:grid;place-items:center;padding:24px}
+.login-card{width:min(880px,100%);background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;display:grid;grid-template-columns:1fr 1fr;box-shadow:var(--shadow)}
+.login-brand{background:var(--teal-deep);color:#f3efe2;padding:44px 40px;display:flex;flex-direction:column;justify-content:center;gap:14px}
+[data-theme="dark"] .login-brand{background:#0a2e26}
+.login-brand .mark{width:56px;height:56px;border-radius:14px;background:rgba(251,249,245,.12);display:grid;place-items:center}
+.login-brand .mark svg{width:34px;height:34px;stroke:#f3efe2;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.login-brand h2{font-size:26px;line-height:1.35}
+.login-brand p{color:#cfe0d8;font-size:14px}
+.login-form{padding:44px 40px;display:flex;flex-direction:column;gap:14px;justify-content:center}
+.login-form h2{font-size:20px}
+.login-form label{font-size:12.5px;font-weight:600;color:var(--muted);display:block;margin-bottom:5px}
+.field{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;padding:0 13px;height:46px;background:var(--bg)}
+.field:focus-within{border-color:var(--teal)}
+.field input{flex:1;border:0;background:none;outline:none}
+.field .ic{width:16px;height:16px;color:var(--faint)}
+.field button{color:var(--muted);font-size:12px;font-weight:600}
+.login-form .pay-btn{margin-top:6px;height:50px;font-size:15px}
+.login-foot{display:flex;justify-content:space-between;font-size:12.5px;color:var(--muted)}
+.login-foot button{color:var(--teal-deep);font-weight:600}
+[data-theme="dark"] .login-foot button{color:var(--teal)}
+.splash{text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px}
+.splash .mark{width:84px;height:84px;border-radius:20px;background:var(--teal-soft);display:grid;place-items:center;color:var(--teal)}
+.splash .mark svg{width:52px;height:52px;stroke:currentColor;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.splash h2{font-size:30px}
+.splash p{color:var(--muted)}
+.progress{width:220px;height:3px;border-radius:99px;background:var(--line);overflow:hidden}
+.progress i{display:block;height:100%;width:62%;background:var(--teal);border-radius:99px}
+
+/* ===== command palette ===== */
+.overlay{display:none;position:fixed;inset:0;background:rgba(20,18,14,.42);z-index:50;place-items:start center;padding-top:12vh}
+.overlay.show{display:grid}
+.palette{width:min(620px,92vw);background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+.palette .p-search{display:flex;align-items:center;gap:11px;padding:16px 18px;border-bottom:1px solid var(--line)}
+.palette .p-search input{flex:1;border:0;background:none;outline:none;font-size:16px}
+.palette .p-list{padding:8px;max-height:380px;overflow-y:auto}
+.p-group{font-size:11px;font-weight:700;color:var(--faint);padding:9px 10px 4px}
+.p-item{display:flex;align-items:center;gap:11px;width:100%;padding:10px;border-radius:9px;text-align:start;font-weight:500}
+.p-item:hover,.p-item.sel{background:var(--teal-soft)}
+.p-item .ic{color:var(--muted);width:16px;height:16px}
+.p-item kbd{margin-inline-start:auto}
+.p-item .badge{margin-inline-start:8px}
+.toast{position:fixed;bottom:22px;inset-inline-start:50%;transform:translateX(50%);background:var(--ink);color:var(--bg);padding:11px 20px;border-radius:11px;font-weight:600;box-shadow:var(--shadow);display:none;z-index:60}
+[dir="rtl"] .toast{transform:translateX(-50%)}
+.toast.show{display:block}
+@media (max-width:1100px){.cart{width:330px}.cmdk{min-width:180px}.kpis{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:1024px){.sidebar{width:198px}.cart{width:318px}.topbar .sub{display:none}.cmdk{min-width:0}.pill.shift{display:none}.catalog{padding:14px}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.scan-ready{display:none}.tool-btn{padding:0 10px}.brand span{letter-spacing:.06em}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6c-1.8-1.6-4.2-2.4-8-2.4v14.4c3.8 0 6.2.8 8 2.4 1.8-1.6 4.2-2.4 8-2.4V3.6c-3.8 0-6.2.8-8 2.4Z"/><path d="M12 6v14.4"/></symbol>
+  <symbol id="i-pos" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h4M7 12.5h7"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="9" rx="1.5"/><rect x="13" y="3" width="8" height="5" rx="1.5"/><rect x="13" y="10" width="8" height="11" rx="1.5"/><rect x="3" y="14" width="8" height="7" rx="1.5"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z"/><path d="m4 7 8 4 8-4M12 11v10"/></symbol>
+  <symbol id="i-truck" viewBox="0 0 24 24"><path d="M2 6h12v11H2zM14 10h4l3 3v4h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></symbol>
+  <symbol id="i-team" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 20c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5M16 5.4a3.2 3.2 0 0 1 0 5.9M17.8 15.3c1.6.7 2.6 2.3 2.9 4.7"/></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-8 8H4l-1 1V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/><path d="M8.5 11h7M8.5 14.5h4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20.5 20.5-4.6-4.6"/></symbol>
+  <symbol id="i-scan" viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 8v8M11 8v8M14.5 8v8M17.5 8v8"/></symbol>
+  <symbol id="i-cash" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5h.01M18 14.5h.01"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></symbol>
+  <symbol id="i-hold" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-return" viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 0 1 0 10h-3M8 5.5 3.5 10 8 14.5"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19"/></symbol>
+  <symbol id="i-shirt" viewBox="0 0 24 24"><path d="M8.5 4 3 8l2.5 3L7 9.8V20h10V9.8L18.5 11 21 8l-5.5-4a3.5 3.5 0 0 1-7 0Z"/></symbol>
+  <symbol id="i-printer" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-3"/><rect x="7" y="14" width="10" height="7"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2.5 9a15 15 0 0 1 19 0M5.5 12.5a10.5 10.5 0 0 1 13 0M8.6 16a6 6 0 0 1 6.8 0M12 19.5h.01"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3.5v4h-4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 7 8.5 6 8.5-6"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 22 20H2L12 3.5Z"/><path d="M12 10v4.5M12 17.2h.01"/></symbol>
+</svg>
+
+<header class="titlebar" data-tauri-drag-region>
+  <div class="app-name"><svg class="ic" style="color:var(--teal)"><use href="#i-book"/></svg> فهرست <span class="store">— متجر النور للملابس · الفرع الرئيسي</span></div>
+  <span class="proto-chip">نموذج تصميم — بيانات توضيحية</span>
+  <div class="spacer"></div>
+  <div class="win-controls" aria-label="أزرار النافذة">
+    <button aria-label="تصغير"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+    <button aria-label="تكبير"><svg viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7"/></svg></button>
+    <button class="close" aria-label="إغلاق"><svg viewBox="0 0 12 12"><path d="m3 3 6 6M9 3l-6 6"/></svg></button>
+  </div>
+</header>
+
+<div class="shell" id="shell">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="mark"><svg><use href="#i-book"/></svg></div>
+      <div><b>فهرست</b><span>FIHRIST DESKTOP</span></div>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-view="cashier" class="active"><svg class="ic"><use href="#i-pos"/></svg> الكاشير</button>
+      <button data-view="dashboard"><svg class="ic"><use href="#i-dash"/></svg> لوحة التحكم <span class="badge">تجريبي</span></button>
+      <button data-view="inventory"><svg class="ic"><use href="#i-box"/></svg> المخزون</button>
+      <button data-view="soon"><svg class="ic"><use href="#i-truck"/></svg> المشتريات <span class="badge">تجريبي</span></button>
+      <button data-view="soon"><svg class="ic"><use href="#i-chart"/></svg> التقارير <span class="badge">تجريبي</span></button>
+      <button data-view="soon"><svg class="ic"><use href="#i-team"/></svg> الفريق <span class="badge">تجريبي</span></button>
+      <button data-view="soon"><svg class="ic"><use href="#i-inbox"/></svg> صندوق الوارد <span class="badge">تجريبي</span></button>
+      <button data-view="settings"><svg class="ic"><use href="#i-gear"/></svg> الإعدادات والأجهزة</button>
+    </nav>
+    <div class="foot">
+      <button class="cashier-card" style="width:100%">
+        <span class="avatar">أ</span>
+        <span><b>أحمد سالم</b><span>كاشير · محطة ١</span></span>
+        <svg class="ic"><use href="#i-chevron"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">الكاشير</h1>
+        <div class="sub" id="page-sub">امسح الباركود أو اختر منتجًا لبدء البيع</div>
+      </div>
+      <button class="cmdk" id="cmdk-btn"><svg class="ic"><use href="#i-search"/></svg> ابحث أو نفّذ أمرًا… <kbd>Ctrl K</kbd></button>
+      <span class="pill shift" id="shift-pill">الوردية مفتوحة · منذ ٠٩:٠٢</span>
+      <span class="pill" id="conn-pill"><span class="dot"></span> متصل بالشبكة</span>
+      <button class="icon-btn" id="theme-btn" aria-label="تبديل المظهر"><svg class="ic"><use href="#i-moon"/></svg></button>
+    </header>
+
+    <!-- ===== CASHIER ===== -->
+    <section class="view active" id="view-cashier">
+      <div class="pos">
+        <div class="catalog">
+          <div class="alert err" id="sale-alert" role="alert">
+            <svg class="ic"><use href="#i-alert"/></svg>
+            <span>لم تُحفظ الفاتورة — لا اتصال بالخادم. السلة محفوظة كما هي، أعد المحاولة بعد عودة الاتصال.</span>
+            <button id="retry-btn">إعادة المحاولة</button>
+          </div>
+          <div class="scan-row">
+            <div class="scan-box">
+              <svg class="ic"><use href="#i-scan"/></svg>
+              <input id="scan-input" placeholder="امسح الباركود أو ابحث… ثم Enter" autocomplete="off">
+              <span class="scan-ready"><span class="dot"></span> القارئ جاهز</span>
+              <kbd>F4</kbd>
+            </div>
+            <button class="tool-btn"><svg class="ic"><use href="#i-hold"/></svg> المعلّقة <span class="num">(٢)</span> <kbd>F2</kbd></button>
+            <button class="tool-btn"><svg class="ic"><use href="#i-return"/></svg> مرتجع <kbd>F3</kbd></button>
+            <button class="tool-btn"><svg class="ic"><use href="#i-monitor"/></svg> شاشة العميل</button>
+          </div>
+          <div class="chips">
+            <button class="chip active">الكل</button><button class="chip">قمصان</button><button class="chip">بناطيل</button>
+            <button class="chip">تيشيرتات</button><button class="chip">فساتين</button><button class="chip">إكسسوارات</button>
+          </div>
+          <div class="grid" id="grid"></div>
+        </div>
+
+        <aside class="cart" aria-label="سلة المبيعات">
+          <div class="cart-head"><b>سلة المبيعات</b><span class="count" id="cart-count">٣ أصناف</span>
+            <button id="clear-cart">تفريغ</button></div>
+          <div class="cart-items" id="cart-items"></div>
+          <div class="cart-foot">
+            <div class="trow"><span>المجموع الفرعي</span><span class="num" id="subtotal">—</span></div>
+            <div class="trow"><span>الضريبة (حسب إعدادات المتجر)</span><span class="num" id="tax">—</span></div>
+            <div class="trow"><span>الخصم</span><span class="num">٠٫٠٠ ج.م</span></div>
+            <div class="trow grand"><span>الإجمالي</span><span class="num" id="grand">—</span></div>
+            <button class="pay-btn" id="pay-btn">دفع <span class="num" id="pay-total"></span> <kbd>F1</kbd></button>
+            <div class="pay-methods">
+              <button data-pay="نقدي"><svg class="ic"><use href="#i-cash"/></svg> نقدي <kbd>1</kbd></button>
+              <button data-pay="بطاقة"><svg class="ic"><use href="#i-card"/></svg> بطاقة <kbd>2</kbd></button>
+              <button disabled><svg class="ic"><use href="#i-card"/></svg> Apple Pay <small>غير مفعّل</small></button>
+              <button disabled><svg class="ic"><use href="#i-cash"/></svg> دفع مجزّأ <small>غير مفعّل</small></button>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===== DASHBOARD (honest demo) ===== -->
+    <section class="view" id="view-dashboard">
+      <div class="scroll"><div class="wrap">
+        <div class="alert err show" style="background:var(--amber-soft);color:var(--amber)">
+          <svg class="ic"><use href="#i-alert"/></svg>
+          <span>هذه الصفحة تجريبية وغير مربوطة ببيانات متجرك بعد — الأرقام أدناه توضيحية ولن تُعرض في النسخة النهائية إلا من الخادم.</span>
+        </div>
+        <div class="kpis">
+          <div class="kpi"><span>مبيعات اليوم</span><b class="num">—</b><small>بانتظار الربط بالخادم</small></div>
+          <div class="kpi"><span>فواتير اليوم</span><b class="num">—</b><small>بانتظار الربط بالخادم</small></div>
+          <div class="kpi"><span>أصناف منخفضة المخزون</span><b class="num">—</b><small>من صفحة المخزون الحقيقية</small></div>
+          <div class="kpi"><span>محادثات غير مقروءة</span><b class="num">—</b><small>بانتظار ربط القنوات</small></div>
+        </div>
+        <div class="empty">
+          <svg class="ic"><use href="#i-dash"/></svg>
+          <b>لا أرقام وهمية بعد اليوم</b>
+          تُبنى اللوحة على بيانات الخادم فقط؛ حتى يكتمل الربط تبقى هذه الحالة الصادقة بدل أرقام تجريبية.
+        </div>
+      </div></div>
+    </section>
+
+    <!-- ===== INVENTORY (real) ===== -->
+    <section class="view" id="view-inventory">
+      <div class="scroll"><div class="wrap">
+        <div class="scan-row">
+          <div class="scan-box" style="border-color:var(--line)"><svg class="ic"><use href="#i-search"/></svg>
+            <input placeholder="ابحث بالاسم أو SKU أو الباركود"></div>
+          <button class="btn primary" style="height:48px">إضافة منتج</button>
+          <button class="btn" style="height:48px">استيراد CSV</button>
+        </div>
+        <div class="card" style="padding:6px 8px">
+          <table>
+            <thead><tr><th>المنتج</th><th>SKU</th><th>الباركود</th><th>السعر</th><th>المخزون</th><th>الحالة</th></tr></thead>
+            <tbody id="inv-body"></tbody>
+          </table>
+        </div>
+        <p style="color:var(--muted);font-size:12.5px">المخزون مربوط بالخادم فعليًا في التطبيق الحالي — هذا النموذج يعيد تكسية الشاشة فقط دون تغيير منطقها.</p>
+      </div></div>
+    </section>
+
+    <!-- ===== SOON / honest empty ===== -->
+    <section class="view" id="view-soon">
+      <div class="scroll"><div class="wrap">
+        <div class="empty" style="margin-top:8vh">
+          <svg class="ic"><use href="#i-box"/></svg>
+          <b>قريبًا — غير مربوطة بعد</b>
+          هذه الصفحة في التطبيق الحالي تعرض بيانات تجريبية محلية لا تُحفظ. في النسخة الفخمة إما تُربط بالخادم حقيقيًا أو تبقى بهذه الحالة الصادقة — لا مسرحية بيانات.
+        </div>
+      </div></div>
+    </section>
+
+    <!-- ===== SETTINGS ===== -->
+    <section class="view" id="view-settings">
+      <div class="scroll"><div class="wrap" style="max-width:760px">
+        <div class="card">
+          <h2>الأجهزة</h2><p>حالة حقيقية لكل جهاز — لا نجاح صامت.</p>
+          <div class="set-row"><svg class="ic"><use href="#i-printer"/></svg>
+            <div><b>طابعة الفواتير</b><span>EPSON TM-T88 · ٨٠مم</span></div>
+            <div class="end"><span class="dot-ok"></span><button class="btn">طباعة اختبار</button></div></div>
+          <div class="set-row"><svg class="ic"><use href="#i-cash"/></svg>
+            <div><b>درج النقدية</b><span>متصل عبر الطابعة</span></div>
+            <div class="end"><span class="dot-ok"></span><button class="btn">فتح الدرج</button></div></div>
+          <div class="set-row"><svg class="ic"><use href="#i-scan"/></svg>
+            <div><b>قارئ الباركود</b><span>USB · يعمل من أي مكان في الشاشة</span></div>
+            <div class="end"><span class="dot-ok"></span><span class="pill shift">جاهز</span></div></div>
+          <div class="set-row"><svg class="ic"><use href="#i-monitor"/></svg>
+            <div><b>شاشة العميل</b><span>غير مفتوحة الآن</span></div>
+            <div class="end"><span class="dot-off"></span><button class="btn">فتح</button></div></div>
+        </div>
+        <div class="card">
+          <h2>الاتصال والتحديثات</h2>
+          <div class="set-row"><svg class="ic"><use href="#i-wifi"/></svg>
+            <div><b>خادم المنصة</b><span>متصل · آخر تحقق قبل دقيقة</span></div>
+            <div class="end"><span class="dot-ok"></span><button class="btn">تغيير العنوان</button></div></div>
+          <div class="set-row"><svg class="ic"><use href="#i-refresh"/></svg>
+            <div><b>التحديث التلقائي</b><span>غير مفعّل في هذا الإصدار — لن ندّعي أنك على أحدث نسخة</span></div>
+            <div class="end"><span class="badge">غير مفعّل</span><button class="btn" disabled>فحص التحديثات</button></div></div>
+          <div class="set-row"><svg class="ic"><use href="#i-book"/></svg>
+            <div><b>فهرست لسطح المكتب</b><span>الإصدار <span class="num">0.2.0</span> · com.fihrist.desktop</span></div>
+            <div class="end"><button class="btn" id="theme-btn-2">المظهر: فاتح / داكن</button></div></div>
+        </div>
+      </div></div>
+    </section>
+
+    <!-- ===== LOGIN ===== -->
+    <section class="view" id="view-login">
+      <div class="center-stage">
+        <div class="login-card">
+          <div class="login-brand">
+            <div class="mark"><svg><use href="#i-book"/></svg></div>
+            <h2>محطة بيع متجرك،<br>في نافذة واحدة هادئة.</h2>
+            <p>كاشير سريع بالباركود، مخزون حقيقي، وأجهزة تعمل — دون أرقام وهمية ودون نجاح مُدّعى.</p>
+          </div>
+          <form class="login-form" onsubmit="return false">
+            <div><h2>تسجيل الدخول</h2><p style="color:var(--muted);font-size:13px">ادخل بحساب متجرك على فهرست.</p></div>
+            <div><label>البريد الإلكتروني</label>
+              <div class="field"><svg class="ic"><use href="#i-mail"/></svg><input type="email" placeholder="name@store.com" dir="ltr" style="text-align:left"></div></div>
+            <div><label>كلمة المرور</label>
+              <div class="field"><svg class="ic"><use href="#i-lock"/></svg><input type="password" value="password123"><button type="button">إظهار</button></div></div>
+            <button class="pay-btn">دخول المحطة</button>
+            <div class="login-foot"><button type="button">إعدادات الخادم</button><span>الإصدار <span class="num">0.2.0</span></span></div>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SPLASH ===== -->
+    <section class="view" id="view-splash">
+      <div class="center-stage">
+        <div class="splash">
+          <div class="mark"><svg><use href="#i-book"/></svg></div>
+          <h2>فهرست</h2>
+          <div class="progress"><i></i></div>
+          <p>جارٍ الاتصال بالمتجر واستعادة الجلسة…</p>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="palette-overlay">
+  <div class="palette" role="dialog" aria-label="لوحة الأوامر">
+    <div class="p-search"><svg class="ic"><use href="#i-search"/></svg>
+      <input id="palette-input" placeholder="ابحث عن منتج، صفحة، أو أمر…"><kbd>Esc</kbd></div>
+    <div class="p-list">
+      <div class="p-group">إجراءات الكاشير</div>
+      <button class="p-item sel"><svg class="ic"><use href="#i-cash"/></svg> إتمام الدفع <kbd>F1</kbd></button>
+      <button class="p-item"><svg class="ic"><use href="#i-hold"/></svg> تعليق الفاتورة الحالية <kbd>F2</kbd></button>
+      <button class="p-item"><svg class="ic"><use href="#i-return"/></svg> مرتجع / استبدال <kbd>F3</kbd></button>
+      <button class="p-item"><svg class="ic"><use href="#i-monitor"/></svg> فتح شاشة العميل</button>
+      <div class="p-group">التنقل</div>
+      <button class="p-item"><svg class="ic"><use href="#i-pos"/></svg> الكاشير</button>
+      <button class="p-item"><svg class="ic"><use href="#i-box"/></svg> المخزون</button>
+      <button class="p-item"><svg class="ic"><use href="#i-inbox"/></svg> صندوق الوارد <span class="badge">تجريبي</span></button>
+      <button class="p-item"><svg class="ic"><use href="#i-gear"/></svg> الإعدادات والأجهزة</button>
+      <div class="p-group">النظام</div>
+      <button class="p-item"><svg class="ic"><use href="#i-moon"/></svg> تبديل المظهر الفاتح / الداكن</button>
+      <button class="p-item"><svg class="ic"><use href="#i-lock"/></svg> قفل المحطة</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const PRODUCTS=[
+ {name:'قميص أكسفورد أبيض',cat:'قمصان',sku:'SHIRT-OX-WHT',barcode:'622100100101',price:649,stock:24},
+ {name:'بنطال جينز سليم كحلي',cat:'بناطيل',sku:'JEAN-SLM-NVY',barcode:'622100100102',price:899,stock:18},
+ {name:'تيشيرت قطن مصري أسود',cat:'تيشيرتات',sku:'TSH-CTN-BLK',barcode:'622100100103',price:349,stock:57},
+ {name:'فستان صيفي مشجّر',cat:'فساتين',sku:'DRS-SUM-FLR',barcode:'622100100104',price:1249,stock:6},
+ {name:'جاكيت جينز فاتح',cat:'قمصان',sku:'JKT-DNM-LT',barcode:'622100100105',price:1499,stock:11},
+ {name:'حزام جلد طبيعي بني',cat:'إكسسوارات',sku:'BELT-LTH-BRN',barcode:'622100100106',price:299,stock:32},
+ {name:'بنطال قماش بيج',cat:'بناطيل',sku:'PANT-CHN-BGE',barcode:'622100100107',price:749,stock:3},
+ {name:'هودي قطني رمادي',cat:'تيشيرتات',sku:'HOOD-GRY-01',barcode:'622100100108',price:799,stock:21},
+];
+let cart=[{p:PRODUCTS[0],q:1},{p:PRODUCTS[2],q:2}];
+const fmt=n=>n.toLocaleString('ar-EG',{minimumFractionDigits:2,maximumFractionDigits:2})+' ج.م';
+const grid=document.getElementById('grid');
+function renderGrid(filter=''){
+ grid.innerHTML='';
+ PRODUCTS.filter(p=>!filter||p.name.includes(filter)||p.barcode.includes(filter)||p.sku.toLowerCase().includes(filter.toLowerCase()))
+ .forEach(p=>{
+  const b=document.createElement('button');b.className='product';
+  b.innerHTML=`<span class="thumb"><svg><use href="#i-shirt"/></svg></span><b>${p.name}</b>
+   <span class="meta num" dir="ltr" style="text-align:right">${p.barcode}</span>
+   <span class="stock ${p.stock<=6?'low':''}">${p.stock<=6?'مخزون منخفض · ':''}متاح ${p.stock.toLocaleString('ar-EG')}</span>
+   <span class="price num">${fmt(p.price)}</span>`;
+  b.onclick=()=>add(p);grid.appendChild(b);
+ });
+ if(!grid.children.length)grid.innerHTML='<div class="empty" style="grid-column:1/-1"><b>لا منتج مطابق</b>تحقق من الباركود أو جرّب كلمة أخرى — لن نضيف منتجًا وهميًا.</div>';
+}
+function renderCart(){
+ const box=document.getElementById('cart-items');box.innerHTML='';
+ let sub=0,count=0;
+ cart.forEach((line,i)=>{
+  sub+=line.p.price*line.q;count+=line.q;
+  const d=document.createElement('div');d.className='line';
+  d.innerHTML=`<div class="info"><b>${line.p.name}</b><span class="num">${fmt(line.p.price)}</span></div>
+   <div class="qty"><button aria-label="إنقاص">−</button><b class="num">${line.q.toLocaleString('ar-EG')}</b><button aria-label="زيادة">+</button></div>
+   <div class="total num">${fmt(line.p.price*line.q)}</div>`;
+  const [minus,plus]=d.querySelectorAll('.qty button');
+  minus.onclick=()=>{line.q--;if(line.q<1)cart.splice(i,1);renderCart()};
+  plus.onclick=()=>{line.q++;renderCart()};
+  box.appendChild(d);
+ });
+ if(!cart.length)box.innerHTML='<div class="empty" style="margin:auto 0"><b>السلة فارغة</b>امسح باركودًا أو اختر منتجًا لبدء البيع.</div>';
+ const tax=Math.round(sub*0.14*100)/100;
+ document.getElementById('subtotal').textContent=fmt(sub);
+ document.getElementById('tax').textContent=fmt(tax);
+ document.getElementById('grand').textContent=fmt(sub+tax);
+ document.getElementById('pay-total').textContent=fmt(sub+tax);
+ document.getElementById('cart-count').textContent=count.toLocaleString('ar-EG')+' أصناف';
+}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2600)}
+function add(p){const l=cart.find(x=>x.p===p);if(l)l.q++;else cart.push({p,q:1});renderCart();toast('أُضيف: '+p.name)}
+const scan=document.getElementById('scan-input');
+scan.addEventListener('input',()=>renderGrid(scan.value.trim()));
+scan.addEventListener('keydown',e=>{
+ if(e.key!=='Enter')return;
+ const q=scan.value.trim();if(!q)return;
+ const exact=PRODUCTS.find(p=>p.barcode===q||p.sku.toLowerCase()===q.toLowerCase());
+ const shown=PRODUCTS.filter(p=>p.name.includes(q)||p.barcode.includes(q));
+ const target=exact||(shown.length===1?shown[0]:null);
+ if(target){add(target);scan.value='';renderGrid('');}
+ else toast('لا منتج مطابق لـ «'+q+'» — لم يُضف شيء');
+});
+document.getElementById('clear-cart').onclick=()=>{cart=[];renderCart()};
+const offline=new URLSearchParams(location.search).get('state')==='offline';
+if(offline){
+ document.getElementById('sale-alert').classList.add('show');
+ const pill=document.getElementById('conn-pill');pill.classList.add('off');
+ pill.innerHTML='<span class="dot"></span> غير متصل بالشبكة';
+}
+document.getElementById('pay-btn').onclick=()=>{
+ if(offline){document.getElementById('sale-alert').classList.add('show');toast('لم تُحفظ الفاتورة — السلة كما هي');}
+ else toast('اختر طريقة الدفع أسفل الزر');
+};
+document.querySelectorAll('[data-pay]').forEach(b=>b.onclick=()=>{
+ if(offline){document.getElementById('sale-alert').classList.add('show');toast('لم تُحفظ الفاتورة — لا نجاح وهمي');}
+ else toast('في النموذج: يُرسل البيع للخادم أولًا، ولا يُطبع إيصال إلا برقم فاتورة حقيقي');
+});
+document.getElementById('retry-btn').onclick=()=>toast('في التطبيق: إعادة إرسال بنفس مفتاح عدم التكرار');
+/* inventory rows */
+document.getElementById('inv-body').innerHTML=PRODUCTS.map(p=>
+ `<tr><td><b>${p.name}</b><br><small style="color:var(--faint)">${p.cat}</small></td>
+  <td class="num" dir="ltr" style="text-align:right">${p.sku}</td>
+  <td class="num" dir="ltr" style="text-align:right">${p.barcode}</td>
+  <td class="num">${fmt(p.price)}</td><td class="num">${p.stock.toLocaleString('ar-EG')}</td>
+  <td><span class="stock-pill ${p.stock<=6?'low':''}">${p.stock<=6?'منخفض':'متاح'}</span></td></tr>`).join('');
+/* navigation */
+const TITLES={cashier:['الكاشير','امسح الباركود أو اختر منتجًا لبدء البيع'],
+ dashboard:['لوحة التحكم','صفحة تجريبية — بانتظار الربط بالخادم'],
+ inventory:['المخزون','مربوط بالخادم · حركات وإضافة واستيراد'],
+ soon:['قريبًا','غير مربوطة بعد — حالة صادقة بدل بيانات تجريبية'],
+ settings:['الإعدادات والأجهزة','حالة حقيقية لكل جهاز وخدمة'],
+ login:['تسجيل الدخول',''],splash:['فهرست','']};
+function show(view){
+ document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+view));
+ document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+ const t=TITLES[view]||TITLES.cashier;
+ document.getElementById('page-title').textContent=t[0];
+ document.getElementById('page-sub').textContent=t[1];
+ const bare=view==='login'||view==='splash';
+ document.querySelector('.sidebar').style.display=bare?'none':'';
+ document.querySelector('.topbar').style.display=bare?'none':'';
+ if(view==='cashier')setTimeout(()=>scan.focus(),50);
+}
+document.querySelectorAll('#nav button').forEach(b=>b.onclick=()=>show(b.dataset.view));
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{
+ document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));c.classList.add('active');
+ renderGrid(c.textContent.trim()==='الكل'?'':PRODUCTS.filter(p=>p.cat===c.textContent.trim()).length?'':'__none__');
+ if(c.textContent.trim()!=='الكل'){const cat=c.textContent.trim();
+  grid.querySelectorAll('.product').forEach((el,i)=>{});
+  grid.innerHTML='';PRODUCTS.filter(p=>p.cat===cat).forEach(p=>{const keep=scan.value;scan.value=p.barcode;renderGrid(p.barcode);scan.value=keep;});
+  /* simpler: rebuild filtered */
+  grid.innerHTML='';PRODUCTS.filter(p=>p.cat===cat).forEach(p=>{
+   const b=document.createElement('button');b.className='product';
+   b.innerHTML=`<span class="thumb"><svg><use href="#i-shirt"/></svg></span><b>${p.name}</b><span class="meta num" dir="ltr" style="text-align:right">${p.barcode}</span><span class="price num">${fmt(p.price)}</span>`;
+   b.onclick=()=>add(p);grid.appendChild(b);});
+ }
+});
+/* palette + theme */
+const overlay=document.getElementById('palette-overlay');
+function openPalette(){overlay.classList.add('show');document.getElementById('palette-input').focus()}
+function closePalette(){overlay.classList.remove('show')}
+document.getElementById('cmdk-btn').onclick=openPalette;
+overlay.addEventListener('click',e=>{if(e.target===overlay)closePalette()});
+document.addEventListener('keydown',e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}
+ if(e.key==='Escape')closePalette();
+ if(e.key==='F4'){e.preventDefault();show('cashier');scan.focus();scan.select()}
+});
+function toggleTheme(){
+ const dark=document.documentElement.dataset.theme==='dark';
+ document.documentElement.dataset.theme=dark?'':'dark';
+ document.querySelector('#theme-btn use').setAttribute('href',dark?'#i-moon':'#i-sun');
+}
+document.getElementById('theme-btn').onclick=toggleTheme;
+document.getElementById('theme-btn-2').onclick=toggleTheme;
+/* query params for screenshots */
+const q=new URLSearchParams(location.search);
+if(q.get('theme')==='dark'){document.documentElement.dataset.theme='dark';document.querySelector('#theme-btn use').setAttribute('href','#i-sun')}
+renderGrid('');renderCart();
+show(q.get('view')||'cashier');
+if(q.get('palette')==='1')openPalette();
+</script>
+</body>
+</html>

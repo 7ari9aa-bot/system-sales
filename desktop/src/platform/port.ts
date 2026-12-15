@@ -48,6 +48,12 @@ export interface PrinterPort {
 
 export interface UpdateCheckResult {
   readonly available: boolean
+  /**
+   * Why `available` is what it is. `not_configured` means no updater is
+   * wired in this build at all — the UI must say so, never "you are on the
+   * latest version", which would be a claim nobody checked.
+   */
+  readonly status: 'available' | 'up_to_date' | 'not_configured'
   readonly version?: string
   readonly date?: string
   readonly body?: string

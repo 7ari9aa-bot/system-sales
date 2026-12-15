@@ -286,6 +286,22 @@ body {
   color: #0369a1;
 }
 
+.workstation__badge--offline {
+  background: #f9e8e4;
+  color: #9b2c2c;
+}
+
+/* Honest label for pages that still render local demo data. */
+.workstation__nav-demo {
+  margin-inline-start: auto;
+  font-size: 0.65rem;
+  font-weight: 700;
+  padding: 0.05rem 0.45rem;
+  border-radius: 9999px;
+  background: #f7ecd4;
+  color: #92580a;
+}
+
 .workstation__content {
   flex: 1;
   padding: 1.25rem;

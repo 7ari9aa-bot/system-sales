@@ -26,7 +26,6 @@ export interface HeldCart {
 
 export interface ShiftState {
   isOpen: boolean
-  number: number
   cashierName: string
   openedAt: string
   openingFloatSar: string
@@ -35,14 +34,10 @@ export interface ShiftState {
   cardSalesCents: bigint
 }
 
-const DEMO_PRODUCTS: PosProduct[] = [
-  { id: 'p1', name: 'قميص أكسفورد كلاسيك أبيض', sku: 'SHIRT-OX-WHT', barcode: '628100100101', price: '185.00', category: 'ملابس' },
-  { id: 'p2', name: 'بنطال جينز سليم كحلي', sku: 'JEAN-SLM-NVY', barcode: '628100100102', price: '240.00', category: 'ملابس' },
-  { id: 'p3', name: 'تي شيرت قطن مصري أسود', sku: 'TSH-CTN-BLK', barcode: '628100100103', price: '95.00', category: 'ملابس' },
-  { id: 'p4', name: 'حذاء كاجوال جلد بني', sku: 'SHOE-CAS-BRN', barcode: '628100100104', price: '320.00', category: 'أحذية' },
-  { id: 'p5', name: 'عطر فهرس الشرقي 100 مل', sku: 'PRF-FHR-100', barcode: '628100100105', price: '290.00', category: 'عطور' },
-  { id: 'p6', name: 'حزام جلد طبيعي أسود', sku: 'BELT-LTH-BLK', barcode: '628100100106', price: '85.00', category: 'إكسسوارات' },
-]
+export interface CashierNotice {
+  readonly kind: 'success' | 'error'
+  readonly text: string
+}
 
 function formatCents(cents: bigint): string {
   const sign = cents < 0n ? '-' : ''
@@ -56,23 +51,33 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   const searchInputRef = useRef<HTMLInputElement>(null)
   const [search, setSearch] = useState('')
   const [cart, setCart] = useState<PosCartLine[]>([])
-  const [products, setProducts] = useState<PosProduct[]>(DEMO_PRODUCTS)
+  // The catalog starts empty and only ever holds rows the server returned.
+  // It used to start (and fall back) to six invented SAR products, so an
+  // offline till looked stocked and could "sell" goods that do not exist.
+  const [products, setProducts] = useState<PosProduct[]>([])
+  const [catalogStatus, setCatalogStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null)
   const [activeRegisterId, setActiveRegisterId] = useState<string | null>(null)
   const [heldCarts, setHeldCarts] = useState<HeldCart[]>([])
   const [isPaymentOpen, setIsPaymentOpen] = useState(false)
-  const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null)
+  const [notice, setNotice] = useState<CashierNotice | null>(null)
+  const [isCheckingOut, setIsCheckingOut] = useState(false)
+  // One idempotency key per cart attempt: a retry after a lost response
+  // replays safely on the server instead of double-selling, while a changed
+  // cart or a completed sale starts a fresh key.
+  const checkoutAttemptRef = useRef<{ signature: string; key: string } | null>(null)
 
-  // Shift Management State
+  // Shift state starts closed and unknown. The server's working-session is
+  // the only thing allowed to open it; there is no invented shift #42 with
+  // invented sales totals behind it.
   const [shift, setShift] = useState<ShiftState>({
-    isOpen: true,
-    number: 42,
-    cashierName: 'أحمد سالم',
-    openedAt: '08:00 ص',
-    openingFloatSar: '500.00',
-    totalSalesCents: 145000n, // 1450.00 SAR
-    cashSalesCents: 65000n,   // 650.00 SAR
-    cardSalesCents: 80000n,   // 800.00 SAR
+    isOpen: false,
+    cashierName: '',
+    openedAt: '',
+    openingFloatSar: '0.00',
+    totalSalesCents: 0n,
+    cashSalesCents: 0n,
+    cardSalesCents: 0n,
   })
   const [isShiftModalOpen, setIsShiftModalOpen] = useState(false)
   const [openingFloatInput, setOpeningFloatInput] = useState('500.00')
@@ -85,14 +90,18 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   // Returns Modal
   const [isReturnsModalOpen, setIsReturnsModalOpen] = useState(false)
   const [returnReceiptInput, setReturnReceiptInput] = useState('')
-  const [returnFound, setReturnFound] = useState<boolean>(false)
 
-  // Initialize Register & Working Session from Backend
+  // Initialize Register & Working Session from Backend. Every failure here
+  // is surfaced: a till that cannot reach the server must look broken, not
+  // stocked and shifted by invention.
   useEffect(() => {
     let mounted = true
     async function initPos(): Promise<void> {
       try {
         const session = await platform.auth.getSession()
+        if (mounted && session?.user?.name) {
+          setShift((prev) => ({ ...prev, cashierName: session.user.name }))
+        }
         let regId = session?.register?.id
         if (!regId) {
           const regs = await platform.http.request<Array<{ id: string }>>('pos/registers')
@@ -100,29 +109,40 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             regId = regs[0]?.id
           }
         }
-        if (regId && mounted) {
-          setActiveRegisterId(regId)
-          try {
-            const ws = await platform.http.request<{
-              started: boolean
-              session?: { id: string; opened_at?: string; cashier_user_id?: string; opening_float?: string }
-            }>(`pos/registers/${regId}/working-session`, { method: 'POST', body: {} })
-            if (ws && ws.started && ws.session) {
-              setActiveSessionId(ws.session.id)
-              setShift((prev) => ({
-                ...prev,
-                isOpen: true,
-                cashierName: session?.user?.name || prev.cashierName,
-                openedAt: ws.session?.opened_at ? new Date(ws.session.opened_at).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }) : prev.openedAt,
-                openingFloatSar: ws.session?.opening_float || prev.openingFloatSar,
-              }))
-            }
-          } catch {
-            // Offline fallback
-          }
+        if (!mounted) return
+        if (!regId) {
+          setNotice({
+            kind: 'error',
+            text: 'لا توجد محطة كاشير مسجّلة لهذا الحساب — لا يمكن البيع حتى تُسجَّل محطة لهذا المتجر.',
+          })
+          return
         }
+        setActiveRegisterId(regId)
+        const ws = await platform.http.request<{
+          started: boolean
+          session?: { id: string; opened_at?: string; opening_float?: string } | null
+        }>(`pos/registers/${regId}/working-session`, { method: 'POST', body: {} })
+        if (!mounted) return
+        if (ws?.started && ws.session) {
+          setActiveSessionId(ws.session.id)
+          setShift((prev) => ({
+            ...prev,
+            isOpen: true,
+            openedAt: ws.session?.opened_at
+              ? new Date(ws.session.opened_at).toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
+              : prev.openedAt,
+            openingFloatSar: ws.session?.opening_float || prev.openingFloatSar,
+          }))
+        }
+        // started:false is a truthful closed shift; the open-shift flow asks
+        // for the drawer's real balance. Nothing is opened locally.
       } catch {
-        // Offline or unauthenticated
+        if (mounted) {
+          setNotice({
+            kind: 'error',
+            text: 'تعذر التحقق من محطة الكاشير وحالة الوردية من الخادم — تحقق من الاتصال ثم أعد فتح الشاشة.',
+          })
+        }
       }
     }
     void initPos()
@@ -131,7 +151,8 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     }
   }, [platform.auth, platform.http])
 
-  // Live Product Search from Backend Stock API
+  // Live Product Search from Backend Stock API. An empty answer is an empty
+  // catalog; a failed answer is an error state. Neither becomes demo stock.
   useEffect(() => {
     let mounted = true
     const term = search.trim()
@@ -150,26 +171,26 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             category?: string
           }>>(stockEndpoint)
 
-          if (mounted && Array.isArray(res) && res.length > 0) {
-            const mapped: PosProduct[] = res.map((r) => ({
-              id: r.variant_id || r.id || '',
-              name: r.product_title || r.name || '',
-              sku: r.sku || '',
-              barcode: r.barcode || '',
-              price: r.price || '0.00',
-              category: r.category || 'عام',
-            }))
-            setProducts(mapped)
+          if (!mounted) return
+          if (!Array.isArray(res)) {
+            setProducts([])
+            setCatalogStatus('error')
             return
           }
+          setProducts(res.map((r) => ({
+            id: r.variant_id || r.id || '',
+            name: r.product_title || r.name || '',
+            sku: r.sku || '',
+            barcode: r.barcode || '',
+            price: r.price || '0.00',
+            category: r.category || 'عام',
+          })))
+          setCatalogStatus('ready')
         } catch {
-          // Fallback to local filtering
-        }
-        if (mounted) {
-          setProducts(DEMO_PRODUCTS.filter((p) => {
-            if (!term) return true
-            return p.name.toLowerCase().includes(term.toLowerCase()) || p.barcode.includes(term) || p.sku.toLowerCase().includes(term.toLowerCase())
-          }))
+          if (mounted) {
+            setProducts([])
+            setCatalogStatus('error')
+          }
         }
       })()
     }, 200)
@@ -197,11 +218,14 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     })
   }, [shift.isOpen])
 
-  // Listen to hardware barcode scanner bridge
+  // Hardware barcode scanner bridge. The injected bridge
+  // (src/platform/scanner/scan_bridge.js) dispatches `fihrist:scan` with
+  // detail { value, durationMs }. This listener used to read detail.code,
+  // which is always undefined, so every hardware scan silently did nothing.
   useEffect(() => {
     const handleScan = (e: Event): void => {
-      const customEvent = e as CustomEvent<{ code: string }>
-      const barcode = customEvent.detail?.code?.trim()
+      const customEvent = e as CustomEvent<{ value?: string; durationMs?: number }>
+      const barcode = customEvent.detail?.value?.trim()
       if (!barcode) return
 
       void (async () => {
@@ -220,27 +244,35 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
               method: 'POST',
               body: { identifier_type: 'barcode', value: barcode },
             })
-            if (res) {
-              const p: PosProduct = {
+            if (res && (res.variant_id || res.id)) {
+              addToCart({
                 id: res.variant_id || res.id || barcode,
                 name: res.product_title || res.name || barcode,
                 price: res.price || '0.00',
                 barcode: res.barcode || barcode,
                 sku: res.sku || '',
                 category: res.category || 'عام',
-              }
-              addToCart(p)
+              })
+              setNotice(null)
               return
             }
           } catch {
-            // Fallback to local lookup
+            // Fall through to the already-loaded catalog, then to an honest
+            // "not found" — never to invented demo stock.
           }
         }
 
-        const found = products.find((p) => p.barcode === barcode || p.sku.toLowerCase() === barcode.toLowerCase()) ||
-          DEMO_PRODUCTS.find((p) => p.barcode === barcode || p.sku.toLowerCase() === barcode.toLowerCase())
+        const found = products.find(
+          (prod) => prod.barcode === barcode || prod.sku.toLowerCase() === barcode.toLowerCase(),
+        )
         if (found) {
           addToCart(found)
+          setNotice(null)
+        } else {
+          setNotice({
+            kind: 'error',
+            text: `الباركود ${barcode} غير موجود في مخزون المتجر — لم يُضف أي منتج إلى السلة.`,
+          })
         }
       })()
     }
@@ -250,6 +282,37 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       window.removeEventListener('fihrist:scan', handleScan)
     }
   }, [addToCart, activeSessionId, platform.http, products])
+
+  // Enter in the search box is the keyboard-wedge path: scanners focused in
+  // the field type the code and send Enter (the bridge deliberately stays
+  // silent for editable targets to avoid double-adds). Exact barcode/SKU
+  // wins; a single visible match is added; anything else adds nothing and
+  // says why.
+  const handleSearchEnter = useCallback((): void => {
+    const term = search.trim()
+    if (!term) return
+    const exact = products.find(
+      (prod) => prod.barcode === term || prod.sku.toLowerCase() === term.toLowerCase(),
+    )
+    const visible = products.filter((prod) => {
+      const q = term.toLowerCase()
+      return prod.name.toLowerCase().includes(q) || prod.barcode.includes(term) || prod.sku.toLowerCase().includes(q)
+    })
+    const target = exact ?? (visible.length === 1 ? visible[0] : undefined)
+    if (target) {
+      addToCart(target)
+      setSearch('')
+      setNotice(null)
+      searchInputRef.current?.focus()
+    } else {
+      setNotice({
+        kind: 'error',
+        text: visible.length > 1
+          ? `يوجد ${visible.length} منتجات مطابقة لـ «${term}» — اختر المنتج من القائمة أو امسح باركوده.`
+          : `لا منتج مطابق لـ «${term}» في مخزون المتجر — لم يُضف أي منتج إلى السلة.`,
+      })
+    }
+  }, [addToCart, products, search])
 
   const updateQuantity = (productId: string, delta: number): void => {
     setCart((prev) => {
@@ -281,60 +344,85 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
   const vatCents = (totalCents * 15n) / 115n // 15% VAT inclusive
   const subtotalCents = totalCents - vatCents
 
-  const handleCheckout = useCallback(async (method: string): Promise<void> => {
-    const isCash = method.includes('نقدي') || method.toLowerCase().includes('cash')
+  const handleCheckout = useCallback(async (method: 'cash' | 'card'): Promise<void> => {
+    if (isCheckingOut || cart.length === 0) return
+    const isCash = method === 'cash'
+    const methodLabel = isCash ? 'نقدي' : 'بطاقة'
 
-    // 1. Post sale to backend if we have a register
-    let serverReceipt: string | null = null
-    const idempotencyKey = `pos_sale_${Date.now()}_${Math.floor(Math.random() * 1000)}`
-    const paymentMethod = isCash ? 'cash' : 'card'
+    if (!activeRegisterId || !shift.isOpen) {
+      setNotice({
+        kind: 'error',
+        text: 'لا يمكن إتمام البيع: لا وردية مفتوحة على محطة مسجّلة. افتح الوردية أولًا.',
+      })
+      return
+    }
 
-    if (activeRegisterId) {
-      try {
-        const salePayload = {
+    const signature = cart.map((line) => `${line.product.id}x${line.quantity}`).join('|')
+    if (checkoutAttemptRef.current?.signature !== signature) {
+      checkoutAttemptRef.current = {
+        signature,
+        key: `pos_sale_${Date.now()}_${Math.floor(Math.random() * 1_000_000)}`,
+      }
+    }
+
+    setIsCheckingOut(true)
+    let serverReceipt: string
+    try {
+      const saleRes = await platform.http.request<{
+        order_id?: string
+        receipt_number?: string
+        grand_total?: string
+      }>(`pos/registers/${activeRegisterId}/sales`, {
+        method: 'POST',
+        headers: { 'Idempotency-Key': checkoutAttemptRef.current.key },
+        body: {
           items: cart.map((line) => ({
             variant_id: line.product.id,
             quantity: line.quantity,
           })),
           payments: [{
-            method: paymentMethod,
+            method,
             amount: formatCents(totalCents).replace(/[^\d.]/g, ''),
           }],
-        }
-        const saleRes = await platform.http.request<{
-          order_id?: string
-          receipt_number?: string
-          grand_total?: string
-        }>(`pos/registers/${activeRegisterId}/sales`, {
-          method: 'POST',
-          headers: { 'Idempotency-Key': idempotencyKey },
-          body: salePayload,
-        })
-        if (saleRes?.receipt_number) {
-          serverReceipt = saleRes.receipt_number
-        }
-      } catch {
-        // Sale was not saved to server; continue with offline receipt
+        },
+      })
+      if (!saleRes?.receipt_number) {
+        throw new Error('sale_response_missing_receipt_number')
       }
+      serverReceipt = saleRes.receipt_number
+    } catch {
+      // The sale was NOT saved. There is no offline queue in this build, so
+      // the only honest outcome is failure with the cart intact — never a
+      // LOCAL- receipt, never "will send when connected", never a cleared
+      // cart. Drawer and printer are not touched for an unsaved sale.
+      setIsCheckingOut(false)
+      setNotice({
+        kind: 'error',
+        text: 'لم تُحفظ الفاتورة على الخادم — البيع لم يتم. السلة محفوظة كما هي؛ تحقق من الاتصال ثم أعد المحاولة.',
+      })
+      return
     }
 
-    // 2. Open cash drawer for cash payments
+    checkoutAttemptRef.current = null
+
+    // The sale exists now. Hardware failures after this point are reported
+    // as exactly that — a saved sale whose drawer/receipt needs attention —
+    // not silently swallowed and not allowed to un-save the sale.
+    const hardwareProblems: string[] = []
     if (isCash) {
       try {
         await platform.printer.openCashDrawer()
       } catch {
-        // Cash drawer pulse failed or unattached, continue
+        hardwareProblems.push('تعذر فتح درج النقدية')
       }
     }
-
-    // 3. Print receipt
     try {
       const receiptText = `\x1B\x40\x1B\x61\x01FIHRIST SALES OS\n` +
         `Simplified Tax Invoice\n` +
         `--------------------------------\n` +
-        `Shift: #${shift.number} | Cashier: ${shift.cashierName}\n` +
-        `Receipt: ${serverReceipt || `LOCAL-${Date.now()}`}\n` +
-        `Method: ${method}\n` +
+        `Cashier: ${shift.cashierName}\n` +
+        `Receipt: ${serverReceipt}\n` +
+        `Method: ${methodLabel}\n` +
         `Total: ${formatCents(totalCents)} SAR\n` +
         `VAT (15%): ${formatCents(vatCents)} SAR\n` +
         `--------------------------------\n` +
@@ -342,10 +430,9 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       const encoder = new TextEncoder()
       await platform.printer.printRaw(encoder.encode(receiptText))
     } catch {
-      // Print failed; sale is still valid
+      hardwareProblems.push('تعذرت طباعة الإيصال')
     }
 
-    // 4. Update shift sales metrics
     setShift((prev) => ({
       ...prev,
       totalSalesCents: prev.totalSalesCents + totalCents,
@@ -353,13 +440,16 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
       cardSalesCents: !isCash ? prev.cardSalesCents + totalCents : prev.cardSalesCents,
     }))
 
-    const statusMsg = serverReceipt
-      ? `تمت معالجة الفاتورة ${serverReceipt} بنجاح ودفع ${formatCents(totalCents)} ر.س عبر ${method}`
-      : `تم إتمام البيع محلياً (${formatCents(totalCents)} ر.س) — سيُرسل للسيرفر عند الاتصال`
-    setPaymentSuccess(statusMsg)
+    setNotice({
+      kind: hardwareProblems.length > 0 ? 'error' : 'success',
+      text: hardwareProblems.length > 0
+        ? `حُفظت الفاتورة ${serverReceipt} على الخادم، لكن: ${hardwareProblems.join('، ')}.`
+        : `حُفظت الفاتورة ${serverReceipt} بنجاح ودُفع ${formatCents(totalCents)} ر.س عبر ${methodLabel}.`,
+    })
     setCart([])
     setIsPaymentOpen(false)
-  }, [platform.printer, platform.http, activeRegisterId, shift.number, shift.cashierName, cart, totalCents, vatCents])
+    setIsCheckingOut(false)
+  }, [platform.printer, platform.http, activeRegisterId, shift.isOpen, shift.cashierName, cart, totalCents, vatCents, isCheckingOut])
 
   // Hold current cart
   const handleHoldCart = useCallback((): void => {
@@ -374,7 +464,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     setHeldCarts((prev) => [newHeld, ...prev])
     setCart([])
     setHoldNoteInput('')
-    setPaymentSuccess('تم تعليق الفاتورة بنجاح وحفظها في قائمة الانتظار')
+    setNotice({ kind: 'success', text: 'عُلّقت السلة على هذه المحطة (حفظ محلي فقط حتى تُستكمل أو تُلغى).' })
   }, [cart, holdNoteInput, heldCarts.length, totalCents])
 
   // POS Keyboard Shortcuts (F1: Pay, F2: Hold/Queue, F3: Return, F4: Search, F9: Shift, Esc: Close modals)
@@ -399,7 +489,6 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         }
         if (isReturnsModalOpen) {
           setIsReturnsModalOpen(false)
-          setReturnFound(false)
           setReturnReceiptInput('')
           e.preventDefault()
           return
@@ -448,20 +537,17 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         return
       }
 
-      // Payment modal number shortcuts: 1=Cash, 2=Card, 3=Apple Pay, 4=Split
+      // Payment modal number shortcuts: 1=Cash, 2=Card. Apple Pay and split
+      // payment used to be silently recorded as a plain card payment; until
+      // the backend tender rules drive them, they are disabled in the UI and
+      // have no shortcut.
       if (isPaymentOpen) {
         if (e.key === '1') {
           e.preventDefault()
-          void handleCheckout('نقدي (Cash)')
+          void handleCheckout('cash')
         } else if (e.key === '2') {
           e.preventDefault()
-          void handleCheckout('مدى / شبكة (Mada/Card)')
-        } else if (e.key === '3') {
-          e.preventDefault()
-          void handleCheckout('Apple Pay')
-        } else if (e.key === '4') {
-          e.preventDefault()
-          void handleCheckout('تقسيم دفع (Split)')
+          void handleCheckout('card')
         }
       }
     }
@@ -486,91 +572,109 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
     setCart(held.cart)
     setHeldCarts((prev) => prev.filter((h) => h.id !== held.id))
     setIsHeldCartsModalOpen(false)
-    setPaymentSuccess(`تم استرجاع سلة: ${held.note}`)
+    setNotice({ kind: 'success', text: `تم استرجاع سلة: ${held.note}` })
   }
 
-  // Shift Closeout (Z-Report)
+  // Shift Closeout (Z-Report). The server close is the fact; the printed
+  // report is a copy of it. A failed close leaves the shift open on screen
+  // because it is still open on the server.
   const handleCloseShift = async (): Promise<void> => {
-    // 1. Close session on backend
-    if (activeSessionId) {
-      try {
-        const closeBody: Record<string, string> = {}
-        if (countedCashInput.trim()) {
-          closeBody['counted_cash'] = countedCashInput.trim()
-        }
-        await platform.http.request(`pos/sessions/${activeSessionId}/close`, {
-          method: 'POST',
-          body: Object.keys(closeBody).length > 0 ? closeBody : null,
-        })
-      } catch {
-        // Offline: close locally only
+    if (!activeSessionId) {
+      setNotice({ kind: 'error', text: 'لا وردية مفتوحة على الخادم لإقفالها.' })
+      return
+    }
+    try {
+      const closeBody: Record<string, string> = {}
+      if (countedCashInput.trim()) {
+        closeBody['counted_cash'] = countedCashInput.trim()
       }
+      await platform.http.request(`pos/sessions/${activeSessionId}/close`, {
+        method: 'POST',
+        body: Object.keys(closeBody).length > 0 ? closeBody : null,
+      })
+    } catch {
+      setNotice({
+        kind: 'error',
+        text: 'لم تُقفل الوردية على الخادم — ما زالت مفتوحة. تحقق من الاتصال والعدّ النقدي ثم أعد المحاولة.',
+      })
+      return
     }
 
-    // 2. Print Z-Report
+    let printProblem = false
     try {
       const zReport = `\x1B\x40\x1B\x61\x01*** Z-REPORT (SHIFT CLOSEOUT) ***\n` +
-        `Shift: #${shift.number} | Cashier: ${shift.cashierName}\n` +
+        `Cashier: ${shift.cashierName}\n` +
         `Opened: ${shift.openedAt}\n` +
         `Closed: ${new Date().toLocaleTimeString('ar-SA')}\n` +
         `--------------------------------\n` +
         `Opening Float: ${shift.openingFloatSar} SAR\n` +
-        `Cash Sales: ${formatCents(shift.cashSalesCents)} SAR\n` +
-        `Card Sales: ${formatCents(shift.cardSalesCents)} SAR\n` +
-        `Total Sales: ${formatCents(shift.totalSalesCents)} SAR\n` +
-        `Expected Cash: ${formatCents(BigInt(Math.round(parseFloat(shift.openingFloatSar) * 100)) + shift.cashSalesCents)} SAR\n` +
+        `Cash Sales (this station): ${formatCents(shift.cashSalesCents)} SAR\n` +
+        `Card Sales (this station): ${formatCents(shift.cardSalesCents)} SAR\n` +
         `Counted Cash: ${countedCashInput} SAR\n` +
         `--------------------------------\n` +
-        `Shift successfully closed.\n\x1D\x56\x00`
+        `Shift closed on server.\n\x1D\x56\x00`
       const encoder = new TextEncoder()
       await platform.printer.printRaw(encoder.encode(zReport))
     } catch {
-      // Offline fallback
+      printProblem = true
     }
 
     setActiveSessionId(null)
-    setShift((prev) => ({
-      ...prev,
-      isOpen: false,
-    }))
+    setShift((prev) => ({ ...prev, isOpen: false }))
     setIsShiftModalOpen(false)
     setCountedCashInput('')
-    setPaymentSuccess(`تم إقفال الوردية #${shift.number} بنجاح وطباعة تقرير الـ Z-Report`)
+    setNotice({
+      kind: printProblem ? 'error' : 'success',
+      text: printProblem
+        ? 'أُقفلت الوردية على الخادم، لكن تعذرت طباعة تقرير الإقفال (Z-Report).'
+        : 'أُقفلت الوردية على الخادم وطُبع تقرير الإقفال (Z-Report).',
+    })
   }
 
   const handleOpenShift = async (): Promise<void> => {
-    const floatVal = parseFloat(openingFloatInput) || 0
-
-    // Open day on backend
-    if (activeRegisterId) {
-      try {
-        const openRes = await platform.http.request<{
-          started: boolean
-          session?: { id: string; opening_float?: string }
-        }>(`pos/registers/${activeRegisterId}/open-day`, {
-          method: 'POST',
-          body: { opening_float: floatVal.toFixed(2) },
-        })
-        if (openRes?.session?.id) {
-          setActiveSessionId(openRes.session.id)
-        }
-      } catch {
-        // Offline: open locally only
-      }
+    const floatVal = parseFloat(openingFloatInput)
+    if (!Number.isFinite(floatVal) || floatVal < 0) {
+      setNotice({ kind: 'error', text: 'أدخل عهدة نقدية صحيحة لفتح الوردية.' })
+      return
     }
-
-    setShift({
-      isOpen: true,
-      number: shift.number + 1,
-      cashierName: shift.cashierName,
-      openedAt: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }),
-      openingFloatSar: floatVal.toFixed(2),
-      totalSalesCents: 0n,
-      cashSalesCents: 0n,
-      cardSalesCents: 0n,
-    })
-    setIsShiftModalOpen(false)
-    setPaymentSuccess(`تم فتح الوردية #${shift.number + 1} بعهدة نقدية ${floatVal.toFixed(2)} ر.س`)
+    if (!activeRegisterId) {
+      setNotice({ kind: 'error', text: 'لا محطة كاشير مسجّلة — لا يمكن فتح وردية.' })
+      return
+    }
+    try {
+      const openRes = await platform.http.request<{
+        started: boolean
+        session?: { id: string; opening_float?: string } | null
+      }>(`pos/registers/${activeRegisterId}/open-day`, {
+        method: 'POST',
+        body: { opening_float: floatVal.toFixed(2) },
+      })
+      if (!openRes?.started || !openRes.session?.id) {
+        throw new Error('open_day_not_started')
+      }
+      setActiveSessionId(openRes.session.id)
+      setShift((prev) => ({
+        isOpen: true,
+        cashierName: prev.cashierName,
+        openedAt: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' }),
+        openingFloatSar: openRes.session?.opening_float || floatVal.toFixed(2),
+        totalSalesCents: 0n,
+        cashSalesCents: 0n,
+        cardSalesCents: 0n,
+      }))
+      setIsShiftModalOpen(false)
+      setNotice({
+        kind: 'success',
+        text: `فُتحت الوردية على الخادم بعهدة نقدية ${floatVal.toFixed(2)} ر.س.`,
+      })
+    } catch {
+      // No local-only shift: selling against a shift the server never opened
+      // is how drawer cash and recorded sales drift apart.
+      setNotice({
+        kind: 'error',
+        text: 'لم تُفتح الوردية على الخادم — تحقق من الاتصال ثم أعد المحاولة. لا بيع قبل فتحها.',
+      })
+    }
   }
 
   // Broadcast live cart state to customer display window
@@ -617,9 +721,15 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             ref={searchInputRef}
             type="text"
             className="pos-search-input"
-            placeholder="امسح الباركود أو ابحث بالاسم، الكود، SKU... [F4]"
+            placeholder="امسح الباركود أو ابحث بالاسم، الكود، SKU ثم Enter للإضافة... [F4]"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                handleSearchEnter()
+              }
+            }}
             autoFocus
           />
           {search && (
@@ -641,7 +751,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
             onClick={() => setIsShiftModalOpen(true)}
             title="إدارة الوردية ومطابقة النقدية (F9)"
           >
-            {shift.isOpen ? `الوردية #${shift.number} [F9]` : 'فتح وردية جديدة [F9]'}
+            {shift.isOpen ? 'الوردية مفتوحة [F9]' : 'فتح وردية [F9]'}
           </button>
 
           <button
@@ -677,9 +787,36 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           </button>
         </div>
 
-        {paymentSuccess && (
-          <div style={{ padding: '0.75rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: 'var(--fh-radius)', fontWeight: 600 }}>
-            {paymentSuccess}
+        {notice && (
+          <div
+            role={notice.kind === 'error' ? 'alert' : 'status'}
+            style={{
+              padding: '0.75rem 1rem',
+              background: notice.kind === 'error' ? '#f9e8e4' : '#dcfce7',
+              color: notice.kind === 'error' ? '#9b2c2c' : '#166534',
+              borderRadius: 'var(--fh-radius)',
+              fontWeight: 600,
+            }}
+          >
+            {notice.text}
+          </div>
+        )}
+
+        {catalogStatus === 'loading' && (
+          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--fh-ink-muted)' }}>
+            جارٍ تحميل منتجات المتجر من الخادم…
+          </div>
+        )}
+        {catalogStatus === 'error' && (
+          <div role="alert" style={{ padding: '2rem 1rem', textAlign: 'center', color: '#9b2c2c', fontWeight: 600 }}>
+            تعذر تحميل المنتجات من الخادم — لا توجد قائمة محلية بديلة. تحقق من الاتصال ثم ابحث مجددًا.
+          </div>
+        )}
+        {catalogStatus === 'ready' && filteredProducts.length === 0 && (
+          <div style={{ padding: '2rem 1rem', textAlign: 'center', color: 'var(--fh-ink-muted)' }}>
+            {search.trim()
+              ? `لا منتج مطابق لـ «${search.trim()}» في مخزون المتجر.`
+              : 'لا منتجات في مخزون المتجر بعد — أضف منتجات من صفحة المخزون أو من الويب.'}
           </div>
         )}
 
@@ -825,7 +962,8 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                   type="button"
                   className="boot__button"
                   style={{ width: '100%', height: '60px', fontSize: '1.05rem', justifyContent: 'center' }}
-                  onClick={() => void handleCheckout('نقدي (Cash)')}
+                  disabled={isCheckingOut}
+                  onClick={() => void handleCheckout('cash')}
                 >
                   💵 نقدي [1]
                 </button>
@@ -833,25 +971,31 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                   type="button"
                   className="boot__button"
                   style={{ width: '100%', height: '60px', fontSize: '1.05rem', justifyContent: 'center', background: '#0284c7' }}
-                  onClick={() => void handleCheckout('مدى / شبكة (Mada/Card)')}
+                  disabled={isCheckingOut}
+                  onClick={() => void handleCheckout('card')}
                 >
                   💳 مدى / بطاقة [2]
                 </button>
+                {/* Disabled, not faked: these used to be recorded as a plain
+                    card payment. They enable when backend tender rules say
+                    this till may take them. */}
                 <button
                   type="button"
                   className="boot__button"
-                  style={{ width: '100%', height: '60px', fontSize: '1.05rem', justifyContent: 'center', background: '#000000' }}
-                  onClick={() => void handleCheckout('Apple Pay')}
+                  style={{ width: '100%', height: '60px', fontSize: '1.05rem', justifyContent: 'center', background: '#94a3b8', opacity: 0.65 }}
+                  disabled
+                  title="غير مفعّل على هذه المحطة بعد"
                 >
-                   Apple Pay [3]
+                  Apple Pay — غير مفعّل
                 </button>
                 <button
                   type="button"
                   className="boot__button"
-                  style={{ width: '100%', height: '60px', fontSize: '1.05rem', justifyContent: 'center', background: '#7c3aed' }}
-                  onClick={() => void handleCheckout('تقسيم دفع (Split)')}
+                  style={{ width: '100%', height: '60px', fontSize: '1.05rem', justifyContent: 'center', background: '#94a3b8', opacity: 0.65 }}
+                  disabled
+                  title="غير مفعّل على هذه المحطة بعد"
                 >
-                  ➗ دفع مجزأ [4]
+                  دفع مجزأ — غير مفعّل
                 </button>
               </div>
             </div>
@@ -875,7 +1019,7 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
           <div className="modal-card">
             <div className="modal-header">
               <h3 style={{ margin: 0, fontSize: '1.15rem' }}>
-                {shift.isOpen ? `إقفال الوردية #${shift.number} ومطابقة النقدية` : 'فتح وردية جديدة'}
+                {shift.isOpen ? 'إقفال الوردية ومطابقة النقدية' : 'فتح وردية جديدة'}
               </h3>
               <button
                 type="button"
@@ -1033,17 +1177,19 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
         </div>
       )}
 
-      {/* Returns & Refunds Modal */}
+      {/* Returns & Refunds Modal. Not wired to the backend returns flow yet.
+          It used to "find" invoice REC-2026-4201 for any input and report a
+          185 SAR cash refund that never happened. Until the real lookup and
+          refund endpoints are driven from here, it says so plainly. */}
       {isReturnsModalOpen && (
         <div className="modal-overlay">
           <div className="modal-card">
             <div className="modal-header">
-              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>استرجاع واستبدال فاتورة (Refund)</h3>
+              <h3 style={{ margin: 0, fontSize: '1.15rem' }}>استرجاع واستبدال فاتورة</h3>
               <button
                 type="button"
                 onClick={() => {
                   setIsReturnsModalOpen(false)
-                  setReturnFound(false)
                   setReturnReceiptInput('')
                 }}
                 style={{ background: 'none', border: 'none', fontSize: '1.25rem', cursor: 'pointer' }}
@@ -1052,64 +1198,28 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
               </button>
             </div>
             <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <div role="note" style={{ background: '#f7ecd4', color: '#92580a', padding: '1rem', borderRadius: 'var(--fh-radius)', fontWeight: 600 }}>
+                المرتجع غير مفعّل في تطبيق سطح المكتب بعد — لا بحث وهمي ولا استرداد مُدّعى.
+                نفّذ المرتجع من واجهة الويب حتى يُربط هنا بفاتورة حقيقية من الخادم.
+              </div>
               <div>
                 <label style={{ display: 'block', marginBottom: '0.25rem', fontSize: '0.85rem', fontWeight: 600 }}>
-                  رقم الفاتورة أو امسح باركود الإيصال
+                  رقم الفاتورة
                 </label>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <input
                     type="text"
                     className="pos-search-input"
-                    placeholder="مثال: REC-2026-4201"
+                    placeholder="رقم الفاتورة كما هو مطبوع على الإيصال"
                     value={returnReceiptInput}
                     onChange={(e) => setReturnReceiptInput(e.target.value)}
+                    disabled
                   />
-                  <button
-                    type="button"
-                    className="boot__button"
-                    style={{ whiteSpace: 'nowrap' }}
-                    onClick={() => setReturnFound(true)}
-                  >
-                    بحث
+                  <button type="button" className="boot__button" style={{ whiteSpace: 'nowrap', opacity: 0.65 }} disabled>
+                    بحث — غير مفعّل
                   </button>
                 </div>
               </div>
-
-              {returnFound && (
-                <div style={{ background: 'rgba(0,0,0,0.03)', padding: '1rem', borderRadius: 'var(--fh-radius)' }}>
-                  <div style={{ fontWeight: 700, marginBottom: '0.5rem' }}>تفاصيل الفاتورة #REC-2026-4201:</div>
-                  <div style={{ fontSize: '0.85rem', color: 'var(--fh-ink-muted)', marginBottom: '0.75rem' }}>
-                    التاريخ: اليوم 11:20 ص • طريقة الدفع: نقدي
-                  </div>
-
-                  <div style={{ borderTop: '1px solid var(--fh-line)', paddingTop: '0.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <div>
-                      <div>قميص أكسفورد كلاسيك أبيض</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--fh-ink-muted)' }}>1 × 185.00 ر.س</div>
-                    </div>
-                    <button
-                      type="button"
-                      className="boot__button"
-                      style={{ padding: '0.35rem 0.75rem', fontSize: '0.85rem', background: '#b91c1c' }}
-                      onClick={() => {
-                        void (async () => {
-                          try {
-                            await platform.printer.openCashDrawer()
-                          } catch {
-                            // Drawer unavailable; refund proceeds without opening hardware drawer
-                          }
-                          setIsReturnsModalOpen(false)
-                          setReturnFound(false)
-                          setReturnReceiptInput('')
-                          setPaymentSuccess('تم إرجاع الصنف بنجاح وصرف 185.00 ر.س نقداً للعميل وفتح الدرج')
-                        })()
-                      }}
-                    >
-                      إرجاع واسترداد (185.00 ر.س)
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
             <div className="modal-footer">
               <button
@@ -1118,11 +1228,10 @@ export const CashierView: FC<{ readonly platform: Platform }> = ({ platform }) =
                 style={{ background: '#64748b' }}
                 onClick={() => {
                   setIsReturnsModalOpen(false)
-                  setReturnFound(false)
                   setReturnReceiptInput('')
                 }}
               >
-                إلغاء
+                إغلاق
               </button>
             </div>
           </div>
