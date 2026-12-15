@@ -138,6 +138,44 @@ class MovementServiceMixin:
         )
 
     @staticmethod
+    async def move_many(
+        session: AsyncSession,
+        tenant_id: UUID,
+        moves: list[dict],
+        *,
+        actor_user_id: UUID | None = None,
+    ) -> list[InventoryMovement]:
+        """Apply a batch of movements atomically, in lock order.
+
+        Warehouse distribution used to be one HTTP request per warehouse from
+        the browser: a dropped connection halfway left half the opening stock
+        distributed, and a retry doubled the legs that had landed. One batch
+        in the caller's transaction is all-or-nothing, and sorting by
+        (variant, warehouse) takes the balance row locks in the same order
+        every concurrent batch does, so two distributions cannot deadlock.
+        """
+        if not moves:
+            raise ValidationError("a movement batch needs at least one movement")
+        if len(moves) > 500:
+            raise ValidationError("a movement batch is at most 500 movements")
+        ordered = sorted(moves, key=lambda m: (str(m["variant_id"]), str(m["warehouse_id"])))
+        made = []
+        for move in ordered:
+            made.append(
+                await MovementServiceMixin.move(
+                    session,
+                    tenant_id,
+                    move["variant_id"],
+                    move["warehouse_id"],
+                    direction=move["direction"],
+                    quantity=move["quantity"],
+                    reason=move["reason"],
+                    actor_user_id=actor_user_id,
+                )
+            )
+        return made
+
+    @staticmethod
     async def _append(
         session: AsyncSession,
         tenant_id: UUID,

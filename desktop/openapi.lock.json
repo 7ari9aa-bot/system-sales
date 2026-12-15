@@ -1,7 +1,7 @@
 {
   "measured": {
-    "operations": 845,
-    "sha256": "5e6e824492c72775a0a780938a329102e92184fe46dcff35d8a9755d5c28b614",
+    "operations": 846,
+    "sha256": "a0100ee12fb9a229257d3e8b0a44d973e784bba3769b737cad7bca071858abd6",
     "typed_operations": 497
   },
   "spec": {
@@ -19597,6 +19597,24 @@
             "gating_enabled"
           ],
           "title": "ModelGatingUpdate",
+          "type": "object"
+        },
+        "MovementBatchRequest": {
+          "properties": {
+            "movements": {
+              "items": {
+                "$ref": "#/components/schemas/MovementRequest"
+              },
+              "maxItems": 500,
+              "minItems": 1,
+              "title": "Movements",
+              "type": "array"
+            }
+          },
+          "required": [
+            "movements"
+          ],
+          "title": "MovementBatchRequest",
           "type": "object"
         },
         "MovementRequest": {
@@ -73612,6 +73630,112 @@
             }
           },
           "summary": "Record Movement",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/movements/batch": {
+        "post": {
+          "description": "A batch of movements in ONE transaction (warehouse distribution).\n\nThe browser used to fan distribution out into one request per warehouse:\na failure halfway left half the stock distributed and a retry doubled\nthe legs that had landed. All-or-nothing here, lock-ordered in the\nservice, and the path is idempotency-guarded so a lost response replays\ninstead of distributing twice.",
+          "operationId": "record_movement_batch_api_v1_inventory_movements_batch_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementBatchRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Record Movement Batch",
           "tags": [
             "inventory"
           ]

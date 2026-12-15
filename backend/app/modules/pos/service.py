@@ -4654,17 +4654,33 @@ class PosService(PosReceiptReads):
         codes: list[str],
         status: str,
     ) -> None:
-        """Move named serial units to ``status`` in the caller's transaction."""
-        if not codes:
+        """Move named serial units to ``status`` in the caller's transaction.
+
+        Loud, never silent: an UPDATE that matched fewer rows than the codes
+        named means a unit is unknown or (for a sale) no longer ``in_stock`` —
+        the other till sold it first. Swallowing that sold one serial twice
+        and left the books claiming both sales owned the same unit. The
+        ``in_stock`` guard on the sold transition is what makes the check
+        atomic: validation at order creation is check-then-act and two
+        concurrent sales both pass it.
+        """
+        unique = list(dict.fromkeys(codes))
+        if not unique:
             return
-        await session.execute(
+        guard = " AND status = 'in_stock'" if status == "sold" else ""
+        result = await session.execute(
             sa_text(
                 "UPDATE inventory_serials SET status = :status "
                 "WHERE tenant_id = :tid AND variant_id = :vid "
-                "AND serial_code = ANY(:codes)"
+                f"AND serial_code = ANY(:codes){guard}"
             ),
-            {"status": status, "tid": tenant_id, "vid": variant_id, "codes": codes},
+            {"status": status, "tid": tenant_id, "vid": variant_id, "codes": unique},
         )
+        if result.rowcount != len(unique):
+            raise ConflictError(
+                f"serial code(s) {unique} are not sellable units of this variant "
+                f"(unknown, or already sold): refusing to move them to {status!r} silently"
+            )
         await session.flush()
 
     @staticmethod
@@ -4683,7 +4699,11 @@ class PosService(PosReceiptReads):
             try:
                 variant_id = UUID(str(line["variant_id"]))
             except (KeyError, TypeError, ValueError):
-                continue
+                # Named serials on a line we cannot identify must refuse the
+                # sale, not vanish while the stock still leaves.
+                raise ValidationError(
+                    "a sale line naming serial codes needs a valid variant_id"
+                ) from None
             await PosService._set_serial_status(session, tenant_id, variant_id, codes, "sold")
 
     @staticmethod

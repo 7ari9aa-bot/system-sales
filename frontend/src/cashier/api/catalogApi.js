@@ -300,6 +300,24 @@ export const catalogApi = {
     if (!Number.isInteger(quantity) || quantity < 1) throw new RangeError("catalogApi: quantity must be a whole number >= 1");
     return post("/inventory/movements", { variant_id: variantId, warehouse_id: warehouseId, direction, quantity, reason });
   },
+
+  /**
+   * Many movements in ONE atomic request (warehouse distribution): either
+   * every leg lands or none does, and the intent key makes a retry after a
+   * lost response replay instead of distributing the same pieces twice.
+   * Fanning out into one moveStock per warehouse left half-distributed
+   * stock behind whenever a leg failed midway.
+   */
+  moveStockBatch: (moves, { idempotencyKey } = {}) => {
+    if (!Array.isArray(moves) || moves.length === 0) throw new RangeError("catalogApi: a movement batch needs at least one move");
+    const movements = moves.map(({ variantId, warehouseId, direction, quantity, reason }) => {
+      if (!["in", "out", "adjust"].includes(direction)) throw new RangeError(`catalogApi: bad direction "${direction}"`);
+      if (!Number.isInteger(quantity) || quantity < 1) throw new RangeError("catalogApi: quantity must be a whole number >= 1");
+      return { variant_id: variantId, warehouse_id: warehouseId, direction, quantity, reason };
+    });
+    const headers = idempotencyKey ? { "Idempotency-Key": String(idempotencyKey) } : undefined;
+    return post("/inventory/movements/batch", { movements }, headers ? { headers } : undefined);
+  },
   movements: () => api("/inventory/movements?limit=500"),
 };
 

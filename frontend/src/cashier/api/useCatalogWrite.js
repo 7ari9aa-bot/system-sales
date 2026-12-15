@@ -6,6 +6,10 @@ import { planProductEdit, productToForm, shouldRetryEditLoad, stockByVariantFrom
 import { fetchStockRows } from "./stockAdapter";
 import { planOpeningDistribution } from "@/cashier/lib/stockDistribution";
 import { dedupeCategories } from "@/cashier/lib/categoryList";
+import { createIntentStore } from "./intentStore";
+
+/** One distribution intention per product save; survives a reload (intentStore). */
+const distributionIntents = createIntentStore();
 
 /** كل مخازن المحل النشطة: الاختيار في نموذج المنتج بيتبني عليها، والأول النشط هو الافتراضي. */
 export function useWarehouses() {
@@ -50,16 +54,38 @@ export async function saveProductWithDistribution(input, warehouseId, { idempote
 
   const bySku = new Map((created?.variants ?? []).map((v) => [String(v.sku ?? "").trim(), v.id]));
   const failed = [];
+  const legs = [];
   for (const move of plan.movements) {
     const variantId = bySku.get(String(move.sku ?? "").trim());
     if (!variantId) {
       failed.push({ ...move, message: "التركيبة غير موجودة بعد الحفظ" });
       continue;
     }
+    legs.push({ move, variantId });
+  }
+  if (legs.length > 0) {
+    // ONE atomic batch, keyed by the same intention as the product save:
+    // a leg failing midway used to leave half the opening stock distributed
+    // and a retry doubled the legs that had landed. Now either every leg
+    // lands or none does, and re-sending replays instead of re-distributing.
+    const intent = distributionIntents.take("distribute", {
+      product: created?.id ?? slugToken ?? null,
+      legs: legs.map(({ move, variantId }) => [variantId, move.warehouseId, move.quantity]),
+    });
     try {
-      await catalogApi.moveStock({ variantId, warehouseId: move.warehouseId, direction: "in", quantity: move.quantity, reason: "adjustment" });
+      await catalogApi.moveStockBatch(
+        legs.map(({ move, variantId }) => ({
+          variantId,
+          warehouseId: move.warehouseId,
+          direction: "in",
+          quantity: move.quantity,
+          reason: "adjustment",
+        })),
+        { idempotencyKey: intent.key },
+      );
+      distributionIntents.done("distribute");
     } catch (e) {
-      failed.push({ ...move, message: e?.message ?? String(e) });
+      for (const { move } of legs) failed.push({ ...move, message: e?.message ?? String(e) });
     }
   }
   return { ...created, distribution: { planned: plan.movements, failed } };
