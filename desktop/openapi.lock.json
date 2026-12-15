@@ -1,8 +1,8 @@
 {
   "measured": {
-    "operations": 846,
-    "sha256": "0cc040b0f77c373d442acc737b4fdb61d80dd22064d7142b415355ad600fc0cb",
-    "typed_operations": 497
+    "operations": 851,
+    "sha256": "2e9c21657065bcd290d9b310a282112be672f636455da2d2ea44e3b8fe36d6d6",
+    "typed_operations": 500
   },
   "spec": {
     "components": {
@@ -19599,6 +19599,24 @@
           "title": "ModelGatingUpdate",
           "type": "object"
         },
+        "MovementBatchRequest": {
+          "properties": {
+            "movements": {
+              "items": {
+                "$ref": "#/components/schemas/MovementRequest"
+              },
+              "maxItems": 500,
+              "minItems": 1,
+              "title": "Movements",
+              "type": "array"
+            }
+          },
+          "required": [
+            "movements"
+          ],
+          "title": "MovementBatchRequest",
+          "type": "object"
+        },
         "MovementRequest": {
           "properties": {
             "direction": {
@@ -20069,6 +20087,24 @@
             }
           },
           "title": "OpenStocktakeRequest",
+          "type": "object"
+        },
+        "OpeningStockBatchRequest": {
+          "properties": {
+            "items": {
+              "items": {
+                "$ref": "#/components/schemas/OpeningStockRequest"
+              },
+              "maxItems": 500,
+              "minItems": 1,
+              "title": "Items",
+              "type": "array"
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "title": "OpeningStockBatchRequest",
           "type": "object"
         },
         "OpeningStockRequest": {
@@ -73690,6 +73726,112 @@
           ]
         }
       },
+      "/api/v1/inventory/movements/batch": {
+        "post": {
+          "description": "A batch of movements in ONE transaction (warehouse distribution).\n\nThe browser used to fan distribution out into one request per warehouse:\na failure halfway left half the stock distributed and a retry doubled\nthe legs that had landed. All-or-nothing here, lock-ordered in the\nservice, and the path is idempotency-guarded so a lost response replays\ninstead of distributing twice.",
+          "operationId": "record_movement_batch_api_v1_inventory_movements_batch_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MovementBatchRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Record Movement Batch",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
       "/api/v1/inventory/opening-stock": {
         "post": {
           "description": "The starting position, as its own recorded movement.\n\nOpening stock written through the manual movements route had to call\nitself `adjustment` (`opening_stock` is service-only, so nobody can fake\na starting position), which polluted every correction report with the\nday the shop moved to FIHRIST. This route is the service writing it:\nreason `opening_stock`, the stated cost on the movement, and the\nmoving average seeded only when none exists yet — never overwritten.",
@@ -73791,6 +73933,112 @@
             }
           },
           "summary": "Record Opening Stock",
+          "tags": [
+            "inventory"
+          ]
+        }
+      },
+      "/api/v1/inventory/opening-stock/batch": {
+        "post": {
+          "description": "Opening balances for many warehouses in ONE transaction.\n\nWarehouse distribution of a new product's opening balance is both facts\nat once: each leg is an `opening_stock` movement (never an `adjustment`\nmasquerade), and the legs land all-or-nothing — a failure halfway used\nto leave half the starting position distributed and a retry doubled the\nlegs that had landed. The stated cost seeds the moving average once per\nvariant (a typed zero is unknown, never a known-zero cost), and the\nopening-stock idempotency prefix replays a lost response instead of\nre-distributing.",
+          "operationId": "record_opening_stock_batch_api_v1_inventory_opening_stock_batch_post",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "requestBody": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpeningStockBatchRequest"
+                }
+              }
+            },
+            "required": true
+          },
+          "responses": {
+            "201": {
+              "content": {
+                "application/json": {
+                  "schema": {}
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Record Opening Stock Batch",
           "tags": [
             "inventory"
           ]
@@ -110979,6 +111227,289 @@
           ]
         }
       },
+      "/api/v1/reports/profit/rollups": {
+        "get": {
+          "description": "The same profit cut by product, size, colour and branch, reconciling to the variant rows.",
+          "operationId": "profit_rollups_api_v1_reports_profit_rollups_get",
+          "parameters": [
+            {
+              "in": "query",
+              "name": "start",
+              "required": true,
+              "schema": {
+                "title": "Start",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "end",
+              "required": true,
+              "schema": {
+                "title": "End",
+                "type": "string"
+              }
+            },
+            {
+              "in": "query",
+              "name": "channel",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Channel"
+              }
+            },
+            {
+              "in": "query",
+              "name": "season",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Season"
+              }
+            },
+            {
+              "in": "query",
+              "name": "material",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Material"
+              }
+            },
+            {
+              "in": "query",
+              "name": "brand_id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "format": "uuid",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Brand Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response Profit Rollups Api V1 Reports Profit Rollups Get",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Profit Rollups",
+          "tags": [
+            "profit"
+          ]
+        }
+      },
+      "/api/v1/reports/reorder": {
+        "get": {
+          "description": "Sizes at or under the shop's reorder level, with selling rate and days of cover.",
+          "operationId": "reorder_api_v1_reports_reorder_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response Reorder Api V1 Reports Reorder Get",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Reorder",
+          "tags": [
+            "reorder"
+          ]
+        }
+      },
       "/api/v1/reports/sell-through": {
         "get": {
           "description": "One row per model, colour and size: sold, left on the shelf, and the share sold.",
@@ -111159,6 +111690,106 @@
           "summary": "Sell Through",
           "tags": [
             "sell-through"
+          ]
+        }
+      },
+      "/api/v1/reports/stock-age": {
+        "get": {
+          "description": "Age buckets of the shelf with their value at cost, and the oldest sizes by name.",
+          "operationId": "stock_age_api_v1_reports_stock_age_get",
+          "parameters": [
+            {
+              "in": "header",
+              "name": "x-tenant-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Tenant-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-workspace-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Workspace-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "x-location-id",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "X-Location-Id"
+              }
+            },
+            {
+              "in": "header",
+              "name": "authorization",
+              "required": false,
+              "schema": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Authorization"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "additionalProperties": true,
+                    "title": "Response Stock Age Api V1 Reports Stock Age Get",
+                    "type": "object"
+                  }
+                }
+              },
+              "description": "Successful Response"
+            },
+            "422": {
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "$ref": "#/components/schemas/HTTPValidationError"
+                  }
+                }
+              },
+              "description": "Validation Error"
+            }
+          },
+          "summary": "Stock Age",
+          "tags": [
+            "stock-age"
           ]
         }
       },

@@ -109,7 +109,9 @@ pub fn run() {
             commands::write_settings,
             commands::read_auth_session,
             commands::write_auth_session,
-            commands::clear_auth_session
+            commands::clear_auth_session,
+            commands::read_local_document,
+            commands::write_local_document
         ])
         .setup(|app| {
             log::info!("launching native Fihrist desktop workstation");

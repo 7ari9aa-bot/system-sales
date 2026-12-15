@@ -1,13 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 const createProduct = vi.fn();
-const moveStock = vi.fn();
-const openingStock = vi.fn();
+const openingStockBatch = vi.fn();
 vi.mock("./catalogApi", () => ({
   catalogApi: {
     createProduct: (...args) => createProduct(...args),
-    moveStock: (...args) => moveStock(...args),
-    openingStock: (...args) => openingStock(...args),
+    openingStockBatch: (...args) => openingStockBatch(...args),
   },
 }));
 
@@ -26,26 +24,30 @@ const base = {
 describe("creating a product with the balance split over warehouses", () => {
   beforeEach(() => {
     createProduct.mockReset();
-    moveStock.mockReset();
-    openingStock.mockReset();
+    openingStockBatch.mockReset();
   });
 
-  it("sends the shop's share to intake and one movement for the warehouse share", async () => {
+  it("sends the shop's share to intake and one atomic opening-stock batch for the warehouse share", async () => {
     createProduct.mockResolvedValue({ product: { id: "p-1" }, variants: [{ id: "v-1", sku: "SKU-1" }] });
-    openingStock.mockResolvedValue({ id: "mv-1" });
+    openingStockBatch.mockResolvedValue({ movements: [{ id: "mv-1", reason: "opening_stock" }] });
 
     await saveProductWithDistribution(base, "w-shop");
 
     const [payload, opts] = createProduct.mock.calls[0];
     expect(opts.warehouseId).toBe("w-shop");
     expect(payload.variants[0].stock).toBe(10);
-    expect(openingStock).toHaveBeenCalledWith(expect.objectContaining({ variantId: "v-1", warehouseId: "w-store", quantity: 30 }));
-    expect(moveStock).not.toHaveBeenCalled();
+    // ONE atomic opening-stock batch for every warehouse leg, intent-keyed
+    // so a retry replays — never one adjustment movement per warehouse.
+    expect(openingStockBatch).toHaveBeenCalledTimes(1);
+    expect(openingStockBatch.mock.calls[0][0]).toEqual([
+      { variantId: "v-1", warehouseId: "w-store", quantity: 30, unitCost: undefined },
+    ]);
+    expect(openingStockBatch.mock.calls[0][1].idempotencyKey).toMatch(/^pos-/);
   });
 
   it("keeps the product saved and reports the warehouse that failed", async () => {
     createProduct.mockResolvedValue({ product: { id: "p-1" }, variants: [{ id: "v-1", sku: "SKU-1" }] });
-    openingStock.mockRejectedValue(new Error("المخزن مقفول"));
+    openingStockBatch.mockRejectedValue(new Error("المخزن مقفول"));
 
     const created = await saveProductWithDistribution(base, "w-shop");
 
@@ -60,7 +62,6 @@ describe("creating a product with the balance split over warehouses", () => {
     await saveProductWithDistribution({ ...base, variants: [{ ...base.variants[0], alloc: {} }] }, "w-shop");
 
     expect(createProduct.mock.calls[0][0].variants[0].stock).toBe(40);
-    expect(moveStock).not.toHaveBeenCalled();
-    expect(openingStock).not.toHaveBeenCalled();
+    expect(openingStockBatch).not.toHaveBeenCalled();
   });
 });

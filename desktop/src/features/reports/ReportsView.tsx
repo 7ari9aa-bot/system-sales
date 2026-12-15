@@ -1,5 +1,6 @@
 import { useState, type FC } from 'react'
 import { formatSar } from '@/shared/money'
+import { DemoDataNotice } from '@/components/DemoDataNotice'
 
 export type ReportTab = 'sales' | 'inventory' | 'shifts'
 
@@ -106,6 +107,7 @@ export const ReportsView: FC = () => {
 
   return (
     <div className="workstation__content" dir="rtl" style={{ padding: '1.5rem', overflowY: 'auto' }}>
+      <DemoDataNotice />
       {/* Header & Export Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>

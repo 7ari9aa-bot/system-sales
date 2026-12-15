@@ -35,6 +35,8 @@ export function deadStockRows(apiRows = []) {
     unitsOnHand: Number(r.units_on_hand ?? 0),
     lastSoldAt: r.last_sold_at ?? null,
     daysSinceSale: daysValue(r.days_since_last_sale),
+    // How long the size has sat on the shelf, sold or never sold.
+    daysOnShelf: daysValue(r.days_on_shelf),
     // The server says whether the cost is known; trust that flag, and also treat a missing figure as unknown.
     costKnown: r.cost_known === true && r.stock_value_at_cost != null,
     unitCost: costValue(r.unit_cost),

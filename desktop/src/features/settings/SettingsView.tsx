@@ -1,5 +1,6 @@
 import { useEffect, useState, type FC } from 'react'
 import type { AppInfo, Platform, PrinterDevice, UpdateCheckResult } from '@/platform'
+import { buildTestPage } from '@/features/cashier/escpos'
 
 export const SettingsView: FC<{
   readonly platform: Platform
@@ -19,12 +20,18 @@ export const SettingsView: FC<{
 
   useEffect(() => {
     void platform.shell.appInfo().then(setAppInfo).catch(() => {})
-    void platform.printer.listPrinters().then((list) => {
-      setPrinters(list)
-      if (list.length > 0 && !selectedPrinter) {
-        setSelectedPrinter(list[0]?.name ?? '')
-      }
-    })
+    void platform.printer
+      .listPrinters()
+      .then((list) => {
+        setPrinters(list)
+        if (list.length > 0 && !selectedPrinter) {
+          setSelectedPrinter(list[0]?.name ?? '')
+        }
+      })
+      .catch((e: unknown) => {
+        // An enumeration failure is not "no printers": say which it is.
+        setHardwareStatus(`تعذر قراءة طابعات النظام: ${e instanceof Error ? e.message : String(e)}`)
+      })
   }, [platform, selectedPrinter])
 
   const handleTestDrawer = async (): Promise<void> => {
@@ -38,14 +45,10 @@ export const SettingsView: FC<{
 
   const handleTestPrint = async (): Promise<void> => {
     try {
-      const testText = `\x1B\x40\x1B\x61\x01FIHRIST PRINTER TEST\n` +
-        `--------------------------------\n` +
-        `Printer: ${selectedPrinter || 'Default'}\n` +
-        `Workstation: Windows PC POS\n` +
-        `Hardware connection: OK\n` +
-        `--------------------------------\n\x1D\x56\x00`
-      const encoder = new TextEncoder()
-      await platform.printer.printRaw(encoder.encode(testText))
+      await platform.printer.printRaw(
+        buildTestPage(selectedPrinter),
+        selectedPrinter || undefined,
+      )
       setHardwareStatus('تم إرسال أمر طباعة الإيصال التجريبي بنجاح.')
     } catch (e: unknown) {
       setHardwareStatus(`تعذر إرسال أمر الطباعة: ${String(e)}`)
@@ -58,13 +61,17 @@ export const SettingsView: FC<{
     try {
       const res = await platform.updater.check()
       setUpdateResult(res)
-      if (res.available) {
+      if (res.status === 'not_configured') {
+        // No updater is wired in this build. Saying "latest version" here
+        // would be inventing a check that never ran.
+        setUpdateMessage('التحديث التلقائي غير مفعّل في هذا الإصدار بعد — لم يتم التحقق من وجود إصدار أحدث.')
+      } else if (res.available) {
         setUpdateMessage(`يتوفر إصدار جديد: v${res.version ?? 'أحدث'}!`)
       } else {
         setUpdateMessage('أنت تستخدم أحدث إصدار معتمد من تطبيق فهرست.')
       }
     } catch {
-      setUpdateMessage('تعذر التحقق من التحديثات في وضع عدم الاتصال.')
+      setUpdateMessage('تعذر التحقق من التحديثات — تحقق من الاتصال ثم أعد المحاولة.')
     } finally {
       setIsCheckingUpdate(false)
     }
@@ -74,8 +81,12 @@ export const SettingsView: FC<{
     try {
       setUpdateMessage('جارٍ تنزيل وتثبيت التحديث...')
       await platform.updater.downloadAndInstall()
-    } catch {
-      setUpdateMessage('حدث خطأ أثناء تثبيت التحديث.')
+    } catch (e: unknown) {
+      setUpdateMessage(
+        String(e).includes('updater_not_configured')
+          ? 'التحديث التلقائي غير مفعّل في هذا الإصدار بعد.'
+          : 'حدث خطأ أثناء تثبيت التحديث.',
+      )
     }
   }
 
@@ -84,7 +95,16 @@ export const SettingsView: FC<{
       <h2 style={{ margin: '0 0 1rem 0', fontSize: '1.25rem' }}>إعدادات المنظومة ومحطة العمل</h2>
 
       {hardwareStatus && (
-        <div style={{ padding: '0.75rem 1rem', background: '#dcfce7', color: '#166534', borderRadius: 'var(--fh-radius)', fontWeight: 600 }}>
+        <div
+          role={hardwareStatus.startsWith('تعذر') ? 'alert' : 'status'}
+          style={{
+            padding: '0.75rem 1rem',
+            background: hardwareStatus.startsWith('تعذر') ? '#f9e8e4' : '#dcfce7',
+            color: hardwareStatus.startsWith('تعذر') ? '#9b2c2c' : '#166534',
+            borderRadius: 'var(--fh-radius)',
+            fontWeight: 600,
+          }}
+        >
           {hardwareStatus}
         </div>
       )}
@@ -156,7 +176,9 @@ export const SettingsView: FC<{
           <div>
             <div style={{ fontWeight: 700 }}>{appInfo?.productName ?? 'Fihrist Desktop'}</div>
             <div style={{ fontSize: '0.85rem', color: 'var(--fh-ink-muted)' }}>
-              الإصدار الحالي: v{appInfo?.version ?? '0.1.0'} ({appInfo?.os ?? 'windows'})
+              {appInfo
+                ? `الإصدار الحالي: v${appInfo.version} (${appInfo.os}) — ${appInfo.identifier}`
+                : 'تعذر قراءة معلومات التطبيق من النظام.'}
             </div>
           </div>
           <button

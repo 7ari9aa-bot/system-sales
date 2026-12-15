@@ -47,10 +47,14 @@ describe('<App> boot states', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
-  it('reports the resolved address once it validates', async () => {
+  it('enters the workstation once the address validates, without printing the raw URL', async () => {
     renderApp(platformWithBaseUrl('https://api.fihrist.app/api/v1/'))
 
-    expect(await screen.findByText(/api\.fihrist\.app\/api\/v1$/)).toBeTruthy()
+    // The connection badge reports network state; the raw API address is a
+    // tooltip, not a permanent green claim of a checked server connection.
+    expect(await screen.findByText(/متصل بالشبكة/)).toBeTruthy()
+    expect(screen.queryByText(/api\.fihrist\.app/)).toBeNull()
+    expect(screen.queryByText(/#42/)).toBeNull()
   })
 
   it('renders login view when server is configured but session is unauthenticated', async () => {

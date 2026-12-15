@@ -131,6 +131,9 @@ IDEMPOTENT_PATHS: tuple[str, ...] = (
     # Receiving stock, paying a supplier and deciding a return each move stock and/or cash exactly
     # once.
     "/api/v1/purchase-orders",
+    # Stock movements (single + atomic batch): warehouse distribution retries
+    # after a lost response must replay, not distribute the same pieces twice.
+    "/api/v1/inventory/movements",
     # Posting a goods receipt is the moment stock, cost layers and the
     # moving average move; its create rides the purchase-orders prefix
     # above, but post/cancel live under their own prefix and were unguarded.

@@ -42,6 +42,7 @@ BASIS = {
     "/pos/reports/cashier-custody": ("inclusive-date", "date.fromisoformat(until)"),
     "/reports/profit": ("next-midnight", "_parse_end"),
     "/reports/profit/by-variant": ("next-midnight", "_parse_end"),
+    "/reports/profit/rollups": ("next-midnight", "_parse_end"),
     "/expenses": ("inclusive-date", "date_to: date | None"),
     "/expenses/totals": ("inclusive-date", "date_to: date | None"),
     "/analytics/overview": ("shared-window", "bind_window"),

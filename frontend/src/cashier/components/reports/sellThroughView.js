@@ -50,7 +50,10 @@ export function sellThroughColumns(t) {
       header: localize(t, "cashier.reports.col.item", "الصنف"),
       tone: () => "main",
       text: (r) => variantLabel(r, t).title,
-      sub: (r) => variantLabel(r, t).detail,
+      sub: (r) =>
+        [variantLabel(r, t).detail, r.smallSample ? localize(t, "cashier.reports.smallSample", "عيّنة صغيرة") : ""]
+          .filter(Boolean)
+          .join(" • "),
     },
     { key: "season", header: localize(t, "cashier.reports.col.season", "الموسم"), tone: () => "muted", text: (r) => r.season || "—" },
     { key: "sold", header: localize(t, "cashier.reports.col.sold", "المُباع"), align: "center", tone: () => "", text: (r) => fmtInt(r.unitsSold) },

@@ -79,6 +79,7 @@ export function profitRows(apiRows = []) {
     profit: signedMoney(r.gross_profit),
     margin: pct(r.margin_pct),
     unitsWithoutCost: Number(r.units_without_cost ?? 0),
+    smallSample: r.small_sample === true,
     costIsEstimate: !!r.cost_returned_is_estimate,
     // What came back and where it went: only the pieces that returned to the shelf give cost back.
     unitsReturnedToShelf: Number(r.units_returned_to_shelf ?? 0),
@@ -110,4 +111,32 @@ export function profitTotals(apiTotals) {
 /** The margin as text, or a dash when there is no revenue to be a percentage of. */
 export function marginLabel(margin) {
   return margin === null || margin === undefined ? "—" : `${Number(margin).toFixed(1)}٪`;
+}
+
+/** One rollup cut (product / size / colour / branch) shaped for its table. A missing label
+ * stays missing (null branch = the server's named unknown branch, "" size/colour = none
+ * recorded) so the view can say so instead of inventing a name. */
+export function profitRollupRows(apiRows = []) {
+  return (apiRows ?? []).map((r) => ({
+    id: r.key ?? "__unknown__",
+    label: r.label ?? null,
+    unitsSold: Number(r.units_sold ?? 0),
+    unitsReturned: Number(r.units_returned ?? 0),
+    revenue: signedMoney(r.revenue),
+    cost: signedMoney(r.cost),
+    profit: signedMoney(r.gross_profit),
+    margin: pct(r.margin_pct),
+    unitsWithoutCost: Number(r.units_without_cost ?? 0),
+    smallSample: r.small_sample === true,
+  }));
+}
+
+export function profitRollups(data) {
+  return {
+    byProduct: profitRollupRows(data?.by_product ?? []),
+    bySize: profitRollupRows(data?.by_size ?? []),
+    byColour: profitRollupRows(data?.by_colour ?? []),
+    byBranch: profitRollupRows(data?.by_branch ?? []),
+    totals: profitTotals(data?.totals),
+  };
 }

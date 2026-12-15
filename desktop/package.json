@@ -1,7 +1,7 @@
 {
   "name": "fihrist-desktop",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "Fihrist desktop client (Tauri 2 + React 19, static SPA)",
   "engines": {

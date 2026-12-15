@@ -57,7 +57,7 @@ describe("the dead-stock tab", () => {
 describe("the other tabs are untouched", () => {
   it("every earlier tab is still registered, in order", () => {
     const keys = [...page.matchAll(/\{ key: "(\w+)", label:/g)].map((m) => m[1]);
-    expect(keys).toEqual(["sales", "products", "inventory", "profit", "sellthrough", "deadstock", "zreport"]);
+    expect(keys).toEqual(["sales", "products", "inventory", "profit", "sellthrough", "deadstock", "stockage", "reorder", "zreport"]);
   });
 });
 
@@ -106,5 +106,38 @@ describe("the sections draw what the pure modules decide", () => {
     for (const n of ["SellThroughSection", "DeadStockSection", "useSellThrough", "useDeadStock", "errorKind", "sellThroughErrorNotice", "deadStockErrorNotice"]) {
       expect(page).toMatch(new RegExp(`import[^;]*\\b${n}\\b[^;]*from`));
     }
+  });
+});
+
+describe("the stock-age and reorder tabs", () => {
+  it("are registered, labelled in Arabic, and have their content", () => {
+    expect(page).toMatch(/\{ key: "stockage", label: "عمر المخزون" \}/);
+    expect(page).toMatch(/\{ key: "reorder", label: "إعادة الطلب" \}/);
+    expect(page).toMatch(/<TabsContent value="stockage"/);
+    expect(page).toMatch(/<TabsContent value="reorder"/);
+  });
+  it("ask the server only while their tab is open", () => {
+    expect(page).toMatch(/enabled: tab === "stockage"/);
+    expect(page).toMatch(/enabled: tab === "reorder"/);
+  });
+  it("the period filter does not pretend to apply to the shelf-as-of-now reports", () => {
+    expect(page).toMatch(/tab !== "stockage" && tab !== "reorder"/);
+  });
+  it("a refused or failed request shows its notice instead of a table", () => {
+    expect(page).toMatch(/stockAgeErrorNotice\(stockAgeResult\.error, errorKind\(stockAgeResult\.error\), t\)/);
+    expect(page).toMatch(/reorderErrorNotice\(reorderResult\.error, errorKind\(reorderResult\.error\), t\)/);
+  });
+  it("the api client reaches the two routes", () => {
+    const api = read("api/posApi.js");
+    expect(api).toMatch(/stockAge: \(\) => api\("\/reports\/stock-age"\)/);
+    expect(api).toMatch(/reorder: \(\) => api\("\/reports\/reorder"\)/);
+    expect(api).toMatch(/profitRollups: \(query = ""\) => api\(`\/reports\/profit\/rollups/);
+  });
+  it("profit rollups ride the profit tab with the same period and filters", () => {
+    const call = page.match(/useProfitRollups\(\{[\s\S]*?\}\)/)?.[0] ?? "";
+    expect(call).toMatch(/\bperiod,/);
+    expect(call).toMatch(/brandId: profitFilters\.brand,/);
+    expect(call).toMatch(/enabled: tab === "profit"/);
+    expect(page).toMatch(/<ProfitRollupsSection rollups=\{profitRollupsResult\.data\} \/>/);
   });
 });

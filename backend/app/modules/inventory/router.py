@@ -246,6 +246,89 @@ async def record_opening_stock(
     }
 
 
+class MovementBatchRequest(BaseModel):
+    movements: list[MovementRequest] = Field(min_length=1, max_length=500)
+
+
+@router.post("/movements/batch", status_code=201)
+async def record_movement_batch(
+    body: MovementBatchRequest,
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """A batch of movements in ONE transaction (warehouse distribution).
+
+    The browser used to fan distribution out into one request per warehouse:
+    a failure halfway left half the stock distributed and a retry doubled
+    the legs that had landed. All-or-nothing here, lock-ordered in the
+    service, and the path is idempotency-guarded so a lost response replays
+    instead of distributing twice.
+    """
+    for move in body.movements:
+        if move.quantity == 0 and move.direction != "adjust":
+            raise ValidationError("quantity must be greater than zero")
+    made = await InventoryService.move_many(
+        ctx.session,
+        ctx.tenant_id,
+        [move.model_dump() for move in body.movements],
+        actor_user_id=ctx.user.id,
+    )
+    return {"movements": [{"id": str(m.id), "balance_after": m.balance_after} for m in made]}
+
+
+class OpeningStockBatchRequest(BaseModel):
+    items: list[OpeningStockRequest] = Field(min_length=1, max_length=500)
+
+
+@router.post("/opening-stock/batch", status_code=201)
+async def record_opening_stock_batch(
+    body: OpeningStockBatchRequest,
+    ctx: TenantContext = Depends(require_permission("inventory:write")),
+):
+    """Opening balances for many warehouses in ONE transaction.
+
+    Warehouse distribution of a new product's opening balance is both facts
+    at once: each leg is an `opening_stock` movement (never an `adjustment`
+    masquerade), and the legs land all-or-nothing — a failure halfway used
+    to leave half the starting position distributed and a retry doubled the
+    legs that had landed. The stated cost seeds the moving average once per
+    variant (a typed zero is unknown, never a known-zero cost), and the
+    opening-stock idempotency prefix replays a lost response instead of
+    re-distributing.
+    """
+    if any(item.unit_cost is not None for item in body.items):
+        _require_cost(ctx)
+        from app.modules.purchasing.service import CostService
+
+        seeded: set[uuid.UUID] = set()
+        for item in body.items:
+            if item.unit_cost is not None and item.variant_id not in seeded:
+                seeded.add(item.variant_id)
+                await CostService.set_opening(
+                    ctx.session, ctx.tenant_id, item.variant_id, unit_cost=item.unit_cost
+                )
+    made = await InventoryService.move_many(
+        ctx.session,
+        ctx.tenant_id,
+        [
+            {
+                "variant_id": item.variant_id,
+                "warehouse_id": item.warehouse_id,
+                "direction": "in",
+                "quantity": item.quantity,
+                "reason": "opening_stock",
+                "cost_value": item.unit_cost,
+            }
+            for item in body.items
+        ],
+        actor_user_id=ctx.user.id,
+    )
+    return {
+        "movements": [
+            {"id": str(m.id), "balance_after": m.balance_after, "reason": m.reason} for m in made
+        ]
+    }
+
+
 def _finding_out(f) -> dict:
     return {
         "id": str(f.id),

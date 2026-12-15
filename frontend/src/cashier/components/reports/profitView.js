@@ -61,7 +61,10 @@ export function profitColumns(t) {
       header: localize(t, "cashier.reports.col.item", "الصنف"),
       tone: () => "main",
       text: (r) => variantLabel(r, t).title,
-      sub: (r) => variantLabel(r, t).detail,
+      sub: (r) =>
+        [variantLabel(r, t).detail, r.smallSample ? localize(t, "cashier.reports.smallSample", "عيّنة صغيرة") : ""]
+          .filter(Boolean)
+          .join(" • "),
     },
     { key: "season", header: localize(t, "cashier.reports.col.season", "الموسم"), tone: () => "muted", text: (r) => r.season || "—" },
     { key: "material", header: localize(t, "cashier.reports.col.material", "الخامة"), tone: () => "muted", text: (r) => r.material || "—" },
@@ -192,4 +195,65 @@ export function profitFootnote(totals, rows = [], t) {
   const estimated = (rows ?? []).filter((r) => r?.costIsEstimate).length;
   if (estimated > 0) notes.push(localize(t, "cashier.reports.profitFootnoteEst", "≈ {n} صنف أُعيد بتكلفة تقديرية: المرتجع الذي عاد إلى المخزن يأخذ متوسط تكلفة البيع.", { n: fmtInt(estimated) }));
   return notes.join(" ");
+}
+
+/**
+ * One rollup cut's columns (product / size / colour / branch): the same money columns as the
+ * variant table, so a cut reads exactly like the rows it sums. A missing label is said out
+ * loud -- an unknown branch or an unrecorded size is never dressed as a real name.
+ */
+export function rollupLabel(row, cut, t) {
+  const label = String(row?.label ?? "").trim();
+  if (label) return label;
+  if (cut === "branch") return localize(t, "cashier.reports.unknownBranch", "فرع غير معروف");
+  if (cut === "size") return localize(t, "cashier.reports.noSize", "من غير مقاس");
+  if (cut === "colour") return localize(t, "cashier.reports.noColour", "من غير لون");
+  return localize(t, "cashier.reports.unnamedItem", "بند بلا اسم");
+}
+
+export function profitRollupColumns(cut, t) {
+  const headers = {
+    product: localize(t, "cashier.reports.col.product", "المنتج"),
+    size: localize(t, "cashier.reports.col.size", "المقاس"),
+    colour: localize(t, "cashier.reports.col.colour", "اللون"),
+    branch: localize(t, "cashier.reports.col.branch", "الفرع"),
+  };
+  return [
+    {
+      key: "label",
+      header: headers[cut] ?? headers.product,
+      tone: () => "main",
+      text: (r) => rollupLabel(r, cut, t),
+      sub: (r) => (r.smallSample ? localize(t, "cashier.reports.smallSample", "عيّنة صغيرة") : ""),
+    },
+    { key: "units", header: localize(t, "cashier.reports.col.pieces", "القطع"), align: "center", tone: () => "", text: (r) => unitsText(r, t) },
+    { key: "revenue", header: localize(t, "cashier.reports.col.revenue", "الإيراد"), align: "end", tone: () => "", text: (r) => moneyCell(r.revenue) },
+    { key: "cost", header: localize(t, "cashier.reports.col.cost", "التكلفة"), align: "end", tone: () => "muted", text: (r) => moneyCell(r.cost) },
+    {
+      key: "profit",
+      header: localize(t, "cashier.reports.col.profit", "الربح"),
+      align: "end",
+      tone: (r) => (isLoss(r) ? "loss" : "strong"),
+      text: (r) => moneyCell(r.profit),
+    },
+    {
+      key: "margin",
+      header: localize(t, "cashier.reports.col.margin", "الهامش"),
+      align: "center",
+      tone: (r) => (isLoss(r) ? "loss" : ""),
+      text: (r) => marginLabel(r.margin),
+    },
+  ];
+}
+
+export function profitRollupTotalsRow(totals, t) {
+  if (!totals) return null;
+  return {
+    label: localize(t, "cashier.reports.total", "الإجمالي"),
+    units: fmtInt(totals.unitsSold),
+    revenue: moneyCell(totals.revenue),
+    cost: moneyCell(totals.cost),
+    profit: moneyCell(totals.profit),
+    margin: marginLabel(totals.margin),
+  };
 }

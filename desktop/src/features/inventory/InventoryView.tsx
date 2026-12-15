@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FC } from 'react'
-import { formatEgp } from '@/shared/money'
+import { buildLabels } from '@/features/cashier/escpos'
+import { UNKNOWN_SHOP_MONEY, formatShopPrice, loadShopMoney, type ShopMoney } from '@/features/cashier/shopMoney'
 import type { Platform } from '@/platform'
 
 /**
@@ -116,6 +117,9 @@ function parseCsv(text: string): ImportLine[] {
 
 export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
   const [items, setItems] = useState<StockItem[]>([])
+  const [shop, setShop] = useState<ShopMoney>(UNKNOWN_SHOP_MONEY)
+  const [labelCopies, setLabelCopies] = useState<Record<string, string>>({})
+  const [printingLabel, setPrintingLabel] = useState<string | null>(null)
   const [warehouses, setWarehouses] = useState<WarehouseRow[]>([])
   const [warehouseId, setWarehouseId] = useState<string>('')
   const [search, setSearch] = useState('')
@@ -163,6 +167,10 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
     },
     [platform.http],
   )
+
+  useEffect(() => {
+    void loadShopMoney(platform).then(setShop).catch(() => {})
+  }, [platform])
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -314,6 +322,38 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
 
   const warehouseName = warehouses.find((w) => w.id === warehouseId)?.name ?? '—'
 
+  // Label printing: exactly the copies the user asked for, one RAW job.
+  // No barcode on the item, a bad count, or a printer failure are all
+  // visible errors — never a silent "printed".
+  const handlePrintLabels = async (item: StockItem): Promise<void> => {
+    const copies = Number(labelCopies[item.id] ?? item.stockQuantity)
+    if (!item.barcode) {
+      setError(`«${item.name}» بلا باركود — لا ليبل قابل للمسح. أضف باركودًا أولًا.`)
+      return
+    }
+    if (!Number.isInteger(copies) || copies < 1 || copies > 500) {
+      setError('عدد نسخ الليبل يجب أن يكون عددًا صحيحًا بين 1 و500.')
+      return
+    }
+    setPrintingLabel(item.id)
+    setError(null)
+    try {
+      await platform.printer.printRaw(buildLabels({
+        name: item.name,
+        sku: item.sku,
+        barcode: item.barcode,
+        price: item.sellPrice,
+        currency: shop.currency,
+        copies,
+      }))
+      setNotice(`أُرسل ${copies} ليبل لـ«${item.name}» إلى الطابعة.`)
+    } catch (e) {
+      setError(`تعذرت طباعة ليبل «${item.name}» (${copies} نسخة): ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setPrintingLabel(null)
+    }
+  }
+
   return (
     <div className="workstation__content">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
@@ -354,7 +394,7 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
         </span>
         {totals.low > 0 && <span style={{ color: '#b91c1c' }}>{totals.low} تحت حد التنبيه</span>}
         <span>
-          قيمة المخزون: {formatEgp(totals.value.toFixed(2))}
+          قيمة المخزون: {formatShopPrice(totals.value.toFixed(2), shop)}
           {totals.unknownCost > 0 ? ` (${totals.unknownCost} صنف بلا تكلفة)` : ''}
         </span>
         <span>مخزن الحركات: {warehouseName}</span>
@@ -397,8 +437,8 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
                     <div>{item.sku || '—'}</div>
                     <div style={{ color: 'var(--fh-ink-muted)' }}>{item.barcode || '—'}</div>
                   </td>
-                  <td>{item.costPrice === null ? <span style={{ color: '#b45309' }}>بلا تكلفة</span> : formatEgp(item.costPrice)}</td>
-                  <td style={{ fontWeight: 600, color: 'var(--fh-accent)' }}>{formatEgp(item.sellPrice)}</td>
+                  <td>{item.costPrice === null ? <span style={{ color: '#b45309' }}>بلا تكلفة</span> : formatShopPrice(item.costPrice, shop)}</td>
+                  <td style={{ fontWeight: 600, color: 'var(--fh-accent)' }}>{formatShopPrice(item.sellPrice, shop)}</td>
                   <td style={{ fontWeight: 700, fontSize: '1.05rem' }}>{item.stockQuantity}</td>
                   <td>{item.minLimit || '—'}</td>
                   <td>
@@ -430,6 +470,25 @@ export const InventoryView: FC<{ platform: Platform }> = ({ platform }) => {
                     >
                       تسوية رصيد
                     </button>
+                    <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.35rem', alignItems: 'center' }}>
+                      <input
+                        type="number"
+                        min={1}
+                        max={500}
+                        aria-label={`عدد نسخ ليبل ${item.name}`}
+                        value={labelCopies[item.id] ?? String(item.stockQuantity)}
+                        onChange={(e) => setLabelCopies((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                        style={{ width: '64px', padding: '0.3rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)' }}
+                      />
+                      <button
+                        type="button"
+                        disabled={printingLabel === item.id}
+                        onClick={() => void handlePrintLabels(item)}
+                        style={{ padding: '0.35rem 0.65rem', border: '1px solid var(--fh-line)', borderRadius: 'var(--fh-radius)', background: 'var(--fh-surface)', cursor: 'pointer', fontSize: '0.85rem' }}
+                      >
+                        {printingLabel === item.id ? 'جارٍ الطباعة…' : 'طباعة ليبل'}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               )

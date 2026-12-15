@@ -1,5 +1,6 @@
 import { useState, type FC } from 'react'
 import { formatSar } from '@/shared/money'
+import { DemoDataNotice } from '@/components/DemoDataNotice'
 
 export interface Supplier {
   readonly id: string
@@ -175,6 +176,7 @@ export const PurchasingView: FC = () => {
 
   return (
     <div className="workstation__content">
+      <DemoDataNotice />
       {/* Header & Sub-Navigation */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', gap: '0.5rem' }}>

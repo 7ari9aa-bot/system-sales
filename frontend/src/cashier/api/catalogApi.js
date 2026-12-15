@@ -309,6 +309,42 @@ export const catalogApi = {
   movements: () => api("/inventory/movements?limit=500"),
 
   /**
+   * Many movements in ONE atomic request (warehouse distribution): either
+   * every leg lands or none does, and the intent key makes a retry after a
+   * lost response replay instead of distributing the same pieces twice.
+   * Fanning out into one moveStock per warehouse left half-distributed
+   * stock behind whenever a leg failed midway.
+   */
+  moveStockBatch: (moves, { idempotencyKey } = {}) => {
+    if (!Array.isArray(moves) || moves.length === 0) throw new RangeError("catalogApi: a movement batch needs at least one move");
+    const movements = moves.map(({ variantId, warehouseId, direction, quantity, reason }) => {
+      if (!["in", "out", "adjust"].includes(direction)) throw new RangeError(`catalogApi: bad direction "${direction}"`);
+      if (!Number.isInteger(quantity) || quantity < 1) throw new RangeError("catalogApi: quantity must be a whole number >= 1");
+      return { variant_id: variantId, warehouse_id: warehouseId, direction, quantity, reason };
+    });
+    const headers = idempotencyKey ? { "Idempotency-Key": String(idempotencyKey) } : undefined;
+    return post("/inventory/movements/batch", { movements }, headers ? { headers } : undefined);
+  },
+
+  /**
+   * Opening balances for many warehouses in ONE atomic request: every leg
+   * is an `opening_stock` movement with its stated cost, either all legs
+   * land or none does, and the intent key replays a lost response instead
+   * of re-distributing. This is the distribution path — one openingStock
+   * call per warehouse could leave half the starting position behind.
+   */
+  openingStockBatch: (items, { idempotencyKey } = {}) => {
+    if (!Array.isArray(items) || items.length === 0) throw new RangeError("catalogApi: an opening batch needs at least one item");
+    const wire = items.map(({ variantId, warehouseId, quantity, unitCost: costInput }) => {
+      if (!Number.isInteger(quantity) || quantity < 1) throw new RangeError("catalogApi: opening quantity must be a whole number >= 1");
+      const cost = unitCost(costInput);
+      return { variant_id: variantId, warehouse_id: warehouseId, quantity, ...(cost ? { unit_cost: cost } : {}) };
+    });
+    const headers = idempotencyKey ? { "Idempotency-Key": String(idempotencyKey) } : undefined;
+    return post("/inventory/opening-stock/batch", { items: wire }, headers ? { headers } : undefined);
+  },
+
+  /**
    * The starting position as its own recorded movement (reason
    * `opening_stock`, written by the server — the manual movements route
    * refuses that reason, so this used to masquerade as an `adjustment`
