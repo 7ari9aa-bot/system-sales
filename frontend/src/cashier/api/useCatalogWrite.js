@@ -31,15 +31,19 @@ export async function defaultWarehouseId() {
 
 /** Save a product to the backend, then refresh the POS catalog so it is sellable right away. */
 /**
- * يحفظ منتج جديد ويوزّع رصيده الافتتاحي على المخازن المختارة.
- * الرصيد في النموذج إجمالي؛ الـintake بياخد نصيب المخزن الأساسي، وبعد كده كل مخزن تاني
- * بياخد حركة «in» بكميته. فشل حركة توزيع ما بيلغيش المنتج — بيتقال بالاسم في النتيجة.
+ * يحفظ منتج جديد ويوزّع رصيده الافتتاحي على المخازن المختارة ذريًا:
+ * التوزيع كله داخل طلب الإدخال الواحد، فلا منتج بتوزيع ناقص ولا حركة مكررة عند إعادة المحاولة.
  */
 export async function saveProductWithDistribution(input, warehouseId, { idempotencyKey } = {}) {
   const plan = planOpeningDistribution(input.variants ?? [], input.warehouses ?? [], warehouseId);
+  // التوزيع بيروح مع طلب الإدخال نفسه (stock_allocations) في معاملة واحدة
+  // على الخادم: المنتج وكل مخازنه يا يتحفظوا كلهم يا ولا حاجة. المسار
+  // القديم (حفظ ثم حركة لكل مخزن) كان يسيب توزيعًا ناقصًا عند أي فشل في
+  // النص، وإعادة المحاولة كانت تكرر الحركات اللي نجحت.
   const variants = (input.variants ?? []).map((v) => ({
     ...v,
-    stock: plan.primaryStock[v.id ?? v.sku] ?? Number(v.stock ?? 0),
+    stock: Number(v.stock ?? 0) || 0,
+    allocations: plan.allocations[v.id ?? v.sku] ?? [],
   }));
   const key = idempotencyKey || input?.idempotencyKey;
   // slugToken ثابت لكل محاولة: لو الطلب اتبعت بنفس الـidempotency key لازم الـbody يكون متطابق
@@ -47,22 +51,7 @@ export async function saveProductWithDistribution(input, warehouseId, { idempote
   // وكل إعادة محاولة بتولّد slug مختلف فالباك بيرفض المفتاح.
   const slugToken = input?.slugToken || key || input?.id;
   const created = await catalogApi.createProduct({ ...input, variants }, { warehouseId, slugToken, idempotencyKey: key });
-
-  const bySku = new Map((created?.variants ?? []).map((v) => [String(v.sku ?? "").trim(), v.id]));
-  const failed = [];
-  for (const move of plan.movements) {
-    const variantId = bySku.get(String(move.sku ?? "").trim());
-    if (!variantId) {
-      failed.push({ ...move, message: "التركيبة غير موجودة بعد الحفظ" });
-      continue;
-    }
-    try {
-      await catalogApi.moveStock({ variantId, warehouseId: move.warehouseId, direction: "in", quantity: move.quantity, reason: "adjustment" });
-    } catch (e) {
-      failed.push({ ...move, message: e?.message ?? String(e) });
-    }
-  }
-  return { ...created, distribution: { planned: plan.movements, failed } };
+  return { ...created, distribution: { planned: plan.movements, failed: [] } };
 }
 
 export function useCreateProduct() {

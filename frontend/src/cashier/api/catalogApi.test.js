@@ -422,8 +422,8 @@ describe("createProduct saves the whole product in ONE request", () => {
     expect(body.status).toBe("active");
     expect(body.warehouse_id).toBe("w1");
     expect(body.variants).toEqual([
-      { sku: "TEE-BK-L", price: "150.00", option_values: { color: "أسود", size: "L" }, barcode: null, stock: 7, auto_barcode: true, reorder_level: null, unit_cost: null },
-      { sku: "TEE-BK-M", price: "150.00", option_values: { color: "أسود", size: "M" }, barcode: "6221234567891", stock: 0, auto_barcode: false, reorder_level: null, unit_cost: null },
+      { sku: "TEE-BK-L", price: "150.00", option_values: { color: "أسود", size: "L" }, barcode: null, stock: 7, stock_allocations: [], auto_barcode: true, reorder_level: null, unit_cost: null },
+      { sku: "TEE-BK-M", price: "150.00", option_values: { color: "أسود", size: "M" }, barcode: "6221234567891", stock: 0, stock_allocations: [], auto_barcode: false, reorder_level: null, unit_cost: null },
     ]);
   });
 

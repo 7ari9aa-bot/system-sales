@@ -27,27 +27,29 @@ describe("creating a product with the balance split over warehouses", () => {
     moveStock.mockReset();
   });
 
-  it("sends the shop's share to intake and one movement for the warehouse share", async () => {
+  it("sends the whole distribution inside the one intake request (atomic)", async () => {
     createProduct.mockResolvedValue({ product: { id: "p-1" }, variants: [{ id: "v-1", sku: "SKU-1" }] });
-    moveStock.mockResolvedValue({ id: "mv-1" });
-
-    await saveProductWithDistribution(base, "w-shop");
-
-    const [payload, opts] = createProduct.mock.calls[0];
-    expect(opts.warehouseId).toBe("w-shop");
-    expect(payload.variants[0].stock).toBe(10);
-    expect(moveStock).toHaveBeenCalledWith({ variantId: "v-1", warehouseId: "w-store", direction: "in", quantity: 30, reason: "adjustment" });
-  });
-
-  it("keeps the product saved and reports the warehouse that failed", async () => {
-    createProduct.mockResolvedValue({ product: { id: "p-1" }, variants: [{ id: "v-1", sku: "SKU-1" }] });
-    moveStock.mockRejectedValue(new Error("المخزن مقفول"));
 
     const created = await saveProductWithDistribution(base, "w-shop");
 
-    expect(created.product.id).toBe("p-1");
-    expect(created.distribution.failed).toHaveLength(1);
-    expect(created.distribution.failed[0]).toMatchObject({ warehouseId: "w-store", quantity: 30, message: "المخزن مقفول" });
+    const [payload, opts] = createProduct.mock.calls[0];
+    expect(opts.warehouseId).toBe("w-shop");
+    expect(payload.variants[0].stock).toBe(40);
+    expect(payload.variants[0].allocations).toEqual([
+      { warehouseId: "w-shop", quantity: 10 },
+      { warehouseId: "w-store", quantity: 30 },
+    ]);
+    // No second request: a failure cannot leave a half-distributed product,
+    // and a retry cannot re-apply a movement that already landed.
+    expect(moveStock).not.toHaveBeenCalled();
+    expect(created.distribution.failed).toEqual([]);
+    expect(created.distribution.planned).toHaveLength(1);
+  });
+
+  it("a failed save saves nothing and the error reaches the caller", async () => {
+    createProduct.mockRejectedValue(new Error("المخزن مقفول"));
+    await expect(saveProductWithDistribution(base, "w-shop")).rejects.toThrow("المخزن مقفول");
+    expect(moveStock).not.toHaveBeenCalled();
   });
 
   it("does not move anything when the whole balance stays in one warehouse", async () => {

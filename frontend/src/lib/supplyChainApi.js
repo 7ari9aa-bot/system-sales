@@ -1,4 +1,19 @@
 import { api } from "./api";
+import { createIntentStore } from "./intentStore";
+
+// Goods-receipt writes move stock and cost exactly once. They used to send
+// no Idempotency-Key at all (and /goods-receipts sat outside the server
+// allow-list), so a reload-and-resubmit of a partial receipt created a
+// second draft or re-posted against a lost response. One persisted key per
+// intention (sessionStorage: survives reload) makes the retry replay.
+const receiptIntents = createIntentStore(undefined, { namespace: "goods-receipts" });
+
+async function receiptWrite(slot, content, call) {
+  const intent = receiptIntents.take(slot, content);
+  const result = await call({ "Idempotency-Key": intent.key });
+  receiptIntents.done(slot);
+  return result;
+}
 
 export const supplyChainApi = {
   // Warehouses (D26, round 2): the settings page lists retired rows too
@@ -20,10 +35,18 @@ export const supplyChainApi = {
   // Goods Receipts
   listReceiptsForPo: (orderId) => api(`/purchase-orders/${orderId}/receipts`),
   createReceipt: (orderId, body) =>
-    api(`/purchase-orders/${orderId}/receipts`, { method: "POST", body }),
+    receiptWrite(`create:${orderId}`, body, (headers) =>
+      api(`/purchase-orders/${orderId}/receipts`, { method: "POST", body, headers }),
+    ),
   getReceipt: (receiptId) => api(`/goods-receipts/${receiptId}`),
-  postReceipt: (receiptId) => api(`/goods-receipts/${receiptId}/post`, { method: "POST" }),
-  cancelReceipt: (receiptId) => api(`/goods-receipts/${receiptId}/cancel`, { method: "POST" }),
+  postReceipt: (receiptId) =>
+    receiptWrite(`post:${receiptId}`, null, (headers) =>
+      api(`/goods-receipts/${receiptId}/post`, { method: "POST", headers }),
+    ),
+  cancelReceipt: (receiptId) =>
+    receiptWrite(`cancel:${receiptId}`, null, (headers) =>
+      api(`/goods-receipts/${receiptId}/cancel`, { method: "POST", headers }),
+    ),
 
   // Quality Inspections
   createInspection: (body) => api("/inventory/inspections", { method: "POST", body }),

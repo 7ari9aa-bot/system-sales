@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import {
@@ -33,6 +33,7 @@ import {
 import { useSuppliers } from "@/cashier/api/usePurchasing";
 import { useShopOptions } from "@/cashier/api/useShopOptions";
 import { catalogApi } from "@/cashier/api/catalogApi";
+import { createIntentStore } from "@/cashier/api/intentStore";
 import { uploadProductImages } from "@/cashier/api/productImage";
 import { resolveSizePreset, sizePresetChoices } from "@/cashier/lib/shopOptions";
 import { colorHex } from "@/cashier/lib/uiConstants";
@@ -122,6 +123,8 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
 
   // حالة الحفظ والتقدم
   const [isSaving, setIsSaving] = useState(false);
+  const batchIntentsRef = useRef(null);
+  if (!batchIntentsRef.current) batchIntentsRef.current = createIntentStore(undefined, { namespace: "batch-intake" });
   const [saveProgress, setSaveProgress] = useState({ current: 0, total: 0 });
 
   // حفظ مسودة العمل تلقائيًا حتى لا يفقد التاجر بياناته إذا أغلق المتصفح
@@ -352,6 +355,16 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
       return;
     }
 
+    // سعر بيع مخترع (كان البديل الصامت 100) يبيع الموديل بسعر لم يكتبه
+    // التاجر. بلا سعر = خطأ بالاسم قبل أي حفظ، مش رقم من عندنا.
+    const unPriced = unSavedModels.filter(
+      (m) => !(Number(m.sellPrice) > 0) && !(Number(batchDefaultSell) > 0),
+    );
+    if (unPriced.length > 0) {
+      toast.error(`هناك ${unPriced.length} موديل بدون سعر بيع (${unPriced.map((m) => m.name).join("، ")}). اكتب السعر أو السعر الافتراضي للدفعة.`);
+      return;
+    }
+
     setIsSaving(true);
     setSaveProgress({ current: 0, total: models.length });
 
@@ -383,7 +396,7 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
               id: `row-${ci}-${si}`,
               color: col === "أساسي" ? "" : col,
               size: sz,
-              sellPrice: Number(item.sellPrice) || Number(batchDefaultSell) || 100,
+              sellPrice: Number(item.sellPrice) || Number(batchDefaultSell),
               costPrice: Number(item.costPrice) || Number(batchDefaultCost) || undefined,
               unitCost: Number(item.costPrice) || Number(batchDefaultCost) || undefined,
               stock: stockQty,
@@ -392,6 +405,12 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
           });
         });
 
+        const payloadForIntent = {
+          name: item.name.trim(),
+          variants: variants.map((v) => [v.color, v.size, v.sellPrice, v.stock]),
+          warehouseId: targetWarehouse,
+        };
+        const intent = batchIntentsRef.current.take(item.id, payloadForIntent);
         const res = await catalogApi.createProduct(
           {
             name: item.name.trim(),
@@ -404,14 +423,19 @@ export default function BatchProductIntake({ onSwitchToSingle }) {
               : "",
             variants,
           },
-          { warehouseId: targetWarehouse }
+          { warehouseId: targetWarehouse, slugToken: intent.key, idempotencyKey: intent.key }
         );
+        batchIntentsRef.current.done(item.id);
 
         const newProductId = res?.product?.id;
         if (newProductId && item.imageFile) {
-          await uploadProductImages(newProductId, [item.imageFile]).catch((imgErr) => {
-            console.warn(`تعذر رفع صورة الموديل ${item.name}:`, imgErr);
-          });
+          const { failed } = await uploadProductImages(newProductId, [item.imageFile]);
+          if (failed?.length) {
+            // الصورة بند من الحفظ: فشلها يتقال بالاسم، مش يتبتلع والموديل
+            // يتعلم «تم» كأن كل حاجة وصلت.
+            errors.push(`${item.name}: حُفظ الموديل لكن تعذّر رفع صورته`);
+            toast.warning(`حُفظ موديل (${item.name}) لكن تعذّر رفع صورته — ارفعها من صفحة المنتج.`);
+          }
         }
 
         updateModel(item.id, {

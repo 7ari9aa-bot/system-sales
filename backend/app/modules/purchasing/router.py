@@ -142,10 +142,10 @@ async def list_suppliers(
     ctx: ReadCtx, status: Annotated[str | None, Query(pattern="^(active|inactive)$")] = None
 ):
     rows = await SupplierService.list(ctx.session, ctx.tenant_id, status=status)
-    return [
-        _supplier(r, await SupplierService.statement(ctx.session, ctx.tenant_id, r.id))
-        for r in rows
-    ]
+    statements = await SupplierService.statements_for(
+        ctx.session, ctx.tenant_id, [r.id for r in rows]
+    )
+    return [_supplier(r, statements[r.id]) for r in rows]
 
 
 @router.post("/suppliers", status_code=201, response_model=SupplierOut)
@@ -217,12 +217,17 @@ class PoOut(BaseModel):
     lines: list[PoLineOut]
 
 
-async def _po_out(ctx, order) -> PoOut:
-    lines = await PurchaseService._lines_in(ctx.session, ctx.tenant_id, order.id)
-    paid = await PurchaseService.paid_for(ctx.session, ctx.tenant_id, order.id)
+async def _po_out(ctx, order, enrichment=None, labels=None) -> PoOut:
+    if enrichment is None:
+        enrichment = (await PurchaseService.enrichment_for(ctx.session, ctx.tenant_id, [order]))[
+            order.id
+        ]
+    lines = enrichment["lines"]
+    paid = enrichment["paid"]
     total = Decimal(order.total)
-    received_value = await SupplierService.received_value(ctx.session, ctx.tenant_id, order)
-    labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
+    received_value = enrichment["received_value"]
+    if labels is None:
+        labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
     return PoOut(
         id=str(order.id),
         number=order.number,
@@ -275,7 +280,13 @@ async def list_purchase_orders(
         limit=limit,
         offset=offset,
     )
-    return [await _po_out(ctx, r) for r in rows]
+    enrichment = await PurchaseService.enrichment_for(ctx.session, ctx.tenant_id, rows)
+    labels = await variant_labels(
+        ctx.session,
+        ctx.tenant_id,
+        [ln.variant_id for r in rows for ln in enrichment[r.id]["lines"]],
+    )
+    return [await _po_out(ctx, r, enrichment[r.id], labels) for r in rows]
 
 
 @router.post("/purchase-orders", status_code=201, response_model=PoOut)
@@ -359,8 +370,9 @@ class GoodsReceiptOut(BaseModel):
     lines: list[GoodsReceiptLineOut] = Field(default_factory=list)
 
 
-async def _gr_out(ctx, gr) -> GoodsReceiptOut:
-    lines = await GoodsReceiptService.lines_of(ctx.session, ctx.tenant_id, gr.id)
+async def _gr_out(ctx, gr, lines=None) -> GoodsReceiptOut:
+    if lines is None:
+        lines = await GoodsReceiptService.lines_of(ctx.session, ctx.tenant_id, gr.id)
     return GoodsReceiptOut(
         id=str(gr.id),
         number=gr.number,
@@ -403,7 +415,10 @@ async def create_goods_receipt(order_id: uuid.UUID, body: GoodsReceiptIn, ctx: W
 @router.get("/purchase-orders/{order_id}/receipts", response_model=list[GoodsReceiptOut])
 async def list_goods_receipts_for_po(order_id: uuid.UUID, ctx: ReadCtx):
     rows = await GoodsReceiptService.list_for_po(ctx.session, ctx.tenant_id, order_id)
-    return [await _gr_out(ctx, gr) for gr in rows]
+    lines_by_receipt = await GoodsReceiptService.lines_for_many(
+        ctx.session, ctx.tenant_id, [gr.id for gr in rows]
+    )
+    return [await _gr_out(ctx, gr, lines_by_receipt[gr.id]) for gr in rows]
 
 
 @router.get("/goods-receipts/{receipt_id}", response_model=GoodsReceiptOut)
@@ -586,9 +601,11 @@ class ReturnOut(BaseModel):
     lines: list[ReturnLineOut]
 
 
-async def _return_out(ctx, ret) -> ReturnOut:
-    lines = await SupplierReturnService.lines_of(ctx.session, ctx.tenant_id, ret.id)
-    labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
+async def _return_out(ctx, ret, lines=None, labels=None) -> ReturnOut:
+    if lines is None:
+        lines = await SupplierReturnService.lines_of(ctx.session, ctx.tenant_id, ret.id)
+    if labels is None:
+        labels = await variant_labels(ctx.session, ctx.tenant_id, [ln.variant_id for ln in lines])
     return ReturnOut(
         id=str(ret.id),
         number=ret.number,
@@ -631,7 +648,15 @@ async def list_supplier_returns(
         limit=limit,
         offset=offset,
     )
-    return [await _return_out(ctx, r) for r in rows]
+    lines_by_return = await SupplierReturnService.lines_for_many(
+        ctx.session, ctx.tenant_id, [r.id for r in rows]
+    )
+    labels = await variant_labels(
+        ctx.session,
+        ctx.tenant_id,
+        [ln.variant_id for r in rows for ln in lines_by_return[r.id]],
+    )
+    return [await _return_out(ctx, r, lines_by_return[r.id], labels) for r in rows]
 
 
 @router.post("/supplier-returns", status_code=201, response_model=ReturnOut)

@@ -43,7 +43,7 @@ export default function SalesLogPage() {
   // One intent per deliberate void: a double tap, a lost-response retry and
   // the manager-PIN retry all replay the same key, never void twice.
   const intentsRef = useRef(null);
-  intentsRef.current ??= createIntentStore();
+  intentsRef.current ??= createIntentStore(undefined, { namespace: "sales" });
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [logInvoice, setLogInvoice] = useState(null);
   const [receipt, setReceipt] = useState(null);

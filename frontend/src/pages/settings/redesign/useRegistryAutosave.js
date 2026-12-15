@@ -116,8 +116,14 @@ export function useRegistryAutosave(keys) {
     };
   }, [keyList]);
 
+  const valuesRef = React.useRef({});
+  React.useEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
+
   const saveKey = React.useCallback(async (key, value) => {
     if (!loaded) throw new Error("settings-not-loaded");
+    const previous = valuesRef.current[key];
     const seq = (seqRef.current[key] = (seqRef.current[key] || 0) + 1);
     setSavingKey(key);
     setError("");
@@ -132,6 +138,11 @@ export function useRegistryAutosave(keys) {
       // confirmed saves the owner never saw.
       notifySaved();
     } catch (err) {
+      // A local draft (setLocal) must not stay on screen as the saved value
+      // when the server refused it — revert to what the server holds.
+      if (seqRef.current[key] === seq) {
+        setValues((prev) => ({ ...prev, [key]: previous }));
+      }
       setError(saveErrorMessage(err, lang));
       notifySaveError(saveErrorMessage(err, lang));
       throw err;

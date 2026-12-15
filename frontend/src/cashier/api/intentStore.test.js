@@ -60,3 +60,43 @@ describe("intent store", () => {
     expect(s.take("receive:1", undefined)).toBe(a);
   });
 });
+
+describe("intent store across a page reload", () => {
+  const fakeStorage = () => {
+    const data = new Map();
+    return {
+      getItem: (k) => data.get(k) ?? null,
+      setItem: (k, v) => data.set(k, v),
+      removeItem: (k) => data.delete(k),
+    };
+  };
+
+  it("the same intention after reload reuses the persisted key", () => {
+    const storage = fakeStorage();
+    const before = createIntentStore(counter(), { namespace: "purchasing", storage });
+    const first = before.take("new", { supplier_id: "s1", amount: "50.00" });
+    // Reload: a brand-new store over the same session storage.
+    const after = createIntentStore(counter(), { namespace: "purchasing", storage });
+    expect(after.take("new", { supplier_id: "s1", amount: "50.00" }).key).toBe(first.key);
+  });
+
+  it("changed content after reload is a new intention, and success clears the slot", () => {
+    const storage = fakeStorage();
+    const make = counter();
+    const before = createIntentStore(make, { namespace: "purchasing", storage });
+    const first = before.take("new", { amount: "50.00" });
+    const after = createIntentStore(make, { namespace: "purchasing", storage });
+    expect(after.take("new", { amount: "60.00" }).key).not.toBe(first.key);
+    after.done("new");
+    const third = createIntentStore(counter(), { namespace: "purchasing", storage });
+    expect(third.size()).toBe(0);
+  });
+
+  it("namespaces do not collide", () => {
+    const storage = fakeStorage();
+    const a = createIntentStore(counter(), { namespace: "purchasing", storage });
+    const b = createIntentStore(counter(), { namespace: "expenses", storage });
+    a.take("new", { x: 1 });
+    expect(b.size()).toBe(0);
+  });
+});

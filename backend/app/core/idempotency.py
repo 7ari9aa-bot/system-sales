@@ -133,6 +133,15 @@ IDEMPOTENT_PATHS: tuple[str, ...] = (
     "/api/v1/purchase-orders",
     "/api/v1/supplier-payments",
     "/api/v1/supplier-returns",
+    # Posting a goods receipt moves stock and cost exactly once; it used to
+    # sit outside the allow-list, so a retry after a lost response (or a
+    # reload-and-resubmit) could only be refused by the status guard, never
+    # replayed. Suppliers and inventory writes (movements, transfers,
+    # channel allocations, stocktakes) are the same shape: a double submit
+    # must replay, not re-apply.
+    "/api/v1/goods-receipts",
+    "/api/v1/suppliers",
+    "/api/v1/inventory",
     # Single and batch product creation / intake: a network retry must replay the product ID
     # and generated barcodes rather than creating duplicate products or extra opening stock.
     "/api/v1/products",

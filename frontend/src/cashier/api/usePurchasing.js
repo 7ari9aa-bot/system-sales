@@ -81,7 +81,7 @@ function useRefresh() {
 function useIntentMutation(call) {
   const refresh = useRefresh();
   const store = useRef(null);
-  if (!store.current) store.current = createIntentStore();
+  if (!store.current) store.current = createIntentStore(undefined, { namespace: "purchasing" });
   return useMutation({
     mutationFn: async ({ slot, ...args }) => {
       const key = slot ?? "new";

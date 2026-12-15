@@ -195,6 +195,11 @@ async def products_page(
 # المتتابعة، والبطء كان في الشبكة مش في قاعدة البيانات. هنا كل ده في معاملة واحدة:
 # إما المنتج كامل (تركيبات + باركود + رصيد + تصنيف + تفعيل) أو ولا حاجة.
 # ---------------------------------------------------------------------------
+class IntakeStockAllocation(BaseModel):
+    warehouse_id: UUID
+    quantity: int = Field(gt=0, le=1_000_000)
+
+
 class IntakeVariant(BaseModel):
     sku: str = Field(min_length=1, max_length=64)
     price: Decimal = Field(gt=0)
@@ -209,7 +214,14 @@ class IntakeVariant(BaseModel):
     reorder_level: int | None = Field(default=None, ge=0, le=1_000_000)
     # تكلفة الوحدة للرصيد الافتتاحي: الإدخال اليدوي كان بيسجل الحركة بلا cost_value
     # (تقييم المخزون وتقرير الربح بيقروا صفر)، بينما استيراد Excel بيسجلها.
+    # الصفر هنا «مش مكتوبة» مش «مجانية» (INV-17): بيتحول لمجهولة تحت.
     unit_cost: Decimal | None = Field(default=None, ge=0)
+    # توزيع الرصيد الافتتاحي على المخازن في نفس المعاملة: الشاشة كانت تحفظ
+    # المنتج في المخزن الأساسي ثم تبعت حركة لكل مخزن تاني على حدة، ففشل حركة
+    # في النص كان يسيب المنتج محفوظًا بتوزيع ناقص وإعادة المحاولة تكرر اللي
+    # نجح. هنا التوزيع جزء من طلب الإدخال نفسه: يا كله يا ولا حاجة، ومجموعه
+    # لازم يساوي stock بالظبط — لا قصّ صامت ولا خلق قطع من العدم.
+    stock_allocations: list[IntakeStockAllocation] = Field(default_factory=list, max_length=50)
 
 
 class ProductIntakeRequest(BaseModel):
@@ -277,8 +289,25 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
         from app.core.errors import PermissionDeniedError
 
         raise PermissionDeniedError("missing permission: purchasing:read")
-    if wanted_stock and body.warehouse_id is None:
+    if (
+        wanted_stock
+        and body.warehouse_id is None
+        and not any(v.stock_allocations for v in body.variants)
+    ):
         raise ValidationError("رصيد افتتاحي بدون مخزن: لازم warehouse_id مع أي كمية أكبر من صفر")
+    for v in body.variants:
+        if not v.stock_allocations:
+            continue
+        seen_warehouses: set[UUID] = set()
+        for alloc in v.stock_allocations:
+            if alloc.warehouse_id in seen_warehouses:
+                raise ValidationError(f"توزيع {v.sku}: المخزن نفسه مكرر، اجمع الكميات في بند واحد")
+            seen_warehouses.add(alloc.warehouse_id)
+        allocated = sum(alloc.quantity for alloc in v.stock_allocations)
+        if allocated != v.stock:
+            raise ValidationError(
+                f"توزيع {v.sku}: مجموع المخازن {allocated} لا يساوي الرصيد {v.stock}"
+            )
 
     product = await CatalogService.create_product(
         ctx.session,
@@ -297,7 +326,10 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
     # أول مقاس، ولو المقاسات التانية فضلت بلا تكلفة يبقى تقرير الربح بيقراها «بلا تكلفة» وهي
     # معروفة عنده. فالتكلفة المكتوبة بتتوزّع على التركيبات اللي مدخلتش تكلفتها بنفسها، وأي
     # تركيبة كتبت تكلفتها هي اللي تكسب.
-    typed_cost = next((v.unit_cost for v in body.variants if v.unit_cost is not None), None)
+    typed_cost = next(
+        (v.unit_cost for v in body.variants if v.unit_cost is not None and v.unit_cost > 0),
+        None,
+    )
 
     made = []
     for v in body.variants:
@@ -339,27 +371,33 @@ async def intake_product(body: ProductIntakeRequest, ctx: WriteCtx):
             )
         # التكلفة المكتوبة بقت تساوي المتوسط المتحرك كمان، مش حركة بس: من غيرها تقرير الربح
         # وتقييم المخزون يفضلوا «بلا تكلفة» لحد أول استلام، والتاجر يكون دخل التكلفة بالفعل.
-        cost = v.unit_cost if v.unit_cost is not None else typed_cost
+        cost = v.unit_cost if (v.unit_cost is not None and v.unit_cost > 0) else typed_cost
         if cost is not None:
             from app.modules.purchasing.service import CostService
 
             await CostService.set_opening(ctx.session, ctx.tenant_id, variant.id, unit_cost=cost)
         if v.stock:
-            await InventoryService.move(
-                ctx.session,
-                ctx.tenant_id,
-                variant.id,
-                body.warehouse_id,
-                direction="in",
-                quantity=v.stock,
-                # Opening balance, not a correction (INV-30): adjustment
-                # polluted correction reports with the starting position.
-                reason="opening_stock",
-                actor_user_id=ctx.user.id,
-                # التكلفة بتتسجل مع الحركة لما التاجر يدخلها؛ لو مدخلهاش تفضل NULL
-                # (مجهولة) مش صفر — تقرير الربح بيعتبرها «بلا تكلفة» بدل هامش كاذب.
-                cost_value=cost,
+            targets = (
+                [(alloc.warehouse_id, alloc.quantity) for alloc in v.stock_allocations]
+                if v.stock_allocations
+                else [(body.warehouse_id, v.stock)]
             )
+            for target_warehouse_id, target_qty in targets:
+                await InventoryService.move(
+                    ctx.session,
+                    ctx.tenant_id,
+                    variant.id,
+                    target_warehouse_id,
+                    direction="in",
+                    quantity=target_qty,
+                    # Opening balance, not a correction (INV-30): adjustment
+                    # polluted correction reports with the starting position.
+                    reason="opening_stock",
+                    actor_user_id=ctx.user.id,
+                    # التكلفة بتتسجل مع الحركة لما التاجر يدخلها؛ لو مدخلهاش تفضل NULL
+                    # (مجهولة) مش صفر — تقرير الربح بيعتبرها «بلا تكلفة» بدل هامش كاذب.
+                    cost_value=cost,
+                )
         made.append((variant, code))
 
     # أرقام المحل (EAN-13 صحيح من العدّاد) للتركيبات اللي طلبت رقم تلقائي وبلا باركود
@@ -449,7 +487,7 @@ async def create_product(ctx: WriteCtx, body: CreateProductRequest):
             title=body.title,
             price=body.price,
         )
-    if variant is not None and body.cost is not None:
+    if variant is not None and body.cost is not None and body.cost > 0:
         if not _may_see_cost(ctx):
             from app.core.errors import PermissionDeniedError
 

@@ -215,7 +215,15 @@ class SupplierService:
     async def received_value(
         session: AsyncSession, tenant_id: UUID, order: PurchaseOrder
     ) -> Decimal:
-        """What the shop actually owes for goods that ARRIVED on one order.
+        """What the shop actually owes for goods that ARRIVED on one order."""
+        values = await SupplierService.received_values_for(session, tenant_id, [order])
+        return values[order.id]
+
+    @staticmethod
+    async def received_values_for(
+        session: AsyncSession, tenant_id: UUID, orders: list[PurchaseOrder]
+    ) -> dict[UUID, Decimal]:
+        """`received_value` for a page of orders in two queries, not two per order.
 
         Posted goods-receipt lines that entered stock (good/quarantine) at the
         receipt cost are the truth: rejected lines never entered stock and are
@@ -224,13 +232,32 @@ class SupplierService:
         (the direct full-receive path) is valued at the order line cost.
         Legacy orders received before quantity_received was maintained (status
         received, no receipt, lines still 0) keep their order total.
+
+        The suppliers page and the purchase-orders page used to run this per
+        row: 30 suppliers cost 331 queries and 90 orders cost 451 (measured
+        2026-12-15), so the pages slowed linearly with the shop's history.
         """
-        if order.status not in ("received", "partially_received"):
-            return Decimal("0.00")
-        lines = await PurchaseService._lines_in(session, tenant_id, order.id)
+        out: dict[UUID, Decimal] = {order.id: Decimal("0.00") for order in orders}
+        live = [o for o in orders if o.status in ("received", "partially_received")]
+        if not live:
+            return out
+        order_ids = [o.id for o in live]
+        lines_by_order: dict[UUID, list[PurchaseOrderLine]] = {oid: [] for oid in order_ids}
+        for line in (
+            await session.execute(
+                select(PurchaseOrderLine)
+                .where(
+                    PurchaseOrderLine.tenant_id == tenant_id,
+                    PurchaseOrderLine.purchase_order_id.in_(order_ids),
+                )
+                .order_by(PurchaseOrderLine.position)
+            )
+        ).scalars():
+            lines_by_order[line.purchase_order_id].append(line)
         gr_rows = (
             await session.execute(
                 select(
+                    GoodsReceipt.purchase_order_id,
                     GoodsReceiptLine.purchase_order_line_id,
                     GoodsReceiptLine.condition,
                     func.coalesce(func.sum(GoodsReceiptLine.quantity), 0),
@@ -242,33 +269,53 @@ class SupplierService:
                 .where(
                     GoodsReceiptLine.tenant_id == tenant_id,
                     GoodsReceipt.tenant_id == tenant_id,
-                    GoodsReceipt.purchase_order_id == order.id,
+                    GoodsReceipt.purchase_order_id.in_(order_ids),
                     GoodsReceipt.status == "posted",
                 )
-                .group_by(GoodsReceiptLine.purchase_order_line_id, GoodsReceiptLine.condition)
+                .group_by(
+                    GoodsReceipt.purchase_order_id,
+                    GoodsReceiptLine.purchase_order_line_id,
+                    GoodsReceiptLine.condition,
+                )
             )
         ).all()
         gr_qty: dict[UUID, int] = {}
-        gr_value = Decimal("0")
-        for pol_id, condition, qty, value in gr_rows:
+        gr_value: dict[UUID, Decimal] = {oid: Decimal("0") for oid in order_ids}
+        orders_with_receipts: set[UUID] = set()
+        for po_id, pol_id, condition, qty, value in gr_rows:
+            orders_with_receipts.add(po_id)
             gr_qty[pol_id] = gr_qty.get(pol_id, 0) + int(qty)
             if condition in ("good", "quarantine"):
-                gr_value += Decimal(value)
-        if (
-            not gr_rows
-            and order.status == "received"
-            and all(not (ln.quantity_received or 0) for ln in lines)
-        ):
-            return Decimal(order.total).quantize(_CENT)
-        direct_value = Decimal("0")
-        for ln in lines:
-            direct_qty = max(0, (ln.quantity_received or 0) - gr_qty.get(ln.id, 0))
-            direct_value += Decimal(direct_qty) * Decimal(ln.unit_cost)
-        return (gr_value + direct_value).quantize(_CENT)
+                gr_value[po_id] += Decimal(value)
+        for order in live:
+            lines = lines_by_order[order.id]
+            if (
+                order.id not in orders_with_receipts
+                and order.status == "received"
+                and all(not (ln.quantity_received or 0) for ln in lines)
+            ):
+                out[order.id] = Decimal(order.total).quantize(_CENT)
+                continue
+            direct_value = Decimal("0")
+            for ln in lines:
+                direct_qty = max(0, (ln.quantity_received or 0) - gr_qty.get(ln.id, 0))
+                direct_value += Decimal(direct_qty) * Decimal(ln.unit_cost)
+            out[order.id] = (gr_value[order.id] + direct_value).quantize(_CENT)
+        return out
 
     @staticmethod
     async def statement(session: AsyncSession, tenant_id: UUID, supplier_id: UUID) -> dict:
-        """Derived figures for one supplier. Nothing here is stored, so it cannot drift.
+        """Derived figures for one supplier. Nothing here is stored, so it cannot drift."""
+        await SupplierService.get(session, tenant_id, supplier_id)
+        return (await SupplierService.statements_for(session, tenant_id, [supplier_id]))[
+            supplier_id
+        ]
+
+    @staticmethod
+    async def statements_for(
+        session: AsyncSession, tenant_id: UUID, supplier_ids: list[UUID]
+    ) -> dict[UUID, dict]:
+        """`statement` for a page of suppliers in a fixed number of queries.
 
         Owed = goods that arrived (posted receipt good/quarantine lines at
         receipt cost + direct-received quantity at order cost) - net payments
@@ -279,82 +326,103 @@ class SupplierService:
         A `replace` return settles nothing until the replacement arrives as
         its own receipt/order.
         """
-        await SupplierService.get(session, tenant_id, supplier_id)
+        blank = {
+            "total_supplied": Decimal("0.00"),
+            "orders_count": 0,
+            "last_order_date": None,
+            "items_count": 0,
+            "paid": Decimal("0.00"),
+            "credit_returns": Decimal("0.00"),
+            "cash_returns": Decimal("0.00"),
+            "balance": Decimal("0.00"),
+        }
+        out: dict[UUID, dict] = {sid: dict(blank) for sid in supplier_ids}
+        if not supplier_ids:
+            return out
         orders = list(
             (
                 await session.execute(
                     select(PurchaseOrder).where(
                         PurchaseOrder.tenant_id == tenant_id,
-                        PurchaseOrder.supplier_id == supplier_id,
+                        PurchaseOrder.supplier_id.in_(supplier_ids),
                         PurchaseOrder.status.in_(["received", "partially_received"]),
                     )
                 )
             ).scalars()
         )
-        total = Decimal("0")
+        received = await SupplierService.received_values_for(session, tenant_id, orders)
         for order in orders:
-            total += await SupplierService.received_value(session, tenant_id, order)
+            entry = out[order.supplier_id]
+            entry["total_supplied"] += received[order.id]
+            entry["orders_count"] += 1
+            if entry["last_order_date"] is None or order.order_date > entry["last_order_date"]:
+                entry["last_order_date"] = order.order_date
         paid_rows = (
             await session.execute(
                 select(
+                    SupplierPayment.supplier_id,
                     SupplierPayment.reverses_payment_id.is_(None),
                     func.coalesce(func.sum(SupplierPayment.amount), 0),
                 )
                 .where(
                     SupplierPayment.tenant_id == tenant_id,
-                    SupplierPayment.supplier_id == supplier_id,
+                    SupplierPayment.supplier_id.in_(supplier_ids),
                 )
-                .group_by(SupplierPayment.reverses_payment_id.is_(None))
+                .group_by(
+                    SupplierPayment.supplier_id,
+                    SupplierPayment.reverses_payment_id.is_(None),
+                )
             )
         ).all()
-        paid = Decimal("0")
-        for is_payment, amount in paid_rows:
-            paid += Decimal(amount) if is_payment else -Decimal(amount)
+        for supplier_id, is_payment, amount in paid_rows:
+            out[supplier_id]["paid"] += Decimal(amount) if is_payment else -Decimal(amount)
         return_rows = (
             await session.execute(
                 select(
+                    SupplierReturn.supplier_id,
                     SupplierReturn.settlement,
                     func.coalesce(func.sum(SupplierReturn.total), 0),
                 )
                 .where(
                     SupplierReturn.tenant_id == tenant_id,
-                    SupplierReturn.supplier_id == supplier_id,
+                    SupplierReturn.supplier_id.in_(supplier_ids),
                     SupplierReturn.status == "accepted",
                     SupplierReturn.settlement.in_(["credit", "cash"]),
                 )
-                .group_by(SupplierReturn.settlement)
+                .group_by(SupplierReturn.supplier_id, SupplierReturn.settlement)
             )
         ).all()
-        settled = {str(k): Decimal(v) for k, v in return_rows}
-        credit = settled.get("credit", Decimal("0")).quantize(_CENT)
-        cash = settled.get("cash", Decimal("0")).quantize(_CENT)
-        items = (
+        for supplier_id, settlement, amount in return_rows:
+            key = "credit_returns" if settlement == "credit" else "cash_returns"
+            out[supplier_id][key] = Decimal(amount).quantize(_CENT)
+        item_rows = (
             await session.execute(
-                select(func.count(func.distinct(PurchaseOrderLine.variant_id)))
+                select(
+                    PurchaseOrder.supplier_id,
+                    func.count(func.distinct(PurchaseOrderLine.variant_id)),
+                )
                 .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderLine.purchase_order_id)
                 .where(
                     PurchaseOrder.tenant_id == tenant_id,
-                    PurchaseOrder.supplier_id == supplier_id,
+                    PurchaseOrder.supplier_id.in_(supplier_ids),
                     PurchaseOrder.status.in_(["received", "partially_received"]),
                 )
+                .group_by(PurchaseOrder.supplier_id)
             )
-        ).scalar_one()
-        last_date = max((o.order_date for o in orders), default=None)
-        total = total.quantize(_CENT)
-        paid = paid.quantize(_CENT)
-        return {
-            "total_supplied": total,
-            "orders_count": len(orders),
-            "last_order_date": last_date,
-            "items_count": int(items),
-            "paid": paid,
-            "credit_returns": credit,
-            "cash_returns": cash,
-            # What the shop still owes. Negative = the supplier owes the shop (overpaid / credit).
-            # Cash refund is an asset received, not a debt reduction: subtracting it
-            # AND putting it in the drawer double-counted the return.
-            "balance": (total - paid - credit).quantize(_CENT),
-        }
+        ).all()
+        for supplier_id, items in item_rows:
+            out[supplier_id]["items_count"] = int(items)
+        for entry in out.values():
+            entry["total_supplied"] = entry["total_supplied"].quantize(_CENT)
+            entry["paid"] = entry["paid"].quantize(_CENT)
+            # What the shop still owes. Negative = the supplier owes the shop
+            # (overpaid / credit). Cash refund is an asset received, not a debt
+            # reduction: subtracting it AND putting it in the drawer
+            # double-counted the return.
+            entry["balance"] = (
+                entry["total_supplied"] - entry["paid"] - entry["credit_returns"]
+            ).quantize(_CENT)
+        return out
 
 
 class CostService:
@@ -449,6 +517,14 @@ class CostService:
         ``variant_cost_history`` with ``received_quantity = 0`` and no purchase order, so a typed
         cost can always be told apart from a delivered one.
         """
+        # Zero typed into a cost field means "not entered", never "free"
+        # (INV-17): recording it priced the variant as free stock and every
+        # later receipt averaged against the poisoned zero. A genuinely free
+        # delivery still records its known zero through apply_receipt, where
+        # the supplier line itself says 0. Refusing here, at the one writer,
+        # means no caller (intake, coverage, typed cost) can reintroduce it.
+        if unit_cost is None or Decimal(unit_cost) <= 0:
+            return None
         row = await CostService._locked(session, tenant_id, variant_id)
         if row.avg_cost is not None:
             return None
@@ -654,7 +730,39 @@ class PurchaseService:
                 "cannot create purchase order: policy has no preferred_supplier_id"
             )
 
-        cost_str = unit_cost or "0.00"
+        # No typed cost must not become a fabricated 0.00: the order would
+        # receive as a free delivery and poison the moving average. Price it
+        # from the books (the variant's average, else the last price actually
+        # paid for it), and refuse when the books know nothing — the merchant
+        # typing the cost is the honest path then.
+        cost_str = unit_cost
+        if not cost_str or Decimal(str(cost_str)) <= 0:
+            known = await CostService.get(session, tenant_id, sugg.variant_id)
+            if known is None or known <= 0:
+                last_paid = (
+                    await session.execute(
+                        select(PurchaseOrderLine.unit_cost)
+                        .join(
+                            PurchaseOrder,
+                            PurchaseOrder.id == PurchaseOrderLine.purchase_order_id,
+                        )
+                        .where(
+                            PurchaseOrderLine.tenant_id == tenant_id,
+                            PurchaseOrderLine.variant_id == sugg.variant_id,
+                            PurchaseOrder.status.in_(["received", "partially_received"]),
+                            PurchaseOrderLine.unit_cost > 0,
+                        )
+                        .order_by(PurchaseOrder.created_at.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                known = None if last_paid is None else Decimal(last_paid)
+            if known is None or known <= 0:
+                raise ValidationError(
+                    "cannot create purchase order: no unit cost given and no "
+                    "recorded cost for this variant; state the unit cost"
+                )
+            cost_str = str(known.quantize(_CENT))
         return await PurchaseService.create(
             session,
             tenant_id,
@@ -874,6 +982,59 @@ class PurchaseService:
         return net.quantize(_CENT)
 
     @staticmethod
+    async def enrichment_for(
+        session: AsyncSession, tenant_id: UUID, orders: list[PurchaseOrder]
+    ) -> dict[UUID, dict]:
+        """Lines, net paid and received value for a page of orders, batched.
+
+        The purchase-orders page used to run four queries per row (lines,
+        paid, received value, labels): 90 orders cost 451 queries. Labels are
+        the router's one extra batched read; everything else lands here.
+        """
+        out: dict[UUID, dict] = {
+            order.id: {"lines": [], "paid": Decimal("0.00"), "received_value": Decimal("0.00")}
+            for order in orders
+        }
+        if not orders:
+            return out
+        order_ids = [order.id for order in orders]
+        for line in (
+            await session.execute(
+                select(PurchaseOrderLine)
+                .where(
+                    PurchaseOrderLine.tenant_id == tenant_id,
+                    PurchaseOrderLine.purchase_order_id.in_(order_ids),
+                )
+                .order_by(PurchaseOrderLine.position)
+            )
+        ).scalars():
+            out[line.purchase_order_id]["lines"].append(line)
+        paid_rows = (
+            await session.execute(
+                select(
+                    SupplierPayment.purchase_order_id,
+                    SupplierPayment.reverses_payment_id.is_(None),
+                    func.coalesce(func.sum(SupplierPayment.amount), 0),
+                )
+                .where(
+                    SupplierPayment.tenant_id == tenant_id,
+                    SupplierPayment.purchase_order_id.in_(order_ids),
+                )
+                .group_by(
+                    SupplierPayment.purchase_order_id,
+                    SupplierPayment.reverses_payment_id.is_(None),
+                )
+            )
+        ).all()
+        for po_id, is_payment, amount in paid_rows:
+            out[po_id]["paid"] += Decimal(amount) if is_payment else -Decimal(amount)
+        received = await SupplierService.received_values_for(session, tenant_id, orders)
+        for order in orders:
+            out[order.id]["paid"] = out[order.id]["paid"].quantize(_CENT)
+            out[order.id]["received_value"] = received[order.id]
+        return out
+
+    @staticmethod
     def payment_state(total: Decimal, paid: Decimal) -> str:
         if paid <= 0:
             return "unpaid"
@@ -948,6 +1109,14 @@ class SupplierPaymentService:
         if note and len(note) > 255:
             raise ValidationError("note must be at most 255 characters")
 
+        # Shape before state: a non-cash payment naming a drawer is invalid
+        # input whatever the balance says, and must be refused as such.
+        if session_id is not None and method != "cash":
+            raise ValidationError(
+                "only a cash payment comes out of a cash drawer: "
+                f"record this {method} payment without a shift"
+            )
+
         if purchase_order_id is not None:
             order = await PurchaseService.get(session, tenant_id, purchase_order_id)
             if order.supplier_id != supplier_id:
@@ -995,11 +1164,6 @@ class SupplierPaymentService:
         # it. Only cash touches the drawer: a card or bank transfer names no shift.
         drawer_session = None
         if session_id is not None:
-            if method != "cash":
-                raise ValidationError(
-                    "only a cash payment comes out of a cash drawer: "
-                    f"record this {method} payment without a shift"
-                )
             drawer_session = await _open_drawer(session, tenant_id, session_id)
 
         payment = SupplierPayment(
@@ -1148,6 +1312,30 @@ class SupplierReturnService:
                 )
             ).scalars()
         )
+
+    @staticmethod
+    async def lines_for_many(
+        session: AsyncSession, tenant_id: UUID, return_ids: list[UUID]
+    ) -> dict[UUID, list]:
+        """Return lines for a page of returns in one query (the list page ran
+        lines + labels per row)."""
+        from app.modules.purchasing.models import SupplierReturnLine
+
+        out: dict[UUID, list] = {rid: [] for rid in return_ids}
+        if not return_ids:
+            return out
+        for line in (
+            await session.execute(
+                select(SupplierReturnLine)
+                .where(
+                    SupplierReturnLine.tenant_id == tenant_id,
+                    SupplierReturnLine.supplier_return_id.in_(return_ids),
+                )
+                .order_by(SupplierReturnLine.position)
+            )
+        ).scalars():
+            out[line.supplier_return_id].append(line)
+        return out
 
     @staticmethod
     async def _returned_so_far(
@@ -1877,6 +2065,27 @@ class GoodsReceiptService:
         )
 
     @staticmethod
+    async def lines_for_many(
+        session: AsyncSession, tenant_id: UUID, receipt_ids: list[UUID]
+    ) -> dict[UUID, list[GoodsReceiptLine]]:
+        """Receipt lines for a list of receipts in one query."""
+        out: dict[UUID, list[GoodsReceiptLine]] = {rid: [] for rid in receipt_ids}
+        if not receipt_ids:
+            return out
+        for line in (
+            await session.execute(
+                select(GoodsReceiptLine)
+                .where(
+                    GoodsReceiptLine.tenant_id == tenant_id,
+                    GoodsReceiptLine.goods_receipt_id.in_(receipt_ids),
+                )
+                .order_by(GoodsReceiptLine.position)
+            )
+        ).scalars():
+            out[line.goods_receipt_id].append(line)
+        return out
+
+    @staticmethod
     async def list_for_po(
         session: AsyncSession, tenant_id: UUID, po_id: UUID
     ) -> list[GoodsReceipt]:
@@ -2028,19 +2237,20 @@ class CostCoverage:
                     "SELECT AVG(c.avg_cost) FROM variant_costs c "
                     "JOIN product_variants v ON v.id = c.variant_id "
                     "WHERE c.tenant_id = :tid AND v.product_id = :pid "
-                    "AND c.variant_id <> :vid AND c.avg_cost IS NOT NULL"
+                    "AND c.variant_id <> :vid AND c.avg_cost > 0"
                 ),
                 {"tid": str(tenant_id), "pid": str(product_id), "vid": str(variant_id)},
             )
         ).scalar_one_or_none()
         if sibling is not None:
-            return Decimal(str(sibling)).quantize(_CENT), "sibling_variant"
+            return Decimal(str(sibling)).quantize(_COST_PLACES), "sibling_variant"
 
         previous = (
             await session.execute(
                 text(
                     "SELECT new_avg_cost FROM variant_cost_history "
                     "WHERE tenant_id = :tid AND variant_id = :vid "
+                    "AND new_avg_cost > 0 "
                     "ORDER BY created_at DESC LIMIT 1"
                 ),
                 {"tid": str(tenant_id), "vid": str(variant_id)},

@@ -479,6 +479,8 @@ async def test_a_cash_supplier_payment_leaves_the_drawer(db, tenant_ctx) -> None
     """§3.1: a supplier paid from the till must show on the drawer, in the same transaction."""
     t = tenant_ctx.tenant_id
     sup = await _supplier(db, tenant_ctx)
+    var = await _variant(db, tenant_ctx)
+    await _po(db, tenant_ctx, sup, var, qty=10, cost="100.00")  # balance 1000 owed
     shift = await _shift(db, tenant_ctx)
     before = await _cash_totals(db, tenant_ctx, shift)
     payment = await SupplierPaymentService.create(
@@ -847,6 +849,8 @@ async def test_a_supplier_with_history_cannot_be_deleted_and_the_ledger_cannot_b
 async def test_a_payment_can_be_reversed_only_once(db, tenant_ctx) -> None:
     t = tenant_ctx.tenant_id
     sup = await _supplier(db, tenant_ctx)
+    var = await _variant(db, tenant_ctx)
+    await _po(db, tenant_ctx, sup, var, qty=1, cost="100.00")  # balance 100 owed
     pay = await SupplierPaymentService.create(db, t, supplier_id=sup.id, amount="50", method="card")
     rev = text(
         "insert into supplier_payments (id, tenant_id, supplier_id, amount, method, paid_on, "
@@ -871,6 +875,7 @@ async def test_payment_list_shows_each_payment_and_a_reversal_as_its_own_row(
         db, t, supplier_id=a.id, purchase_order_id=po.id, amount="30", method="card"
     )
     await SupplierPaymentService.create(db, t, supplier_id=a.id, amount="5", method="bank_transfer")
+    await _po(db, tenant_ctx, b, var, qty=1, cost="20.00")  # b is owed 20
     await SupplierPaymentService.create(db, t, supplier_id=b.id, amount="9", method="card")
     assert len(await SupplierPaymentService.list(db, t)) == 3
     assert {p.amount for p in await SupplierPaymentService.list(db, t, supplier_id=a.id)} == {
