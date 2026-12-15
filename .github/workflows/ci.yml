@@ -547,6 +547,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run check:headers
+      # Design guard (elevation phase 1): literal colours outside tokens
+      # may only shrink (ratchet); strict zones allow none.
+      - run: npm run design:guard
       - run: npm run lint
       # Unit tests (vitest): these never ran in CI before, so a broken cashier or
       # api client could merge green. Fast, no browser needed.
