@@ -7,7 +7,10 @@ import { fmtInt } from "@/cashier/lib/format";
 // — عدد صفوف الجدول المولّد فعلاً — مش من طول `rows`، وإلا الملخص كان بيعرض
 // «تركيبة 1» قبل أي توليد. الإجمالي بيتحسب من `rows` عشان يفضل هو كمية الموديل
 // حتى من غير تركيبات (الموديل القياسي).
+// رصيد تركيبة محفوظة ممكن يكون غير معروف (قراءة المخزون وقعت): ده مش صفر،
+// فالملخص بيقول «غير معروف الآن» بدل ما يومض بصفر لمنتج عنده رصيد فعلاً.
 export default function ProductSummarySection({ rows, variantCount }) {
+  const stockUnknown = rows.some((row) => row.stock == null);
   const pieces = rows.reduce((sum, row) => sum + Number(row.stock || 0), 0);
   const count = variantCount ?? rows.length;
 
@@ -21,11 +24,17 @@ export default function ProductSummarySection({ rows, variantCount }) {
 
       <div className={GRID2}>
         <FormField label="عدد التركيبات">
-          <div className={READONLY}>{fmtInt(count)}</div>
+          <div className={READONLY}>{count > 0 ? fmtInt(count) : "لسه ما اتولّدتش"}</div>
         </FormField>
-        <FormField label="إجمالي الرصيد الافتتاحي">
+        <FormField label="إجمالي القطع">
           <div className={READONLY}>
-            {fmtInt(pieces)} <span className="ms-1 text-xs font-normal text-muted-foreground">قطعة</span>
+            {stockUnknown ? (
+              "غير معروف الآن"
+            ) : (
+              <>
+                {fmtInt(pieces)} <span className="ms-1 text-xs font-normal text-muted-foreground">قطعة</span>
+              </>
+            )}
           </div>
         </FormField>
       </div>

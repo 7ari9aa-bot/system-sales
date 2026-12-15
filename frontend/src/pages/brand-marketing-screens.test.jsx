@@ -69,15 +69,16 @@ function mockBackend({ plan = "business", queueCount = 2, flagOff = false, libra
       return {
         mode: "shadow", flags: {}, link_route: "/settings/channels",
         channels: [
-          { platform: "facebook", connected: true, display_name: "صفحة المتجر", can_publish_now: false, supported_formats: [{ media_format: "post" }], unsupported_formats: [] },
-          { platform: "instagram", connected: false, can_publish_now: false, supported_formats: [], unsupported_formats: [] },
+          { platform: "facebook", connected: true, display_name: "صفحة المتجر", can_publish_now: false, supported_formats: [{ media_format: "feed" }], unsupported_formats: ["carousel", "story"] },
+          { platform: "instagram", connected: false, can_publish_now: false, supported_formats: [{ media_format: "feed" }, { media_format: "carousel" }, { media_format: "story" }], unsupported_formats: [] },
         ],
         excluded_channels: [
           { platform: "whatsapp", reason_ar: "مش ضمن تسويق البراند حاليا؛ فيسبوك وإنستجرام بس." },
           { platform: "tiktok", reason_ar: "مش ضمن تسويق البراند حاليا؛ فيسبوك وإنستجرام بس." },
         ],
         tools: [
-          { id: "publish", label_ar: "النشر", available: false, state: "unavailable", reason_ar: "النشر بيعدي على موافقة التاجر." },
+          { id: "publish", label_ar: "النشر", available: false, state: "unavailable", reason_ar: "النشر بيعدي على موافقة التاجر.", route: "/brand-marketing/review" },
+          { id: "review_content", label_ar: "مراجعة المحتوى", available: true, state: "available", reason_ar: "قرار التاجر من كارت المراجعة.", route: "/brand-marketing/review" },
         ],
       };
     if (path.startsWith("/marketing/workspace/settings"))
@@ -171,8 +172,82 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     expect(await screen.findByText(/مش ضمن تسويق البراند حاليا: واتساب وتيك توك/)).toBeTruthy();
     expect(screen.getByText("فيسبوك")).toBeTruthy();
     expect(screen.getByText("إنستجرام")).toBeTruthy();
+    // Backend media_format "feed" is a بوست, never the placeholder
+    // "شكل مدعوم"; unsupported formats are named, not omitted.
+    expect(screen.getByText(/أشكال مدعومة: بوست$/)).toBeTruthy();
+    expect(screen.getByText(/أشكال مدعومة: بوست، كاروسيل، ستوري/)).toBeTruthy();
+    expect(screen.getByText(/مش مدعوم هنا: كاروسيل، ستوري/)).toBeTruthy();
+    expect(screen.queryByText(/شكل مدعوم/)).toBeNull();
+    // Only the available tool carries an open link.
+    expect(screen.getAllByRole("link", { name: "افتح" })).toHaveLength(1);
     await waitFor(() =>
       expect(mockApi).toHaveBeenCalledWith("/marketing/workspace/channels-tools"));
+  });
+
+  it("shadow is warned once on review, not under every post", async () => {
+    const base = mockApi.getMockImplementation();
+    const post = (id, status) => ({
+      spec_id: id, status, revision: 1, spec_hash: `h-${id}`,
+      preview: {
+        headline: `بوست ${id}`, caption: "نص", product_title: "جاكيت",
+        price: "450", currency: "EGP", availability: "in_stock",
+        stock_count: 3, scheduled_at: null, cta: null, missing: [],
+        targets: [{
+          channel: "facebook", account_connected: true,
+          account_name: "صفحة المتجر", media_format: "feed", images: [],
+        }],
+      },
+    });
+    mockApi.mockImplementation(async (path, options = {}) => {
+      if (path.includes("queue?status=in_review"))
+        return { items: [post("a", "in_review"), post("b", "in_review")] };
+      if (path.includes("queue?status=approved"))
+        return { items: [post("c", "approved")] };
+      return base(path, options);
+    });
+    const { container } = render(page("/brand-marketing/review"));
+    expect(await screen.findByText("بوست a")).toBeTruthy();
+    expect(await screen.findByText("بوست c")).toBeTruthy();
+    expect(container.textContent.match(/وضع تجريبي/g)).toHaveLength(1);
+    expect(screen.getAllByText(/— بوست/)).toHaveLength(2);
+  });
+
+  it("scheduling banner names the trial mode once", async () => {
+    const base = mockApi.getMockImplementation();
+    mockApi.mockImplementation(async (path, options = {}) => {
+      if (path.startsWith("/marketing/workspace/scheduling"))
+        return {
+          mode: "shadow", can_schedule_real: false,
+          schedule_blockers: ["workspace_shadow", "publish_gate_shadow"],
+          schedule_note: "المواعيد دي خطة معدة للمراجعة؛ في وضع الظل مفيش جدولة حقيقية.",
+          items: [], conflicts: [], publish_records: [],
+          awaiting_schedule: {}, empty: false,
+        };
+      return base(path, options);
+    });
+    const { container } = render(page("/brand-marketing/scheduling"));
+    expect(await screen.findByText(/الجدولة الحقيقية مقفولة دلوقتي: الوضع التجريبي\./)).toBeTruthy();
+    expect(container.textContent.match(/تجريبي|وضع الظل/g)).toHaveLength(1);
+  });
+
+  it("no action form before brand data loads", async () => {
+    const base = mockApi.getMockImplementation();
+    mockApi.mockImplementation(async (path, options = {}) => {
+      if (path.startsWith("/marketing/workspace/brand-brain"))
+        return new Promise(() => {});
+      return base(path, options);
+    });
+    render(page("/brand-marketing/brand"));
+    expect(await screen.findByText("بنحمّل…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "احفظ كنسخة جديدة" })).toBeNull();
+    expect(screen.queryByText("ضيف قاعدة للدستور")).toBeNull();
+  });
+
+  it("insights empty state keeps sections and the experiment form", async () => {
+    render(page("/brand-marketing/insights"));
+    expect(await screen.findByRole("heading", { name: "الرؤى" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "سجّل تجربة" })).toBeTruthy();
+    expect(screen.getByText(/لسه مفيش تجارب مسجلة/)).toBeTruthy();
   });
 
   it("settings: grants toggle, autonomy honestly locked in shadow", async () => {

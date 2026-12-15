@@ -131,4 +131,24 @@ describe("voice-circle gutter reservation (live-review A)", () => {
     expect(settingsCss).not.toContain("padding-bottom: 144px");
     expect(settingsCss).toContain("padding: 20px");
   });
+
+  /** Live review 2026-12-15: bottom padding only clears the END of a
+   *  page — at every other scroll position the fixed circle (right-8,
+   *  44px) sat over the content column, whose right padding was only
+   *  32px (16px on mobile). The shells must reserve the physical-right
+   *  SAFE_GUTTER strip the circle docks in (pr-24 = 96px), on normal
+   *  pages and on the full-height work surfaces alike, so content ends
+   *  clear of the circle at any scroll position. Failing-first: no
+   *  pr-24 anywhere in DashboardLayout and no 96px right padding in
+   *  redesign.css on unfixed code. */
+  it("dashboard reserves the physical-right SAFE_GUTTER at lg", () => {
+    expect(SAFE_GUTTER).toBe(96);
+    // normal pages + full-height surfaces (inbox/assistant/brand/POS)
+    expect(dashboard.match(/lg:pr-24/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(dashboard).not.toContain("lg:pr-8");
+  });
+
+  it("settings reserves the physical-right SAFE_GUTTER at lg", () => {
+    expect(settingsCss).toContain("padding-right: 96px");
+  });
 });

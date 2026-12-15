@@ -15,22 +15,30 @@ import {
   profitErrorNotice,
 } from "./profitView";
 
+// The bidi token fmtMoney writes: isolate + amount + NBSP + LRO-pinned ج.م, so the sign
+// and the currency order survive RTL (a bare amount read as م.ج live).
+const M = (amount) => `\u2066${amount}\u00A0\u202Dج.م\u202C\u2069`;
+
 describe("money in a profit cell", () => {
   it("shows a profit with two decimals and the currency", () => {
-    expect(moneyCell(125.5)).toBe("125.50 ج.م");
+    expect(moneyCell(125.5)).toBe(M("125.50"));
   });
   it("keeps the minus sign on a loss instead of showing a bare amount", () => {
-    expect(moneyCell(-50)).toBe("-50.00 ج.م");
-    expect(moneyCell(-0.05)).toBe("-0.05 ج.م");
+    expect(moneyCell(-50)).toBe(M("-50.00"));
+    expect(moneyCell(-0.05)).toBe(M("-0.05"));
   });
   it("never prints a signed zero, and treats a missing figure as zero", () => {
-    expect(moneyCell(-0)).toBe("0.00 ج.م");
-    expect(moneyCell(null)).toBe("0.00 ج.م");
-    expect(moneyCell(undefined)).toBe("0.00 ج.م");
-    expect(moneyCell("")).toBe("0.00 ج.م");
+    expect(moneyCell(-0)).toBe(M("0.00"));
+    expect(moneyCell(null)).toBe(M("0.00"));
+    expect(moneyCell(undefined)).toBe(M("0.00"));
+    expect(moneyCell("")).toBe(M("0.00"));
+  });
+  it("never prints a signed zero for a loss that rounds to nothing", () => {
+    expect(moneyCell(-0.001)).toBe(M("0.00"));
+    expect(moneyCell(-0.004)).toBe(M("0.00"));
   });
   it("reads a negative string from the API as a loss too", () => {
-    expect(moneyCell("-12.30")).toBe("-12.30 ج.م");
+    expect(moneyCell("-12.30")).toBe(M("-12.30"));
   });
 });
 
@@ -166,15 +174,15 @@ describe("the totals row", () => {
       season: "",
       material: "",
       units: "40",
-      revenue: "5,000.00 ج.م",
-      cost: "3,000.00 ج.م",
-      profit: "2,000.00 ج.م",
+      revenue: M("5,000.00"),
+      cost: M("3,000.00"),
+      profit: M("2,000.00"),
       margin: "40.0٪",
     });
   });
   it("shows a loss in the totals with its sign", () => {
     const row = profitTotalsRow({ unitsSold: 1, revenue: 100, cost: 150, profit: -50, margin: -50 });
-    expect(row.profit).toBe("-50.00 ج.م");
+    expect(row.profit).toBe(M("-50.00"));
     expect(row.margin).toBe("-50.0٪");
   });
   it("has no totals row when the server sent none", () => {
@@ -213,7 +221,7 @@ describe("the columns the table is drawn from", () => {
     expect(col("margin").tone({ margin: 0 })).toBe("");
   });
   it("prints the loss with its minus sign and the margin with the Arabic percent", () => {
-    expect(col("profit").text(loss)).toBe("-30.00 ج.م");
+    expect(col("profit").text(loss)).toBe(M("-30.00"));
     expect(col("margin").text(loss)).toBe("-12.5٪");
   });
   it("falls back to a dash for a missing season, never to an empty cell", () => {
@@ -243,7 +251,7 @@ describe("the totals row keys match the columns", () => {
   });
   it("shows a loss in the totals too", () => {
     const t = profitTotalsRow({ unitsSold: 3, revenue: 100, cost: 150, profit: -50, margin: -50 });
-    expect(t.profit).toBe("-50.00 ج.م");
+    expect(t.profit).toBe(M("-50.00"));
     expect(t.margin).toBe("-50.0٪");
     expect(t.units).toBe("3");
   });

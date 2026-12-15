@@ -120,6 +120,8 @@ describe("the profit filters", () => {
   // "keeps the other filter" test is trying to observe.
   const picks = (values, onChange = () => {}) =>
     collect(ProfitFilters({ values, onChange, brands, seasons, materials }).props.children).filter((n) => n.props?.allLabel);
+  // Fields only: the page owns the one filter panel (period + these), so there is no
+  // second "فلاتر البحث" header or reset here to count or clear from.
 
   it("offers a brand, a season and a material filter, each with its Arabic label", () => {
     const html = renderToStaticMarkup(<ProfitFilters values={empty} onChange={() => {}} brands={brands} seasons={seasons} materials={materials} />);
@@ -146,25 +148,20 @@ describe("the profit filters", () => {
     ]);
   });
 
-  it("counts the filters in use", () => {
-    const html = (values) =>
-      renderToStaticMarkup(<ProfitFilters values={values} onChange={() => {}} brands={brands} seasons={seasons} materials={materials} />);
-    expect(html(empty)).not.toMatch(/num rounded-full/);
-    expect(html({ brand: "b1", season: "" })).toMatch(/num rounded-full[^>]*>1</);
-    expect(html({ brand: "b1", season: "AW26" })).toMatch(/num rounded-full[^>]*>2</);
-    expect(html({ brand: "b1", season: "AW26", material: "قطن" })).toMatch(/num rounded-full[^>]*>3</);
+  it("draws no filter panel of its own: no second header, count or reset", () => {
+    const html = renderToStaticMarkup(
+      <ProfitFilters values={{ brand: "b1", season: "AW26", material: "قطن" }} onChange={() => {}} brands={brands} seasons={seasons} materials={materials} />,
+    );
+    expect(html).not.toContain("فلاتر البحث");
+    expect(html).not.toContain("مسح الفلاتر");
+    expect(html).not.toMatch(/num rounded-full/);
   });
 
-  it("clears every filter on reset, and keeps the others when one changes", () => {
+  it("keeps the other filters when one changes", () => {
     let got = null;
     const onChange = (v) => {
       got = v;
     };
-    const panel = ProfitFilters({ values: { brand: "b1", season: "AW26", material: "قطن" }, onChange, brands, seasons, materials });
-    // FilterPanel is the root: its onReset and each Pick's onChange are the two ways values move.
-    expect(panel.props.onReset).toBeTypeOf("function");
-    panel.props.onReset();
-    expect(got).toEqual({ brand: "", season: "", material: "" });
 
     const seasonPick = picks({ brand: "b1", season: "AW26", material: "قطن" }, onChange).find((n) => n.props.label === "الموسم");
     seasonPick.props.onChange("SS26");

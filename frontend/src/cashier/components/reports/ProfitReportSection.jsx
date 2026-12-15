@@ -71,7 +71,7 @@ export default function ProfitReportSection({ rows = [], totals = null }) {
             <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.profitTitle", "الربح حسب الصنف")}</h2>
           </div>
           <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
-            {localize(t, "cashier.reports.profitEmpty", "لا توجد مبيعات في هذه الفترة بالفلتر المختار، فلا ربح يُحسب. اختر فترة أطول أو أزل فلتر العلامة أو الموسم.")}
+            {localize(t, "cashier.reports.profitEmpty", "لا توجد مبيعات في هذه الفترة بالفلاتر المختارة، فلا ربح يُحسب. اختر فترة أطول أو أزل فلتر العلامة أو الموسم أو الخامة.")}
           </p>
         </div>
       ) : (

@@ -27,10 +27,15 @@
 }
 .rs-settings-mainwrap { order: 2; flex: 1; min-width: 0; padding: 20px; display: flex; flex-direction: column; }
 @media (min-width: 1024px) {
-  /* Bottom voice gutter (112px = SAFE_GUTTER 96 + 16): the idle
-     circle docks at the right edge, where RTL section titles start;
-     without the reservation it covered rail titles on scroll. */
-  .rs-settings-mainwrap { padding-bottom: 112px; }
+  /* Voice gutter: the idle circle docks in the physical-right
+     SAFE_GUTTER strip (96px, see FloatingVoiceCall), where RTL section
+     titles start. Reserving that strip keeps content clear of the
+     circle at any scroll position (live review 2026-12-15: the old
+     bottom-only reservation cleared the page end but the fixed circle
+     still covered rail titles/cards while scrolling). The bottom
+     padding stays so the last card also clears it below lg widths
+     inside this breakpoint's short viewports. */
+  .rs-settings-mainwrap { padding-right: 96px; padding-bottom: 112px; }
 }
 .rs-settings-content { width: 100%; max-width: 1280px; margin-inline: auto; flex: 1; display: flex; flex-direction: column; }
 .rs-page, .rs-shell-page { width: 100%; flex: 1; display: flex; flex-direction: column; }

@@ -18,16 +18,17 @@ function computeSizeSummary(rows) {
   const map = new Map();
   for (const r of rows) {
     const s = r.size || "بدون مقاس";
-    if (!map.has(s)) map.set(s, { count: 0, stock: 0, colors: new Set() });
+    if (!map.has(s)) map.set(s, { count: 0, stock: 0, unknown: false, colors: new Set() });
     const entry = map.get(s);
     entry.count += 1;
+    if (r.stock == null) entry.unknown = true;
     entry.stock += Number(r.stock || 0);
     if (r.color) entry.colors.add(r.color);
   }
   return Array.from(map.entries()).map(([size, data]) => ({
     size,
     colorsCount: data.colors.size,
-    stock: data.stock,
+    stock: data.unknown ? null : data.stock,
     combinations: data.count,
   }));
 }
@@ -131,7 +132,7 @@ export function VariantsMatrixBody({
                   className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5"
                 >
                   <strong className="text-foreground">{s.size}</strong>
-                  <span>({s.colorsCount} ألوان — {s.stock} قطعة)</span>
+                  <span>({s.colorsCount} ألوان — {s.stock == null ? "الرصيد غير معروف" : `${s.stock} قطعة`})</span>
                 </span>
               ))}
             </div>
@@ -166,12 +167,14 @@ export function VariantsMatrixBody({
           <span className="font-bold text-foreground">إضافة تركيبة خاصة بالموديل:</span>
           <Input
             placeholder="اسم اللون (مثال: كشمير)"
+            aria-label="لون التركيبة الخاصة"
             value={customColor}
             onChange={(e) => setCustomColor(e.target.value)}
             className="h-8 w-36 text-xs bg-background"
           />
           <Input
             placeholder="المقاس (مثال: سنتين)"
+            aria-label="مقاس التركيبة الخاصة"
             value={customSize}
             onChange={(e) => setCustomSize(e.target.value)}
             className="h-8 w-28 text-xs bg-background"
@@ -179,6 +182,7 @@ export function VariantsMatrixBody({
           {hasAxis && (
             <Input
               placeholder={`قيمة ${thirdAxisName}`}
+              aria-label={`قيمة ${thirdAxisName} للتركيبة الخاصة`}
               value={customThird}
               onChange={(e) => setCustomThird(e.target.value)}
               className="h-8 w-28 text-xs bg-background"
@@ -242,25 +246,26 @@ export function VariantsMatrixBody({
             <div className="grid grid-cols-2 gap-3">
               <label className="col-span-2 space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground">كود الصنف</span>
-                <Input value={row.sku} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-full text-xs" />
+                <Input value={row.sku} aria-label={`كود صنف ${row.color} مقاس ${row.size}`} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-full text-xs" />
               </label>
               <label className="col-span-2 space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground">الباركود</span>
                 <Input
                   value={row.barcode}
                   placeholder={row.autoBarcode ? AUTO_HINT : "اضغط «توليد الباركودات»"}
+                  aria-label={`باركود ${row.color} مقاس ${row.size}`}
                   onChange={(e) => onChange(row.id, { barcode: e.target.value, autoBarcode: false })}
                   className="num h-8 w-full text-xs"
                 />
               </label>
               <label className="space-y-1">
                 <span className="text-[11px] font-semibold text-muted-foreground">سعر البيع</span>
-                <Input type="number" value={row.sellPrice} onChange={(e) => onChange(row.id, { sellPrice: Number(e.target.value) })} className="num h-8 w-full" />
+                <Input type="number" value={row.sellPrice} aria-label={`سعر بيع ${row.color} مقاس ${row.size}`} onChange={(e) => onChange(row.id, { sellPrice: Number(e.target.value) })} className="num h-8 w-full" />
               </label>
               <div className="space-y-1">
-                <span className="text-[11px] font-semibold text-muted-foreground">رصيد افتتاحي</span>
+                <span className="text-[11px] font-semibold text-muted-foreground">{isSaved(row) ? "الرصيد الحالي" : "رصيد افتتاحي"}</span>
                 {isSaved(row) ? (
-                  <p className="flex h-8 items-center text-xs text-muted-foreground" title="الرصيد الحالي؛ يتغيّر من الجرد أو حركات المخزون">{row.stock == null ? "من الجرد" : `${row.stock} قطعة (من الجرد)`}</p>
+                  <p className="flex h-8 items-center text-xs text-muted-foreground" title="الرصيد الحالي؛ يتغيّر من الجرد أو حركات المخزون">{row.stock == null ? "غير معروف الآن" : `${row.stock} قطعة`}</p>
                 ) : (
                   <Input
                     type="number"
@@ -304,12 +309,13 @@ export function VariantsMatrixBody({
                 <td className="h-[34px] px-2.5 py-0 text-center font-semibold">{row.size}</td>
                 {hasThird && <td className="h-[34px] px-2.5 py-0 text-center font-semibold">{row.third || "—"}</td>}
                 <td className="h-[34px] px-2.5 py-0">
-                  <Input value={row.sku} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-[170px] text-xs" />
+                  <Input value={row.sku} aria-label={`كود صنف ${row.color} مقاس ${row.size}`} onChange={(e) => onChange(row.id, { sku: e.target.value })} className="num h-8 w-[170px] text-xs" />
                 </td>
                 <td className="h-[34px] px-2.5 py-0">
                   <Input
                     value={row.barcode}
                     placeholder={row.autoBarcode ? AUTO_HINT : "اضغط «توليد الباركودات»"}
+                    aria-label={`باركود ${row.color} مقاس ${row.size}`}
                     onChange={(e) => onChange(row.id, { barcode: e.target.value, autoBarcode: false })}
                     className="num h-8 w-[150px] text-xs"
                   />
@@ -318,18 +324,20 @@ export function VariantsMatrixBody({
                   <Input
                     type="number"
                     value={row.sellPrice}
+                    aria-label={`سعر بيع ${row.color} مقاس ${row.size}`}
                     onChange={(e) => onChange(row.id, { sellPrice: Number(e.target.value) })}
                     className="num h-8 w-24"
                   />
                 </td>
                 <td className="h-[34px] px-2.5 py-0 text-center">
                   {isSaved(row) ? (
-                    <span className="text-xs text-muted-foreground" title="الرصيد الحالي؛ يتغيّر من الجرد أو حركات المخزون">{row.stock == null ? "من الجرد" : `${row.stock} قطعة (من الجرد)`}</span>
+                    <span className="text-xs text-muted-foreground" title="الرصيد الحالي؛ يتغيّر من الجرد أو حركات المخزون">{row.stock == null ? "غير معروف الآن" : `${row.stock} قطعة`}</span>
                   ) : (
                     <Input
                       type="number"
                       min={0}
                       value={row.stock}
+                      aria-label={`رصيد افتتاحي ${row.color} مقاس ${row.size}`}
                       onChange={(e) => onChange(row.id, { stock: Number(e.target.value) })}
                       className="num mx-auto h-8 w-20 text-center"
                     />
@@ -340,6 +348,7 @@ export function VariantsMatrixBody({
                     type="number"
                     min={0}
                     value={row.reorderLevel ?? 0}
+                    aria-label={`حد تنبيه ${row.color} مقاس ${row.size}`}
                     onChange={(e) => onChange(row.id, { reorderLevel: e.target.value })}
                     className="num mx-auto h-8 w-20 text-center"
                     title="عند وصول الرصيد إلى هذا الرقم يظهر تنبيه نقص؛ والقيمة صفر تعني استخدام الحد العام للمحل. هذا هو الرقم الوحيد الذي يقرأه تنبيه نقص المخزون."

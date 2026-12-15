@@ -3358,12 +3358,14 @@ class PosService(PosReceiptReads):
         names = await StockViewService.names_for(session, tenant_id, [t[0] for t in ranked])
         out = []
         for variant_id, qty, r_qty, net_qty, net_revenue in ranked:
-            title, sku = names.get(variant_id, (None, None))
+            title, sku, colour, size = names.get(variant_id, (None, None, "", ""))
             out.append(
                 {
                     "variant_id": str(variant_id),
                     "product_title": title,
                     "sku": sku,
+                    "colour": colour,
+                    "size": size,
                     "sold_qty": qty,
                     "returned_qty": r_qty,
                     "net_qty": net_qty,

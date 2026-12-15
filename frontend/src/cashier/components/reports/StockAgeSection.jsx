@@ -8,6 +8,7 @@ import {
 } from "@/cashier/components/reports/stockAgeView";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
+import { fmtInt } from "@/cashier/lib/format";
 
 const SUB = "mt-0.5 block text-[11px] text-muted-foreground";
 
@@ -59,7 +60,7 @@ export default function StockAgeSection({ buckets = [], rows = [], rowsTruncated
       )}
       <ReportTable
         title={localize(t, "cashier.reports.ageTitle", "عمر المخزون")}
-        description={localize(t, "cashier.reports.ageDesc", "كل شريحة عمر فيها كام قطعة وبكام بالتكلفة، الأحدث الأول")}
+        description={localize(t, "cashier.reports.ageDesc", "عدد القطع وقيمتها بالتكلفة في كل شريحة عمر، الأحدث أولًا")}
         columns={draw(stockAgeBucketColumns(t))}
         rows={buckets ?? []}
         totals={stockAgeBucketTotalsRow(totals, t)}
@@ -69,8 +70,8 @@ export default function StockAgeSection({ buckets = [], rows = [], rowsTruncated
         title={localize(t, "cashier.reports.ageOldestTitle", "أقدم المقاسات على الرف")}
         description={
           rowsTruncated > 0
-            ? localize(t, "cashier.reports.ageOldestTruncated", "الأقدم الأول، و{n} مقاس أحدث مش معروض هنا", { n: rowsTruncated })
-            : localize(t, "cashier.reports.ageOldestDesc", "الأقدم الأول، واللي قيمته أكبر يبان قبل اللي في نفس العمر")
+            ? localize(t, "cashier.reports.ageOldestTruncated", "الأقدم أولًا، و{n} مقاس أحدث غير معروض هنا", { n: fmtInt(rowsTruncated) })
+            : localize(t, "cashier.reports.ageOldestDesc", "الأقدم أولًا، وعند تساوي العمر الأكبر قيمة أولًا")
         }
         columns={draw(stockAgeColumns(t))}
         rows={rows ?? []}

@@ -99,6 +99,24 @@ describe("the backend palette is the single source of colours", () => {
     await waitFor(() => expect(localStorage.getItem(KEY)).toBeNull());
   });
 
+  it("re-adding an existing colour in another spelling selects it, never duplicates it", async () => {
+    const onToggleColor = vi.fn();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ProductVariantsPicker {...props} onToggleColor={onToggleColor} />
+      </QueryClientProvider>
+    );
+    fireEvent.click(screen.getByText("إضافة لون مخصص"));
+    fireEvent.change(screen.getByPlaceholderText(/مثال: كشمير/), {
+      target: { value: "  أسود  " },
+    });
+    fireEvent.click(screen.getByText("حفظ واستخدام هذا اللون"));
+    await waitFor(() => expect(onToggleColor).toHaveBeenCalledWith("أسود"));
+    expect(saveShopColours).not.toHaveBeenCalled();
+    expect(screen.getAllByText("أسود")).toHaveLength(1);
+  });
+
   it("quick swatches come from the backend palette, stale beige included", () => {
     draw();
     fireEvent.click(screen.getByText("إضافة لون مخصص"));

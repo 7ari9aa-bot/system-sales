@@ -111,9 +111,12 @@ export default function LibraryPage({ enabled }) {
       }
     >
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
-      {lib.data?.counts && Object.keys(lib.data.counts).length > 0 ? (
+      {lib.state === "ready" && lib.data?.counts
+        && Object.values(lib.data.counts).some((v) => v > 0) ? (
         <p className="text-sm text-muted-foreground">
-          {Object.entries(lib.data.counts).map(([k, v]) => `${KIND_AR[k] || "أصول"}: ${v}`).join(" — ")}
+          {Object.entries(lib.data.counts)
+            .filter(([, v]) => v > 0)
+            .map(([k, v]) => `${KIND_AR[k] || "أصول"}: ${v}`).join(" — ")}
         </p>
       ) : null}
 
@@ -163,7 +166,7 @@ export default function LibraryPage({ enabled }) {
         </div>
       </DataState>
 
-      {assets.length > 0 ? (
+      {lib.state === "ready" && assets.length > 0 ? (
         <div className="space-y-2 text-center">
           <p className="text-sm text-muted-foreground" data-testid="bm-library-total">
             عرض <bdi>{assets.length}</bdi> من <bdi>{total}</bdi> أصل
@@ -187,6 +190,10 @@ export default function LibraryPage({ enabled }) {
         </div>
       ) : null}
 
+      {/* Registering waits for the library read (ready or honestly
+          empty); under loading/error it was an action button before
+          any data existed. */}
+      {lib.state === "ready" || lib.state === "empty" ? (
       <details className={cardCls}>
         <summary className="min-h-11 cursor-pointer font-semibold text-foreground">سجّل أصل</summary>
         <div className="space-y-3 pt-2">
@@ -224,6 +231,7 @@ export default function LibraryPage({ enabled }) {
           <p className="text-xs text-muted-foreground">التسجيل مش فحص: الأصل بيبدأ «لسه ما اتفحصش» لحد ما يتقاس فعليا.</p>
         </div>
       </details>
+      ) : null}
     </Page>
   );
 }

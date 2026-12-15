@@ -30,6 +30,7 @@ export default function ProductBasicsSection({ form, onPatch, sizePreset, onSize
             value={form.name}
             onChange={(e) => onPatch({ name: e.target.value })}
             placeholder="مثال: فستان ورد"
+            aria-label="اسم الموديل"
             className={INPUT}
           />
         </FormField>
@@ -71,7 +72,7 @@ export default function ProductBasicsSection({ form, onPatch, sizePreset, onSize
 
         <FormField label="نظام المقاسات">
           <Select value={resolveSizePreset(options.sizeSets, sizePreset)} onValueChange={onSizePresetChange}>
-            <SelectTrigger className={SELECT_TRIGGER}>
+            <SelectTrigger className={SELECT_TRIGGER} aria-label="نظام المقاسات">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -89,7 +90,7 @@ export default function ProductBasicsSection({ form, onPatch, sizePreset, onSize
             value={form.targetGender || "all"}
             onValueChange={(val) => onPatch({ targetGender: val === "all" ? "" : val })}
           >
-            <SelectTrigger className={SELECT_TRIGGER}>
+            <SelectTrigger className={SELECT_TRIGGER} aria-label="الجنس">
               <SelectValue placeholder="اختر الجنس" />
             </SelectTrigger>
             <SelectContent>

@@ -84,9 +84,13 @@ export function isFormDirty(commonData, modelsData) {
     (m) =>
       (m.name ?? "").trim().length > 0 ||
       Number(m.sellPrice) > 0 ||
+      Number(m.unitCost) > 0 ||
+      Number(m.threshold) > 0 ||
       (m.rows ?? []).length > 0 ||
       (m.colors ?? []).length > 0 ||
       (m.sizes ?? []).length > 0 ||
+      (m.thirds ?? []).length > 0 ||
+      Boolean(String(m.thirdAxis ?? "").trim()) ||
       Number(m.totalQuantity) > 0
   );
 }
@@ -139,7 +143,7 @@ function validateBatchModels(modelsList, warehouses, primaryWarehouseId, baseSku
 
     const mName = m.name?.trim() || `موديل ${i + 1}`;
     if (!m.name || m.name.trim().length < 2) {
-      return `الموديل ${i + 1} ينقصه اسم الموديل (حرفان على الأقل)`;
+      return `الموديل ${i + 1} ينقصه اسم الموديل (3 أحرف على الأقل)`;
     }
     if (!m.sellPrice || Number(m.sellPrice) <= 0) {
       return `الموديل ${i + 1} (${mName}): سعر البيع يجب أن يكون أكبر من صفر`;
@@ -462,16 +466,19 @@ export default function ProductForm({
   }
 
   function toggleColor(name) {
+    // نفس اللون بمسافات أو حالة أحرف مختلفة مش لونين: الإلغاء بيمسح كل صوره
+    // وتركيباته، والإضافة ما بتكررش لون موجود أصلاً.
+    const key = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
     setModels((prev) =>
       prev.map((m, idx) => {
         if (idx !== activeIdx) return m;
-        const exists = m.colors.includes(name);
+        const exists = m.colors.some((c) => key(c) === key(name));
         // إلغاء لون بيمسح تركيباته من الجدول: الجدول لازم يعكس الاختيار الحالي،
         // مش يفضل فيه 4 تركيبات والاختيار بقى (0 لون × 0 مقاس).
-        const nextRows = exists ? (m.rows ?? []).filter((r) => r.color !== name) : (m.rows ?? []);
+        const nextRows = exists ? (m.rows ?? []).filter((r) => key(r.color) !== key(name)) : (m.rows ?? []);
         return {
           ...m,
-          colors: exists ? m.colors.filter((c) => c !== name) : [...m.colors, name],
+          colors: exists ? m.colors.filter((c) => key(c) !== key(name)) : [...m.colors, name],
           rows: nextRows,
         };
       })
@@ -814,7 +821,7 @@ export default function ProductForm({
   const canSaveBatch =
     models.length > 1 &&
     pendingModels.length > 0 &&
-    pendingModels.every((m) => m.name.trim().length > 1 && Number(m.sellPrice) > 0);
+    pendingModels.every((m) => m.name.trim().length > 2 && Number(m.sellPrice) > 0);
 
   const canSave = models.length === 1 ? canSaveSingle : canSaveBatch;
 
@@ -824,17 +831,25 @@ export default function ProductForm({
   const saveBlockers =
     models.length === 1
       ? [
-          cur.name.trim().length <= 2 ? "اسم الموديل قصير (3 أحرف على الأقل)" : null,
-          !(Number(cur.sellPrice) > 0) ? "سعر البيع يجب أن يكون أكبر من صفر" : null,
-          effectiveRows.some((r) => !(Number(r.sellPrice) > 0))
+          cur.name.trim().length === 0
+            ? "اكتب اسم الموديل (3 أحرف على الأقل)"
+            : cur.name.trim().length <= 2
+              ? "اسم الموديل قصير (3 أحرف على الأقل)"
+              : null,
+          !(Number(cur.sellPrice) > 0) ? "اكتب سعر البيع (أكبر من صفر)" : null,
+          Number(cur.sellPrice) > 0 && effectiveRows.some((r) => !(Number(r.sellPrice) > 0))
             ? "بعض التركيبات بلا سعر بيع — عدّل سعر الموديل أو سعر التركيبة نفسها"
             : null,
           allocationProblem(effectiveRows, activeWarehouses, common.warehouseId) || null,
         ].filter(Boolean)
-      : pendingModels.flatMap((m) => [
-          m.name.trim().length <= 1 ? `الموديل «${m.name.trim() || "بدون اسم"}» ينقصه اسم` : null,
-          !(Number(m.sellPrice) > 0) ? `الموديل «${m.name.trim() || "بدون اسم"}» ينقصه سعر بيع` : null,
-        ]).filter(Boolean);
+      : pendingModels.flatMap((m) => {
+          // A name carrying « or » would break the quoted label around it.
+          const label = m.name.trim().replace(/[«»]/g, "") || "بدون اسم";
+          return [
+            m.name.trim().length <= 2 ? `الموديل «${label}» ينقصه اسم (3 أحرف على الأقل)` : null,
+            !(Number(m.sellPrice) > 0) ? `الموديل «${label}» ينقصه سعر بيع` : null,
+          ];
+        }).filter(Boolean);
 
   // إرسال البيانات للحفظ
   function handleFormSubmit() {
@@ -951,7 +966,7 @@ export default function ProductForm({
               <button
                 type="button"
                 onClick={() => {
-                  clearDraftStorage();
+                  clearDraftStorage(draftKey);
                   setHasDraftNotice(false);
                   setModels([createEmptyModelItem(0, common.brandId)]);
                   setActiveIdx(0);
@@ -1360,7 +1375,9 @@ export default function ProductForm({
             </span>
             <span className="text-xs text-muted-foreground">
               {models.length === 1
-                ? `(${curRows.length > 0 ? `${curRows.length} تركيبة مقاس × لون` : "موديل قياسي"} — إجمالي ${totalPiecesActive} قطعة)`
+                ? totalPiecesActive > 0
+                  ? `(${curRows.length > 0 ? `${curRows.length} تركيبة مقاس × لون` : "موديل قياسي"} — إجمالي ${totalPiecesActive} قطعة)`
+                  : `(${curRows.length > 0 ? `${curRows.length} تركيبة مقاس × لون` : "موديل قياسي"} — تعريف من غير كمية)`
                 : isPartialBatch
                   ? `(تم حفظ ${doneCount} من ${models.length} موديل — متبقي ${models.length - doneCount})`
                   : `(الموديل الحالي: ${totalPiecesActive} قطعة — إجمالي كل الموديلات: ${totalPiecesAllModels} قطعة)`}
@@ -1369,7 +1386,7 @@ export default function ProductForm({
           <div className="flex items-center gap-3">
             {!canWrite && (
               <span className="text-xs font-semibold text-muted-foreground" data-testid="product-form-readonly">
-                اطلب من صاحب المحل يفتح لك صلاحية تعديل المنتجات — النموذج للعرض فقط.
+                اطلب من صاحب المحل يفتح لك صلاحية تعديل المنتجات (products:write) — النموذج للعرض فقط.
               </span>
             )}
             <button

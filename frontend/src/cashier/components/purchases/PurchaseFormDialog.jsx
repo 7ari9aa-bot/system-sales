@@ -163,7 +163,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
         <DialogHeader>
           <DialogTitle className="font-heading text-base">تسجيل توريد جديد</DialogTitle>
           <DialogDescription>
-            «وصلت بضاعة»: الكمية تدخل المخزن المختار ويدخل سعر الشراء في متوسط تكلفة الصنف، أو احفظها مسودة «طلبت من مورد» من غير ما تتحرك كمية. المورد اختياري، والدفع منفصل ويمكنك تسجيله بعد ذلك.
+            «وصلت بضاعة»: الكمية تدخل المخزن المختار، وسعر شراء القطعة يدخل في متوسط تكلفة الصنف. أو احفظها مسودة «طلبت من مورد» من غير ما تتحرك كمية. المورد اختياري، والدفع منفصل ويمكن تسجيله بعد ذلك.
           </DialogDescription>
         </DialogHeader>
 
@@ -179,7 +179,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                 else setForm((prev) => ({ ...prev, supplierId: v, supplierName: "" }));
               }}
             >
-              <SelectTrigger><SelectValue placeholder="بدون مورد" /></SelectTrigger>
+              <SelectTrigger aria-label="المورد (اختياري)"><SelectValue placeholder="بدون مورد" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">بدون مورد</SelectItem>
                 {suppliers.filter((s) => s.status === "active").map((s) => <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>)}
@@ -200,17 +200,17 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">المخزن اللي هتدخل فيه البضاعة</Label>
             <Select value={form.warehouseId || "none"} onValueChange={(v) => set("warehouseId", v === "none" ? "" : v)}>
-              <SelectTrigger><SelectValue placeholder="اختر المخزن" /></SelectTrigger>
+              <SelectTrigger aria-label="المخزن اللي هتدخل فيه البضاعة"><SelectValue placeholder="اختر المخزن" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">اختر المخزن</SelectItem>
                 {activeWarehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            {activeWarehouses.length === 0 && <p className="mt-1 text-[11px] text-muted-foreground">جارٍ تحميل المخازن… لو ما ظهرتش، أعد تحميل الصفحة.</p>}
+            {activeWarehouses.length === 0 && <p className="mt-1 text-[11px] text-muted-foreground">لسه مفيش مخزن ظاهر — لو ما ظهرش بعد لحظة، أعد تحميل الصفحة.</p>}
           </div>
           <div>
-            <Label className="mb-1.5 block text-xs text-muted-foreground">تاريخ الفاتورة</Label>
-            <Input type="date" lang="ar-EG" value={form.date} onChange={(e) => set("date", e.target.value)} />
+            <Label className="mb-1.5 block text-xs text-muted-foreground">تاريخ التوريد</Label>
+            <Input type="date" lang="ar-EG" aria-label="تاريخ التوريد" value={form.date} onChange={(e) => set("date", e.target.value)} />
           </div>
         </div>
 
@@ -237,6 +237,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                   setTerm(e.target.value);
                 }}
                 placeholder="ابحث بالاسم أو الباركود أو الكود"
+                aria-label="بحث عن صنف لإضافته كبند"
               />
               {!picked && matches.length > 0 && (
                 <ul className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-md">
@@ -257,14 +258,22 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                 </ul>
               )}
             </div>
-            <Input inputMode="numeric" className="num" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="الكمية" />
-            <Input inputMode="decimal" className="num" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} placeholder="سعر الشراء" />
+            <Input inputMode="numeric" className="num" value={qty} onChange={(e) => setQty(e.target.value)} placeholder="الكمية" aria-label="كمية البند بالقطعة" />
+            <Input inputMode="decimal" className="num" value={unitCost} onChange={(e) => setUnitCost(e.target.value)} placeholder="سعر شراء القطعة" aria-label="سعر شراء القطعة" />
             <Button type="button" variant="outline" onClick={add}><Plus />إضافة</Button>
           </div>
-          {costPreview && <p className="num mt-1 text-[11px] text-muted-foreground">سعر الوحدة: {fmtMoney(costPreview)}</p>}
+          {costPreview && <p className="num mt-1 text-[11px] text-muted-foreground">سعر شراء القطعة: {fmtMoney(costPreview)}</p>}
           {costVariantId && (
             <p className="num mt-1 text-[11px] text-muted-foreground">
-              متوسط التكلفة الحالي: {avgCost.data?.avg_cost ? fmtMoney(avgCost.data.avg_cost) : "لسه مفيش تكلفة مسجلة"} (للقراءة فقط — بيتحسب من الاستلامات)
+              متوسط التكلفة الحالي:{" "}
+              {avgCost.isLoading
+                ? "جارٍ التحميل…"
+                : avgCost.isError
+                  ? "تعذّر تحميله الآن"
+                  : avgCost.data?.avg_cost
+                    ? fmtMoney(avgCost.data.avg_cost)
+                    : "لسه مفيش تكلفة مسجلة"}{" "}
+              (للقراءة فقط — بيتحسب من الاستلامات)
             </p>
           )}
         </div>
@@ -345,12 +354,15 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
               </div>
               <div className="mt-3 flex flex-wrap items-end gap-3">
                 <div>
-                  <Label className="mb-1.5 block text-xs text-muted-foreground">تكلفة القطعة</Label>
-                  <Input inputMode="decimal" className="num w-36" value={matrixCost} onChange={(e) => setMatrixCost(e.target.value)} placeholder="سعر شراء القطعة" />
+                  <Label className="mb-1.5 block text-xs text-muted-foreground">سعر شراء القطعة</Label>
+                  <Input inputMode="decimal" className="num w-36" value={matrixCost} onChange={(e) => setMatrixCost(e.target.value)} placeholder="سعر شراء القطعة" aria-label="سعر شراء القطعة للمصفوفة" />
                 </div>
                 <Button type="button" variant="outline" onClick={addMatrix}><Plus />إضافة المصفوفة للبنود</Button>
                 <p className="num text-[11px] text-muted-foreground">
-                  {fmtInt(Object.values(matrixQty).reduce((s, v) => s + (parseInt(v, 10) || 0), 0))} قطعة في المصفوفة
+                  {(() => {
+                    const pieces = Object.values(matrixQty).reduce((s, v) => s + (parseInt(v, 10) || 0), 0);
+                    return pieces > 0 ? `${fmtInt(pieces)} قطعة في المصفوفة` : "لسه ما كتبتش كميات في المصفوفة";
+                  })()}
                 </p>
               </div>
             </>
@@ -367,7 +379,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                   <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center font-semibold">م</th>
                   <th className="h-8 px-2.5 py-0 text-start font-semibold">الصنف</th>
                   <th className="h-8 px-2.5 py-0 text-center font-semibold">الكمية</th>
-                  <th className="h-8 px-2.5 py-0 text-start font-semibold">سعر الوحدة</th>
+                  <th className="h-8 px-2.5 py-0 text-start font-semibold">سعر شراء القطعة</th>
                   <th className="h-8 px-2.5 py-0 text-start font-semibold">الإجمالي</th>
                   <th className="w-10" />
                 </tr>
@@ -392,21 +404,27 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
 
         <div>
           <Label className="mb-1.5 block text-xs text-muted-foreground">ملاحظة (اختياري)</Label>
-          <Input value={form.note} maxLength={255} onChange={(e) => set("note", e.target.value)} />
+          <Input value={form.note} maxLength={255} aria-label="ملاحظة (اختياري)" onChange={(e) => set("note", e.target.value)} />
         </div>
 
         {shown && <p role="alert" className="rounded-md border border-[#F1C7C3] bg-[#FDECEA] px-3 py-2 text-xs font-semibold text-[#B3261E]">{shown}</p>}
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="num text-sm">
-            {fmtInt(piecesOf(form.lines))} قطعة • الإجمالي <span className="font-heading text-base font-bold">{fmtMoney(total)}</span>
+            {form.lines.length === 0 ? (
+              <span className="text-muted-foreground">أضف بندًا واحدًا على الأقل عشان الحفظ يتفعّل</span>
+            ) : (
+              <>
+                {fmtInt(piecesOf(form.lines))} قطعة • الإجمالي <span className="font-heading text-base font-bold">{fmtMoney(total)}</span>
+              </>
+            )}
           </p>
           <div className="flex flex-wrap gap-3">
             <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>رجوع</Button>
-            <Button variant="outline" className="font-bold" disabled={pending || form.lines.length === 0} onClick={() => submit(false)}>
+            <Button variant="outline" className="font-bold" disabled={pending || form.lines.length === 0} title={pending ? "جارٍ الحفظ…" : form.lines.length === 0 ? "أضف بندًا واحدًا على الأقل أولًا" : undefined} onClick={() => submit(false)}>
               حفظ كمسودة (طلبت من مورد)
             </Button>
-            <Button className="font-bold" disabled={pending || form.lines.length === 0} onClick={() => submit(true)}>
+            <Button className="font-bold" disabled={pending || form.lines.length === 0} title={pending ? "جارٍ الحفظ…" : form.lines.length === 0 ? "أضف بندًا واحدًا على الأقل أولًا" : undefined} onClick={() => submit(true)}>
               <Save />
               {pending ? "جارٍ الحفظ..." : "حفظ واستلام البضاعة"}
             </Button>

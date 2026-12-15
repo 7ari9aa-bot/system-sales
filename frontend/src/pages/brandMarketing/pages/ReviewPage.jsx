@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { api } from "@/lib/api";
 import {
   DataState, Page, Pill, ShadowNote, ar, btnGhost, btnPrimary, cardCls,
-  channelAr, errorAr, fmtDate, inputCls, useMarketingData,
+  channelAr, errorAr, fmtDate, formatAr, inputCls, useMarketingData,
 } from "../shared";
 
 /**
@@ -119,7 +119,7 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                       {t.account_connected ? (
                         <span dir="auto">{t.account_name || "حساب مربوط"}</span>
                       ) : "مش مربوط"}
-                      {" "}— {t.media_format === "carousel" ? "كاروسيل" : t.media_format === "story" ? "ستوري" : "بوست"}
+                      {" "}— {formatAr(t.media_format) || "شكل المحتوى مش معروف"}
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {(t.images || []).map((img, i) =>
@@ -188,25 +188,37 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                     اتكلم عن البوست ده
                   </button>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  {mode === "on"
-                    ? "النشر بعد موافقتك على المعاينة دي بس، وأي تعديل بيرجع للمراجعة."
-                    : "الاعتماد بيتسجل، والجدولة والنشر الفعلي لسه مش مفعّلين في الوضع التجريبي."}
-                </p>
+                {/* Shadow is warned once at the top of the page
+                    (ShadowNote); repeating it under every post is
+                    the duplication the live review flagged. */}
+                {mode === "on" ? (
+                  <p className="text-xs text-muted-foreground">
+                    النشر بعد موافقتك على المعاينة دي بس، وأي تعديل بيرجع للمراجعة.
+                  </p>
+                ) : null}
               </article>
             );
           })}
         </div>
       </DataState>
 
+      {/* The approved list loads separately: its loading/error must
+          be visible instead of the page implying nothing is approved
+          while the request is still in flight or failed. */}
+      {approved.state === "loading" ? (
+        <p className="py-2 text-sm text-muted-foreground" aria-live="polite">
+          بنحمّل البوستات المعتمدة…
+        </p>
+      ) : approved.state === "error" ? (
+        <div className="flex flex-wrap items-center gap-3 py-2 text-sm" role="alert">
+          <p className="text-destructive">{approved.error || "مش قادرين نحمّل البوستات المعتمدة."}</p>
+          <button type="button" className={btnGhost} onClick={approved.reload}>جرّب تاني</button>
+        </div>
+      ) : null}
+
       {approvedPosts.length > 0 ? (
         <section className="space-y-3" aria-label="بوستات معتمدة مستنية الجدولة">
           <h2 className="text-[15px] font-semibold text-foreground">معتمدة ومستنية الجدولة</h2>
-          {mode !== "on" ? (
-            <p className="text-sm text-muted-foreground">
-              الجدولة هتتفتح مع التفعيل الكامل — البوستات المعتمدة محفوظة هنا لحد ما تتجدول.
-            </p>
-          ) : null}
           {approvedPosts.map((post) => {
             const p = post.preview || {};
             const targets = (p.targets || []).filter((t) => t.account_connected);
@@ -242,7 +254,6 @@ export default function ReviewPage({ workspace, enabled, onActivity, onTalkAbout
                     </label>
                     <button type="button" className={btnPrimary}
                       disabled={busy || mode !== "on"}
-                      title={mode !== "on" ? "الجدولة الفعلية لسه مش مفعّلة في الوضع التجريبي" : undefined}
                       onClick={() => schedule(post)}>
                       جدول البوست
                     </button>

@@ -48,6 +48,7 @@ export default function InsightsPage({ enabled }) {
         <div className="flex gap-1" role="group" aria-label="فلتر القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
             <button key={value || "all"} type="button" aria-pressed={channel === value}
+              disabled={insights.state === "loading"}
               onClick={() => setChannel(value)}
               className={channel === value
                 ? "inline-flex min-h-11 items-center rounded-xl bg-foreground px-4 py-2 text-sm font-medium text-background"
@@ -59,7 +60,12 @@ export default function InsightsPage({ enabled }) {
       }
     >
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
-      <DataState state={insights.state} error={insights.error} onRetry={insights.reload}
+      {/* Backend "empty" means no measurements yet, not "hide the
+          page": the sections carry their own honest empty lines and
+          the experiment form must stay reachable to create data. */}
+      <DataState
+        state={insights.state === "empty" && data ? "ready" : insights.state}
+        error={insights.error} onRetry={insights.reload}
         emptyText="لسه مفيش بيانات أداء. أول ما يتنشر بوست أو تتسجل تجربة هتظهر الأرقام هنا.">
         {data ? (
           <>

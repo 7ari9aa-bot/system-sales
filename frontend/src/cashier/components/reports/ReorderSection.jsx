@@ -37,7 +37,7 @@ export default function ReorderSection({ windowDays = null, rows = [], totals = 
           <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.reorderTitle", "إعادة الطلب")}</h2>
         </div>
         <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
-          {localize(t, "cashier.reports.reorderEmpty", "مفيش مقاس عند حد إعادة الطلب أو تحته حالياً. الرف مغطي.")}
+          {localize(t, "cashier.reports.reorderEmpty", "لا يوجد مقاس عند حد إعادة الطلب أو تحته حاليًا.")}
         </p>
       </div>
     );

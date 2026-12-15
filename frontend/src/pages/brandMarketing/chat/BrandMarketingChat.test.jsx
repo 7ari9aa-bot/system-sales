@@ -373,6 +373,16 @@ describe("brand marketing clean chat", () => {
     expect(screen.queryByText(/وضع تجريبي/)).toBeNull();
   });
 
+  it("no empty-chat hero or brain-off stack before threads load", async () => {
+    const client = makeClient({
+      listThreads: vi.fn(() => new Promise(() => {})),
+    });
+    renderChat(client);
+    expect(await screen.findByText("بنحمّل المحادثة…")).toBeTruthy();
+    expect(screen.queryByTestId("bm-chat-empty")).toBeNull();
+    expect(screen.getByTestId("bm-new-chat-header").disabled).toBe(true);
+  });
+
   it("threads surface absent: honest unavailable, disabled composer, no fake recents", async () => {
     const client = makeClient({
       listThreads: vi.fn(async () => {
@@ -475,13 +485,14 @@ describe("brand marketing clean chat", () => {
     expect(chip.textContent).not.toContain("spec-b");
   });
 
-  it("brain-off is honest in composer and empty state before any send", async () => {
+  it("brain-off is warned once before any send, not stacked", async () => {
     const client = makeClient();
     client.brainConfigured = false;
-    renderChat(client);
+    const { container } = renderChat(client);
     await composerReady();
-    expect(await screen.findByTestId("bm-brain-off-composer")).toBeTruthy();
-    expect(screen.getByTestId("bm-brain-off-empty")).toBeTruthy();
+    expect(await screen.findByTestId("bm-brain-off-empty")).toBeTruthy();
+    expect(screen.queryByTestId("bm-brain-off-composer")).toBeNull();
+    expect(container.textContent.match(/عقل التسويق مش مفعّل/g)).toHaveLength(1);
   });
 
   it("server-failed assistant turn stays failed and retries with a fresh key", async () => {

@@ -130,13 +130,25 @@ export function buildPurchaseOrder(form) {
  * the model has no such combination — that cell is not orderable).
  */
 export function receivingMatrix(variants = []) {
-  const colours = [...new Set(variants.map((v) => String(v.color ?? "").trim()))];
-  const sizes = [...new Set(variants.map((v) => String(v.size ?? "").trim()))].sort((a, b) => {
+  // «أحمر» و« أحمر » و«Red»/«red» صف واحد في المصفوفة، مش صفين لنفس اللون:
+  // أول صورة للاسم هي المعروضة، والمقارنة من غير مسافات زايدة ولا حالة أحرف.
+  const norm = (value) => String(value ?? "").trim().replace(/\s+/g, " ");
+  const key = (value) => norm(value).toLowerCase();
+  const dedup = (values) => {
+    const seen = new Map();
+    for (const value of values) {
+      const k = key(value);
+      if (!seen.has(k)) seen.set(k, norm(value));
+    }
+    return [...seen.values()];
+  };
+  const colours = dedup(variants.map((v) => v.color));
+  const sizes = dedup(variants.map((v) => v.size)).sort((a, b) => {
     const [ra, rb] = [sizeRank(a), sizeRank(b)];
     return ra[0] - rb[0] || ra[1] - rb[1] || a.localeCompare(b, "ar");
   });
   const cell = (colour, size) =>
-    variants.find((v) => String(v.color ?? "").trim() === colour && String(v.size ?? "").trim() === size) ?? null;
+    variants.find((v) => key(v.color) === key(colour) && key(v.size) === key(size)) ?? null;
   return { colours, sizes, cell };
 }
 
@@ -148,12 +160,13 @@ export function receivingMatrix(variants = []) {
  */
 export function matrixLines(variants = [], quantities = {}, unitCost) {
   const cost = parseCost(unitCost);
-  if (!cost) return { ok: false, error: "اكتب تكلفة القطعة (رقم بحد أقصى خانتين عشريتين، والصفر مسموح)" };
+  if (!cost) return { ok: false, error: "اكتب سعر شراء القطعة (رقم بحد أقصى خانتين عشريتين، والصفر مسموح)" };
   let lines = [];
   for (const v of variants) {
     const raw = String(quantities[v.id] ?? "").trim();
-    if (!raw || raw === "0") continue;
-    const label = [v.productName, v.color, v.size].filter(Boolean).join(" · ");
+    // صفر بأي صورة («0»/«0.0»/«٠٠») معناه القطعة دي مش واصلة، مش خطأ كمية.
+    if (!raw || /^0+(\.0+)?$/.test(raw.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))))) continue;
+    const label = [v.productName, v.color, v.size, v.third].filter(Boolean).join(" · ");
     const r = addLine(lines, { variantId: v.id, label, qty: raw, unitCost: cost });
     if (!r.ok) return { ok: false, error: `${label}: ${r.error}` };
     lines = r.lines;

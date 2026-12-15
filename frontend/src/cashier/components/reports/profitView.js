@@ -11,12 +11,14 @@
  */
 import { fmtInt, fmtMoney } from "@/cashier/lib/format";
 import { marginLabel } from "@/cashier/api/profitReport";
-import { localize } from "@/cashier/lib/reportText";
+import { branchLabel, localize } from "@/cashier/lib/reportText";
 
-/** Money for a cell. A loss keeps its minus sign and is never shown as a bare amount. */
+/** Money for a cell. fmtMoney alone: it keeps the minus INSIDE the bidi isolate with the
+ *  amount and pins ج.م in that order -- a minus prefixed outside the isolate jumped to the
+ *  far side of the cell in RTL and the sign read as م.ج (live review). A loss that rounds
+ *  to nothing reads 0.00, never -0.00. */
 export function moneyCell(value) {
-  const n = Number(value) || 0;
-  return n < 0 ? `-${fmtMoney(Math.abs(n))}` : fmtMoney(n);
+  return fmtMoney(Number(value) || 0);
 }
 
 /** The profit cell is the one a shopkeeper scans first, so a loss is marked for the red class. */
@@ -204,7 +206,7 @@ export function profitFootnote(totals, rows = [], t) {
  */
 export function rollupLabel(row, cut, t) {
   const label = String(row?.label ?? "").trim();
-  if (label) return label;
+  if (label) return cut === "branch" ? branchLabel(label, t) : label;
   if (cut === "branch") return localize(t, "cashier.reports.unknownBranch", "فرع غير معروف");
   if (cut === "size") return localize(t, "cashier.reports.noSize", "من غير مقاس");
   if (cut === "colour") return localize(t, "cashier.reports.noColour", "من غير لون");

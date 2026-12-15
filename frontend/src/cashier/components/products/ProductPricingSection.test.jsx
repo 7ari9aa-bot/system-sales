@@ -12,7 +12,7 @@ describe("ProductPricingSection: light definition, optional opening balance", ()
     expect(html).toContain("سيبها صفر واحفظ المنتج تعريف بس");
     expect(html).toContain('value="100"');
     expect(html).toContain("سعر البيع (ج.م)");
-    expect(html).toContain("تكلفة الوحدة / الشراء (ج.م)");
+    expect(html).toContain("سعر شراء القطعة (ج.م)");
   });
 
   it("shows distribution helper button when variants exist and quantity is positive", () => {
@@ -35,6 +35,7 @@ describe("ProductPricingSection: light definition, optional opening balance", ()
     // No duplicate total field in edit: summary + matrix already show it.
     expect(html).not.toContain('value="100"');
     expect(html).toContain("ملخص المخزون");
+    expect(html).not.toContain("الأسعار والرصيد الافتتاحي");
     expect(html).not.toContain("توزيع الـ");
     expect(html).toContain("/cashier/inventory");
   });

@@ -74,6 +74,11 @@ describe("ProductForm unified single and multi-model intake", () => {
       expect(isFormDirty({}, [{ name: "", sellPrice: "150", rows: [] }])).toBe(true);
     });
 
+    it("returns true when only the piece cost or threshold was typed (save-blocker reason must show)", () => {
+      expect(isFormDirty({}, [{ name: "", sellPrice: "", unitCost: "90", rows: [] }])).toBe(true);
+      expect(isFormDirty({}, [{ name: "", sellPrice: "", threshold: "5", rows: [] }])).toBe(true);
+    });
+
     it("returns true when model has variants or colors", () => {
       expect(isFormDirty({}, [{ name: "", sellPrice: "", colors: ["أحمر"], rows: [] }])).toBe(true);
       expect(isFormDirty({}, [{ name: "", sellPrice: "", rows: [{ id: "r1" }] }])).toBe(true);

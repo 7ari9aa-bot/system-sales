@@ -20,7 +20,9 @@ export const SITTING_UNTIL = 20;
 
 /** The share as text, or a dash when there is nothing to be a share of. */
 export function shareLabel(share) {
-  return share === null || share === undefined ? "—" : `${Number(share).toFixed(1)}٪`;
+  if (share === null || share === undefined) return "—";
+  const text = Number(share).toFixed(1);
+  return `${text === "-0.0" ? "0.0" : text}٪`;
 }
 
 /**
@@ -35,7 +37,7 @@ export function stockState(row) {
   return "";
 }
 
-export const STATE_TEXT = { out: "قرّب يخلص", sitting: "راكد", "": "" };
+export const STATE_TEXT = { out: "قارب على النفاد", sitting: "راكد", "": "" };
 
 /** The bar width, clamped to 0..100 so a bad figure can never draw outside its cell. */
 export function barWidth(share) {
@@ -110,7 +112,7 @@ export function stateCounts(rows = []) {
 export function sellThroughSummary(rows = [], t) {
   const { out, sitting } = stateCounts(rows);
   const parts = [];
-  if (out > 0) parts.push(localize(t, "cashier.reports.sellSummaryOut", "{n} مقاس قرّب يخلص", { n: fmtInt(out) }));
+  if (out > 0) parts.push(localize(t, "cashier.reports.sellSummaryOut", "{n} مقاس قارب على النفاد", { n: fmtInt(out) }));
   if (sitting > 0) parts.push(localize(t, "cashier.reports.sellSummarySitting", "{n} مقاس راكد", { n: fmtInt(sitting) }));
   return parts.join(" • ");
 }
@@ -122,11 +124,11 @@ export function sellThroughErrorNotice(error, kind, t) {
     return {
       kind,
       tone: "forbidden",
-      message: localize(t, "cashier.reports.sellForbidden", "تقرير التصريف يتضمن تكلفة الشراء، فهو لصاحب المتجر، ولا يراه المدير إلا إذا سمح صاحب المتجر بذلك من إعدادات المستخدمين. اطلبه من صاحب المتجر إن كنت تحتاجه."),
+      message: localize(t, "cashier.reports.sellForbidden", "تقرير نسبة البيع يتضمن تكلفة الشراء، فهو لصاحب المتجر، ولا يراه المدير إلا إذا سمح صاحب المتجر بذلك من إعدادات المستخدمين. اطلبه من صاحب المتجر إن كنت تحتاجه."),
     };
   }
   if (kind === "offline") {
     return { kind, tone: "failed", message: localize(t, "cashier.reports.offline", "تعذّر الوصول إلى الخادم. تأكد من الاتصال وأعد المحاولة.") };
   }
-  return { kind, tone: "failed", message: localize(t, "cashier.reports.sellLoadFailed", "تعذّر تحميل تقرير التصريف. حاول مرة أخرى.") };
+  return { kind, tone: "failed", message: localize(t, "cashier.reports.sellLoadFailed", "تعذّر تحميل تقرير نسبة البيع. حاول مرة أخرى.") };
 }

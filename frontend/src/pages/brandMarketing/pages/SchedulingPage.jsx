@@ -7,9 +7,12 @@ import {
 } from "../shared";
 
 const BLOCKER_AR = {
-  workspace_shadow: "مساحة التسويق في الوضع التجريبي",
+  // Both shadow blockers are the same fact for the merchant; naming
+  // the trial mode twice (plus the schedule note) was the repeated
+  // warning. They collapse to one phrase via the dedupe below.
+  workspace_shadow: "الوضع التجريبي",
   workspace_off: "مساحة التسويق مش مفعّلة",
-  publish_gate_shadow: "بوابة النشر في الوضع التجريبي",
+  publish_gate_shadow: "الوضع التجريبي",
   publish_gate_off: "بوابة النشر مقفولة",
 };
 
@@ -62,6 +65,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
         <div className="flex gap-1" role="group" aria-label="فلتر القناة">
           {[["", "الكل"], ["facebook", "فيسبوك"], ["instagram", "إنستجرام"]].map(([value, label]) => (
             <button key={value || "all"} type="button" aria-pressed={channel === value}
+              disabled={sched.state === "loading"}
               onClick={() => setChannel(value)}
               className={channel === value ? btnPrimary : btnGhost}>
               {label}
@@ -79,11 +83,11 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
           <>
             {!data.can_schedule_real ? (
               <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
-                الجدولة الحقيقية مقفولة دلوقتي
                 {(data.schedule_blockers || []).length
-                  ? `: ${data.schedule_blockers.map((b) => BLOCKER_AR[b] || "سبب غير معروف").join("، ")}`
-                  : ""}
-                . {data.schedule_note}
+                  ? `الجدولة الحقيقية مقفولة دلوقتي: ${[...new Set(
+                      data.schedule_blockers.map((b) => BLOCKER_AR[b] || "سبب غير معروف"),
+                    )].join("، ")}.`
+                  : data.schedule_note || "الجدولة الحقيقية مقفولة دلوقتي."}
               </p>
             ) : null}
 
@@ -164,6 +168,10 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
         ) : null}
       </DataState>
 
+      {/* Week-plan controls wait for the scheduling read: showing the
+          plan and its prepare button under a loading/error state
+          presented stale workspace data as this page's answer. */}
+      {sched.state === "ready" || sched.state === "empty" ? (
       <Section
         title="خطة الأسبوع"
         action={
@@ -285,6 +293,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
           </div>
         )}
       </Section>
+      ) : null}
     </Page>
   );
 }

@@ -8,6 +8,7 @@ import {
 } from "@/cashier/components/reports/deadStockView";
 import { useOptionalT } from "@/lib/i18n";
 import { localize } from "@/cashier/lib/reportText";
+import { fmtInt } from "@/cashier/lib/format";
 
 
 const SUB = "mt-0.5 block text-[11px] text-muted-foreground";
@@ -50,7 +51,7 @@ export default function DeadStockSection({ days = null, rows = [], totals = null
             <h2 className="font-heading text-[13px] font-bold text-foreground">{localize(t, "cashier.reports.deadTitle", "المخزون الراكد")}</h2>
           </div>
           <p className="p-4 text-[12px] text-center text-muted-foreground" role="status">
-            {days ? localize(t, "cashier.reports.deadEmptyDays", "لا يوجد مقاس له رصيد ولم يُبع منذ {n} يوماً. وهذه المدة من إعدادات المتجر.", { n: days }) : localize(t, "cashier.reports.deadEmpty", "لا يوجد مخزون راكد حالياً.")}
+            {days ? localize(t, "cashier.reports.deadEmptyDays", "لا يوجد مقاس له رصيد ولم يُبع منذ {n} يوم. وهذه المدة من إعدادات المتجر.", { n: fmtInt(days) }) : localize(t, "cashier.reports.deadEmpty", "لا يوجد مخزون راكد حالياً.")}
           </p>
         </div>
       ) : (

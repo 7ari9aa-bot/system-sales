@@ -57,7 +57,7 @@ describe("stockState", () => {
     expect(stockState(undefined)).toBe("");
   });
   it("the two states have their own words", () => {
-    expect(STATE_TEXT.out).toBe("قرّب يخلص");
+    expect(STATE_TEXT.out).toBe("قارب على النفاد");
     expect(STATE_TEXT.sitting).toBe("راكد");
     expect(STATE_TEXT[""]).toBe("");
   });
@@ -97,7 +97,7 @@ describe("columns", () => {
     expect(cols.onHand.tone(row({ unitsSold: 0, unitsOnHand: 0 }))).toBe("");
   });
   it("the state column says it in words, and red only for running out", () => {
-    expect(cols.state.text(row({ share: 90, unitsOnHand: 1 }))).toBe("قرّب يخلص");
+    expect(cols.state.text(row({ share: 90, unitsOnHand: 1 }))).toBe("قارب على النفاد");
     expect(cols.state.tone(row({ share: 90, unitsOnHand: 1 }))).toBe("loss");
     expect(cols.state.text(row({ share: 5, unitsOnHand: 9 }))).toBe("راكد");
     expect(cols.state.tone(row({ share: 5, unitsOnHand: 9 }))).toBe("muted");
@@ -126,10 +126,10 @@ describe("the summary line", () => {
   const rows = [row({ share: 90, unitsOnHand: 1 }), row({ share: 80, unitsOnHand: 2 }), row({ share: 5, unitsOnHand: 9 }), row({ share: 50 })];
   it("counts what is running out and what sits", () => {
     expect(stateCounts(rows)).toEqual({ out: 2, sitting: 1 });
-    expect(sellThroughSummary(rows)).toBe("٢ مقاس قرّب يخلص • ١ مقاس راكد".replace(/[٢١]/g, (d) => ({ "٢": "2", "١": "1" })[d]));
+    expect(sellThroughSummary(rows)).toBe("2 مقاس قارب على النفاد • 1 مقاس راكد");
   });
   it("leaves out a part that has nothing in it", () => {
-    expect(sellThroughSummary([row({ share: 90, unitsOnHand: 1 })])).toBe("1 مقاس قرّب يخلص");
+    expect(sellThroughSummary([row({ share: 90, unitsOnHand: 1 })])).toBe("1 مقاس قارب على النفاد");
     expect(sellThroughSummary([row({ share: 5, unitsOnHand: 9 })])).toBe("1 مقاس راكد");
     expect(sellThroughSummary([row()])).toBe("");
     expect(sellThroughSummary()).toBe("");
@@ -152,7 +152,7 @@ describe("the error notice", () => {
     const off = sellThroughErrorNotice({ status: 0 }, "offline");
     const bad = sellThroughErrorNotice({ status: 500 }, "failed");
     expect(off.message).toMatch(/الاتصال/);
-    expect(bad.message).toMatch(/تعذّر تحميل تقرير التصريف/);
+    expect(bad.message).toMatch(/تعذّر تحميل تقرير نسبة البيع/);
     expect(off.message).not.toBe(bad.message);
   });
 });

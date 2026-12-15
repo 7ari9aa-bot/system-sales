@@ -39,6 +39,9 @@ export default function BrandPage({ enabled }) {
           <>
             <Section title={`دستور البراند — نسخة ${constitution.version} (${ar(constitution.status)})`}>
               <div className={cardCls}>
+                {layers.length === 0 ? (
+                  <EmptyLine>لسه مفيش قواعد مسجلة في الدستور.</EmptyLine>
+                ) : null}
                 {Object.keys(LAYER_AR).map((layer) => {
                   const items = layers.filter((e) => e.layer === layer);
                   if (!items.length) return null;
@@ -130,6 +133,12 @@ export default function BrandPage({ enabled }) {
         ) : null}
       </DataState>
 
+      {/* The save posts [...currentLayers, newEntry]: offering it
+          before the constitution loaded (or after a load error)
+          would save a version missing every existing rule. It
+          appears once data is ready, and in the empty state where
+          the first rule is exactly what's needed. */}
+      {brain.state === "ready" || brain.state === "empty" ? (
       <div className={cardCls}>
         <h2 className="font-semibold text-foreground">ضيف قاعدة للدستور</h2>
         <label className="block text-sm">الطبقة
@@ -152,6 +161,7 @@ export default function BrandPage({ enabled }) {
         </button>
         <p className="text-xs text-muted-foreground">كل حفظ بيعمل نسخة جديدة، والقديمة بتفضل محفوظة.</p>
       </div>
+      ) : null}
     </Page>
   );
 }

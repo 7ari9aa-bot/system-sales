@@ -583,9 +583,10 @@ export default function BrandMarketingChat({
           <button
             type="button"
             onClick={startNewChat}
+            disabled={!listReady || unavailable}
             aria-label="محادثة جديدة"
             data-testid="bm-new-chat-header"
-            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2"
+            className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-surface hover:text-foreground focus-visible:outline-2 disabled:opacity-50"
           >
             <MessageSquarePlus className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -621,7 +622,9 @@ export default function BrandMarketingChat({
         ) : (
           <MessageList
             messages={messages}
-            loading={loadingThread}
+            // Before the thread list lands, an empty message column
+            // is "not loaded yet", not a proven empty chat.
+            loading={loadingThread || !listReady}
             sending={sending}
             hasMore={hasMore}
             loadingOlder={loadingOlder}
@@ -654,7 +657,9 @@ export default function BrandMarketingChat({
           context={context}
           onClearContext={clearContext}
           mode={mode}
-          brainConfigured={brainConfigured}
+          // Brain-off is warned once: the empty state carries it
+          // before any message exists, the composer line after.
+          brainConfigured={messages.length > 0 ? brainConfigured : null}
           focusSignal={focusSignal}
         />
       </div>

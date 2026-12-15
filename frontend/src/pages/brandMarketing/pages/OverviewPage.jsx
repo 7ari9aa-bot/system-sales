@@ -39,13 +39,19 @@ export default function OverviewPage({ workspace, enabled, reloadWorkspace, onAc
       actions={
         !profile || profile.status === "inactive" ? (
           <button type="button" className={btnPrimary} disabled={busy}
-            onClick={() => act("/marketing/workspace/activate")}>فعّل التسويق</button>
+            onClick={() => act("/marketing/workspace/activate")}>
+            {busy ? "بنجهز…" : "فعّل التسويق"}
+          </button>
         ) : profile.status === "paused" ? (
           <button type="button" className={btnGhost} disabled={busy}
-            onClick={() => act("/marketing/workspace/resume")}>كمّل التسويق</button>
+            onClick={() => act("/marketing/workspace/resume")}>
+            {busy ? "بنجهز…" : "كمّل التسويق"}
+          </button>
         ) : (
           <button type="button" className={btnGhost} disabled={busy}
-            onClick={() => act("/marketing/workspace/pause")}>وقّف مؤقتا</button>
+            onClick={() => act("/marketing/workspace/pause")}>
+            {busy ? "بنجهز…" : "وقّف مؤقتا"}
+          </button>
         )
       }
     >

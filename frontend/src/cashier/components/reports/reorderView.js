@@ -6,7 +6,7 @@
  */
 import { fmtInt } from "@/cashier/lib/format";
 import { variantLabel } from "@/cashier/components/reports/profitView";
-import { localize } from "@/cashier/lib/reportText";
+import { branchLabel, localize } from "@/cashier/lib/reportText";
 
 export { errorKind } from "@/cashier/components/reports/profitView";
 
@@ -15,7 +15,7 @@ export function coverLabel(row, t) {
   if (row?.daysOfCover === null || row?.daysOfCover === undefined) {
     return localize(t, "cashier.reports.smallSample", "عيّنة صغيرة");
   }
-  if (row.daysOfCover === 0) return localize(t, "cashier.reports.coverOut", "خلص");
+  if (row.daysOfCover === 0) return localize(t, "cashier.reports.coverOut", "نفد");
   return localize(t, "cashier.reports.coverDays", "يكفي {n} يوم", {
     n: Number(row.daysOfCover).toFixed(1),
   });
@@ -24,7 +24,7 @@ export function coverLabel(row, t) {
 /** Selling rate as text: pieces per day over the window, or the refusal. */
 export function velocityLabel(row, t) {
   if (row?.velocityPerDay === null || row?.velocityPerDay === undefined) {
-    return localize(t, "cashier.reports.velocityUnknown", "بيع قليل، مش هنخمّن");
+    return localize(t, "cashier.reports.velocityUnknown", "مبيعات قليلة للحكم");
   }
   return localize(t, "cashier.reports.velocityPerDay", "{n} قطعة/يوم", {
     n: Number(row.velocityPerDay).toFixed(2),
@@ -38,7 +38,7 @@ export function reorderColumns(t) {
       header: localize(t, "cashier.reports.col.item", "الصنف"),
       tone: () => "main",
       text: (r) => variantLabel(r, t).title,
-      sub: (r) => [variantLabel(r, t).detail, r.branch].filter(Boolean).join(" • "),
+      sub: (r) => [variantLabel(r, t).detail, branchLabel(r.branch, t)].filter(Boolean).join(" • "),
     },
     {
       key: "onHand",
@@ -101,7 +101,7 @@ export function reorderSummary(totals, windowDays, t) {
   ];
   if (totals.outOfStock > 0) {
     parts.push(
-      localize(t, "cashier.reports.reorderSummaryOut", "منهم {n} خلص خالص", {
+      localize(t, "cashier.reports.reorderSummaryOut", "منها {n} نفد تمامًا", {
         n: fmtInt(totals.outOfStock),
       }),
     );
@@ -115,7 +115,7 @@ export function reorderSummary(totals, windowDays, t) {
   }
   if (totals.quietVariants > 0) {
     parts.push(
-      localize(t, "cashier.reports.reorderSummaryQuiet", "{n} مقاس حدّه صفر بقرارك فمش بيتنبّه", {
+      localize(t, "cashier.reports.reorderSummaryQuiet", "{n} مقاس حدّه صفر، فلا تنبيه له", {
         n: fmtInt(totals.quietVariants),
       }),
     );

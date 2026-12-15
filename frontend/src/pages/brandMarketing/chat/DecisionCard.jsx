@@ -6,6 +6,10 @@ const MISSING_AR = {
   image: "صورة مصيّرة", price: "سعر معروف",
   account: "حساب مربوط", scheduled_at: "موعد مجدول",
 };
+// Backend media_format values (feed/carousel/story); post/reel legacy.
+const FORMAT_AR = {
+  feed: "بوست", post: "بوست", carousel: "كاروسيل", story: "ستوري", reel: "ريل",
+};
 
 /**
  * Structured cards inline in the thread — the only place a decision or a
@@ -70,12 +74,15 @@ function DecisionActions({ card, busy, onDecide, decided }) {
       {targets.map((target) => (
         <div key={target.channel} className="space-y-1.5">
           <p className="text-xs text-muted-foreground">
-            {channelAr(target.channel)} —{" "}
+            {channelAr(target.channel) || "قناة"} —{" "}
             {target.account_connected ? (
               <span dir="auto">{target.account_name || "حساب مربوط"}</span>
             ) : (
               "مش مربوط"
             )}
+            {target.media_format
+              ? <> — {FORMAT_AR[target.media_format] || "شكل المحتوى مش معروف"}</>
+              : null}
           </p>
           <div className="flex flex-wrap gap-2">
             {(target.images || []).map((img, i) =>
@@ -253,12 +260,14 @@ export default function DecisionCard({
           </ul>
         ) : null}
         {card.preview?.effect ? <p className="leading-6">{card.preview.effect}</p> : null}
-        <p className="text-xs leading-5 text-muted-foreground">
-          {card.note ? `${card.note} ` : ""}
-          {card.expires_at
-            ? `التأكيد ده بينتهي ${formatDayTime(card.expires_at)}، وبعدها لازم يتعمل من جديد.`
-            : null}
-        </p>
+        {card.note || card.expires_at ? (
+          <p className="text-xs leading-5 text-muted-foreground">
+            {card.note ? `${card.note} ` : ""}
+            {card.expires_at
+              ? `التأكيد ده بينتهي ${formatDayTime(card.expires_at)}، وبعدها لازم يتعمل من جديد.`
+              : null}
+          </p>
+        ) : null}
         <div className="pt-1">
           <button
             type="button"
@@ -336,7 +345,7 @@ export default function DecisionCard({
           <p className="leading-6">
             النشر:{" "}
             {Object.entries(card.publish_counts)
-              .map(([key, value]) => `${statusAr(key) || key}: ${value}`)
+              .map(([key, value]) => `${statusAr(key) || "حالة نشر مسجلة"}: ${value}`)
               .join(" — ") || "لسه مفيش نشر"}
           </p>
         ) : null}

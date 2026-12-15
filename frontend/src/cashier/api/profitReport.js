@@ -110,7 +110,10 @@ export function profitTotals(apiTotals) {
 
 /** The margin as text, or a dash when there is no revenue to be a percentage of. */
 export function marginLabel(margin) {
-  return margin === null || margin === undefined ? "—" : `${Number(margin).toFixed(1)}٪`;
+  if (margin === null || margin === undefined) return "—";
+  const text = Number(margin).toFixed(1);
+  // A margin that rounds to nothing is 0.0٪, never -0.0٪.
+  return `${text === "-0.0" ? "0.0" : text}٪`;
 }
 
 /** One rollup cut (product / size / colour / branch) shaped for its table. A missing label
