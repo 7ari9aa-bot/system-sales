@@ -75,7 +75,7 @@ const text = (value) => (typeof value === "string" ? value.trim() : "");
 /* Products: GET /products?limit=100 + GET /inventory/balances?limit=500 */
 
 export function productCards(productsPayload, balancesPayload, labels = {}) {
-  const left = labels.stockLeft ?? "فاضل {count}";
+  const left = labels.stockLeft ?? "المتبقي {count}";
   // Available per variant: on_hand minus reserved, clamped per balance row
   // (a variant can sit in more than one warehouse), then summed.
   const available = new Map();
@@ -167,9 +167,9 @@ export function reportCards(payload, { today = new Date(), labels = {} } = {}) {
   return [
     card(
       "sales_today",
-      labels.salesToday ?? "مبيعات النهاردة",
+      labels.salesToday ?? "مبيعات اليوم",
       formatMoneyMinor(minorOrNull(todayRow?.net) ?? 0),
-      labels.today ?? "النهاردة",
+      labels.today ?? "اليوم",
     ),
     card("sales_30d", labels.sales30 ?? "المبيعات", formatMoneyMinor(sumMinor("net")), last30),
     card(

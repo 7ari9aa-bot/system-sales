@@ -44,7 +44,7 @@ export default function ProfitRollupsSection({ rollups = null }) {
           title={localize(t, cut.titleKey, cut.title)}
           description={
             cut.key === "branch"
-              ? localize(t, "cashier.reports.rollupBranchDesc", "الفرع هو المخزن اللي البيع خرج منه، والفاتورة اللي خرجت من أكتر من فرع بتتقسم بعدد القطع")
+              ? localize(t, "cashier.reports.rollupBranchDesc", "الفرع هو المخزن الذي خرج منه البيع، والفاتورة التي خرجت من أكثر من فرع تُقسَّم بعدد القطع")
               : localize(t, "cashier.reports.rollupDesc", "نفس أرقام جدول الأصناف مجمعة، الأعلى ربحًا الأول")
           }
           columns={draw(cut.key)}
@@ -52,7 +52,7 @@ export default function ProfitRollupsSection({ rollups = null }) {
           totals={profitRollupTotalsRow(rollups.totals, t)}
           footnote={
             cut.key === "branch"
-              ? localize(t, "cashier.reports.rollupBranchFootnote", "الهامش على الإيراد اللي تكلفته معروفة بس، زي جدول الأصناف.")
+              ? localize(t, "cashier.reports.rollupBranchFootnote", "الهامش على الإيراد الذي تكلفته معروفة فقط، مثل جدول الأصناف.")
               : undefined
           }
         />

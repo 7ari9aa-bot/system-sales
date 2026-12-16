@@ -67,7 +67,7 @@ export default function ExpensesPage() {
   const [voiding, setVoiding] = useState(null);
 
   const filtered = filterExpenses(rows, { term, category, payment, from, to });
-  // Stats describe the filtered set and say so (D-11): «الشهر ده» is the
+  // Stats describe the filtered set and say so (D-11): «هذا الشهر» is the
   // date range above, not an all-time total wearing a monthly label.
   const summary = summarize(filtered);
   const shownTotal = summary.total;
@@ -140,7 +140,7 @@ export default function ExpensesPage() {
                 : categoriesQ.isLoading
                   ? "جارٍ تحميل تصنيفات المصروفات…"
                   : categories.length === 0
-                    ? t("exp.noCategoriesHint", "لا توجد تصنيفات مصروفات بعد — أضف تصنيفًا من الشريط اللي تحت.")
+                    ? t("exp.noCategoriesHint", "لا توجد تصنيفات مصروفات بعد — أضف تصنيفًا من الشريط أسفل الصفحة.")
                     : undefined
             }
             data-testid={canWrite ? undefined : "expense-create-readonly"}
@@ -229,7 +229,7 @@ export default function ExpensesPage() {
         loading={isLoading}
         loadingLabel="جارٍ تحميل المصروفات…"
         emptyTitle={loadError ? t("exp.loadError", "تعذّر تحميل المصروفات") : rows.length === 0 ? t("exp.empty", "لا توجد مصروفات بعد") : "لا توجد مصروفات مطابقة"}
-        emptyDescription={loadError ? t("exp.loadErrorBody", "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق.") : rows.length === 0 ? t("exp.emptyBody", "سجّل أول مصروف من زر «تسجيل مصروف».") : t("exp.emptyFilteredBody", "حاول تغيير التصنيف أو طريقة الدفع أو نطاق التاريخ أو كلمة البحث.")}
+        emptyDescription={loadError ? t("exp.loadErrorBody", "الأرقام غير معروضة لأن التحميل توقف — جرّب إعادة المحاولة أعلاه.") : rows.length === 0 ? t("exp.emptyBody", "سجّل أول مصروف من زر «تسجيل مصروف».") : t("exp.emptyFilteredBody", "حاول تغيير التصنيف أو طريقة الدفع أو نطاق التاريخ أو كلمة البحث.")}
         emptyAction={
           !loadError && rows.length === 0 && canWrite && categories.length > 0 ? (
             <Button className={BTN_PRIMARY} onClick={() => setDialogOpen(true)}>

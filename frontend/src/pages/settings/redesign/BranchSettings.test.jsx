@@ -131,7 +131,7 @@ describe("BranchSettings", () => {
       "/hierarchy/locations/b1",
       expect.objectContaining({ body: expect.objectContaining({ is_active: false }) }),
     );
-    fireEvent.click(await screen.findByText("أيوه، أوقف الفرع"));
+    fireEvent.click(await screen.findByText("نعم، أوقف الفرع"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/hierarchy/locations/b1", {
         method: "PATCH",

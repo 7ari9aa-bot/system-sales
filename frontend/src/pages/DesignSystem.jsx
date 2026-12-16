@@ -85,15 +85,15 @@ export default function DesignSystem() {
           body="جرّب توسّع الفترة أو تمسح الفلاتر."
           action={{ label: "امسح الفلاتر", onClick: () => {} }} /></div>
         <div className="ds-card"><PageState kind="error" title="معرفناش نجيب البيانات"
-          body="بياناتك سليمة، المشكلة في الاتصال. جرّب تاني."
-          action={{ label: "حاول تاني", onClick: () => {} }} /></div>
+          body="بياناتك سليمة، المشكلة في الاتصال. جرّب مرة أخرى."
+          action={{ label: "حاول مرة أخرى", onClick: () => {} }} /></div>
       </section>
 
       <section aria-label="تنبيهات وحفظ" style={{ display: "grid", gap: 16 }}>
         <Notice tone="info" title="واتساب غير مربوط بعد">اربط رقمك الحالي لتصل الرسائل إلى هنا.</Notice>
         <Notice tone="warning" title="المخزون قارب يخلص في 3 مقاسات">راجع النواقص قبل ما تخلص.</Notice>
-        <Notice tone="danger" title="فشل الحفظ">آخر تغيير ما اتحفظش — راجع الاتصال وحاول تاني.</Notice>
-        <Notice tone="success" title="اتحفظ">إعدادات المحل اتحدثت.</Notice>
+        <Notice tone="danger" title="فشل الحفظ">آخر تغيير لم يُحفظ — راجع الاتصال وحاول مرة أخرى.</Notice>
+        <Notice tone="success" title="حُفظ">حُدّثت إعدادات المحل.</Notice>
         <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "center" }}>
           {["saved", "saving", "dirty", "error"].map((s) => (
             <SaveState key={s} state={s} labels={{ saved: "محفوظ", saving: "جارٍ الحفظ…", dirty: "توجد تغييرات غير محفوظة", error: "خطأ في الحفظ" }} />
@@ -113,7 +113,7 @@ export default function DesignSystem() {
           <DsButton disabledReason="اختار منتج الأول">اطبع الملصق</DsButton>
         </div>
         <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
-          <DsField label="اسم المنتج" htmlFor="ds-name" hint="زي ما العميل هيشوفه">
+          <DsField label="اسم المنتج" htmlFor="ds-name" hint="كما سيراه العميل">
             <DsInput id="ds-name" placeholder="قميص قطن" />
           </DsField>
           <DsField label="المقاس" htmlFor="ds-size" error="اختار مقاس">

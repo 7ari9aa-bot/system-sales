@@ -129,12 +129,19 @@ _FUSHA_AT = {
     "اتبع",
     "اتركها",
     "اتمنى",
+    "اتُّخذ",
+    "اتُّخذت",
 }
 # نفي عامي: «ما … ش» — الفصحى «لم …» أو «ما …».
 _NEG = re.compile(rf"(?<!{_WORD})ما\s*{_WORD}{{2,}}ش(?!{_WORD})")
 
 # نصوص عامة (تسويق/مقالات) مش شاشة يقرأها صاحب المحل أو الموظف، ومستثناة بقرار مكتوب.
-_UI_EXCLUDED_DIRS = ("frontend/src/lib/blog/",)
+# وsettingsSearchIndex فيه كلمات توقف لبحث الإعدادات: كلمات يكتبها صاحب المحل في بحثه
+# («عايز أغيّر الباسورد») لا نصوص معروضة له؛ تحويلها لفصحى يكسر مطابقة بحثه بالعامية.
+_UI_EXCLUDED_DIRS = (
+    "frontend/src/lib/blog/",
+    "frontend/src/components/settings/redesign/settingsSearchIndex.js",
+)
 
 # مسارات الـAPI اللي رسائلها بتوصل للمستخدم في الشاشات.
 _API_MODULES = ("pos", "inventory", "customers", "expenses", "settings", "reports", "products")

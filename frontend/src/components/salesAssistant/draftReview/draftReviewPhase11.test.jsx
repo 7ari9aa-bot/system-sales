@@ -241,7 +241,7 @@ describe("Phase 11 draft review — card", () => {
     fireEvent.click(screen.getByRole("button", { name: /تجاهل المسودة/ }));
     expect(onDismiss).not.toHaveBeenCalled();
     expect(screen.getByText(/تتجاهل المسودة دي/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /أيوه، تجاهلها/ }));
+    fireEvent.click(screen.getByRole("button", { name: /نعم، تجاهلها/ }));
     await waitFor(() => expect(screen.getByText(/تجاهلت المسودة دي/)).toBeTruthy());
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
@@ -253,7 +253,7 @@ describe("Phase 11 draft review — card", () => {
     });
     wrap(<DraftReviewCard data={data} now={NOW} onDismiss={onDismiss} />);
     fireEvent.click(screen.getByRole("button", { name: /تجاهل المسودة/ }));
-    fireEvent.click(screen.getByRole("button", { name: /أيوه، تجاهلها/ }));
+    fireEvent.click(screen.getByRole("button", { name: /نعم، تجاهلها/ }));
     await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
     expect(screen.getByRole("alert").textContent).toContain("المسودة كما هي");
   });
@@ -287,7 +287,7 @@ describe("Phase 11 draft review — card", () => {
     const drifted = normalizeDraftReview({ ...purchase(), drift_detected: true, drift_checked: true });
     const { container } = wrap(<DraftReviewCard data={drifted} now={NOW} onDismiss={vi.fn()} />);
     expect(container.textContent).toContain("القيمة اتغيرت من وقت التجهيز");
-    expect(container.textContent).toContain("اتجهزت");
+    expect(container.textContent).toContain("جُهّزت");
   });
 
   it("loading, empty and error states", () => {

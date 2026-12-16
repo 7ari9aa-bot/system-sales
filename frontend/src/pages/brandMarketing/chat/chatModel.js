@@ -30,9 +30,9 @@ const STATUS_AR = {
   approved: "معتمد",
   rejected: "مرفوض",
   scheduled: "متجدول",
-  published: "اتنشر",
-  verified: "اتنشر واتأكد",
-  cancelled: "اتلغى",
+  published: "نُشر",
+  verified: "نُشر ومؤكَّد",
+  cancelled: "أُلغي",
   blocked: "متوقف لسبب",
   planned: "مخطط",
   running: "يعملة",
@@ -72,7 +72,7 @@ export function errorAr(error, fallback = "العملية لم تكتمل، حا
   if (error?.status === 404 || error?.status === 501)
     return "تسويق البراند غير مفعَّل بعد في البيئة هذه.";
   if (error?.status === 403)
-    return "تسويق البراند غير متاح لحسابك الحالي — ممكن يكون ليس ضمن خطتك أو صلاحيتك ما تسمحش بيه.";
+    return "تسويق البراند غير متاح لحسابك الحالي — قد لا يكون ضمن خطتك أو قد لا تسمح صلاحيتك به.";
   if (error?.status === 409)
     return "الجدولة تحتاج إلى تفعيل كامل، والوضع الحالي تجهيز ومراجعة فقط.";
   const message = error?.message || "";
@@ -231,7 +231,7 @@ export function isBrainOffMessage(message) {
 /** System notices are labelled by provenance so a canned state line is
  * never presented as model speech. Null = a real model reply. */
 const NOTICE_AR = {
-  brain_not_configured: "تنبيه من النظام — عقل التسويق غير مفعَّل بعد، طلبك اتسجل بس",
+  brain_not_configured: "تنبيه من النظام — عقل التسويق غير مفعَّل بعد، سُجّل طلبك فقط",
   element_ambiguous: "تنبيه من النظام — تحتاج إلى تحديد العنصر أولًا",
   structured_intent: "نتيجة إجراء من النظام — ليست ردًا من عقل التسويق",
   brain_error: "تنبيه من النظام — لم يكتمل هذا الرد",

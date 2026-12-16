@@ -124,7 +124,7 @@ export function BranchSettings() {
   const saveData = () => {
     if (!form) return;
     const name = form.name.trim();
-    if (!name) { setError(t("rd.branch.nameRequired", "اسم الفرع ماينفعش يبقى فاضي.")); return; }
+    if (!name) { setError(t("rd.branch.nameRequired", "لا يجوز أن يكون اسم الفرع فارغًا.")); return; }
     if (name === branch.name && (form.code || "") === (branch.code || "")) return;
     void patch({ name, code: form.code || null });
   };

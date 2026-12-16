@@ -71,7 +71,7 @@ export default function BrandMarketingChat({
   // response) replays the same thread instead of piling up duplicates.
   const pendingCreateRef = React.useRef(null);
 
-  // A new selection handed in by the shell (e.g. «اتكلم عن المنشور هذا»)
+  // A new selection handed in by the shell (e.g. «تحدّث عن هذا المنشور»)
   // replaces the chip; clearing/selecting inside the chat updates local
   // state and notifies the shell, which may then re-render with its own.
   const contextPropKey = contextProp ? `${contextProp.kind}:${contextProp.id}` : "";
@@ -422,24 +422,24 @@ export default function BrandMarketingChat({
         new Set(current).add(`${card.spec_id}:${card.revision}:${card.spec_hash}`),
       );
       const titles = {
-        approved: "اتعتمد المنشور",
-        rejected: "اترفض المنشور واتوقف",
-        changes_requested: "اتسجل طلب التعديل",
+        approved: "اعُتمد المنشور",
+        rejected: "رُفض المنشور وأُوقف",
+        changes_requested: "سُجّل طلب التعديل",
       };
       if (activeIdRef.current === threadId) {
         appendSystemCard({
           kind: "result",
-          title: titles[decision] || "اتسجل قرارك",
+          title: titles[decision] || "سُجّل قرارك",
           note:
             decision === "approved" && mode === "shadow"
-              ? "الاعتماد اتسجل، والجدولة الفعلية بعد غير مفعَّلة في الوضع التجريبي."
+              ? "سُجّل الاعتماد، والجدولة الفعلية غير مفعَّلة بعد في الوضع التجريبي."
               : null,
         });
       }
       onActivity?.();
     } catch (e) {
       if (activeIdRef.current === threadId)
-        setError(errorAr(e, "القرار ما اتسجلش، حاول مرة أخرى."));
+        setError(errorAr(e, "لم يُسجَّل القرار، حاول مرة أخرى."));
     } finally {
       setCardBusy(false);
     }

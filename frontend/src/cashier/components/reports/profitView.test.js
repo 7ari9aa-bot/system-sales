@@ -311,8 +311,8 @@ describe("the estimated cost of a return", () => {
       unitsReturnedToShelf: 1,
       returnedByCondition: { sellable: 1, damaged: 1 },
     });
-    expect(notice).toContain("رجعت للمخزن");
-    expect(notice).toContain("اتشالت");
+    expect(notice).toContain("عادت إلى المخزن");
+    expect(notice).toContain("أُزيلت");
     expect(notice).toContain("سليمة 1");
     expect(notice).toContain("تالفة 1");
   });
@@ -323,7 +323,7 @@ describe("the estimated cost of a return", () => {
       unitsReturnedToShelf: 3,
       returnedByCondition: { sellable: 3 },
     });
-    expect(notice).not.toContain("اتشالت");
+    expect(notice).not.toContain("أُزيلت");
     expect(notice).toContain("سليمة 3");
   });
 

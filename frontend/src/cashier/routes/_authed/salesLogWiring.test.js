@@ -23,7 +23,7 @@ describe("the all-shifts sales log", () => {
     expect(salesSrc).toContain("تعذّر تحميل الفواتير");
     expect(salesSrc).not.toContain("جارٍ تحميل فواتير الوردية");
     expect(salesSrc).not.toContain("تعذّر تحميل فواتير هذه الوردية");
-    expect(salesSrc).toContain('emptyTitle={shifts.length === 0 ? "لسه مفيش ورديات"');
+    expect(salesSrc).toContain('emptyTitle={shifts.length === 0 ? "لا توجد ورديات بعد"');
     expect(salesSrc).toContain("أول ما يتفتح يوم وتتباع أول فاتورة، هتظهر هنا.");
   });
 

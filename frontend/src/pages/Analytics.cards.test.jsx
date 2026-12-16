@@ -122,7 +122,7 @@ describe("Analytics overview — approved dense prototype", () => {
     const text = container.textContent;
     expect(text).toContain("▲ \u206618%\u2069 عن الفترة السابقة");
     expect(text).toContain("أعلى قسم هامشًا");
-    expect(text).toContain("المقاس مش مظبوط");
+    expect(text).toContain("المقاس غير مناسب");
     expect(text).toContain("القناة الأكبر هي اللي تستاهل");
     expect([...container.querySelectorAll("section")]).toHaveLength(9);
   });

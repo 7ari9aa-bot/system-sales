@@ -277,7 +277,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
                           method: "POST", body: { decision: "rejected" },
                         }));
                       }}>
-                      أيوه، ارفض الخطة كلها
+                      نعم، ارفض الخطة كلها
                     </button>
                     <button type="button" className={btnGhost} onClick={() => setConfirmRejectPlan(false)}>لا، عد</button>
                   </>

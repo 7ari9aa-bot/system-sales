@@ -37,7 +37,7 @@ describe("the dialog never traps anyone", () => {
     expect(dialog).toMatch(/onOpenChange=\{\(next\) => \{ if \(!next\) \(step === 3 \? onDone\?\.\(\) : doSkip\(\)\); \}\}/);
   });
   it("the skip button is on both asking steps", () => {
-    expect(dialog.match(/تخطّي دلوقتي/g)?.length).toBe(2);
+    expect(dialog.match(/تخطَّ الآن/g)?.length).toBe(2);
   });
   it("even a failed skip closes it, so a broken server never keeps it on screen", () => {
     expect(dialog).toMatch(/onSuccess: \(\) => onClose\?\.\(\), onError: \(\) => onClose\?\.\(\)/);
@@ -94,7 +94,7 @@ describe("reopening from settings", () => {
     expect(reopen).toMatch(/if \(!canReopen\(raw\)\) return null;/);
   });
   it("tells the owner their own settings are safe", () => {
-    expect(reopen).toMatch(/مش هيغيّر أي إعداد انت ظبطته/);
+    expect(reopen).toMatch(/لن يغيّر أي إعداد ضبطته/);
   });
 });
 

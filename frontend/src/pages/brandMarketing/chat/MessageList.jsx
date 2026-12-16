@@ -204,8 +204,8 @@ export default function MessageList({
           <div className="py-14 text-center" data-testid="bm-chat-empty">
             <h2 className="text-lg font-semibold text-foreground">اطلب من إيجنت التسويق</h2>
             <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted-foreground">
-              اكتب طلبك بكلامك العادي — فكرة، منشور، حملة. الذي يتجهز يمر بـ
-              مراجعتك الأول، والمحادثة ما بينشرش ولا بيوافق بدالك.
+              اكتب طلبك بكلماتك المعتادة — فكرة، منشور، حملة. ما يُجهَّز يمرّ
+              بمراجعتك أولًا، والمحادثة لا تنشر ولا توافق نيابة عنك.
             </p>
             {brainConfigured === false ? (
               <p

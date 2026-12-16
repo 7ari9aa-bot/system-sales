@@ -72,7 +72,7 @@ export default function InsightsPage({ enabled }) {
             <Section title="الأداء">
               <div className={cardCls}>
                 <p className="text-sm text-foreground">
-                  اتنشر: <bdi>{data.published_or_verified ?? 0}</bdi> —
+                  نُشر: <bdi>{data.published_or_verified ?? 0}</bdi> —
                   متجدول: <bdi>{data.scheduled ?? 0}</bdi> —
                   نتيجة غير مؤكدة: <bdi>{data.ambiguous ?? 0}</bdi>
                 </p>
@@ -185,7 +185,7 @@ export default function InsightsPage({ enabled }) {
                     <li key={i}>
                       {t.actor_kind === "merchant" ? "أنت" : t.actor_kind === "assistant" ? "المساعد" : "النظام"}
                       {" — "}{ACTION_AR[t.action] || "إجراء مسجل"}
-                      {" — "}{t.allowed ? "اتنفذ/اتسجل" : "اترفض"}
+                      {" — "}{t.allowed ? "نُفّذ/سُجّل" : "رُفض"}
                       {" "}<span className="text-muted-foreground">({fmtDate(t.created_at)})</span>
                     </li>
                   ))}

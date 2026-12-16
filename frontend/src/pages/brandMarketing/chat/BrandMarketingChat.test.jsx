@@ -274,7 +274,7 @@ describe("brand marketing clean chat", () => {
         spec_hash: "hash-2",
       }),
     );
-    expect(await screen.findByText("اتعتمد المنشور")).toBeTruthy();
+    expect(await screen.findByText("اعُتمد المنشور")).toBeTruthy();
     // The decided card is closed locally and cannot execute again.
     expect(screen.getByTestId("bm-decision-closed")).toBeTruthy();
     expect(screen.getByRole("button", { name: "اعتماد" }).disabled).toBe(true);

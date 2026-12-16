@@ -16,6 +16,6 @@ describe("ProductSummarySection: unknown stock is not a flashing zero", () => {
     const html = renderToStaticMarkup(
       <ProductSummarySection rows={[{ stock: 0 }]} variantCount={0} />
     );
-    expect(html).toContain("لسه ما اتولّدتش");
+    expect(html).toContain("لم تُولَّد بعد");
   });
 });
