@@ -44,6 +44,11 @@ def _model(monkeypatch, reply=None, *, boom=False):
     calls = []
 
     async def chat(self, session, tenant_id, **kw):
+        # Post-turn memory extraction shares the gateway; this file counts
+        # TITLE calls only, and extraction answers NONE (nothing to save).
+        system = (kw.get("messages") or [{}])[0].get("content", "")
+        if "short title" not in system:
+            return _Chat("NONE")
         calls.append(kw)
         if boom:
             raise RuntimeError("provider down")
@@ -180,13 +185,16 @@ async def test_a_title_the_owner_already_set_is_not_replaced(shop, monkeypatch):
     assert calls == []
 
 
-async def test_a_memory_command_does_not_spend_a_model_call_on_a_title(shop, monkeypatch):
-    calls = _model(monkeypatch, "لا يجب أن يُستدعى")
+async def test_a_memory_question_gets_a_title_like_any_opening_question(shop, monkeypatch):
+    # No regex command intercept remains (the model decides memory via
+    # si_memory), so there is no special «الذاكرة» title either: the
+    # opening question is titled by the model like any other.
+    calls = _model(monkeypatch, "ما تتذكره عني")
     await _blank_title(shop)
     await _send(shop, "إيه اللي فاكره عني؟", "t-8")
     await _settle_titles()
-    assert calls == []
-    assert await _title(shop) == "الذاكرة"
+    assert len(calls) == 1
+    assert await _title(shop) == "ما تتذكره عني"
 
 
 async def test_a_slow_title_never_slows_the_answer(shop, monkeypatch):

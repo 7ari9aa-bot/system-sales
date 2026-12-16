@@ -291,9 +291,17 @@ async def test_ingest_dedupe_scope_carries_the_tenant(monkeypatch):
         return True  # short-circuit: nothing past the dedupe check runs
 
     monkeypatch.setattr(IngestService, "already_processed", _capture)
+
+    class _LockSession:
+        """Ingest serialises this message with an advisory lock before the
+        dedupe check; record the lock key it asks for."""
+
+        async def execute(self, _stmt, params=None):
+            seen["lock"] = (params or {}).get("k", "")
+
     tenant_id = uuid.uuid4()
     result = await IngestService.ingest(
-        None,
+        _LockSession(),
         tenant_id=tenant_id,
         message=InboundMessage(
             channel="whatsapp", channel_message_id="wamid.1", customer_ref="201234567890"
@@ -304,6 +312,7 @@ async def test_ingest_dedupe_scope_carries_the_tenant(monkeypatch):
     assert str(tenant_id) in seen["scope"]
     assert seen["scope"] != "webhook:whatsapp"
     assert seen["key"] == "wamid.1"
+    assert str(tenant_id) in seen["lock"]
 
 
 async def test_a_message_without_a_provider_id_is_never_deduped_away():
@@ -413,7 +422,11 @@ async def test_a_successful_send_still_returns_the_provider_id():
     )
 
     tg = _always(httpx.Response(200, json={"ok": True, "result": {"message_id": 77}}))
-    assert await telegram_adapter.send(_tg_credentials(), _outbound(), _client=tg) == "77"
+    # Telegram message ids are unique only within a chat, so the
+    # provider id returned is chat-scoped like the inbound ids.
+    assert (
+        await telegram_adapter.send(_tg_credentials(), _outbound(), _client=tg) == "201234567890:77"
+    )
 
 
 # --------------------------------------------------------------------------

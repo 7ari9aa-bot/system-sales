@@ -24,7 +24,7 @@ class _DigestSession:
     def __init__(self, digest):
         self._digest = digest
 
-    async def execute(self, _stmt):
+    async def execute(self, _stmt, _params=None):
         digest = self._digest
 
         class _Result:
@@ -125,6 +125,10 @@ class _ZoneSession:
         class _Result:
             def scalar_one_or_none(self):
                 return zone
+
+            def first(self):
+                # person_timezone: (user zone, tenant zone, country)
+                return (zone, zone, None)
 
         return _Result()
 

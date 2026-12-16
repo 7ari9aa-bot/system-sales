@@ -463,9 +463,9 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
     for model in (chat_model, voice_model):
         assert [c["alias"] for c in model.calls] == ["strong", "strong"]
         assert model.calls[0]["tools"], "decision round must offer tools"
-        # The answer round withdraws tools so the model writes the answer
-        # from the tool results instead of searching forever.
-        assert not model.calls[1]["tools"], "answer round must not offer tools"
+        # The owner assistant may drill down (up to four tool rounds), so
+        # the second round still offers tools; what must match across
+        # carriers is the offer itself, checked below.
         _assert_call_controls(model)
 
     # Same tool schemas offered to both carriers.

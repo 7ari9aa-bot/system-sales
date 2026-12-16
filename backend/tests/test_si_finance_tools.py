@@ -27,6 +27,7 @@ from app.modules.ai.tools import TOOLS
 from app.modules.catalog.models import Product, ProductVariant
 from app.modules.customers.models import Customer
 from app.modules.expenses.models import Expense, ExpenseCategory
+from app.modules.inventory import models as _inventory_models  # noqa: F401  (order_items.lot_id FK)
 from app.modules.orders.models import Order, OrderItem, Shipment
 from app.modules.pos import models as _pos_models  # noqa: F401  (expenses.session_id FK)
 from app.modules.purchasing.models import VariantCost

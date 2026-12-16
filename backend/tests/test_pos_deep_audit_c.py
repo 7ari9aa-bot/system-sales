@@ -136,4 +136,5 @@ async def test_the_vault_ledger_reads_back_what_was_dropped(db, tenant_ctx):
     assert Decimal(ledger["dropped_total"]) == Decimal("300.00")
     assert Decimal(ledger["pay_in_total"]) == Decimal("50.00")
     assert Decimal(ledger["pay_out_total"]) == Decimal("0.00")
-    assert [m["reason"] for m in ledger["movements"]] == ["pay_in", "cash_drop"]
+    # Newest first, as the ledger contract states.
+    assert [m["reason"] for m in ledger["movements"]] == ["cash_drop", "pay_in"]

@@ -108,7 +108,7 @@ class _RecordingSession:
         self.binds = []
 
     async def execute(self, stmt, params=None):
-        self.binds.append((params["guc"], params["tenant_id"]))
+        self.binds.append((params["tenant_guc"], params["tenant_id"]))
         return object()
 
 

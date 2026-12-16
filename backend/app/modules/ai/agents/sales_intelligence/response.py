@@ -532,6 +532,15 @@ def allowed_numbers_from_facts(
             for row in rows:
                 if isinstance(row, dict):
                     _add_measured(allowed, row.get("value"))
+                    # The window length is a typed measurement on the fact
+                    # ("30d" / period.window_days): «آخر 30 يوم» names the
+                    # period that was measured, not a free number.
+                    window = row.get("window")
+                    if isinstance(window, str) and window.endswith("d"):
+                        _add_measured(allowed, window[:-1])
+                    period = row.get("period")
+                    if isinstance(period, dict):
+                        _add_measured(allowed, period.get("window_days"))
                 else:
                     _add_measured(allowed, row)
 

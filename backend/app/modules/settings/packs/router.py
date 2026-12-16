@@ -2,12 +2,13 @@
 
 ``GET /api/v1/apps/verticals`` is public on purpose — the cards are shown
 before anyone signs in, so there is no tenant and no token to check. The
-reply is static pack data (id, Arabic name, tagline, icon, colour, whether
-the vertical is choosable yet), never tenant data.
+reply is static pack data (id, Arabic and English name/tagline/description,
+icon, colour, whether the vertical is choosable yet), never tenant data.
 
 The shape is a contract with the frontend (design §10.1): the card UI is
-built against exactly ``{id, name_ar, tagline_ar, description_ar, icon, colour_primary,
-available, coming_soon}``. Do not change it without saying so in the report.
+built against exactly ``{id, name_ar, tagline_ar, description_ar, name_en,
+tagline_en, description_en, icon, colour_primary, available, coming_soon}``.
+Do not change it without saying so in the report.
 """
 
 from __future__ import annotations

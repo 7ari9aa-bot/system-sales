@@ -83,7 +83,8 @@ CUSTOMERS_ROUTE_COUNT = 17
 # pending and this route tries it again.
 # 8 -> 9: GET /integrations/{integration_id}/diagnostics, the per-channel health report.
 # 9 -> 12: GET reconnect-plan, GET whatsapp-roadmap, POST messenger-reconcile (the linking layer).
-PLATFORM_ROUTE_COUNT = 12
+# 12 -> 13: POST /integrations/{integration_id}/rotate-key (webchat public-key rotation).
+PLATFORM_ROUTE_COUNT = 13
 
 #: Routes that answer 204 and therefore have NO body to type. Enumerated by
 #: path+method rather than filtered by status code, so a new 204 has to be
@@ -134,6 +135,7 @@ GATED_WRITES: dict[str, str] = {
     "POST /integrations/connect": "settings:write",
     "POST /integrations/{integration_id}/verify": "settings:write",
     "POST /integrations/{integration_id}/disconnect": "settings:write",
+    "POST /integrations/{integration_id}/rotate-key": "settings:write",
     "POST /integrations/{integration_id}/retry-meta-cleanup": "settings:write",
     "GET /integrations/{integration_id}/diagnostics": "settings:read",
     "GET /integrations/{integration_id}/reconnect-plan": "settings:read",
@@ -196,6 +198,24 @@ class _RecordingSession:
 
     async def execute(self, stmt: Any, *_args: Any, **_kwargs: Any) -> _Result:
         self.statements.append(stmt)
+        # The list route also reads whole-book headline numbers
+        # (CustomerService.summary_stats): one aggregate row, not Customer
+        # rows. Answer it from the same fixture rows the list reads.
+        if "count(customers.id)" in str(stmt):
+            customers = [r for r in self._rows if isinstance(r, Customer)]
+            total_ltv = sum((r.lifetime_value for r in customers), Decimal("0"))
+            return _Result(
+                [
+                    (
+                        len(customers),
+                        sum(1 for r in customers if not r.is_blocked),
+                        sum(1 for r in customers if r.is_blocked),
+                        0,
+                        sum(1 for r in customers if r.phone),
+                        total_ltv,
+                    )
+                ]
+            )
         return _Result(self._rows)
 
     def add(self, instance: Any) -> None:
@@ -307,6 +327,14 @@ def _order_by(statement: Any) -> str:
     for stop in (" LIMIT", " OFFSET"):
         tail = tail.split(stop, 1)[0]
     return tail.strip()
+
+
+def _list_statement(session: _RecordingSession) -> Any:
+    """The paged list statement, not the headline-numbers aggregate beside it."""
+    for stmt in session.statements:
+        if "ORDER BY" in str(stmt.compile(dialect=postgresql.dialect())):
+            return stmt
+    raise AssertionError("no statement with ORDER BY was sent")
 
 
 def _customer(**overrides: Any) -> Customer:
@@ -959,8 +987,8 @@ async def test_page_1_and_a_cursor_page_sort_on_the_same_key() -> None:
     )
     assert paged_session.statements, "the cursor page sent no statement"
 
-    page_one = _order_by(session.statements[0])
-    page_n = _order_by(paged_session.statements[0])
+    page_one = _order_by(_list_statement(session))
+    page_n = _order_by(_list_statement(paged_session))
     assert page_one == page_n, (
         "the customer list has two sort keys: page 1 is ordered "
         f"{page_one!r} while a cursor page is ordered {page_n!r}. Rows tied on "
@@ -988,9 +1016,9 @@ async def test_the_keyset_predicate_uses_the_same_pair_as_the_order_by() -> None
             "cursor": _cursor_for(BASE, uuid.uuid4()),
         },
     )
-    sql = str(paged.statements[0].compile(dialect=postgresql.dialect()))
-    assert "customers.created_at" in _order_by(paged.statements[0])
-    assert "customers.id" in _order_by(paged.statements[0]), sql
+    sql = str(_list_statement(paged).compile(dialect=postgresql.dialect()))
+    assert "customers.created_at" in _order_by(_list_statement(paged))
+    assert "customers.id" in _order_by(_list_statement(paged)), sql
     assert session.statements, "page 1 sent nothing — the harness is broken"
 
 

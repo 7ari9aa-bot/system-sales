@@ -233,6 +233,10 @@ class ExecutionContext:
     idempotency_key: str
     expected_data_version: str
     actor_user_id: str | None = None
+    # The kernel's clock for this execution. The domain executor must
+    # judge plan expiry against the same instant the kernel claimed
+    # with, never a second wall-clock read.
+    now: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -628,7 +632,12 @@ async def _savepoint(session: Any):
 
 
 def _context(
-    session: Any, plan: Plan, record: ExecutionRecord, request: ApprovalRequest | None
+    session: Any,
+    plan: Plan,
+    record: ExecutionRecord,
+    request: ApprovalRequest | None,
+    *,
+    now: datetime | None = None,
 ) -> ExecutionContext:
     return ExecutionContext(
         session=session,
@@ -642,6 +651,7 @@ def _context(
         idempotency_key=record.idempotency_key,
         expected_data_version=plan.data_version,
         actor_user_id=request.decided_by_user_id if request else None,
+        now=now,
     )
 
 
@@ -674,7 +684,7 @@ async def _probe_unknown(
             request=request,
             reasons=("submitted_outcome_unproven",),
         )
-    ctx = _context(session, plan, record, request)
+    ctx = _context(session, plan, record, request, now=now)
     try:
         outcome = await executor.probe(ctx)
     except Exception:  # noqa: BLE001 -- a failing probe is inconclusive, never a verdict
@@ -822,7 +832,7 @@ async def execute_approved_plan(
         # rather than submit on a half-queued intent.
         raise _deferred("execution_not_queued")
 
-    ctx = _context(session, plan, record, request)
+    ctx = _context(session, plan, record, request, now=now)
     # Concurrency / data_version hook, before submit: drift since
     # prepare refuses with proof of non-application.
     try:
@@ -879,7 +889,7 @@ async def execute_approved_plan(
 
     record = await runtime.executions.mark_submitted(tenant_id, record.record_id, now=now)
     await _audit(hook, event="execution_submitted", plan=plan, request=request)
-    ctx = _context(session, plan, record, request)
+    ctx = _context(session, plan, record, request, now=now)
     try:
         async with _savepoint(session):
             result = await executor.execute(ctx)

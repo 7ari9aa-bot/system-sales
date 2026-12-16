@@ -55,7 +55,7 @@ ALL_PERMS = {"settings:read", "settings:write"}
 
 
 def _fake_request(path: str = "/api/v1/orders") -> SimpleNamespace:
-    return SimpleNamespace(url=SimpleNamespace(path=path))
+    return SimpleNamespace(url=SimpleNamespace(path=path), state=SimpleNamespace())
 
 
 async def _role(db: AsyncSession, code: str) -> Role:

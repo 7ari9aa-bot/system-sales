@@ -387,10 +387,11 @@ def test_chat_20_relative_dates_and_arabic_digits_are_computed_not_guessed():
 
     cairo = ZoneInfo("Africa/Cairo")
     mid_month = today_context(datetime(2026, 3, 15, 12, tzinfo=UTC), cairo)
-    assert "days=14" in mid_month
+    # days=N ends now with today (partial) included: the 15th is 15 days.
+    assert "days=15" in mid_month
     first_day = today_context(datetime(2026, 3, 1, 12, tzinfo=UTC), cairo)
-    # On the 1st there is no complete day this month, so the block says so instead of using 30.
-    assert "لسه ما فيش يوم مكتمل" in first_day
+    # On the 1st "this month" is the partial first day itself, never 30.
+    assert "days=1،" in first_day
     assert "days=30" not in first_day
 
     assert extract_numerals("بعتت ٢٥ قطعة بـ٤٥٠ جنيه") == ["25", "450"]
@@ -438,11 +439,15 @@ async def test_chat_21_thirty_turns_stay_bounded_and_keep_the_newest(db, tenant_
 
     await _maybe_compact(db, tenant_ctx, thread, through_seq=30)
     await db.flush()
-    assert thread.summary_through_seq == 30
-    # Compaction is deterministic: one line per old assistant turn, and no number that was
-    # not measured — a summary may never invent a figure the tools did not return.
+    # Only the span before the latest history window is compacted: the
+    # newest HISTORY_MESSAGE_LIMIT turns stay as real rows.
+    compacted_through = 30 - HISTORY_MESSAGE_LIMIT
+    assert thread.summary_through_seq == compacted_through
+    # Compaction is deterministic: one line per compacted message, and no
+    # number that was not measured — a summary may never invent a figure
+    # the tools did not return.
     lines = thread.context_summary.splitlines()
-    assert len(lines) == sum(1 for i in range(1, 31) if i % 2 == 0)
+    assert len(lines) == compacted_through
     assert all(line.startswith("turn ") for line in lines)
 
     after = await _bounded_history(db, tenant_ctx, thread, through_seq=30)

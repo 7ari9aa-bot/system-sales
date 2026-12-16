@@ -53,6 +53,18 @@ ARABIC_MESSAGES: dict[str, str] = {
     "password reset link is invalid or expired": "رابط إعادة تعيين كلمة المرور غير صالح أو منتهي.",
     "email verification code is invalid or expired": "كود تأكيد البريد غير صالح أو منتهي.",
     "email verification code is incorrect": "كود تأكيد البريد غير صحيح.",
+    "too many wrong verification codes — try again later": (
+        "أدخلت رمز التحقق خطأً مرات كثيرة. حاول مرة أخرى بعد قليل."
+    ),
+    "could not issue a verification code, try again": ("تعذّر إصدار رمز التحقق. حاول مرة أخرى."),
+    "this person is already a member": "هذا الشخص عضو بالفعل.",
+    "too many apps created today — please try again tomorrow": (
+        "أنشأت تطبيقات كثيرة اليوم. حاول مرة أخرى غدًا."
+    ),
+    (
+        "a store name is required to create an app: the store/brand name names "
+        "the tenant and its workspace, and is never derived from the email address"
+    ): "اسم المتجر مطلوب لإنشاء تطبيق؛ فهو اسم علامتك ومساحة عملك.",
     "password does not meet the strength policy": "كلمة المرور لا تستوفي سياسة القوة المطلوبة.",
     # Password rules
     "password is required": "كلمة المرور مطلوبة.",

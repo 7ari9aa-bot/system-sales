@@ -88,15 +88,24 @@ async def extract_memories(
 
             row = (
                 await session.execute(
-                    sa.select(Agent.memory_auto_save, Agent.alias).where(
+                    sa.select(Agent.memory_auto_save, Agent.model, Agent.kind).where(
                         Agent.tenant_id == tenant_id,
                         Agent.id == agent_id,
                     )
                 )
             ).first()
             agent_auto_save = row[0] if row else None
-            if row and row[1]:
-                alias = row[1]
+            if row:
+                # Agent has no ``alias`` column: the alias is resolved from
+                # ``model``/``kind`` exactly as the runner resolves it, so
+                # extraction runs on the agent's own model, never a downgrade.
+                from types import SimpleNamespace
+
+                from app.modules.ai.runtime import AgentRunner
+
+                alias = AgentRunner._alias_for(
+                    SimpleNamespace(id=agent_id, model=row[1], kind=row[2])
+                )
             if agent_auto_save is not None:
                 if not agent_auto_save:
                     return []

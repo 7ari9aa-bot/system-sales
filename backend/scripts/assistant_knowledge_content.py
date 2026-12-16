@@ -338,6 +338,8 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
             "/settings/shop/inventory",
             "/settings/shop/policies",
             "/settings/shop/purchasing",
+            "/settings/approvals",
+            "/settings/registry",
         ],
     ),
     (
@@ -422,6 +424,7 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
         [
             "/settings/agents",
             "/settings/ai",
+            "/settings/agents/shared",
             "/settings/agents/advanced",
             "/settings/agents/assistant",
             "/settings/agents/console",
@@ -461,6 +464,8 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
         "الإعدادات ← الخطة والفوترة",
         ["خطة", "اشتراك", "فوترة", "ترقية", "دفع", "billing", "plan", "اسعار"],
         [
+            "/settings/plan",
+            "/settings/billing/plans",
             "/settings/advanced/billing",
             "/settings/billing",
             "/settings/usage",
@@ -482,6 +487,9 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
         "الإعدادات ← إعدادات متقدمة ← الفاتورة الإلكترونية",
         ["فاتورة الكترونية", "مصلحة الضرائب", "ايصال الكتروني", "einvoice", "ضريبة القيمة المضافة"],
         [
+            "/settings/einvoice",
+            "/settings/einvoice/defaults",
+            "/settings/einvoice/identity",
             "/settings/advanced/einvoice",
             "/settings/einvoice/receipts",
             "/settings/advanced/einvoice/defaults",
@@ -496,7 +504,12 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
         "أجهزة الكاشير والطابعات وقارئ الباركود وصيغة الباركود وتوليده تلقائيًا للمنتجات.",
         "الإعدادات ← إعدادات متقدمة ← الباركود والأجهزة",
         ["اجهزة", "طابعة", "قارئ باركود", "barcode"],
-        ["/settings/advanced/barcode", "/settings/advanced/barcode/devices"],
+        [
+            "/settings/barcode",
+            "/settings/barcode/devices",
+            "/settings/advanced/barcode",
+            "/settings/advanced/barcode/devices",
+        ],
     ),
     (
         "settings-activity",
@@ -505,7 +518,7 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
         "سجل بمن عمل ايه وامتى في متجرك، للمراجعة والتدقيق.",
         "الإعدادات ← إعدادات متقدمة ← سجل النشاط",
         ["سجل نشاط", "تدقيق", "مين عمل", "activity", "audit"],
-        ["/settings/advanced/activity"],
+        ["/settings/activity", "/settings/advanced/activity"],
     ),
     (
         "settings-account",
@@ -996,15 +1009,14 @@ CURATED: list[tuple[str, str, str, str, str, list[str], list[str]]] = [
         ["/settings/channels"],
     ),
     (
-        "notbuilt-export-backup",
-        "not_built",
-        "تصدير البيانات والنسخ الاحتياطي",
-        "تصدير بيانات المتجر كاملة أو تنزيل نسخة احتياطية من الإعدادات "
-        "مش موجود لسه. التقارير من الكاشير والتحليلات هي طريق الأرقام "
-        "حاليًا.",
-        "القائمة الجانبية ← التقارير",
+        "settings-backup",
+        "page",
+        "تصدير بيانات المحل",
+        "ملف واحد ببيانات المحل الحالية للاحتفاظ بنسخة من سجلاتك، من "
+        "صفحة تصدير بيانات المحل في الإعدادات.",
+        "الإعدادات ← المحل والفروع ← تصدير بيانات المحل",
         ["تصدير", "نسخة احتياطية", "backup", "export", "تنزيل بيانات"],
-        ["/cashier/reports"],
+        ["/settings/shop/backup", "/settings/pos/tools/backup", "/cashier/reports"],
     ),
     (
         "notbuilt-shipping-zones",

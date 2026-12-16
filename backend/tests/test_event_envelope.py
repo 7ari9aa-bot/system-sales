@@ -282,8 +282,10 @@ async def test_sse_gateway_streams_a_frame_for_its_own_tenant(
     data = _frame_data(frames[0])
     assert data["stream"] == "order.events"
     assert data["payload"]["event_type"] == "order.created"
-    # money survives as the producer's Decimal; the SSE encoder renders it
-    assert data["payload"]["grand_total"] == "76.50"
+    assert data["payload"]["order_id"] == "o-1"
+    # Trigger-only frame: totals never ride the stream tenant-wide; the
+    # subscriber re-reads the order through the authenticated API.
+    assert "grand_total" not in data["payload"]
 
 
 async def test_sse_gateway_refuses_a_frame_without_a_tenant_claim(
