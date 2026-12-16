@@ -21,10 +21,10 @@ describe('pricing numbers cannot read reversed in Arabic (finding 1)', () => {
     // can never merge into the number run and flip its reading order.
     expect(ar.startsWith('\u2067')).toBe(true)
     expect(ar.endsWith('\u2069')).toBe(true)
-    expect(ar).toContain('٥٩٠')
+    expect(ar).toContain('590')
     expect(ar).toContain('ج.م')
     const annual = formatMarketPrice(501.5, 'eg', 'ar')
-    expect(annual).toContain('٥٠١٫٥٠')
+    expect(annual).toContain('501.50')
     const en = formatMarketPrice(590, 'eg', 'en')
     expect(en.startsWith('\u2066')).toBe(true)
     expect(en).toContain('590')

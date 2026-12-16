@@ -10,7 +10,7 @@ import { I18nProvider } from "@/lib/i18n";
 
 const mockApi = vi.fn();
 const mockUseAuth = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
+vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args), getWorkspaceScope: () => ({}) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
 vi.mock("@/components/dashboard/ProfileCard", () => ({ default: () => null }));
 vi.mock("@/hooks/useSidebarBadges", () => ({

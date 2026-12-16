@@ -1871,7 +1871,7 @@ export default {
   "analytics.ov.netTrendBars": "حركة صافي المبيعات يوم بيوم",
   "analytics.definition.toggle": "يعني إيه الرقم ده؟",
   "analytics.insufficient.title": "لسه مفيش بيانات كفاية للرقم ده.",
-  "analytics.chart.empty": "لسه مفيش بيانات للرسم ده.",
+  "analytics.chart.empty": "لا توجد بيانات لهذا الرسم بعد.",
   "analytics.chart.other": "أخرى",
   "salesAssistant.chart.basedOn": "مبني على {n} عملية",
   "salesAssistant.chart.coverage": "تغطية البيانات \u2066{pct}%\u2069",

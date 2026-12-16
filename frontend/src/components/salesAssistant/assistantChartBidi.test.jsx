@@ -55,7 +55,7 @@ describe("chart blocks in the assistant transcript", () => {
     expect(await screen.findByText("أفضل المنتجات")).toBeTruthy();
     expect(screen.getByText("القنوات")).toBeTruthy();
     expect(screen.getByText(/60\s*%/)).toBeTruthy();
-    expect(screen.getByText("لا توجد بعد بيانات لهذا الرسم.")).toBeTruthy();
+    expect(screen.getByText("لا توجد بيانات لهذا الرسم بعد.")).toBeTruthy();
   });
 
 

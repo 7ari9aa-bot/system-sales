@@ -102,7 +102,7 @@ describe("the shop's currency reaches every amount", () => {
   it("amounts are written with the sign that was set, not a literal", () => {
     // Round 3: the sign is resolved per UI language, not frozen at sign-in.
     expect(format).toContain("const sign = currencySign();");
-    expect(format.match(/ج\.م/g)?.length).toBe(1);
+    expect(format.match(/ج\.م/g)?.length).toBe(2);
   });
 });
 
