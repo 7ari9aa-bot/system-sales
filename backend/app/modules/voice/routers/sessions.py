@@ -60,6 +60,7 @@ from app.modules.voice.infrastructure.stream_grants import (
 )
 from app.modules.voice.runtime.gpt_live import GptLiveProtocolError, GptLiveUnavailable
 from app.modules.voice.runtime.livekit import MediaPlaneUnavailable
+from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
 from app.modules.voice.runtime.stream_ticket import (
     StreamTicketInvalid,
     StreamTicketIssuer,
@@ -331,6 +332,14 @@ async def open_stream_ticket(ctx: VoiceCtx, session_id: uuid.UUID) -> StreamTick
     a minute — long enough to open one stream, too short to be worth stealing.
     """
     record = await _authorized(ctx, session_id)
+    # No runtime chosen (VOICE_RUNTIME=off, the default) = no door minted:
+    # a ticket to a call that will be refused is a lie the screen repeats.
+    from app.modules.voice.runtime.selector import require_voice_runtime
+
+    try:
+        require_voice_runtime()
+    except VoiceRuntimeUnavailable as exc:
+        raise StorageUnavailableError(str(exc)) from exc
     # A ticket is a door to a paid provider session, so it is minted at a human rate, not a loop's.
     if not ticket_mints.allow(caller_key(ctx.tenant_id, ctx.user.id)):
         raise RateLimitExceededError("too many stream tickets requested in the last minute")
@@ -548,6 +557,22 @@ async def _synthesize_preview(voice_id: str) -> tuple[bytes, str]:
     so a voice no provider can speak is reported as unavailable rather than
     faked with another voice.
     """
+    # The catalog is GPT-Live's, so previews exist only while that
+    # runtime is chosen. With VOICE_RUNTIME=off|pipecat, GPT-Live is
+    # disabled and a preview refuses honestly instead of quietly opening
+    # the disabled provider (the Pipecat voice is the operator's Sawtak
+    # voice id, not a catalog entry).
+    from app.modules.voice.runtime.selector import VoiceRuntime, resolve_voice_runtime
+
+    try:
+        runtime = resolve_voice_runtime()
+    except VoiceRuntimeUnavailable as exc:
+        raise StorageUnavailableError(str(exc)) from exc
+    if runtime is not VoiceRuntime.GPT_LIVE:
+        raise StorageUnavailableError(
+            "voice previews belong to the GPT-Live catalog, which is disabled "
+            f"(VOICE_RUNTIME={runtime.value})"
+        )
     if voice_id in _TTS_VOICES:
         return await _synthesize_preview_tts(voice_id)
     return await _synthesize_preview_realtime(voice_id)
@@ -1385,7 +1410,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
             # carries the audio, so the call screen is not an orb with no words on it.
             send_transcript=_transcript_sender(websocket),
         )
-    except (GptLiveUnavailable, MediaPlaneUnavailable):
+    except (GptLiveUnavailable, MediaPlaneUnavailable, VoiceRuntimeUnavailable):
         live_calls.release(session_id, token)
         await websocket.close(code=1011)
         return
@@ -1460,7 +1485,7 @@ async def stream_audio(websocket: WebSocket, session_id: uuid.UUID, ticket: str 
                 continue
             try:
                 await call.push_audio(chunk)
-            except GptLiveProtocolError:
+            except (GptLiveProtocolError, VoiceRuntimeUnavailable):
                 # The model answered with something that is not the protocol. The call cannot be
                 # continued and it must not be left looking like a tab that went quiet, so the
                 # reason is recorded, the session is closed, and the browser is told 1011.

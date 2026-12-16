@@ -187,6 +187,29 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
         ocr_service = OcrService(OcrConfig.from_settings(get_settings()))
         await ocr_service.start()
         set_ocr_service(ocr_service)
+    # Pipecat voice unit (app/workers/voice): NOT a pool — no stream, no
+    # public ingress; the API relays browser PCM over Redis pub/sub.
+    # Only constructed when VOICE_RUNTIME=pipecat, so with the default
+    # "off" (or the reversible "gpt_live") Pipecat is never imported in
+    # this process. Like OCR it stays OUT of `tasks`: a voice failure
+    # must never crash-loop the message/webhook pools.
+    voice_service = None
+    from app.modules.voice.runtime.selector import VoiceRuntime, resolve_voice_runtime
+
+    try:
+        voice_runtime = resolve_voice_runtime(get_settings())
+    except Exception as exc:  # noqa: BLE001 - voice refuses, pools run
+        logger.warning("workers.voice_runtime_invalid reason=%s", exc)
+        voice_runtime = None
+    if voice_runtime is VoiceRuntime.PIPECAT:
+        from app.workers.voice.service import PipecatVoiceService
+
+        voice_service = PipecatVoiceService(get_settings())
+        try:
+            await voice_service.start()
+        except Exception:  # noqa: BLE001 - voice down, pools still run
+            logger.exception("workers.voice_unit_start_failed")
+            voice_service = None
     try:
         for pool in pools:
             worker_cls = POOLS[pool]
@@ -215,6 +238,8 @@ async def main(pools: list[str], *, stop: asyncio.Event | None = None) -> None:
                 task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
     finally:
+        if voice_service is not None:
+            await voice_service.stop()
         if ocr_service is not None:
             set_ocr_service(None)
             await ocr_service.stop()

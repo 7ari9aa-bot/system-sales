@@ -1,0 +1,294 @@
+"""One browser call, relayed to the Pipecat unit in the workers process.
+
+This is the API side of ``VOICE_RUNTIME=pipecat``. The browser's door
+does not change — same ticket, same websocket, same PCM16 24 kHz frames,
+same transcript JSON — only the far end moves: instead of a GPT-Live
+session in this process, frames travel over Redis pub/sub to the
+Pipecat pipeline in ``system-workers`` (which has no public ingress of
+its own) and answer audio travels back.
+
+The object speaks the same interface as ``LiveCallLoop`` (``push_audio``,
+``pump``, ``interrupt``, ``handoff``, ``set_visual_context``, ``close``,
+``closed``) so the stream route, the control registry and the lease
+heartbeat cannot tell the runtimes apart — that sameness is what makes
+``VOICE_RUNTIME`` a reversible env edit instead of a second code path
+through the router.
+
+Failure is loud and bounded: if the workers unit does not answer
+``ready`` within the timeout (flag off there, memory gate refusing,
+concurrency slot busy, Sawtak unconfigured), opening raises
+``VoiceRuntimeUnavailable`` and the socket is refused — never a call
+that listens and never answers.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import uuid
+from collections.abc import Awaitable, Callable
+from dataclasses import asdict, is_dataclass
+
+from app.modules.voice.runtime.pipecat_protocol import (
+    SESSIONS_CHANNEL,
+    decode_message,
+    encode_audio,
+    encode_json,
+    in_channel,
+    make_voice_redis,
+    out_channel,
+    session_start_payload,
+)
+from app.modules.voice.runtime.selector import VoiceRuntimeUnavailable
+
+logger = logging.getLogger(__name__)
+
+AudioSender = Callable[[bytes], Awaitable[None]]
+TranscriptSender = Callable[[dict], Awaitable[None]]
+
+#: How long the API waits for the workers unit to claim the call and say
+#: ready. Cold Pipecat import + Silero model load happen on the first
+#: call after a deploy; the caller hears nothing until ready either way,
+#: so the bound is generous but finite — past it the call is refused
+#: honestly instead of hanging on a unit that is not coming.
+READY_TIMEOUT_SECONDS = 20.0
+
+#: Caller audio buffered while waiting for ready: ~2 s of 20 ms frames.
+#: Past the cap the oldest frames drop — the head of a sentence the unit
+#: never heard is worth less than the words being said now.
+MAX_BUFFERED_FRAMES = 100
+
+
+class PipecatRelayCall:
+    """The API half of one Pipecat call. See module docstring."""
+
+    def __init__(
+        self,
+        *,
+        session_id,
+        tenant_id,
+        user_id,
+        send_audio: AudioSender,
+        send_transcript: TranscriptSender | None = None,
+        redis_client=None,
+        ready_timeout_seconds: float = READY_TIMEOUT_SECONDS,
+    ) -> None:
+        self._session_id = str(session_id)
+        self._tenant_id = tenant_id
+        self._user_id = user_id
+        self._send_audio = send_audio
+        self._send_transcript = send_transcript
+        self._redis = redis_client if redis_client is not None else make_voice_redis()
+        self._owns_redis = redis_client is None
+        self._ready_timeout = ready_timeout_seconds
+        self._pubsub = None
+        self._reader: asyncio.Task | None = None
+        self._ready = asyncio.Event()
+        self._ended = asyncio.Event()
+        self._closed = False
+        self._handed_off = False
+        self._muted = False
+        self._buffered: list[bytes] = []
+        #: Why the unit ended the call, when it did (busy, unavailable...).
+        self.ended_reason: str | None = None
+        self.counts: dict[str, int] = {}
+
+    @property
+    def closed(self) -> bool:
+        return self._closed or self._ended.is_set()
+
+    @property
+    def muted(self) -> bool:
+        return self._muted
+
+    @property
+    def handed_off(self) -> bool:
+        return self._handed_off
+
+    async def start(self) -> None:
+        """Announce the call and wait for the workers unit to claim it."""
+        self._pubsub = self._redis.pubsub()
+        await self._pubsub.subscribe(out_channel(self._session_id))
+        self._reader = asyncio.create_task(self._read_out(), name="pipecat-relay-out")
+        announcement = encode_json(
+            session_start_payload(
+                session_id=self._session_id,
+                tenant_id=self._tenant_id,
+                user_id=self._user_id,
+            )
+        )
+
+        # Pub/sub has no replay: if the unit is mid-restart the first
+        # announcement lands nowhere, so it repeats until ready/ended.
+        # The unit's per-session claim lock makes duplicates harmless.
+        async def announce() -> None:
+            while not self._ready.is_set():
+                await self._redis.publish(SESSIONS_CHANNEL, announcement)
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(self._ready.wait(), timeout=3.0)
+
+        announcer = asyncio.create_task(announce(), name="pipecat-relay-announce")
+        try:
+            await asyncio.wait_for(self._ready.wait(), timeout=self._ready_timeout)
+        except TimeoutError:
+            announcer.cancel()
+            await self.close()
+            raise VoiceRuntimeUnavailable(
+                "the Pipecat voice unit in workers did not answer; "
+                "check VOICE_RUNTIME=pipecat and the Sawtak settings there"
+            ) from None
+        announcer.cancel()
+        if self._ended.is_set():
+            reason = self.ended_reason or "unavailable"
+            await self.close()
+            raise VoiceRuntimeUnavailable(f"the Pipecat voice unit refused the call: {reason}")
+        # The unit subscribed before saying ready, so the buffered head
+        # of the caller's speech can go now, in order.
+        buffered, self._buffered = self._buffered, []
+        for frame in buffered:
+            await self._publish_audio(frame)
+        logger.info("voice.pipecat_relay_ready session=%s", self._session_id)
+
+    async def _read_out(self) -> None:
+        """Answer audio and transcript frames from the unit, to the browser."""
+        try:
+            async for message in self._pubsub.listen():
+                if message.get("type") != "message":
+                    continue
+                decoded = decode_message(message.get("data"))
+                if decoded is None:
+                    continue
+                kind, payload = decoded
+                if kind == "audio":
+                    if self._handed_off or self._muted:
+                        # Barge-in/handoff silences our side immediately,
+                        # even for audio already in flight on the bus.
+                        continue
+                    self.counts["audio_out"] = self.counts.get("audio_out", 0) + 1
+                    await self._send_audio(payload)
+                    continue
+                frame_type = payload.get("type")
+                if frame_type == "ready":
+                    self._ready.set()
+                elif frame_type == "transcript":
+                    if self._send_transcript is not None:
+                        with contextlib.suppress(Exception):
+                            await self._send_transcript(payload)
+                elif frame_type == "visual_focus":
+                    if self._send_transcript is not None:
+                        with contextlib.suppress(Exception):
+                            await self._send_transcript(payload)
+                elif frame_type == "ended":
+                    self.ended_reason = str(payload.get("reason") or "ended")
+                    self._ready.set()
+                    self._ended.set()
+                    return
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - a dead bus ends the call, visibly
+            logger.warning(
+                "voice.pipecat_relay_read_failed session=%s", self._session_id, exc_info=True
+            )
+            self.ended_reason = self.ended_reason or "relay_lost"
+            self._ready.set()
+            self._ended.set()
+
+    async def _publish_audio(self, pcm: bytes) -> None:
+        await self._redis.publish(in_channel(self._session_id), encode_audio(pcm))
+
+    async def _publish_control(self, payload: dict) -> None:
+        with contextlib.suppress(Exception):
+            await self._redis.publish(in_channel(self._session_id), encode_json(payload))
+
+    async def push_audio(self, pcm: bytes) -> None:
+        """Caller PCM to the unit. Before ready it buffers (bounded)."""
+        if self.closed:
+            raise VoiceRuntimeUnavailable("the call is closed")
+        if self._handed_off:
+            return
+        if not self._ready.is_set():
+            self._buffered.append(pcm)
+            if len(self._buffered) > MAX_BUFFERED_FRAMES:
+                del self._buffered[: len(self._buffered) - MAX_BUFFERED_FRAMES]
+            return
+        self.counts["audio_in"] = self.counts.get("audio_in", 0) + 1
+        await self._publish_audio(pcm)
+
+    async def pump(self) -> str:
+        """Wait until the unit ends the call. The reader does the work."""
+        await self._ended.wait()
+        return "closed"
+
+    async def interrupt(self) -> None:
+        """Barge-in: silence playback here now, cancel synthesis there."""
+        if self._closed:
+            return
+        self._muted = True
+        await self._publish_control({"type": "interrupt"})
+        # Unmute for the NEXT answer: the unit cancels the current
+        # synthesis, and new audio after the caller's next turn must
+        # play. The mute only needs to cover audio already in flight,
+        # which the reader drops while the flag is up; clearing it on a
+        # short timer keeps one interrupt from silencing the whole call.
+        asyncio.get_running_loop().call_later(0.5, setattr, self, "_muted", False)
+
+    async def handoff(self) -> None:
+        """A human takes the call: silence the assistant for good."""
+        if self._closed:
+            return
+        self._handed_off = True
+        await self._publish_control({"type": "handoff"})
+
+    def set_visual_context(self, ref) -> None:
+        """Forward the screen reference; facts resolve in workers, fresh."""
+        if self._closed or ref is None:
+            return
+        payload = asdict(ref) if is_dataclass(ref) else {"deck": getattr(ref, "deck", None)}
+        try:
+            asyncio.get_running_loop().create_task(
+                self._publish_control({"type": "visual_context", "ref": payload})
+            )
+        except RuntimeError:  # pragma: no cover - no loop means no call
+            pass
+
+    async def close(self) -> None:
+        """End the relay: tell the unit, stop reading, release the bus."""
+        if self._closed:
+            return
+        self._closed = True
+        await self._publish_control({"type": "close"})
+        self._ended.set()
+        if self._reader is not None:
+            self._reader.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._reader
+            self._reader = None
+        if self._pubsub is not None:
+            with contextlib.suppress(Exception):
+                await self._pubsub.unsubscribe(out_channel(self._session_id))
+                await self._pubsub.aclose()
+            self._pubsub = None
+        if self._owns_redis:
+            with contextlib.suppress(Exception):
+                await self._redis.aclose()
+
+
+async def build_pipecat_call(
+    *,
+    session_id,
+    tenant_id,
+    user_id,
+    send_audio: AudioSender,
+    send_transcript: TranscriptSender | None = None,
+) -> PipecatRelayCall:
+    """Open one relayed call and return it ready (or raise, honestly)."""
+    call = PipecatRelayCall(
+        session_id=uuid.UUID(str(session_id)),
+        tenant_id=tenant_id,
+        user_id=user_id,
+        send_audio=send_audio,
+        send_transcript=send_transcript,
+    )
+    await call.start()
+    return call

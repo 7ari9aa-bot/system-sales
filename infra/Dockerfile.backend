@@ -14,9 +14,11 @@ COPY backend/pyproject.toml backend/constraints.txt ./
 # shipped untested dependency versions to production while CI tested the
 # pins — the two must not be able to disagree.
 # '.[ocr]' adds ONNX Runtime + numpy for the PP-OCR unit inside
-# system-workers (app/workers/ocr). Same image serves the API, which never
-# imports them; only the OCR subprocess in the workers container does.
-RUN pip install --no-cache-dir '.[ocr]' -c constraints.txt
+# system-workers (app/workers/ocr); '.[voice]' adds Pipecat + RNNoise for
+# the voice unit in the same process (app/workers/voice). Same image
+# serves the API, which never imports either; the voice unit imports
+# Pipecat lazily only when VOICE_RUNTIME=pipecat.
+RUN pip install --no-cache-dir '.[ocr,voice]' -c constraints.txt
 
 COPY backend/app ./app
 COPY backend/alembic.ini ./

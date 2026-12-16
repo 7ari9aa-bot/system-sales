@@ -1,4 +1,11 @@
-"""One browser call: the socket to GPT-Live, wired to the assistant's turn.
+"""One browser call, wired to the assistant's turn, on the chosen runtime.
+
+``VOICE_RUNTIME`` decides what sits on the other side of the socket
+(see ``runtime/selector.py``): ``off`` (the default) refuses the call,
+``gpt_live`` is the original GPT-Live session in this process, and
+``pipecat`` relays the same frames to the Pipecat pipeline in the
+workers process. The turn runner below is shared by both runtimes —
+one brain, one tool set, one memory, whichever carrier speaks.
 
 The browser never holds the gateway key. It streams PCM to us over a websocket
 (``/voice/sessions/{id}/stream``) and this module is what sits on the other side:
@@ -48,8 +55,26 @@ async def build_browser_call(
     send_audio: AudioSender,
     config: dict | None = None,
     send_transcript: TranscriptSender | None = None,
-) -> LiveCallLoop:
-    """Open the gateway session and return a loop already started on it."""
+):
+    """Open the chosen runtime's session and return the call, started.
+
+    ``off`` and an unrecognised ``VOICE_RUNTIME`` refuse here, before any
+    provider is touched — GPT-Live stays in code, disabled, until an
+    operator sets ``VOICE_RUNTIME=gpt_live``.
+    """
+    from app.modules.voice.runtime.selector import VoiceRuntime, require_voice_runtime
+
+    runtime = require_voice_runtime()
+    if runtime is VoiceRuntime.PIPECAT:
+        from app.modules.voice.application.pipecat_relay import build_pipecat_call
+
+        return await build_pipecat_call(
+            session_id=session_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            send_audio=send_audio,
+            send_transcript=send_transcript,
+        )
     live_config = GptLiveConfig.from_settings()
     if live_config is None:
         raise GptLiveUnavailable("no gateway key is configured for voice")

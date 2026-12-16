@@ -65,7 +65,17 @@ STARTED = {"type": "session.started", "session": {"id": "preview_test_1"}}
 def _settings(**overrides: object):
     from app.core.config import Settings
 
+    # Previews are the GPT-Live catalog: they exist only while that
+    # runtime is chosen (VOICE_RUNTIME defaults to off since 2026-12-16).
+    overrides.setdefault("voice_runtime", "gpt_live")
     return Settings(environment="local", **overrides)  # type: ignore[arg-type]
+
+
+@pytest.fixture(autouse=True)
+def _gpt_live_runtime(monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "voice_runtime", "gpt_live", raising=False)
 
 
 class _FakeTransport:

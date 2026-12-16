@@ -27,6 +27,18 @@ gets a refusal, because the refusal is in Python, not in the instructions.
 | `application/hardening.py`, `domain/resilience.py` | circuit breakers, failover, cost ceilings, autoscale signal, quality scoring |
 | `api/router.py` | the five `/api/v1/voice` endpoints |
 
+## Live-voice runtime selection (2026-12-16)
+
+`VOICE_RUNTIME=off|gpt_live|pipecat`, default `off`: no runtime opens a
+call until an operator chooses one. `gpt_live` is the original GPT-Live
+path, kept in code and re-enabled by that env value alone. `pipecat`
+runs the Pipecat pipeline in `system-workers` (`app/workers/voice/`:
+RNNoise, Silero VAD, segmented STT on the existing `AI_STT_*` config,
+the same `run_voice_turn` brain as chat, Sawtak Arabi TTS sentence by
+sentence), relayed from this module's websocket over Redis because
+workers have no public ingress. Concurrency 1, memory-gated, lazy
+imports. Operations: `docs/PIPECAT_VOICE_WORKERS.md`.
+
 ## Production readiness review
 
 Numbers below are what this repository actually measured, in the local test suite. There is **no
