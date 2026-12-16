@@ -3309,6 +3309,7 @@ export default {
   "nav.activityLog": "سجل العمليات",
   "catalog.writeGate": "اطلب من صاحب المتجر أن يفتح لك صلاحية إضافة المنتجات وأرشفتها",
   "catalog.archiveGate": "اطلب من صاحب المتجر أن يفتح لك صلاحية أرشفة المنتجات.",
+  "catalog.variantStock": "{variants} تركيبة · {pieces} قطعة",
   "catalog.loading": "جارٍ تحميل المنتجات…",
   "catalog.refreshing": "جاري تحديث النتائج…",
   "catalog.summary": "{total} منتج · يُعرض {from}–{to}",

@@ -458,7 +458,7 @@ export default function ProductsCatalogPage() {
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
-                        <span className="whitespace-nowrap">{arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · {arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}</span>
+                        <span className="whitespace-nowrap">{t("catalog.variantStock", { variants: fmtInt(row.variantCount), pieces: fmtInt(row.stockPieces ?? 0), _fallback: `${arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · ${arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}` })}</span>
                       </span>
                     </div>
                   </div>

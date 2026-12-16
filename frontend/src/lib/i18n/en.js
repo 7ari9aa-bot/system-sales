@@ -3309,6 +3309,7 @@ export default {
   "nav.activityLog": "Activity log",
   "catalog.writeGate": "Ask the store owner to grant you permission to add and archive products",
   "catalog.archiveGate": "Ask the store owner to grant you permission to archive products.",
+  "catalog.variantStock": "{variants} variants · {pieces} pieces",
   "catalog.loading": "Loading products…",
   "catalog.refreshing": "Updating results…",
   "catalog.summary": "{total} products · showing {from}–{to}",
