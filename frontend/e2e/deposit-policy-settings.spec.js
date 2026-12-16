@@ -196,7 +196,13 @@ for (const failure of ["missing", "unavailable", "forbidden", "ambiguous tenant"
       getCurrency: failure === "unavailable" || failure === "forbidden" ? (route) => json(route, { error: { code: failure === "forbidden" ? "permission_denied" : "unavailable", message: "Private detail", retryable: failure === "unavailable" } }, failure === "forbidden" ? 403 : 503) : undefined,
       post: (route) => { posts += 1; return json(route, savedPolicy); },
     });
-    await expect(card(page).getByRole("status").filter({ hasText: failure === "forbidden" ? "permission" : "currency" })).toBeVisible();
+    if (failure === "ambiguous tenant") {
+      // No active app chosen: the app chooser comes before any settings page.
+      await expect(page.getByRole("heading", { name: "Choose your app" })).toBeVisible();
+      expect(posts).toBe(0);
+      return;
+    }
+    await expect(card(page).getByRole("alert")).toContainText(failure === "forbidden" ? "permission" : "currency");
     await expect(card(page).getByRole("button", { name: "Save new version" })).toHaveCount(0);
     await expect(card(page).getByLabel("Policy name", { exact: true })).toHaveCount(0);
     await expect(card(page).getByRole("button", { name: "Retry" })).toHaveCount(failure === "unavailable" ? 1 : 0);

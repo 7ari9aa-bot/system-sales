@@ -128,7 +128,7 @@ export default function PosInvoiceTable({
         </div>
 
         <div ref={scrollRef} className="overflow-auto scroll-slim" style={{ maxHeight: SCROLL_MAX_HEIGHT_PX }}>
-        <table className="w-full min-w-[680px] table-fixed border-collapse text-[13px]">
+        <table className="w-full min-w-[620px] table-fixed border-collapse text-[13px]">
           <colgroup>
             {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
             <col className="w-[48px]" />

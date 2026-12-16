@@ -79,7 +79,7 @@ test("the Unread tab keeps only unread chats", async ({ page }) => {
 
 test("search ignores Arabic spelling variants", async ({ page }) => {
   await boot(page);
-  await page.getByRole("textbox").first().fill("احمد");
+  await page.getByRole("searchbox", { name: /Search conversations|بحث/ }).fill("احمد");
   await expect(page.getByTestId("chat-row")).toHaveCount(1);
   await expect(rowFor(page, "أحمد علي")).toBeVisible();
 });
