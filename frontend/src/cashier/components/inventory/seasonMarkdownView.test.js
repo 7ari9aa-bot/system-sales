@@ -112,7 +112,7 @@ describe("the messages", () => {
     expect(markdownErrorMessage("anything else")).toBe(markdownErrorMessage("failed"));
   });
   it("the success message says how many sizes changed", () => {
-    expect(appliedMessage({ applied: 12 })).toBe("اتخفّض سعر 12 مقاس.");
-    expect(appliedMessage(undefined)).toBe("اتخفّض سعر 0 مقاس.");
+    expect(appliedMessage({ applied: 12 })).toBe("خُفّض سعر 12 مقاس.");
+    expect(appliedMessage(undefined)).toBe("خُفّض سعر 0 مقاس.");
   });
 });
