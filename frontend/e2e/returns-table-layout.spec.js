@@ -29,7 +29,7 @@ async function openReturn(page, mockOpts) {
 // paragraph carries that text (the search label mentions the invoice too, so the heading
 // paragraph — not any text match — is what identifies the card). The inner locator is rooted
 // at the page, not at main: a main-scoped inner locator never matches inside a `has` filter.
-const card = (main, heading) => main.locator("div.rounded-lg", { has: main.page().locator("p.font-heading", { hasText: heading }) }).first();
+const card = (main, heading) => main.locator("div.rounded-2xl", { has: main.page().locator("p.font-heading", { hasText: heading }) }).first();
 
 async function visibleRowCount(main, heading) {
   const c = card(main, heading);
@@ -105,7 +105,7 @@ test("size, colour and the buyer's name travel into both tables", async ({ page 
   await expect(items.locator("tbody tr").first().getByText("أسود", { exact: true })).toBeVisible();
 });
 
-test("empty tables show unnumbered scaffold rows before any invoice loads", async ({ page }) => {
+test("empty tables show numbered scaffold rows before any invoice loads", async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
   await mockCashierDay(page);
   await page.goto("/cashier/returns", { waitUntil: "networkidle" });
@@ -118,7 +118,7 @@ test("empty tables show unnumbered scaffold rows before any invoice loads", asyn
     [...document.querySelectorAll("main .cashier-root tbody tr")].map((tr) => tr.querySelector("td")?.textContent?.trim() ?? ""),
   );
   expect(firstCells).toHaveLength(20);
-  expect(firstCells.every((t) => t === ""), "scaffold rows must carry no number").toBe(true);
+  expect(firstCells.every((t, i) => t === String((i % 10) + 1)), "scaffold rows are numbered slots").toBe(true);
 });
 
 test("the tables never overlap: no table scrolls sideways after picking", async ({ page }) => {

@@ -174,7 +174,7 @@ export default function Composer({ value, onChange, onSend, disabled, error, thr
   };
 
   return (
-    <div data-testid="assistant-composer" className="w-full shrink-0 border-t border-border bg-background px-3 pb-3 pt-2">
+    <div data-testid="assistant-composer" className="w-full shrink-0 bg-background px-3 pb-3 pt-2">
       {error ? (
         <p data-testid="assistant-send-error" role="alert" className="mb-2 px-3 text-center text-[12.5px] text-destructive">
           {error}

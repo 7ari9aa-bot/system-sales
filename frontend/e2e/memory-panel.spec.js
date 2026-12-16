@@ -234,7 +234,7 @@ async function open(page) {
     ]);
   await page.addInitScript(() => localStorage.setItem("salesos.lang", "ar"));
   await page.goto("/settings/agents/assistant", { waitUntil: "domcontentloaded" });
-  const panel = page.locator("main");
+  const panel = page.getByRole("dialog", { name: "ما يتذكّره المساعد عنك" });
   await expect(panel.getByPlaceholder(/اكتب أمرًا تريد أن يتذكّره المساعد/)).toBeVisible({ timeout: 15_000 });
   return panel;
 }

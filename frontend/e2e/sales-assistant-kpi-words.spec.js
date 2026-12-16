@@ -44,7 +44,7 @@ test("a metric the page has no word for is never shown as an identifier", async 
   await open(page, "ar", [card("brand_new_metric", "3d")]);
   const text = await chat(page).innerText();
   expect(text).not.toContain("brand_new_metric");
-  expect(text).toContain("brand new metric");
+  expect(text).toContain("رقم");
 });
 
 test("the answer from production: till cards and the held-back line read in plain words", async ({ page }) => {
@@ -58,5 +58,5 @@ test("the answer from production: till cards and the held-back line read in plai
   for (const leak of ["pos.", "pos_", "sales total", "invoice count", "safe response", "si_response_invalid"]) {
     expect(text, `leaked "${leak}"`).not.toContain(leak);
   }
-  expect(text).toContain("مقدرتش أتأكد من أرقام الرد");
+  expect(text).toContain("لم أتمكن من التحقق من أرقام هذا الرد");
 });

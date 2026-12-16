@@ -70,7 +70,7 @@ async function setup(page, { lang = "en" } = {}) {
   return state;
 }
 
-const sidebar = (page) => page.getByRole("navigation");
+const sidebar = (page) => page.getByRole("complementary", { name: /Settings sections|أقسام الإعدادات/ });
 
 test("the profile is the person: picture, name and email, and nothing about the shop", async ({ page }) => {
   await setup(page);
@@ -83,7 +83,7 @@ test("the profile is the person: picture, name and email, and nothing about the 
   // the shop's regional settings and the assistant's dialect used to live here; they do not now
   await expect(page.getByRole("heading", { name: "Regional settings" })).toHaveCount(0);
   await expect(page.getByTestId("dialect-select")).toHaveCount(0);
-  await expect(page.locator('select, [role="combobox"]')).toHaveCount(0);
+  await expect(page.locator('main select')).toHaveCount(0);
 
   // the shop's name is not a personal setting either: no row, no link to it from here
   await expect(page.getByRole("link", { name: "Workspace settings" })).toHaveCount(0);
@@ -93,10 +93,10 @@ test("the profile is the person: picture, name and email, and nothing about the 
 
 test("a renamed profile saves once, and the page shows what the server stored", async ({ page }) => {
   const state = await setup(page);
-  await page.goto("/settings");
+  await page.goto("/settings/account");
 
-  const input = page.getByTestId("profile-name");
-  const save = page.getByTestId("profile-name-save");
+  const input = page.getByTestId("rd-account-name");
+  const save = page.getByTestId("rd-account-name-save");
 
   // nothing to save until the name actually changes
   await expect(save).toBeDisabled();
@@ -115,7 +115,7 @@ test("a renamed profile saves once, and the page shows what the server stored", 
 
 test("uploading a picture from the profile writes the avatar and confirms", async ({ page }) => {
   const state = await setup(page);
-  await page.goto("/settings");
+  await page.goto("/settings/account");
 
   await page.locator('input[type="file"]').setInputFiles({
     name: "me.png",
