@@ -934,6 +934,14 @@ class _StreamHttpError(Exception):
         self.body = body
 
 
+# Stored text-embedding width: knowledge_items.embedding and
+# memories.embedding are Vector(1536). A model emitting any other width
+# cannot be stored or cosine-compared, so the gateway pins this as
+# expected_dimensions on every text-embedding call (the vision transports
+# already validate their width the same way).
+TEXT_EMBEDDING_DIMENSIONS = 1536
+
+
 class EmbeddingProvider:
     """POST {base_url}/embeddings — returns one vector per input text."""
 
@@ -945,6 +953,7 @@ class EmbeddingProvider:
         model: str,
         texts: list[str],
         dimensions: int | None = None,
+        expected_dimensions: int | None = None,
         _client: httpx.AsyncClient | None = None,
     ) -> list[list[float]]:
         # S6 egress guard — embeddings carry customer text too.
@@ -981,6 +990,17 @@ class EmbeddingProvider:
             vectors = [[float(x) for x in entry["embedding"]] for entry in ordered]
             if len(vectors) != len(texts):
                 raise ValueError(f"expected {len(texts)} vectors, got {len(vectors)}")
+            if expected_dimensions is not None:
+                dims = {len(v) for v in vectors}
+                if dims != {expected_dimensions}:
+                    # Wrong-width vectors used to reach the Vector(1536)
+                    # column and fail the merchant's flush (or the cosine
+                    # query) instead of landing pending/unindexed. Refuse
+                    # them here as a provider/config error, like vision.
+                    raise ValueError(
+                        f"expected {expected_dimensions}-dim vectors, got {sorted(dims)}; "
+                        "set AI_EMBEDDING_DIMENSIONS=1536 or use a 1536-dim model"
+                    )
             return vectors
         except ExternalProviderError:
             raise

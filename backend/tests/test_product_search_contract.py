@@ -382,3 +382,32 @@ def test_paging_applies_after_projection():
         )
     )
     assert [h.product_id for h in result.hits] == [P2]
+
+
+def test_staged_surfaces_default_global_search_only(monkeypatch):
+    """Exact-first staging: a flag on must not move every surface at once."""
+    from app.core.config import get_settings
+    from app.core.product_search_contract import SearchMode, Surface
+    from app.modules.catalog.services.product_search import current_mode, staged_surfaces
+
+    get_settings.cache_clear()
+
+    monkeypatch.setenv("PRODUCT_SEARCH_BM25", "off")
+    monkeypatch.setenv("PRODUCT_SEARCH_EXACT_ATTRIBUTES_ENABLED", "true")
+    monkeypatch.delenv("PRODUCT_SEARCH_SURFACES", raising=False)
+    assert staged_surfaces() == frozenset({Surface.GLOBAL_SEARCH})
+    assert current_mode(Surface.GLOBAL_SEARCH) is SearchMode.EXACT
+    assert current_mode(Surface.OWNER_ASSISTANT) is SearchMode.LEGACY
+    assert current_mode(Surface.CUSTOMER_AGENT) is SearchMode.LEGACY
+
+    monkeypatch.setenv("PRODUCT_SEARCH_SURFACES", "global_search, owner_assistant, bogus")
+    get_settings.cache_clear()
+    assert current_mode(Surface.OWNER_ASSISTANT) is SearchMode.EXACT
+    assert current_mode(Surface.CUSTOMER_AGENT) is SearchMode.LEGACY
+
+    # env_ignore_empty: an empty value cannot stage nothing — the operator
+    # stages nothing with a name that matches no surface.
+    monkeypatch.setenv("PRODUCT_SEARCH_SURFACES", "none")
+    get_settings.cache_clear()
+    assert current_mode(Surface.GLOBAL_SEARCH) is SearchMode.LEGACY
+    get_settings.cache_clear()

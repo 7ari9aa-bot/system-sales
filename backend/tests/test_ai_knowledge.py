@@ -36,7 +36,17 @@ class _ConfiguredSettings:
 
 
 def _patch_fixed_embeddings(monkeypatch, value: float = 0.01) -> None:
-    async def fake_embed(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+    async def fake_embed(
+        self,
+        *,
+        base_url,
+        api_key,
+        model,
+        texts,
+        _client=None,
+        dimensions=None,
+        expected_dimensions=None,
+    ):
         return [[value] * VECTOR_DIM for _ in texts]
 
     monkeypatch.setattr(EmbeddingProvider, "embed", fake_embed)
@@ -55,7 +65,17 @@ async def test_ingest_without_embedding_model_stays_pending(db, tenant_ctx, monk
 async def test_ingest_provider_404_stays_pending(db, tenant_ctx, monkeypatch):
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
 
-    async def boom(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+    async def boom(
+        self,
+        *,
+        base_url,
+        api_key,
+        model,
+        texts,
+        _client=None,
+        dimensions=None,
+        expected_dimensions=None,
+    ):
         raise ExternalProviderError(
             "embedding failed with HTTP 404",
             details={"status_code": 404, "provider_body": "model not found"},
@@ -147,3 +167,40 @@ async def test_add_memory_requires_kind_and_content(db, tenant_ctx):
     # Searching with no embedding model configured raises a validation error.
     with pytest.raises(ValidationError, match="embedding"):
         await search_memory(db, tenant_ctx.tenant_id, "anything")
+
+
+async def test_backfill_pending_embeddings_indexes_knowledge_and_memory(
+    db, tenant_ctx, monkeypatch
+):
+    from app.modules.ai.knowledge import backfill_pending_embeddings
+
+    # Written while no embedding model exists: both land pending/unindexed.
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _NoModelSettings())
+    item = await ingest_knowledge(
+        db, tenant_ctx.tenant_id, title="مواعيد العمل", content="من 9 صباحا إلى 10 مساء"
+    )
+    memory = await add_memory(
+        db,
+        tenant_ctx.tenant_id,
+        customer_id=None,
+        conversation_id=None,
+        kind="fact",
+        content="العميل يفضل المقاس الكبير",
+    )
+    assert item.status == "pending" and item.embedding is None
+    assert memory.embedding is None
+
+    # Backfill with still no model: rows stay pending, nothing raises.
+    assert await backfill_pending_embeddings(db, tenant_ctx.tenant_id) == 0
+    assert item.status == "pending"
+
+    # Model configured later: the sweep's revisit indexes both rows.
+    monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
+    _patch_fixed_embeddings(monkeypatch)
+    assert await backfill_pending_embeddings(db, tenant_ctx.tenant_id) == 2
+    assert item.status == "indexed"
+    assert item.embedding is not None and len(item.embedding) == VECTOR_DIM
+    assert memory.embedding is not None and len(memory.embedding) == VECTOR_DIM
+
+    # Idempotent: nothing pending left.
+    assert await backfill_pending_embeddings(db, tenant_ctx.tenant_id) == 0

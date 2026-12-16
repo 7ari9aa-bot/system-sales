@@ -48,7 +48,17 @@ def embeddings(monkeypatch):
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
     seen: list[float] = []
 
-    async def fake_embed(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+    async def fake_embed(
+        self,
+        *,
+        base_url,
+        api_key,
+        model,
+        texts,
+        _client=None,
+        dimensions=None,
+        expected_dimensions=None,
+    ):
         value = 0.01 * (len(seen) + 1)
         seen.append(value)
         return [[value] * VECTOR_DIM for _ in texts]
@@ -207,7 +217,17 @@ def failing_embeddings(monkeypatch):
     """Embedding configured, provider answering 404 (the 2026-12-13 incident)."""
     monkeypatch.setattr(ai_gateway, "get_settings", lambda: _ConfiguredSettings())
 
-    async def boom(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+    async def boom(
+        self,
+        *,
+        base_url,
+        api_key,
+        model,
+        texts,
+        _client=None,
+        dimensions=None,
+        expected_dimensions=None,
+    ):
         raise ExternalProviderError(
             "embedding failed with HTTP 404",
             details={"status_code": 404, "provider_body": "model not found"},
@@ -233,7 +253,17 @@ async def test_provider_failure_on_edit_drops_the_old_vector(
     (first,) = await _rows(db, tenant_id, "hours")
     assert first.status == "indexed" and first.embedding is not None
 
-    async def boom(self, *, base_url, api_key, model, texts, _client=None, dimensions=None):
+    async def boom(
+        self,
+        *,
+        base_url,
+        api_key,
+        model,
+        texts,
+        _client=None,
+        dimensions=None,
+        expected_dimensions=None,
+    ):
         raise ExternalProviderError(
             "embedding failed with HTTP 404",
             details={"status_code": 404, "provider_body": "model not found"},

@@ -295,3 +295,24 @@ async def test_chat_404_error_carries_safe_body_in_details_only():
     exc = exc_info.value
     assert exc.details["provider_body"] == "unknown model"
     assert exc.message == "chat completion failed with HTTP 404"
+
+
+# --- 1536 width guard --------------------------------------------------------
+
+
+async def test_embed_wrong_width_vectors_are_refused():
+    """A model emitting non-1536 vectors must not reach Vector(1536)."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.1] * 1024}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(ExternalProviderError, match="1536-dim"):
+            await EmbeddingProvider().embed(
+                base_url="https://8.8.8.8/v1",
+                api_key="k",
+                model="embed-test",
+                texts=["hi"],
+                expected_dimensions=1536,
+                _client=client,
+            )

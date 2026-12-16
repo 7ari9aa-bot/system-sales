@@ -59,9 +59,17 @@ _TRANSIENT_STATUSES = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 # Statuses where ONE bad item can poison a batch and isolating items helps.
 _PERMANENT_ITEM_STATUSES = frozenset({400, 404, 410, 422})
 _PERMANENT_FAILURE_TTL_SECONDS = 24 * 3600
-# Only these statuses prove the ITEM is gone; 400/422 can equally be a
-# model/config/payload error, so they isolate but are never remembered.
+# 404/410 prove the ITEM is gone on the first failure. 400/422 can equally
+# be a model/config/payload error, so they are remembered only after a
+# streak of consecutive isolated failures for the SAME image+URL: production
+# 2026-12-12..16 had one external image the provider could not load
+# (400 "Failed to load image") re-sent every 5-minute sweep for days —
+# 680 provider errors in 7 days, processed stuck at 0, quota burned on a
+# corpse. A config error reaches the same streak for every image and then
+# goes quiet for the TTL instead of hammering forever; the remember is
+# logged loudly either way, and the TTL retry re-probes after a fix.
 _REMEMBERED_ITEM_STATUSES = frozenset({404, 410})
+_PERMANENT_FAILURE_STREAK = 3
 _MAX_RETRY_AFTER_SECONDS = 300.0
 
 
@@ -314,6 +322,7 @@ class VisionIndexCircuit:
 _LIMITERS: dict[str, VisionTokenBucket] = {}
 _CIRCUITS: dict[str, VisionIndexCircuit] = {}
 _PERMANENT_FAILURES_LOCAL: dict[str, float] = {}
+_PERMANENT_FAILURE_STREAKS_LOCAL: dict[str, tuple[int, float]] = {}
 
 
 def _pacing_key(settings) -> str:
@@ -393,6 +402,57 @@ async def _remember_permanent_failures(settings, model_version: str, entries) ->
     expiry = time.monotonic() + _PERMANENT_FAILURE_TTL_SECONDS
     for key in keys:
         _PERMANENT_FAILURES_LOCAL[key] = expiry
+
+
+async def _record_permanent_failure(
+    settings, model_version: str, image_id, url: str, status: int | None
+) -> bool:
+    """Count one isolated permanent failure; True when it should be remembered.
+
+    404/410 remember immediately. Other permanent statuses (400/422) need
+    _PERMANENT_FAILURE_STREAK consecutive failures for the same image+URL
+    inside the TTL window — one bad sweep never benches a healthy image,
+    and a dead one stops burning provider quota every pass.
+    """
+    if status in _REMEMBERED_ITEM_STATUSES:
+        return True
+    key = _permanent_failure_key(settings, model_version, image_id, url) + ":streak"
+    try:
+        from app.core.redis import get_redis_or_none
+
+        redis_client = get_redis_or_none()
+    except Exception:  # noqa: BLE001
+        redis_client = None
+    if redis_client is not None:
+        try:
+            streak = int(await redis_client.incr(key))
+            await redis_client.expire(key, _PERMANENT_FAILURE_TTL_SECONDS)
+            if streak >= _PERMANENT_FAILURE_STREAK:
+                await redis_client.delete(key)
+                logger.warning(
+                    "vision.indexing_image_remembered_dead image=%s status=%s streak=%s",
+                    image_id,
+                    status,
+                    streak,
+                )
+                return True
+            return False
+        except Exception:  # noqa: BLE001 — local streak below still bounds this process
+            logger.warning("vision.index_permanent_streak_failed", exc_info=True)
+    now = time.monotonic()
+    count, expiry = _PERMANENT_FAILURE_STREAKS_LOCAL.get(key, (0, 0.0))
+    count = count + 1 if expiry > now else 1
+    if count >= _PERMANENT_FAILURE_STREAK:
+        _PERMANENT_FAILURE_STREAKS_LOCAL.pop(key, None)
+        logger.warning(
+            "vision.indexing_image_remembered_dead image=%s status=%s streak=%s",
+            image_id,
+            status,
+            count,
+        )
+        return True
+    _PERMANENT_FAILURE_STREAKS_LOCAL[key] = (count, now + _PERMANENT_FAILURE_TTL_SECONDS)
+    return False
 
 
 async def _known_permanent_failures(settings, model_version: str, entries) -> set:
@@ -820,7 +880,13 @@ async def index_product_images(
                     # Single dead image: record it, cost only itself.
                     stats["permanent_failed"] += 1
                     stats["failed_image_ids"].append(str(chunk[0].image_id))
-                    if provider_status(exc) in _REMEMBERED_ITEM_STATUSES:
+                    if await _record_permanent_failure(
+                        settings,
+                        model_version,
+                        chunk[0].image_id,
+                        chunk[0].url,
+                        provider_status(exc),
+                    ):
                         await _remember_permanent_failures(
                             settings, model_version, [(chunk[0].image_id, chunk[0].url)]
                         )
@@ -856,7 +922,13 @@ async def index_product_images(
                         processed_in_chunk += 1
                         stats["permanent_failed"] += 1
                         stats["failed_image_ids"].append(str(row.image_id))
-                        if provider_status(item_exc) in _REMEMBERED_ITEM_STATUSES:
+                        if await _record_permanent_failure(
+                            settings,
+                            model_version,
+                            row.image_id,
+                            row.url,
+                            provider_status(item_exc),
+                        ):
                             remembered.append((row.image_id, row.url))
                         logger.warning(
                             "vision.indexing_image_unreachable image=%s product=%s (%s)",

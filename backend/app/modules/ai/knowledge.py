@@ -258,3 +258,154 @@ async def search_memory(
         stmt = stmt.where(Memory.customer_id == customer_id)
     rows = (await session.execute(stmt)).all()
     return [(row[0], float(row[1])) for row in rows]
+
+
+async def backfill_pending_embeddings(
+    session: AsyncSession, tenant_id: uuid.UUID, *, limit: int = 20
+) -> int:
+    """Embed this tenant's pending knowledge/memory rows, bounded.
+
+    Writes land pending whenever embedding is unconfigured or the provider
+    fails (see module docstring); until now nothing ever revisited them, so
+    configuring a model later left every earlier policy/knowledge/memory
+    permanently unindexed. This is that revisit: oldest pending knowledge
+    items (status pending, no vector) and active memories with no vector,
+    one provider batch, vectors width-guarded by the gateway. Unavailable
+    embedding leaves rows pending and returns 0 — never raises into the
+    sweep. Flush only; the caller owns the commit.
+    """
+    limit = max(int(limit), 0)
+    if not limit:
+        return 0
+    knowledge_rows = list(
+        (
+            await session.execute(
+                select(KnowledgeItem)
+                .where(
+                    KnowledgeItem.tenant_id == tenant_id,
+                    KnowledgeItem.status == "pending",
+                    KnowledgeItem.embedding.is_(None),
+                )
+                .order_by(KnowledgeItem.created_at, KnowledgeItem.id)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    memory_rows: list[Memory] = []
+    remaining = limit - len(knowledge_rows)
+    if remaining > 0:
+        memory_rows = list(
+            (
+                await session.execute(
+                    select(Memory)
+                    .where(
+                        Memory.tenant_id == tenant_id,
+                        Memory.status == "active",
+                        Memory.embedding.is_(None),
+                        (Memory.expires_at.is_(None)) | (Memory.expires_at > func.now()),
+                    )
+                    .order_by(Memory.created_at, Memory.id)
+                    .limit(remaining)
+                )
+            )
+            .scalars()
+            .all()
+        )
+    rows = [*knowledge_rows, *memory_rows]
+    if not rows:
+        return 0
+    try:
+        vectors = await _embed(session, tenant_id, [row.content for row in rows])
+    except (ValidationError, ExternalProviderError, CircuitOpenError) as exc:
+        _embedding_unavailable(exc, where="backfill_pending_embeddings")
+        return 0
+    for row, vector in zip(rows, vectors, strict=True):
+        row.embedding = vector
+        if isinstance(row, KnowledgeItem):
+            row.status = "indexed"
+    await session.flush()
+    return len(rows)
+
+
+# Same pinned path the vision sweep uses on its admin connection
+# (vision/indexer.py ADMIN_SEARCH_PATH): the admin role does not carry the
+# app search_path, and bare names must resolve exactly as the app's do.
+_ADMIN_SEARCH_PATH = "apparel, platform, public, extensions"
+
+
+async def sweep_pending_embeddings(*, per_tenant_limit: int = 20) -> int:
+    """Backfill pending embeddings for every tenant that can embed.
+
+    Cross-tenant enumeration rides the admin connection (RLS hides pending
+    rows from an unbound app session), restricted to tenants with a real
+    embedding route — deployment AI_EMBEDDING_* settings or an active
+    tenant 'embedding' model_configs row — so an unconfigured deployment
+    does not log a warning per tenant per pass. Per-tenant work runs on the
+    app role with the tenant GUC bound and commits per tenant; one tenant's
+    provider failure leaves its rows pending and never stops the rest.
+    """
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from app.core.config import get_settings
+    from app.core.db import SessionLocal, bind_tenant
+
+    settings = get_settings()
+    deployment_configured = bool(
+        (getattr(settings, "ai_embedding_model", "") or "").strip()
+        and (getattr(settings, "ai_embedding_base_url", "") or "").strip()
+    )
+    admin_engine = create_async_engine(settings.database_url_admin)
+    try:
+        async with admin_engine.connect() as conn:
+            await conn.execute(
+                text("SELECT set_config('search_path', :path, false)"),
+                {"path": _ADMIN_SEARCH_PATH},
+            )
+            tenant_ids = (
+                (
+                    await conn.execute(
+                        text(
+                            """
+                            SELECT DISTINCT tenant_id FROM (
+                                SELECT tenant_id FROM knowledge_items
+                                 WHERE status = 'pending' AND embedding IS NULL
+                                UNION ALL
+                                SELECT tenant_id FROM memories
+                                 WHERE status = 'active' AND embedding IS NULL
+                                   AND (expires_at IS NULL OR expires_at > now())
+                            ) pending
+                            WHERE :deployment_configured
+                               OR EXISTS (
+                                    SELECT 1 FROM model_configs mc
+                                     WHERE mc.tenant_id = pending.tenant_id
+                                       AND mc.alias = 'embedding'
+                                       AND mc.is_active
+                                  )
+                            """
+                        ),
+                        {"deployment_configured": deployment_configured},
+                    )
+                )
+                .scalars()
+                .all()
+            )
+    finally:
+        await admin_engine.dispose()
+
+    indexed = 0
+    for tenant_id in tenant_ids:
+        try:
+            async with SessionLocal() as session:
+                await bind_tenant(session, tenant_id)
+                indexed += await backfill_pending_embeddings(
+                    session, tenant_id, limit=per_tenant_limit
+                )
+                await session.commit()
+        except Exception:  # noqa: BLE001 — one tenant must not stop the rest
+            logger.warning("ai.embedding_backfill_sweep_failed tenant=%s", tenant_id, exc_info=True)
+    if indexed:
+        logger.info("ai.embedding_backfill_sweep indexed=%s tenants=%s", indexed, len(tenant_ids))
+    return indexed

@@ -280,3 +280,31 @@ async def test_unconfigured_provider_returns_stats_contract_not_int(monkeypatch)
     assert stats["batches"] == 0
     assert stats["provider_blocked"] is True
     assert stats["failed_image_ids"] == []
+
+
+async def test_permanent_400_remembered_only_after_streak(monkeypatch):
+    """Prod 2026-12-12..16: one unloadable image 400'd every 5-min sweep
+    for days (680 errors/7d, processed=0) because 400 was never remembered.
+    A 400/422 now benches the image only after 3 consecutive isolated
+    failures; 404 still remembers on the first failure."""
+    from types import SimpleNamespace
+
+    from app.modules.ai.agents.customer.vision import indexer
+
+    monkeypatch.setattr("app.core.redis.get_redis_or_none", lambda: None, raising=False)
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()
+    settings = SimpleNamespace(
+        ai_embedding_vision_base_url="https://api.jina.ai/v1",
+        ai_embedding_vision_provider="jina",
+        ai_embedding_vision_model="jina-clip-v2",
+    )
+    image_id = uuid.uuid4()
+    url = "https://example.test/dead.png"
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert not await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    assert await indexer._record_permanent_failure(settings, "1", image_id, url, 400)
+    # A different image starts its own streak; 404 remembers immediately.
+    other = uuid.uuid4()
+    assert not await indexer._record_permanent_failure(settings, "1", other, url, 422)
+    assert await indexer._record_permanent_failure(settings, "1", other, url, 404)
+    indexer._PERMANENT_FAILURE_STREAKS_LOCAL.clear()

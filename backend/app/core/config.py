@@ -644,6 +644,16 @@ class Settings(BaseSettings):
     # extension, no migration. An unrecognised value is logged and
     # treated as "off" — a typo must never 500 search.
     product_search_bm25: str = "off"
+    # Staged activation allowlist for the unified product search: the two
+    # flags above are deployment-wide, so without this flipping Exact on
+    # would move global search, the owner assistant AND the customer agent
+    # in one step. Only surfaces named here (comma-separated Surface values)
+    # leave legacy when a flag is on; the default stages activation on
+    # global search alone, and widening is an explicit operator edit after
+    # that surface is measured. Unknown names are ignored (logged), never
+    # a boot failure; stage nothing with a name matching no surface
+    # (env_ignore_empty means an empty value falls back to the default).
+    product_search_surfaces: str = "global_search"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.
