@@ -131,7 +131,7 @@ describe("the composer shows the call button", () => {
     expect(controller.interrupt()).toBe(true);
 
     expect(handle.interrupt).toHaveBeenCalledTimes(1);
-    // المقاطعة مش إنهاء: المكالمة لسه شغالة والزر لسه في وضع "شغّال".
+    // المقاطعة مش إنهاء: المكالمة لسه يعملة والزر لسه في وضع "شغّال".
     expect(handle.stop).not.toHaveBeenCalled();
     expect(controller.calling).toBe(true);
   });
@@ -248,7 +248,7 @@ describe("callControl and the real audio", () => {
 
     await controller.toggle();
     await controller.toggle();
-    stale[0](STREAM_STATE.CLOSED, "الخدمة مش متاحة");
+    stale[0](STREAM_STATE.CLOSED, "الخدمة غير متاحة");
 
     expect(changes.at(-1).error).toBeNull();
     expect(changes.at(-1).state).toBe(STREAM_STATE.LIVE);

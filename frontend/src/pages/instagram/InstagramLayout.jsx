@@ -8,6 +8,8 @@ import { IG } from "@/components/instagram/igTheme";
 import { IgChannels, IgCreate, IgGlyph, IgHeart, IgMessenger, IgSettings } from "@/components/instagram/igIcons";
 import { cn } from "@/lib/utils";
 import { useInstagramData } from "./useInstagramData";
+import "@/components/inbox/whatsapp/whatsapp-theme.css";
+import "@/components/inbox/channel-theme.css";
 
 function Badge({ count, dot = false }) {
   if (!count) return null;

@@ -23,21 +23,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, test, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { I18nProvider } from "@/lib/i18n";
+import { MemoryRouter } from "react-router-dom";
 import NotificationsSettings, { formatQuietTime, pieceCountLabel, saveNotificationPref } from "./NotificationsSettings";
 
 const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
-vi.mock("@/lib/api", () => ({ api: apiMock }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: apiMock }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: () => ({ user: { id: "u-1" } }) }));
 vi.mock("./useRegistryAutosave", () => ({
   useRegistryAutosave: () => registryState,
 }));
 vi.mock("@/components/settings/SettingsAccessContext", () => ({
-  useSettingsAccess: () => ({ canWrite }),
+  useSettingsAccess: () => ({ canWrite, access }),
 }));
 
 let registryState;
 let settingsState;
 let canWrite = true;
+let access;
 vi.mock("@/components/settings/useSettings", () => ({
   useSettings: () => settingsState,
 }));
@@ -117,6 +119,7 @@ beforeEach(() => {
   audioMade = [];
   globalThis.Audio = FakeAudio;
   canWrite = true;
+  access = { roleCode: "owner", permissions: new Set(["settings:read", "settings:write"]) };
   apiMock.mockReset();
   apiMock.mockImplementation(async (path) => {
     if (path === "/users/me/notification-preferences") return prefState;
@@ -138,50 +141,79 @@ afterEach(() => {
   cleanup();
 });
 
-const renderHtml = () =>
+const renderHtml = (section) =>
   renderToStaticMarkup(
-    <I18nProvider>
-      <NotificationsSettings />
-    </I18nProvider>
+    <MemoryRouter>
+      <I18nProvider>
+        <NotificationsSettings section={section} />
+      </I18nProvider>
+    </MemoryRouter>
   );
 
-const renderPage = () =>
+const renderPage = (section = "sounds") =>
   render(
-    <I18nProvider>
-      <NotificationsSettings />
-    </I18nProvider>
+    <MemoryRouter>
+      <I18nProvider>
+        <NotificationsSettings section={section} />
+      </I18nProvider>
+    </MemoryRouter>
   );
 
 describe("NotificationsSettings (redesign)", () => {
-  test("renders the real event toggles: new WhatsApp order + low-stock", () => {
+  test("the home page is links only — no function controls crowd it", () => {
     const html = renderHtml();
+    expect(html).toContain('data-testid="rd-notif-functions"');
+    for (const href of ["events", "delivery", "sounds", "quiet-hours", "test"]) {
+      expect(html).toContain(`href="/settings/notifications/${href}"`);
+    }
+    expect(html).not.toContain('data-testid="rd-notif-order_received"');
+    expect(html).not.toContain('data-testid="rd-sound-picker"');
+  });
+
+  test("a member without settings:read sees personal functions, not store events", () => {
+    access = { roleCode: "cashier", permissions: new Set() };
+    const html = renderHtml();
+    expect(html).not.toContain('href="/settings/notifications/events"');
+    for (const href of ["delivery", "sounds", "quiet-hours", "test"]) {
+      expect(html).toContain(`href="/settings/notifications/${href}"`);
+    }
+  });
+
+  test("an unknown section falls back to the index, never a blank page", () => {
+    expect(renderHtml("bogus")).toContain('data-testid="rd-notif-functions"');
+  });
+
+  test("renders the real event toggles: new WhatsApp order + low-stock", () => {
+    const html = renderHtml("events");
     expect(html).toContain('data-testid="rd-notif-order_received"');
     expect(html).toContain('data-testid="rd-notif-low_stock"');
     expect(html).toContain('data-testid="rd-low-stock-threshold"');
   });
 
-  test("renders digest mode and quiet hours from–to", () => {
-    const html = renderHtml();
-    expect(html).toContain('data-testid="rd-notif-digest"');
-    expect(html).toContain('data-testid="rd-quiet-start"');
-    expect(html).toContain('data-testid="rd-quiet-end"');
+  test("renders digest mode on the events page and quiet hours on theirs", () => {
+    expect(renderHtml("events")).toContain('data-testid="rd-notif-digest"');
+    const quiet = renderHtml("quiet-hours");
+    expect(quiet).toContain('data-testid="rd-quiet-start"');
+    expect(quiet).toContain('data-testid="rd-quiet-end"');
+    expect(quiet).not.toContain('data-testid="rd-notif-digest"');
   });
 
-  test("renders the personal channels with in-app locked, and the sound picker", () => {
-    const html = renderHtml();
+  test("renders the personal channels with in-app locked; sounds on their own page", () => {
+    const html = renderHtml("delivery");
     expect(html).toContain('data-testid="rd-notif-email"');
     expect(html).toContain('data-testid="rd-notif-push"');
-    expect(html).toContain('data-testid="rd-sound-picker"');
+    expect(html).not.toContain('data-testid="rd-sound-picker"');
+    expect(renderHtml("sounds")).toContain('data-testid="rd-sound-picker"');
   });
 
   test("renders the test-notification buttons", () => {
-    const html = renderHtml();
+    const html = renderHtml("test");
     expect(html).toContain('data-testid="rd-test-notif-wa"');
     expect(html).toContain('data-testid="rd-test-notif-ms"');
   });
 
   test("NO pause-all and NO invented event toggles (no backend for them)", () => {
-    const html = renderHtml();
+    const html = renderHtml("events");
     expect(html).not.toContain('data-testid="rd-pause-all"');
     expect(html).not.toContain('data-testid="rd-notif-new_message"');
     expect(html).not.toContain('data-testid="rd-notif-big_return"');
@@ -222,9 +254,9 @@ describe("the sound picker on the page (server-backed)", () => {
         body: { value: "messenger-soft-ding", scope: "user", scope_id: "u-1" },
       })
     );
-    // …and the tap previews the real tone file in place.
-    expect(audioMade).toHaveLength(1);
-    expect(audioMade[0].src).toBe("https://cdn.test/messenger-soft-ding.mp3");
+    // Tones are generated live with Web Audio (no tone files), so the
+    // preview constructs no Audio element with a file URL.
+    expect(audioMade).toHaveLength(0);
   });
 
   test("the choice is never written to localStorage", async () => {
@@ -245,15 +277,15 @@ describe("the sound picker on the page (server-backed)", () => {
 describe("merged channels section + Arabic counts", () => {
   test("no duplicated masters section; both scopes labelled in one section", () => {
     const html = renderToStaticMarkup(
-      <I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>
+      <MemoryRouter><I18nProvider forceLang="ar"><NotificationsSettings section="delivery" /></I18nProvider></MemoryRouter>
     );
     expect(html).not.toContain("التنبيهات العامة");
     expect(html).toContain("تنبيهات المتصفح");
     expect(html).not.toContain("إشعارات فورية");
     expect(html).toContain('data-testid="rd-notif-master-email"');
     expect(html).toContain('data-testid="rd-notif-email"');
-    expect(html).toContain("للمحل كله");
-    expect(html).toContain("ليّا أنا");
+    expect(html).toContain("للمحل بأكمله");
+    expect(html).toContain("لحسابي");
   });
 
   test("piece counts agree in Arabic with a space (never 2قطعة)", () => {
@@ -273,7 +305,7 @@ describe("merged channels section + Arabic counts", () => {
 
   test("quiet hours name one timezone, never local + UTC together", async () => {
     prefState = { ...prefState, timezone: "Africa/Cairo" };
-    render(<I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>);
+    render(<MemoryRouter><I18nProvider forceLang="ar"><NotificationsSettings section="quiet-hours" /></I18nProvider></MemoryRouter>);
     await waitFor(() => expect(screen.getByTestId("rd-quiet-start")).toBeTruthy());
     const text = document.body.textContent;
     expect(text).toContain("توقيت القاهرة");
@@ -294,14 +326,12 @@ describe("saveNotificationPref", () => {
 });
 
 describe("settings v2 layout + honest sound scope", () => {
-  test("sections are white bordered cards; quiet hours are one line", () => {
+  test("each function is one white bordered card on its own page; quiet hours are one line", () => {
     const html = renderToStaticMarkup(
-      <I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>
+      <MemoryRouter><I18nProvider forceLang="ar"><NotificationsSettings section="quiet-hours" /></I18nProvider></MemoryRouter>
     );
-    expect(html).toContain('data-testid="rd-notif-card-events"');
-    expect(html).toContain('data-testid="rd-notif-card-channels"');
-    expect(html).toContain('data-testid="rd-notif-card-sounds"');
     expect(html).toContain('data-testid="rd-notif-card-quiet"');
+    expect(html).not.toContain('data-testid="rd-notif-card-events"');
     expect(html).toContain('data-testid="rd-quiet-line"');
     // One truthful line: toggle + from/to + zone together, no separate start/end rows.
     expect(html).not.toContain('data-testid="rd-quiet-start-row"');
@@ -309,10 +339,10 @@ describe("settings v2 layout + honest sound scope", () => {
 
   test("per-channel sounds are WA/MS/IG only; the other three are honest", () => {
     const html = renderToStaticMarkup(
-      <I18nProvider forceLang="ar"><NotificationsSettings /></I18nProvider>
+      <MemoryRouter><I18nProvider forceLang="ar"><NotificationsSettings section="sounds" /></I18nProvider></MemoryRouter>
     );
     expect(html).toContain('data-testid="rd-sounds-honest-note"');
-    expect(html).toContain("فيسبوك وتيليجرام وشات الموقع");
+    expect(html).toContain("فيسبوك وتيليجرام ومحادثة الموقع");
     expect(html).not.toContain('data-testid="sound-choice-facebook');
     expect(html).not.toContain('data-testid="sound-choice-telegram');
     expect(html).not.toContain('data-testid="sound-choice-webchat');

@@ -158,13 +158,13 @@ describe("الكلام على شاشة المكالمة", () => {
         open
         state="live"
         transcript={[
-          { role: "user", text: "كام قميص اتباع النهاردة؟" },
+          { role: "user", text: "كام قميص اتباع اليوم؟" },
           { role: "assistant", text: "اتباع 12 قميص." },
         ]}
       />,
     );
 
-    expect(html).toContain("كام قميص اتباع النهاردة؟");
+    expect(html).toContain("كام قميص اتباع اليوم؟");
     expect(html).toContain("اتباع 12 قميص.");
     expect(html).toContain('data-testid="voice-screen-line-user"');
     expect(html).toContain('data-testid="voice-screen-line-assistant"');

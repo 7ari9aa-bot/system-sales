@@ -271,7 +271,7 @@ async def test_routes_answer_404_while_the_flag_is_off(monkeypatch):
 
     ctx = SimpleNamespace(session=None, tenant_id=uuid.uuid4())
 
-    async def _apparel(session, tenant_id):
+    async def _apparel(session, tenant_id, workspace_id=None):
         return True
 
     monkeypatch.setattr(media_router, "is_brand_marketing_tenant", _apparel)
@@ -299,6 +299,9 @@ class _FakeStorage:
 
     async def read_object(self, key, *, max_bytes=None):
         return SimpleNamespace(data=self.payloads[key])
+
+    async def read_product_image(self, url, *, tenant_id, max_bytes=None):
+        return await self.fetch(url, max_bytes=max_bytes)
 
 
 async def _product_with_image(db, tenant_id, *, url="https://cdn.example.com/a.png"):

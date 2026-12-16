@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const mockApi = vi.fn();
 const mockUseAuth = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...args) => mockApi(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => mockApi(...args) }));
 vi.mock("@/lib/AuthContext", () => ({ useAuth: (...args) => mockUseAuth(...args) }));
 
 const { default: BrandMarketingShell } = await import(
@@ -86,9 +86,9 @@ function mockBackend({ plan = "business", queueCount = 2, flagOff = false, libra
         mode: "shadow", flags: { workspace_mode: "shadow", publish_gate: "off" },
         profile_status: "active", store_name: "متجر الشتا",
         autonomy: {
-          level: 0, code: "A0", label_ar: "موافقة على كل بوست", effective: false,
+          level: 0, code: "A0", label_ar: "موافقة على كل منشور", effective: false,
           inert_reason_ar: "المستوى ده محفوظ كتفضيل ولسه مالوش تنفيذ فعلي.",
-          levels: [{ level: 0, code: "A0", label_ar: "موافقة على كل بوست" }],
+          levels: [{ level: 0, code: "A0", label_ar: "موافقة على كل منشور" }],
         },
         grants: [{ capability: "view_status", granted: true, grantable: true }],
         channels: [{ platform: "facebook", connected: true, can_publish_now: false }],
@@ -101,7 +101,7 @@ function mockBackend({ plan = "business", queueCount = 2, flagOff = false, libra
       return {
         publish_counts: {}, published_or_verified: 0, scheduled: 0, ambiguous: 0,
         recent_publishes: [], experiments: [], trust_ledger: [], refused_actions: 0,
-        cost: { note: "لسه مفيش بيانات تكلفة كافية." }, scope_note: "من سجلات التسويق.", empty: true,
+        cost: { note: "لا يوجد بيانات تكلفة كافية." }, scope_note: "من سجلات التسويق.", empty: true,
       };
     if (path.startsWith("/marketing/workspace/accounts"))
       return {
@@ -156,7 +156,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     expect(await screen.findByText("حملة تشكيلة الشتا")).toBeTruthy();
     expect(screen.getByText("الأخيرة")).toBeTruthy();
     // No intent chips anywhere.
-    expect(screen.queryByText("جهّز بوست")).toBeNull();
+    expect(screen.queryByText("جهّز منشور")).toBeNull();
   });
 
   it("review count hides at zero", async () => {
@@ -169,10 +169,10 @@ describe("brand marketing shell (rendered, mocked API)", () => {
   it("independent pages render from their read models", async () => {
     render(page("/brand-marketing/channels"));
     expect(await screen.findByRole("heading", { name: "القنوات والأدوات" })).toBeTruthy();
-    expect(await screen.findByText(/مش ضمن تسويق البراند حاليا: واتساب وتيك توك/)).toBeTruthy();
+    expect(await screen.findByText(/ليس ضمن تسويق البراند حاليًا: واتساب وتيك توك/)).toBeTruthy();
     expect(screen.getByText("فيسبوك")).toBeTruthy();
     expect(screen.getByText("إنستجرام")).toBeTruthy();
-    // Backend media_format "feed" is a بوست, never the placeholder
+    // Backend media_format "feed" is a منشور, never the placeholder
     // "شكل مدعوم"; unsupported formats are named, not omitted.
     expect(screen.getByText(/أشكال مدعومة: منشور$/)).toBeTruthy();
     expect(screen.getByText(/أشكال مدعومة: منشور، كاروسيل، ستوري/)).toBeTruthy();
@@ -189,7 +189,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     const post = (id, status) => ({
       spec_id: id, status, revision: 1, spec_hash: `h-${id}`,
       preview: {
-        headline: `بوست ${id}`, caption: "نص", product_title: "جاكيت",
+        headline: `منشور ${id}`, caption: "نص", product_title: "جاكيت",
         price: "450", currency: "EGP", availability: "in_stock",
         stock_count: 3, scheduled_at: null, cta: null, missing: [],
         targets: [{
@@ -206,8 +206,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     const { container } = render(page("/brand-marketing/review"));
-    expect(await screen.findByText("بوست a")).toBeTruthy();
-    expect(await screen.findByText("بوست c")).toBeTruthy();
+    expect(await screen.findByText("منشور a")).toBeTruthy();
+    expect(await screen.findByText("منشور c")).toBeTruthy();
     expect(container.textContent.match(/وضع تجريبي/g)).toHaveLength(1);
     expect(screen.getAllByText(/— منشور/)).toHaveLength(2);
   });
@@ -238,7 +238,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       return base(path, options);
     });
     render(page("/brand-marketing/brand"));
-    expect(await screen.findByText("بنحمّل…")).toBeTruthy();
+    expect(await screen.findByText("جارٍ التحميل…")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "احفظ كنسخة جديدة" })).toBeNull();
     expect(screen.queryByText("إضافة قاعدة إلى الدستور")).toBeNull();
   });
@@ -279,7 +279,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     unmount();
     render(page("/brand-marketing/nope"));
     expect(await screen.findByTestId("bm-not-found")).toBeTruthy();
-    expect(screen.getByText("الصفحة دي مش موجودة")).toBeTruthy();
+    expect(screen.getByText("404 — الصفحة غير موجودة")).toBeTruthy();
   });
 
   it.each(["library", "brand", "insights", "accounts", "studio", "review", "settings", "campaigns", "channels", "scheduling", "overview", "chat"])(
@@ -306,7 +306,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     async (plan) => {
       mockBackend({ plan });
       render(page("/brand-marketing/chat"));
-      expect(await screen.findByText(/مش داخل خطتك الحالية/)).toBeTruthy();
+      expect(await screen.findByText(/ليس ضمن خطتك الحالية/)).toBeTruthy();
       expect(screen.getByTestId("brand-marketing-required-plan").textContent).toBe("الأعمال");
       expect(screen.getByRole("link", { name: /عرض الخطط/ }).getAttribute("href"))
         .toBe("/settings/plans");
@@ -386,7 +386,7 @@ describe("brand marketing shell (rendered, mocked API)", () => {
     // Only the previewed item can be approved; the blind one routes
     // to review instead.
     expect(screen.getAllByRole("button", { name: "أوافق على العنصر" })).toHaveLength(1);
-    expect(screen.getByText(/معاينة العنصر مش متاحة/)).toBeTruthy();
+    expect(screen.getByText(/معاينة العنصر غير متاحة/)).toBeTruthy();
   });
 
   it("403 on load is not blamed on edit permission", async () => {

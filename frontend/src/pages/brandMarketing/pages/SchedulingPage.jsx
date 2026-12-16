@@ -82,7 +82,7 @@ export default function SchedulingPage({ workspace, enabled, onActivity, reloadW
         {data ? (
           <>
             {!data.can_schedule_real ? (
-              <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm" role="note">
+              <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="note">
                 {(data.schedule_blockers || []).length
                   ? `الجدولة الحقيقية مغلقة الآن: ${[...new Set(
                       data.schedule_blockers.map((b) => BLOCKER_AR[b] || "سبب غير معروف"),

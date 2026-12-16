@@ -119,6 +119,9 @@ jobs:
       # production. Environment variables outrank `.env` in pydantic-settings,
       # so setting it here pins every session to the CI database.
       DATABASE_URL: postgresql+asyncpg://sales_app:ci-app-password@localhost:5432/sales
+      # Throwaway two-schema database for the vision indexer search_path
+      # regression (created below); REQUIRE_DB turns its skip into a failure.
+      VISION_INDEXER_SEARCH_PATH_PG_DSN: postgresql+asyncpg://postgres:postgres@localhost:5432/vision_throwaway
       # Each shard writes its own coverage file so the combine job can add them up.
       COVERAGE_FILE: .coverage.${{ matrix.shard }}
     services:
@@ -160,6 +163,14 @@ jobs:
       # satisfying versions and a release can break on an unrelated push.
       # Update policy: bump deliberately, verify locally, re-pin (see file).
       - run: pip install -e ".[dev]" -c constraints.txt
+      # The marketing studio renderer refuses to draw Arabic without a real
+      # Arabic font (no fallback shaping), and the runner image ships none at
+      # the Noto paths it looks in. Every shard installs it: shard assignment
+      # is by test count, so the render tests are not pinned to one shard.
+      - name: Arabic font for the studio renderer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core
       # Lint is identical in every shard: four copies of the same 5-second check bought
       # nothing but noise in the logs, so shard 1 owns it.
       - if: matrix.shard == 1
@@ -173,6 +184,16 @@ jobs:
       # it runs after alembic (it seeds tables that do not exist yet), so this
       # small step creates the role first; provision.py re-runs the same
       # function afterwards and is idempotent.
+      - name: Create the vision throwaway database
+        run: |
+          python - <<'PY'
+          import asyncio, asyncpg
+          async def main():
+              conn = await asyncpg.connect("postgresql://postgres:postgres@localhost:5432/sales")
+              await conn.execute("CREATE DATABASE vision_throwaway")
+              await conn.close()
+          asyncio.run(main())
+          PY
       - run: python scripts/ensure_app_role.py
       - run: alembic upgrade head
       # Seeds roles/permissions/plans + applies RLS — tests rely on the seeded

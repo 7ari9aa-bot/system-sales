@@ -69,13 +69,19 @@ def _wire_executor(monkeypatch):
 @pytest.fixture(autouse=True)
 def _apparel_tenant(monkeypatch):
     """Brand Marketing is apparel-only; the tool gate re-checks the
-    tenant vertical server-side, so the fixture tenant is apparel."""
+    tenant vertical server-side, so the fixture tenant is apparel.
 
-    async def _vertical(session, tenant_id, key):
-        assert key == "business.vertical"
+    The gate resolves through ``app.core.verticals.resolve_tenant_vertical``
+    (raw SQL over tenant_settings/workspace_settings, covered against a
+    real database in test_marketing_vertical_gate). This fixture's sqlite
+    schema has no settings tables, so stub that resolver — the old
+    ``settings_read.resolve_setting`` stub sat on a path the gate no
+    longer takes and the tenants silently stopped being apparel."""
+
+    async def _vertical(session, tenant_id, workspace_id=None):
         return "apparel"
 
-    monkeypatch.setattr("app.core.settings_read.resolve_setting", _vertical)
+    monkeypatch.setattr("app.core.verticals.resolve_tenant_vertical", _vertical)
 
 
 @pytest_asyncio.fixture

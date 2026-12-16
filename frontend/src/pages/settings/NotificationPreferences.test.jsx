@@ -27,7 +27,7 @@ const STORE_DEFS = [
 
 let storeState;
 let canWrite = true;
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve(null)),
 }));
 vi.mock("@/components/settings/useSettings", () => ({

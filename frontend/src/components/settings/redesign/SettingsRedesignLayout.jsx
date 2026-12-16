@@ -15,8 +15,11 @@
  *   read still leaves the screens usable with the server's own 403s deciding;
  * - cashiers never see the shop sections (the redesign routes answer as a virtual
  *   { permission: "settings:read" } section — see redesignSectionForPath);
- * - /settings/account stays personal: any signed-in member may change their own
- *   password, as the old layout documented;
+ * - personal pages (account, own security, own notification delivery/
+ *   sounds/quiet hours/test) stay open to every member; shop pages and
+ *   owner-only tenant policy (security policies/privacy, shop approvals/
+ *   history/advanced) are guarded by redesignSectionForPath, by direct
+ *   address too, not just by hiding their nav links;
  * - the scope badge under the sidebar search (null for the new routes, which have no manifest
  *   section — ScopeBadge renders nothing then).
  *
@@ -44,7 +47,6 @@ import { ScopeBadge, scopeForPath } from "@/components/settings/ui/ScopeBadge";
 import "@/components/settings/ui/tokens.css";
 import "./redesign.css";
 import { SettingsAccessProvider, useSettingsAccess } from "@/components/settings/SettingsAccessContext";
-import { SETTINGS_READ } from "@/lib/settingsAccess";
 import SettingsRedesignSidebar, {
   REDESIGN_ADVANCED_ITEMS,
   REDESIGN_NAV_ITEMS,
@@ -52,42 +54,10 @@ import SettingsRedesignSidebar, {
 import SettingsSearch, { consumePendingSearchHighlight } from "./SettingsSearch";
 import SettingsPageSkeleton from "./SettingsPageSkeleton";
 import { SettingsSaveFeedbackProvider } from "./SettingsSaveFeedback";
-import { preloadAllRedesignRoutes } from "./settingsRedesignRoutes";
+import { preloadAllRedesignRoutes, redesignSectionForPath } from "./settingsRedesignRoutes";
+import { RouteErrorBoundary } from "@/lib/routeResilience";
 
-/**
- * The virtual section a redesign route answers as, for the route guard.
- *
- * The new routes are not manifest sections, so sectionByPath answers null for them —
- * and null used to mean "open to anyone", which would let a cashier type
- * /settings/shop and walk in. Every shop route answers as a settings:read section
- * instead; /settings/account is personal (any member, like the old profile page);
- * agents/all/anything else stays null and keeps its old behaviour.
- */
-export function redesignSectionForPath(pathname) {
-  const path = (pathname || "").replace(/\/+$/, "");
-  if (path === "/settings/account") return { personal: true };
-  // Advanced + كل الإعدادات are owner-only by design — the guard must say
-  // so, not just the sidebar hiding them (direct URL walked in before).
-  if (path === "/settings/advanced/billing") {
-    return { permission: SETTINGS_READ, roles: ["owner", "billing_manager"] };
-  }
-  if (path.startsWith("/settings/advanced/") || path === "/settings/einvoice/receipts") {
-    return { permission: SETTINGS_READ, roles: ["owner"] };
-  }
-  if (
-    path === "/settings/shop" ||
-    path.startsWith("/settings/shop/") ||
-    path === "/settings/staff" ||
-    path === "/settings/receipt" ||
-    path === "/settings/returns" ||
-    path === "/settings/channels" ||
-    path === "/settings/notifications" ||
-    path === "/settings/agents"
-  ) {
-    return { permission: SETTINGS_READ };
-  }
-  return null;
-}
+export { redesignSectionForPath };
 
 /** The header title for a redesign path: its nav item's label, longest match first. */
 export function redesignTitleForPath(pathname, t) {
@@ -98,8 +68,11 @@ export function redesignTitleForPath(pathname, t) {
   for (const item of items) {
     if (path === item.to || path.startsWith(`${item.to}/`)) return t(item.labelKey);
   }
-  if (path === "/settings/account") return t("settings.redesign.nav.account", "حسابي");
-  if (path === "/settings/agents") return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/account" || path.startsWith("/settings/account/")) {
+    return t("settings.redesign.nav.account", "حسابي");
+  }
+  if (path === "/settings/agents" || path.startsWith("/settings/agents/")) return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/plans" || path.startsWith("/settings/plans/")) return t("plans.title", "الخطط");
   return t("settings.title", "الإعدادات");
 }
 
@@ -178,12 +151,14 @@ export function SettingsRedesignLayoutBody() {
                 </Link>
               </div>
             ) : (
-              <Suspense
-                key={pathname}
-                fallback={<SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />}
-              >
-                <Outlet />
-              </Suspense>
+              <RouteErrorBoundary resetKey={pathname}>
+                <Suspense
+                  key={pathname}
+                  fallback={<SettingsPageSkeleton title={redesignTitleForPath(pathname, t)} />}
+                >
+                  <Outlet />
+                </Suspense>
+              </RouteErrorBoundary>
             )}
           </div>
         </main>

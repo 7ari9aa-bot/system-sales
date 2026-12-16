@@ -159,8 +159,8 @@ describe("VisualDecks", () => {
     render(<VisualDecks apiFn={apiFor([])} />);
     fireEvent.click(screen.getByTestId("voice-visual-products"));
     const empty = await screen.findByTestId("voice-visual-empty");
-    expect(empty.textContent).toContain("لسه مفيش منتجات");
-    expect(empty.textContent).toContain("ضيف أول منتج");
+    expect(empty.textContent).toContain("لا توجد منتجات بعد");
+    expect(empty.textContent).toContain("أضف أول منتج");
     // Proportionate: capped width, no fixed tall slab height.
     expect(empty.className).toContain("w-[min(280px,72vw)]");
     expect(empty.className).not.toContain("h-44");
@@ -325,10 +325,10 @@ describe("VisualDecks", () => {
       expect.arrayContaining(["ok", "low", "out"]),
     );
     expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
-      .toContain("فاضل 18");
+      .toContain("المتبقي 18");
     fireEvent.click(screen.getByTestId("voice-visual-left"));
     expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
-      .toContain("فاضل 4 بس");
+      .toContain("المتبقي 4 فقط");
     fireEvent.click(screen.getByTestId("voice-visual-left"));
     expect(focusedCard().querySelector('[data-testid="voice-visual-stock"]').textContent)
       .toContain("خلص من المخزون");
@@ -462,7 +462,7 @@ describe("VisualDecks", () => {
       target: { files: [file] },
     });
     const alert = await screen.findByTestId("voice-visual-upload-error");
-    expect(alert.textContent).toContain("معرفناش نرفع الصورة");
+    expect(alert.textContent).toContain("تعذّر رفع الصورة");
     expect(screen.queryByTestId("voice-visual-deck")).toBeNull();
   });
 

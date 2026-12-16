@@ -122,7 +122,7 @@ export default function SizeCurveModal({ open, onOpenChange, catalog = [], onAdd
     }
 
     if (linesToAdd.length === 0) {
-      setError("مفيش تركيبات مطابقة للون والمقاسات دي عشان تتضاف");
+      setError("لا توجد تركيبات مطابقة لهذا اللون وهذه المقاسات لإضافتها");
       return;
     }
 

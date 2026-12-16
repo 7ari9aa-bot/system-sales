@@ -92,6 +92,7 @@ async def workspace_gate(application_key: str, ctx) -> GateResult:
         tenant_id=ctx.tenant_id,
         workspace_id=ctx.workspace_id,
         application_key=application_key,
+        lifecycle_state=getattr(ctx, "lifecycle_state", None),
     )
     result = evaluate(facts, application_key, provisioned=bool(facts.installation_states))
     if not result.allowed:

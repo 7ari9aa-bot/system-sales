@@ -4,7 +4,7 @@ import { I18nProvider } from "@/lib/i18n";
 import { MemoryRouter } from "react-router-dom";
 import BlockRenderer from "./BlockRenderer";
 
-// Live 2026-12-09: «بعت بكام امبارح؟» — four cards badged «النهارده», the
+// Live 2026-12-09: «بعت بكام أمس؟» — four cards badged «اليوم», the
 // fourth (net) stranded beside two empty columns of a fixed 3-column grid.
 const yesterday = {
   window: "1d",

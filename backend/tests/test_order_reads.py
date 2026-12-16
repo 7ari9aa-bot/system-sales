@@ -254,36 +254,45 @@ async def test_status_history_is_the_order_s_timeline_in_order(db: AsyncSession,
     order = await _order(db, tenant_id)
     await OrderService.change_status(db, tenant_id, order.id, "confirmed")
     await OrderService.change_status(db, tenant_id, order.id, "processing")
+    await db.flush()
 
-    # Three transitions inside ONE transaction share now(), so the read's
-    # ORDER BY is only observable once the rows carry distinct stamps.
+    # order_status_history is append-only for sales_app (UPDATE/DELETE
+    # revoked), and three transitions in one transaction share now(), so
+    # distinct stamps cannot be written back onto these rows. Pin the
+    # ordering read on a second order whose history rows are inserted
+    # with explicit stamps, out of order.
+    other = await _order(db, tenant_id)
     base = datetime(2026, 4, 1, tzinfo=UTC)
-    timeline = [None, "pending", "confirmed"]
-    for step, from_status in enumerate(timeline):
-        row = (
-            await db.execute(
-                select(OrderStatusHistory).where(
-                    OrderStatusHistory.order_id == order.id,
-                    OrderStatusHistory.from_status.is_(None)
-                    if from_status is None
-                    else OrderStatusHistory.from_status == from_status,
-                )
+    for step, (from_status, to_status) in enumerate(
+        [(None, "pending"), ("pending", "confirmed"), ("confirmed", "processing")]
+    ):
+        db.add(
+            OrderStatusHistory(
+                tenant_id=tenant_id,
+                order_id=other.id,
+                from_status=from_status,
+                to_status=to_status,
+                created_at=base + timedelta(minutes=step),
             )
-        ).scalar_one()
-        await db.execute(
-            text("UPDATE order_status_history SET created_at = :when WHERE id = :id"),
-            {"when": base + timedelta(minutes=step), "id": row.id},
         )
     await db.flush()
 
-    rows = await OrderService.list_status_history(db, tenant_id, order.id)
-    assert [(h.from_status, h.to_status) for h in rows] == [
+    rows = await OrderService.list_status_history(db, tenant_id, other.id)
+    # The order's own creation row (now()) sorts last; the stamped
+    # timeline reads in order before it.
+    assert [(h.from_status, h.to_status) for h in rows[:3]] == [
         (None, "pending"),
         ("pending", "confirmed"),
         ("confirmed", "processing"),
     ]
     assert rows[0].changed_by_user_id is None
-    await db.flush()
+    # And the real transitions were recorded for the first order.
+    real = await OrderService.list_status_history(db, tenant_id, order.id)
+    assert {(h.from_status, h.to_status) for h in real} == {
+        (None, "pending"),
+        ("pending", "confirmed"),
+        ("confirmed", "processing"),
+    }
 
 
 async def test_status_history_is_not_readable_through_another_tenant(db: AsyncSession, tenant_ctx):

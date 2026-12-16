@@ -19,11 +19,11 @@ describe("live20-a data truth roots stay fixed", () => {
     expect(provider).toContain("channelRequestRef");
     expect(provider).toContain('!["closed", "resolved", "waiting_approval", "approval"]');
   });
-  it("notification kind counts are totals on bell and page alike", () => {
+  it("bell is latest five with unread badge, no kind tabs (P1 declutter)", () => {
     const header = read("./components/dashboard/Header.jsx");
-    expect(header).toContain("({summary.total})");
-    expect(header).toContain("({entry.total})");
-    expect(header).not.toContain("entry.unread ?? entry.total");
+    expect(header).toContain("slice(0, 5)");
+    expect(header).toContain("summaryResult.value?.unread");
+    expect(header).not.toContain("kindFilter");
   });
   it("low-stock unread rows are superseded, not accumulated daily", () => {
     const worker = readBackend("app/workers/scheduler_worker.py");

@@ -15,7 +15,7 @@ import { I18nProvider } from "@/lib/i18n";
 import { RegistersDevicesPanel } from "./RegistersDevicesPanel";
 import DevicesSection from "../pos/DevicesSection";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve(null)),
 }));
 

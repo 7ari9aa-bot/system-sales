@@ -189,7 +189,9 @@ def _build_app(
             user=AuthedUser(id=user_id or uuid.uuid4(), tenant_id=tenant_id, role_code="owner"),
             tenant_id=tenant_id,
             role_code="owner",
-            permission_codes={"orders:write"},
+            # DB-free owner also holds pos:override, so the route does not
+            # read the discount ceiling through the stub session.
+            permission_codes={"orders:write"} | ({"pos:override"} if session is None else set()),
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx

@@ -42,7 +42,7 @@ beforeEach(() => {
   };
 });
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn((path) => {
     if (path === "/taxation/profile") return Promise.resolve({ vat_status: "not_registered" });
     if (path === "/einvoice/devices") return Promise.resolve({ items: [] });
@@ -50,11 +50,11 @@ vi.mock("@/lib/api", () => ({
   }),
 }));
 
-const render = () =>
+const render = (page) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <I18nProvider>
-        <AdvancedEinvoiceSettings />
+        <AdvancedEinvoiceSettings page={page} />
       </I18nProvider>
     </MemoryRouter>
   );
@@ -71,8 +71,8 @@ describe("AdvancedEinvoiceSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-einvoice-vat"');
   });
 
-  test("renders the six invoice-default controls", () => {
-    const html = render();
+  test("renders the six invoice-default controls on their own page", () => {
+    const html = render("defaults");
     expect(html).toContain('data-testid="rd-einvoice-prices_include_vat"');
     expect(html).toContain('data-testid="rd-einvoice-vat_category"');
     expect(html).toContain('data-testid="rd-einvoice-default_payment_method"');
@@ -81,12 +81,12 @@ describe("AdvancedEinvoiceSettings (redesign)", () => {
     expect(html).toContain('data-testid="rd-einvoice-delivery_mode"');
   });
 
-  test("renders warn-hours (moved here from the receipts queue)", () => {
-    const html = render();
+  test("renders warn-hours on the defaults page", () => {
+    const html = render("defaults");
     expect(html).toContain('data-testid="rd-einvoice-warn_hours"');
   });
 
-  test("receipts queue is a folded section here (identity too), not a dead link", () => {
+  test("identity, defaults and receipts each have their own page, linked from connection", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <I18nProvider forceLang="ar">
@@ -94,11 +94,14 @@ describe("AdvancedEinvoiceSettings (redesign)", () => {
         </I18nProvider>
       </MemoryRouter>
     );
-    expect(html).toMatch(/قائمة الإيصالات/);
-    expect(html).toMatch(/بيانات المنشأة عند المصلحة/);
-    expect(html).toContain('data-testid="rd-einvoice-settings_confirmed"');
-    // Folded: panels mount (and fetch) only when opened.
+    expect(html).toContain('href="/settings/advanced/einvoice/identity"');
+    expect(html).toContain('href="/settings/advanced/einvoice/defaults"');
+    expect(html).toContain('href="/settings/advanced/einvoice/receipts"');
+    // Not stacked on the connection page.
     expect(html).not.toContain('data-testid="rd-einvoice-receipts"');
+    expect(html).not.toContain('data-testid="rd-einvoice-settings_confirmed"');
+    expect(render("defaults")).toContain('data-testid="rd-einvoice-settings_confirmed"');
+    expect(render("receipts")).toContain('data-testid="rd-einvoice-receipts"');
   });
 });
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const calls = [];
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path, opts = {}) => {
     calls.push({ path, ...opts });
     return { receipt_id: "r1", status: "queued" };
@@ -56,7 +56,7 @@ describe("submitReceiptEmail", () => {
     const send = vi.fn().mockResolvedValue({});
     const out = await submitReceiptEmail(send, "rc-1", " a@b.com ");
     expect(send).toHaveBeenCalledExactlyOnceWith("rc-1", "a@b.com");
-    expect(out).toEqual({ ok: true, message: "اتبعت الإيصال للإيميل." });
+    expect(out).toEqual({ ok: true, message: "أُرسل الإيصال إلى البريد الإلكتروني." });
   });
 
   it("does not call the server for a bad address or an unsaved receipt", async () => {

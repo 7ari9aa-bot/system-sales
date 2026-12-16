@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { SettingCard, SettingRow } from "@/components/settings/SettingsShell";
 import { SettingsNotice, gateReasonLabel, splitReason } from "@/components/settings/ui";
 
-/** «التطبيقات في هذا النشاط»: اللي اشتراكه شغال، واللي البوابة قافلاه وليه.
+/** «التطبيقات في هذا النشاط»: اللي اشتراكه يعمل، واللي البوابة قافلاه وليه.
  *
  * القرار مش هنا. الخادم هو اللي بيقرا الاشتراك والتثبيت وإعداد النشاط ويرجّع
  * allowed مع reason لكل تطبيق (GET /applications)، لأن الواجهة ما تعرفش عن

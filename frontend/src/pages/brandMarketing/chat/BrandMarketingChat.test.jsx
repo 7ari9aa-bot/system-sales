@@ -18,7 +18,7 @@ function makeClient(overrides = {}) {
   const state = {
     threads: [
       { id: "t-today", title: "حملة تشكيلة الشتا", status: "active", updated_at: iso(HOUR) },
-      { id: "t-yday", title: "بوست الجواكت", status: "active", updated_at: iso(DAY + HOUR) },
+      { id: "t-yday", title: "منشور الجواكت", status: "active", updated_at: iso(DAY + HOUR) },
       { id: "t-old", title: "أفكار رمضان", status: "active", updated_at: iso(5 * DAY) },
       { id: "t-arch", title: "محادثة مؤرشفة", status: "archived", updated_at: iso(2 * DAY) },
     ],
@@ -28,11 +28,11 @@ function makeClient(overrides = {}) {
         {
           id: "m2", sequence_no: 3,
           role: "assistant",
-          body: "جهزت **مسودة** الحملة:\n\n- بوست الجواكت\n- بوست البلوفرات",
+          body: "جهزت **مسودة** الحملة:\n\n- منشور الجواكت\n- منشور البلوفرات",
           cards: [
             {
               kind: "decision",
-              title: "بوست مستني موافقتك",
+              title: "منشور مستني موافقتك",
               headline: "جواكت شتا بخصم",
               spec_id: "spec-1",
               status: "in_review",
@@ -76,7 +76,7 @@ function makeClient(overrides = {}) {
         },
       ],
       "t-yday": [
-        { id: "m3", role: "merchant", body: "ايه أخبار بوست الجواكت؟", cards: [], created_at: iso(DAY) },
+        { id: "m3", role: "merchant", body: "ايه أخبار منشور الجواكت؟", cards: [], created_at: iso(DAY) },
       ],
     },
     sent: [],
@@ -192,14 +192,14 @@ describe("brand marketing clean chat", () => {
     expect(screen.getByText("أمس")).toBeTruthy();
     expect(screen.getByText("قبل ذلك")).toBeTruthy();
     // Clean home: no canned intent chips, no attach/mic.
-    expect(screen.queryByText("جهّز بوست")).toBeNull();
+    expect(screen.queryByText("جهّز منشور")).toBeNull();
     expect(screen.queryByLabelText(/ميكروفون|إرفاق/)).toBeNull();
     expect(screen.getByTestId("bm-chat-empty")).toBeTruthy();
 
     clickRecent("حملة تشكيلة الشتا");
     expect(await screen.findByText("جهز حملة لتشكيلة الشتا")).toBeTruthy();
     expect(screen.getByText("مسودة").tagName).toBe("STRONG");
-    expect(screen.getAllByText("بوست الجواكت").some((el) => el.tagName === "LI")).toBe(true);
+    expect(screen.getAllByText("منشور الجواكت").some((el) => el.tagName === "LI")).toBe(true);
     const card = screen.getByTestId("bm-card-decision");
     expect(within(card).getByText("جواكت شتا بخصم")).toBeTruthy();
     // Full preview on the card: caption, price, stock, channel/account.
@@ -207,7 +207,7 @@ describe("brand marketing clean chat", () => {
     expect(card.textContent).toContain("450");
     expect(card.textContent).toContain("35");
     expect(card.textContent).toContain("صفحة المتجر");
-    expect(within(card).getByText(/كتابة «موافق» في الشات ما بتوافقش/)).toBeTruthy();
+    expect(within(card).getByText(/كتابة «موافق» في المحادثة لا توافق على شيء/)).toBeTruthy();
     expect(card.textContent).not.toContain("spec-1");
   });
 
@@ -217,7 +217,7 @@ describe("brand marketing clean chat", () => {
     renderChat(client, { onThreadChange });
     const input = await composerReady();
 
-    fireEvent.change(input, { target: { value: "اعمل بوست للبلوفرات" } });
+    fireEvent.change(input, { target: { value: "اعمل منشور للبلوفرات" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
     expect(await screen.findByText("تمام، طلبك اتسجل.")).toBeTruthy();
@@ -226,7 +226,7 @@ describe("brand marketing clean chat", () => {
     expect(client.sendMessage).toHaveBeenCalledTimes(1);
     expect(onThreadChange).toHaveBeenCalledWith("t-new-1");
     // Recents now carry the real new thread with a server title.
-    expect(screen.getAllByText("اعمل بوست للبلوفرات").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("اعمل منشور للبلوفرات").length).toBeGreaterThan(1);
   });
 
   it("Shift+Enter adds a line, Enter sends once even when mashed", async () => {
@@ -306,7 +306,7 @@ describe("brand marketing clean chat", () => {
     const client = makeClient();
     const onClearContext = vi.fn();
     renderChat(client, {
-      context: { kind: "spec", id: "spec-99", label: "بوست الجواكت", revision: 4, spec_hash: "h9" },
+      context: { kind: "spec", id: "spec-99", label: "منشور الجواكت", revision: 4, spec_hash: "h9" },
       onClearContext,
     });
     const input = await composerReady();
@@ -334,7 +334,7 @@ describe("brand marketing clean chat", () => {
     await waitFor(() =>
       expect(client.listThreads).toHaveBeenCalledWith({ q: "جواكت" }),
     );
-    expect(await screen.findByText("نتايج البحث")).toBeTruthy();
+    expect(await screen.findByText("نتائج البحث")).toBeTruthy();
     expect(screen.queryByText("أفكار رمضان")).toBeNull();
 
     fireEvent.click(screen.getByLabelText("امسح البحث"));
@@ -358,7 +358,7 @@ describe("brand marketing clean chat", () => {
       {
         id: "m9",
         role: "assistant",
-        body: "عقل التسويق مش مفعّل لسه في البيئة دي.",
+        body: "عقل التسويق غير مفعَّل لسه في البيئة دي.",
         cards: [],
         provenance: { reason: "brain_not_configured" },
         created_at: iso(HOUR),
@@ -366,7 +366,7 @@ describe("brand marketing clean chat", () => {
     ];
     const { rerender } = renderChat(client, { initialThreadId: "t-today" });
     await composerReady();
-    expect(screen.getByText(/وضع تجريبي — بنجهّز ونراجع بس/)).toBeTruthy();
+    expect(screen.getByText(/وضع تجريبي — نجهّز ونراجع فقط/)).toBeTruthy();
     expect(await screen.findByTestId("bm-brain-off-note")).toBeTruthy();
 
     rerender(<BrandMarketingChat mode="on" client={client} initialThreadId="t-today" />);
@@ -419,9 +419,9 @@ describe("brand marketing clean chat", () => {
     renderChat(client);
     const input = await composerReady();
 
-    fireEvent.change(input, { target: { value: "جهز بوست" } });
+    fireEvent.change(input, { target: { value: "جهز منشور" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(await screen.findByText("الرسالة ما اتبعتتش.")).toBeTruthy();
+    expect(await screen.findByText("لم تُرسل الرسالة.")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("bm-message-retry"));
     expect(await screen.findByText("تمام، طلبك اتسجل.")).toBeTruthy();
@@ -446,8 +446,8 @@ describe("brand marketing clean chat", () => {
     expect(await screen.findByText("أقدم رسالة")).toBeTruthy();
 
     fireEvent.change(input, { target: { value: "مسودة ما اتبعتتش" } });
-    clickRecent("بوست الجواكت");
-    await screen.findByText("ايه أخبار بوست الجواكت؟");
+    clickRecent("منشور الجواكت");
+    await screen.findByText("ايه أخبار منشور الجواكت؟");
     expect(screen.getByTestId("bm-composer-input").value).toBe("");
 
     clickRecent("حملة تشكيلة الشتا");
@@ -466,11 +466,11 @@ describe("brand marketing clean chat", () => {
         cards: [
           {
             kind: "clarification",
-            title: "تقصد انهي بوست؟",
-            reason: "في أكتر من بوست بنفس الاسم.",
+            title: "تقصد انهي منشور؟",
+            reason: "في أكتر من منشور بنفس الاسم.",
             candidates: [
-              { kind: "spec", id: "spec-a", headline: "بوست الجواكت الأحمر", revision: 1 },
-              { kind: "spec", id: "spec-b", headline: "بوست الجواكت الأسود", revision: 3 },
+              { kind: "spec", id: "spec-a", headline: "منشور الجواكت الأحمر", revision: 1 },
+              { kind: "spec", id: "spec-b", headline: "منشور الجواكت الأسود", revision: 3 },
             ],
           },
         ],
@@ -479,7 +479,7 @@ describe("brand marketing clean chat", () => {
     ];
     renderChat(client, { initialThreadId: "t-today" });
     await composerReady();
-    fireEvent.click(await screen.findByRole("button", { name: /بوست الجواكت الأسود/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /منشور الجواكت الأسود/ }));
     const chip = await screen.findByTestId("bm-context-chip");
     expect(chip.textContent).toContain("منشور: بوست الجواكت الأسود");
     expect(chip.textContent).not.toContain("spec-b");
@@ -492,13 +492,13 @@ describe("brand marketing clean chat", () => {
     await composerReady();
     expect(await screen.findByTestId("bm-brain-off-empty")).toBeTruthy();
     expect(screen.queryByTestId("bm-brain-off-composer")).toBeNull();
-    expect(container.textContent.match(/عقل التسويق مش مفعّل/g)).toHaveLength(1);
+    expect(container.textContent.match(/عقل التسويق غير مفعَّل/g)).toHaveLength(1);
   });
 
   it("server-failed assistant turn stays failed and retries with a fresh key", async () => {
     const client = makeClient();
     client.state.messages["t-today"] = [
-      { id: "m1", sequence_no: 1, role: "merchant", body: "جهز بوست الجواكت", cards: [], status: "completed", created_at: iso(HOUR) },
+      { id: "m1", sequence_no: 1, role: "merchant", body: "جهز منشور الجواكت", cards: [], status: "completed", created_at: iso(HOUR) },
       {
         id: "m2", sequence_no: 2, role: "assistant", body: "حصلت مشكلة ومقدرتش أكمل",
         cards: [], status: "failed", provenance: { reason: "brain_error" },
@@ -507,10 +507,10 @@ describe("brand marketing clean chat", () => {
     ];
     renderChat(client, { initialThreadId: "t-today" });
     await composerReady();
-    expect(await screen.findByText("الرد ما كملش.")).toBeTruthy();
+    expect(await screen.findByText("الرد لم يكتمل.")).toBeTruthy();
     fireEvent.click(screen.getByTestId("bm-message-retry"));
     await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
-    expect(client.sendMessage.mock.calls[0][1].message).toBe("جهز بوست الجواكت");
+    expect(client.sendMessage.mock.calls[0][1].message).toBe("جهز منشور الجواكت");
     expect(client.sendMessage.mock.calls[0][1].idempotencyKey).toBeTruthy();
     expect(await screen.findByText("تمام، طلبك اتسجل.")).toBeTruthy();
   });
@@ -528,8 +528,8 @@ describe("brand marketing clean chat", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(client.sendMessage).toHaveBeenCalledTimes(1));
 
-    clickRecent("بوست الجواكت");
-    expect(await screen.findByText("ايه أخبار بوست الجواكت؟")).toBeTruthy();
+    clickRecent("منشور الجواكت");
+    expect(await screen.findByText("ايه أخبار منشور الجواكت؟")).toBeTruthy();
     release({
       userMessage: { id: "u-late", role: "merchant", body: "رسالة بطيئة", cards: [], status: "sent" },
       assistantMessage: { id: "a-late", role: "assistant", body: "رد متأخر", cards: [], status: "sent" },
@@ -553,9 +553,9 @@ describe("brand marketing clean chat", () => {
       });
     renderChat(client);
     const input = await composerReady();
-    fireEvent.change(input, { target: { value: "جهز بوست" } });
+    fireEvent.change(input, { target: { value: "جهز منشور" } });
     fireEvent.keyDown(input, { key: "Enter" });
-    expect(await screen.findByText("الرسالة ما اتبعتتش.")).toBeTruthy();
+    expect(await screen.findByText("لم تُرسل الرسالة.")).toBeTruthy();
     fireEvent.click(screen.getByTestId("bm-message-retry"));
     expect(await screen.findByText("تمام، طلبك اتسجل.")).toBeTruthy();
     const keys = client.createThread.mock.calls.map((call) => call[0].clientKey);

@@ -39,6 +39,10 @@ LIVE: dict[str, str] = {
     ),
     "app.modules.voice.application.live_loop": "the live turn loop inside the websocket stream",
     "app.modules.voice.application.browser_call": "browser call lifecycle and the turn runner",
+    "app.modules.voice.application.prefetch": (
+        "speculative context snapshot warmed by browser_call on partial transcripts, "
+        "consumed by its turn runner"
+    ),
     "app.modules.voice.application.control_registry": (
         "routes HTTP control commands to the live call"
     ),

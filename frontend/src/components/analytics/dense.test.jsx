@@ -7,14 +7,14 @@ import { ColumnChart, Delta, RankedRows, buildCsv, fmtMoney, fmtPct, tierOf } fr
 afterEach(cleanup);
 const t = (key, opts) => {
   const fallbacks = {
-    "analytics.delta.early": "ما زال الوقت مبكرًا للمقارنة",
+    "analytics.delta.early": "المقارنة مبكرة بعد",
     "analytics.delta.vsPrevious": "عن الفترة السابقة",
-    "analytics.delta.vsSameWeekday": "عن اليوم نفسه من الأسبوع الماضي",
+    "analytics.delta.vsSameWeekday": "عن نفس اليوم الأسبوع اللي فات",
     "analytics.delta.points": "نقطة",
     "analytics.chart.oldest": "الأقدم",
     "analytics.chart.newest": "الأحدث",
     "analytics.chart.previous": "الفترة السابقة",
-    "analytics.chart.empty": "لا توجد بعد بيانات لهذا الرسم.",
+    "analytics.chart.empty": "لا يوجد بيانات للرسم ده.",
   };
   if (opts && typeof opts === "object" && opts._fallback) return opts._fallback;
   return fallbacks[key] || key;

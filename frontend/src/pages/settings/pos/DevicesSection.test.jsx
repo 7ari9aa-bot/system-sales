@@ -30,7 +30,7 @@ const profiles = [
   },
 ];
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path, opts = {}) => {
     apiState.calls.push({ path, ...opts });
     if (path === "/pos/profiles") {

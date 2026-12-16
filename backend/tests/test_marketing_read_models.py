@@ -449,12 +449,12 @@ def test_roas_definition_names_a_planned_budget_and_says_no_spend_feed_exists() 
     assert roas.filters.get("planned_budget_source") == "campaigns.budget"
 
 
-def test_net_revenue_definition_carries_the_floor_and_the_excess_rule() -> None:
+def test_net_revenue_definition_carries_the_no_floor_and_the_excess_rule() -> None:
     net = MetricRegistry.get("net_revenue")
     assert net is not None
     definition = net.definition.lower()
-    assert "floor" in definition and "zero" in definition
-    assert "refund_excess" in net.definition, "the floored-away money is named on the wire"
+    assert "negative" in definition, "net is not floored at zero"
+    assert "refund_excess" in net.definition, "the excess money is named on the wire"
 
 
 # --------------------------------------------------------------------------

@@ -62,7 +62,7 @@ export default function BusinessPulse() {
         label={t("home.customers")}
         value={customers == null ? "—" : formatCount(customers)}
         to="/customers"
-        accent={{ icon: <Users />, bg: "bg-chart-4/10", color: "text-chart-4" }}
+        accent={{ icon: <Users />, bg: "bg-muted", color: "text-muted-foreground" }}
       />
       <KpiCard
         label={t("home.aiOrders")}
@@ -76,7 +76,7 @@ export default function BusinessPulse() {
         value={aiCost == null ? "—" : formatCurrency(Number(aiCost), false, "USD")}
         sub={t("home.thisMonth")}
         to="/usage"
-        accent={{ icon: <TrendingUp />, bg: "bg-warning/15", color: "text-warning" }}
+        accent={{ icon: <TrendingUp />, bg: "bg-chart-3/15", color: "text-chart-3" }}
       />
     </div>
   );

@@ -47,7 +47,7 @@ class _CrashingWorker(_FakeWorker):
 async def _patch_world(monkeypatch, monkey_close=True):
     _FakeWorker.instances = []
     monkeypatch.setattr(worker_run, "get_redis", lambda: object())
-    monkeypatch.setattr(worker_run, "RedisStreamsBus", lambda redis: _FakeBus())
+    monkeypatch.setattr(worker_run, "RedisStreamsBus", lambda redis, **kw: _FakeBus())
     monkeypatch.setattr(worker_run, "POOLS", {"fake": _FakeWorker})
     if monkey_close:
         closed = {"count": 0}

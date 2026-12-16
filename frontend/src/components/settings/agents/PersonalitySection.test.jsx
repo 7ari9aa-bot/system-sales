@@ -36,7 +36,7 @@ describe("personality reflects the chosen voice's gender", () => {
   it("says a male voice speaks in the masculine form, with examples", () => {
     const out = html({ voice: ripple });
     expect(out).toContain("Ripple");
-    expect(out).toContain("صوت رجالي");
+    expect(out).toContain("صوت ذكوري");
     expect(out).toContain("بصيغة المذكر");
     expect(out).toContain("جاهز");
   });

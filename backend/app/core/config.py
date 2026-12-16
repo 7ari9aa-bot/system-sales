@@ -149,9 +149,9 @@ class Settings(BaseSettings):
     # fleet times out at 30 s with no database error anywhere. The invariant is
     # pinned by tests/test_db_pool_invariant.py; overriding these in a deploy
     # must keep it true.
-    # 16 + 10 = 26: POOLS now holds ten streams (automation added), so the
-    # 2 x (pools + relay) floor is 22 and the 4-headroom lands on 26.
-    db_pool_size: int = 16
+    # 18 + 10 = 28: POOLS now holds eleven streams (marketing_catalog added),
+    # so the 2 x (pools + relay) floor is 24 and the 4-headroom lands on 28.
+    db_pool_size: int = 18
     db_max_overflow: int = 10
     # Explicit, not SQLAlchemy's silent 30s default (loading-review2): a
     # request queued 30s for a connection has already lost its user, and
@@ -630,6 +630,13 @@ class Settings(BaseSettings):
     pp_ocr_min_free_memory_mb: int = 192
     pp_ocr_idle_exit_seconds: float = 60.0
     pp_ocr_det_long_side: int = 736
+    # First production caller (app/workers/ocr/product_shadow.py): a
+    # scheduler sweep that reads the newest sellable product image per
+    # tenant in SHADOW — metrics to the log only, recognised text is
+    # neither persisted nor logged, no store fact can change. Needs
+    # pp_ocr_enabled too; either flag off = the sweep returns before
+    # touching DB/storage/engine. OFF by default.
+    pp_ocr_product_shadow_enabled: bool = False
     # Product Intelligence: BM25 + RRF re-ranking of product search over
     # the existing FTS/trigram/exact candidate arms (app/core/
     # product_search_ranking.py). "off" (default) = current search
@@ -637,6 +644,16 @@ class Settings(BaseSettings):
     # extension, no migration. An unrecognised value is logged and
     # treated as "off" — a typo must never 500 search.
     product_search_bm25: str = "off"
+    # Staged activation allowlist for the unified product search: the two
+    # flags above are deployment-wide, so without this flipping Exact on
+    # would move global search, the owner assistant AND the customer agent
+    # in one step. Only surfaces named here (comma-separated Surface values)
+    # leave legacy when a flag is on; the default stages activation on
+    # global search alone, and widening is an explicit operator edit after
+    # that surface is measured. Unknown names are ignored (logged), never
+    # a boot failure; stage nothing with a name matching no surface
+    # (env_ignore_empty means an empty value falls back to the default).
+    product_search_surfaces: str = "global_search"
     # WhatsApp Embedded Signup uses its OWN Facebook Login for Business
     # configuration with the Embedded Signup login variation and Cloud API
     # product — a page-messaging config id cannot open it.

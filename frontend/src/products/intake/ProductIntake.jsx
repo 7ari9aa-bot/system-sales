@@ -40,7 +40,7 @@ const STEP_TITLES = {
 const LABELS = {
   ar: {
     title: "إدخال منتج سريع",
-    hint: "من المخزن مباشرة: اكتب الاسم والسعر، حدّد المقاسات وكمية كل مقاس، وبعدها احفظ.",
+    hint: "من المخزن مباشرة: اكتب الاسم والسعر، وحدّد المقاسات وكمية كل مقاس، ثم احفظ.",
     name: "اسم المنتج",
     namePlaceholder: "مثال: قميص كتان",
     price: "سعر البيع",
@@ -55,15 +55,15 @@ const LABELS = {
     next: "التالي",
     back: "رجوع",
     save: "حفظ المنتج",
-    saving: "بيحفظ…",
+    saving: "جارٍ الحفظ…",
     review: "الذي سيُحفظ",
     addSize: "إضافة مقاس",
     sizePlaceholder: "المقاس",
     errors: {
       name_required: "اكتب اسم المنتج.",
-      price_required: "سعر البيع لازم يكون أكبر من صفر.",
+      price_required: "يجب أن يكون سعر البيع أكبر من صفر.",
       cost_invalid: "سعر التكلفة رقم غير صحيح.",
-      sizes_required: "أضف مقاس واحد على الأقل.",
+      sizes_required: "أضف مقاسًا واحدًا على الأقل.",
       quantity_required: "حدّد كمية لمقاس واحد على الأقل.",
       quantity_too_large: `الحد الأقصى ${MAX_INTAKE_PIECES} قطعة في إدخال واحد.`,
     },
@@ -72,9 +72,9 @@ const LABELS = {
     shoot: "صوّر المنتج",
     fromGallery: "من المعرض",
     removePhoto: "حذف الصورة",
-    cover: "خليها الغلاف",
+    cover: "اجعلها الغلاف",
     coverBadge: "الغلاف",
-    uploading: "بيرفع الصور…",
+    uploading: "جارٍ رفع الصور…",
     photosFailed: "حُفظ المنتج لكن فشل رفع الصور",
     saved: "تم حفظ المنتج وهو متاح الآن في شاشة البيع",
     saveFailed: "تعذّر حفظ المنتج",
@@ -411,7 +411,7 @@ export default function ProductIntake() {
 
             <ul className="space-y-4" data-testid="product-intake-rows">
               {draft.rows.map((row) => (
-                <li key={row.size} className="flex items-center gap-3 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-3 py-2">
+                <li key={row.size} className="flex items-center gap-3 rounded-2xl border border-border bg-card shadow-card px-3 py-2">
                   <span className="min-w-10 text-[14px] font-semibold">{row.size}</span>
                   <div className="ms-auto flex items-center gap-3">
                     <button
@@ -488,7 +488,7 @@ export default function ProductIntake() {
 
         {step === 2 && (
           <section className="space-y-4" data-testid="product-intake-step-3">
-            <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4">
+            <div className="rounded-2xl border border-border bg-card shadow-card p-4">
               <div className="flex items-start gap-3">
                 <Shirt className="mt-0.5 h-4 w-4 text-primary" />
                 <div className="min-w-0">

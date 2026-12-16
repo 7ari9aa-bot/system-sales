@@ -86,6 +86,9 @@ class _Result:
     def scalar_one_or_none(self) -> Any:
         return self._rows[0] if self._rows else None
 
+    def one(self) -> Any:
+        return self._rows[0]
+
 
 class _Session:
     """Inert session: answers reads with the rows the test needs."""
@@ -94,6 +97,11 @@ class _Session:
         self._rows = list(rows or [])
 
     async def execute(self, _stmt: Any, *_a: Any, **_k: Any) -> _Result:
+        # The list route also reads whole-book summary aggregates (one row
+        # of counts); answer that shape from the same rows.
+        if "count(" in str(_stmt):
+            n = len(self._rows)
+            return _Result([(n, n, 0, 0, n, Decimal("0"))])
         return _Result(self._rows)
 
     def add(self, _instance: Any) -> None:

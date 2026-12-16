@@ -20,7 +20,7 @@ describe("linking journey errors", () => {
   it("maps Invalid platform app to plain Arabic with a next step", async () => {
     const { friendlyChannelError } = await import("./channels/channelHelpers");
     const ar = friendlyMetaError("Invalid Request: Invalid platform app", true);
-    expect(ar).toContain("مش مشكلة في حسابك");
+    expect(ar).toContain("ليست هذه مشكلة في حسابك");
     expect(ar).not.toContain("Invalid");
     expect(friendlyChannelError("Invalid platform app", true)).toContain("الدعم");
   });

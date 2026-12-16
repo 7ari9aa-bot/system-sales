@@ -119,8 +119,8 @@ export function Section({ title, children, action }) {
 export function Pill({ children, tone = "muted" }) {
   const tones = {
     muted: "bg-surface text-muted-foreground",
-    warn: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-    ok: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    warn: "bg-warning/15 text-warning",
+    ok: "bg-emerald-500/15 text-success dark:text-emerald-300",
     bad: "bg-destructive/10 text-destructive",
   };
   return (
@@ -137,7 +137,7 @@ export function Pill({ children, tone = "muted" }) {
 export function ShadowNote({ mode }) {
   if (mode !== "shadow" && mode !== "off") return null;
   return (
-    <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm text-foreground" role="note">
+    <p className="rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground" role="note">
       {mode === "shadow"
         ? "وضع تجريبي — تجهيز ومراجعة فقط، لا نشر ولا جدولة فعلية."
         : "تسويق البراند متوقف الآن — لا نشر ولا جدولة فعلية."}

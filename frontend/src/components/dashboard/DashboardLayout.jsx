@@ -10,7 +10,9 @@ import { cn } from "@/lib/utils";
 import { useI18n, useOptionalT } from "@/lib/i18n";
 import { scheduleIdlePrefetch } from "@/lib/routePrefetch";
 import { RoutePageSkeleton } from "@/components/PageSkeletons";
+import { RouteErrorBoundary } from "@/lib/routeResilience";
 import { SalesStatsProvider } from "@/hooks/useSalesStats";
+import { mountRealtimeInvalidation } from "@/lib/realtimeInvalidation";
 
 export default function DashboardLayout() {
   const { pathname } = useLocation();
@@ -54,6 +56,10 @@ export default function DashboardLayout() {
   // Warm the heaviest next routes once the shell has settled (idle only,
   // never on save-data/slow connections — see routePrefetch).
   useEffect(() => { scheduleIdlePrefetch(); }, []);
+  // Live numbers shell-wide: a committed order/sale/message invalidates
+  // the client caches the moment the hub announces it, so open screens
+  // re-read instead of painting pre-change figures until navigation.
+  useEffect(() => mountRealtimeInvalidation(), []);
   const [collapsed, setCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     return localStorage.getItem("fihrist:collapsed") === "1";
@@ -116,6 +122,11 @@ export default function DashboardLayout() {
           {/* The shell (sidebar/header) never unmounts for a route chunk:
               only the content area shows a skeleton while the page code
               downloads, instead of the root full-screen fallback. */}
+          {/* A page crash stays inside the content area: the shell
+              (sidebar/header/session) survives, retry is in place, and
+              navigating away clears it via resetKey, without remounting the page.
+              Before, one page throw replaced the whole app. */}
+          <RouteErrorBoundary resetKey={pathname}>
           <Suspense fallback={isFullHeight ? <RouteSkeleton pathname={pathname} /> : (
             <div className="w-full">
               <RouteSkeleton pathname={pathname} />
@@ -130,6 +141,7 @@ export default function DashboardLayout() {
               </div>
             )}
           </Suspense>
+          </RouteErrorBoundary>
         </main>
       </div>
     </div>

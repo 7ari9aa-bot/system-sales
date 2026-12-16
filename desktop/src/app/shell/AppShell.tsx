@@ -68,8 +68,7 @@ export const AppShell: FC<{
             >
               <span>📊</span>
               <span>لوحة التحكم</span>
-              <span className="workstation__nav-demo">تجريبي</span>
-            </button>
+                          </button>
           )}
 
           {hasPerm('inventory:read') && (
@@ -91,8 +90,7 @@ export const AppShell: FC<{
             >
               <span>🚚</span>
               <span>المشتريات والموردون</span>
-              <span className="workstation__nav-demo">تجريبي</span>
-            </button>
+                          </button>
           )}
 
           {hasPerm('reports:read') && (
@@ -103,8 +101,7 @@ export const AppShell: FC<{
             >
               <span>📈</span>
               <span>التقارير والتحليلات</span>
-              <span className="workstation__nav-demo">تجريبي</span>
-            </button>
+                          </button>
           )}
 
           {hasPerm('team:manage') && (
@@ -115,8 +112,7 @@ export const AppShell: FC<{
             >
               <span>👥</span>
               <span>الموظفون والصلاحيات</span>
-              <span className="workstation__nav-demo">تجريبي</span>
-            </button>
+                          </button>
           )}
 
           {hasPerm('inbox:read') && (
@@ -126,9 +122,8 @@ export const AppShell: FC<{
               onClick={() => setActiveTab('inbox')}
             >
               <span>💬</span>
-              <span>صندوق الوارد (Omnichannel)</span>
-              <span className="workstation__nav-demo">تجريبي</span>
-            </button>
+              <span>صندوق الوارد الموحد</span>
+                          </button>
           )}
 
           <div style={{ marginTop: 'auto', borderTop: '1px solid #282f3d', paddingTop: '0.5rem' }}>
@@ -198,12 +193,12 @@ export const AppShell: FC<{
         {/* Feature View */}
         <div style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
           {activeTab === 'cashier' && <CashierView platform={platform} />}
-          {activeTab === 'dashboard' && <DashboardView />}
+          {activeTab === 'dashboard' && <DashboardView platform={platform} />}
           {activeTab === 'inventory' && <InventoryView platform={platform} />}
-          {activeTab === 'purchasing' && <PurchasingView />}
-          {activeTab === 'reports' && <ReportsView />}
-          {activeTab === 'team' && <TeamView />}
-          {activeTab === 'inbox' && <InboxView />}
+          {activeTab === 'purchasing' && <PurchasingView platform={platform} />}
+          {activeTab === 'reports' && <ReportsView platform={platform} />}
+          {activeTab === 'team' && <TeamView platform={platform} />}
+          {activeTab === 'inbox' && <InboxView platform={platform} />}
           {activeTab === 'settings' && (
             <SettingsView
               platform={platform}

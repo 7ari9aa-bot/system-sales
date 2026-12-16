@@ -15,7 +15,7 @@ export default function ProductEditor({ product }) {
   const navigate = useNavigate();
   const [labels, setLabels] = useState(null);
   const [formKey, setFormKey] = useState(0);
-  // بيانات المحل اللي بتتكرر (موسم/فئة/ماركة/خامة) بتفضل في النموذج بعد الحفظ، فإدخال الموديل اللي بعده
+  // بيانات المحل اللي بتتكرر (موسم/فئة/ماركة/خامة) بتفضل في النموذج بعد الحفظ، فإدخال الموديل التالي
   // ما بيحتاجش يختارها من الأول. اللي بيخص المنتج نفسه بيتفضّى.
   const [seed, setSeed] = useState(null);
   const isEdit = !!product;

@@ -3,9 +3,6 @@ import {
   Search,
   Loader2,
   Users,
-  Sparkles,
-  TrendingUp,
-  CreditCard,
   MessageCircle,
   ArrowUpDown,
   Filter,
@@ -150,14 +147,9 @@ export default function Customers() {
     }
   }
 
-  const statsPending = summary === null && !error;
-  const statsUnknown = summary === null && Boolean(error);
-  const statValue = (value) =>
-    statsPending ? (
-      <span role="status" aria-label={isAr ? "جارٍ تحميل إحصائيات العملاء" : "Loading customer stats"} className="block h-6 w-16 animate-pulse rounded-md bg-muted" />
-    ) : statsUnknown ? "—" : value;
-
-  // B-04: headline numbers are the SERVER's whole-book aggregates, never
+  // P1 2026-12-16: no metric cards — counts live on the filter chips
+  // themselves and spend totals on one summary line. B-04: the numbers
+  // are the SERVER's whole-book aggregates, never
   // sums of the loaded page (and a search does not re-base them).
   const metrics = summary
     ? {
@@ -205,57 +197,6 @@ export default function Customers() {
         }
       />
 
-      {/* Top Rich Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 flex items-center gap-3 shadow-2xs">
-          <span className="h-11 w-11 rounded-xl bg-primary/10 text-primary grid place-items-center shrink-0">
-            <Users className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي العملاء" : "Total Customers"}</div>
-            <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(metrics?.total ?? "—")}
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border p-4 flex items-center gap-3 shadow-2xs border-border bg-card">
-          <span className="h-11 w-11 rounded-xl grid place-items-center shrink-0 bg-amber-500/15 text-amber-600 dark:text-amber-400">
-            <Sparkles className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "كبار العملاء" : "Top customers"}</div>
-            <div className="font-display text-[22px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(metrics?.vips ?? "—")}
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border p-4 flex items-center gap-3 shadow-2xs border-border bg-card">
-          <span className="h-11 w-11 rounded-xl grid place-items-center shrink-0 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-            <TrendingUp className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "إجمالي مشترياتهم" : "Total spent"}</div>
-            <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(metrics ? formatCurrency(metrics.totalLtv) : "—")}
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-2xl border p-4 flex items-center gap-3 shadow-2xs border-border bg-card">
-          <span className="h-11 w-11 rounded-xl grid place-items-center shrink-0 bg-blue-500/15 text-blue-600 dark:text-blue-400">
-            <CreditCard className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <div className="text-[12px] text-muted-foreground">{isAr ? "متوسط قيمة العميل" : "Avg spent"}</div>
-            <div className="font-display text-[20px] font-bold text-foreground tabular-nums mt-0.5">
-              {statValue(metrics ? formatCurrency(metrics.avgLtv) : "—")}
-            </div>
-          </div>
-        </div>
-      </div>
-
       {/* Toolbar & Filters */}
       <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4 shadow-2xs">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -299,10 +240,10 @@ export default function Customers() {
             <span>{isAr ? "تصفية:" : "Filter:"}</span>
           </span>
           {[
-            { id: "all", label: isAr ? "جميع العملاء" : "All" },
-            { id: "vip", label: isAr ? "★ كبار العملاء" : "★ Top customers" },
-            { id: "active", label: isAr ? "النشطين" : "Active" },
-            { id: "blocked", label: isAr ? "المحظورين" : "Blocked" },
+            { id: "all", label: isAr ? "جميع العملاء" : "All", count: metrics?.total },
+            { id: "vip", label: isAr ? "كبار العملاء" : "Top customers", count: metrics?.vips },
+            { id: "active", label: isAr ? "النشطون" : "Active", count: metrics?.active },
+            { id: "blocked", label: isAr ? "المحظورون" : "Blocked", count: metrics?.blocked },
             { id: "has_phone", label: isAr ? "لديهم هاتف مسجل" : "With Phone" },
           ].map((seg) => (
             <button
@@ -318,10 +259,13 @@ export default function Customers() {
               )}
             >
               {seg.label}
+              {seg.count != null ? <span className="ms-1.5 tabular-nums opacity-80">({seg.count})</span> : null}
             </button>
           ))}
           <span className="ms-auto text-[11.5px] text-muted-foreground">
-            {customers === null ? "" : isAr ? `عرض ${filtered.length}${nextCursor ? " (يوجد المزيد)" : ""} — إجمالي العملاء ${metrics?.total ?? "—"}` : `Showing ${filtered.length}${nextCursor ? " (more available)" : ""} — ${metrics?.total ?? "—"} customers in total`}
+            {customers === null ? "" : isAr
+              ? `عرض ${filtered.length}${nextCursor ? " (يوجد المزيد)" : ""}${metrics ? ` — إجمالي مشترياتهم ${formatCurrency(metrics.totalLtv)} · متوسط قيمة العميل ${formatCurrency(metrics.avgLtv)}` : ""}`
+              : `Showing ${filtered.length}${nextCursor ? " (more available)" : ""}${metrics ? ` — total spent ${formatCurrency(metrics.totalLtv)} · avg per customer ${formatCurrency(metrics.avgLtv)}` : ""}`}
           </span>
         </div>
       </div>
@@ -370,7 +314,7 @@ export default function Customers() {
                 <div className="flex gap-3 ps-[46px]">
                   <button type="button" onClick={() => setSelected(customer)} className="min-h-9 rounded-lg border border-border px-3 text-[12px] font-semibold">{isAr ? "سجل العميل" : "Customer record"}</button>
                   {wa && (
-                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"><MessageCircle className="h-4 w-4" /></a>
+                    <a href={wa} target="_blank" rel="noreferrer" aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`} className="grid h-9 w-9 place-items-center rounded-lg bg-success/10 text-success"><MessageCircle className="h-4 w-4" /></a>
                   )}
                   <button type="button" onClick={() => navigate(`/inbox?customer=${customer.id}`)} aria-label={isAr ? `محادثات ${customer.name}` : `${customer.name} conversations`} className="grid h-9 w-9 place-items-center rounded-lg bg-primary/10 text-primary"><Inbox className="h-4 w-4" /></button>
                 </div>
@@ -487,7 +431,7 @@ export default function Customers() {
                             rel="noreferrer"
                             title={isAr ? "محادثة واتساب" : "WhatsApp Chat"}
                             aria-label={isAr ? `محادثة واتساب مع ${customer.name}` : `WhatsApp chat with ${customer.name}`}
-                            className="h-10 w-10 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 grid place-items-center transition-colors"
+                            className="h-10 w-10 rounded-lg bg-success/10 hover:bg-success/20 text-success grid place-items-center transition-colors"
                           >
                             <MessageCircle className="h-4 w-4" />
                           </a>
@@ -520,7 +464,7 @@ export default function Customers() {
             {metrics?.total === 0 && !query && filterSegment === "all" ? (
               <>
                 <div className="text-[14px] font-semibold text-foreground">
-                  {isAr ? "لسه مفيش عملاء مسجلين" : "No customers yet"}
+                  {isAr ? "لا يوجد عملاء مسجلون بعد" : "No customers yet"}
                 </div>
                 <p className="text-[12px] text-muted-foreground">
                   {isAr ? "أضف أول عميل، أو هيظهر هنا تلقائياً أول ما يشتري من الكاشير أو يبعت رسالة." : "Add your first customer, or they will appear here after a purchase or a message."}

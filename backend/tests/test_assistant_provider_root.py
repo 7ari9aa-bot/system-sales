@@ -381,7 +381,8 @@ async def test_retry_chain_falls_back_only_after_same_alias_fails(db, tenant_ctx
 
     result = await _ask(db, tenant_id, agent.id, "بعت بكام النهارده؟")
     assert "560" in result.answer
-    assert [c["alias"] for c in model.calls[:3]] == ["strong", "strong", "fallback"]
+    # Same-alias retry only (HAMED model rule): never a weaker fallback.
+    assert [c["alias"] for c in model.calls[:3]] == ["strong", "strong", "strong"]
 
 
 @pytest.mark.parametrize("kind", ["always_empty", "always_error"])
@@ -397,7 +398,7 @@ async def test_provider_truly_down_fails_honestly_no_template(db, tenant_ctx, mo
 
     with pytest.raises(ExternalProviderError):
         await _ask(db, tenant_id, agent.id, "بعت بكام النهارده؟")
-    assert [c["alias"] for c in model.calls] == ["strong", "strong", "fallback"]
+    assert [c["alias"] for c in model.calls] == ["strong", "strong", "strong"]
 
 
 # ── Voice = chat: one brain ──────────────────────────────────────────────
@@ -462,10 +463,9 @@ async def test_voice_and_chat_reach_the_same_brain(db, tenant_ctx, monkeypatch):
     for model in (chat_model, voice_model):
         assert [c["alias"] for c in model.calls] == ["strong", "strong"]
         assert model.calls[0]["tools"], "decision round must offer tools"
-        # The bounded loop offers tools again for drill-down; the model
-        # choosing to answer ends the turn. Tools are withdrawn only on
-        # the forced final round after the budget is spent.
-        assert model.calls[1]["tools"], "drill-down round must offer the same tools"
+        # The answer round withdraws tools so the model writes the answer
+        # from the tool results instead of searching forever.
+        assert not model.calls[1]["tools"], "answer round must not offer tools"
         _assert_call_controls(model)
 
     # Same tool schemas offered to both carriers.

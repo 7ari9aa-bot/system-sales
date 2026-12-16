@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { I18nProvider } from "@/lib/i18n";
 
 const apiMock = vi.fn();
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: (...a) => apiMock(...a),
   apiCached: vi.fn(async (path) =>
     path.includes("agent-kinds")

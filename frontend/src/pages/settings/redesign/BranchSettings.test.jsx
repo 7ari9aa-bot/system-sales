@@ -18,7 +18,7 @@ vi.setConfig({ testTimeout: 120000 });
 
 const apiMock = vi.hoisted(() => vi.fn());
 
-vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => apiMock(...args) }));
 
 import BranchSettings from "./BranchSettings";
 
@@ -131,7 +131,7 @@ describe("BranchSettings", () => {
       "/hierarchy/locations/b1",
       expect.objectContaining({ body: expect.objectContaining({ is_active: false }) }),
     );
-    fireEvent.click(await screen.findByText("أيوه، أوقف الفرع"));
+    fireEvent.click(await screen.findByText("نعم، أوقف الفرع"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/hierarchy/locations/b1", {
         method: "PATCH",
@@ -147,7 +147,7 @@ describe("BranchSettings", () => {
     const checkbox = satClosed || document.getElementById("branch-hours-sat-open");
     fireEvent.click(checkbox);
     fireEvent.click(screen.getByText("حفظ ساعات الفرع"));
-    expect(await screen.findByText(/يوم السبت مفتوح من غير مواعيد/)).toBeTruthy();
+    expect(await screen.findByText(/يوم السبت مفتوح دون مواعيد/)).toBeTruthy();
     expect(apiMock).not.toHaveBeenCalledWith(
       "/hierarchy/locations/b1",
       expect.objectContaining({ body: expect.objectContaining({ hours: expect.anything() }) }),
@@ -165,6 +165,6 @@ describe("BranchSettings", () => {
         </MemoryRouter>
     </I18nProvider>,
     );
-    expect(await screen.findByText("الفرع ده مش موجود.")).toBeTruthy();
+    expect(await screen.findByText("هذا الفرع غير موجود.")).toBeTruthy();
   });
 });

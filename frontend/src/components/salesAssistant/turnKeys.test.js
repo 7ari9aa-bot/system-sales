@@ -5,19 +5,19 @@ describe("createTurnKeys", () => {
   it("gives a retried question the same key", () => {
     // مفتاح جديد مع كل محاولة = السيرفر يحسب turn تاني ويتخصم مرتين.
     const keys = createTurnKeys();
-    const first = keys.keyFor({ threadId: "t1", content: "مبيعات النهاردة" });
-    const retry = keys.keyFor({ threadId: "t1", content: "مبيعات النهاردة" });
+    const first = keys.keyFor({ threadId: "t1", content: "مبيعات اليوم" });
+    const retry = keys.keyFor({ threadId: "t1", content: "مبيعات اليوم" });
 
     expect(retry).toBe(first);
   });
 
   it("gives a new key after the answer arrived", () => {
     const keys = createTurnKeys();
-    const first = keys.keyFor({ threadId: "t1", content: "مبيعات النهاردة" });
-    keys.release({ threadId: "t1", content: "مبيعات النهاردة" });
+    const first = keys.keyFor({ threadId: "t1", content: "مبيعات اليوم" });
+    keys.release({ threadId: "t1", content: "مبيعات اليوم" });
 
     // نفس السؤال بعد ما اترد عليه سؤال جديد فعلاً
-    expect(keys.keyFor({ threadId: "t1", content: "مبيعات النهاردة" })).not.toBe(first);
+    expect(keys.keyFor({ threadId: "t1", content: "مبيعات اليوم" })).not.toBe(first);
     expect(keys.size).toBe(1);
   });
 

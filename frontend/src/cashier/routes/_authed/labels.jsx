@@ -162,6 +162,18 @@ export default function LabelsPage() {
             تعذّر تحميل {suppliers.error ? "الموردين" : "فواتير التوريد"} — السحب من فاتورة قد لا يظهر. جرّب إعادة تحميل الصفحة.
           </div>
         )}
+        {products.length > 0 && (
+        <LedgerStats variant="strip"
+          loading={stock.isPending}
+          stats={[
+            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "الأصناف النشطة في المخزون" },
+            { label: "منتجات مختارة", value: fmtInt(selected.length), hint: poNumber || category || "كل التصنيفات" },
+            { label: "متغيرات مشمولة", value: fmtInt(variantsCount), hint: "لون + مقاس لكل منتج" },
+            { label: "إجمالي الملصقات", value: fmtInt(totalLabels), hint: "جاهزة للطباعة الآن", accent: true },
+          ]}
+        />
+        )}
+
         <DataTable
           className={LEDGER}
           toolbarClassName={LEDGER_TOOLBAR}
@@ -172,7 +184,7 @@ export default function LabelsPage() {
           loading={stock.isPending}
           loadingLabel="جارٍ تحميل المنتجات…"
           emptyTitle={stock.error ? t("lbl.loadError", "تعذّر تحميل المنتجات") : products.length === 0 ? t("lbl.empty", "لا توجد منتجات بعد") : "لا توجد منتجات مطابقة"}
-          emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا عشان تطبع ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
+          emptyDescription={stock.error ? t("mov.retryHint", "جرّب إعادة المحاولة فوق.") : stock.isPending ? "" : products.length === 0 ? t("lbl.emptyBody", "أضف منتجات أولًا لطباعة ملصقاتها.") : "حاول تغيير التصنيف أو كلمة البحث."}
           toolbar={
             <div className="num flex items-center gap-3 text-[12px] text-muted-foreground">
               <Image src={TOOLBAR_IMAGE} alt="رف تيشيرتات مطوي بالمقاسات" className="h-[34px] w-[34px] overflow-hidden rounded-[4px] border border-border" />
@@ -183,17 +195,6 @@ export default function LabelsPage() {
           }
         />
 
-        {products.length > 0 && (
-        <LedgerStats
-          loading={stock.isPending}
-          stats={[
-            { label: "منتجات متاحة", value: fmtInt(products.length), hint: "الأصناف النشطة في المخزون" },
-            { label: "منتجات مختارة", value: fmtInt(selected.length), hint: poNumber || category || "كل التصنيفات" },
-            { label: "متغيرات مشمولة", value: fmtInt(variantsCount), hint: "لون + مقاس لكل منتج" },
-            { label: "إجمالي الملصقات", value: fmtInt(totalLabels), hint: "جاهزة للطباعة الآن", accent: true },
-          ]}
-        />
-        )}
 
         <LabelPreviewDialog open={previewOpen} onOpenChange={setPreviewOpen} rows={labelRows} />
         <VariantQtyDialog

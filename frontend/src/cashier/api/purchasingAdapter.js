@@ -101,9 +101,9 @@ export const piecesOf = (lines) => lines.reduce((s, l) => s + l.qty, 0);
  */
 export function buildPurchaseOrder(form) {
   const supplierName = String(form.supplierName ?? "").trim();
-  if (form.supplierId && supplierName) return { ok: false, error: "سمِّ المورد مرة واحدة: اختره من القائمة أو اكتب اسمه، مش الاتنين" };
+  if (form.supplierId && supplierName) return { ok: false, error: "سمِّ المورد مرة واحدة: اختره من القائمة أو اكتب اسمه، لا الاثنين" };
   if (supplierName.length > 255) return { ok: false, error: "اسم المورد أطول من 255 حرفًا" };
-  if (!form.warehouseId) return { ok: false, error: "اختر المخزن اللي هتدخل فيه البضاعة" };
+  if (!form.warehouseId) return { ok: false, error: "اختر المخزن الذي ستدخل فيه البضاعة" };
   if (!form.lines?.length) return { ok: false, error: "أضف بندًا واحدًا على الأقل قبل الحفظ" };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(form.date ?? ""))) return { ok: false, error: "اختر تاريخ الفاتورة" };
   const note = String(form.note ?? "").trim();
@@ -205,7 +205,7 @@ export function buildGoodsReceipt(entries = []) {
       lines.push({ purchase_order_line_id: e.lineId, variant_id: e.variantId, quantity: damagedQty, unit_cost: cost, condition: "reject" });
     }
   }
-  if (!lines.length) return { ok: false, error: "اكتب الكمية اللي وصلت فعلًا (سليم أو تالف) في بند واحد على الأقل" };
+  if (!lines.length) return { ok: false, error: "اكتب الكمية التي وصلت فعلًا (سليم أو تالف) في بند واحد على الأقل" };
   return { ok: true, payload: { lines } };
 }
 

@@ -130,7 +130,7 @@ export default function ProductsCatalogPage() {
   const setStatus = useSetProductStatus();
   const access = usePermissions();
   const canWrite = mayWrite(access, PRODUCTS_WRITE);
-  const writeTitle = canWrite ? undefined : "اطلب من صاحب المتجر منحك صلاحية إضافة المنتجات وأرشفتها";
+  const writeTitle = canWrite ? undefined : t("catalog.writeGate", "اطلب من صاحب المتجر أن يفتح لك صلاحية إضافة المنتجات وأرشفتها");
 
   const rows = products.data?.rows ?? [];
   const total = products.data?.total ?? 0;
@@ -184,7 +184,7 @@ export default function ProductsCatalogPage() {
 
   async function changeStatus(row, status) {
     if (!canWrite) {
-      toast.error("اطلب من صاحب المتجر منحك صلاحية أرشفة المنتجات.");
+      toast.error(t("catalog.archiveGate", "اطلب من صاحب المتجر أن يفتح لك صلاحية أرشفة المنتجات."));
       return;
     }
     if (confirming !== row.id) {
@@ -328,7 +328,7 @@ export default function ProductsCatalogPage() {
             <div role="alert" className="flex flex-col items-center gap-3 p-4 text-center">
               <p className="text-[15px] font-semibold text-foreground">{t("catalog.loadError", "تعذّر تحميل المنتجات")}</p>
               <p className="max-w-[420px] text-[13px] text-muted-foreground">
-                {t("catalog.loadErrorBody", "المنتجات موجودة، لكن التحميل توقف. تحقق من الاتصال وحاول مرة أخرى.")}
+                {t("catalog.loadErrorBody", "المنتجات موجودة، لكن التحميل توقف. تأكد من الاتصال وحاول مرة أخرى.")}
               </p>
               <button type="button" onClick={() => products.refetch()} className={PRIMARY}>
                 <RotateCcw className="h-4 w-4" /> {t("catalog.retry", "حاول مرة أخرى")}
@@ -354,11 +354,11 @@ export default function ProductsCatalogPage() {
                 return (
                   <>
                     <p className="text-[15px] font-semibold text-foreground">
-                      {filtered ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والتصفيات") : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
+                      {filtered ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر") : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
                     </p>
                     <p className="max-w-[420px] text-[13px] text-muted-foreground">
                       {filtered
-                        ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث أخرى، أو امسح البحث والتصفيات للعودة إلى العرض الافتراضي.")
+                        ? t("catalog.emptyFilteredBody", "جرّب كلمة بحث أخرى، أو امسح البحث والمرشحات للعودة إلى العرض الافتراضي.")
                         : t("catalog.emptyBody", "ابدأ بإضافة منتج واحد، أو استورد ملف Excel يحتوي على منتجاتك كلها. إن كانت لديك منتجات مسودة أو مؤرشفة، فاعرض كل الحالات لرؤيتها.")}
                     </p>
                     <div className="flex flex-wrap justify-center gap-3">
@@ -458,7 +458,7 @@ export default function ProductsCatalogPage() {
                             {t("catalog.matchedOnlyBadge", { n: fmtInt(row.variantCount), total: fmtInt(row.totalVariantCount), _fallback: "المطابق فقط: {n} من {total}" })}
                           </span>
                         )}
-                        <span className="whitespace-nowrap">{arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · {arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}</span>
+                        <span className="whitespace-nowrap">{t("catalog.variantStock", { variants: fmtInt(row.variantCount), pieces: fmtInt(row.stockPieces ?? 0), _fallback: `${arabicCount(row.variantCount, { zero: "لا تركيبات", one: "تركيبة واحدة", two: "تركيبتان", few: "تركيبات", many: "تركيبة" })} · ${arabicCount(row.stockPieces ?? 0, { zero: "لا قطع", one: "قطعة واحدة", two: "قطعتان", few: "قطع", many: "قطعة" })}` })}</span>
                       </span>
                     </div>
                   </div>
@@ -507,7 +507,7 @@ export default function ProductsCatalogPage() {
               <table className="w-full min-w-[900px] border-collapse">
                 <thead className="sticky top-0 z-10 border-b border-border bg-background">
                   <tr>
-                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[#8a8277]">م</th>
+                    <th scope="col" className="num h-8 w-10 px-2.5 py-0 text-center text-[12px] font-semibold text-[#8a8277]">{t("cashier.returns.colIndex", "م")}</th>
                     <th className={TH}>{t("catalog.colProduct", "المنتج")}</th>
                     <th className={TH}>{t("catalog.category", "التصنيف")}</th>
                     <th className={TH}>{t("catalog.brand", "العلامة التجارية")}</th>
@@ -598,7 +598,7 @@ export default function ProductsCatalogPage() {
               <div className="flex flex-wrap items-center justify-center gap-3 border-t border-[#eee9e2] px-2.5 py-1.5 text-center">
                 <p className="text-[13px] text-[#8a8277]">
                   {isFiltered
-                    ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والتصفيات")
+                    ? t("catalog.emptyFiltered", "لا يوجد منتج مطابق للبحث والفلاتر")
                     : t("catalog.empty", "لا توجد منتجات معروضة للبيع بعد")}
                 </p>
                 <Link to={addHref} data-testid="catalog-add-product-empty" className={PRIMARY}><Plus className="h-4 w-4" /> {t("products.add", "إضافة منتج")}</Link>

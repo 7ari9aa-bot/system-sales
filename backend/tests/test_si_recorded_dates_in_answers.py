@@ -336,10 +336,11 @@ def test_a_numeric_day_that_is_not_a_measured_boundary_is_still_refused(text):
 
 
 def test_a_numeric_day_does_not_unlock_its_digits_elsewhere():
-    # 14 is also the window length ("14d"), so it is a legal number on its own; 11 and 13 are not.
+    # 14 is also the window length ("14d"), but a window length is legal only
+    # as a period («آخر 14 يوم», stripped via window_days), never as a count.
     assert _check("في 14-11 كان 11 أوردر.", facts=REAL_UTC) != []
     assert _check("في 14-11 كان 13 أوردر.", facts=REAL_UTC) != []
-    assert _check("كان 14 أوردر.", facts=REAL_UTC) == []
+    assert _check("كان 14 أوردر.", facts=REAL_UTC) != []
 
 
 # --- the day each customer last wrote (the customer-activity tool; found on the live assistant) ---

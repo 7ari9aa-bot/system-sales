@@ -36,7 +36,7 @@ describe("voice picker", () => {
     const out = html();
     // marin (feminine) and ripple/vesper (masculine) are all in the shortlist.
     expect(out).toContain("صوت نسائي");
-    expect(out).toContain("صوت رجالي");
+    expect(out).toContain("صوت ذكوري");
   });
 
   it("says the assistant speaks in the feminine form for a female voice", () => {

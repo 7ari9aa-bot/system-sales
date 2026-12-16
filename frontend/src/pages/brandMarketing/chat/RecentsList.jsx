@@ -3,8 +3,8 @@ import { Archive, ArchiveRestore, MessageSquarePlus, Pencil, Search, X } from "l
 import { groupRecents, threadTitle } from "./chatModel";
 
 /**
- * «الأخيرة» — real server threads only, grouped النهارده / امبارح / قبل
- * كده, with search and archive. Exported separately so the shell sidebar
+ * «الأخيرة» — real server threads only, grouped اليوم / أمس / قبل
+ * هكذا, with search and archive. Exported separately so the shell sidebar
  * can own this list; BrandMarketingChat renders it as its own column /
  * mobile drawer when the shell does not.
  */

@@ -60,10 +60,11 @@ class SearchPort(Protocol):
 
 
 def _unified_enabled() -> bool:
-    """Either product-search flag on → the unified contract arm."""
+    """Either flag on AND global search staged → the unified contract arm."""
+    from app.core.product_search_contract import Surface
     from app.modules.catalog.services.product_search import unified_search_enabled
 
-    return unified_search_enabled()
+    return unified_search_enabled(Surface.GLOBAL_SEARCH)
 
 
 def _bm25_enabled() -> bool:

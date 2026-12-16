@@ -26,6 +26,16 @@ const DEFAULT_STATE: CustomerDisplayState = {
   storeName: 'FIHRIST',
 }
 
+/**
+ * The customer-facing second screen. Same dark split layout it always
+ * intended, but styled for real: it used Tailwind utility classes in an
+ * app with no Tailwind, so it rendered essentially unstyled, and it drew
+ * a simulated QR code claiming ZATCA e-invoice compliance for every
+ * shop, Egyptian ones included. The QR card is gone — a real invoice QR
+ * belongs to a real issued invoice, not to a cart preview. Amounts and
+ * the store name arrive from the cashier over BroadcastChannel, already
+ * formatted in the shop's own currency.
+ */
 export const CustomerDisplayView: FC = () => {
   const [data, setData] = useState<CustomerDisplayState>(DEFAULT_STATE)
   const [currentTime, setCurrentTime] = useState(new Date())
@@ -37,17 +47,13 @@ export const CustomerDisplayView: FC = () => {
 
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return
-
     const channel = new BroadcastChannel('fihrist-customer-display')
     channel.onmessage = (event: MessageEvent<CustomerDisplayState>) => {
-      if (event.data && typeof event.data === 'object') {
+      if (event.data && typeof event.data === 'object' && Array.isArray(event.data.items)) {
         setData(event.data)
       }
     }
-
-    // Ping channel in case cashier is already open
     channel.postMessage({ type: 'REQUEST_CURRENT_STATE' })
-
     return () => {
       channel.close()
     }
@@ -58,54 +64,107 @@ export const CustomerDisplayView: FC = () => {
   return (
     <div
       dir="rtl"
-      className="flex h-screen w-screen flex-col bg-slate-950 font-sans text-slate-100 select-none overflow-hidden"
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        height: '100vh',
+        width: '100vw',
+        background: '#0b1120',
+        color: '#e2e8f0',
+        fontFamily: 'var(--fh-font)',
+        userSelect: 'none',
+        overflow: 'hidden',
+      }}
     >
-      {/* Top branding bar */}
-      <header className="flex h-18 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/90 px-8 backdrop-blur">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 font-bold text-white shadow-lg shadow-emerald-900/50">
+      <header
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          borderBottom: '1px solid #1e293b',
+          background: 'rgba(15, 23, 42, 0.9)',
+          padding: '1rem 2rem',
+          flexShrink: 0,
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+          <div
+            style={{
+              display: 'flex',
+              height: '2.5rem',
+              width: '2.5rem',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: '0.75rem',
+              background: '#059669',
+              fontWeight: 700,
+              color: '#fff',
+            }}
+          >
             ف
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-white">{data.storeName}</h1>
-            <p className="text-xs text-slate-400">شاشة العميل — مرحباً بك</p>
+            <h1 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#fff', margin: 0 }}>
+              {data.storeName}
+            </h1>
+            <p style={{ fontSize: '0.75rem', color: '#94a3b8', margin: 0 }}>شاشة العميل — مرحبًا بك</p>
           </div>
         </div>
-
-        <div className="flex items-center gap-4 text-sm text-slate-400">
-          <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400 ring-1 ring-emerald-500/20">
-            ● مباشر
+        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', fontSize: '0.875rem', color: '#94a3b8' }}>
+          <span
+            style={{
+              borderRadius: '999px',
+              background: 'rgba(16, 185, 129, 0.1)',
+              padding: '0.25rem 0.75rem',
+              fontSize: '0.75rem',
+              fontWeight: 500,
+              color: '#34d399',
+              border: '1px solid rgba(16, 185, 129, 0.2)',
+            }}
+          >
+            مباشر
           </span>
           <span>
-            {currentTime.toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+            {currentTime.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
           </span>
         </div>
       </header>
 
-      {/* Main split display */}
-      <main className="flex flex-1 overflow-hidden p-6 gap-6">
-        {/* Items Table (65% width) */}
-        <section className="flex flex-1 flex-col rounded-2xl border border-slate-800 bg-slate-900/60 p-5 shadow-xl">
-          <h2 className="mb-4 text-base font-semibold text-slate-300">قائمة الأصناف الممسوحة</h2>
-
+      <main style={{ display: 'flex', flex: 1, overflow: 'hidden', padding: '1.5rem', gap: '1.5rem' }}>
+        <section
+          style={{
+            display: 'flex',
+            flex: 1,
+            flexDirection: 'column',
+            borderRadius: '1rem',
+            border: '1px solid #1e293b',
+            background: 'rgba(15, 23, 42, 0.6)',
+            padding: '1.25rem',
+          }}
+        >
+          <h2 style={{ margin: '0 0 1rem 0', fontSize: '1rem', fontWeight: 600, color: '#cbd5e1' }}>
+            قائمة الأصناف
+          </h2>
           {hasItems ? (
-            <div className="flex-1 overflow-y-auto pr-1">
-              <table className="w-full text-right text-sm">
+            <div style={{ flex: 1, overflowY: 'auto' }}>
+              <table style={{ width: '100%', textAlign: 'right', fontSize: '0.875rem', borderCollapse: 'collapse' }}>
                 <thead>
-                  <tr className="border-b border-slate-800 text-xs font-medium text-slate-400">
-                    <th className="pb-3 pr-2">الصنف</th>
-                    <th className="pb-3 text-center">الكمية</th>
-                    <th className="pb-3 text-center">سعر الوحدة</th>
-                    <th className="pb-3 pl-2 text-left">الإجمالي</th>
+                  <tr style={{ borderBottom: '1px solid #1e293b', fontSize: '0.75rem', color: '#94a3b8' }}>
+                    <th style={{ paddingBottom: '0.75rem' }}>الصنف</th>
+                    <th style={{ paddingBottom: '0.75rem', textAlign: 'center' }}>الكمية</th>
+                    <th style={{ paddingBottom: '0.75rem', textAlign: 'center' }}>سعر الوحدة</th>
+                    <th style={{ paddingBottom: '0.75rem', textAlign: 'left' }}>الإجمالي</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60">
+                <tbody>
                   {data.items.map((item) => (
-                    <tr key={item.id} className="text-slate-200 animate-fadeIn">
-                      <td className="py-3.5 pr-2 font-medium">{item.name}</td>
-                      <td className="py-3.5 text-center text-slate-400 font-mono text-base">{item.quantity}</td>
-                      <td className="py-3.5 text-center font-mono text-slate-300">{item.price}</td>
-                      <td className="py-3.5 pl-2 text-left font-mono font-bold text-white text-base">
+                    <tr key={item.id} style={{ color: '#e2e8f0', borderBottom: '1px solid rgba(30, 41, 59, 0.6)' }}>
+                      <td style={{ padding: '0.85rem 0', fontWeight: 500 }}>{item.name}</td>
+                      <td style={{ padding: '0.85rem 0', textAlign: 'center', color: '#94a3b8', fontSize: '1rem' }}>
+                        {item.quantity}
+                      </td>
+                      <td style={{ padding: '0.85rem 0', textAlign: 'center', color: '#cbd5e1' }}>{item.price}</td>
+                      <td style={{ padding: '0.85rem 0', textAlign: 'left', fontWeight: 700, color: '#fff', fontSize: '1rem' }}>
                         {item.total}
                       </td>
                     </tr>
@@ -114,74 +173,74 @@ export const CustomerDisplayView: FC = () => {
               </table>
             </div>
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center text-center">
-              <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl bg-slate-800/50 text-4xl">
-                🛒
-              </div>
-              <p className="text-lg font-medium text-slate-300">مرحباً بكم في متجرنا</p>
-              <p className="text-sm text-slate-500 mt-1">يتم عرض المشتريات هنا مباشرة أثناء المسح</p>
+            <div
+              style={{
+                display: 'flex',
+                flex: 1,
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                textAlign: 'center',
+              }}
+            >
+              <p style={{ fontSize: '1.125rem', fontWeight: 500, color: '#cbd5e1', margin: 0 }}>
+                مرحبًا بكم في متجرنا
+              </p>
+              <p style={{ fontSize: '0.875rem', color: '#64748b', marginTop: '0.25rem' }}>
+                تظهر مشترياتكم هنا مباشرة أثناء إدخالها عند الكاشير
+              </p>
             </div>
           )}
         </section>
 
-        {/* Totals & Payment QR column (35% width) */}
-        <aside className="flex w-96 flex-col justify-between rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl">
-          {/* Totals breakdown */}
-          <div className="space-y-4">
-            <h2 className="text-base font-semibold text-slate-300">ملخص الحساب</h2>
-
-            <div className="space-y-2.5 rounded-xl bg-slate-950/60 p-4 border border-slate-800/80">
-              <div className="flex justify-between text-sm text-slate-400">
+        <aside
+          style={{
+            display: 'flex',
+            width: '24rem',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            borderRadius: '1rem',
+            border: '1px solid #1e293b',
+            background: 'rgba(15, 23, 42, 0.6)',
+            padding: '1.5rem',
+          }}
+        >
+          <div>
+            <h2 style={{ fontSize: '1rem', fontWeight: 600, color: '#cbd5e1', margin: '0 0 1rem 0' }}>
+              ملخص الحساب
+            </h2>
+            <div
+              style={{
+                borderRadius: '0.75rem',
+                background: 'rgba(2, 6, 23, 0.6)',
+                padding: '1rem',
+                border: '1px solid rgba(30, 41, 59, 0.8)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.6rem',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem', color: '#94a3b8' }}>
                 <span>المجموع الفرعي:</span>
-                <span className="font-mono text-slate-200">{data.subtotal}</span>
+                <span style={{ color: '#e2e8f0' }}>{data.subtotal}</span>
               </div>
               {data.vat !== null && (
-                <div className="flex justify-between text-sm text-slate-400">
-                  <span>ضريبة القيمة المضافة{data.vatRatePercent ? ` (${data.vatRatePercent}%)` : ''}:</span>
-                  <span className="font-mono text-slate-200">{data.vat}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.875rem', color: '#94a3b8' }}>
+                  <span>
+                    ضريبة القيمة المضافة{data.vatRatePercent ? ` (${data.vatRatePercent}%)` : ''}:
+                  </span>
+                  <span style={{ color: '#e2e8f0' }}>{data.vat}</span>
                 </div>
               )}
-              <div className="my-2 border-t border-slate-800" />
-              <div className="flex items-baseline justify-between">
-                <span className="text-base font-semibold text-white">المبلغ المطلوب:</span>
-                <div className="text-left">
-                  <span className="text-3xl font-extrabold font-mono text-emerald-400 tracking-tight">
-                    {data.total}
-                  </span>
-                  
-                </div>
+              <div style={{ borderTop: '1px solid #1e293b', margin: '0.25rem 0' }} />
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '1rem', fontWeight: 600, color: '#fff' }}>المبلغ المطلوب:</span>
+                <span style={{ fontSize: '1.875rem', fontWeight: 800, color: '#34d399' }}>{data.total}</span>
               </div>
-            </div>
-
-            {/* ZATCA QR / Digital Pay card */}
-            <div className="flex flex-col items-center rounded-xl bg-slate-950/40 p-4 border border-slate-800/60 text-center">
-              <div className="mb-2 flex h-28 w-28 items-center justify-center rounded-lg bg-white p-2 shadow-inner">
-                {/* SVG QR Code Simulation */}
-                <svg viewBox="0 0 100 100" className="h-full w-full fill-slate-950">
-                  <rect x="10" y="10" width="24" height="24" rx="2" />
-                  <rect x="66" y="10" width="24" height="24" rx="2" />
-                  <rect x="10" y="66" width="24" height="24" rx="2" />
-                  <rect x="16" y="16" width="12" height="12" fill="white" />
-                  <rect x="72" y="16" width="12" height="12" fill="white" />
-                  <rect x="16" y="72" width="12" height="12" fill="white" />
-                  <rect x="20" y="20" width="4" height="4" />
-                  <rect x="76" y="20" width="4" height="4" />
-                  <rect x="20" y="76" width="4" height="4" />
-                  <circle cx="50" cy="50" r="6" />
-                  <rect x="44" y="20" width="12" height="6" />
-                  <rect x="44" y="74" width="12" height="6" />
-                  <rect x="74" y="44" width="6" height="12" />
-                  <rect x="20" y="44" width="6" height="12" />
-                </svg>
-              </div>
-              <p className="text-xs font-medium text-slate-300">الفاتورة الإلكترونية والمدفوعات</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">متوافق مع هيئة الزكاة والضريبة والجمارك (ZATCA)</p>
             </div>
           </div>
-
-          {/* Footer note */}
-          <div className="mt-4 text-center">
-            <p className="text-xs text-slate-400">✨ سعداء بخدمتكم دائماً</p>
+          <div style={{ marginTop: '1rem', textAlign: 'center' }}>
+            <p style={{ fontSize: '0.75rem', color: '#94a3b8', margin: 0 }}>سعداء بخدمتكم دائمًا</p>
           </div>
         </aside>
       </main>

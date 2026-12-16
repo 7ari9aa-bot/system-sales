@@ -59,9 +59,17 @@ _TRANSIENT_STATUSES = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
 # Statuses where ONE bad item can poison a batch and isolating items helps.
 _PERMANENT_ITEM_STATUSES = frozenset({400, 404, 410, 422})
 _PERMANENT_FAILURE_TTL_SECONDS = 24 * 3600
-# Only these statuses prove the ITEM is gone; 400/422 can equally be a
-# model/config/payload error, so they isolate but are never remembered.
+# 404/410 prove the ITEM is gone on the first failure. 400/422 can equally
+# be a model/config/payload error, so they are remembered only after a
+# streak of consecutive isolated failures for the SAME image+URL: production
+# 2026-12-12..16 had one external image the provider could not load
+# (400 "Failed to load image") re-sent every 5-minute sweep for days —
+# 680 provider errors in 7 days, processed stuck at 0, quota burned on a
+# corpse. A config error reaches the same streak for every image and then
+# goes quiet for the TTL instead of hammering forever; the remember is
+# logged loudly either way, and the TTL retry re-probes after a fix.
 _REMEMBERED_ITEM_STATUSES = frozenset({404, 410})
+_PERMANENT_FAILURE_STREAK = 3
 _MAX_RETRY_AFTER_SECONDS = 300.0
 
 
@@ -314,6 +322,42 @@ class VisionIndexCircuit:
 _LIMITERS: dict[str, VisionTokenBucket] = {}
 _CIRCUITS: dict[str, VisionIndexCircuit] = {}
 _PERMANENT_FAILURES_LOCAL: dict[str, float] = {}
+_PERMANENT_FAILURE_STREAKS_LOCAL: dict[str, tuple[int, float]] = {}
+# Keys whose streak a SUCCESS cleared locally while the Redis delete was
+# not confirmed (Redis down / delete failed). The orphaned Redis counter
+# must not count toward a later streak — two 400s, a success, one 400
+# would bench a healthy image — so _record_permanent_failure either
+# deletes the orphan first or ignores Redis and counts locally while a
+# marker lives. Markers expire with the streak TTL they outlive.
+_PERMANENT_FAILURE_STREAK_CLEARED_LOCAL: dict[str, float] = {}
+# The local fallbacks are process memory with a 24h TTL: without a cap a
+# large catalog of dead images (or a config error touching every image)
+# grows them without bound for the life of the worker. Expired entries go
+# first, then the soonest-to-expire; Redis remains the shared store.
+_LOCAL_FAILURE_CACHE_MAX = 4096
+# Pages of fetch_limit rows one limited pass may scan while paging past
+# known-dead/excluded head rows (see index_product_images).
+_MAX_FETCH_PAGES = 50
+
+
+def _prune_local_failure_cache(cache: dict, now: float) -> None:
+    """Evict expired entries, then soonest-expiring, down to the cap.
+
+    Values are either an expiry float (remembered-dead) or a
+    ``(count, expiry)`` streak tuple whose expiry is FIXED at the first
+    failure of the streak — it never slides, so a streak window always
+    ends _PERMANENT_FAILURE_TTL_SECONDS after it opened.
+    """
+
+    def _expiry(value) -> float:
+        return value[1] if isinstance(value, tuple) else value
+
+    for key in [k for k, v in cache.items() if _expiry(v) <= now]:
+        del cache[key]
+    overflow = len(cache) - _LOCAL_FAILURE_CACHE_MAX
+    if overflow > 0:
+        for key, _value in sorted(cache.items(), key=lambda item: _expiry(item[1]))[:overflow]:
+            del cache[key]
 
 
 def _pacing_key(settings) -> str:
@@ -387,12 +431,153 @@ async def _remember_permanent_failures(settings, model_version: str, entries) ->
             for key in keys:
                 pipe.set(key, "1", ex=_PERMANENT_FAILURE_TTL_SECONDS)
             await pipe.execute()
-            return
         except Exception:  # noqa: BLE001 — memory below still covers this process
             logger.warning("vision.index_permanent_store_failed", exc_info=True)
-    expiry = time.monotonic() + _PERMANENT_FAILURE_TTL_SECONDS
+    # Always populate the local union too: if Redis later goes down, a
+    # remembered-dead image must stay benched in this process instead of
+    # resurrecting for another streak of provider calls. The lookup
+    # already unions both stores; the cap bounds the memory.
+    now = time.monotonic()
+    expiry = now + _PERMANENT_FAILURE_TTL_SECONDS
     for key in keys:
         _PERMANENT_FAILURES_LOCAL[key] = expiry
+    _prune_local_failure_cache(_PERMANENT_FAILURES_LOCAL, now)
+
+
+async def _record_permanent_failure(
+    settings, model_version: str, image_id, url: str, status: int | None
+) -> bool:
+    """Count one isolated permanent failure; True when it should be remembered.
+
+    404/410 remember immediately. Other permanent statuses (400/422) need
+    _PERMANENT_FAILURE_STREAK consecutive failures for the same image+URL
+    inside the TTL window — one bad sweep never benches a healthy image,
+    and a dead one stops burning provider quota every pass. The window is
+    FIXED at the first failure (the TTL is set once, never refreshed), so
+    a slow drip of failures cannot keep a streak alive forever; a success
+    clears the streak entirely (``_clear_permanent_failure_streaks``).
+    """
+    if status in _REMEMBERED_ITEM_STATUSES:
+        return True
+    key = _permanent_failure_key(settings, model_version, image_id, url) + ":streak"
+    try:
+        from app.core.redis import get_redis_or_none
+
+        redis_client = get_redis_or_none()
+    except Exception:  # noqa: BLE001
+        redis_client = None
+    if redis_client is not None:
+        streak: int | None = None
+        try:
+            if _PERMANENT_FAILURE_STREAK_CLEARED_LOCAL.get(key, 0.0) > time.monotonic():
+                # A success cleared this streak but the Redis delete was
+                # never confirmed: the counter still in Redis predates
+                # the success and must not count. Delete the orphan and
+                # start fresh; if the delete still fails, fall through
+                # to the local streak below (streak stays None via the
+                # raise) instead of incrementing the orphan.
+                await redis_client.delete(key)
+                _PERMANENT_FAILURE_STREAK_CLEARED_LOCAL.pop(key, None)
+            streak = int(await redis_client.incr(key))
+            if streak == 1:
+                # Set the TTL only when the window opens. Refreshing it on
+                # every failure would slide the window forever.
+                await redis_client.expire(key, _PERMANENT_FAILURE_TTL_SECONDS)
+            elif await redis_client.ttl(key) == -1:
+                # An earlier INCR landed but its EXPIRE (and the cleanup
+                # delete) failed: this key has no TTL and would count
+                # failures across an unbounded window forever. Repair
+                # the TTL now — only immortal keys are touched, a live
+                # window is never refreshed.
+                await redis_client.expire(key, _PERMANENT_FAILURE_TTL_SECONDS)
+        except Exception:  # noqa: BLE001 — local streak below still bounds this process
+            logger.warning("vision.index_permanent_streak_failed", exc_info=True)
+            if streak is not None:
+                # INCR landed but EXPIRE did not: the key would live
+                # forever. Delete it so the local streak below is the one
+                # source of truth instead of a parallel immortal counter.
+                try:
+                    await redis_client.delete(key)
+                except Exception:  # noqa: BLE001
+                    logger.warning("vision.index_permanent_streak_cleanup_failed", exc_info=True)
+            streak = None
+        if streak is not None:
+            if streak >= _PERMANENT_FAILURE_STREAK:
+                try:
+                    await redis_client.delete(key)
+                except Exception:  # noqa: BLE001 — remembered-dead below still benches it
+                    logger.warning("vision.index_permanent_streak_cleanup_failed", exc_info=True)
+                logger.warning(
+                    "vision.indexing_image_remembered_dead image=%s status=%s streak=%s",
+                    image_id,
+                    status,
+                    streak,
+                )
+                return True
+            return False
+    now = time.monotonic()
+    _prune_local_failure_cache(_PERMANENT_FAILURE_STREAK_CLEARED_LOCAL, now)
+    count, expiry = _PERMANENT_FAILURE_STREAKS_LOCAL.get(key, (0, 0.0))
+    if expiry > now:
+        # Same fixed window: keep the original expiry, do not slide it.
+        count += 1
+    else:
+        count, expiry = 1, now + _PERMANENT_FAILURE_TTL_SECONDS
+    if count >= _PERMANENT_FAILURE_STREAK:
+        _PERMANENT_FAILURE_STREAKS_LOCAL.pop(key, None)
+        logger.warning(
+            "vision.indexing_image_remembered_dead image=%s status=%s streak=%s",
+            image_id,
+            status,
+            count,
+        )
+        return True
+    _PERMANENT_FAILURE_STREAKS_LOCAL[key] = (count, expiry)
+    _prune_local_failure_cache(_PERMANENT_FAILURE_STREAKS_LOCAL, now)
+    return False
+
+
+async def _clear_permanent_failure_streaks(settings, model_version: str, entries) -> None:
+    """A success proves the image loads: its failure streak is over.
+
+    Without this, two 400s, a success, and one later 400 would bench a
+    healthy image on a "streak" that was never consecutive. Clears both
+    stores. When the Redis delete is not confirmed (Redis down or the
+    delete failed), a local cleared-marker is left behind so the next
+    failure deletes/ignores the orphaned pre-success counter instead of
+    incrementing it — TTL expiry alone would still let one post-success
+    failure complete a streak that was never consecutive.
+    """
+    entries = list(entries)
+    if not entries:
+        return
+    keys = [
+        _permanent_failure_key(settings, model_version, image_id, url) + ":streak"
+        for image_id, url in entries
+    ]
+    for key in keys:
+        _PERMANENT_FAILURE_STREAKS_LOCAL.pop(key, None)
+    try:
+        from app.core.redis import get_redis_or_none
+
+        redis_client = get_redis_or_none()
+    except Exception:  # noqa: BLE001
+        redis_client = None
+    redis_cleared = False
+    if redis_client is not None:
+        try:
+            await redis_client.delete(*keys)
+            redis_cleared = True
+        except Exception:  # noqa: BLE001 — marker below neutralises the orphan
+            logger.warning("vision.index_permanent_streak_clear_failed", exc_info=True)
+    now = time.monotonic()
+    if redis_cleared:
+        for key in keys:
+            _PERMANENT_FAILURE_STREAK_CLEARED_LOCAL.pop(key, None)
+    else:
+        for key in keys:
+            _PERMANENT_FAILURE_STREAK_CLEARED_LOCAL[key] = now + _PERMANENT_FAILURE_TTL_SECONDS
+        _prune_local_failure_cache(_PERMANENT_FAILURE_STREAK_CLEARED_LOCAL, now)
 
 
 async def _known_permanent_failures(settings, model_version: str, entries) -> set:
@@ -414,10 +599,13 @@ async def _known_permanent_failures(settings, model_version: str, entries) -> se
         try:
             values = await redis_client.mget(list(keys))
             known.update(keys[k] for k, v in zip(keys, values, strict=True) if v)
-            return known
+            # Fall through to the local union below: entries remembered
+            # locally during a Redis outage must stay benched after Redis
+            # recovers, not resurrect because Redis never saw them.
         except Exception:  # noqa: BLE001
             logger.warning("vision.index_permanent_lookup_failed", exc_info=True)
     now = time.monotonic()
+    _prune_local_failure_cache(_PERMANENT_FAILURES_LOCAL, now)
     known.update(
         image_id for key, image_id in keys.items() if _PERMANENT_FAILURES_LOCAL.get(key, 0.0) > now
     )
@@ -549,6 +737,7 @@ _IMAGES_LIMIT_SQL = sa.text(
       AND p.status = ANY(:sellable)
       AND pi.url IS NOT NULL
       AND pi.url <> ''
+      AND (CAST(:after_id AS uuid) IS NULL OR pi.id > CAST(:after_id AS uuid))
     ORDER BY pi.id
     LIMIT :row_limit
     """
@@ -598,6 +787,7 @@ _IMAGES_MISSING_LIMIT_SQL = sa.text(
             AND pe.model = :model
             AND pe.model_version = :model_version
       )
+      AND (CAST(:after_id AS uuid) IS NULL OR pi.id > CAST(:after_id AS uuid))
     ORDER BY pi.id
     LIMIT :row_limit
     """
@@ -697,8 +887,13 @@ async def index_product_images(
         circuit = _circuit or _shared_circuit(settings)
 
     # Bound the row scan when a limit is set. With permanent-failure
-    # skipping, fetch a bounded multiple so known-dead rows at the head do
-    # not starve the pass, without scanning the tenant's whole backlog.
+    # skipping, page past known-dead/excluded rows at the head: a single
+    # bounded-multiple fetch starved the tenant forever once more than
+    # fetch_limit dead rows sorted first (every pass fetched the same
+    # dead head, indexed nothing, and images behind it never reached
+    # the provider). Paging is bounded too — at most _MAX_FETCH_PAGES
+    # pages of fetch_limit — so a huge dead backlog cannot turn one
+    # pass into a whole-catalog scan.
     fetch_limit = None
     if limit is not None:
         fetch_limit = max(int(limit), 0)
@@ -707,29 +902,50 @@ async def index_product_images(
     params: dict = {"tenant_id": str(tenant_id), "sellable": statuses}
     if only_missing:
         params.update(model=settings.ai_embedding_vision_model, model_version=model_version)
-        if fetch_limit is not None:
-            params["row_limit"] = fetch_limit
-            rows = (await session.execute(_IMAGES_MISSING_LIMIT_SQL, params)).all()
-        else:
-            rows = (await session.execute(_IMAGES_MISSING_SQL, params)).all()
-    elif fetch_limit is not None:
-        params["row_limit"] = fetch_limit
-        rows = (await session.execute(_IMAGES_LIMIT_SQL, params)).all()
-    else:
-        rows = (await session.execute(_IMAGES_SQL, params)).all()
-
     excluded = {str(i) for i in (exclude_image_ids or ())}
-    if excluded:
-        rows = [row for row in rows if str(row.image_id) not in excluded]
     skipped_permanent = 0
-    if skip_permanent_failures and rows:
-        known = await _known_permanent_failures(
-            settings, model_version, [(row.image_id, row.url) for row in rows]
-        )
-        if known:
-            known_ids = {str(i) for i in known}
-            skipped_permanent = sum(1 for row in rows if str(row.image_id) in known_ids)
-            rows = [row for row in rows if str(row.image_id) not in known_ids]
+
+    async def _fetch_page(after_id) -> list:
+        if fetch_limit is None:
+            sql = _IMAGES_MISSING_SQL if only_missing else _IMAGES_SQL
+            return (await session.execute(sql, params)).all()
+        sql = _IMAGES_MISSING_LIMIT_SQL if only_missing else _IMAGES_LIMIT_SQL
+        page_params = {
+            **params,
+            "row_limit": fetch_limit,
+            "after_id": str(after_id) if after_id is not None else None,
+        }
+        return (await session.execute(sql, page_params)).all()
+
+    rows: list = []
+    after_id = None
+    for _page in range(_MAX_FETCH_PAGES):
+        if deadline is not None and _clock() >= deadline:
+            break
+        page = await _fetch_page(after_id)
+        raw_len = len(page)
+        if not raw_len:
+            break
+        # Keyset cursor on the last RAW row: OFFSET would rescan the
+        # dead head on every page.
+        after_id = page[-1].image_id
+        if excluded:
+            page = [row for row in page if str(row.image_id) not in excluded]
+        if skip_permanent_failures and page:
+            known = await _known_permanent_failures(
+                settings, model_version, [(row.image_id, row.url) for row in page]
+            )
+            if known:
+                known_ids = {str(i) for i in known}
+                skipped_permanent += sum(1 for row in page if str(row.image_id) in known_ids)
+                page = [row for row in page if str(row.image_id) not in known_ids]
+        rows.extend(page)
+        # Stop when the batch is full, when there is no limit to fill,
+        # or when a short raw page says the backlog is exhausted.
+        if limit is None or len(rows) >= max(int(limit), 0):
+            break
+        if fetch_limit is None or raw_len < fetch_limit:
+            break
     if limit is not None:
         rows = rows[: max(int(limit), 0)]
 
@@ -803,6 +1019,9 @@ async def index_product_images(
         try:
             vectors = await _embed_paced(contents)
             embedded = list(zip(chunk, vectors, strict=True))
+            await _clear_permanent_failure_streaks(
+                settings, model_version, [(row.image_id, row.url) for row in chunk]
+            )
         except VisionIndexDeferred as exc:
             stats["deferred"] = len(rows) - cursor
             stats["circuit_open"] = circuit.is_open
@@ -820,7 +1039,13 @@ async def index_product_images(
                     # Single dead image: record it, cost only itself.
                     stats["permanent_failed"] += 1
                     stats["failed_image_ids"].append(str(chunk[0].image_id))
-                    if provider_status(exc) in _REMEMBERED_ITEM_STATUSES:
+                    if await _record_permanent_failure(
+                        settings,
+                        model_version,
+                        chunk[0].image_id,
+                        chunk[0].url,
+                        provider_status(exc),
+                    ):
                         await _remember_permanent_failures(
                             settings, model_version, [(chunk[0].image_id, chunk[0].url)]
                         )
@@ -848,6 +1073,9 @@ async def index_product_images(
                     (vector,) = await _embed_paced([content])
                     embedded.append((row, vector))
                     processed_in_chunk += 1
+                    await _clear_permanent_failure_streaks(
+                        settings, model_version, [(row.image_id, row.url)]
+                    )
                 except VisionIndexDeferred:
                     deferred_rest = True
                     break
@@ -856,7 +1084,13 @@ async def index_product_images(
                         processed_in_chunk += 1
                         stats["permanent_failed"] += 1
                         stats["failed_image_ids"].append(str(row.image_id))
-                        if provider_status(item_exc) in _REMEMBERED_ITEM_STATUSES:
+                        if await _record_permanent_failure(
+                            settings,
+                            model_version,
+                            row.image_id,
+                            row.url,
+                            provider_status(item_exc),
+                        ):
                             remembered.append((row.image_id, row.url))
                         logger.warning(
                             "vision.indexing_image_unreachable image=%s product=%s (%s)",

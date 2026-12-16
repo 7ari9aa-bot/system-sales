@@ -17,7 +17,7 @@ vi.mock("@/lib/AuthContext", () => ({
   useOptionalAuth: (...args) => mockUseAuth(...args),
 }));
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(),
   publicApi: vi.fn(),
   apiUrl: (p) => `https://api.test${p}`,

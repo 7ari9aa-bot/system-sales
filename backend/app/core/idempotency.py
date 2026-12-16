@@ -228,8 +228,8 @@ def idem_scope(
 ) -> str:
     """Tenant-scoped scope string for ``IdempotencyKey``.
 
-    ``IdempotencyKey.scope`` is ``String(63)``, so the owner is hashed down to
-    fit rather than truncated (truncation could collide two tenants). The route
+    The owner is hashed down to a bounded length rather than truncated
+    (truncation could collide two tenants). The route
     is folded into a short hash so the same key value used on two endpoints
     stays distinct.
     """

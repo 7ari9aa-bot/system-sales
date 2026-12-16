@@ -30,9 +30,9 @@ const tx = (copy, locale) => copy[locale];
  */
 const STEPS = [
   { id: "products", icon: PackagePlus, minutesAr: "5 دقائق", minutesEn: "5 min", title: { ar: "أضف أول 5 منتجات", en: "Add your first 5 products" }, desc: { ar: "بمقاساتها وألوانها وأسعارها", en: "With their sizes, colours and prices" }, to: "/cashier/products/new" },
-  { id: "identity", icon: Palette, minutesAr: "دقيقتان", minutesEn: "2 min", title: { ar: "بيانات المحل والفاتورة", en: "Shop & receipt details" }, desc: { ar: "اسم المحل ورقم التليفون كما يظهران في الفاتورة", en: "Your shop name and phone as they appear on the receipt" }, to: "/settings/shop" },
-  { id: "whatsapp", icon: MessageCircle, blocked: true, title: { ar: "اربط واتساب — قريبًا", en: "Connect WhatsApp — coming soon" }, desc: { ar: "ربط واتساب لسه بيجهّز من ناحية Meta ومش متاح دلوقتي. ابدأ بماسنجر وإنستجرام من صفحة القنوات، وهنفعّل واتساب أول ما يفتح.", en: "WhatsApp linking is still being set up on Meta's side and is not available yet. Start with Messenger and Instagram from the channels page; WhatsApp switches on as soon as it opens." }, to: "/settings/channels" },
-  { id: "pin", icon: KeyRound, minutesAr: "دقيقة واحدة", minutesEn: "1 min", title: { ar: "الرقم السري للمالك", en: "Owner PIN" }, desc: { ar: "رقمك أنت — توافق بيه على الخصم الكبير أو المرتجع من غير ما تسجّل دخول", en: "Your own number — approve a big discount or return without signing in" }, to: "/settings/staff#staff-pin-section" },
+  { id: "identity", icon: Palette, minutesAr: "دقيقتان", minutesEn: "2 min", title: { ar: "بيانات المتجر والفاتورة", en: "Shop & receipt details" }, desc: { ar: "اسم المتجر ورقم الهاتف كما يظهران في الفاتورة", en: "Your shop name and phone as they appear on the receipt" }, to: "/settings/shop" },
+  { id: "whatsapp", icon: MessageCircle, blocked: true, title: { ar: "اربط واتساب — قريبًا", en: "Connect WhatsApp — coming soon" }, desc: { ar: "ربط واتساب ما زال يُجهَّز من جانب Meta وغير متاح الآن. ابدأ بماسنجر وإنستجرام من صفحة القنوات، وسنفعّل واتساب بمجرد أن يُفتح.", en: "WhatsApp linking is still being set up on Meta's side and is not available yet. Start with Messenger and Instagram from the channels page; WhatsApp switches on as soon as it opens." }, to: "/settings/channels" },
+  { id: "pin", icon: KeyRound, minutesAr: "دقيقة واحدة", minutesEn: "1 min", title: { ar: "الرقم السري للمالك", en: "Owner PIN" }, desc: { ar: "رقمك أنت — توافق به على الخصم الكبير أو المرتجع دون تسجيل الدخول", en: "Your own number — approve a big discount or return without signing in" }, to: "/settings/staff/pin" },
   { id: "receipt", icon: Receipt, minutesAr: "5 دقائق", minutesEn: "5 min", title: { ar: "جرّب فاتورة", en: "Try a receipt" }, desc: { ar: "بع منتجاً واحداً وشاهد الفاتورة والمخزون", en: "Sell one product and see the receipt and stock move" }, to: "/cashier/pos" },
 ];
 
@@ -82,11 +82,11 @@ export default function SetupChecklist() {
     <div className="w-full px-4 py-3">
       <h1 className="text-xl font-bold" dir="auto">{tx(c("جهّز متجرك", "Set up your shop"), locale)}</h1>
       <p className="mt-1 text-sm text-muted-foreground" dir="auto">
-        {tx(c("حسابك جاهز. خطوات قصيرة — حوالي 13 دقيقة — وتكون جاهزاً للبيع. تقدر تعملها بأي ترتيب، أو تتخطاها وترجع لها من إعدادات المحل.", "Your account is ready. A few short steps — about 13 minutes — in any order, or skip and come back from shop settings."), locale)}
+        {tx(c("حسابك جاهز. خطوات قصيرة — نحو 13 دقيقة — وتكون جاهزًا للبيع. يمكنك إنجازها بأي ترتيب، أو تخطّيها والعودة إليها من إعدادات المتجر.", "Your account is ready. A few short steps — about 13 minutes — in any order, or skip and come back from shop settings."), locale)}
       </p>
       <p className="mt-4 text-[12.5px] font-medium text-muted-foreground" role="status" dir="auto">
         {allDone
-          ? tx(c("خلصت تجهيز محلك — جاهز للبيع.", "Your shop is set up — ready to sell."), locale)
+          ? tx(c("أنهيت تجهيز متجرك — جاهز للبيع.", "Your shop is set up — ready to sell."), locale)
           : tx(c(`أنجزت ${doneCount} من ${countable.length} خطوات`, `${doneCount} of ${countable.length} steps done`), locale)}
       </p>
       <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={doneCount} aria-valuemin={0} aria-valuemax={countable.length} aria-label={tx(c("تقدم التجهيز", "Setup progress"), locale)}>
@@ -126,7 +126,7 @@ export default function SetupChecklist() {
         >
           {allDone
             ? tx(c("الذهاب إلى لوحة التحكم", "Go to the dashboard"), locale)
-            : tx(c("تخطَّ الآن — سأجهّزها لاحقاً من إعدادات المحل", "Skip for now — I'll set it up later from shop settings"), locale)}
+            : tx(c("تخطَّ الآن — سأجهّزها لاحقًا من إعدادات المتجر", "Skip for now — I'll set it up later from shop settings"), locale)}
         </button>
       </div>
     </div>

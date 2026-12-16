@@ -209,7 +209,7 @@ export default function MessageList({
             </p>
             {brainConfigured === false ? (
               <p
-                className="mx-auto mt-3 max-w-md rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm"
+                className="mx-auto mt-3 max-w-md rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
                 data-testid="bm-brain-off-empty"
                 role="note"
               >

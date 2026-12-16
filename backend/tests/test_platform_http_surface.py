@@ -334,7 +334,7 @@ async def test_a_response_model_that_lies_about_the_wire_shape_is_caught() -> No
 
 async def test_flags_list_uses_the_module_envelope() -> None:
     row = FeatureFlag(tenant_id=TENANT, feature="voice.enabled", enabled=True, rollout_percent=100)
-    response, _ = await _call("GET", f"{API}/flags", [row], permissions=set())
+    response, _ = await _call("GET", f"{API}/flags", [row], permissions={"settings:read"})
 
     assert response.status_code == 200, response.text
     assert response.json() == {

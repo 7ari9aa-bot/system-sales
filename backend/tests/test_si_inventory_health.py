@@ -17,6 +17,7 @@ from app.modules.inventory.models import (
     InventoryLot,
     InventoryPolicy,
     ReorderSuggestion,
+    VariantStockSetting,
     Warehouse,
 )
 
@@ -32,7 +33,7 @@ def _register_tools():
 @pytest.mark.asyncio
 async def test_si_inventory_health_empty(db, tenant_ctx):
     """An empty shop returns zero valuation and empty collections without failing."""
-    with asking_with({"inventory:read"}):
+    with asking_with({"inventory:read", "purchasing:read"}):
         res = await TOOLS["si_inventory"].handler(db, tenant_ctx.tenant_id, view="inventory_health")
 
     assert res["status"] == "ok"
@@ -99,6 +100,9 @@ async def test_si_inventory_health_populated(db, tenant_ctx):
         max_stock=30,
     )
     db.add(pol)
+    # Low-stock alerts read the dashboard reorder level (variant_stock_settings),
+    # not the replenishment policy's min_stock.
+    db.add(VariantStockSetting(tenant_id=tid, variant_id=var.id, reorder_level=15))
 
     # 5. Lot expiring in 10 days
     lot = InventoryLot(
@@ -123,7 +127,7 @@ async def test_si_inventory_health_populated(db, tenant_ctx):
     await db.flush()
 
     # Query via SI tool
-    with asking_with({"inventory:read"}):
+    with asking_with({"inventory:read", "purchasing:read"}):
         res = await TOOLS["si_inventory"].handler(db, tid, view="inventory_health")
 
     assert res["status"] == "ok"

@@ -59,7 +59,7 @@ export default function Composer({
         ) : null}
         {brainConfigured === false ? (
           <p
-            className="pb-2 text-center text-xs leading-5 text-amber-700 dark:text-amber-300"
+            className="pb-2 text-center text-xs leading-5 text-warning"
             role="note"
             data-testid="bm-brain-off-composer"
           >

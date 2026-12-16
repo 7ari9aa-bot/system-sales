@@ -29,7 +29,7 @@ function CardShell({ label, children, tone }) {
     tone === "decision"
       ? "border-foreground/40"
       : tone === "confirm"
-        ? "border-amber-600/50"
+        ? "border-warning/50"
         : "border-border";
   return (
     <article
@@ -350,7 +350,7 @@ export default function DecisionCard({
           </p>
         ) : null}
         {card.unknown_note ? (
-          <p className="rounded-xl border border-amber-600/50 bg-amber-500/5 p-2.5 leading-6">
+          <p className="rounded-xl border border-warning/50 bg-warning/5 p-2.5 leading-6">
             {card.unknown_note}
           </p>
         ) : null}

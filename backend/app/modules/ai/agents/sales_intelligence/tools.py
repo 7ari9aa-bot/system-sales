@@ -2324,9 +2324,9 @@ async def _si_stock_status(
 ) -> dict:
     """What is left in the shop: out, running low, sitting unsold, and not tracked at all.
 
-    Read-only. Every figure is computed in SQL; "running low" is the shop's OWN reorder level (0 =
-    the owner set none, so never called low), and an item with no balance row is "not tracked",
-    never "sold out".
+    Read-only. Every figure is computed in SQL; "running low" is the effective reorder level
+    (the variant's stored level, the shop default when none is stored, a stored 0 never low —
+    inventory/stock_view.py), and an item with no balance row is "not tracked", never "sold out".
 
     ``query`` names the product (or SKU) the owner asked about. Without it the
     read could only list out/low/stagnant buckets, so «قميص اختبار UX فاضل منه
@@ -4831,7 +4831,7 @@ async def _si_product_detail(
         unified_search_enabled,
     )
 
-    if unified_search_enabled():
+    if unified_search_enabled("owner_assistant"):
         from app.core.product_search_contract import (
             Audience,
             ProductSearchFilters,
@@ -7962,7 +7962,7 @@ def register_si_tools() -> None:
         ToolSpec(
             name="si_memory",
             description=(
-                "Use it ONLY when the owner themselves, in this conversation, asks about "
+                "Use only when the owner themselves, in this conversation, asks about "
                 "their own memory notes: remember something («افتكر إن…»), list what you "
                 "remember about them, forget everything, or pause/resume memory. "
                 "action=remember with note=the fact in the owner's words; action=list; "

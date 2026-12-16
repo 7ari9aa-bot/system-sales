@@ -80,7 +80,7 @@ describe("windowLabel", () => {
     expect(windowLabel("46d", tEn)).toBe("46 days");
   });
   it("never guesses a day from a length: 1d is one day, not today", () => {
-    // Live 2026-12-09 yesterday's cards read «النهارده» because "1d" was
+    // Live 2026-12-09 yesterday's cards read «اليوم» because "1d" was
     // translated as today. A legacy card that kept only the length says
     // the length; the measured dates are periodLabel's job.
     expect(windowLabel("0d", tAr)).toBe("");

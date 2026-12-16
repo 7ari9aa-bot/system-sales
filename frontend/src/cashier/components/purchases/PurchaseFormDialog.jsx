@@ -122,7 +122,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
 
   function addMatrix() {
     if (!model) {
-      setLocalError("اختر الموديل أولًا عشان تظهر مصفوفة اللون × المقاس");
+      setLocalError("اختر الموديل أولًا لتظهر مصفوفة اللون × المقاس");
       return;
     }
     const r = matrixLines(model.variants, matrixQty, matrixCost);
@@ -198,15 +198,15 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
             )}
           </div>
           <div>
-            <Label className="mb-1.5 block text-xs text-muted-foreground">المخزن اللي هتدخل فيه البضاعة</Label>
+            <Label className="mb-1.5 block text-xs text-muted-foreground">المخزن الذي ستدخل فيه البضاعة</Label>
             <Select value={form.warehouseId || "none"} onValueChange={(v) => set("warehouseId", v === "none" ? "" : v)}>
-              <SelectTrigger aria-label="المخزن اللي هتدخل فيه البضاعة"><SelectValue placeholder="اختر المخزن" /></SelectTrigger>
+              <SelectTrigger aria-label="المخزن الذي ستدخل فيه البضاعة"><SelectValue placeholder="اختر المخزن" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="none">اختر المخزن</SelectItem>
                 {activeWarehouses.map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
               </SelectContent>
             </Select>
-            {activeWarehouses.length === 0 && <p className="mt-1 text-[11px] text-muted-foreground">لسه مفيش مخزن ظاهر — لو ما ظهرش بعد لحظة، أعد تحميل الصفحة.</p>}
+            {activeWarehouses.length === 0 && <p className="mt-1 text-[11px] text-muted-foreground">لا يوجد مخزن ظاهر بعد — إن لم يظهر بعد لحظة، فأعد تحميل الصفحة.</p>}
           </div>
           <div>
             <Label className="mb-1.5 block text-xs text-muted-foreground">تاريخ التوريد</Label>
@@ -272,7 +272,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                   ? "تعذّر تحميله الآن"
                   : avgCost.data?.avg_cost
                     ? fmtMoney(avgCost.data.avg_cost)
-                    : "لسه مفيش تكلفة مسجلة"}{" "}
+                    : "لا توجد تكلفة مسجلة بعد"}{" "}
               (للقراءة فقط — بيتحسب من الاستلامات)
             </p>
           )}
@@ -288,7 +288,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                 setMatrixQty({});
                 setModelTerm(e.target.value);
               }}
-              placeholder="ابحث باسم الموديل عشان تظهر ألوانه ومقاساته"
+              placeholder="ابحث باسم الموديل لتظهر ألوانه ومقاساته"
               aria-label="بحث عن موديل للمصفوفة"
             />
             {!model && modelTerm && modelMatches.length > 0 && (
@@ -361,7 +361,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
                 <p className="num text-[11px] text-muted-foreground">
                   {(() => {
                     const pieces = Object.values(matrixQty).reduce((s, v) => s + (parseInt(v, 10) || 0), 0);
-                    return pieces > 0 ? `${fmtInt(pieces)} قطعة في المصفوفة` : "لسه ما كتبتش كميات في المصفوفة";
+                    return pieces > 0 ? `${fmtInt(pieces)} قطعة في المصفوفة` : "لم تكتب كميات في المصفوفة بعد";
                   })()}
                 </p>
               </div>
@@ -412,7 +412,7 @@ export default function PurchaseFormDialog({ open, onOpenChange, suppliers, cata
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="num text-sm">
             {form.lines.length === 0 ? (
-              <span className="text-muted-foreground">أضف بندًا واحدًا على الأقل عشان الحفظ يتفعّل</span>
+              <span className="text-muted-foreground">أضف بندًا واحدًا على الأقل ليتفعّل الحفظ</span>
             ) : (
               <>
                 {fmtInt(piecesOf(form.lines))} قطعة • الإجمالي <span className="font-heading text-base font-bold">{fmtMoney(total)}</span>

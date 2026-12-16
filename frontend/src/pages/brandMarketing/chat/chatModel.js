@@ -174,7 +174,7 @@ export function mergeMessages(current, incoming) {
   return next;
 }
 
-/** Recents grouping for the sidebar list: اليوم / امبارح / قبل كده.
+/** Recents grouping for the sidebar list: اليوم / أمس / أقدم من ذلك.
  * `now` is injectable so tests are deterministic. */
 export function groupRecents(threads, now = new Date()) {
   const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -202,7 +202,7 @@ export function threadTitle(thread) {
 
 /**
  * Human label for the structured context chip. The merchant sees what the
- * conversation is about («البوست: تشكيلة الشتا») — never a raw kind or id.
+ * conversation is about («المنشور: تشكيلة الشتا») — never a raw kind or id.
  * The label is display-only; only {kind, id, revision, spec_hash} is sent.
  */
 export function contextLabel(context) {

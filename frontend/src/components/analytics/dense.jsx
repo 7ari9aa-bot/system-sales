@@ -118,7 +118,7 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
   const clean = (points || []).filter((p) => p && num(p.value) != null);
   if (!clean.length) {
     return <p role="status" className="py-6 text-center text-[12.5px] text-muted-foreground">
-      {t("analytics.chart.empty", "لا توجد بعد بيانات لهذا الرسم.")}</p>;
+      {t("analytics.chart.empty", "لا توجد بيانات لهذا الرسم بعد.")}</p>;
   }
   const max = Math.max(...clean.map((p) => num(p.value)), ...(prevValues || []).map((v) => num(v) ?? 0), 1);
   const min = Math.min(...clean.map((p) => num(p.value)), 0);

@@ -8,7 +8,7 @@ import { MemoryRouter } from "react-router-dom";
 import { I18nProvider } from "@/lib/i18n";
 
 const apiMock = vi.fn();
-vi.mock("@/lib/api", () => ({ api: (...a) => apiMock(...a) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...a) => apiMock(...a) }));
 
 import KnowledgeSection from "./KnowledgeSection";
 
@@ -34,8 +34,8 @@ describe("knowledge section (settings v2)", () => {
   it("lists knowledge items and states the honest limits", async () => {
     renderSection();
     await waitFor(() => expect(screen.getByText("مواعيد التوصيل")).toBeTruthy());
-    expect(screen.getByText(/المنتجات والأسعار والمخزون تُقرأ مباشرة/)).toBeTruthy();
-    expect(screen.getByText(/ساعات رد مخصصة غير متاحة بعد/)).toBeTruthy();
+    expect(screen.getByText(/تُقرأ المنتجات والأسعار والمخزون مباشرة/)).toBeTruthy();
+    expect(screen.getByText(/ساعات الرد المخصصة غير متاحة بعد/)).toBeTruthy();
     const policies = screen.getByText(/سياسات المحل/).closest("a");
     expect(policies?.getAttribute("href")).toBe("/settings/returns");
   });

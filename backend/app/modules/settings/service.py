@@ -302,9 +302,22 @@ class SettingsService:
         from app.modules.settings.capabilities import capability_allowed
 
         name = key.split(".", 1)[1]
-        vertical = (
-            await self.resolve("business.vertical", scope=scope_enum, scope_id=scope_id)
-        ).value
+        resolved = await self.resolve("business.vertical", scope=scope_enum, scope_id=scope_id)
+        vertical = resolved.value
+        if resolved.is_default:
+            # The registry default ('general') is not a choice — reads fall
+            # back to sector/application_key (shop_capabilities), so an
+            # apparel tenant with no vertical row reads as apparel and the
+            # capability never takes effect. The write gate must judge the
+            # same vertical, or it accepts a switch that silently does
+            # nothing.
+            from app.core.verticals import resolve_tenant_vertical
+
+            workspace_id = scope_id if scope_enum is Scope.WORKSPACE else None
+            vertical = (
+                await resolve_tenant_vertical(self._session, self._tenant_id, workspace_id)
+                or vertical
+            )
         if not capability_allowed(name, vertical):
             raise ValidationError(f"{key}: the {vertical} vertical cannot use this capability")
 

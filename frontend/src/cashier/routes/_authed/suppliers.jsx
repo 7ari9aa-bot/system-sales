@@ -188,6 +188,21 @@ export default function SuppliersPage() {
         }}
       />
 
+      <LedgerStats variant="strip"
+        loading={isLoading}
+        stats={[
+          { label: t("sup.countAll", "عدد الموردين (الكل)"), value: fmtInt(summary.count), hint: arabicCount(summary.active, { zero: "لا موردين نشطين", one: "مورد نشط واحد", two: "موردان نشطان", few: "موردين نشطين", many: "موردًا نشطًا" }) },
+          { label: t("sup.totalAll", "إجمالي التوريدات (الكل)"), value: fmtMoney(summary.total), hint: t("sup.totalHint", "قيمة الفواتير المستلمة — لا تتغير بالفلاتر") },
+          {
+            label: "إجمالي المستحق",
+            value: fmtMoney(summary.owed),
+            hint: toMinor(summary.inCredit) < 0 ? `بعد خصم المرتجعات • رصيد لصالح المحل ${fmtMoney(summary.inCredit)}` : "بعد خصم المرتجعات المقبولة",
+            accent: true,
+          },
+          { label: "آخر توريد", value: lastDeal ? fmtDate(lastDeal) : "—", hint: "أحدث شحنة وصلت للمخزن" },
+        ]}
+      />
+
       <DataTable
         className={LEDGER}
         toolbarClassName={LEDGER_TOOLBAR}
@@ -198,7 +213,7 @@ export default function SuppliersPage() {
         loading={isLoading}
         loadingLabel="جارٍ تحميل الموردين…"
         emptyTitle={loadError ? t("sup.loadError", "تعذّر تحميل الموردين") : rows.length === 0 ? "لا يوجد موردون بعد" : "لا يوجد موردون مطابقون"}
-        emptyDescription={loadError ? "الأرقام مش معروضة عشان التحميل وقف — جرّب إعادة المحاولة فوق." : rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
+        emptyDescription={loadError ? "الأرقام غير معروضة لأن التحميل توقف — جرّب إعادة المحاولة أعلاه." : rows.length === 0 ? "اضغط «إضافة مورد» لتسجيل أول مورد." : "حاول تغيير المدينة أو الحالة أو كلمة البحث."}
         emptyAction={
           !loadError && rows.length === 0 && canWrite ? (
             <Button className={BTN_PRIMARY} onClick={openAdd}>
@@ -217,20 +232,6 @@ export default function SuppliersPage() {
         }
       />
 
-      <LedgerStats
-        loading={isLoading}
-        stats={[
-          { label: t("sup.countAll", "عدد الموردين (الكل)"), value: fmtInt(summary.count), hint: arabicCount(summary.active, { zero: "لا موردين نشطين", one: "مورد نشط واحد", two: "موردان نشطان", few: "موردين نشطين", many: "موردًا نشطًا" }) },
-          { label: t("sup.totalAll", "إجمالي التوريدات (الكل)"), value: fmtMoney(summary.total), hint: t("sup.totalHint", "قيمة الفواتير المستلمة — لا تتغير بالفلاتر") },
-          {
-            label: "إجمالي المستحق",
-            value: fmtMoney(summary.owed),
-            hint: toMinor(summary.inCredit) < 0 ? `بعد خصم المرتجعات • رصيد لصالح المحل ${fmtMoney(summary.inCredit)}` : "بعد خصم المرتجعات المقبولة",
-            accent: true,
-          },
-          { label: "آخر توريد", value: lastDeal ? fmtDate(lastDeal) : "—", hint: "أحدث شحنة وصلت للمخزن" },
-        ]}
-      />
 
       <SupplierHistoryDialog
         open={!!historySupplier}

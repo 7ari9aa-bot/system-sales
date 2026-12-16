@@ -167,7 +167,7 @@ export default function ChartCard({ spec, embedded = false, className }) {
   const formatValue = spec?.formatValue || ((v) => String(v));
   const body = points.length === 0 ? (
     <p role="status" className="py-2 text-center text-[12.5px] text-muted-foreground">
-      {t("analytics.chart.empty", "لا توجد بعد بيانات لهذا الرسم.")}
+      {t("analytics.chart.empty", "لا توجد بيانات لهذا الرسم بعد.")}
     </p>
   ) : spec.type === "bar" ? (
     <BarChart points={points} formatValue={formatValue} />
@@ -181,7 +181,7 @@ export default function ChartCard({ spec, embedded = false, className }) {
 
   if (embedded) return <div className={cn("text-primary", className)}>{body}</div>;
   return (
-    <section className={cn("rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 text-foreground shadow-2xs", className)}>
+    <section className={cn("rounded-2xl border border-border bg-card shadow-card p-4 text-foreground shadow-card", className)}>
       {spec?.title ? <h3 className="text-[14px] font-bold">{spec.title}</h3> : null}
       {spec?.subtitle ? <p className="mt-0.5 text-[12.5px] text-muted-foreground">{spec.subtitle}</p> : null}
       <div className="mt-3 text-primary">{body}</div>

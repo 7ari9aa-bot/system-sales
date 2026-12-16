@@ -62,8 +62,8 @@ def test_webchat_client_ids_are_namespaced_per_visitor() -> None:
     two = webchat_adapter.parse_inbound(
         {"session_key": "s2", "body": "hi", "client_message_id": "1"}
     )[0]
-    assert one.channel_message_id == "s1:1"
-    assert two.channel_message_id == "s2:1"
+    assert one.channel_message_id == "webchat:s1:1"
+    assert two.channel_message_id == "webchat:s2:1"
     bare = webchat_adapter.parse_inbound({"session_key": "s1", "body": "hi"})[0]
     assert bare.channel_message_id is None
 

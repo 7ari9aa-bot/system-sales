@@ -15,7 +15,7 @@ vi.setConfig({ testTimeout: 60000 });
 
 const calls = vi.hoisted(() => ({ bulk: [] }));
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path, opts) => {
     if (path.startsWith("/settings/definitions")) {
       return [

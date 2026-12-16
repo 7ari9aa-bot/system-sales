@@ -32,7 +32,7 @@ vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({ user: TEST_USER }),
 }));
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(() => Promise.resolve([])),
   apiCached: vi.fn(() => Promise.resolve([])),
 }));

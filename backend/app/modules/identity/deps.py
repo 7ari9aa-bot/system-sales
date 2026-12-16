@@ -17,7 +17,6 @@ from typing import Annotated
 import sqlalchemy as sa
 from fastapi import Depends, Header, Request
 from sqlalchemy import event, select
-from sqlalchemy import text as sa_text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.client_ip import ip_allowed as ip_in_allowlist
@@ -186,27 +185,45 @@ async def get_current_user(
         # user left them fully operational until expiry. One primary-key lookup
         # per request; `users` is a global table with no RLS, so this runs
         # before any tenant GUC is bound.
+        # The platform-admin flag as a transaction-local GUC rides the
+        # SAME statement: RLS policies on the system tables
+        # (security_events NULL-tenant rows) read it, verified against
+        # the users row on EVERY request — a demoted admin loses
+        # cross-tenant visibility immediately, never at token expiry,
+        # because the JWT claim is not trusted for this gate. The CASE
+        # only ever writes 'true' for an active user whose auth_version
+        # matches the token, so a rejected request never leaves the GUC
+        # raised; the separate set_config round trip taxed every request.
+        token_auth_version = int(payload.get("auth_version", 0))
         auth_state = (
             await session.execute(
-                select(User.is_active, User.auth_version, User.is_platform_admin).where(
-                    User.id == user_id
-                )
+                select(
+                    User.is_active,
+                    User.auth_version,
+                    User.is_platform_admin,
+                    sa.func.set_config(
+                        "app.is_platform_admin",
+                        sa.case(
+                            (
+                                sa.and_(
+                                    User.is_active,
+                                    sa.func.coalesce(User.auth_version, 0) == token_auth_version,
+                                    User.is_platform_admin,
+                                ),
+                                "true",
+                            ),
+                            else_="false",
+                        ),
+                        True,
+                    ),
+                ).where(User.id == user_id)
             )
         ).one_or_none()
         if auth_state is None or not auth_state.is_active:
             raise AccountInactiveError("account is inactive")
-        if int(payload.get("auth_version", 0)) != int(auth_state.auth_version or 0):
+        if token_auth_version != int(auth_state.auth_version or 0):
             raise SessionRevokedError("session revoked by password reset")
-        # The platform-admin flag as a transaction-local GUC: RLS policies on
-        # the system tables (security_events NULL-tenant rows) read it. It is
-        # verified against the users row on EVERY request — a demoted admin
-        # loses cross-tenant visibility immediately, never at token expiry,
-        # because the JWT claim is not trusted for this gate.
         db_platform_admin = bool(auth_state.is_platform_admin)
-        await session.execute(
-            sa_text("SELECT set_config('app.is_platform_admin', :v, true)"),
-            {"v": "true" if db_platform_admin else "false"},
-        )
         # security.ip_allowlist: a tenant that configured an IP allowlist
         # rejects requests from unlisted IPs. Reads via app.core.settings_read
         # to avoid the import cycle (identity → settings). Empty / missing = allow all.
@@ -223,6 +240,12 @@ async def get_current_user(
             # X-Tenant-Id can name a different tenant than the token's.
             if allowlist and not ip_allowed(client_ip(request), allowlist):
                 raise PermissionDeniedError("this IP address is not allowed for this workspace")
+            # Remember which tenant this address already passed for, so
+            # build_tenant_context does not re-read the same setting and
+            # re-check the same address when the effective tenant IS the
+            # token's tenant (the overwhelmingly common case). A
+            # different effective tenant still gets its own check there.
+            request.state.ip_allowlist_checked_for = tenant_id
         return AuthedUser(
             id=user_id,
             tenant_id=tenant_id,
@@ -261,27 +284,11 @@ class TenantContext:
     # Validated fail-closed by resolve_scope() before they are ever populated.
     workspace_id: uuid.UUID | None = None
     location_id: uuid.UUID | None = None
-
-
-async def _require_workspace_membership(
-    session: AsyncSession, *, workspace_id: uuid.UUID, user_id: uuid.UUID
-) -> None:
-    """Access to a business is a grant, never a side effect of the account.
-
-    Belonging to the tenant used to be enough: a staff member of the Cairo shop
-    could name the distribution company's id and read it. The row is the grant,
-    and its absence is a 403 rather than a silent widening.
-    """
-    row = (
-        await session.execute(
-            select(WorkspaceMembership.workspace_id).where(
-                WorkspaceMembership.workspace_id == workspace_id,
-                WorkspaceMembership.user_id == user_id,
-            )
-        )
-    ).scalar_one_or_none()
-    if row is None:
-        raise WorkspaceUnavailableError("no access grant for this workspace")
+    # §48 lifecycle state, read on the same SELECT that admitted the
+    # request. Downstream gates (applications) used to re-read this row
+    # per request; carrying it here keeps one read. None on a hand-built
+    # context — gates then fall back to reading it themselves.
+    lifecycle_state: str | None = None
 
 
 async def resolve_scope(
@@ -302,31 +309,47 @@ async def resolve_scope(
     upward from the location's absence — when both headers arrive they must
     agree, and when only a location arrives its workspace is derived from it.
     """
+    # Each branch is ONE query with the grant checks as LEFT JOINs: this
+    # runs on every scoped request, and the location/workspace row, its
+    # grant and the workspace membership used to be three sequential
+    # round trips before the endpoint's first data query. The refusal
+    # order (and messages) below is unchanged.
     if location_id is not None:
-        loc = (
+        row = (
             await session.execute(
-                select(Location).where(Location.id == location_id, Location.tenant_id == tenant_id)
-            )
-        ).scalar_one_or_none()
-        if loc is None:
-            raise WorkspaceUnavailableError("location not available for this tenant")
-        if workspace_id is not None and loc.workspace_id != workspace_id:
-            raise WorkspaceUnavailableError("location is not in the requested workspace")
-        grant = (
-            await session.execute(
-                select(UserLocationAccess).where(
-                    UserLocationAccess.user_id == user_id,
-                    UserLocationAccess.location_id == loc.id,
+                select(
+                    Location.id,
+                    Location.workspace_id,
+                    UserLocationAccess.location_id,
+                    WorkspaceMembership.workspace_id,
                 )
+                .outerjoin(
+                    UserLocationAccess,
+                    sa.and_(
+                        UserLocationAccess.user_id == user_id,
+                        UserLocationAccess.location_id == Location.id,
+                    ),
+                )
+                .outerjoin(
+                    WorkspaceMembership,
+                    sa.and_(
+                        WorkspaceMembership.workspace_id == Location.workspace_id,
+                        WorkspaceMembership.user_id == user_id,
+                    ),
+                )
+                .where(Location.id == location_id, Location.tenant_id == tenant_id)
             )
-        ).scalar_one_or_none()
-        if grant is None:
+        ).first()
+        if row is None:
+            raise WorkspaceUnavailableError("location not available for this tenant")
+        loc_id, loc_workspace_id, grant_location_id, member_workspace_id = row
+        if workspace_id is not None and loc_workspace_id != workspace_id:
+            raise WorkspaceUnavailableError("location is not in the requested workspace")
+        if grant_location_id is None:
             raise WorkspaceUnavailableError("no access grant for this location")
-        if loc.workspace_id is not None:
-            await _require_workspace_membership(
-                session, workspace_id=loc.workspace_id, user_id=user_id
-            )
-        return loc.workspace_id, loc.id
+        if loc_workspace_id is not None and member_workspace_id is None:
+            raise WorkspaceUnavailableError("no access grant for this workspace")
+        return loc_workspace_id, loc_id
     if workspace_id is not None:
         # Workspace-first (migration fe2026120313 — the workspace-model
         # inversion): the workspace is the org boundary, the tenant is one of
@@ -335,19 +358,34 @@ async def resolve_scope(
         # belongs to no tenant yet (standalone), or this tenant is one of its
         # stores (tenants.workspace_id). A workspace owned by another tenant
         # is still a 403 — the membership check below is the second gate.
-        ws = (
-            await session.execute(select(Workspace).where(Workspace.id == workspace_id))
-        ).scalar_one_or_none()
-        if ws is None:
+        row = (
+            await session.execute(
+                select(
+                    Workspace.id,
+                    Workspace.tenant_id,
+                    Tenant.workspace_id,
+                    WorkspaceMembership.workspace_id,
+                )
+                .outerjoin(Tenant, Tenant.id == tenant_id)
+                .outerjoin(
+                    WorkspaceMembership,
+                    sa.and_(
+                        WorkspaceMembership.workspace_id == Workspace.id,
+                        WorkspaceMembership.user_id == user_id,
+                    ),
+                )
+                .where(Workspace.id == workspace_id)
+            )
+        ).first()
+        if row is None:
             raise WorkspaceUnavailableError("workspace not available for this tenant")
-        if ws.tenant_id is not None and ws.tenant_id != tenant_id:
-            owning_tenant = (
-                await session.execute(select(Tenant.workspace_id).where(Tenant.id == tenant_id))
-            ).scalar_one_or_none()
-            if owning_tenant != ws.id:
+        ws_id, ws_tenant_id, owning_workspace_id, member_workspace_id = row
+        if ws_tenant_id is not None and ws_tenant_id != tenant_id:
+            if owning_workspace_id != ws_id:
                 raise WorkspaceUnavailableError("workspace not available for this tenant")
-        await _require_workspace_membership(session, workspace_id=ws.id, user_id=user_id)
-        return ws.id, None
+        if member_workspace_id is None:
+            raise WorkspaceUnavailableError("no access grant for this workspace")
+        return ws_id, None
     return None, None
 
 
@@ -408,25 +446,108 @@ async def resolve_effective_membership(
     the pre-bind phase of ``build_tenant_context`` (before the lifecycle
     gate, so a non-member never learns the tenant's state).
     """
-    owning_workspace_id = (
-        await session.execute(select(Tenant.workspace_id).where(Tenant.id == tenant_id))
-    ).scalar_one_or_none()
-    if owning_workspace_id is not None:
-        grant = await resolve_workspace_role(
-            session, user_id=user_id, workspace_id=owning_workspace_id
-        )
-        if grant is not None:
-            return grant[0], grant[1], True
-    legacy = (
+    row = await _membership_row(session, user_id=user_id, tenant_id=tenant_id)
+    if row is None:
+        # No tenant row: the legacy table is the only place a membership
+        # could still be recorded (the combined query joins FROM the
+        # tenant). This is the deleted-tenant edge, not the hot path.
+        legacy = (
+            await session.execute(
+                select(TenantUser.role_id, Role.code)
+                .outerjoin(Role, Role.id == TenantUser.role_id)
+                .where(TenantUser.user_id == user_id, TenantUser.tenant_id == tenant_id)
+            )
+        ).first()
+        if legacy is not None:
+            return legacy[0], legacy[1], True
+        return None, None, False
+    return row["role_id"], row["role_code"], row["is_member"]
+
+
+async def _membership_row(
+    session: AsyncSession, *, user_id: uuid.UUID, tenant_id: uuid.UUID
+) -> dict | None:
+    """Membership + tenant row + role permissions in ONE query.
+
+    ``build_tenant_context`` runs this on every authenticated request;
+    it used to be four sequential round trips (owning workspace, grant,
+    tenant lifecycle/currency, permission codes) before any data query.
+    The workspace grant still wins over the legacy row, a grant with no
+    role is still a member with no permissions, and the caller still
+    checks membership BEFORE the lifecycle state, so a non-member
+    learns nothing from the tenant columns riding along. Returns None
+    only when the tenant row itself does not exist.
+    """
+    workspace_role = sa.orm.aliased(Role)
+    legacy_role = sa.orm.aliased(Role)
+    # The effective role: the workspace grant's when a grant row exists
+    # (even with a NULL role), else the legacy row's.
+    effective_role_id = sa.case(
+        (WorkspaceMembership.workspace_id.is_not(None), WorkspaceMembership.role_id),
+        else_=TenantUser.role_id,
+    )
+    permission_codes = (
+        select(sa.func.array_agg(Permission.code))
+        .join(role_permissions, role_permissions.c.permission_id == Permission.id)
+        .where(role_permissions.c.role_id == effective_role_id)
+        .scalar_subquery()
+    )
+    row = (
         await session.execute(
-            select(TenantUser.role_id, Role.code)
-            .outerjoin(Role, Role.id == TenantUser.role_id)
-            .where(TenantUser.user_id == user_id, TenantUser.tenant_id == tenant_id)
+            select(
+                Tenant.lifecycle_state,
+                Tenant.currency,
+                WorkspaceMembership.workspace_id,
+                WorkspaceMembership.role_id,
+                workspace_role.code,
+                TenantUser.user_id,
+                TenantUser.role_id,
+                legacy_role.code,
+                permission_codes,
+            )
+            .outerjoin(
+                WorkspaceMembership,
+                sa.and_(
+                    WorkspaceMembership.workspace_id == Tenant.workspace_id,
+                    WorkspaceMembership.user_id == user_id,
+                ),
+            )
+            .outerjoin(workspace_role, workspace_role.id == WorkspaceMembership.role_id)
+            .outerjoin(
+                TenantUser,
+                sa.and_(TenantUser.tenant_id == Tenant.id, TenantUser.user_id == user_id),
+            )
+            .outerjoin(legacy_role, legacy_role.id == TenantUser.role_id)
+            .where(Tenant.id == tenant_id)
         )
     ).first()
-    if legacy is not None:
-        return legacy[0], legacy[1], True
-    return None, None, False
+    if row is None:
+        return None
+    (
+        lifecycle_state,
+        currency,
+        grant_workspace_id,
+        grant_role_id,
+        grant_role_code,
+        legacy_user_id,
+        legacy_role_id,
+        legacy_role_code,
+        codes,
+    ) = row
+    if grant_workspace_id is not None:
+        role_id, role_code, is_member = grant_role_id, grant_role_code, True
+    elif legacy_user_id is not None:
+        role_id, role_code, is_member = legacy_role_id, legacy_role_code, True
+    else:
+        role_id, role_code, is_member = None, None, False
+    return {
+        "role_id": role_id,
+        "role_code": role_code,
+        "is_member": is_member,
+        "lifecycle_state": lifecycle_state,
+        "currency": currency,
+        "permission_codes": set(codes or []),
+    }
 
 
 async def actor_may_write_settings(
@@ -573,6 +694,7 @@ async def get_tenant_ctx(
         workspace_id=workspace_hdr,
         location_id=location_hdr,
         request_ip=client_ip(request),
+        ip_allowlist_checked_for=getattr(request.state, "ip_allowlist_checked_for", None),
     )
 
 
@@ -585,6 +707,7 @@ async def build_tenant_context(
     workspace_id: uuid.UUID | None = None,
     location_id: uuid.UUID | None = None,
     request_ip: str | None = None,
+    ip_allowlist_checked_for: uuid.UUID | None = None,
 ) -> TenantContext:
     """Resolve one tenant context for one user, from any carrier.
 
@@ -606,11 +729,22 @@ async def build_tenant_context(
     # resolve_effective_membership): a workspace member with no tenant_users
     # row is a member here, with the permissions their workspace role
     # implies, and where the two grants disagree the workspace grant wins.
-    role_id, role_code, is_member = await resolve_effective_membership(
-        session, user_id=user.id, tenant_id=tenant_id
-    )
-    if not is_member:
+    # Membership, the tenant row and the permission codes arrive in ONE
+    # query (_membership_row); the checks below keep their order, so a
+    # non-member still learns nothing about the tenant's state.
+    membership = await _membership_row(session, user_id=user.id, tenant_id=tenant_id)
+    if membership is None:
+        # No tenant row. A legacy membership row could still exist; the
+        # refusal distinguishes the two exactly as the old sequence did.
+        _role_id, _role_code, legacy_member = await resolve_effective_membership(
+            session, user_id=user.id, tenant_id=tenant_id
+        )
+        if not legacy_member:
+            raise PermissionDeniedError("not a member of this tenant")
+        raise PermissionDeniedError("tenant not found")
+    if not membership["is_member"]:
         raise PermissionDeniedError("not a member of this tenant")
+    role_code = membership["role_code"]
 
     # §48 — the lifecycle state gates the API. Checked AFTER membership so the
     # state is never disclosed to a non-member, and BEFORE binding the tenant
@@ -622,34 +756,24 @@ async def build_tenant_context(
     # row, the request needs it for every money write, and reading it here is
     # what keeps `orders`/`billing`/`catalog` from importing `identity` to ask —
     # an edge the module-boundary ratchet counts.
-    tenant_row = (
-        await session.execute(
-            sa.select(Tenant.lifecycle_state, Tenant.currency).where(Tenant.id == tenant_id)
-        )
-    ).first()
-    if tenant_row is None:
-        raise PermissionDeniedError("tenant not found")
-    lifecycle_state, tenant_currency = tenant_row
+    lifecycle_state = membership["lifecycle_state"]
+    tenant_currency = membership["currency"]
     if not tenant_may_use_api(lifecycle_state) and not _tenant_recovery_path(path):
         raise PermissionDeniedError(
             f"workspace is {lifecycle_state} — only sign-in, billing, export "
             "and notifications are available"
         )
 
+    # The two request-path settings resolve in ONE overrides query.
     # security.ip_allowlist for the EFFECTIVE tenant: get_current_user
     # checks the token's tenant, but X-Tenant-Id can name another tenant
     # the caller belongs to — without this, a token minted in a tenant
     # with no allowlist walked straight into one that has it. Checked
     # after membership (a non-member learns nothing) and only when the
     # carrier has an address (the voice websocket has none to check).
-    if request_ip is not None:
-        from app.core.client_ip import ip_allowed
-        from app.core.settings_read import resolve_setting
-
-        allowlist = await resolve_setting(session, tenant_id, "security.ip_allowlist")
-        if allowlist and not ip_allowed(request_ip, allowlist):
-            raise PermissionDeniedError("this IP address is not allowed for this workspace")
-
+    # When the effective tenant IS the token's tenant, get_current_user
+    # already checked this address against this tenant's allowlist in
+    # this same request — re-reading it was a wasted round trip.
     # team.require_2fa on the request path too (review team 3, S3-SEC-3):
     # this is where an X-Tenant-Id header lands, and a token minted for a
     # lax tenant must not enter a require-2FA tenant by naming it. The
@@ -657,27 +781,34 @@ async def build_tenant_context(
     # on /auth/* (CurrentUserDep, no tenant context), so a blocked member
     # can still enroll. Reads via app.core.settings_read (import cycle).
     from app.core.mfa import is_mfa_enabled
-    from app.core.settings_read import setting_bool
+    from app.core.settings_read import resolve_settings
 
-    if await setting_bool(session, tenant_id, "team.require_2fa") and not await is_mfa_enabled(
-        session, user_id=user.id
-    ):
+    check_allowlist = request_ip is not None and ip_allowlist_checked_for != tenant_id
+    setting_keys = ["team.require_2fa"]
+    if check_allowlist:
+        setting_keys.append("security.ip_allowlist")
+    resolved = await resolve_settings(session, tenant_id, setting_keys)
+    if check_allowlist:
+        from app.core.client_ip import ip_allowed
+
+        allowlist = resolved.get("security.ip_allowlist")
+        if allowlist and not ip_allowed(request_ip, allowlist):
+            raise PermissionDeniedError("this IP address is not allowed for this workspace")
+    if resolved.get("team.require_2fa") and not await is_mfa_enabled(session, user_id=user.id):
         raise PermissionDeniedError(
             "two-factor authentication is required — please enroll before signing in"
         )
 
-    perms: set[str] = set()
-    if role_id:
-        perms = await _role_permissions(session, role_id)
+    perms: set[str] = membership["permission_codes"]
 
-    await bind_tenant(session, tenant_id)
+    # Tenant + user GUCs in one statement (the user GUC is re-bound with
+    # the tenant: the pre-bind set above only had to make membership rows
+    # visible, this one is the binding the endpoint's queries run under).
+    await bind_tenant(session, tenant_id, user_id=user.id)
     # Publish the resolved tenant for infrastructure that runs OUTSIDE this
     # session — DatabaseSecretStore (§68) opens its own session and binds the
     # same tenant for RLS from the ambient context.
     set_current_tenant(tenant_id)
-    await session.execute(
-        sa.text("SELECT set_config('app.user_id', :uid, true)"), {"uid": str(user.id)}
-    )
     # §151 — resolve and bind the workspace/location scope LAST: it needs the
     # tenant GUC (for hierarchy-table visibility) and the user GUC (for the
     # self-keyed user_location_access policy), both bound just above.
@@ -704,6 +835,7 @@ async def build_tenant_context(
         currency=tenant_currency,
         workspace_id=scope_workspace_id,
         location_id=scope_location_id,
+        lifecycle_state=lifecycle_state,
     )
 
 

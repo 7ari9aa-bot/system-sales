@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 // "looked empty". The create mutation invalidates the catalog queries, so on
 // arrival the page holds the CACHED empty page (rows: [], total: 0) while the
 // refetch is in flight. isLoading is false then (data exists), so the page
-// asserted "لا توجد منتجات معروضة للبيع بعد" + "0 منتج · يُعرض 0–0" — a false empty
+// asserted "لا توجد منتجات معروضة للبيع بعد" + "لا منتجات · يُعرض 0–0" — a false empty
 // state — until the refetch landed. A blocking assertion (empty / zero) must
 // wait for the authoritative answer; rows already on screen stay (SWR).
 const state = vi.hoisted(() => ({ page: null }));
@@ -51,29 +51,29 @@ describe("products catalog transient states", () => {
   it("cached empty page + refetch in flight shows loading, never the false empty state or a zero count", () => {
     state.page = { data: { rows: [], total: 0, hasMore: false }, isLoading: false, isFetching: true };
     const out = html();
-    expect(out).toContain("جاري تحميل المنتجات");
+    expect(out).toContain("جارٍ تحميل المنتجات");
     expect(out).not.toContain("لا توجد منتجات معروضة للبيع بعد");
-    expect(out).not.toContain("0 منتج · يُعرض 0–0");
+    expect(out).not.toContain("لا منتجات · يُعرض 0–0");
   });
 
   it("first load (no data yet) shows loading and no zero count", () => {
     state.page = { data: undefined, isLoading: true, isFetching: true };
     const out = html();
-    expect(out).toContain("جاري تحميل المنتجات");
-    expect(out).not.toContain("0 منتج · يُعرض 0–0");
+    expect(out).toContain("جارٍ تحميل المنتجات");
+    expect(out).not.toContain("لا منتجات · يُعرض 0–0");
   });
 
   it("a settled empty catalog still shows the real empty state", () => {
     state.page = { data: { rows: [], total: 0, hasMore: false }, isLoading: false, isFetching: false };
     const out = html();
     expect(out).toContain("لا توجد منتجات معروضة للبيع بعد");
-    expect(out).toContain("0 منتج · يُعرض 0–0");
+    expect(out).toContain("لا منتجات · يُعرض 0–0");
   });
 
   it("rows already on screen stay during a background refetch (no blanking)", () => {
     state.page = { data: { rows: [ROW], total: 1, hasMore: false }, isLoading: false, isFetching: true };
     const out = html();
     expect(out).toContain("قميص اختبار");
-    expect(out).not.toContain("جاري تحميل المنتجات");
+    expect(out).not.toContain("جارٍ تحميل المنتجات");
   });
 });

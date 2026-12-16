@@ -46,7 +46,7 @@ export function WaitlistLanding({ sector = null, embedded = false }) {
     : (isAr ? `نحن نجهّز FIHRIST لسوق ${market.nameAr}` : `We are preparing FIHRIST for ${market.nameEn}`);
   const body = sectorInfo
     ? (isAr
-        ? 'التطبيق لسه قيد التطوير ومش متاح للتسجيل. سيب بياناتك وهنبعتلك دعوة أول ما يفتح.'
+        ? 'التطبيق ما يزال قيد التطوير وغير متاح للتسجيل. اترك بياناتك وسنرسل إليك دعوة فور افتتاحه.'
         : 'This app is still in development and not open for signup yet. Leave your details and we will invite you when it opens.')
     : (isAr
         ? `نعمل حالياً على إتاحة بوابات الدفع والتكاملات المحلية المخصصة لـ ${market.nameAr}. سجّل اهتمامك لتكون أول من يحصل على وصول مبكر وعرض إطلاق خاص.`
@@ -204,7 +204,7 @@ export function WaitlistLanding({ sector = null, embedded = false }) {
             <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="waitlist" />
             {turnstileEnabled() && !captchaToken && !sending && (
               <p className="text-xs text-muted-foreground">
-                {isAr ? 'أكمل التحقق الأمني عشان زر التسجيل يتفعّل.' : 'Complete the security check to enable joining.'}
+                {isAr ? 'أكمل التحقق الأمني ليتفعّل زر التسجيل.' : 'Complete the security check to enable joining.'}
               </p>
             )}
             {error && <p role="alert" className="text-xs text-destructive">{error}</p>}

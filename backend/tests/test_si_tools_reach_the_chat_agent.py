@@ -156,12 +156,15 @@ async def test_an_employee_without_finance_access_is_never_shown_the_money_tools
     # only the ungated tools are offered: every gated tool is hidden, not refused later.
     # si_analytics is ungated at tool level; its per-view permission checks run inside
     # the read, so it is offered and refuses the views the asker may not see.
+    # si_memory is ungated: notes are bound server-side to the asker, so an
+    # employee only ever reaches their own notes, never the owner's.
     assert shown == {
         "si_sales_metrics",
         "si_analytics",
         "si_sales_analysis",
         "si_audience",
         "si_data_status",
+        "si_memory",
     }
 
 
@@ -179,4 +182,5 @@ async def test_an_asker_with_the_permission_is_shown_the_tool(db, tenant_ctx, mo
         "si_cashier",
         "si_shop_money",
         "si_expenses_profit",
+        "si_memory",
     }

@@ -32,6 +32,7 @@ describe("v2 nav: plan + agent top-level, advanced holds all-settings", () => {
       "/settings/channels",
       "/settings/agents",
       "/settings/notifications",
+      "/settings/security",
       "/settings/advanced/billing",
     ]);
   });
@@ -84,8 +85,8 @@ describe("v2 layout system", () => {
     );
     expect(folded).toContain('aria-expanded="false"');
     expect(folded).not.toContain("secret-panel");
-    const empty = renderToString(<SettingsEmptyState title="لسه مفيش حاجة" desc="ابدأ من هنا" />);
-    expect(empty).toContain("لسه مفيش حاجة");
+    const empty = renderToString(<SettingsEmptyState title="لا يوجد حاجة" desc="ابدأ من هنا" />);
+    expect(empty).toContain("لا يوجد حاجة");
   });
   test("compact search, no giant sticky header", () => {
     const layout = read("components/settings/redesign/SettingsRedesignLayout.jsx");
@@ -149,7 +150,7 @@ describe("registry coverage: every enforced key reachable or consciously headles
   });
 
   test("slice-A clusters have designed homes", () => {
-    const account = read("pages/settings/redesign/AccountSettings.jsx");
+    const account = read("pages/settings/redesign/SecuritySettings.jsx");
     for (const k of [
       "security.require_strong_passwords",
       "security.audit_retention_days",

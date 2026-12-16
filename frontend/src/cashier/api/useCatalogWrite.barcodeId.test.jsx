@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/api", () => ({
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}),
   api: vi.fn(async (path, opts = {}) => {
     if (path === "/products/p1") {
       return { id: "p1", title: "تيشيرت", variants: [{ id: "v1", sku: "S1", price: "300.00", option_values: { color: "أسود", size: "M" } }] };

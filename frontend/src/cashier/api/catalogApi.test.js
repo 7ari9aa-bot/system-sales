@@ -27,7 +27,7 @@ async function recordingApi(path, opts = {}) {
     return { ok: true };
   }
 
-vi.mock("@/lib/api", () => ({ api: vi.fn(recordingApi) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: vi.fn(recordingApi) }));
 
 import { api } from "@/lib/api";
 

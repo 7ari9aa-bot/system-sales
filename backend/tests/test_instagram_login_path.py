@@ -46,6 +46,8 @@ async def test_the_code_becomes_a_long_lived_instagram_token_and_an_account():
                 200,
                 json={"user_id": "1789", "username": "fihrist.store", "account_type": "BUSINESS"},
             )
+        if "/subscribed_apps" in str(request.url):
+            return httpx.Response(200, json={"success": True})
         raise AssertionError(f"unexpected call {request.url}")
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:

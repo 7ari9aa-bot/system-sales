@@ -26,7 +26,7 @@ const pinsMock = vi.hoisted(() => ({
   deletePin: vi.fn(async () => ({})),
 }));
 
-vi.mock("@/lib/api", () => ({ api: (...args) => apiMock(...args) }));
+vi.mock("@/lib/api", () => ({ getWorkspaceScope: () => ({}), api: (...args) => apiMock(...args) }));
 
 vi.mock("@/lib/AuthContext", () => ({
   useAuth: () => ({
@@ -80,11 +80,11 @@ afterEach(() => {
   pinsMock.hasPin = false;
 });
 
-function renderPage() {
+function renderPage(page) {
   return render(
     <I18nProvider forceLang="ar">
   <MemoryRouter>
-        <StaffSettings />
+        <StaffSettings page={page} />
       </MemoryRouter>
     </I18nProvider>,
   );
@@ -115,7 +115,7 @@ describe("StaffSettings", () => {
     await screen.findByText("أحمد سامي");
     vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(screen.getByLabelText("إلغاء دخول أحمد سامي"));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("هتلغي دخول"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("إلغاء دخول"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/members/u1", { method: "DELETE" }),
     );
@@ -123,8 +123,8 @@ describe("StaffSettings", () => {
 
   it("raising the cashier discount ceiling writes pos.max_discount_pct", async () => {
     setupApi();
-    renderPage();
-    fireEvent.click(await screen.findByLabelText("زيادة أقصى خصم يقدر الكاشير يعمله (%)"));
+    renderPage("permissions");
+    fireEvent.click(await screen.findByLabelText("زيادة أقصى خصم يمكن للكاشير منحه (%)"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
         "/settings/bulk",
@@ -137,11 +137,10 @@ describe("StaffSettings", () => {
 
   it("the number-pad modal sets the manager PIN with four digits", async () => {
     setupApi();
-    renderPage();
-    await screen.findByText("أحمد سامي");
+    renderPage("pin");
     // No PIN yet: the button must say تعيين, not تغيير.
     expect(screen.queryByText("تغيير الرقم السري للمالك")).toBeNull();
-    fireEvent.click(screen.getByText("تعيين الرقم السري للمالك"));
+    fireEvent.click(await screen.findByText("تعيين الرقم السري للمالك"));
     // Pad reads 1 2 3 left-to-right and dots match the 4-digit minimum.
     const padButtons = screen.getAllByRole("button").map((b) => b.textContent);
     expect(padButtons.indexOf("1")).toBeLessThan(padButtons.indexOf("2"));
@@ -157,15 +156,14 @@ describe("StaffSettings", () => {
     await waitFor(() =>
       expect(pinsMock.setPin).toHaveBeenCalledWith({ pin: "7391", currentPin: undefined }),
     );
-    expect(await screen.findByText("اتعيّن الرقم السري للمالك.")).toBeTruthy();
+    expect(await screen.findByText("عُيّن الرقم السري للمالك.")).toBeTruthy();
   });
 
   it("changing an existing PIN requires the current one first", async () => {
     pinsMock.hasPin = true;
     setupApi();
-    renderPage();
-    await screen.findByText("أحمد سامي");
-    fireEvent.click(screen.getByText("تغيير الرقم السري للمالك"));
+    renderPage("pin");
+    fireEvent.click(await screen.findByText("تغيير الرقم السري للمالك"));
     fireEvent.change(screen.getByLabelText("الرقم السري الحالي"), { target: { value: "1234" } });
     for (const d of ["4", "8", "2", "6"]) {
       fireEvent.click(screen.getByRole("button", { name: d }));
@@ -179,9 +177,9 @@ describe("StaffSettings", () => {
 
   it("a shift-variance threshold change writes its key", async () => {
     setupApi();
-    renderPage();
+    renderPage("shift-cash");
     fireEvent.click(
-      await screen.findByLabelText("زيادة فرق أكبر من المبلغ ده يحتاج موافقة"),
+      await screen.findByLabelText("زيادة فرق أكبر من هذا المبلغ يحتاج إلى موافقة"),
     );
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
@@ -221,7 +219,7 @@ describe("StaffSettings v2 completeness (audit)", () => {
 
   it("team policy + shift keys save through bulk (require_2fa has a UI)", async () => {
     setupApi();
-    renderPage();
+    renderPage("policy");
     fireEvent.click(await screen.findByLabelText("إلزام المصادقة الثنائية لكل الأعضاء"));
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "team.require_2fa": true } }) })));
     fireEvent.change(screen.getByLabelText("دور العضو الجديد الافتراضي"), { target: { value: "staff" } });
