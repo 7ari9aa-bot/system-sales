@@ -347,7 +347,9 @@ async def test_tts_voice_preview_refuses_silence(monkeypatch, pcm):
 
     monkeypatch.setattr(
         "app.core.config.get_settings",
-        lambda: Settings(environment="local", gpt_live_api_key="gw-" + "key"),
+        lambda: Settings(
+            environment="local", voice_runtime="gpt_live", gpt_live_api_key="gw-" + "key"
+        ),
     )
     monkeypatch.setattr("app.core.net_guard.assert_public_url", lambda url: url)
     _patch_httpx(monkeypatch, _Captured({"audio": base64.b64encode(pcm).decode()}))

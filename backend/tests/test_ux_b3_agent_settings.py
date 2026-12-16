@@ -191,6 +191,10 @@ async def test_preview_of_the_default_voice_succeeds(monkeypatch):
     config = GptLiveConfig(api_key="fake-key", model="openai/gpt-live-1.1", voice="marin")
     provider = GptLiveProvider(config, lambda _config: transport)
     monkeypatch.setattr(sessions_router, "_preview_provider", lambda: provider)
+    from app.core.config import get_settings
+
+    # Previews are the GPT-Live catalog: they open only under that runtime.
+    monkeypatch.setattr(get_settings(), "voice_runtime", "gpt_live", raising=False)
 
     audio, media_type = await sessions_router._synthesize_preview("marin")
     assert media_type == "audio/wav"

@@ -951,6 +951,7 @@ async def test_preview_without_tts_config_is_unavailable_not_faked(monkeypatch):
     from app.modules.voice.routers import sessions as sessions_router
 
     class _StubSettings:
+        voice_runtime = "gpt_live"
         tts_base_url = ""
         tts_api_key = ""
         ai_tts_model = "tts-1"
