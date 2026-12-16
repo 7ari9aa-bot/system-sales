@@ -98,10 +98,17 @@ test("the circle drags with the pointer and never covers the sidebar", async ({ 
   await page.mouse.move(cx, cy);
   await page.mouse.down();
   await page.mouse.move(cx - 120, cy - 80, { steps: 8 });
+  // while dragging, the circle follows the pointer
+  const during = await circle.boundingBox();
+  expect(Math.abs(during.x - before.x), "drag moves the circle horizontally").toBeGreaterThan(50);
+  expect(Math.abs(during.y - before.y), "drag moves the circle vertically").toBeGreaterThan(30);
   await page.mouse.up();
   const after = await circle.boundingBox();
-  expect(Math.abs(after.x - before.x), "drag moves the circle horizontally").toBeGreaterThan(50);
-  expect(Math.abs(after.y - before.y), "drag moves the circle vertically").toBeGreaterThan(30);
+  // on release it docks back into the 96px safe gutter at the right edge, so the
+  // resting circle never covers content; the vertical choice stays the owner's
+  const viewportWidth = page.viewportSize().width;
+  expect(after.x, "released circle docks in the safe gutter").toBeGreaterThanOrEqual(viewportWidth - 96);
+  expect(Math.abs(after.y - before.y), "vertical drag choice is kept").toBeGreaterThan(30);
   expect(after.x, "dragged circle stays on screen").toBeGreaterThanOrEqual(0);
   expect(after.y, "dragged circle stays on screen").toBeGreaterThanOrEqual(0);
 });

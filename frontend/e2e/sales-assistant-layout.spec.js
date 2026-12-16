@@ -69,7 +69,10 @@ test("the sidebar and the chat fill the screen edge to edge", async ({ page }) =
   // no gutter between the two panes, and together they reach the right edge of the window
   const [a, b] = sb.x < chat.x ? [sb, chat] : [chat, sb];
   expect(Math.round(b.x - (a.x + a.width)), "a gap between sidebar and chat").toBeLessThanOrEqual(1);
-  expect(Math.round(Math.max(sb.x + sb.width, chat.x + chat.width)), "a gap at the window edge").toBe(DESKTOP.width);
+  // The panes fill the workspace to its edge; the workspace itself stops 96px short of the
+  // window's right edge, the strip the floating voice circle docks in (DashboardLayout).
+  expect(Math.round(Math.max(sb.x + sb.width, chat.x + chat.width)), "a gap at the workspace edge").toBe(Math.round(ws.x + ws.width));
+  expect(Math.round(ws.x + ws.width), "the voice-circle gutter changed").toBe(DESKTOP.width - 96);
   // the panes are flat panels, not rounded floating cards
   for (const id of ["assistant-sidebar", "assistant-chat"]) {
     const r = await page.getByTestId(id).evaluate((n) => getComputedStyle(n).borderRadius);
@@ -104,31 +107,18 @@ test("mobile: no page scroll, and the chat fills the screen", async ({ page }) =
   expect(Math.round(chat.width), "the chat does not span the screen").toBe(390);
 });
 
-test("the memory panel opens inside the workspace: full height, no page scroll, its own scroller", async ({ page }) => {
+test("memory lives in agent settings, not as a panel over the chat", async ({ page }) => {
   await open(page, { lang: "ar" });
   await openThread(page);
-  await page.getByRole("button", { name: /ذاكرة المساعد/ }).click();
-  const panel = page.locator("aside", { hasText: "ذاكرة" }).last();
-  await expect(panel).toBeVisible();
-  // the panel slides in: measure it once its entrance animation has finished
-  await panel.evaluate((n) => Promise.all(n.parentElement.getAnimations().map((a) => a.finished)));
+  // The memory panel moved to Settings → Agents (MemorySection); the chat page carries no
+  // memory button or overlay panel, only the link to the agent settings that now own it.
+  await expect(page.getByRole("button", { name: /ذاكرة المساعد/ })).toHaveCount(0);
+  await expect(page.locator("aside", { hasText: "ذاكرة" })).toHaveCount(0);
+  const link = page.getByTestId("assistant-agent-settings-link");
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("href", "/settings/agents");
+  // and the workspace is still full height with no page scroll
   const ws = await box(page, '[data-testid="assistant-workspace"]');
-  const pb = await panel.boundingBox();
-  expect(Math.round(pb.y), "the memory panel does not start at the top").toBeLessThanOrEqual(Math.round(ws.y) + 1);
-  expect(Math.round(pb.y + pb.height), "the memory panel does not reach the bottom").toBe(DESKTOP.height);
-  expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight), "the page scrolls with the panel open").toBeLessThanOrEqual(0);
-  // beside the chat it is a flat side panel (like the thread sidebar), not a floating card
-  const flat = await panel.evaluate((n) => { const c = getComputedStyle(n); return { radius: c.borderTopLeftRadius, shadow: c.boxShadow, top: c.borderTopWidth, bottom: c.borderBottomWidth }; });
-  expect(flat.radius, "the memory panel is a rounded card").toMatch(/^0(px)?$/);
-  expect(flat.shadow, "the memory panel floats on a shadow").toBe("none");
-  expect(`${flat.top}/${flat.bottom}`, "the memory panel has a box border on top and bottom").toBe("0px/0px");
-  // it sits in the flow beside the chat (not fixed over it): the chat gave up exactly its width
-  const pos = await panel.evaluate((n) => getComputedStyle(n.parentElement).position);
-  expect(pos, "the memory panel overlays the chat instead of sitting beside it").not.toBe("fixed");
-  const chatBox = await box(page, '[data-testid="assistant-chat"]');
-  const sbBox = await box(page, '[data-testid="assistant-sidebar"]');
-  expect(Math.round(chatBox.width + sbBox.width + pb.width), "the three panes do not add up to the workspace").toBe(Math.round(ws.width));
-  // the chat is still full height beside it
-  const chat = await box(page, '[data-testid="assistant-chat"]');
-  expect(Math.round(chat.height)).toBe(Math.round(ws.height));
+  expect(Math.round(ws.y + ws.height), "a gap below the workspace").toBe(DESKTOP.height);
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight), "the page scrolls").toBeLessThanOrEqual(0);
 });

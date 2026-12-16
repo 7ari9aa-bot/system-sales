@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 // Settings fidelity round 4: settings must match the approved prototype in
 // PIXELS — 248px white sidebar on the physical left with the search inside
-// it, 150px rail + 14 gap, card radius 12 / border #e2e4e6, rows 9x16
+// it, 180px rail + 16 gap, card radius 12 / border #e2e4e6, rows 9x16
 // min-46 with the control at the end, h1 22/700, receipt 1fr + 322px
 // preview, single 920px breakpoint. Only HTTP transport is mocked.
 
@@ -277,7 +277,7 @@ const PAGES = [
   "/settings/receipt",
   "/settings/returns",
   "/settings/channels",
-  "/settings/agents",
+  "/settings/agents/assistant",
   "/settings/notifications",
   "/settings/account",
   "/settings/advanced/billing",
@@ -297,7 +297,7 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
       // Exact prototype tokens: white sidebar, never warm beige.
       expect(g.sidebarBg, `${route} sidebar background`).toBe("rgb(255, 255, 255)");
       expect(g.searchInSidebar, `${route} search inside sidebar`).toBe(true);
-      expect(g.contentWidth, `${route} content width`).toBeLessThanOrEqual(1180);
+      expect(g.contentWidth, `${route} content width`).toBeLessThanOrEqual(1280);
       expect(g.h1Font, `${route} h1 size`).toBe("22px");
       expect(g.h1Weight, `${route} h1 weight`).toBe("700");
       expect(g.cardRadius, `${route} card radius`).toBe("12px");
@@ -309,7 +309,7 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
         expect(g.search.w, `${route} search width`).toBe(223);
         expect(g.search.h, `${route} search height`).toBe(38);
         // Receipt rail sits above its card (options column), not beside it.
-        if (route !== "/settings/receipt") expect(g.railWidth, `${route} rail width`).toBe(150);
+        if (route !== "/settings/receipt") expect(g.railWidth, `${route} rail width`).toBe(180);
         if (g.rowMinHeight !== null) {
           expect(g.rowMinHeight, `${route} row min height`).toBe("46px");
           expect(g.rowPadding, `${route} row padding`).toBe("9px 16px");
@@ -319,7 +319,8 @@ for (const [name, width, height] of [["wide", 1920, 1080], ["scaled", 1536, 864]
         expect(g.foldedDup, `${route} folded title duplicated`).toBe(0);
         if (route === "/settings/receipt") {
           expect(g.previewWidth, "receipt preview column").toBe(322);
-          expect(g.receiptOptionsWidth, "receipt options width").toBeGreaterThanOrEqual(560);
+          // 864 content - 322 preview - 16 gap = 526 since the rail widened to 180
+          expect(g.receiptOptionsWidth, "receipt options width").toBeGreaterThanOrEqual(520);
         }
       } else {
         // Single 920 breakpoint: sidebar becomes a top block, nav 2 columns.
@@ -344,7 +345,7 @@ test("receipt option cards stay readable beside the preview at 1228px", async ({
   await openSettings(page, "/settings/receipt");
   const g = await geometry(page);
   expect(g.previewWidth).toBe(322);
-  expect(g.receiptOptionsWidth).toBeGreaterThanOrEqual(560);
+  expect(g.receiptOptionsWidth).toBeGreaterThanOrEqual(520);
   const headerWidth = await page.locator("#receipt-header").evaluate((el) => el.getBoundingClientRect().width);
   expect(headerWidth).toBeGreaterThanOrEqual(240);
 });

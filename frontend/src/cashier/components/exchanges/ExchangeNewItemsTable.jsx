@@ -47,14 +47,14 @@ export default function ExchangeNewItemsTable({
       <div className="@container shrink-0 overflow-auto scroll-slim" style={{ height: RETURN_TABLE_SCROLL_HEIGHT_PX }}>
         <table className="w-full table-fixed border-collapse text-[13px]">
           <colgroup>
-            <col className="w-[36px] @min-[860px]:w-[40px]" />
+            <col className="w-[36px] @min-[860px]:w-[46px]" />
             <col className="w-[68px] @min-[860px]:w-[120px]" />
             <col />
             <col className="w-[48px] @min-[860px]:w-[52px]" />
             <col className="w-[52px] @min-[860px]:w-[84px]" />
             <col className="w-[96px] @min-[860px]:w-[108px]" />
             <col className="w-[64px] @min-[860px]:w-[92px]" />
-            <col className="w-[108px] @min-[860px]:w-[112px]" />
+            <col className="w-[108px] @min-[860px]:w-[118px]" />
             <col className="w-[44px] @min-[860px]:w-[52px]" />
           </colgroup>
 

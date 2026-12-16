@@ -134,8 +134,9 @@ export default function PosInvoiceTable({
             a wider floor pushed the total column off-screen into a sideways scroll. */}
         <table className="w-full min-w-[656px] table-fixed border-collapse text-[13px]">
           <colgroup>
-            {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا؛ اسم المنتج يأخذ المساحة المتبقية فيتقلص ويتوسع مع فتح/طي القائمة الجانبية */}
-            <col className="w-[36px] @min-[860px]:w-[40px]" />
+            {/* الرقم والإجمالي بعرض ثابت حتى لا يُقصّا أبدًا — حتى بخط احتياطي أعرض قبل وصول خط الويب
+                (قيس على DejaVu: خلية الرقم 45px والإجمالي 115px)؛ اسم المنتج يأخذ المساحة المتبقية */}
+            <col className="w-[36px] @min-[860px]:w-[48px]" />
             {/* الباركود بعرض ثابت يتسع لـ 13 رقمًا (EAN-13) بخط 14px بلا قص؛ النسبة المئوية كانت تقصه تحت 1366 */}
             <col className="w-[124px] @min-[860px]:w-[128px]" />
             <col />
@@ -146,7 +147,7 @@ export default function PosInvoiceTable({
             <col className="w-[88px] @min-[860px]:w-[11%]" />
             <col className="w-[56px] @min-[860px]:w-[8%]" />
             <col className="w-[46px] @min-[860px]:w-[8%]" />
-            <col className="w-[104px] @min-[860px]:w-[112px]" />
+            <col className="w-[104px] @min-[860px]:w-[120px]" />
             {/* حذف at 44px left its 12px header 2px of slack — clipped on wider fallback fonts */}
             <col className="w-[34px] @min-[860px]:w-[56px]" />
           </colgroup>

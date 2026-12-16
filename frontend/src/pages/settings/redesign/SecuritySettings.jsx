@@ -358,8 +358,8 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-[var(--st-accent-soft)] text-[var(--st-accent)]"><ShieldCheck className="h-5 w-5" /></span>
                 <p className="text-[12px] leading-relaxed text-muted-foreground">{t("security.twoStep.how")}</p>
               </div>
-              <Field label={t("security.twoStep.startPassword")}>
-                <SettingsTextInput type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} width="full" />
+              <Field label={t("security.twoStep.startPassword")} htmlFor="rd-mfa-password">
+                <SettingsTextInput id="rd-mfa-password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} width="full" />
               </Field>
               <SettingsButton type="submit" size="sm" disabled={mfaBusy}>{mfaBusy ? "…" : t("security.twoStep.enable")}</SettingsButton>
             </form>
@@ -375,8 +375,8 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
                 <a className="mt-2 inline-block break-all text-primary underline" href={secret.otpauth_url}>{t("security.twoStep.openLink")}</a>
               </div>
               <form onSubmit={confirmEnrollment} className="space-y-3">
-                <Field label={t("security.twoStep.code")}>
-                  <SettingsTextInput inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} width="full" />
+                <Field label={t("security.twoStep.code")} htmlFor="rd-mfa-code">
+                  <SettingsTextInput id="rd-mfa-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} width="full" />
                 </Field>
                 <div className="flex gap-2">
                   <SettingsButton type="submit" size="sm" disabled={mfaBusy || code.length !== 6}>{mfaBusy ? "…" : t("security.twoStep.confirmEnable")}</SettingsButton>
@@ -426,8 +426,9 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
           )}
           {mode === "disable" && (
             <form onSubmit={disableMfa} className="space-y-3 border-b border-border py-2">
-              <Field label={useBackupCode ? t("security.twoStep.recoveryCode") : t("security.twoStep.currentCode")}>
+              <Field label={useBackupCode ? t("security.twoStep.recoveryCode") : t("security.twoStep.currentCode")} htmlFor="rd-mfa-disable-code">
                 <SettingsTextInput
+                  id="rd-mfa-disable-code"
                   inputMode={useBackupCode ? "text" : "numeric"}
                   autoComplete={useBackupCode ? "off" : "one-time-code"}
                   pattern={useBackupCode ? "[a-fA-F0-9]{16}" : "[0-9]{6}"}
@@ -535,11 +536,11 @@ export function SecuritySettings({ section: sectionProp = "index" } = {}) {
             </div>
           ) : (
             <form onSubmit={submitEmailChange} className="w-full space-y-3">
-              <Field label={t("rd.account.emailChange.new")}>
-                <SettingsTextInput type="email" name="new-email" autoComplete="off" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" width="full" />
+              <Field label={t("rd.account.emailChange.new")} htmlFor="rd-email-change-new">
+                <SettingsTextInput id="rd-email-change-new" type="email" name="new-email" autoComplete="off" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} placeholder="name@example.com" width="full" />
               </Field>
-              <Field label={t("rd.account.emailChange.password")} hint={t("rd.account.emailChange.password.hint")}>
-                <SettingsTextInput type="password" autoComplete="current-password" required value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} width="full" />
+              <Field label={t("rd.account.emailChange.password")} hint={t("rd.account.emailChange.password.hint")} htmlFor="rd-email-change-password">
+                <SettingsTextInput id="rd-email-change-password" type="password" autoComplete="current-password" required value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} width="full" />
               </Field>
               {emailError && <SettingsNotice tone="error">{emailError}</SettingsNotice>}
               <SettingsButton type="submit" disabled={emailLoading}>
