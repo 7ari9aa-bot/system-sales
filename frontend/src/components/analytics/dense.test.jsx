@@ -7,14 +7,14 @@ import { ColumnChart, Delta, RankedRows, buildCsv, fmtMoney, fmtPct, tierOf } fr
 afterEach(cleanup);
 const t = (key, opts) => {
   const fallbacks = {
-    "analytics.delta.early": "لسه بدري على المقارنة",
-    "analytics.delta.vsPrevious": "عن الفترة اللي فاتت",
+    "analytics.delta.early": "المقارنة مبكرة بعد",
+    "analytics.delta.vsPrevious": "عن الفترة السابقة",
     "analytics.delta.vsSameWeekday": "عن نفس اليوم الأسبوع اللي فات",
     "analytics.delta.points": "نقطة",
     "analytics.chart.oldest": "الأقدم",
     "analytics.chart.newest": "الأحدث",
-    "analytics.chart.previous": "الفترة اللي فاتت",
-    "analytics.chart.empty": "لسه مفيش بيانات للرسم ده.",
+    "analytics.chart.previous": "الفترة السابقة",
+    "analytics.chart.empty": "لا يوجد بيانات للرسم ده.",
   };
   if (opts && typeof opts === "object" && opts._fallback) return opts._fallback;
   return fallbacks[key] || key;
@@ -42,7 +42,7 @@ describe("Delta", () => {
     const { container } = render(
       <Delta current={1180} previous={1000} orders={100} prevOrders={90} t={t} />);
     expect(container.textContent).toContain("+\u206618%\u2069");
-    expect(container.textContent).toContain("عن الفترة اللي فاتت");
+    expect(container.textContent).toContain("عن الفترة السابقة");
   });
 
   it("returns up is red semantics with points", () => {
@@ -77,7 +77,7 @@ describe("ColumnChart", () => {
         prevValues={points.map(() => 80)} />);
     expect(container.textContent).toContain("الأقدم");
     expect(container.textContent).toContain("الأحدث");
-    expect(container.textContent).toContain("الفترة اللي فاتت");
+    expect(container.textContent).toContain("الفترة السابقة");
     expect(container.querySelector("polyline")).toBeTruthy();
   });
 });

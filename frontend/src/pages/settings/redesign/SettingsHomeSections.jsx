@@ -71,7 +71,7 @@ export function PendingApprovalsSection() {
     <DenseGroup
       id="shop-approvals"
       title={t("rd.shop.approvals", "طلبات مستنية اعتمادك")}
-      desc={t("rd.shop.approvalsDesc", "تغييرات حساسة مش هتتنفذ غير لما تعتمدها.")}
+      desc={t("rd.shop.approvalsDesc", "تغييرات حساسة لن تُنفَّذ إلا بعد اعتمادك إياها.")}
     >
       <div className="px-4 py-3">
         {error ? <p role="alert" className="mb-2 text-[13px] text-destructive">{error}</p> : null}
@@ -117,7 +117,7 @@ export function SettingsHomeFolds() {
         id="shop-history"
         lazy
         title={t("rd.shop.history", "السجل")}
-        sub={t("rd.shop.historySub", "مين غيّر إيه في الإعدادات وإمتى")}
+        sub={t("rd.shop.historySub", "من غيّر ماذا في الإعدادات ومتى")}
       >
         <React.Suspense fallback={<p className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>}>
           <ActivityEmbedded />

@@ -478,7 +478,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
 
   function statusFor(channel) {
     if (channel.id === "webchat" && (channel.integrationId || channel.publicKey)) {
-      return t("rd.channels.webchat.keyReady", "المفتاح جاهز — الويدجت لسه");
+      return t("rd.channels.webchat.keyReady", "المفتاح جاهز — الأداة لم تجهز بعد");
     }
     if (channel.connected) return t("channels.connected");
     if (
@@ -893,7 +893,7 @@ export function ChannelsSettings({ openChannel, subscription: subscriptionProp =
               className={textareaClass}
             />
             <div className="mt-1.5 flex items-center gap-3">
-              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) setGreetingError(t("rd.channels.iceLimit", "أزرار البداية 3 بالكتير — الزيادة مش هتتحفظ.")); void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
+              <SettingsButton type="button" variant="secondary" size="sm" disabled={!messenger?.connected || Boolean(extrasBusy)} onClick={() => { if (lines(iceText, 99).length > 3) setGreetingError(t("rd.channels.iceLimit", "أزرار البداية 3 على الأكثر — لن تُحفظ الزيادة.")); void saveMessengerExtra("ice_breakers", lines(iceText, 3)); }}>
                 {t("rd.channels.messenger.save")}
               </SettingsButton>
               {extrasSaved === "ice_breakers" && <span className="text-[12px] font-medium text-[var(--st-success)]">{t("rd.channels.messenger.saved")}</span>}

@@ -235,7 +235,7 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
     expect(container.textContent).not.toContain("2026-12-31");
   });
 
-  it("the status message follows the discount: stopping it clears the «شغال» claim", async () => {
+  it("the status message follows the discount: stopping it clears the «يعمل» claim", async () => {
     let rules = [];
     apiMock.mockImplementation(async (path, opts) => {
       if (path.startsWith("/settings/effective")) return EFFECTIVE;
@@ -257,11 +257,11 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
     });
     fireEvent.change(screen.getByLabelText("نسبة الخصم %"), { target: { value: "5" } });
     fireEvent.click(screen.getByText("إضافة خصم"));
-    expect(await screen.findByText(/بقى شغال عند الكاشير/)).toBeTruthy();
+    expect(await screen.findByText(/يعمل عند الكاشير فورًا/)).toBeTruthy();
 
     fireEvent.click(await screen.findByLabelText("إيقاف خصم اختبار"));
-    expect(await screen.findByText(/اتوقف/)).toBeTruthy();
-    expect(container.textContent).not.toContain("بقى شغال عند الكاشير فوراً");
+    expect(await screen.findByText(/أُوقف/)).toBeTruthy();
+    expect(container.textContent).not.toContain("يعمل عند الكاشير فورًا");
   });
 
   it("loyalty is an honest coming-soon section with no fake controls", async () => {
@@ -270,7 +270,7 @@ describe("ReturnsSettings owner-facing Arabic (settings-quality slice C)", () =>
     await screen.findByText("خصم الفساتين");
     expect(screen.getAllByText("نقاط الولاء").length).toBeGreaterThan(0);
     expect(screen.getByText("قريباً")).toBeTruthy();
-    expect(container.textContent).not.toContain("لسه مش موجودة في النظام");
+    expect(container.textContent).not.toContain("غير موجودة في النظام بعد");
     const loyalty = container.querySelector("#loyalty");
     expect(loyalty).toBeTruthy();
     expect(loyalty.querySelectorAll("button, input, select, textarea").length).toBe(0);

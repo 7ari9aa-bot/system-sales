@@ -53,7 +53,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-channels-facebook",
     label: "فيسبوك",
-    helper: "منشورات وتعليقات صفحة فيسبوك — مش رسائل خاصة، الرسائل على ماسنجر",
+    helper: "منشورات صفحة فيسبوك وتعليقاتها — ليست رسائل خاصة، الرسائل على ماسنجر",
     synonyms: ["فيسبوك", "facebook", "صفحة فيسبوك", "تعليقات", "منشورات", "page comments"],
     route: "/settings/channels",
     controlId: "rd-channel-facebook",
@@ -85,7 +85,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-channels-greeting",
     label: "رسالة الترحيب",
-    helper: "رسالة الترحيب اللي توصل للعميل أول ما يبعت على ماسنجر",
+    helper: "رسالة الترحيب التي تصل إلى العميل بمجرد أن يرسل على ماسنجر",
     synonyms: ["رسالة الترحيب", "ترحيب", "greeting", "رسالة ترحيبية", "welcome message", "أهلا"],
     route: "/settings/channels",
     controlId: "rd-greeting-text",
@@ -93,7 +93,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-channels-quick-replies",
     label: "الردود السريعة",
-    helper: "لسه مفيش ردود جاهزة محفوظة — أزرار الرد السريع بتتبعت من المحادثة نفسها",
+    helper: "لا توجد ردود جاهزة محفوظة بعد — تُرسل أزرار الرد السريع من المحادثة نفسها",
     synonyms: ["ردود سريعة", "رد سريع", "quick replies", "quick reply", "ردود جاهزة", "canned replies", "saved replies"],
     route: "/settings/channels",
     controlId: "rd-quick-replies-note",
@@ -110,7 +110,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-notifications-low-stock",
     label: "تنبيه نفاد المخزون",
-    helper: "تنبيه لما صنف يقرب يخلص، والحد اللي عنده يتنبّه",
+    helper: "تنبيه عندما يوشك صنف على النفاد، والحد الذي عنده يُنبَّه",
     synonyms: ["مخزون", "نفاد", "low stock", "الصنف خلص", "stock", "تنبيه المخزون", "حد المخزون"],
     route: "/settings/notifications",
     controlId: "rd-notif-low_stock",
@@ -118,7 +118,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-notifications-low-stock-threshold",
     label: "حد تنبيه المخزون",
-    helper: "العدد اللي لما يوصله الصنف يتنبّهك إنه قرب يخلص",
+    helper: "العدد الذي عندما يبلغه الصنف يُنبَّهك إلى أنه أوشك على النفاد",
     synonyms: ["حد المخزون", "threshold", "عدد القطع", "الحد", "stock threshold", "كمية"],
     route: "/settings/notifications",
     controlId: "rd-low-stock-threshold",
@@ -199,7 +199,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-account-sessions",
     label: "الأجهزة المسجّلة",
-    helper: "الأجهزة اللي داخل منها حسابك وتسجيل الخروج منها",
+    helper: "الأجهزة التي دخل منها حسابك وتسجيل الخروج منها",
     synonyms: ["أجهزة", "devices", "جلسات", "sessions", "تسجيل الخروج", "sign out", "الأجهزة المسجلة"],
     route: "/settings/account",
     controlId: "rd-devices",
@@ -240,7 +240,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-einvoice-warn-hours",
     label: "تنبيه قبل انتهاء مهلة تصحيح الإيصال",
-    helper: "عدد الساعات اللي تُنبَّه فيها قبل ما مهلة تصحيح الإيصال المرفوض تخلص",
+    helper: "عدد الساعات التي تُنبَّه فيها قبل أن تنتهي مهلة تصحيح الإيصال المرفوض",
     synonyms: ["مهلة", "تصحيح الإيصال", "warn", "إيصال مرفوض", "تنبيه الإيصالات", "deadline"],
     route: "/settings/advanced/einvoice",
     controlId: "rd-einvoice-warn_hours",
@@ -291,7 +291,7 @@ export const channelsSearchEntries = [
   {
     id: "rd-activity",
     label: "سجل النشاط",
-    helper: "مين غيّر إيه في الإعدادات وإمتى",
+    helper: "من غيّر ماذا في الإعدادات ومتى",
     synonyms: ["سجل النشاط", "activity", "سجل", "log", "مين غير", "تاريخ التغييرات", "audit"],
     route: "/settings/shop",
     controlId: "shop-history",

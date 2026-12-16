@@ -14,7 +14,7 @@ const FLAG_AR = {
   activation: "التفعيل",
 };
 const FLAG_VALUE_AR = {
-  shadow: "تجريبي", on: "شغال", off: "مقفول", true: "شغال", false: "مقفول",
+  shadow: "تجريبي", on: "يعمل", off: "مقفول", true: "يعمل", false: "مقفول",
 };
 const MERCHANT_ONLY_AR = {
   approve: "الموافقة", publish: "النشر", schedule: "الجدولة",
@@ -56,17 +56,17 @@ export default function SettingsPage({ workspace, enabled }) {
       <ShadowNote mode={mode} />
       {error ? <p className="text-sm text-destructive" role="alert">{error}</p> : null}
       <DataState state={settings.state} error={settings.error} onRetry={settings.reload}
-        emptyText="لسه مفيش إعدادات.">
+        emptyText="لا توجد إعدادات بعد.">
         {data ? (
           <>
             <Section title="صلاحيات المساعد">
               <div className={cardCls}>
                 <p className="text-sm text-muted-foreground">
                   اسحب أي صلاحية والمساعد هيترفض فورا ويتسجل الرفض. الموافقة
-                  والنشر والجدولة وترقية الاستقلالية مش قابلة للمنح أصلا.
+                  والنشر والجدولة وترقية الاستقلالية غير قابلة للمنح أصلًا.
                 </p>
                 {(data.grants || []).length === 0 ? (
-                  <EmptyLine>لسه مفيش صلاحيات مساعد مسجلة.</EmptyLine>
+                  <EmptyLine>لا يوجد صلاحيات مساعد مسجلة.</EmptyLine>
                 ) : null}
                 {(data.grants || []).map(({ capability, granted }) => (
                   <div key={capability} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border p-3 text-sm">
@@ -127,12 +127,12 @@ export default function SettingsPage({ workspace, enabled }) {
                 ) : null}
                 {autonomyLocked ? (
                   <p className="text-sm text-muted-foreground" role="note">
-                    تغيير الاستقلالية مقفول دلوقتي — المستوى محفوظ كتفضيل ولسه
-                    مالوش تنفيذ فعلي، وكل بوست بيعدي على موافقتك.
+                    تغيير الاستقلالية مقفول الآن — المستوى محفوظ كتفضيل وبعد
+                    ليس له تنفيذ فعلي، وكل منشور يمر بـ موافقتك.
                   </p>
                 ) : stepUp !== null ? (
-                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm" role="alert">
-                    <p>تأكيد ترقية الاستقلالية للمستوى اللي بعده؟ دي خطوة واحدة وبتتسجل باسمك.</p>
+                  <div className="flex flex-wrap items-center gap-2 rounded-xl border border-warning/40 bg-warning/10 p-3 text-sm" role="alert">
+                    <p>تأكيد ترقية الاستقلالية للمستوى الذي بعده؟ هذه خطوة واحدة وبتتسجل باسمك.</p>
                     <button type="button" className={btnPrimary} disabled={busy}
                       onClick={() => {
                         const level = stepUp;
@@ -167,15 +167,15 @@ export default function SettingsPage({ workspace, enabled }) {
             <Section title="القنوات والربط">
               <div className={cardCls}>
                 {(data.channels || []).length === 0 ? (
-                  <EmptyLine>لسه مفيش قنوات مسجلة.</EmptyLine>
+                  <EmptyLine>لا يوجد قنوات مسجلة.</EmptyLine>
                 ) : null}
                 {(data.channels || []).map((c) => (
                   <p key={c.platform} className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-medium text-foreground">{channelAr(c.platform)}</span>
-                    <Pill tone={c.connected ? "ok" : "muted"}>{c.connected ? "مربوط" : "مش مربوط"}</Pill>
+                    <Pill tone={c.connected ? "ok" : "muted"}>{c.connected ? "مربوط" : "غير مربوط"}</Pill>
                     {c.display_name ? <span dir="auto" className="text-muted-foreground">{c.display_name}</span> : null}
                     <span className="text-muted-foreground">
-                      {c.can_publish_now ? "يقدر ينشر دلوقتي" : "النشر مش متاح دلوقتي"}
+                      {c.can_publish_now ? "يستطيع النشر الآن" : "النشر غير متاح الآن"}
                     </span>
                   </p>
                 ))}
@@ -190,7 +190,7 @@ export default function SettingsPage({ workspace, enabled }) {
 
             <Section title="حالة التفعيل">
               {Object.entries(data.flags || {}).filter(([key]) => FLAG_AR[key]).length === 0 ? (
-                <EmptyLine>لسه مفيش حالة تفعيل مسجلة.</EmptyLine>
+                <EmptyLine>لا يوجد حالة تفعيل مسجلة.</EmptyLine>
               ) : (
                 <ul className="space-y-1 text-sm text-foreground">
                   {Object.entries(data.flags || {})
@@ -207,7 +207,7 @@ export default function SettingsPage({ workspace, enabled }) {
                 <p className="text-sm text-muted-foreground">
                   من شاشة التاجر بس:{" "}
                   {data.merchant_screen_only.map((a) => MERCHANT_ONLY_AR[a] || "إجراء").join("، ")}.
-                  المساعد والشات ما يقدروش يعملوها.
+                  المساعد والمحادثة ما يقدروش يعملوها.
                 </p>
               ) : null}
             </Section>

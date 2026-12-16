@@ -84,7 +84,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
         setLoaded(true);
       })
       // NOT loaded on failure: an empty box + Save would wipe the real policy.
-      .catch(() => alive && setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي — الحفظ مقفول عشان ما نمسحش اللي موجود.")));
+      .catch(() => alive && setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي — الحفظ مغلق حتى لا نمسح الموجود.")));
     return () => {
       alive = false;
     };
@@ -129,7 +129,7 @@ function PolicyText({ policyKey, label, helper, saveLabel }) {
           {saveLabel}
         </button>
         {notice ? (
-          <span role="status" className="text-[13px] font-semibold text-emerald-700">
+          <span role="status" className="text-[13px] font-semibold text-success">
             {notice}
           </span>
         ) : null}
@@ -242,7 +242,7 @@ export function ReturnsSettings() {
     if (statusBusy) return;
     setStatusBusy(rule.id);
     // The status message must describe the state AFTER this action: the old
-    // «بقى شغال» line used to survive disabling the discount and contradict
+    // «بقى يعمل» line used to survive disabling the discount and contradict
     // the list right above it.
     setRuleNotice("");
     setRulesError("");
@@ -475,7 +475,7 @@ export function ReturnsSettings() {
           {t("rd.returns.discountNote")}
         </p>
         {ruleNotice ? (
-          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
+          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-success">
             {ruleNotice}
           </p>
         ) : null}

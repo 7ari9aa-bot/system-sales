@@ -12,7 +12,7 @@ describe("live21-a dashboard truth",()=>{
  it("attention card never vanishes",()=>{
    const s=read("./apparel/dashboard/components/ApparelNeedsAttention.jsx");
    expect(s).not.toContain("return null");
-   expect(s).toContain("مفيش موافقات أو رسائل محتاجة قرارك");
+   expect(s).toContain("لا توجد موافقات أو رسائل تحتاج إلى قرارك");
  });
  it("header greeting reserved, notifications one counts snapshot",()=>{
    const h=read("./components/dashboard/Header.jsx");

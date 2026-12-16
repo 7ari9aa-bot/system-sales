@@ -135,7 +135,7 @@ export function ShopSettings() {
         if (!parsed) setLegacyHours(row.content);
         setHoursLoaded(true);
       })
-      .catch((e) => alive && setHoursError(e?.message || t("rd.shop.hoursLoadError", "تعذّر تحميل مواعيد العمل — مش هنحفظ فوقها. حدّث الصفحة وجرّب تاني.")));
+      .catch((e) => alive && setHoursError(e?.message || t("rd.shop.hoursLoadError", "تعذّر تحميل مواعيد العمل — لن نحفظ فوقها. حدّث الصفحة وحاول مرة أخرى.")));
     return () => {
       alive = false;
     };
@@ -239,7 +239,7 @@ export function ShopSettings() {
 
   async function saveHours() {
     if (Object.values(hoursWeek).every((d) => d.closed) &&
-        !window.confirm(t("rd.shop.hoursAllClosedConfirm", "كل الأيام مغلقة — المحل هيبان مقفول طول الأسبوع. تحفظ كده؟"))) return;
+        !window.confirm(t("rd.shop.hoursAllClosedConfirm", "كل الأيام مغلقة — سيظهر المتجر مغلقًا طوال الأسبوع. هل تحفظ هكذا؟"))) return;
     const errors = validateWeek(hoursWeek, lang);
     if (errors.length) {
       setHoursError(errors.join(" "));
@@ -295,7 +295,7 @@ export function ShopSettings() {
       <SetupChecklistLink />
       <SavedLine saved={s.saved} error={s.error} />
       {missingProfile.length ? (
-        <div role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-[13px] leading-relaxed text-amber-900">
+        <div role="status" className="rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-[13px] leading-relaxed text-foreground">
           <p className="font-semibold">{t("rd.shop.missingProfileTitle", { fields: missingProfile.join(t("rd.common.listSep")) })}</p>
           <p>{t("rd.shop.missingProfileBody")}</p>
         </div>
@@ -309,7 +309,7 @@ export function ShopSettings() {
           <LabeledField label={t("rd.shop.tenantName")} htmlFor="shop-tenant-name" hint={t("rd.shop.tenantNameHint")}>
             <input id="shop-tenant-name" value={tenantNameDraft ?? tenantName} onChange={(e) => setTenantNameDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => void saveTenantName()} />
           </LabeledField>
-          {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{tenantNameNotice}</p> : null}
+          {tenantNameNotice ? <p role="status" className="text-[13px] font-semibold text-success sm:col-span-2">{tenantNameNotice}</p> : null}
           <LabeledField label={t("rd.shop.phone")} htmlFor="shop-phone" hint={t("rd.shop.phoneHint")}>
             <input id="shop-phone" placeholder={t("rd.shop.phonePlaceholder")} type="tel" autoComplete="tel" inputMode="tel" dir="ltr" value={s.values["business.phone"] ?? ""} onChange={(e) => s.setValue("business.phone", e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} onBlur={() => saveIfChanged("business.phone")} />
           </LabeledField>
@@ -334,9 +334,9 @@ export function ShopSettings() {
               <option value="SAR">{t("rd.shop.currencySarOption")}</option>
             </select>
           </LabeledField>
-          <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900 sm:col-span-2">{t("rd.shop.currencyHint")}</p>
+          <p role="note" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-[12.5px] leading-relaxed text-foreground sm:col-span-2">{t("rd.shop.currencyHint")}</p>
           {currencyBusy ? <p className="text-[12.5px] text-muted-foreground sm:col-span-2">{t("rd.shop.currencySaving")}</p> : null}
-          {currencySaved ? <p role="status" className="text-[13px] font-semibold text-emerald-700 sm:col-span-2">{currencySaved}</p> : null}
+          {currencySaved ? <p role="status" className="text-[13px] font-semibold text-success sm:col-span-2">{currencySaved}</p> : null}
           {currencyError ? <p role="alert" className="text-[13px] text-destructive sm:col-span-2">{currencyError}</p> : null}
         </PairedFields></fieldset>
       </DenseGroup>
@@ -365,7 +365,7 @@ export function ShopSettings() {
             {hoursSaving ? t("rd.shop.saving") : t("rd.shop.hoursSave")}
           </button>
           {hoursSaved ? (
-            <span role="status" className="text-[13px] font-semibold text-emerald-700">{hoursSaved}</span>
+            <span role="status" className="text-[13px] font-semibold text-success">{hoursSaved}</span>
           ) : null}
           {hoursError ? (
             <span role="alert" className="text-[13px] text-destructive">{hoursError}</span>
@@ -426,11 +426,11 @@ export function ShopSettings() {
         </div>
         <p className="border-t border-border px-4 py-2 text-[12.5px] text-muted-foreground">
           {branches.length > 1
-            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة شغالة لأن عندك أكتر من فرع — اقفلها بعد حذف الفروع الزيادة.")
+            ? t("rd.shop.multiBranchOnNote", "الفروع المتعددة يعملة لأن عندك أكتر من فرع — اقفلها بعد حذف الفروع الزيادة.")
             : t("rd.shop.branchAddNote")}
         </p>
         {branchNotice ? (
-          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
+          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-success">
             {branchNotice}
           </p>
         ) : null}

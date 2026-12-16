@@ -158,7 +158,7 @@ export function AdvancedBillingSettings() {
 
       <FoldedSection id="billing-plan-change" title={t("rd.billing.planChange.title")} desc={t("rd.adv.billingPlanChangeDesc")}>
         <div className="rs-card-pad">
-          <p className="mb-3 rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
+          <p className="mb-3 rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-foreground">
             {t("rd.billing.planChange.honesty")}
           </p>
           {isOwner ? (

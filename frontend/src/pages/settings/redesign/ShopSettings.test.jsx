@@ -125,7 +125,7 @@ describe("ShopSettings", () => {
   it("saves the phone the same way", async () => {
     setupApi();
     renderPage();
-    const phone = await screen.findByLabelText("رقم تليفون المحل");
+    const phone = await screen.findByLabelText("رقم هاتف المحل");
     fireEvent.change(phone, { target: { value: "01112223333" } });
     fireEvent.blur(phone);
     await waitFor(() =>
@@ -146,7 +146,7 @@ describe("ShopSettings", () => {
     // Currency change relabels (never converts) prices, so it confirms first.
     vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.change(currency, { target: { value: "SAR" } });
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("مش هتتحوّل"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("لن تتحول"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith("/tenants/tenant-1/currency", {
         method: "PUT",
@@ -181,7 +181,7 @@ describe("ShopSettings", () => {
     setupApi();
     renderPage();
     await screen.findByText("الفرع الرئيسي");
-    expect(screen.queryByPlaceholderText(/تليفون الفرع/)).toBeNull();
+    expect(screen.queryByPlaceholderText(/هاتف الفرع/)).toBeNull();
   });
 
   it("legacy free-text hours migrate into the structured editor and save as text", async () => {
@@ -224,8 +224,8 @@ describe("ShopSettings", () => {
       return {};
     });
     renderPage();
-    expect(await screen.findByText(/بيانات محلك لسه ناقصة/)).toBeTruthy();
-    expect(screen.getAllByText(/رقم تليفون المحل/).length).toBeGreaterThan(1);
+    expect(await screen.findByText(/بيانات محلك ما تزال ناقصة/)).toBeTruthy();
+    expect(screen.getAllByText(/رقم هاتف المحل/).length).toBeGreaterThan(1);
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
         "/settings/bulk",
@@ -245,14 +245,14 @@ describe("ShopSettings", () => {
       if (path === "/tenants/tenant-1/currency") return { currency: "EGP" };
       if (path === "/tenants/tenant-1/timezone") return { timezone: "Africa/Cairo" };
       if (path === "/ai/store-policies") return { max_chars: 1500, items: [] };
-      if (path === "/settings/bulk") throw new Error("تعذّر الحفظ — جرّب تاني.");
+      if (path === "/settings/bulk") throw new Error("تعذّر الحفظ — حاول مرة أخرى.");
       return {};
     });
     renderPage();
     const name = await screen.findByLabelText("اسم المحل");
     fireEvent.change(name, { target: { value: "اسم جديد" } });
     fireEvent.blur(name);
-    expect(await screen.findByText("تعذّر الحفظ — جرّب تاني.")).toBeTruthy();
+    expect(await screen.findByText("تعذّر الحفظ — حاول مرة أخرى.")).toBeTruthy();
   });
 });
 
@@ -270,7 +270,7 @@ describe("ShopSettings save errors never show the raw provider message", () => {
     const open = await screen.findByLabelText("السبت — وقت الفتح");
     fireEvent.change(open, { target: { value: "10:00" } });
     fireEvent.click(screen.getByText("حفظ ساعات العمل"));
-    expect(await screen.findByText("تعذّر حفظ ساعات العمل — جرّب تاني.")).toBeTruthy();
+    expect(await screen.findByText("تعذّر حفظ ساعات العمل — حاول مرة أخرى.")).toBeTruthy();
     expect(screen.queryByText(/embedding failed/)).toBeNull();
   });
 
@@ -289,7 +289,7 @@ describe("ShopSettings save errors never show the raw provider message", () => {
     const warranty = await screen.findByLabelText("ماذا نقول عن الضمان؟");
     fireEvent.change(warranty, { target: { value: "الضمان 30 يوم" } });
     fireEvent.click(screen.getByText("حفظ سياسة الضمان"));
-    expect(await screen.findByText("تعذّر الحفظ — جرّب تاني.")).toBeTruthy();
+    expect(await screen.findByText("تعذّر الحفظ — حاول مرة أخرى.")).toBeTruthy();
     expect(screen.queryByText(/embedding failed/)).toBeNull();
   });
 });
@@ -318,7 +318,7 @@ describe("ShopSettings v2 completeness (audit)", () => {
     fireEvent.change(warranty, { target: { value: "الضمان 30 يوم" } });
     fireEvent.click(screen.getByText("حفظ سياسة الضمان"));
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/ai/store-policies/warranty", { method: "PUT", body: { content: "الضمان 30 يوم" } }));
-    expect(screen.getByText(/مناطق الشحن وأسعاره لسه مش متاحة/)).toBeTruthy();
-    expect(screen.getByText(/رفع الشعار لسه مش متاح/)).toBeTruthy();
+    expect(screen.getByText(/مناطق الشحن وأسعارها غير متاحة/)).toBeTruthy();
+    expect(screen.getByText(/رفع الشعار غير متاح بعد/)).toBeTruthy();
   });
 });

@@ -124,7 +124,7 @@ describe("StaffSettings", () => {
   it("raising the cashier discount ceiling writes pos.max_discount_pct", async () => {
     setupApi();
     renderPage();
-    fireEvent.click(await screen.findByLabelText("زيادة أقصى خصم يقدر الكاشير يعمله (%)"));
+    fireEvent.click(await screen.findByLabelText("زيادة أقصى خصم يمكن للكاشير منحه (%)"));
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(
         "/settings/bulk",
@@ -181,7 +181,7 @@ describe("StaffSettings", () => {
     setupApi();
     renderPage();
     fireEvent.click(
-      await screen.findByLabelText("زيادة فرق أكبر من المبلغ ده يحتاج موافقة"),
+      await screen.findByLabelText("زيادة فرق أكبر من هذا المبلغ يحتاج إلى موافقة"),
     );
     await waitFor(() =>
       expect(apiMock).toHaveBeenCalledWith(

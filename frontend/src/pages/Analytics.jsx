@@ -16,7 +16,7 @@ import { AnalyticsSkeleton } from "@/components/PageSkeletons";
  * عنوان + فلتر فترة مضغوط، 6 كروت مؤشرات صغيرة في صف واحد، ثم 9 كروت
  * كثيفة في شبكة 12 عمود (صافي المبيعات 6، الربح 3، الطلبات 3، والباقي
  * 4×3). كل كارت: رقم رئيسي + أعمدة/أشرطة + صفوف تفصيل + شريط «يعني
- * ايه» + فوتر (الفترة · من كام عملية) + «اسأل عن ده». مفيش بانر إجابة
+ * ايه» + فوتر (الفترة · من كام عملية) + «اسأل عن هذا الرقم». مفيش بانر إجابة
  * ولا رسم عملاق ولا أقسام متفرقة ولا خلفية دافية — رمادي محايد وكروت
  * بيضاء بحدود زي النموذج. الأرقام من خدمة المقاييس بنفس الأساس الموحّد
  * (صافي بعد المرتجعات)؛ النموذج كان بأرقام أساس قديم، التخطيط بس هو
@@ -37,7 +37,7 @@ export default function Analytics() {
 // Through --primary so bars follow the .analytics-proto scope: teal in
 // light, the lighter teal in dark (a fixed #0f766e is 2.94:1 on dark card).
 const TEAL = "hsl(var(--primary))";
-const cardCls = "flex min-w-0 flex-col gap-3 rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card px-5 py-4 shadow-card";
+const cardCls = "flex min-w-0 flex-col gap-3 rounded-2xl border border-border bg-card shadow-card px-5 py-4";
 const mutCls = "text-muted-foreground";
 
 // 24h numbers alone read ambiguous (21 = 9pm?): label with ص/م (AM/PM in EN via t keys absent -> Arabic suffix is shop language default; keep digits Latin).

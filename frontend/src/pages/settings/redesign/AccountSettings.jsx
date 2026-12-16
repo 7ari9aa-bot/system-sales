@@ -187,7 +187,7 @@ export function AccountSettings() {
   async function saveContact(field) {
     if (savingField) return;
     if (field === "phone" && phone.trim() && !/^[+0-9][0-9\s-]{6,19}$/.test(phone.trim())) {
-      setFieldError(t("rd.account.phone.invalid", "اكتب رقم تليفون صحيح."));
+      setFieldError(t("rd.account.phone.invalid", "اكتب رقم هاتف صحيح."));
       return;
     }
     const body = field === "phone" ? { phone: phone.trim() } : {};
@@ -326,7 +326,7 @@ export function AccountSettings() {
 
   async function revokeEveryDevice() {
     if (devicesBusy) return;
-    if (!window.confirm(t("rd.account.devices.revokeAllConfirm", "هتسجّل خروج كل الأجهزة بما فيها الجهاز ده. تكمل؟"))) return;
+    if (!window.confirm(t("rd.account.devices.revokeAllConfirm", "سيُسجَّل خروج كل الأجهزة بما فيها هذا الجهاز. هل تكمل؟"))) return;
     setDevicesBusy(true);
     setDevicesError("");
     setDevicesNotice("");
@@ -641,7 +641,7 @@ export function AccountSettings() {
                       {t("rd.account.mfa.downloadCodes", "نزّل الأكواد")}
                     </SettingsButton>
                   </div>
-                  <p className="mt-2 text-[12px] text-muted-foreground">{t("rd.account.mfa.saveCodesNote", "احفظ الأكواد دي في مكان آمن — مش هتظهر تاني.")}</p>
+                  <p className="mt-2 text-[12px] text-muted-foreground">{t("rd.account.mfa.saveCodesNote", "احفظ هذه الرموز في مكان آمن — لن تظهر مرة أخرى.")}</p>
                 </>
               ) : <p className="text-[12px] text-muted-foreground">{t("security.twoStep.noRecoveryCodes")}</p>}
               <SettingsButton type="button" variant="secondary" size="sm" onClick={() => { setMode("disable"); setUseBackupCode(false); setMfaError(""); }} className="mt-3">
@@ -799,7 +799,7 @@ export function AccountSettings() {
         </div>
         </SectionRail>
 
-        <SectionRail title={t("rd.account.signOut.title", "تسجيل الخروج")} desc={t("rd.account.signOut.desc", "الخروج من حسابك على الجهاز ده بس.")}>
+        <SectionRail title={t("rd.account.signOut.title", "تسجيل الخروج")} desc={t("rd.account.signOut.desc", "الخروج من حسابك على هذا الجهاز فقط.")}>
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3" data-testid="rd-sign-out">
           <p className="min-w-0 flex-1 text-[12.5px] leading-relaxed text-muted-foreground">
             {t("rd.account.signOut.body", "هترجع لشاشة الدخول، وبيانات المحل والجلسات التانية زي ما هي.")}

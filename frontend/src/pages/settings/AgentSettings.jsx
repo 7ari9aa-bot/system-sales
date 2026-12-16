@@ -234,7 +234,7 @@ export default function AgentSettings() {
     <div data-testid="agent-settings" className="rs-page w-full">
       <div className="rs-page-head">
         <h1>{t("settings.redesign.nav.agent")}</h1>
-        <p className="rs-page-subtitle">{t("settings.agents.desc")} {t("rd.agents.savePublishNote", "الحفظ مسودة — النشر هو اللي بيخلي التغيير يشتغل على العملاء.")}</p>
+        <p className="rs-page-subtitle">{t("settings.agents.desc")} {t("rd.agents.savePublishNote", "الحفظ مسودة — النشر هو الذي يجعل التغيير يعمل على العملاء.")}</p>
       </div>
 
       {agents === null ? (

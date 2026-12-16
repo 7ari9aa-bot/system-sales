@@ -143,7 +143,7 @@ describe("turnErrorText (H4)", () => {
 
 describe("failed turn retry (live 2026-12-08: the button looked like a no-op)", () => {
   const failed = [
-    { id: "m1", role: "user", status: "completed", sequence_no: 1, content: "بعت بكام النهارده؟", created_at: "2026-12-08T20:24:00Z" },
+    { id: "m1", role: "user", status: "completed", sequence_no: 1, content: "بعت بكام اليوم؟", created_at: "2026-12-08T20:24:00Z" },
     { id: "m2", role: "assistant", status: "failed", sequence_no: 2, error_code: "run_failed", content: "", created_at: "2026-12-08T20:24:05Z" },
   ];
 

@@ -48,7 +48,7 @@ const CHANNEL_LABELS = {
   telegram: { ar: "تيليجرام", en: "Telegram" },
   webchat: { ar: "شات الموقع", en: "Web chat" },
   email: { ar: "البريد", en: "Email" },
-  unrecorded: { ar: "قناة مش مسجلة", en: "Channel not recorded" },
+  unrecorded: { ar: "قناة غير مسجلة", en: "Channel not recorded" },
 };
 export const channelLabel = (code, lang) =>
   CHANNEL_LABELS[code]?.[lang] || CHANNEL_LABELS[code]?.ar || code;
@@ -80,8 +80,8 @@ export function Delta({ current, previous, unit = "money", orders, prevOrders,
       ? fmtCount(Math.abs(diff))
       : fmtMoney(Math.abs(diff));
   const baseline = comparisonCode === "same_weekday"
-    ? t("analytics.delta.vsSameWeekday", "عن نفس اليوم الأسبوع اللي فات")
-    : t("analytics.delta.vsPrevious", "عن الفترة اللي فاتت");
+    ? t("analytics.delta.vsSameWeekday", "عن اليوم نفسه من الأسبوع الماضي")
+    : t("analytics.delta.vsPrevious", "عن الفترة السابقة");
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-x-1 text-[11.5px] font-semibold tabular-nums",
       good ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400")}>
@@ -118,7 +118,7 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
   const clean = (points || []).filter((p) => p && num(p.value) != null);
   if (!clean.length) {
     return <p role="status" className="py-6 text-center text-[12.5px] text-muted-foreground">
-      {t("analytics.chart.empty", "لسه مفيش بيانات للرسم ده.")}</p>;
+      {t("analytics.chart.empty", "لا توجد بيانات لهذا الرسم بعد.")}</p>;
   }
   const max = Math.max(...clean.map((p) => num(p.value)), ...(prevValues || []).map((v) => num(v) ?? 0), 1);
   const min = Math.min(...clean.map((p) => num(p.value)), 0);
@@ -209,7 +209,7 @@ export function ColumnChart({ points, prevValues, annotations = [], height = 200
       {prevPts ? (
         <p className="mt-0.5 text-[11px] text-muted-foreground">
           <span aria-hidden="true" className="me-1 inline-block h-0 w-4 border-t-2 border-dashed border-muted-foreground align-middle" />
-          {t("analytics.chart.previous", "الفترة اللي فاتت")}
+          {t("analytics.chart.previous", "الفترة السابقة")}
         </p>
       ) : null}
     </div>

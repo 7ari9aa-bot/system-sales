@@ -553,7 +553,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
               {activeTab === "overview" && (
                 <div className="space-y-4">
                   {/* Edit contact details (B-25) */}
-                  <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <h4 className="text-[12.5px] font-semibold text-muted-foreground flex items-center gap-3">
                         <UserRound className="h-4 w-4" />
@@ -600,7 +600,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   </div>
 
                   {/* Channels & Identities */}
-                  <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <MessageCircle className="h-4 w-4" />
                       <span>{isAr ? "قنوات التواصل" : "Contact channels"}</span>
@@ -647,7 +647,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
 
                   {/* Registration — moved out of the KPI strip (B12), which now spends
                       its four cells on gross / net / orders / average. */}
-                  <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 flex items-center justify-between">
+                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 flex items-center justify-between">
                     <span className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <Calendar className="h-4 w-4" />
                       <span>{isAr ? "تاريخ التسجيل" : "Customer Since"}</span>
@@ -658,7 +658,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   </div>
 
                   {/* Customer Tags */}
-                  <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <Tag className="h-4 w-4" />
                       <span>{isAr ? "وسوم العميل" : "Customer Tags"}</span>
@@ -705,7 +705,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                   </div>
 
                   {/* Staff Internal Notes */}
-                  <div className="rounded-2xl border border-border rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
+                  <div className="rounded-2xl border border-border bg-card shadow-card p-4 space-y-4">
                     <h4 className="text-[12.5px] font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-3">
                       <FileText className="h-4 w-4" />
                       <span>{isAr ? "الملاحظات الداخلية للموظفين" : "Internal Staff Notes"}</span>
@@ -899,7 +899,7 @@ export default function CustomerDrawer({ customer, onClose, onCustomerUpdated })
                             <span className="absolute -start-[25px] top-1 h-6 w-6 rounded-full bg-card border-2 border-primary text-primary grid place-items-center shadow-xs">
                               <Icon className="h-3 w-3" />
                             </span>
-                            <div className="rounded-xl border border-border/80 rounded-2xl border border-border bg-card shadow-card p-3 shadow-2xs hover:border-border transition-colors">
+                            <div className="rounded-xl border border-border/80 rounded-2xl border border-border bg-card shadow-card p-3 shadow-card hover:border-border transition-colors">
                               <div className="flex items-center justify-between gap-3">
                                 <span className="text-[13px] font-semibold text-foreground">{event.title || event.kind}</span>
                                 <span className="text-[11px] text-muted-foreground tabular-nums">{formatDate(event.at, lang)}</span>

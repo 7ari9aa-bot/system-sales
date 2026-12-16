@@ -213,7 +213,7 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
       })
       .catch(() => {
         // NOT loaded: an empty box + Save would overwrite the real text.
-        if (alive) setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي — الحفظ مقفول عشان ما نمسحش اللي موجود."));
+        if (alive) setError(t("rd.common.policyLoadError", "تعذّر تحميل النص الحالي — الحفظ مغلق حتى لا نمسح الموجود."));
       });
     return () => {
       alive = false;
@@ -257,7 +257,7 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
         >
           {saveLabel}
         </button>
-        {notice ? <span role="status" className="text-[13px] font-semibold text-emerald-700">{notice}</span> : null}
+        {notice ? <span role="status" className="text-[13px] font-semibold text-success">{notice}</span> : null}
         {error ? <span role="alert" className="text-[13px] text-destructive">{error}</span> : null}
         {!loaded && error ? (
           <button type="button" onClick={() => setAttempt((a) => a + 1)} className="text-[13px] font-semibold text-primary underline">

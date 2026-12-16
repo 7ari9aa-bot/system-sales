@@ -396,7 +396,7 @@ export default function Register() {
           <VerticalCardGrid verticals={verticals} selectedId={vertical} onSelect={setVertical} locale={locale} loading={verticalsStatus === "loading"} />
           {verticalsStatus === "fallback" && (
             <p className="rounded-xl border border-border bg-muted/50 p-3 text-[12.5px] leading-relaxed text-muted-foreground" role="status" dir="auto">
-              {tx(c("تعذّر تحميل قائمة التطبيقات من الخادم — دي الخيارات القياسية، وهنأكد التوفر عند إنشاء الحساب.", "Couldn't load the app list from the server — these are the standard options, and availability is confirmed when the account is created."), locale)}{" "}
+              {tx(c("تعذّر تحميل قائمة التطبيقات من الخادم — هذه هي الخيارات القياسية، وسنؤكد التوفر عند إنشاء الحساب.", "Couldn't load the app list from the server — these are the standard options, and availability is confirmed when the account is created."), locale)}{" "}
               <button type="button" className="auth-link font-semibold" onClick={() => setVerticalsRetry((n) => n + 1)}>
                 {tx(c("حاول مرة أخرى", "Retry"), locale)}
               </button>
@@ -473,7 +473,7 @@ export default function Register() {
           <Turnstile onToken={setCaptchaToken} resetKey={captchaReset} action="register" />
           {turnstileEnabled() && !captchaToken && (
             <p className="text-[11.5px] text-muted-foreground" role="status" dir="auto">
-              {tx(c("أكمل التحقق الأمني فوق عشان زر إنشاء الحساب يشتغل. لو التحقق مش ظاهر، حدّث الصفحة.", "Complete the security check above to enable account creation. If it doesn't appear, refresh the page."), locale)}
+              {tx(c("أكمل التحقق الأمني أعلاه ليعمل زر إنشاء الحساب. إن لم يظهر التحقق، فحدّث الصفحة.", "Complete the security check above to enable account creation. If it doesn't appear, refresh the page."), locale)}
             </p>
           )}
 

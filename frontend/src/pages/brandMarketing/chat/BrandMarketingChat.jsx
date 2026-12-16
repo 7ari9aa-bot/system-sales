@@ -71,7 +71,7 @@ export default function BrandMarketingChat({
   // response) replays the same thread instead of piling up duplicates.
   const pendingCreateRef = React.useRef(null);
 
-  // A new selection handed in by the shell (e.g. «اتكلم عن البوست ده»)
+  // A new selection handed in by the shell (e.g. «اتكلم عن المنشور هذا»)
   // replaces the chip; clearing/selecting inside the chat updates local
   // state and notifies the shell, which may then re-render with its own.
   const contextPropKey = contextProp ? `${contextProp.kind}:${contextProp.id}` : "";
@@ -127,7 +127,7 @@ export default function BrandMarketingChat({
       } catch (e) {
         if (requestSeqRef.current !== seq) return;
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "مش قادرين نحمّل المحادثة دي، جرّب تاني."));
+        else setError(errorAr(e, "تعذّر تحميل هذه المحادثة، حاول مرة أخرى."));
         setMessages([]);
       } finally {
         if (requestSeqRef.current === seq) setLoadingThread(false);
@@ -153,7 +153,7 @@ export default function BrandMarketingChat({
       } catch (e) {
         if (cancelled) return;
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "مش قادرين نحمّل محادثاتك، جرّب تاني."));
+        else setError(errorAr(e, "تعذّر نحمّل محادثاتك، حاول مرة أخرى."));
       } finally {
         if (!cancelled) setLoadingList(false);
       }
@@ -185,7 +185,7 @@ export default function BrandMarketingChat({
         setError("");
       } catch (e) {
         if (isThreadsUnavailable(e)) setUnavailable(true);
-        else setError(errorAr(e, "البحث ما كملش، جرّب تاني."));
+        else setError(errorAr(e, "البحث لم يكتمل، حاول مرة أخرى."));
       } finally {
         setSearching(false);
       }
@@ -201,7 +201,7 @@ export default function BrandMarketingChat({
         const payload = await client.listThreads({ archived: true });
         setArchivedThreads(Array.isArray(payload) ? payload : payload?.threads || []);
       } catch (e) {
-        setError(errorAr(e, "مش قادرين نحمّل المؤرشفة، جرّب تاني."));
+        setError(errorAr(e, "تعذّر تحميل المؤرشفة، حاول مرة أخرى."));
       }
     }
   };
@@ -224,7 +224,7 @@ export default function BrandMarketingChat({
       setArchivedThreads((rows) => [{ ...thread, status: "archived" }, ...rows]);
       if (thread.id === activeId) openThread(null);
     } catch (e) {
-      setError(errorAr(e, "الأرشفة ما كملتش، جرّب تاني."));
+      setError(errorAr(e, "الأرشفة لم تكتمل، حاول مرة أخرى."));
     }
   };
 
@@ -234,7 +234,7 @@ export default function BrandMarketingChat({
       setArchivedThreads((rows) => rows.filter((t) => t.id !== thread.id));
       setThreads((rows) => [{ ...thread, status: "active" }, ...rows]);
     } catch (e) {
-      setError(errorAr(e, "الاسترجاع ما كملش، جرّب تاني."));
+      setError(errorAr(e, "الاسترجاع لم يكتمل، حاول مرة أخرى."));
     }
   };
 
@@ -246,7 +246,7 @@ export default function BrandMarketingChat({
       setThreads(apply);
       setArchivedThreads(apply);
     } catch (e) {
-      setError(errorAr(e, "تغيير الاسم ما كملش، جرّب تاني."));
+      setError(errorAr(e, "تغيير الاسم لم يكتمل، حاول مرة أخرى."));
     }
   };
 
@@ -265,7 +265,7 @@ export default function BrandMarketingChat({
       });
       setHasMore(more);
     } catch (e) {
-      setError(errorAr(e, "مش قادرين نحمّل رسايل أقدم، جرّب تاني."));
+      setError(errorAr(e, "تعذّر تحميل رسائل أقدم، حاول مرة أخرى."));
     } finally {
       setLoadingOlder(false);
     }
@@ -356,7 +356,7 @@ export default function BrandMarketingChat({
             m.idempotency_key === idempotencyKey ? { ...m, status: "failed" } : m,
           ),
         );
-        setError(errorAr(e, "الرسالة ما اتبعتتش، جرّب تاني."));
+        setError(errorAr(e, "لم تُرسل الرسالة، حاول مرة أخرى."));
       }
     } finally {
       sendingRef.current = false;
@@ -422,8 +422,8 @@ export default function BrandMarketingChat({
         new Set(current).add(`${card.spec_id}:${card.revision}:${card.spec_hash}`),
       );
       const titles = {
-        approved: "اتعتمد البوست",
-        rejected: "اترفض البوست واتوقف",
+        approved: "اتعتمد المنشور",
+        rejected: "اترفض المنشور واتوقف",
         changes_requested: "اتسجل طلب التعديل",
       };
       if (activeIdRef.current === threadId) {
@@ -432,14 +432,14 @@ export default function BrandMarketingChat({
           title: titles[decision] || "اتسجل قرارك",
           note:
             decision === "approved" && mode === "shadow"
-              ? "الاعتماد اتسجل، والجدولة الفعلية لسه مش مفعّلة في الوضع التجريبي."
+              ? "الاعتماد اتسجل، والجدولة الفعلية بعد غير مفعَّلة في الوضع التجريبي."
               : null,
         });
       }
       onActivity?.();
     } catch (e) {
       if (activeIdRef.current === threadId)
-        setError(errorAr(e, "القرار ما اتسجلش، جرّب تاني."));
+        setError(errorAr(e, "القرار ما اتسجلش، حاول مرة أخرى."));
     } finally {
       setCardBusy(false);
     }
@@ -458,7 +458,7 @@ export default function BrandMarketingChat({
       onActivity?.();
     } catch (e) {
       if (activeIdRef.current === threadId)
-        setError(errorAr(e, "التأكيد ما كملش — ممكن يكون انتهى وقته، اطلب الإجراء من جديد."));
+        setError(errorAr(e, "التأكيد لم يكتمل — ممكن يكون انتهت مدته، اطلب الإجراء من جديد."));
     } finally {
       setCardBusy(false);
     }
@@ -497,7 +497,7 @@ export default function BrandMarketingChat({
       setUnavailable(false);
     } catch (e) {
       if (isThreadsUnavailable(e)) setUnavailable(true);
-      else setError(errorAr(e, "مش قادرين نحمّل محادثاتك، جرّب تاني."));
+      else setError(errorAr(e, "تعذّر نحمّل محادثاتك، حاول مرة أخرى."));
     } finally {
       setLoadingList(false);
     }
@@ -530,7 +530,7 @@ export default function BrandMarketingChat({
     <section
       dir="rtl"
       className="flex h-full min-h-0 w-full bg-background text-foreground"
-      aria-label="شات تسويق البراند"
+      aria-label="محادثة تسويق البراند"
       data-testid="bm-chat"
     >
       {showRecents ? (
@@ -606,17 +606,17 @@ export default function BrandMarketingChat({
             className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
             data-testid="bm-chat-unavailable"
           >
-            <h3 className="text-base font-semibold">المحادثات المحفوظة لسه مش متاحة</h3>
+            <h3 className="text-base font-semibold">المحادثات المحفوظة بعد غير متاحة</h3>
             <p className="max-w-md text-sm leading-6 text-muted-foreground">
-              شات التسويق بيتبني دلوقتي — أول ما يفتح هتلاقي محادثاتك محفوظة
-              هنا وتقدر ترجعلها في أي وقت. مفيش حاجة اتبعتت أو اتنشرت.
+              محادثة التسويق بيتبني الآن — أول ما يفتح هتلاقي محادثاتك محفوظة
+              هنا ويمكنك العودة إليها في أي وقت. لم يُرسل أو يُنشر شيء.
             </p>
             <button
               type="button"
               onClick={retryLoad}
               className="min-h-11 rounded-xl border border-border bg-card px-4 py-2 text-sm font-medium transition-colors hover:bg-surface focus-visible:outline-2"
             >
-              جرّب تاني
+              حاول مرة أخرى
             </button>
           </div>
         ) : (
@@ -649,9 +649,9 @@ export default function BrandMarketingChat({
           disabled={composerDisabled}
           disabledReason={
             unavailable
-              ? "الشات لسه مش متاح في البيئة دي."
+              ? "المحادثة بعد غير متاح في البيئة هذه."
               : !listReady
-                ? "بنحمّل محادثاتك…"
+                ? "جارٍ تحميل محادثاتك…"
                 : null
           }
           context={context}

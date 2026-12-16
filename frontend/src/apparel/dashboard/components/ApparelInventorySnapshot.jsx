@@ -14,7 +14,7 @@ export default function ApparelInventorySnapshot() {
     <SectionCard
       title={
         <span className="flex items-center gap-3">
-          <Shirt className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+          <Shirt className="h-4 w-4 text-primary" />
           <span>{isRtl ? "المخزون" : "Inventory"}</span>
         </span>
       }
@@ -30,7 +30,7 @@ export default function ApparelInventorySnapshot() {
             className="group flex flex-1 items-center justify-between px-1 py-2.5 transition-colors hover:bg-accent/30"
           >
             <div className="flex items-center gap-3 text-[12.5px] text-muted-foreground group-hover:text-foreground">
-              <Shirt className="h-4 w-4 text-blue-500" />
+              <Shirt className="h-4 w-4 text-muted-foreground" />
               <span>{isRtl ? "منتجات نشطة" : "Active products"}</span>
             </div>
             <span
@@ -48,7 +48,7 @@ export default function ApparelInventorySnapshot() {
           >
             <div className="flex items-center gap-3 text-[12.5px] text-warning">
               <AlertTriangle className="h-4 w-4 text-warning" />
-              <span>{isRtl ? "مقاسات قربت تخلص" : "Variants running low"}</span>
+              <span>{isRtl ? "مقاسات أوشكت على النفاد" : "Variants running low"}</span>
             </div>
             <span
               className="font-display text-[17px] font-semibold tabular-nums text-warning"
@@ -80,7 +80,7 @@ export default function ApparelInventorySnapshot() {
       <div className="mt-4 pt-3 border-t border-border/50">
         <Link
           to="/cashier/labels"
-          className="flex items-center justify-between px-3 py-2 rounded-lg bg-blue-500/10 hover:bg-blue-500/15 border border-blue-500/20 text-xs font-semibold text-blue-600 dark:text-blue-400 transition-colors"
+          className="flex items-center justify-between px-3 py-2 rounded-lg bg-primary/10 hover:bg-primary/15 border border-primary/20 text-xs font-semibold text-primary transition-colors"
         >
           <span className="flex items-center gap-3">
             <Barcode className="w-3.5 h-3.5" />

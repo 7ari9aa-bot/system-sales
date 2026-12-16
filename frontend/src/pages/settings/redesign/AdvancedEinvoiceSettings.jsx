@@ -190,7 +190,7 @@ export function AdvancedEinvoiceSettings() {
           />
         </SettingRow>
       </div>
-      <p className="mx-4 mb-3 rounded-lg bg-amber-50 px-3 py-2 text-[12.5px] leading-relaxed text-amber-900">
+      <p className="mx-4 mb-3 rounded-lg bg-warning/10 px-3 py-2 text-[12.5px] leading-relaxed text-foreground">
         {t("rd.einvoice.help")}
       </p>
       </SectionRail>
@@ -201,7 +201,7 @@ export function AdvancedEinvoiceSettings() {
 
       <SectionRail title={t("rd.einvoice.defaults.title")} desc={t("rd.adv.einvoiceDefaultsDesc")}>
       {!store.values["einvoice.eta_enabled"] && store.loaded ? (
-        <p className="px-4 pt-2 text-[12.5px] text-muted-foreground">{t("rd.einvoice.defaultsOffNote", "الافتراضيات دي بتشتغل لما تفعّل الفاتورة الإلكترونية فوق.")}</p>
+        <p className="px-4 pt-2 text-[12.5px] text-muted-foreground">{t("rd.einvoice.defaultsOffNote", "تعمل هذه الافتراضيات عندما تفعّل الفاتورة الإلكترونية أعلاه.")}</p>
       ) : null}
       <fieldset disabled={store.loaded && !store.values["einvoice.eta_enabled"]} className="min-w-0 border-0 p-0 m-0">
       <div>

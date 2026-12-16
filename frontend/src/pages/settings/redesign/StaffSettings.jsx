@@ -95,7 +95,7 @@ function PinPad({ hasPin, onClose, onSaved }) {
   async function save() {
     if (pin.length < 4 || saving) return;
     if (confirmPin !== pin) {
-      setError(t("rd.staff.pinConfirmMismatch", "الرقم السري والتأكيد مش زي بعض — اكتبهم تاني."));
+      setError(t("rd.staff.pinConfirmMismatch", "الرقم السري والتأكيد غير متطابقين — اكتبهما مرة أخرى."));
       return;
     }
     setSaving(true);
@@ -451,7 +451,7 @@ export function StaffSettings() {
           {t("rd.staff.inviteNote")}
         </p>
         {inviteNotice ? (
-          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
+          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-success">
             {inviteNotice}
           </p>
         ) : null}
@@ -511,7 +511,7 @@ export function StaffSettings() {
           </button>
         </DenseRow>
         {pinNotice ? (
-          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-emerald-700">
+          <p role="status" className="px-4 py-2 text-[13px] font-semibold text-success">
             {pinNotice}
           </p>
         ) : null}

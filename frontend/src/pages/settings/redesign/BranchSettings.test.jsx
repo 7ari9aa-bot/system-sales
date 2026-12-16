@@ -165,6 +165,6 @@ describe("BranchSettings", () => {
         </MemoryRouter>
     </I18nProvider>,
     );
-    expect(await screen.findByText("الفرع ده مش موجود.")).toBeTruthy();
+    expect(await screen.findByText("هذا الفرع غير موجود.")).toBeTruthy();
   });
 });

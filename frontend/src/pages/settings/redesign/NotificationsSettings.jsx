@@ -362,7 +362,7 @@ export function NotificationsSettings() {
               label={t(channel.label_key)}
               desc={
                 channel.channel === "push"
-                  ? t("rd.notif.channels.pushUnavailable", "تنبيهات المتصفح لسه مش متاحة — مفيش تسجيل أجهزة شغال دلوقتي، فالمفتاح مقفول لحد ما تتوصل.")
+                  ? t("rd.notif.channels.pushUnavailable", "تنبيهات المتصفح غير متاحة بعد — لا يوجد تسجيل أجهزة يعمل الآن، فالمفتاح مغلق حتى يُوصَل.")
                   : channel.locked
                     ? t("notif.channel.inApp.desc")
                     : silent
