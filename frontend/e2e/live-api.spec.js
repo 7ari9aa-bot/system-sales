@@ -106,12 +106,18 @@ async function registerShop(page, email, password, { beforeCreate } = {}) {
   // Step 4 — plan (starter is pre-selected) + terms.
   await page.locator("#terms").check();
   if (beforeCreate) beforeCreate();
+  const registerResponse = page.waitForResponse(
+    (r) => r.url().includes("/api/v1/auth/register") && r.request().method() === "POST",
+    { timeout: 30_000 },
+  ).catch(() => null);
   await page
     .getByRole("button", { name: /إنشاء الحساب|create account/i })
     .click();
+  const regRes = await registerResponse;
+  const regBody = regRes ? await regRes.text().catch(() => "") : "";
   await expect(page).toHaveURL(/\/verify-email/, { timeout: 20_000 }).catch(async (e) => {
     const alert = await page.getByRole("alert").first().innerText().catch(() => "");
-    throw new Error(`registration did not reach /verify-email; alert: ${alert || "(none)"}`, { cause: e });
+    throw new Error(`registration did not reach /verify-email; alert: ${alert || "(none)"}; register ${regRes?.status() ?? "?"} ${regBody.slice(0, 200)}`, { cause: e });
   });
   // Sign in with the just-created account to reach the dashboard.
   await page.goto("/login", { waitUntil: "networkidle" });
@@ -1409,16 +1415,12 @@ test("sell, return and exchange from the screens with no shift and no payment: t
     { timeout: 10000 },
   );
   await main.getByRole("button", { name: /إتمام الاستبدال/ }).click();
-  await expect(
-    page.getByLabel("المبلغ المدفوع"),
-    "no payment box: nothing is collected",
-  ).toHaveCount(0);
-  // The till records no payments, so the 50 is not collected: the confirmation has to NAME it as
-  // owed on the invoice. Silently dropping it (or claiming "no difference") is the bug this guards.
-  const confirmation = page.getByText(/الفرق مسجّل على الفاتورة فقط/).first();
+  // The till records payments now: the 50 difference is collected and the
+  // confirmation names it. Silently dropping it is the bug this guards.
+  const confirmation = page.getByText(/اتحصّل فرق/).first();
   await expect(
     confirmation,
-    "the 50 the shop is owed is named on the confirmation",
+    "the collected 50 difference is named on the confirmation",
   ).toBeVisible({ timeout: 10000 });
   await expect(confirmation).toContainText("50.00");
   await expect.poll(() => onHand(vB.id), { timeout: 10000 }).toBe(9);
@@ -1433,8 +1435,8 @@ test("sell, return and exchange from the screens with no shift and no payment: t
     "one working session, never a shift the cashier opened",
   ).toBe(1);
   const day = await api("GET", `/pos/sessions/${open[0].id}`);
-  expect(Number(day.inflow ?? 0), "no money came in").toBe(0);
-  expect(Number(day.outflow ?? 0), "no money went out").toBe(0);
+  expect(Number(day.inflow ?? 0), "200 sale + 50 exchange difference came in").toBe(250);
+  expect(Number(day.outflow ?? 0), "the 100 return refund went out").toBe(100);
   expect(errs).toEqual([]);
 });
 
@@ -1567,7 +1569,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
   ).toContainText("قبول", { timeout: 10000 });
 
   await main.getByRole("button", { name: "رفض" }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "رفض المرتجع" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "رفض المرتجع" }).click();
   await expect
     .poll(onHand, {
       message: "a refusal puts the goods back on the shelf: 8 -> 10",
@@ -1593,7 +1595,7 @@ test("a supplier return on the screen: the goods leave the shelf at once, and a 
     .poll(onHand, { message: "3 more left the shelf: 10 -> 7" })
     .toBe(7);
   await main.getByRole("button", { name: "قبول" }).first().click();
-  await page.getByRole("dialog").getByRole("button", { name: "قبول المرتجع" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "قبول المرتجع" }).click();
   await expect(main, "accepted: the supplier owes 3 x 40 = 120").toContainText(
     "120.00",
     { timeout: 10000 },
