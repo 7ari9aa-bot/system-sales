@@ -54,7 +54,7 @@ export default function ExchangesLogPage() {
           <Button
             className={BTN}
             disabled={rows.length === 0 || statsUnknown}
-            title={rows.length === 0 ? t("cashier.exchanges.log.exportEmpty", "مفيش عمليات معروضة للتصدير") : undefined}
+            title={rows.length === 0 ? t("cashier.exchanges.log.exportEmpty", "لا توجد عمليات معروضة للتصدير") : undefined}
             onClick={() => {
               exportCsv("سجل-الاستبدال.csv", EXPORT_COLUMNS, rows);
               toast.success(t("cashier.exchanges.log.exported", { n: rows.length, _fallback: "تم تصدير {n} عملية استبدال (المعروضة بعد الفلاتر، من كل الورديات) كملف CSV" }));

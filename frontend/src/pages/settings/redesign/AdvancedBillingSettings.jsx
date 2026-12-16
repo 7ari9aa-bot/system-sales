@@ -1,31 +1,25 @@
 /**
  * Advanced — plan & billing (الخطة والفوترة), owner-only.
  *
- * Current plan + renewal + payment method are read-only context blocks at
- * the top (allowed read-only): there is NO plan-change, cancel or payment
- * endpoint — the plan-change form creates a SALES LEAD
- * (POST /public/contact-leads, kind contact_sales, topic billing) and the
- * page says so in plain language. The four fully read-only billing pages
- * (billing/usage, billing/invoices, billing/billing-details, /settings/usage)
- * are DROPPED; the invoices list lives here and has NO download button —
- * there is no download URL or endpoint (GET /billing/invoices returns rows
- * only).
+ * One function, one page (HAMED 2026-12-16): this address is the current
+ * plan only; invoices and renewal policies have their own pages under
+ * /settings/advanced/billing/*, and the plan-change request lives once,
+ * on /settings/plans/request (it creates a SALES LEAD — there is NO
+ * plan-change, cancel or payment endpoint). The invoices list has NO
+ * download button — there is no download URL or endpoint
+ * (GET /billing/invoices returns rows only).
  */
 import React from "react";
 import { useI18n, useT } from "@/lib/i18n";
 import { api } from "@/lib/api";
 import SettingsShell from "@/components/settings/SettingsShell";
 import { SettingsNotice } from "@/components/settings/ui";
-import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
-import {
-  InvoicesPanel,
-  PlanChangeRequest,
-  renewalValue,
-} from "@/components/settings/BillingPanels";
+import { InvoicesPanel, renewalValue } from "@/components/settings/BillingPanels";
 import { formatMoney, formatDay } from "@/components/settings/ui/humanize";
 import { planNameFor } from "@/lib/planCatalogue";
-import { useAuth } from "@/lib/AuthContext";
-import { SectionRail, FoldedSection } from "@/components/settings/redesign/SettingsPrimitives";
+import { SectionRail } from "@/components/settings/redesign/SettingsPrimitives";
+import SettingsSubNav, { useLegacyHashRedirect } from "@/components/settings/redesign/SettingsSubNav";
+import { Link } from "react-router-dom";
 import ApprovalPolicySection from "@/components/settings/redesign/ApprovalPolicySection";
 
 /** The plan-context rows from a GET /billing/subscription response, in
@@ -71,17 +65,29 @@ export function planContextRows(subscription, t, lang) {
   ];
 }
 
-export function AdvancedBillingSettings() {
+export const BILLING_PAGES = [
+  { page: "billing", to: "/settings/advanced/billing", labelKey: "rd.billing.nav.billing", fallback: "الخطة الحالية" },
+  { page: "invoices", to: "/settings/advanced/billing/invoices", labelKey: "rd.billing.invoices.title", fallback: "فواتير الاشتراك" },
+  { page: "renewal", to: "/settings/advanced/billing/renewal", labelKey: "rd.adv.billingRenewalTitle", fallback: "سياسات التجديد" },
+  { page: "plans", to: "/settings/plans", labelKey: "plans.nav.plans", fallback: "الخطط" },
+];
+
+const BILLING_LEGACY_HASHES = {
+  // The plan-change form's one home is now /settings/plans/request.
+  "#billing-plan-change": "/settings/plans/request",
+};
+
+export function AdvancedBillingSettings({ page = "billing" }) {
+  useLegacyHashRedirect(page === "billing" ? BILLING_LEGACY_HASHES : null);
   const t = useT();
   const { lang } = useI18n();
-  const { access } = useSettingsAccess();
-  const { user } = useAuth();
   const [subscription, setSubscription] = React.useState(null);
   const [error, setError] = React.useState("");
 
-  const isOwner = access?.roleCode === "owner";
-
+  // Invoices and renewal are independent pages: they neither fetch the
+  // subscription nor inherit its error banner.
   React.useEffect(() => {
+    if (page !== "billing") return undefined;
     let alive = true;
     api("/billing/subscription")
       .then((data) => {
@@ -93,14 +99,29 @@ export function AdvancedBillingSettings() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [page]);
 
   const rows = subscription ? planContextRows(subscription, t, lang) : null;
 
+  const current = BILLING_PAGES.find((item) => item.page === page) || BILLING_PAGES[0];
   return (
-    <SettingsShell title={t("rd.billing.title")} subtitle={t("rd.billing.desc")}>
-      {error && <SettingsNotice tone="error">{error}</SettingsNotice>}
+    <SettingsShell
+      title={current.page === "billing" ? t("rd.billing.title") : t(current.labelKey, current.fallback)}
+      subtitle={
+        current.page === "invoices"
+          ? t("rd.adv.billingInvoicesDesc")
+          : current.page === "renewal"
+            ? t("rd.adv.billingRenewalDesc")
+            : t("rd.billing.desc")
+      }
+    >
+      <SettingsSubNav
+        current={current.to}
+        items={BILLING_PAGES.map((item) => ({ to: item.to, label: t(item.labelKey, item.fallback) }))}
+      />
+      {current.page === "billing" && error && <SettingsNotice tone="error">{error}</SettingsNotice>}
 
+      {current.page === "billing" && (
       <SectionRail title={t("rd.billing.plan.title")} desc={t("rd.adv.billingPlanDesc")}>
         <div data-testid="rd-billing-plan">
           {rows === null ? (
@@ -135,11 +156,14 @@ export function AdvancedBillingSettings() {
           </p>
         </div>
         <div className="rs-card-foot">
-          <a href="/settings/plans" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</a>
+          <Link to="/settings/plans" className="rs-btn rs-btn-primary">{t("billing.upgrade", "ترقية الخطة")}</Link>
+          <Link to="/settings/plans/request" className="rs-btn">{t("rd.billing.planChange.title")}</Link>
         </div>
       </SectionRail>
+      )}
 
-      <FoldedSection title={t("rd.adv.billingRenewalTitle")} desc={t("rd.adv.billingRenewalDesc")}>
+      {current.page === "renewal" && (
+      <SectionRail title={t("rd.adv.billingRenewalTitle")} desc={t("rd.adv.billingRenewalDesc")}>
         <ApprovalPolicySection
           testId="rd-billing-policies"
           fields={[
@@ -147,32 +171,17 @@ export function AdvancedBillingSettings() {
             { key: "billing.notify_before_renewal_days", type: "number", default: 7, min: 0, max: 30, unit: t("rd.adv.unitDays"), label: t("rd.adv.billingNotify"), desc: t("rd.adv.billingNotifyDesc") },
           ]}
         />
-      </FoldedSection>
+      </SectionRail>
+      )}
 
-
+      {current.page === "invoices" && (
       <SectionRail title={t("rd.billing.invoices.title")} desc={t("rd.adv.billingInvoicesDesc")}>
         <div data-testid="rd-billing-invoices" className="rs-card-pad">
           <InvoicesPanel plain />
         </div>
       </SectionRail>
+      )}
 
-      <FoldedSection id="billing-plan-change" title={t("rd.billing.planChange.title")} desc={t("rd.adv.billingPlanChangeDesc")}>
-        <div className="rs-card-pad">
-          <p className="mb-3 rounded-lg bg-[var(--st-warning-soft)] px-3 py-2 text-[12.5px] leading-relaxed text-foreground">
-            {t("rd.billing.planChange.honesty")}
-          </p>
-          {isOwner ? (
-            <div data-testid="rd-billing-plan-change">
-              <PlanChangeRequest
-                planName={subscription?.plan?.name || subscription?.plan_name}
-                user={user}
-              />
-            </div>
-          ) : (
-            <p className="py-2 text-[13px] text-muted-foreground">{t("rd.billing.planChange.ownerOnly")}</p>
-          )}
-        </div>
-      </FoldedSection>
     </SettingsShell>
   );
 }

@@ -70,7 +70,7 @@ describe("applicationPlanGate (Brand Marketing)", () => {
       expect(gate.requiredPlan.code).toBe("business");
       expect(gate.label).toBe("الأعمال");
       expect(gate.color).toEqual(PLAN_COLORS.business);
-      expect(gate.billingUrl).toBe("/settings/plans");
+      expect(gate.billingUrl).toBe("/settings/plans?plan=business");
     },
   );
 

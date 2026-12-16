@@ -229,7 +229,7 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
       setNotice(t("rd.shop.savedCheck", "✓ تم الحفظ"));
     } catch {
       // Never the raw provider/API message: one plain Arabic sentence.
-      setError(t("rd.common.saveError", "تعذّر الحفظ — جرّب تاني."));
+      setError(t("rd.common.saveError", "تعذّر الحفظ — حاول مرة أخرى."));
     } finally {
       setSaving(false);
     }
@@ -261,7 +261,7 @@ export function PolicyTextRow({ policyKey, label, helper, saveLabel }) {
         {error ? <span role="alert" className="text-[13px] text-destructive">{error}</span> : null}
         {!loaded && error ? (
           <button type="button" onClick={() => setAttempt((a) => a + 1)} className="text-[13px] font-semibold text-primary underline">
-            {t("common.retry", "حاول تاني")}
+            {t("common.retry", "حاول مرة أخرى")}
           </button>
         ) : null}
       </div>

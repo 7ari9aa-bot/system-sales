@@ -308,8 +308,8 @@ describe("brand marketing shell (rendered, mocked API)", () => {
       render(page("/brand-marketing/chat"));
       expect(await screen.findByText(/ليس ضمن خطتك الحالية/)).toBeTruthy();
       expect(screen.getByTestId("brand-marketing-required-plan").textContent).toBe("الأعمال");
-      expect(screen.getByRole("link", { name: /شوف الخطط/ }).getAttribute("href"))
-        .toBe("/settings/plans");
+      expect(screen.getByRole("link", { name: /اعرض الخطط/ }).getAttribute("href"))
+        .toBe("/settings/plans?plan=business");
       expect(marketingCalls()).toEqual([]);
     },
   );

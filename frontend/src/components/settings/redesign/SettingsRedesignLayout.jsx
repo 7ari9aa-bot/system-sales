@@ -17,7 +17,9 @@
  *   { permission: "settings:read" } section — see redesignSectionForPath);
  * - personal pages (account, own security, own notification delivery/
  *   sounds/quiet hours/test) stay open to every member; shop pages and
- *   owner-only tenant policy are guarded by redesignSectionForPath;
+ *   owner-only tenant policy (security policies/privacy, shop approvals/
+ *   history/advanced) are guarded by redesignSectionForPath, by direct
+ *   address too, not just by hiding their nav links;
  * - the scope badge under the sidebar search (null for the new routes, which have no manifest
  *   section — ScopeBadge renders nothing then).
  *
@@ -65,8 +67,11 @@ export function redesignTitleForPath(pathname, t) {
   for (const item of items) {
     if (path === item.to || path.startsWith(`${item.to}/`)) return t(item.labelKey);
   }
-  if (path === "/settings/account") return t("settings.redesign.nav.account", "حسابي");
-  if (path === "/settings/agents") return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/account" || path.startsWith("/settings/account/")) {
+    return t("settings.redesign.nav.account", "حسابي");
+  }
+  if (path === "/settings/agents" || path.startsWith("/settings/agents/")) return t("settings.redesign.nav.agent", "الوكيل");
+  if (path === "/settings/plans" || path.startsWith("/settings/plans/")) return t("plans.title", "الخطط");
   return t("settings.title", "الإعدادات");
 }
 

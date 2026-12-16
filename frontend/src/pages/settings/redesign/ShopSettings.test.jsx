@@ -64,11 +64,11 @@ afterEach(() => {
   apiMock.mockClear();
 });
 
-function renderPage() {
+function renderPage(page = "general") {
   return render(
     <I18nProvider forceLang="ar">
       <MemoryRouter>
-        <ShopSettings />
+        <ShopSettings page={page} />
       </MemoryRouter>
     </I18nProvider>,
   );
@@ -163,7 +163,7 @@ describe("ShopSettings", () => {
 
   it("lists branches and adds one by name and code", async () => {
     setupApi();
-    renderPage();
+    renderPage("branches");
     expect(await screen.findByText("الفرع الرئيسي")).toBeTruthy();
     fireEvent.change(screen.getByPlaceholderText("اسم الفرع الجديد — مثلاً: فرع المعادي"), {
       target: { value: "فرع المعادي" },
@@ -179,14 +179,14 @@ describe("ShopSettings", () => {
 
   it("does not ask for a branch phone — Location has no phone field", async () => {
     setupApi();
-    renderPage();
+    renderPage("branches");
     await screen.findByText("الفرع الرئيسي");
     expect(screen.queryByPlaceholderText(/هاتف الفرع/)).toBeNull();
   });
 
   it("legacy free-text hours migrate into the structured editor and save as text", async () => {
     setupApi();
-    renderPage();
+    renderPage("hours");
     const open = await screen.findByLabelText("السبت — وقت الفتح");
     expect(open.value).toBe("09:00");
     expect(screen.getByLabelText("السبت — وقت الإغلاق").value).toBe("22:00");
@@ -202,11 +202,11 @@ describe("ShopSettings", () => {
 
   it("an open day without times is refused by name, never silently dropped", async () => {
     setupApi();
-    renderPage();
+    renderPage("hours");
     const open = await screen.findByLabelText("السبت — وقت الفتح");
     fireEvent.change(open, { target: { value: "" } });
     fireEvent.click(screen.getByText("حفظ ساعات العمل"));
-    expect(await screen.findByText(/يوم السبت مفتوح من غير مواعيد/)).toBeTruthy();
+    expect(await screen.findByText(/يوم السبت مفتوح دون مواعيد/)).toBeTruthy();
     expect(apiMock).not.toHaveBeenCalledWith(
       "/ai/store-policies/hours",
       expect.objectContaining({ method: "PUT" }),
@@ -266,7 +266,7 @@ describe("ShopSettings save errors never show the raw provider message", () => {
       }
       return base(path, opts);
     });
-    renderPage();
+    renderPage("hours");
     const open = await screen.findByLabelText("السبت — وقت الفتح");
     fireEvent.change(open, { target: { value: "10:00" } });
     fireEvent.click(screen.getByText("حفظ ساعات العمل"));
@@ -283,9 +283,7 @@ describe("ShopSettings save errors never show the raw provider message", () => {
       }
       return base(path, opts);
     });
-    renderPage();
-    await screen.findByLabelText("اسم المحل");
-    fireEvent.click(screen.getAllByRole("button", { name: /سياسات المحل/ }).at(-1));
+    renderPage("policies");
     const warranty = await screen.findByLabelText("ماذا نقول عن الضمان؟");
     fireEvent.change(warranty, { target: { value: "الضمان 30 يوم" } });
     fireEvent.click(screen.getByText("حفظ سياسة الضمان"));
@@ -306,14 +304,15 @@ describe("ShopSettings v2 completeness (audit)", () => {
     expect(screen.queryByLabelText("لون العلامة التجارية")).toBeNull();
   });
 
-  it("folded inventory/purchasing/catalog sections save registry keys; policies + honest notes", async () => {
+  it("inventory and policies are independent pages that save registry keys; honest notes", async () => {
     setupApi();
-    renderPage();
-    await screen.findByLabelText("اسم المحل");
-    fireEvent.click(screen.getAllByRole("button", { name: /المخزون والطلبات/ }).at(-1));
-    fireEvent.click(screen.getByLabelText("حجز تلقائي للطلبات"));
+    const { unmount } = renderPage("inventory");
+    fireEvent.click(await screen.findByLabelText("حجز تلقائي للطلبات"));
     await waitFor(() => expect(apiMock).toHaveBeenCalledWith("/settings/bulk", expect.objectContaining({ body: expect.objectContaining({ settings: { "inventory.auto_reserve": false } }) })));
-    fireEvent.click(screen.getAllByRole("button", { name: /سياسات المحل/ }).at(-1));
+    // One function per page: no shop profile form crowding this page.
+    expect(screen.queryByLabelText("اسم المحل")).toBeNull();
+    unmount();
+    renderPage("policies");
     const warranty = await screen.findByLabelText("ماذا نقول عن الضمان؟");
     fireEvent.change(warranty, { target: { value: "الضمان 30 يوم" } });
     fireEvent.click(screen.getByText("حفظ سياسة الضمان"));

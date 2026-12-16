@@ -13,7 +13,7 @@ describe("validateWeek (silent-loss guard)", () => {
     const week = blankWeek();
     week.sat = { closed: false, open: "", close: "" };
     expect(validateWeek(week)).toEqual([
-      "يوم السبت مفتوح من غير مواعيد — اكتب وقت الفتح ووقت الإغلاق أو علّمه «مغلق».",
+      "يوم السبت مفتوح دون مواعيد — حدّد وقت الفتح ووقت الإغلاق أو اجعله «مغلقًا».",
     ]);
   });
   it("accepts overnight close (close < open), rejects equal times naming the day", () => {

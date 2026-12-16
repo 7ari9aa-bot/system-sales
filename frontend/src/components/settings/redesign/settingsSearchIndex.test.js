@@ -78,9 +78,9 @@ describe("settingsSearchEntries shape", () => {
 describe("searchSettingsEntries", () => {
   test("finds tax by the misspelled الضريبه and by English tax / VAT", () => {
     const byMisspelling = searchSettingsEntries(settingsSearchEntries, "الضريبه");
-    expect(byMisspelling[0].route).toBe("/settings/receipt");
-    expect(searchSettingsEntries(settingsSearchEntries, "tax")[0].route).toBe("/settings/receipt");
-    expect(searchSettingsEntries(settingsSearchEntries, "VAT")[0].route).toBe("/settings/receipt");
+    expect(byMisspelling[0].route).toBe("/settings/receipt/tax");
+    expect(searchSettingsEntries(settingsSearchEntries, "tax")[0].route).toBe("/settings/receipt/tax");
+    expect(searchSettingsEntries(settingsSearchEntries, "VAT")[0].route).toBe("/settings/receipt/tax");
   });
 
   test("finds the receipt by إيصال / فاتوره / receipt", () => {
@@ -100,14 +100,17 @@ describe("searchSettingsEntries", () => {
   });
 
   test("finds cashier PIN by كاشير / PIN / باسورد", () => {
-    for (const query of ["كاشير", "PIN", "باسورد", "رقم سري"]) {
+    for (const query of ["PIN", "باسورد", "رقم سري"]) {
       expect(searchSettingsEntries(settingsSearchEntries, query)[0].route).toBe(
-        "/settings/staff",
+        "/settings/staff/pin",
       );
     }
+    expect(
+      searchSettingsEntries(settingsSearchEntries, "كاشير").map((e) => e.route),
+    ).toContain("/settings/staff");
   });
 
-  test("finds discounts, returns, loyalty, branches, channels and notifications", () => {
+  test("finds discounts, returns, branches, channels and notifications", () => {
     // "خصم" also matches the cashier max-discount control on /settings/staff
     // (its label carries خصم), so the returns page only has to be among the
     // results there; the other words are unambiguous and must rank first.
@@ -115,14 +118,15 @@ describe("searchSettingsEntries", () => {
       searchSettingsEntries(settingsSearchEntries, "خصم").map(
         (entry) => entry.route,
       ),
-    ).toContain("/settings/returns");
+    ).toContain("/settings/returns/discounts");
     expect(searchSettingsEntries(settingsSearchEntries, "مرتجع")[0].route).toBe(
       "/settings/returns",
     );
-    expect(searchSettingsEntries(settingsSearchEntries, "ولاء")[0].route).toBe(
-      "/settings/returns",
-    );
-    expect(searchSettingsEntries(settingsSearchEntries, "فرع")[0].route).toBe("/settings/shop");
+    // Loyalty has no backend and no page, so it is not a search result.
+    expect(
+      searchSettingsEntries(settingsSearchEntries, "ولاء").map((e) => e.id),
+    ).not.toContain("loyalty-points");
+    expect(searchSettingsEntries(settingsSearchEntries, "فرع")[0].route).toBe("/settings/shop/branches");
     expect(searchSettingsEntries(settingsSearchEntries, "واتساب")[0].route).toBe(
       "/settings/channels",
     );
@@ -181,7 +185,7 @@ describe("closestSettingsEntries (no-results fallback)", () => {
 
   test("a near-miss ranks its real target first", () => {
     expect(closestSettingsEntries(settingsSearchEntries, "ضريبه", 3)[0].route).toBe(
-      "/settings/receipt",
+      "/settings/receipt/tax",
     );
   });
 });
@@ -199,11 +203,11 @@ describe("owner phrasing: dialect, typos, wrapped questions (review team 1)", ()
       searchSettingsEntries(settingsSearchEntries, "عايز أغيّر الباسورد").map((e) => e.route),
     ).toContain("/settings/security/password");
     expect(searchSettingsEntries(settingsSearchEntries, "ازاي اغير الضريبة")[0].route).toBe(
-      "/settings/receipt",
+      "/settings/receipt/tax",
     );
     expect(
       searchSettingsEntries(settingsSearchEntries, "how do i change the tax").map((e) => e.route),
-    ).toContain("/settings/receipt");
+    ).toContain("/settings/receipt/tax");
   });
 
   test("one-letter typos in longer words still land", () => {

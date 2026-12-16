@@ -1,12 +1,14 @@
 /**
- * Settings home sections (HAMED 2026-12-11): «كل الإعدادات» and «سجل
- * النشاط» are no longer pages. Their unique functions live here, on the
- * main settings page (/settings/shop):
- * - pending change-request approvals at the TOP (only when pending),
- * - the settings-change history as a folded «السجل» section,
- * - the full registry editor behind a folded «متقدم» section.
- * All three stay owner-only, exactly as their old routes were guarded.
- * The heavy editors lazy-load only when their fold is first opened.
+ * Shop owner-only function pages (HAMED, 2026-12-16): approvals, activity
+ * history, and the full registry editor are each an INDEPENDENT page —
+ * /settings/shop/approvals, /settings/shop/history,
+ * /settings/shop/advanced. They used to be folded sections crowded at the
+ * bottom of the shop page; now the shop page holds one function only and
+ * these pages are reached from its plain function nav.
+ *
+ * All three stay owner-only, exactly as their old routes were guarded
+ * (the route guard enforces it too — SettingsRedesignLayout). The heavy
+ * editors lazy-load only when their own page opens.
  */
 import React from "react";
 import { Link } from "react-router-dom";
@@ -15,7 +17,6 @@ import { useI18n, useT } from "@/lib/i18n";
 import ChangeRequestList from "@/components/settings/ChangeRequestList";
 import { useSettingsAccess } from "@/components/settings/SettingsAccessContext";
 import { DenseGroup } from "./RedesignRows";
-import { FoldedSection } from "./V2Sections";
 
 const ActivityEmbedded = React.lazy(() =>
   import("./ActivitySettings.jsx").then((m) => ({
@@ -34,28 +35,36 @@ const RegistryEmbedded = React.lazy(() =>
 
 function useIsOwner() {
   const { access } = useSettingsAccess();
-  return access?.roleCode === "owner";
+  // Unknown access (the /roles/me read failed) is not a refusal — the
+  // layout guard already let the page through and the server's 403s
+  // decide. Returning false here left the owner a blank page.
+  return !access || access.roleCode === "owner";
 }
 
-/** Pending approvals only — no pending, no section (no dead empty card). */
-export function PendingApprovalsSection() {
+/** Pending change-request approvals — its own page, with an honest empty state. */
+export function ShopApprovalsPage() {
   const t = useT();
   const { lang } = useI18n();
   const isOwner = useIsOwner();
-  const [requests, setRequests] = React.useState([]);
+  const [requests, setRequests] = React.useState(null);
   const [error, setError] = React.useState("");
 
   const load = React.useCallback(() => {
     if (!isOwner) return;
     api("/settings/change-requests")
       .then((reqs) => setRequests(Array.isArray(reqs) ? reqs : []))
-      .catch(() => {});
-  }, [isOwner]);
+      .catch(() => {
+        // A failed load is not an empty queue: say so instead of
+        // showing "no requests waiting" over a broken read.
+        setRequests([]);
+        setError(t("rd.shop.approvalsLoadError", "تعذّر تحميل طلبات الاعتماد — حدّث الصفحة وحاول مرة أخرى."));
+      });
+  }, [isOwner, t]);
 
   React.useEffect(load, [load]);
 
-  const pending = requests.filter((r) => r.status === "pending_approval");
-  if (!isOwner || pending.length === 0) return null;
+  if (!isOwner) return null;
+  const pending = (requests || []).filter((r) => r.status === "pending_approval");
 
   const act = (id, verb) => {
     setError("");
@@ -75,12 +84,20 @@ export function PendingApprovalsSection() {
     >
       <div className="px-4 py-3">
         {error ? <p role="alert" className="mb-2 text-[13px] text-destructive">{error}</p> : null}
-        <ChangeRequestList
-          changeRequests={pending}
-          onApprove={(id) => act(id, "approve")}
-          onReject={(id) => act(id, "reject")}
-          isAr={lang === "ar"}
-        />
+        {requests === null ? (
+          <p className="text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>
+        ) : pending.length === 0 ? (
+          <p className="text-[13px] leading-relaxed text-muted-foreground" data-testid="shop-approvals-empty">
+            {t("rd.shop.approvalsEmpty", "لا توجد طلبات بانتظار الاعتماد الآن. عندما يطلب أحد أعضاء الفريق تغييرًا حساسًا، سيظهر هنا لتعتمده أو ترفضه.")}
+          </p>
+        ) : (
+          <ChangeRequestList
+            changeRequests={pending}
+            onApprove={(id) => act(id, "approve")}
+            onReject={(id) => act(id, "reject")}
+            isAr={lang === "ar"}
+          />
+        )}
       </div>
     </DenseGroup>
   );
@@ -88,51 +105,52 @@ export function PendingApprovalsSection() {
 
 /** The way back to the post-signup setup checklist (/setup): the
  *  checklist tells owners to return "from shop settings", so shop
- *  settings must actually carry the door (design elevation phase 1). */
+ *  settings must actually carry the door. One quiet link row on the
+ *  general page — not a card of its own. */
 export function SetupChecklistLink() {
   const t = useT();
   return (
-    <DenseGroup
-      id="shop-setup-checklist"
-      title={t("rd.shop.setupChecklist")}
-      desc={t("rd.shop.setupChecklistDesc")}
-    >
-      <div className="px-4 py-3">
-        <Link to="/setup" className="text-[13px] font-semibold text-primary underline">
-          {t("rd.shop.setupChecklist")}
-        </Link>
-      </div>
-    </DenseGroup>
+    <p className="px-1 text-[13px] leading-relaxed text-muted-foreground">
+      {t("rd.shop.setupChecklistDesc")}{" "}
+      <Link to="/setup" className="font-semibold text-primary underline">
+        {t("rd.shop.setupChecklist")}
+      </Link>
+    </p>
   );
 }
 
-/** «السجل» + «متقدم» folds at the bottom of the main settings page. */
-export function SettingsHomeFolds() {
+/** Settings-change history — its own page. */
+export function ShopHistoryPage() {
   const t = useT();
   const isOwner = useIsOwner();
   if (!isOwner) return null;
   return (
-    <>
-      <FoldedSection
-        id="shop-history"
-        lazy
-        title={t("rd.shop.history", "السجل")}
-        sub={t("rd.shop.historySub", "من غيّر ماذا في الإعدادات ومتى")}
-      >
-        <React.Suspense fallback={<p className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>}>
-          <ActivityEmbedded />
-        </React.Suspense>
-      </FoldedSection>
-      <FoldedSection
-        id="shop-advanced"
-        lazy
-        title={t("rd.shop.advanced", "متقدم")}
-        sub={t("rd.shop.advancedSub", "كل مفاتيح الإعدادات بنطاقها — للمحل أو فرع أو مخزن")}
-      >
-        <React.Suspense fallback={<p className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading")}</p>}>
-          <RegistryEmbedded />
-        </React.Suspense>
-      </FoldedSection>
-    </>
+    <DenseGroup
+      id="shop-history"
+      title={t("rd.shop.history", "سجل النشاط")}
+      desc={t("rd.shop.historySub", "من غيّر ماذا في الإعدادات، ومتى.")}
+    >
+      <React.Suspense fallback={<p className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>}>
+        <ActivityEmbedded />
+      </React.Suspense>
+    </DenseGroup>
+  );
+}
+
+/** The full registry editor — its own page, never a fold on the shop page. */
+export function ShopAdvancedPage() {
+  const t = useT();
+  const isOwner = useIsOwner();
+  if (!isOwner) return null;
+  return (
+    <DenseGroup
+      id="shop-advanced"
+      title={t("rd.shop.advanced", "جميع مفاتيح الإعدادات")}
+      desc={t("rd.shop.advancedSub", "كل مفاتيح الإعدادات بنطاقها: للمحل أو لفرع أو لمخزن.")}
+    >
+      <React.Suspense fallback={<p className="px-4 py-3 text-[13px] text-muted-foreground">{t("settings.data.loading", "جارٍ التحميل…")}</p>}>
+        <RegistryEmbedded />
+      </React.Suspense>
+    </DenseGroup>
   );
 }

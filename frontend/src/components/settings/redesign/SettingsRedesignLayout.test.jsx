@@ -74,8 +74,23 @@ describe("redesignSectionForPath", () => {
       expect(redesignSectionForPath(path)).toEqual({ permission: "settings:read" });
     }
     expect(redesignSectionForPath("/settings/account")).toEqual({ personal: true });
+    expect(redesignSectionForPath("/settings/account/closure")).toEqual({ personal: true });
+    // Security is its own personal area (#378); its owner pages are not.
     expect(redesignSectionForPath("/settings/security")).toEqual({ personal: true });
     expect(redesignSectionForPath("/settings/security/password")).toEqual({ personal: true });
+    for (const path of [
+      "/settings/security/policies",
+      "/settings/security/privacy",
+      "/settings/shop/approvals",
+      "/settings/shop/history",
+      "/settings/shop/advanced",
+      "/settings/shop/hours",
+    ]) {
+      const expected = path.endsWith("/hours")
+        ? { permission: "settings:read" }
+        : { permission: "settings:read", roles: ["owner"] };
+      expect(redesignSectionForPath(path), path).toEqual(expected);
+    }
     // Personal notification functions stay open to every member; the
     // store event keys and tenant security policy do not.
     for (const path of ["/settings/notifications", "/settings/notifications/delivery", "/settings/notifications/sounds", "/settings/notifications/quiet-hours", "/settings/notifications/test"]) {
@@ -94,6 +109,38 @@ describe("redesignSectionForPath", () => {
     expect(redesignSectionForPath("/dashboard")).toBeNull();
   });
 
+  test("function subpages keep their area's guard (one function, one page)", () => {
+    for (const path of [
+      "/settings/staff/pin",
+      "/settings/staff/permissions",
+      "/settings/receipt/tax",
+      "/settings/receipt/payments",
+      "/settings/returns/discounts",
+      "/settings/returns/deposit",
+      "/settings/agents/assistant",
+      "/settings/agents/console",
+    ]) {
+      expect(redesignSectionForPath(path), path).toEqual({ permission: "settings:read" });
+    }
+    // Billing subpages keep owner + billing_manager, not owner-only Advanced.
+    expect(redesignSectionForPath("/settings/advanced/billing/invoices")).toEqual({
+      permission: "settings:read",
+      roles: ["owner", "billing_manager"],
+    });
+    expect(redesignSectionForPath("/settings/advanced/billing/renewal")).toEqual({
+      permission: "settings:read",
+      roles: ["owner", "billing_manager"],
+    });
+    expect(redesignSectionForPath("/settings/advanced/einvoice/defaults")).toEqual({
+      permission: "settings:read",
+      roles: ["owner"],
+    });
+    expect(redesignSectionForPath("/settings/advanced/barcode/devices")).toEqual({
+      permission: "settings:read",
+      roles: ["owner"],
+    });
+  });
+
   test("the guard denies a cashier the shop sections but not their own account", () => {
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/shop"))).toBe(false);
     expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/account"))).toBe(true);
@@ -105,6 +152,10 @@ describe("redesignSectionForPath", () => {
     expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/security/screen-lock"))).toBe(false);
     expect(canSeeSection(OWNER, redesignSectionForPath("/settings/security/screen-lock"))).toBe(true);
     expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/shop"))).toBe(true);
+    // Owner-only function pages refuse a manager by direct address too.
+    expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/shop/approvals"))).toBe(false);
+    expect(canSeeSection(MANAGER, redesignSectionForPath("/settings/security/policies"))).toBe(false);
+    expect(canSeeSection(CASHIER, redesignSectionForPath("/settings/security/password"))).toBe(true);
   });
 });
 

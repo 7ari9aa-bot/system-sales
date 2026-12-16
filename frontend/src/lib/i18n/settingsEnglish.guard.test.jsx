@@ -151,8 +151,9 @@ describe("shop + returns render English in English mode", () => {
       </I18nProvider>,
     );
     expect(await screen.findByText("Shop & branches")).toBeTruthy();
-    expect(screen.getByLabelText("Shop name")).toBeTruthy();
-    expect(screen.getByText("Working hours")).toBeTruthy();
+    expect(await screen.findByLabelText("Shop name")).toBeTruthy();
+    // Working hours is its own function page now — the nav link is the door.
+    expect(screen.getByRole("link", { name: "Working hours" })).toBeTruthy();
     expect(container.textContent).not.toMatch(ARABIC);
   });
 
@@ -167,7 +168,7 @@ describe("shop + returns render English in English mode", () => {
     );
     expect(await screen.findByText("Returns & discounts")).toBeTruthy();
     expect(screen.getByText("Return reasons")).toBeTruthy();
-    expect(screen.getByText("Loyalty points")).toBeTruthy();
+    expect(screen.queryByText("Loyalty points")).toBeNull();
     expect(container.textContent).not.toMatch(ARABIC);
   });
 });

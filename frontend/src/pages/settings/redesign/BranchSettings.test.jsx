@@ -147,7 +147,7 @@ describe("BranchSettings", () => {
     const checkbox = satClosed || document.getElementById("branch-hours-sat-open");
     fireEvent.click(checkbox);
     fireEvent.click(screen.getByText("حفظ ساعات الفرع"));
-    expect(await screen.findByText(/يوم السبت مفتوح من غير مواعيد/)).toBeTruthy();
+    expect(await screen.findByText(/يوم السبت مفتوح دون مواعيد/)).toBeTruthy();
     expect(apiMock).not.toHaveBeenCalledWith(
       "/hierarchy/locations/b1",
       expect.objectContaining({ body: expect.objectContaining({ hours: expect.anything() }) }),

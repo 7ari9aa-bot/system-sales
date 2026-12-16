@@ -6,8 +6,9 @@
  * Sign-out is NOT on the sidebar face (B2B, HAMED 2026-12-10): it
  * lives in the account page the profile chip opens, like the
  * dashboard profile menu.
- * «كل الإعدادات»/«سجل النشاط» are not pages any more (2026-12-11):
- * approvals/history/registry editor live on /settings/shop.
+ * Approvals/history/registry editor are their own shop function pages
+ * (/settings/shop/approvals|history|advanced, 2026-12-16), reached from
+ * the shop page's function nav — the sidebar stays one item per area.
  *
  * Advanced is OWNER-ONLY: hidden entirely for non-owners. Plan is
  * top-level for owner + billing_manager, mirroring the route guard.
@@ -78,7 +79,10 @@ export default function SettingsRedesignSidebar({
   // item is visible. Billing is the top-level Plan item, not Advanced.
   React.useEffect(() => {
     if (
-      ["/settings/advanced/einvoice", "/settings/advanced/barcode"].includes(pathname)
+      pathname === "/settings/advanced/einvoice" ||
+      pathname.startsWith("/settings/advanced/einvoice/") ||
+      pathname === "/settings/advanced/barcode" ||
+      pathname.startsWith("/settings/advanced/barcode/")
     ) setAdvancedOpen(true);
   }, [pathname]);
   const displayName = accountPrimaryName(user) || "—";
@@ -93,7 +97,11 @@ export default function SettingsRedesignSidebar({
     if (item.id === "security" || item.id === "notifications") return true;
     return access.permissions?.has("settings:read");
   });
-  const isActive = (to) => pathname === to || pathname.startsWith(`${to}/`);
+  const isActive = (to) =>
+    pathname === to ||
+    pathname.startsWith(`${to}/`) ||
+    (to === "/settings/advanced/billing" &&
+      (pathname === "/settings/plans" || pathname.startsWith("/settings/plans/")));
   const preloadProps = (to) => ({
     onMouseEnter: () => preloadRedesignRoute(to),
     onFocus: () => preloadRedesignRoute(to),
@@ -173,8 +181,8 @@ export default function SettingsRedesignSidebar({
             to="/settings/account"
             {...preloadProps("/settings/account")}
             onClick={() => onNavigate?.()}
-            aria-current={pathname === "/settings/account" ? "page" : undefined}
-            className={cn("rs-sidebar-profile", pathname === "/settings/account" && "on")}
+            aria-current={pathname === "/settings/account" || pathname.startsWith("/settings/account/") ? "page" : undefined}
+            className={cn("rs-sidebar-profile", (pathname === "/settings/account" || pathname.startsWith("/settings/account/")) && "on")}
           >
             <span className="rs-avatar" aria-hidden="true">{initial}</span>
             <span className="min-w-0 flex-1 text-start">
