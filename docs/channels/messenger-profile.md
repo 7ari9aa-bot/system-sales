@@ -11,7 +11,7 @@ as missing for that reason.
 | Route | What it does |
 |---|---|
 | `GET /api/v1/messenger/profile` | Reads `greeting, get_started, persistent_menu, ice_breakers` from Meta, so the screen shows the truth, including settings made outside FIHRIST |
-| `PUT /api/v1/messenger/profile/{setting}` | Sets one setting: `greeting` (≤160 chars), `get_started` (payload), `persistent_menu` (≤5 items), `ice_breakers` (≤3 questions, 80 chars each) |
+| `PUT /api/v1/messenger/profile/{setting}` | Sets one setting: `greeting` (≤160 chars), `get_started` (payload), `persistent_menu` (≤20 items), `ice_breakers` (≤4 questions, 80 chars each) |
 | `DELETE /api/v1/messenger/profile/{setting}` | Clears one field; Meta has no per-field delete endpoint, so the field name goes in `fields` |
 
 ## The three rules the routes keep
@@ -24,8 +24,10 @@ as missing for that reason.
 3. **Nothing is invented.** A read returns what Meta holds; a setting made in Business Suite shows
    up here unchanged, and a field Meta never set is `null`.
 
-Meta's own limits (greeting length, five menu items, three ice breakers) are checked before the
-call and come back as a `400` with a reason, not as a Meta refusal or a `500`.
+Meta's own limits (160 greeting characters, 20 menu items, 4 ice breakers — five menu items
+is Meta's recommendation, not its cap) are checked before the call and come back as a `400`
+with a reason, not as a Meta refusal or a `500`. The numbers live once, as the gateway
+constants in `gateway/messenger_profile.py`; the router reads them from there.
 
 ## Capability state
 

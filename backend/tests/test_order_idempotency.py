@@ -153,6 +153,7 @@ def _build_app(
     tenant_id: uuid.UUID,
     session: Any,
     user_id: uuid.UUID | None = None,
+    permission_codes: set[str] | None = None,
 ) -> FastAPI:
     """The real orders router behind the real idempotency middleware.
 
@@ -163,6 +164,12 @@ def _build_app(
     ``user_id`` is for a test whose route writes an ``audit_logs`` row: that
     column has a real FK to ``users``, so the actor must be a seeded user, not
     the throwaway uuid a middleware test is free to invent.
+
+    ``permission_codes`` is what the borrowed context holds. It defaults to
+    ``orders:write`` alone — the create route these tests were built for — so
+    a borrower hitting a read route (the order detail, gated on
+    ``orders:read``) must name that permission instead of inheriting a
+    write-only owner who is refused by the very route under test.
 
     ``session=None`` means DB-free: the context carries a stand-in handle that
     is never dereferenced — the service is stubbed in those tests and the
@@ -189,7 +196,7 @@ def _build_app(
             user=AuthedUser(id=user_id or uuid.uuid4(), tenant_id=tenant_id, role_code="owner"),
             tenant_id=tenant_id,
             role_code="owner",
-            permission_codes={"orders:write"},
+            permission_codes=permission_codes if permission_codes is not None else {"orders:write"},
         )
 
     app.dependency_overrides[get_tenant_ctx] = _ctx

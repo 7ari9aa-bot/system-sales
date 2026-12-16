@@ -128,21 +128,29 @@ async def test_a_400_about_something_else_is_not_retried():
     assert calls["n"] == 1
 
 
-def test_reasoning_is_dropped_only_once_measured_figures_are_in_hand():
+def test_reasoning_is_dropped_only_on_the_answer_round():
     """Guard on the wiring, because the runner itself needs a seeded database to drive.
 
     Measured on production (6b82b1f1): switching reasoning off on the first round made the
     model answer a sales question without calling any tool, so the figures gate rejected the
     draft and the owner got the canned «مفيش نتيجة واضحة» reply in 2.6s. The switch therefore
-    keys off whether a tool result is already in the conversation, and never off a step count.
+    keys off the one round that offers no tools — ``final_step``, where the schema is
+    withdrawn in the same call — and never off a step count or a result already in hand:
+    a drill-down round after a result still offers tools, and reasoning off there is the
+    same tool-skipping failure one round later. Tool rounds keep the pass at "minimal".
     """
     from pathlib import Path
 
     src = (Path(__file__).resolve().parents[1] / "app/modules/ai/runtime.py").read_text("utf-8")
-    assert "disable_reasoning=tool_results_seen," in src
-    assert "tool_results_seen = True" in src, "set where tool results are appended"
+    # the answer round: tools withdrawn and reasoning dropped in the same call
+    assert "tools=None if final_step else tools_schema" in src
+    assert "disable_reasoning=final_step," in src
+    assert 'reasoning_effort=None if final_step else "minimal",' in src
+    # the empty-reply retry keeps the same pairing on whichever shape it retries
+    assert "disable_reasoning=tools is None," in src
+    assert 'reasoning_effort="minimal" if tools else None,' in src
     assert "_TOOL_MANDATE" not in src, "the unproven mandate line was removed"
-    # the two answer-only calls keep it on unconditionally
+    # the two answer-only calls (flattened-findings re-ask, correction) keep it unconditional
     assert src.count("disable_reasoning=True,") == 2
 
 

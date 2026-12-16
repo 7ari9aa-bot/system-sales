@@ -298,12 +298,19 @@ async def test_the_order_detail_route_carries_the_derived_position(
     # The detail route hits the real orders router, gated on ``retail.core``;
     # the test tenant buys nothing by default, so entitle it first (the gate
     # landed 2026-12-01, after this file was written). The service-level tests
-    # above never touch HTTP, so they need no entitlement.
+    # above never touch HTTP, so they need no entitlement. The borrowed
+    # context defaults to ``orders:write`` (the create route it was built
+    # for); the detail read is gated on ``orders:read``, so name it.
     await entitle_retail_core(db, tenant_id)
     order = await _paid_order(db, tenant_id)
     await _refund_part(db, tenant_id, order, "25.00")
     await db.flush()
-    app = _build_app(store=SessionStore(db), tenant_id=tenant_id, session=db)
+    app = _build_app(
+        store=SessionStore(db),
+        tenant_id=tenant_id,
+        session=db,
+        permission_codes={"orders:read"},
+    )
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get(f"/api/v1/orders/{order.id}")

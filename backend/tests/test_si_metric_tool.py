@@ -23,9 +23,12 @@ from app.modules.customers.models import Customer
 from app.modules.orders.models import Order
 
 NOW = datetime.now(UTC)
-# Stamped when the figure is computed, so two calls a millisecond apart never match on these two.
+# Stamped when the figure is computed, so two calls a millisecond apart never match on these.
 # A window now ends at the question's own moment, so two calls made a microsecond apart have
 # different ends. The parity check compares CONTENT: the end is a clock reading, not an answer.
+# The fact payload carries that same end twice — flat as ``period_end`` and nested as
+# ``period.end`` — so both spellings are clock, while ``period.start`` (the shop's midnight)
+# is content and stays compared.
 _CLOCK = {"data_as_of", "computed_at", "period_end"}
 
 
@@ -33,11 +36,20 @@ def _same(new, old) -> bool:
     """Equal in everything but the compute-time stamps (the originals differ on them too)."""
     if isinstance(new, dict) and isinstance(old, dict):
         return new.keys() == old.keys() and all(
-            _same(new[k], old[k]) for k in new if k not in _CLOCK
+            _same_period(new[k], old[k]) if k == "period" else _same(new[k], old[k])
+            for k in new
+            if k not in _CLOCK
         )
     if isinstance(new, list) and isinstance(old, list):
         return len(new) == len(old) and all(_same(a, b) for a, b in zip(new, old, strict=True))
     return new == old
+
+
+def _same_period(new, old) -> bool:
+    """A fact's nested ``period``: everything compared except its clock-reading ``end``."""
+    if isinstance(new, dict) and isinstance(old, dict):
+        return new.keys() == old.keys() and all(_same(new[k], old[k]) for k in new if k != "end")
+    return _same(new, old)
 
 
 OLD = ("si_get_metric", "si_compare_periods", "si_breakdown", "si_explain_metric")
@@ -250,6 +262,12 @@ def test_the_comparison_helper_still_catches_a_real_difference():
     assert not _same(base, {"facts": [{"value": "5", "computed_at": "t1"}]})
     assert not _same(base, {"facts": []})
     assert not _same(base, {"facts": [{"value": "4", "computed_at": "t1", "extra": 1}]})
+    # the nested period end is the same clock reading as period_end; its start is content,
+    # and an "end" anywhere else is content too — only period.end is excused
+    window = {"facts": [{"period": {"start": "2026-11-17", "end": "t1"}}]}
+    assert _same(window, {"facts": [{"period": {"start": "2026-11-17", "end": "t2"}}]})
+    assert not _same(window, {"facts": [{"period": {"start": "2026-11-16", "end": "t1"}}]})
+    assert not _same({"end": "t1"}, {"end": "t2"})
 
 
 # --- a parameter that belongs to another mode is refused in the schema ---------------------------
